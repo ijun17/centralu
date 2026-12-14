@@ -66,3 +66,6 @@ The `BREAKING CHANGE:` footer is required when the subject did not already use
   feature or fix. Give it its own commit when it must be kept.
 - Amend or split local commits before pushing when a change crosses boundaries.
 - Do not push a commit that fails the checks relevant to its scope.
+
+`pnpm pre-pr` checks every commit message of a branch against this document (its `commits`
+check), with the rules the project board's `commit_check` uses.

@@ -11,6 +11,7 @@ import { qualityRunner, qualityStep } from './pre-pr-quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
 import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
+import { commitProblems, DEFAULT_CONVENTIONS, parseConventions } from '../.centralu/apps/project-board/rules.mjs'
 
 export function isTestFile(path) {
   return /(?:^|\/)(?:fixtures|__tests__)\//.test(path) || /\.(?:test|spec)(?:-helpers)?\.[cm]?[jt]sx?$/.test(path) || /^e2e\/(?:.*\/)?[^/]+\.task\.ts$/.test(path)
@@ -105,6 +106,33 @@ export const TOTAL_LIMIT_MS = 25 * 60_000
 export const PHASE_MIN_MS = 60_000
 
 const GUARDS_FILE = 'tooling/guards.ts'
+
+const CONVENTIONS_FILE = 'docs/commit-conventions.md'
+
+function conventionsAt(root, commit) {
+  try {
+    return parseConventions(git(root, ['show', `${commit}:${CONVENTIONS_FILE}`]))
+  } catch {
+    return DEFAULT_CONVENTIONS
+  }
+}
+
+export function commitMessages(root, from, to) {
+  return git(root, ['log', '--reverse', '--no-merges', '-z', '--format=%H%n%B', `${from}..${to}`])
+    .split('\0')
+    .filter(Boolean)
+    .map((record) => /^(?<sha>[0-9a-f]+)\n(?<message>[\s\S]*)$/.exec(record).groups)
+}
+
+function commitsStep(c) {
+  const conventions = conventionsAt(c.root, c.at.main)
+  for (const { sha, message } of commitMessages(c.root, c.at.main, c.at.head)) {
+    const { problems, warnings } = commitProblems(message, conventions)
+    const label = `${sha.slice(0, 10)} "${message.split('\n')[0]}"`
+    if (problems.length) c.findings.push({ check: 'commits', message: `${label}: ${problems.join(' ')} Reword it to follow ${CONVENTIONS_FILE}.` })
+    for (const w of warnings) c.warnings.push({ check: 'commits', message: `${label}: ${w}` })
+  }
+}
 
 function lintStep(c) {
   const files = c.changed.filter((x) => x.status !== 'D' && isLintable(x.path)).map((x) => x.path)
@@ -395,6 +423,7 @@ function guardsStep(c) {
 }
 
 const STEPS = [
+  { name: 'commits', checks: ['commits'], run: commitsStep },
   { name: 'lint', checks: ['lint'], run: lintStep },
   { name: 'tsc', checks: ['tsc'], run: tscStep },
   { name: 'dependency-cruiser', checks: ['orphans', 'deps'], run: depsStep },
@@ -423,6 +452,7 @@ function runSteps(c) {
 }
 
 const PASSED = {
+  commits: () => `the commit messages against ${CONVENTIONS_FILE}`,
   lint: () => 'lint on the changed files',
   tsc: (heads) => `tsc at ${heads} head(s)`,
   orphans: () => 'no orphans',
@@ -437,7 +467,7 @@ const PASSED = {
   },
 }
 
-const CHECKS = STEPS.flatMap((s) => s.checks)
+export const CHECKS = STEPS.flatMap((s) => s.checks)
 
 function tierOf(root, at, warnings, runners) {
   try {

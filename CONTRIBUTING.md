@@ -406,6 +406,10 @@ see, on your branch's commits (not the working tree), each in a temporary worktr
 cheapest first, and the run **stops at the first one that finds something**, naming the ones it did
 not run; it prints each step's time as it goes. In that order:
 
+- `commits`: every commit message on your branch since main (merge commits aside) against `docs/commit-conventions.md` as main has it,
+  with the board's `commit_check` rules (`rules.mjs` of the board app, the one definition, #2906): a subject over 72 characters
+  fails here, not first at `commit_check` or the queue. Body lines past the wrap are warnings. The private word list is the
+  board's own data, so only `commit_check` holds a message to it;
 - `lint`: `pnpm lint` on the files your branch changed, with the type-aware rules, allowlists and per-package type-assertion
   ceilings CI uses (the ceilings count the whole repository, a few seconds more). A finding in a file you did not touch is left to CI;
 - `tsc` at every pull request head of a stack, oldest first: a lower pull request lands on its own,

@@ -98,7 +98,7 @@ describe('pre-pr on a stack of two pull requests', () => {
   }
   const commit = (message: string) => {
     git(repo, 'add', '-A')
-    git(repo, 'commit', '-q', '-m', message)
+    git(repo, 'commit', '-q', '-m', `test: ${message}`)
   }
   const run = (over: Record<string, unknown> = {}, orphans?: string[], more: { cycle?: boolean; lintFails?: boolean } = {}) => {
     const fake = fakeRunners({ orphans, ...more })
@@ -205,8 +205,51 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(logged.filter((m) => /^lint: \d+ s$/.test(m))).toHaveLength(1)
     const ok = run({ log: (m: string) => logged.push(m), exempt: { revert: 'x' } })
     expect(ok.ok).toBe(true)
-    expect(ok.passed).toEqual(['lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
-    expect(logged.filter((m) => /^[\w-]+: \d+ s$/.test(m)).map((m) => m.split(':')[0])).toEqual(['lint', 'lint', 'tsc', 'dependency-cruiser', 'repo-guards', 'store-step', 'readers', 'quality', 'guards'])
+    expect(ok.passed).toEqual(['the commit messages against docs/commit-conventions.md', 'lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
+    expect(logged.filter((m) => /^[\w-]+: \d+ s$/.test(m)).map((m) => m.split(':')[0])).toEqual(['commits', 'lint', 'commits', 'lint', 'tsc', 'dependency-cruiser', 'repo-guards', 'store-step', 'readers', 'quality', 'guards'])
+  })
+
+  it('refuses a commit message docs/commit-conventions.md refuses, as commit_check does, before any other check (#2906)', () => {
+    const long = `fix(ui): ${'keep the grid focus '.repeat(4).trim()}`
+    write('src/c.mjs', 'export const c = 1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', long)
+    write('src/d.mjs', 'export const d = 1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', 'Feat: Add d.')
+    write('src/e.mjs', 'export const e = 1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', `feat: add e\n\n${'a body line past the wrap '.repeat(4)}`)
+    git(repo, 'checkout', '-q', '-b', 'side', 'main')
+    write('docs/side.md', 'side\n')
+    commit('a merge carries no subject of its own')
+    git(repo, 'checkout', '-q', 'top')
+    git(repo, 'merge', '-q', '--no-edit', 'side')
+    const sha = (rev: string) => git(repo, 'rev-parse', rev).slice(0, 10)
+    const r = run({}, undefined, { lintFails: true })
+    expect(r.calls.lint).toEqual([])
+    expect(r.findings).toEqual([
+      { check: 'commits', message: `${sha('top~3')} "${long}": The subject is ${long.length} characters; keep it at 72 or fewer. Reword it to follow docs/commit-conventions.md.` },
+      { check: 'commits', message: `${sha('top~2')} "Feat: Add d.": "Feat" is not a commit type here. Use one of: feat, fix, refactor, perf, test, docs, style, build, ci, chore, revert. The description starts with a capital ("Add"); it is lowercase. The description ends with a period; it has none. Reword it to follow docs/commit-conventions.md.` },
+    ])
+    expect(r.warnings.filter((w: { check: string }) => w.check === 'commits').map((w: { message: string }) => w.message)).toEqual([`${sha('top~1')} "feat: add e": Body line 3 is longer than 72 characters; wrap prose at 72.`])
+  })
+
+  it('reads the commit types and the subject length from docs/commit-conventions.md on main (#2906)', () => {
+    git(repo, 'checkout', '-q', 'main')
+    write('docs/commit-conventions.md', '| `test` | tests |\n| `wip` | work |\n\nKeep the subject at 20 characters or fewer.\n')
+    commit('conventions')
+    git(repo, 'checkout', '-q', 'top')
+    write('src/c.mjs', 'export const c = 1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', 'wip: c')
+    expect(run({ only: ['commits'] }).findings).toEqual([])
+    write('src/d.mjs', 'export const d = 1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', 'feat: a subject over twenty')
+    expect(run({ only: ['commits'] }).findings.map((f: { message: string }) => f.message)).toEqual([
+      `${git(repo, 'rev-parse', 'top').slice(0, 10)} "feat: a subject over twenty": "feat" is not a commit type here. Use one of: test, wip. The subject is 27 characters; keep it at 20 or fewer. Reword it to follow docs/commit-conventions.md.`,
+    ])
   })
 
   it('takes the sentences out of removed quoted strings of files that are not tests', () => {
@@ -286,7 +329,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(tsc.calls.tsc).toHaveLength(2)
     expect(tsc.calls.lint).toEqual([])
     expect(tsc.ok).toBe(true)
-    expect(() => run({ only: ['all'] })).toThrow('No check is called all; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
+    expect(() => run({ only: ['all'] })).toThrow('No check is called all; the checks are commits, lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
     expect(() => run({ only: ['lint'], exempt: { lint: 'x' } })).toThrow('lint is both run alone (--only) and exempted: one or the other.')
   })
 
@@ -620,7 +663,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(t.calls.tsc).toEqual([])
     expect(t.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
     expect(() => run({ exempt: { revert: '  ' } })).toThrow('An exemption from revert needs its reason.')
-    expect(() => run({ exempt: { main: 'x' } })).toThrow('No check is called main; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
+    expect(() => run({ exempt: { main: 'x' } })).toThrow('No check is called main; the checks are commits, lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
   })
 
   it('knows an interrupt by how the tool it ended ended, and says that, not the failure the tool then gave', () => {
