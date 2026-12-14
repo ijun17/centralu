@@ -55,7 +55,8 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
   none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it
   ([plans/mail-kinds.md](plans/mail-kinds.md) §0).
 - **An unknown name runs nothing**: a project, session, app or command not found is answered with the names like it.
-- **Wrong arguments** are answered with that action's `help`.
+- **Wrong arguments** are answered with each refused argument and why (not an argument, missing, the type or values
+  expected; `issuesText`), then that action's `help` (#2878). Nothing runs.
 - **An id is taken only as a result showed it** (short or whole); a name or the start of an id is answered with
   candidates.
 - **The same call twice is not an error**: a target already in that state answers "already …" (archive, handled, stop,

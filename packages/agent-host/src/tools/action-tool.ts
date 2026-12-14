@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
+import { issuesText, wrongArguments } from '../kernel/tool-answers.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 
 export type ActionSpec<C> = {
@@ -134,9 +135,9 @@ export async function runAction<C>(spec: ToolSpec<C>, shown: readonly ActionSpec
   }
   const a = shown.find((s) => s.name === action.toLowerCase())
   if (!a) return unknownAction(spec, shown, action)
-  const parsed = a.args.strict().safeParse(argsObject(input.args, a.args))
+  const parsed = a.args.strict().safeParse(argsObject(input.args, a.args), { reportInput: true })
   if (!parsed.success) {
-    return { text: `Wrong arguments for ${spec.name} ${a.name}.\n\n${usage(spec.name, a)}`, isError: true }
+    return { text: `${wrongArguments(`${spec.name} ${a.name}`, issuesText(parsed.error))}\n\n${usage(spec.name, a)}`, isError: true }
   }
   return a.run(parsed.data, ctx)
 }

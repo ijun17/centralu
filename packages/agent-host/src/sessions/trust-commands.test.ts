@@ -285,7 +285,7 @@ describe('set_project_trust', () => {
     for (const args of [{ project: 'x', trusted: 'yes' }, { project: 'x', trusted: true, shared: true }]) {
       const r = await run(orc.id, 'set_project_trust', args)
       expect(r.isError).toBe(true)
-      expect(r.text).toMatch(/^Wrong arguments for centralu set_project_trust\.\n\n## set_project_trust\n/)
+      expect(r.text).toMatch(/^Wrong arguments for centralu set_project_trust: .+\. Nothing ran\.\n\n## set_project_trust\n/)
     }
   })
 })
@@ -480,7 +480,7 @@ describe('set_agent_limits', () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_agent_limits', args)
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Wrong arguments for centralu set_agent_limits\.\n\n## set_agent_limits\n/)
+    expect(r.text).toMatch(/^Wrong arguments for centralu set_agent_limits: .+\. Nothing ran\.\n\n## set_agent_limits\n/)
     expect(card(orc.id)).toBeUndefined()
     expect(((await rpc('prefs.get', {})) as { sessionTools: boolean }).sessionTools).toBe(true)
   })

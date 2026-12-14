@@ -31,16 +31,18 @@ async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutp
 async function askAssistant(a: z.infer<typeof CREATE_ARGS>, ctx: ToolContext): Promise<ToolOutput> {
   const held = ctx.sessions.callerRefusal(ctx.sessionId)
   if (held) return toolRefusal('started', held)
-  const text = createRequestText({ project: a.project, task: a.task, ...(a.model !== undefined ? { model: a.model } : {}), ...(a.effort !== undefined ? { effort: a.effort } : {}) })
+  const text = createRequestText({ project: a.project, task: a.task, ...(a.tool !== undefined ? { tool: a.tool } : {}), ...(a.model !== undefined ? { model: a.model } : {}), ...(a.effort !== undefined ? { effort: a.effort } : {}) })
   return withOps(ctx, 'create', async (ops) => askedAssistantText((await ops.send({ to: 'assistant', text, needsReply: true })).id))
 }
 
 const TASK = z.string().describe('the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is')
+const TOOL = z.string().optional().describe('the agent CLI (claude, codex, …); the project default if left out')
 const MODEL = z.string().optional().describe('a model id or alias as the tool lists it; wins over difficulty')
 const EFFORT = z.string().optional().describe("reasoning effort as the model lists it; without it, the person's choice for that model, else its default")
 const CREATE_ARGS = z.object({
   project: z.string().describe('a project, by its name or id as find lists it'),
   task: TASK,
+  tool: TOOL,
   model: MODEL,
   effort: EFFORT,
 })
@@ -53,7 +55,7 @@ export const START_ACTIONS: readonly ActionSpec<ToolContext>[] = [
       task: TASK,
       machine: z.string().optional().describe('a linked machine, by name: the session works there in a new worktree of your project'),
       worktree: z.boolean().optional().describe('in a new worktree of your project (always, with machine)'),
-      tool: z.string().optional().describe('the agent CLI (claude, codex, …); the project default if left out'),
+      tool: TOOL,
       difficulty: AgentDifficulty.optional().describe("light, standard or heavy: picks the model the person set for it"),
       model: MODEL,
       effort: EFFORT,

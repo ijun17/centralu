@@ -295,7 +295,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## the notification switches (#1306) > refuse the "error" and "every session finished" switches with the command help, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"error":false}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.error: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -320,7 +320,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{"allDone":false}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.allDone: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -345,7 +345,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{"error":true,"done":false}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.error: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -470,7 +470,7 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 
 ## the notification switches (#1306) > refuse a switch that does not exist, one that is not a boolean, and an empty list, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"volume":true}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.volume: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -495,7 +495,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":"loud"}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.sound: expected boolean, got string. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -520,7 +520,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":1}}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: notifications.sound: expected boolean, got number. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -560,7 +560,7 @@ Now: notifications: approval on, a session finishes out of sight off, even while
 
 ## set_preferences: idle sleep and the update switches > refuses a sleep time that is no whole number of minutes, before any call
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":0}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: idleSleepMinutes: Too small: expected number to be >0. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -585,7 +585,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":-5}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: idleSleepMinutes: Too small: expected number to be >0. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -610,7 +610,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":1.5}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: idleSleepMinutes: Invalid input. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -635,7 +635,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":"soon"}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: idleSleepMinutes: Invalid input. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -770,7 +770,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## set_preferences: idle sleep and the update switches > autoUpdate > refuses the separate switches it replaced, with the command help
 > centralu {"action":"set_preferences","args":{"checkForUpdates":true}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: checkForUpdates: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -795,7 +795,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"applyUpdatesWhenIdle":true}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: applyUpdatesWhenIdle: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -820,7 +820,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"checkForUpdates":false}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: checkForUpdates: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -874,7 +874,7 @@ Not changed: Automatic updates: Update checks are unavailable
 
 ## what set_preferences does not reach > has no field for what stays with the person: an unknown or trust-changing setting is refused with the command help
 > centralu {"action":"set_preferences","args":{"sessionTools":false}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: sessionTools: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -899,7 +899,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"agentCeiling":0}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: agentCeiling: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -924,7 +924,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"agentDepth":3}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: agentDepth: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -949,7 +949,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"themeMode":"system"}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: themeMode: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -974,7 +974,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"fontSize":14}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: fontSize: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
@@ -999,7 +999,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"accent":"#ff0000"}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: accent: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).

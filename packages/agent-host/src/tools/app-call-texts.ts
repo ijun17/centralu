@@ -2,6 +2,7 @@ import type { AppToolSpec } from '../adapters/contract.js'
 import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../apps/port.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import { durationText } from '../timing.js'
+import { wrongArguments } from '../kernel/tool-answers.js'
 import { projectChoice } from './project-texts.js'
 
 export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
@@ -19,7 +20,7 @@ export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
 export const APP_CALL_TEXTS: AppCallTexts = {
   appNotHere: (app) => `This session has no app named ${app}.`,
   appNoTool: (app, tool, tools) => `${app} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.join(', ') || '(none listed yet)'}.`,
-  appWrongArgs: (tool, issues, schema) => `Wrong arguments for ${tool}: ${issues}. Nothing ran. Its arguments: ${JSON.stringify(schema)}`,
+  appWrongArgs: (tool, issues, schema) => `${wrongArguments(tool, issues)} Its arguments: ${JSON.stringify(schema)}`,
   appCallDenied: 'The person denied this call. Nothing ran.',
   appCardLate: (seconds) =>
     `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,

@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { call, type CallArgs } from '../kernel/call-shape.js'
+import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts } from '../sessions/port.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
@@ -51,7 +51,12 @@ export const START_TEXTS: StartTexts = {
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,
-  startCannotOutside: (label, can) => `${label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.`,
+  startCannotOutside: (label, tool, can) =>
+    `${label} cannot run a session outside any project: start it in one with ${call('sessions', 'create', { project: FILL, task: FILL, tool })}${can.length ? `, or here with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.`,
+  startOtherTool: (error, others, assistant) =>
+    others.length
+      ? `${error} If another tool has it, start again with tool: one of ${others.map((n) => `"${n}"`).join(', ')}${assistant ? ` (each one's models: ${call('centralu', 'agent_models', { tool: FILL })})` : ''}.`
+      : error,
   startSettingRemedy: (difficulty) => `start again with model: one the tool lists (the person chose this one for ${difficulty} work in Settings → Agents)`,
   startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or start again with model: another one.`,
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,

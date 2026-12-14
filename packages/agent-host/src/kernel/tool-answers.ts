@@ -22,9 +22,24 @@ export const withoutStop = (text: string): string => text.trim().replace(/\.+$/,
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-export function issuesText(error: z.ZodError): string {
-  return error.issues.map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`).join('; ')
+const jsonTypeOf = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
+
+function issueReasons(i: z.core.$ZodIssue): string[] {
+  const at = i.path.join('.')
+  const named = (key: string) => [at, key].filter(Boolean).join('.')
+  if (i.code === 'unrecognized_keys') return i.keys.map((k) => `${named(k)}: not an argument`)
+  const field = at || '(args)'
+  if (at && 'input' in i && i.input === undefined) return [`${field}: missing`]
+  if (i.code === 'invalid_type') return [`${field}: expected ${i.expected}, got ${jsonTypeOf(i.input)}`]
+  if (i.code === 'invalid_value') return [`${field}: expected one of ${i.values.map((v) => JSON.stringify(v)).join(' | ')}`]
+  return [`${field}: ${i.message}`]
 }
+
+export function issuesText(error: z.ZodError): string {
+  return error.issues.flatMap(issueReasons).join('; ')
+}
+
+export const wrongArguments = (what: string, issues: string): string => `Wrong arguments for ${what}: ${issues}. Nothing ran.`
 
 const authorLine = (text: string | undefined): string => oneLineText((text ?? '').split('\n')[0]?.trim() ?? '', 200)
 

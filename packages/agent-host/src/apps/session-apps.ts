@@ -644,7 +644,7 @@ function toSpec(t: RuntimeTool | LinkedTool): AppToolSpec {
 function schemaIssues(schema: Record<string, unknown>, args: Record<string, unknown>): string | null {
   let checked
   try {
-    checked = z.fromJSONSchema(schema).safeParse(args)
+    checked = z.fromJSONSchema(schema).safeParse(args, { reportInput: true })
   } catch {
     return null
   }
