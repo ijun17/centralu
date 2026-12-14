@@ -10,6 +10,7 @@ import type { Mailbox } from './mailbox.js'
 import { completes, type RefComputers } from './shown-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { DAY_MS } from '../kernel/time-constants.js'
+import { idCompletes, shortId } from '../kernel/session-ref.js'
 
 export type AcrossSent = ({ ok: true; messageId: string; to: string; address: string; computer: string } & Ending) | { ok: false; why: string; said: AcrossFact }
 
@@ -113,6 +114,26 @@ export class AcrossCore {
   foreign(address: string): boolean {
     const r = this.route(address)
     return r !== null && r.kind !== 'here'
+  }
+
+  protected shownParty(to: string, reader: string): string {
+    return `${JSON.stringify(this.label(to, reader))} (${shortId(this.d.reach.shownId(to, reader))})`
+  }
+
+  protected onlyHub(): { id: string } | null {
+    const hubs = this.peers?.hubs?.() ?? []
+    const [only] = hubs
+    return only && hubs.length === 1 ? only : null
+  }
+
+  protected onOtherMachine(asking: string, id: string): string | null {
+    const hits = (this.peers?.machineSessionIds?.() ?? []).filter((q) => !q.startsWith(`${asking}.`) && idCompletes(id, q.slice(q.indexOf('.') + 1)))
+    const [only] = hits
+    return only && hits.length === 1 ? this.d.mailbox.sessionAddress(only) : null
+  }
+
+  protected noSession(id: string): HubMailResult {
+    return { ok: false, why: 'unknown_session', text: `No session on ${this.selfName()} has the id ${JSON.stringify(oneLineText(id, 80))}.` }
   }
 
   away(address: string): boolean {

@@ -334,12 +334,12 @@ function failed(runId: string, error: string): AppCallOutcome {
   return { runId, status: 'error', result: null, error, durationMs: 0 }
 }
 
-const listed = (names: readonly string[]): string => (names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+const joinedWithAnd = (names: readonly string[]): string => (names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 function backText(host: string, t: { apps: string[]; mail: string[] }): string {
-  const called = `${listed(t.apps)} ${t.apps.length === 1 ? 'was' : 'were'} not called`
+  const called = `${joinedWithAnd(t.apps)} ${t.apps.length === 1 ? 'was' : 'were'} not called`
   if (t.mail.length === 0) return `${host} is reachable again; ${called} while it was away. Call ${t.apps.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
-  const mailed = `your mail to ${listed(t.mail)} was not sent`
+  const mailed = `your mail to ${joinedWithAnd(t.mail)} was not sent`
   if (t.apps.length === 0) return `${host} is reachable again; ${mailed}. Send it again if needed.`
   return `${host} is reachable again; ${mailed} and ${called}. Retry if needed.`
 }

@@ -5,7 +5,6 @@ import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
-import { idCompletes, shortId } from '../kernel/session-ref.js'
 import { later } from '../kernel/later.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
@@ -59,16 +58,6 @@ export class MailAcross extends AcrossReceipts {
     if (labelled) return { address: sessionAddress(labelled.id, word.slice(dot + 1)), guess: false }
     const only = this.onlyHub()
     return only ? { address: sessionAddress(only.id, word), guess: true } : null
-  }
-
-  private shownParty(to: string, reader: string): string {
-    return `${JSON.stringify(this.label(to, reader))} (${shortId(this.d.reach.shownId(to, reader))})`
-  }
-
-  private onlyHub(): { id: string } | null {
-    const hubs = this.peers?.hubs?.() ?? []
-    const [only] = hubs
-    return only && hubs.length === 1 ? only : null
   }
 
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
@@ -218,16 +207,6 @@ export class MailAcross extends AcrossReceipts {
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
     const to = this.d.mailbox.sessionAddress(p.to)
     return this.write(from, this.shared(to) ?? to, p)
-  }
-
-  private onOtherMachine(asking: string, id: string): string | null {
-    const hits = (this.peers?.machineSessionIds?.() ?? []).filter((q) => !q.startsWith(`${asking}.`) && idCompletes(id, q.slice(q.indexOf('.') + 1)))
-    const [only] = hits
-    return only && hits.length === 1 ? this.d.mailbox.sessionAddress(only) : null
-  }
-
-  private noSession(id: string): HubMailResult {
-    return { ok: false, why: 'unknown_session', text: `No session on ${this.selfName()} has the id ${JSON.stringify(oneLineText(id, 80))}.` }
   }
 
   private shared(address: string): string | null {
