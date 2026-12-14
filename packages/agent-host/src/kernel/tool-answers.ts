@@ -22,7 +22,7 @@ export const withoutStop = (text: string): string => text.trim().replace(/\.+$/,
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-const kindOf = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
+const jsonTypeOf = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
 
 function issueReasons(i: z.core.$ZodIssue): string[] {
   const at = i.path.join('.')
@@ -30,7 +30,7 @@ function issueReasons(i: z.core.$ZodIssue): string[] {
   if (i.code === 'unrecognized_keys') return i.keys.map((k) => `${named(k)}: not an argument`)
   const field = at || '(args)'
   if (at && 'input' in i && i.input === undefined) return [`${field}: missing`]
-  if (i.code === 'invalid_type') return [`${field}: expected ${i.expected}, got ${kindOf(i.input)}`]
+  if (i.code === 'invalid_type') return [`${field}: expected ${i.expected}, got ${jsonTypeOf(i.input)}`]
   if (i.code === 'invalid_value') return [`${field}: expected one of ${i.values.map((v) => JSON.stringify(v)).join(' | ')}`]
   return [`${field}: ${i.message}`]
 }
