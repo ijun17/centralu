@@ -8,11 +8,12 @@ import {
   type UsageSnapshot,
   type ToolName,
 } from '@cc/protocol'
-import { ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
+import { ownLimits, type AgentAdapter, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
-import type { SessionCore } from './session-core.js'
+import { liveTools, type SessionCore } from './session-core.js'
+import { LimitReads, type LimitsRead } from './limit-reads.js'
 import type { SessionsModules } from './other-modules.js'
 import { sameByList, type SameModel } from './start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
@@ -23,6 +24,10 @@ const MODEL_LIST_RETRY_MS = 60_000
 
 function noLimitsReason(label: string): string {
   return `${label} does not report usage limits`
+}
+
+function ageOf(at: number): number {
+  return Math.max(0, Date.now() - at)
 }
 
 function withinAMinute(at: number): boolean {
@@ -45,7 +50,7 @@ export class ToolQueries {
 
   private readonly commandCache = new Map<string, CommandInfo[]>()
 
-  private readonly usageCache = new Map<ToolName, { answer: LimitsAnswer; at: number }>()
+  private readonly limits = new LimitReads((tool, own) => void this.modules().usage.recorder.snapshot(tool, own))
 
   async listCommands(sessionId: string): Promise<{ ready: boolean; commands: CommandInfo[] }> {
     const m = this.host.meta.get(sessionId)
@@ -74,8 +79,8 @@ export class ToolQueries {
 
   async usageFor(
     tool: ToolName,
-    opts: { limits?: boolean; settle?: boolean } = {},
-  ): Promise<{ supported: boolean; reason?: string; notReported?: boolean; provisional?: boolean; usage: UsageSnapshot | null; cache: CacheStats }> {
+    opts: { limits?: boolean; settle?: boolean; poll?: boolean } = {},
+  ): Promise<{ supported: boolean; reason?: string; notReported?: boolean; provisional?: boolean; usage: UsageSnapshot | null; readAgeMs?: number; cache: CacheStats }> {
     const cache = this.modules().usage.ledger.stats(tool, (id) => this.host.meta.get(id)?.name)
     const adapter = this.host.adapters.get(tool)
     const label = adapter?.descriptor.label ?? tool
@@ -91,41 +96,29 @@ export class ToolQueries {
     }
     if (opts.limits === false) return { supported: true, usage: null, cache }
 
-    const answered = async (answer: LimitsAnswer) => {
+    const answered = async ({ answer, at }: LimitsRead) => {
       const own = ownLimits(answer)
-      if (own) return { supported: true, usage: own, cache }
+      if (own) return { supported: true, usage: own, readAgeMs: ageOf(at), cache }
       const said = await reportsNone()
       if (!answer.providers) return said
       const { noLimitsOfItsOwn: _, ...snapshot } = answer
-      return { ...said, usage: { ...(said.usage ?? snapshot), providers: answer.providers } }
+      return { ...said, usage: { ...(said.usage ?? snapshot), providers: answer.providers }, readAgeMs: ageOf(at) }
     }
-    const hit = this.usageCache.get(tool)
-    if (hit && withinAMinute(hit.at)) return answered(hit.answer)
+    const hit = this.limits.last(tool)
+    const failedAnswer = (reason: string) => {
+      const kept = hit ? ownLimits(hit.answer) : null
+      const failed = { supported: false, reason, usage: kept, cache }
+      return kept && hit ? { ...failed, readAgeMs: ageOf(hit.at) } : withLocal(failed)
+    }
+    if (hit && withinAMinute(hit.at)) return answered(hit)
+    const kept = opts.poll && adapter.usageReadStartsAProcess && !liveTools(this.host).includes(tool) ? this.limits.forPoll(tool) : null
+    if (kept) return 'failure' in kept ? failedAnswer(kept.failure) : answered(kept.read)
 
     try {
-      return await answered(await this.readLimits(tool, adapter.listUsage.bind(adapter)))
+      return await answered(await this.limits.read(tool, adapter.listUsage.bind(adapter)))
     } catch (err) {
-      const kept = hit ? ownLimits(hit.answer) : null
-      const failed = { supported: false, reason: errorMessage(err), usage: kept, cache }
-      return kept ? failed : withLocal(failed)
+      return failedAnswer(errorMessage(err))
     }
-  }
-
-  private readonly limitReads = new Map<ToolName, Promise<LimitsAnswer>>()
-
-  private readLimits(tool: ToolName, listUsage: () => Promise<LimitsAnswer>): Promise<LimitsAnswer> {
-    const running = this.limitReads.get(tool)
-    if (running) return running
-    const read = withTimeout(listUsage(), 15_000)
-      .then((answer) => {
-        this.usageCache.set(tool, { answer, at: Date.now() })
-        const own = ownLimits(answer)
-        if (own) void this.modules().usage.recorder.snapshot(tool, own)
-        return answer
-      })
-      .finally(() => this.limitReads.delete(tool))
-    this.limitReads.set(tool, read)
-    return read
   }
 
   private async localAnswer(

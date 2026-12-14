@@ -132,6 +132,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
     listModels() {
       return listAgyModels(setup.home, setup.archive, setup, signedOut, DESCRIPTOR.label, DESCRIPTOR.install)
     },
+    usageReadStartsAProcess: true,
     listUsage() {
       const archive = setup.archive
       const home = setup.home

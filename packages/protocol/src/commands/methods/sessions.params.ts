@@ -122,6 +122,7 @@ export const sessionsParams = {
     tool: ToolName,
     limits: z.boolean().optional(),
     settle: z.boolean().optional(),
+    poll: z.boolean().optional(),
     ...machineParam,
   }),
   'agents.account': z.object({ tool: ToolName, ...machineParam }),

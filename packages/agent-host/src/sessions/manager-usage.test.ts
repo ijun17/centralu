@@ -95,6 +95,72 @@ describe('agents.usage: limits and prompt cache figures', () => {
     }
   })
 
+  it('answers a poll from the last reading of a tool whose read starts a process, until a session of it runs or the person looks; any other tool is read (#2904)', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      let reads = 0
+      const good = { plan: 'Pro', windows: [{ id: 'weekly', label: 'Weekly', percent: 40, resetsAt: null, scope: null }], daily: [] }
+      Object.assign(adapter, { usageReadStartsAProcess: true, listUsage: async () => (reads++, good) })
+      const poll = () => rpc('agents.usage', { tool: 'claude', poll: true })
+
+      expect(await poll()).toMatchObject({ supported: true, usage: good, readAgeMs: 0 })
+      expect(reads).toBe(1)
+      now += 5 * 60_000
+      expect(await poll()).toMatchObject({ supported: true, usage: good, readAgeMs: 5 * 60_000 })
+      expect(reads).toBe(1)
+
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ usage: good, readAgeMs: 0 })
+      expect(reads).toBe(2)
+
+      now += 5 * 60_000
+      Object.assign(adapter, { usageReadStartsAProcess: undefined })
+      await poll()
+      expect(reads).toBe(3)
+      Object.assign(adapter, { usageReadStartsAProcess: true })
+
+      now += 5 * 60_000
+      const p = await addProject()
+      await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
+      expect(await poll()).toMatchObject({ usage: good, readAgeMs: 0 })
+      expect(reads).toBe(4)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('answers a poll with the last failed read of such a tool for half an hour instead of starting it again, and reads at once for the person (#2904)', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      let reads = 0
+      let answer: () => Promise<unknown> = async () => Promise.reject(new Error(UNSHARED))
+      Object.assign(adapter, { usageReadStartsAProcess: true, listUsage: () => (reads++, answer()) })
+      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED })
+      now += 5 * 60_000
+      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED })
+      expect(reads).toBe(1)
+      const good = { plan: 'Pro', windows: [], daily: [] }
+      answer = async () => good
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: good })
+      now += 5 * 60_000
+      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: true, usage: good, readAgeMs: 5 * 60_000 })
+      expect(reads).toBe(2)
+
+      answer = async () => Promise.reject(new Error(UNSHARED))
+      await rpc('agents.usage', { tool: 'claude' })
+      expect(reads).toBe(3)
+      now += 29 * 60_000
+      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
+      expect(reads).toBe(3)
+      now += 60_000
+      await rpc('agents.usage', { tool: 'claude', poll: true })
+      expect(reads).toBe(4)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('does not say a tool with no adapter reports no limits: nothing is known about it, so it is unknown (#1616)', async () => {
     const r = await rpc('agents.usage', { tool: 'cursor' })
     expect(r).toMatchObject({ supported: false, reason: 'cursor does not support usage queries', usage: null })

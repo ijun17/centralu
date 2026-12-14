@@ -32,6 +32,7 @@ export type AcpProfile = {
   installedVersion(): Promise<string | null>
   centraluToolOf?(call: ToolCallFields): string | null
   listUsage?(): Promise<LimitsAnswer>
+  readonly usageReadStartsAProcess?: true
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>
   readonly infersCompaction?: boolean

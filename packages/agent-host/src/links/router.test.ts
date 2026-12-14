@@ -471,6 +471,16 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       ])
     })
 
+    it('passes a poll on to its own read, and the age of that reading back (#2904)', async () => {
+      const { router, local, localAnswers, m1 } = rig()
+      localAnswers['agents.account'] = { loggedIn: true, fingerprint: 'same' }
+      localAnswers['agents.usage'] = { supported: true, usage: limits, readAgeMs: 120_000 }
+      m1.answers['agents.account'] = { loggedIn: true, fingerprint: 'same' }
+      m1.answers['agents.usage'] = { supported: true, usage: null, cache }
+      expect(await router.handle('agents.usage', { tool: 'claude', machine: 'm1', poll: true })).toEqual({ supported: true, usage: limits, sameAccountAsHub: true, readAgeMs: 120_000, cache })
+      expect(local.find((c) => c.method === 'agents.usage')?.params).toEqual({ tool: 'claude', poll: true })
+    })
+
     it('asks the machine for its limits when the accounts differ', async () => {
       const { router, local, localAnswers, m1 } = rig()
       localAnswers['agents.account'] = { loggedIn: true, fingerprint: 'mine' }

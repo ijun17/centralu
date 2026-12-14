@@ -69,6 +69,23 @@ export function setupStates(live: Partial<Record<string, ToolSetup>>): string {
     .join(',')
 }
 
+function setupPairs(states: string): [string, string][] {
+  return states
+    .split(',')
+    .filter(Boolean)
+    .map((pair) => {
+      const at = pair.indexOf(':')
+      return [pair.slice(0, at), pair.slice(at + 1)]
+    })
+}
+
+export function changedSetupTools(before: string, after: string): string[] {
+  const was = new Map(setupPairs(before))
+  return setupPairs(after)
+    .filter(([tool, state]) => was.get(tool) !== state)
+    .map(([tool]) => tool)
+}
+
 export function signedOutTools(tools: readonly ToolStatus[]): ToolStatus[] {
   return tools.filter((t) => {
     const s = t.setup ?? setupOfDetection(t.installed, t.loggedIn)

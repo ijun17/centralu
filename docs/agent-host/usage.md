@@ -7,6 +7,20 @@ with the reason attached rather than showing a confident wrong number. `usageFor
 the plan) for a minute and shares one read among asks that come together; a failure is not kept, so the next ask reads again,
 unless the adapter's `listUsage` keeps it (OpenCode's, below).
 
+**A poll of a tool whose read starts a process (#2904).** The meter's timed ask every five minutes is sent as
+`agents.usage { poll: true }`, and so is every other ask the window makes by itself (a machine connecting, a retry);
+only the tool whose donut the person opened, or whose setup state just changed, is asked without it. An adapter whose every read starts
+the tool afresh says so with `usageReadStartsAProcess` (Antigravity: one start measured 7 s, 5.5 s of CPU and 187 MB
+before it reads anything). For such a tool, a poll while none of its sessions runs on that host is answered from the
+last reading, whatever its age, or the last failed read for half an hour (`FAILED_READ_KEPT_MS`, so a passing failure
+is tried again); only the first ask after the host starts reads. A hub answering for a machine on its own account
+passes the poll to its own read and the age back. A live
+session of the tool, or the person looking, reads again (the one-minute keeping still applies). Every answer from a
+read carries `readAgeMs`, the reading's age on the host's clock, so a linked machine's clock does not skew it; the
+donut's tooltip says "Read 2h ago" once a reading is older than ten minutes (`features/usage/ReadAgo.tsx`). An older
+host ignores `poll` and sends no age, and the window shows no line. Codex's read and Claude's probe also start a
+process; they keep reading on each poll until they are measured.
+
 **A tool that cannot report limits (#1616).** A tool whose adapter has no `listUsage()` at all is answered
 `supported: false, notReported: true` with a plain reason ("<tool> does not report usage limits"). The mark is positive on
 purpose: a read that failed (not logged in, a timeout) is also `supported: false`, and so is every answer of a host that
@@ -108,7 +122,7 @@ never its text; the plan is the one the sign-in said, not read again.
   that fails falls back to `session/new` in the same process and keeps the new one. Measured on 1.4.3 (macOS, twelve reads over
   six processes, 0.4 to 0.9 s each): resume needs no `authenticate`, replays nothing, and the conversation's files did not grow,
   so "/usage" is not kept as a turn. A conversation is four files under `GEMINI_HOME`; a new one is left only when a resume
-  fails. The host asks at most once a minute (`ToolQueries.usageFor` keeps an answer 60 s), and only while a window shows the usage.
+  fails. The host asks at most once a minute (`ToolQueries.usageFor` keeps an answer 60 s), and a timed poll only while an Antigravity session runs on that host (#2904, above).
 - *Which account.* No `account()`: Antigravity's sign-in is the machine's own Centralu's (plan §0), so a linked machine's usage
   is read there.
 

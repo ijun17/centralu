@@ -1,4 +1,4 @@
-import type { SessionCore } from './session-core.js'
+import { liveTools, type SessionCore } from './session-core.js'
 import type { SessionChildren } from './children/index.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
@@ -171,7 +171,7 @@ export class HostTenure {
 
   restore(): void {
     this.modules().usage.startHistory(
-      () => [...new Set([...this.host.handles.keys()].map((id) => this.host.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
+      () => liveTools(this.host),
       (tool) => this.host.usageFor(tool),
     )
     this.restoreAtStart()

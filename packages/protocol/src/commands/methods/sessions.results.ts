@@ -137,6 +137,7 @@ export const sessionsResults = {
     notReported: z.boolean().optional(),
     provisional: z.boolean().optional(),
     sameAccountAsHub: z.boolean().optional(),
+    readAgeMs: z.number().min(0).optional(),
     cache: CacheStats.optional(),
   }),
   'agents.account': z.object({ loggedIn: z.boolean().nullable(), fingerprint: z.string().nullable() }),

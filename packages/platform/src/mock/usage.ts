@@ -10,7 +10,7 @@ export class UsageMock {
   toolUsage: Record<string, UsageAnswer> = {}
   settledUsage: Record<string, UsageAnswer> = {}
   settleDelayMs = 0
-  usageCalls: { tool: ToolName; machine: string | null; settle: boolean }[] = []
+  usageCalls: { tool: ToolName; machine: string | null; settle: boolean; poll: boolean }[] = []
   cacheStats: Record<string, CacheStats> = {}
   usageHistoryState: UsageHistory = { by: 'session', readings: [], rows: [] }
   usageHistoryCalls: { by: string; groupBy: string; machine: string | null }[] = []
@@ -21,8 +21,8 @@ export class UsageMock {
       if (this.usageHistoryError !== null) throw new Error(this.usageHistoryError)
       return { ...this.usageHistoryState, by: range.by }
     },
-    usage: async (tool: ToolName, machine?: MachineRef, opts?: { settle?: boolean }) => {
-      this.usageCalls.push({ tool, machine: machine ?? null, settle: opts?.settle === true })
+    usage: async (tool: ToolName, machine?: MachineRef, opts?: { settle?: boolean; poll?: boolean }) => {
+      this.usageCalls.push({ tool, machine: machine ?? null, settle: opts?.settle === true, poll: opts?.poll === true })
       if (opts?.settle && this.settleDelayMs > 0) await new Promise((r) => setTimeout(r, this.settleDelayMs))
       const key = machine ? `${machine}.${tool}` : tool
       const cache = this.cacheStats[key]
