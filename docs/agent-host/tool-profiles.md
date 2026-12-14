@@ -226,10 +226,14 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
 
 A session is named by its id (`session-ref.ts`):
 
-- **Short id**: the first 8 characters of its UUID; a session on another machine is `<machine>.<short id>`. A short id
-  without a machine looks only at this machine's sessions, so it never matches another machine's. On a linked machine,
-  the hub's sessions are `<hub label>.<short id>` and the hub's other machines' `<hub label>.<machine>.<short id>`,
-  always under the hub's label, the one form it reads back (`ShownIds.shown`, `MailAcross.shownAddress`, #2727).
+- **Short id**: the first 8 characters of its UUID; a session on another machine is `<machine>.<short id>`. On a linked
+  machine, the hub's sessions are shown `<hub label>.<short id>` and the hub's other machines' `<hub label>.<machine>.<short
+  id>` (`ShownIds.shown`, #2727).
+- **Either form reads back on every machine** (#2898), so an id copied from one session's view works in another's. A
+  prefix that names this host (its id at a hub, or its own hub label) reads as here. A short id without a prefix is this
+  machine's session when one has it, else the one linked machine's session that has it (two are answered with both);
+  on a linked machine, an id no session here has goes to the one hub that takes its mail (`MailAcross.shownAddress`),
+  which answers an unknown short id as unknown.
 - **Shown** as `"name" (short id)` (`label`), in every answer, notice and list, so what a model copies reads back.
 - **Resolved** by `resolve`: live and archived sessions here, the linked machines' sessions, and the handoff record. A
   handed-off session comes with the session that took over. A session the caller's role does not read is answered as one
