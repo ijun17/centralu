@@ -80,9 +80,11 @@ async function templateOf(repo, ref) {
   return null
 }
 
-const hasClosesHeading = (template) => templateSections(template).some((h) => headingKey(h.heading) === headingKey(CLOSES_HEADING))
+const hasHeading = (template, heading) => templateSections(template).some((h) => headingKey(h.heading) === headingKey(heading))
+const hasClosesHeading = (template) => hasHeading(template, CLOSES_HEADING)
 
-export const asksCloses = async (repo, ref) => hasClosesHeading(await templateOf(repo, ref))
+export const asksFor = async (repo, ref, heading) => hasHeading(await templateOf(repo, ref), heading)
+export const asksCloses = (repo, ref) => asksFor(repo, ref, CLOSES_HEADING)
 
 async function conventionsOf(repo) {
   const { defaultBranch } = await readRepo(repo)

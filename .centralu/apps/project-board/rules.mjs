@@ -189,7 +189,8 @@ const PRE_PR_PASSED = /^`pnpm pre-pr` passed at [0-9a-f]{7,40}\b.*$/gm
 const N = String.raw`\d[\d,]*`
 const VITEST_COUNT = new RegExp(
   [
-    String.raw`\b${N}\s+(?:test\s+)?files?\b(?:\s+passed)?[,:]?[^\n.;()]{0,30}?\b${N}\s+(?:tests?\s+)?passed\b`,
+    String.raw`\b${N}\s+(?:test\s+)?files?\b(?:\s+passed)?(?:[,;]?\s*\(?${N}\s+skipped\)?)?[,;:]?[^\n.;()]{0,30}?\b${N}\s+(?:tests?\s+)?passed\b`,
+    String.raw`\b${N}\s+(?:test\s+)?files?\s*\(${N}\s+tests?\)\s+passed\b`,
     String.raw`\bpassed\s+${N}\s+files?,\s*${N}\s+tests?\b`,
     String.raw`\bpassed\s+${N}\b[^\n()]{0,30}\(${N}\s+files?\)`,
   ].join('|'),

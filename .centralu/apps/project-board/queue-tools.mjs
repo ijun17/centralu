@@ -6,13 +6,13 @@ import { itemOf, itemRef, REF_HELP } from './board.mjs'
 import { canMerge, NO_PERMISSION } from './ci.mjs'
 import { APP_DIR, CI, config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
-import { asksCloses, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
+import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
 import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
 import { BATCH_ACTIVE, batchLine } from './batch.mjs'
 import { ACTIVE, dequeue, enqueue, findItem, itemLine, longSubject, longSubjectText, prePrAsk, queueOrder, SUBJECT_MAX } from './queue.mjs'
 import { readPrePr } from './pre-pr.mjs'
-import { closedIssues, closesProblems, multiClosingWarnings, vitestCounts } from './rules.mjs'
+import { closedIssues, closesProblems, multiClosingWarnings, VERIFIED_HEADING, vitestCounts } from './rules.mjs'
 import { becauseLines, judgeBranch, labelTier, notAutoText, recordVerified } from './queue-integrate.mjs'
 import { codeAge, staleWarning } from './code-age.mjs'
 import { guardStatus, STEP_ON_READ, WORKING, queueBusy, queueRef, readLease, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
@@ -208,7 +208,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   }
   const left = await itemsLeftProblems(top.repo, [...carried], top.ref)
   problems.push(...left.problems)
-  if (p.state === 'OPEN') problems.push(...(await vitestProblems(top, p, defaultBranch)))
+  if (p.state === 'OPEN' && (await asksFor(top.repo, defaultBranch, VERIFIED_HEADING))) problems.push(...(await vitestProblems(top, p, defaultBranch)))
   const multiClosing = [...multiClosingWarnings(p.body), ...left.warnings]
   if (problems.length) return asError(answer(`Not queued: ${problems.join(' ')}`, { queued: false, kind: long && problems.length === 1 ? 'subject' : 'refused', subject: Boolean(long) }))
 
@@ -220,12 +220,11 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   return queuedAnswer(multiClosing.length ? `${summary}\nWarning: ${multiClosing.join(' ')}` : summary, r)
 }
 
-async function sameTree(repo, sha, head) {
+async function treeOf(repo, sha) {
   try {
-    const [a, b] = await Promise.all([readCommit(repo, sha), readCommit(repo, head)])
-    return a.tree === b.tree
+    return (await readCommit(repo, sha)).tree
   } catch (e) {
-    if (e instanceof GitHubError && e.kind === 'not-found') return false
+    if (e instanceof GitHubError && e.kind === 'not-found') return null
     throw e
   }
 }
@@ -234,10 +233,11 @@ async function vitestProblems(top, p, defaultBranch) {
   const head = p.headRefOid
   const commits = [...new Set(vitestCounts(p.body).flatMap((c) => c.commits))]
   if (commits.some((c) => head.startsWith(c))) return []
-  for (const c of commits) if (await sameTree(top.repo, c, head)) return []
+  const headTree = commits.length ? await treeOf(top.repo, head) : null
+  for (const c of commits) if (headTree && (await treeOf(top.repo, c)) === headTree) return []
   const j = await judgeBranch({ dir: QUEUE.conflicts.checkout, repo: top.repo, branch: p.headRefName, defaultBranch, head })
   if (Array.isArray(j.code) && !j.code.length) return []
-  const what = Array.isArray(j.code) ? `changes code (${j.code.slice(0, 3).join(', ')}${j.code.length > 3 ? ', …' : ''})` : `may change code (it could not be judged: ${j.unjudged ?? `${defaultBranch}'s scripts/tier.mjs lists no code files`})`
+  const what = Array.isArray(j.code) ? `changes code (${j.code.slice(0, 3).join(', ')}${j.code.length > 3 ? ', …' : ''})` : `may change code (it could not be judged: ${j.unjudged ?? `${defaultBranch}'s scripts/tier.mjs gives no list of code files (older than #2900)`})`
   const fix = commits.length
     ? `its count is at ${commits.map(short).join(', ')}, another tree than the head ${short(head)}: run the tests at the head and edit Verified.`
     : `add a line "At ${short(head)}: <N> files, <M> tests passed" from pnpm exec vitest run --changed origin/main and vitest related at that head (an edit of the description; no push).`

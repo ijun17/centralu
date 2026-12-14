@@ -1213,7 +1213,7 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
   })
 
   it('refuses a pull request whose Verified has no vitest count at its head, or at a commit with its tree, saying what to add (#2900)', async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }))
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': CLOSES_TEMPLATE } }))
     patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Verified\n\nAt the head: 3 files, 20 tests passed.\n\n## Closes\n\nCloses #956' })))
     const none = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(none.isError).toBe(true)
@@ -1226,6 +1226,13 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     patchGh((st) => (st.trees = { [SHA2.slice(0, 9)]: 'tree-same', [SHA]: 'tree-same' }))
     const sameTree = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(sameTree.isError, sameTree.text).toBe(false)
+  })
+
+  it('asks no vitest count of a repository whose pull request template has no Verified heading (#2900)', async () => {
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Closes\n' } }))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Why\n\nBecause.\n\n## Closes\n\nCloses #956' })))
+    const r = await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(r.isError, r.text).toBe(false)
   })
 
   it('warns, when queueing, of a description that closes several issues after one keyword', async () => {
