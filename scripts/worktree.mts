@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { existsSync, lstatSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { canonical, git, pnpm, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 
@@ -63,13 +63,33 @@ function removeLeftover(given: string): never {
   if (existsSync(resolve(folder, '.git'))) fail(`${folder} holds a repository or worktree of its own (.git); nothing was changed`)
   const held = [...entries.map((x) => x.path), canonical(here)].find((p) => within(folder, p))
   if (held) fail(`${folder} holds ${held}, which is not a leftover; nothing was changed`)
+  const repository = repositoryOf(folder)
+  if (repository && !entries.some((x) => x.path === repository)) fail(`${folder} is inside the repository ${repository}; nothing was changed`)
   const owner = entries.find((x) => within(x.path, folder))
   if (owner && git(owner.path, ['ls-files', '--', folder]).trim()) fail(`${folder} holds files ${owner.path} tracks; nothing was changed`)
-  const rootFiles = git(main, ['ls-files']).split('\n').filter((f) => f && !f.includes('/'))
-  if (!rootFiles.some((f) => existsSync(resolve(folder, f)))) fail(`${folder} holds none of the files at the top of ${main}, so it is no leftover of a worktree of it; nothing was changed`)
+  const tracked = new Set(git(main, ['ls-files']).split('\n').filter(Boolean).map((f) => f.split('/')[0]))
+  const foreign = readdirSync(folder, { withFileTypes: true }).filter((e) => !tracked.has(e.name) && !ignoredAtTop(e.isDirectory() ? `${e.name}/` : e.name)).map((e) => e.name)
+  if (foreign.length) fail(`${folder} holds ${foreign.slice(0, 5).join(', ')}, which a checkout of ${main} does not; nothing was changed`)
   unlinkLinksOut(folder)
   rmSync(folder, { recursive: true, force: true })
   if (existsSync(folder)) fail(`${folder} is still there after its removal`)
   console.log(`worktree: removed ${folder}, which git no longer listed as a worktree`)
   process.exit(0)
+}
+
+function repositoryOf(folder: string): string | null {
+  try {
+    return canonical(git(folder, ['rev-parse', '--show-toplevel']).trim())
+  } catch {
+    return null
+  }
+}
+
+function ignoredAtTop(name: string): boolean {
+  try {
+    git(main, ['check-ignore', '-q', '--no-index', '--', name])
+    return true
+  } catch {
+    return false
+  }
 }

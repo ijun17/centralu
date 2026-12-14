@@ -1,12 +1,10 @@
 import type { ProjectInfo } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
-import { IconButton } from '../../../components/IconButton.jsx'
-import { ChevronIcon } from '../../../components/icons.jsx'
 import { MachineBadge, NameBadge } from '../../machines/MachineTag.jsx'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
-import { GUTTER_WIDTH, DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
+import { ProjectFold } from './ProjectFold.jsx'
 
 export function PlacesHeader({
   project,
@@ -30,16 +28,7 @@ export function PlacesHeader({
         onToggleFold()
       }}
     >
-      <span data-fold-trigger className={`-my-1 -mr-2 flex ${GUTTER_WIDTH} shrink-0 justify-center self-center`}>
-        <IconButton
-          label={folded ? `Expand ${project.name}` : `Collapse ${project.name}`}
-          onClick={onToggleFold}
-          testId={`project-fold-${project.name}`}
-          className={DISCLOSURE_BUTTON}
-        >
-          <ChevronIcon open={!folded} size={DISCLOSURE_ICON} />
-        </IconButton>
-      </span>
+      <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
       <span className="flex min-w-0 items-baseline gap-1">
         <span className="truncate text-md font-medium tracking-tight text-ink" data-testid={`project-header-${project.name}`}>
           {project.name}
