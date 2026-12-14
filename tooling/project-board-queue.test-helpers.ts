@@ -297,7 +297,7 @@ export const verifiedAt = (sha: string) => `## Verified\n\nAt ${sha.slice(0, 9)}
 export const ghPr = (number: number, extra: Record<string, unknown> = {}) => ({
   number,
   title: `feat(apps): change ${number}`,
-  body: `## Why\n\nBecause.\n\n${verifiedAt(String(extra.headRefOid ?? SHA))}## Closes\n\nCloses #956\n\nCo-Authored-By: Someone <x@example.com>`,
+  body: `## Why\n\nBecause.\n\n${verifiedAt(typeof extra.headRefOid === 'string' ? extra.headRefOid : SHA)}## Closes\n\nCloses #956\n\nCo-Authored-By: Someone <x@example.com>`,
   state: 'OPEN',
   isDraft: false,
   mergeable: 'MERGEABLE',
