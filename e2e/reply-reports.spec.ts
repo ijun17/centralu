@@ -4,19 +4,33 @@ import { screenshots } from './fixtures/screenshots.js'
 
 const ROOT = '/Users/you/Centralu/reports'
 
+const reportPage = (title: string, accent: string) =>
+  `<!doctype html><title>${title}</title><body style="margin:0;font:15px system-ui;background:#fbfaf7;color:#1d1d1f"><main style="padding:40px 56px"><h1 style="margin:0">${title}</h1><div style="height:240px;margin-top:32px;border-radius:6px;background:${accent}"></div></main></body>`
+
 async function writeReports(page: Page, ids: string[]) {
+  const render = await page.context().newPage()
+  await render.setViewportSize({ width: 1280, height: 800 })
+  const shots: Record<string, string> = {}
+  for (const [i, id] of ids.entries()) {
+    await render.setContent(reportPage(`Report ${id.slice(11)}`, i ? '#2fa37a' : '#5b7cfa'))
+    shots[id] = (await render.screenshot({ scale: 'css' })).toString('base64')
+  }
+  await render.close()
   await page.evaluate(
-    ({ ids, root }) => {
+    ({ ids, root, shots }) => {
       const m = (window as any).__mock
-      const sid = (window as any).__store.getState().focusedSessionId as string
+      const st = (window as any).__store.getState()
+      const sid = st.focusedSessionId as string
+      const projectId = st.sessions[sid].projectId as string
       for (const id of ids) {
-        m.mockReports.write({ id, title: `Report ${id.slice(11)}`, modifiedAt: Date.now(), path: `${root}/${id}`, sessionId: sid, projectId: null, html: `<h1>${id}</h1>` })
+        m.mockReports.previews.set(id, shots[id])
+        m.mockReports.write({ id, title: `Report ${id.slice(11)}`, modifiedAt: Date.now(), path: `${root}/${id}`, sessionId: sid, projectId, html: `<h1>${id}</h1>` })
         const linked = m.mockReports.linked.get(sid) ?? new Set()
         linked.add(`${root}/${id}/index.html`)
         m.mockReports.linked.set(sid, linked)
       }
     },
-    { ids, root: ROOT },
+    { ids, root: ROOT, shots },
   )
 }
 
@@ -34,6 +48,8 @@ test('a reply that links two reports, one of them twice, gets one card each unde
   await expect(cards).toHaveCount(2)
   const [a, b] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()]
   expect(a && b && Math.abs(a.y - b.y) < 1 && b.x > a.x).toBe(true)
+  await expect(cards.getByTestId('report-preview')).toHaveCount(2)
+  await expect(cards.nth(0)).toContainText('alpha · ')
   await screenshots(page, 'report-in-reply')
   await cards.nth(1).getByRole('button', { name: /Report costs/ }).click()
   await expect(page.getByTestId('report-title')).toHaveText('Report costs')
