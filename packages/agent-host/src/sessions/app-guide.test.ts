@@ -10,7 +10,7 @@ const SEATS: GuideSeats = {
   session: servedTools('session').map((t) => ({ name: t.name, description: t.description })),
 }
 
-const PLACES = { template: '/opt/centralu/app-template', userApps: '/home/me/.centralu/apps' }
+const PLACES = { template: '/opt/centralu/app-template' }
 
 const guide = (): string => appGuide(SEATS, PLACES)
 
@@ -54,6 +54,10 @@ describe('the app guide speaks only of tools that exist', () => {
   it('says nothing of the removed control rail, its tasks or their foremen (#97)', () => {
     expect(guide()).not.toMatch(/control rail|control_|board_read|board_update|foreman|\btasks?\b/i)
   })
+
+  it('places a new app in a project or as a root app, never in the removed user folder (#2692)', () => {
+    expect(guide()).not.toMatch(/user folder|your own apps|Your apps/i)
+  })
 })
 
 describe('the guide', () => {
@@ -63,10 +67,10 @@ describe('the guide', () => {
     for (const heading of ['# Centralu overview', '## Tools the Assistant calls']) expect(plain).toContain(heading)
   })
 
-  it('says where an app is made from: the template folder and the user apps folder it is handed', () => {
+  it('says where an app is made from: the template folder, into a project or as a root app', () => {
     const making = (guide().split('\n- Making one: ')[1] ?? '').split('\n- ')[0]!.replace(/\s+/g, ' ')
     expect(making).toBe(
-      'copy the app template (/opt/centralu/app-template) to .centralu/apps/<id>/ in a project, or to /home/me/.centralu/apps/<id>/ for your own, replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files, then run app check.',
+      "copy the app template (/opt/centralu/app-template) to .centralu/apps/<id>/ in a project; for an app of its own, make a project named <id> (create_project) and copy the template's files to its root. Then replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files and run app check.",
     )
   })
 })

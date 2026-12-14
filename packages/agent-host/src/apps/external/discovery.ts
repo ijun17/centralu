@@ -6,7 +6,6 @@ import { assertExistingPathSync, isMissingPathError } from '../../dev-services/p
 import { MANIFEST_FILE, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
-import { dataRoot } from '../../data-dir.js'
 import { shippedPath } from '../../os.js'
 
 const PROJECT_APPS_REL = '.centralu/apps'
@@ -29,9 +28,9 @@ export function appTemplateDir(): string {
   )
 }
 
-export type AppPlaces = { template: string; userApps: string }
+export type AppPlaces = { template: string }
 
-export const appPlaces = (): AppPlaces => ({ template: appTemplateDir(), userApps: join(dataRoot(), ...USER_APPS_PARTS) })
+export const appPlaces = (): AppPlaces => ({ template: appTemplateDir() })
 
 export type ScannedApp = {
   folder: string
