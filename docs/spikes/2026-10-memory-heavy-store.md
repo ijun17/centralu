@@ -277,7 +277,7 @@ pnpm perf:memory --engines webkit --steps long,stream --stream-minutes 30 --samp
 - **`composer` and `composer-grid`:** these sample with the composer focused, then blurred: in the focus view, and in the last grid panel. With `--layers`, the composited layers are listed at each of those samples as well as at `grid`.
   - The grid already puts focus in its selected panel's composer, so `composer-grid-focused` moves focus to the last panel, which also selects it. `composer-grid-blurred` is `grid --blur` with the last panel selected.
   - Later steps then start with no focus.
-- **`--sample-minutes`:** samples the stream every that many minutes, instead of at 60 s and 150 s.
+- **`--sample-minutes`:** samples the stream every that many minutes, instead of at 60 s and 150 s. It is refused without the `stream` step.
 
 `--store` runs on a copy of a real store instead of a seeded one (#2792): the copy is scrubbed of what would make the
 host act outward (linked machines, waiting mail, a turn that continues by itself, merge checks, trusted projects, app
