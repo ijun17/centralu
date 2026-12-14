@@ -171,21 +171,23 @@ export function sessionLookTests() {
     await newSession(page, 'alpha')
     await useScheme(page, 'dark')
     const folder = info.outputPath('shots')
-    const shot: [string | null, string][] = []
+    const shot: [string | null, string, unknown, unknown][] = []
     const watched = new Proxy(page, {
       get: (target, key) =>
         key === 'screenshot'
-          ? async (o: { path: string }) => (shot.push([await target.locator('html').getAttribute('data-theme-base'), basename(o.path)]), target.screenshot(o))
+          ? async (o: { path: string; animations?: string; caret?: string }) => (
+              shot.push([await target.locator('html').getAttribute('data-theme-base'), basename(o.path), o.animations, o.caret]), target.screenshot(o)
+            )
           : Reflect.get(target, key, target),
     })
     await screenshots(watched, 'sidebar', folder)
+    expect(await page.locator('html').getAttribute('data-theme-base')).toBe('dark')
     expect(shot).toEqual([
-      ['dark', 'sidebar-dark.png'],
-      ['light', 'sidebar-light.png'],
+      ['dark', 'sidebar-dark.png', 'disabled', 'hide'],
+      ['light', 'sidebar-light.png', 'disabled', 'hide'],
     ])
     expect(readdirSync(folder).sort()).toEqual(['sidebar-dark.png', 'sidebar-light.png'])
     expect(readFileSync(join(folder, 'sidebar-light.png')).subarray(1, 4).toString()).toBe('PNG')
-    await expect(page.locator('html')).toHaveAttribute('data-theme-base', 'dark')
   })
 
   test('the spin settings and the orbit are gone', async ({ page }) => {
