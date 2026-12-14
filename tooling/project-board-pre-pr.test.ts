@@ -432,7 +432,7 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     )
   })
 
-  it.each(CHECKS)('passes an exemption from %s on to pre-pr', async (check) => {
+  it.each<string>(CHECKS)('passes an exemption from %s on to pre-pr', async (check) => {
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], passed: [], heads: [{ sha: c.tools }], head: c.tools, warnings: [], exempted: [{ check, reason: 'The reason it stands.' }] })
     runtime()
