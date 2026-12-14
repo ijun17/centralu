@@ -516,3 +516,34 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(r).toEqual({ ok: false, why: 'unknown_message', text: expect.stringMatching(/most likely reached you while the link failed during its sending.*Send your answer again as a new message/) })
   })
 })
+
+describe('a session id in either form, on either side (#2898)', () => {
+  it("a machine's session names a session of its own machine as the hub shows it, <machine>.<id>, and it is read and mailed here", async () => {
+    const { machine, hub } = await rig()
+    const asHubShows = `m1.${C1.slice(0, 8)}`
+    expect((await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'read', args: { sessionId: asHubShows } })).isError).not.toBe(true)
+    const r = await tool(machine, W1, 'send', { to: asHubShows, text: 'local by the hub form', kind: 'note' })
+    expect(machine.store.mailbox.messages.recipient(idOf(r), at(machine, C1))).toBeDefined()
+    expect(hub.store.mailbox.messages.message(idOf(r))).toBeUndefined()
+  })
+
+  it("a hub session names a machine's session by its bare id, as that machine shows it", async () => {
+    const { machine, hub } = await rig()
+    const r = await tool(hub, H1, 'send', { to: W1.slice(0, 8), text: 'by the bare id', kind: 'note' })
+    expect(r.text).toMatch(/^Sent /)
+    expect(machine.store.mailbox.messages.recipient(idOf(r), at(machine, W1))).toBeDefined()
+  })
+
+  it("a machine's session names a hub session by its bare id, as the hub shows it", async () => {
+    const { machine, hub } = await rig()
+    const r = await tool(machine, W1, 'send', { to: H1.slice(0, 8), text: 'by the bare id', kind: 'note' })
+    expect(r.text).toMatch(/^Sent /)
+    expect(hub.store.mailbox.messages.recipient(idOf(r), at(hub, H1))).toBeDefined()
+  })
+
+  it("a machine's session gets the hub's refusal for a bare id no session has there either", async () => {
+    const { machine } = await rig()
+    const r = await tool(machine, W1, 'send', { to: 'abcdef12', text: 'to nobody', kind: 'note' })
+    expect(r).toEqual({ isError: true, text: `Not sent: no session you can see has the id "${machine.hubs.mailHubs()[0]!.label}.abcdef12".` })
+  })
+})

@@ -17,6 +17,7 @@ type Mailed = { state: 'mailed'; sessionId: string; sessionName: string; message
 export type MailHooks = {
   sessionGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void
   address?(sessionId: string): string
+  ownIds?(): readonly string[]
   stopped?(sessionId: string, why: StopWhy, error?: string, byAddress?: string): void
   runs?(sessionId: string): void
   handOver?(fromSessionId: string, toSessionId: string, which: HandOverScope, children: readonly string[]): HandedOverMessage[]
@@ -65,6 +66,10 @@ export class MailSessionsView {
 
   addressOf(sessionId: string): string | undefined {
     return this.hooks.peek()?.address?.(sessionId)
+  }
+
+  ownIds(): readonly string[] {
+    return this.hooks.peek()?.ownIds?.() ?? []
   }
 
   mailStopped(sessionId: string, why: StopWhy, error?: string): void {

@@ -65,4 +65,28 @@ describe('naming a session', () => {
     expect(shortId(`lab.${CHILD}`)).toBe('lab.c2000000')
     expect(!resolve(w.dir, `elsewhere.${shortId(CHILD)}`, all).ok).toBe(true)
   })
+
+  it('reads <its own id at a hub>.<id> as a session here, the form the hub shows it under (#2898)', () => {
+    const w = world()
+    const r = resolve({ ...w.dir, ownIds: () => ['m1'] }, `M1.${shortId(CHILD)}`, all)
+    expect(r.ok && r.session.id).toBe(CHILD)
+    expect(resolve(w.dir, `m1.${shortId(CHILD)}`, all).ok).toBe(false)
+  })
+
+  it('reads a bare id as another machine’s session when no session here has it, and as the one here when one does (#2898)', () => {
+    const remote: SessionRow = { id: `lab.e9e9e9e9-0000-4000-8000-000000000000`, name: 'over there', project: 'p1', state: 'idle', machine: 'lab', isAssistant: false, startedBy: null }
+    const twin: SessionRow = { ...remote, id: `lab.${CHILD}` }
+    const w = world({ remote: [remote, twin] })
+    const there = resolve(w.dir, 'e9e9e9e9', all)
+    expect(there.ok && there.session.id).toBe(remote.id)
+    const here = resolve(w.dir, shortId(CHILD), all)
+    expect(here.ok && here.session.id).toBe(CHILD)
+  })
+
+  it('answers a bare id two other machines share with both (#2898)', () => {
+    const row = (machine: string): SessionRow => ({ id: `${machine}.e9e9e9e9-0000-4000-8000-000000000000`, name: machine, project: 'p1', state: 'idle', machine, isAssistant: false, startedBy: null })
+    const r = resolve(world({ remote: [row('lab'), row('box')] }).dir, 'e9e9e9e9', all)
+    expect(!r.ok && r.why).toBe('ambiguous')
+    expect(!r.ok && r.candidates.map((s) => s.id).sort()).toEqual([row('box').id, row('lab').id])
+  })
 })

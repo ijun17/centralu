@@ -199,6 +199,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   })
   const hooks: MailHooks = {
     address: addressOf,
+    ownIds: () => {
+      const c = across.refComputers()
+      return [c.label(), ...c.hubs().map((h) => h.you)].filter((id): id is string => id !== null)
+    },
     sessionGone: (id, how) => {
       store.settings.deleteAppSetting(stoppedKey(id))
       mailbox.owed.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })

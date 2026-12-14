@@ -5,6 +5,7 @@ import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
+import { SHORT_ID_CHARS } from '../kernel/session-ref.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -50,9 +51,12 @@ export class MailAcross extends AcrossReceipts {
   }
 
   shownAddress(word: string): string | null {
+    const hubs = this.peers?.hubs?.() ?? []
     const dot = word.indexOf('.')
-    const hub = dot > 0 ? this.peers?.hubs?.().find((h) => h.label === word.slice(0, dot)) : undefined
-    return hub ? sessionAddress(hub.id, word.slice(dot + 1)) : null
+    const labelled = dot > 0 ? hubs.find((h) => h.label === word.slice(0, dot)) : undefined
+    if (labelled) return sessionAddress(labelled.id, word.slice(dot + 1))
+    const [only] = hubs
+    return only && hubs.length === 1 ? sessionAddress(only.id, word) : null
   }
 
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
@@ -171,7 +175,12 @@ export class MailAcross extends AcrossReceipts {
     if (to === PERSON) return this.write(sender, PERSON, p)
     const route = this.route(to)
     if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
-    if (route.kind === 'here') to = this.shared(to)
+    if (route.kind === 'here') {
+      const named = to
+      to = this.shared(to)
+      const id = sessionIdOf(named) ?? ''
+      if (to === named && id.length === SHORT_ID_CHARS) return { ok: false, why: 'unknown_session', text: `No session on ${this.selfName()} has the id ${JSON.stringify(oneLineText(id, 80))}.` }
+    }
     if (route.kind === 'hub') return { ok: false, why: 'elsewhere', text: `That session is not on ${this.selfName()} or a machine it links.` }
     if (route.kind === 'machine') {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }

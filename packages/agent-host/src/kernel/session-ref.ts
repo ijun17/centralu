@@ -39,6 +39,7 @@ export type SessionDirectory = {
   here(): readonly SessionRow[]
   archived(prefix: string): readonly SessionRow[]
   remote(): readonly SessionRow[]
+  ownIds?(): readonly string[]
   heir(id: string): string | null
   sidebar(): Promise<{ projects: ProjectRow[]; sessions: ListedSession[] }>
 }
@@ -82,14 +83,16 @@ export type Resolved =
 export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionRow) => boolean): Resolved {
   const w = word.trim()
   const dot = w.lastIndexOf('.')
-  const [machine, idPart] = dot > 0 ? [w.slice(0, dot), w.slice(dot + 1)] : [null, w]
+  const [given, idPart] = dot > 0 ? [w.slice(0, dot), w.slice(dot + 1)] : [null, w]
   const whole = idPart.length > SHORT_ID_CHARS
   if ((idPart.length === SHORT_ID_CHARS || idPart.length === FULL_ID_CHARS) && UUID_PART.test(idPart)) {
     const p = idPart.toLowerCase()
-    const live = machine === null ? dir.here().filter((s) => !s.machine) : dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${machine.toLowerCase()}.`))
-    const pool = [...live, ...dir.archived(machine === null ? p : `${machine}.${p}`)]
+    const ownPrefix = given !== null && dir.ownIds?.().some((id) => id.toLowerCase() === given.toLowerCase()) === true
     const own = (s: SessionRow) => s.id.slice(s.id.lastIndexOf('.') + 1).toLowerCase()
-    const hits = pool.filter((s) => reads(s) && (whole ? own(s) === p : own(s).startsWith(p)))
+    const matching = (pool: readonly SessionRow[]) => pool.filter((s) => reads(s) && (whole ? own(s) === p : own(s).startsWith(p)))
+    const hereHits = given === null || ownPrefix ? matching([...dir.here().filter((s) => !s.machine), ...dir.archived(p)]) : []
+    const prefixed = given === null ? [] : matching([...dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${given.toLowerCase()}.`)), ...dir.archived(`${given}.${p}`)])
+    const hits = given === null && hereHits.length === 0 ? matching(dir.remote()) : [...hereHits, ...prefixed]
     const [only] = hits
     if (hits.length > 1) return { ok: false, why: 'ambiguous', word: w, candidates: hits }
     if (!only) return { ok: false, why: 'unknown', word: w, candidates: [] }

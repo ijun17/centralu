@@ -15,6 +15,7 @@ export type RemoteSessionsHost = {
   readonly sessionTexts: Pick<SessionTexts, 'notReadable' | 'notTrusted'>
   readonly noLinks: string
   address(sessionId: string): string | undefined
+  ownIds?(): readonly string[]
   emit(e: NormalizedEvent): void
 }
 
