@@ -85,12 +85,12 @@ export function conversationEvent(
     const sessions = { ...st.sessions, [sessionId]: withSeq }
     const workingSince = trackWorkingSince(st.workingSince, sessions, Date.now())
     const stop = stopAfter(st.stopping[sessionId], cur.state, withSeq.state, workingSince[sessionId])
+    const shown = sessionId === st.focusedSessionId || sessionOnScreen(st, sessionId)
     const trimmed =
       chat !== undefined &&
       chat.length > OFFSCREEN_TRIM_AT &&
-      sessionId !== st.focusedSessionId &&
       !st.history[sessionId]?.loading &&
-      !sessionOnScreen(st, sessionId)
+      (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
         ? trimWindow(chat)
         : null
     const turnBegan = withSeq.state === 'working' && cur.state !== 'working'

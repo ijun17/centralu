@@ -82,6 +82,7 @@ test('Messages in unfocused sessions are trimmed (D-2 windowing)', async ({ page
     const m = (window as any).__mock
     const store = (window as any).__store
     store.getState().focusSession(id)
+    store.getState().setStickToBottom(id, false)
     for (let i = 0; i < 300; i++) {
       m.emit({
         type: 'tool_call',
@@ -468,3 +469,97 @@ function expectSameSpot(shown: Spot, reading: Spot) {
   expect(shown.index, `shown at row ${shown.index} (${shown.into}px in), left at row ${reading.index} (${reading.into}px in)`).toBe(reading.index)
   expect(Math.abs(shown.into - reading.into)).toBeLessThanOrEqual(2)
 }
+
+test('a conversation at the bottom is cut back as answers stream in, and scrolling up reads them back without moving the row being read (#2792)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'long task')
+  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
+  await page.evaluate((sid) => {
+    const m = (window as any).__mock
+    for (let i = 1; i <= 160; i++) {
+      m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: `answer ${i} of the stream.\n` })
+      m.emit({ type: 'turn_complete', sessionId: sid })
+    }
+  }, id)
+  const held = () => page.evaluate((sid) => (window as any).__store.getState().chat[sid].length as number, id)
+  const stream = page.getByTestId('chat-stream')
+  await expect.poll(held).toBeLessThanOrEqual(100)
+  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
+
+  await stream.hover()
+  const before = await held()
+  const topOf = (text: string) =>
+    stream.evaluate((el, t) => {
+      const row = [...el.querySelectorAll('[data-index]')].find((r) => r.textContent?.includes(t))
+      return row ? Math.round(row.getBoundingClientRect().top - el.getBoundingClientRect().top) : null
+    }, text)
+  let reading = ''
+  let at: number | null = null
+  await expect
+    .poll(async () => {
+      if ((await held()) > before) return true
+      await page.mouse.wheel(0, -400)
+      await settled(page, stream)
+      const first = await stream.evaluate((el) => {
+        const rows = [...el.querySelectorAll('[data-index]')]
+        const box = el.getBoundingClientRect()
+        const shown = rows.find((r) => r.getBoundingClientRect().top >= box.top)
+        return shown?.textContent?.match(/answer \d+ /)?.[0] ?? ''
+      })
+      if (first) {
+        reading = first
+        at = await topOf(first)
+      }
+      return false
+    })
+    .toBe(true)
+  await settled(page, stream)
+  expect(reading).not.toBe('')
+  const after = await topOf(reading)
+  expect(after).not.toBeNull()
+  expect(Math.abs((after ?? 0) - (at ?? 0))).toBeLessThanOrEqual(2)
+})
+
+async function settled(page: Page, stream: Locator): Promise<void> {
+  await expect
+    .poll(async () => {
+      const top = await stream.evaluate((el) => el.scrollTop)
+      await nextFrames(page, 5)
+      return top === (await stream.evaluate((el) => el.scrollTop))
+    })
+    .toBe(true)
+}
+
+test('a cut landing while the person holds the pointer at the bottom of a conversation keeps it following, as a scroll of theirs would not (#2792)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'long task')
+  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
+  const answer = (from: number, to: number) =>
+    page.evaluate(
+      ({ sid, from, to }) => {
+        const m = (window as any).__mock
+        for (let i = from; i <= to; i++) {
+          m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: `answer ${i} of the stream.\n` })
+          m.emit({ type: 'turn_complete', sessionId: sid })
+        }
+      },
+      { sid: id, from, to },
+    )
+  const held = () => page.evaluate((sid) => (window as any).__store.getState().chat[sid].length as number, id)
+  const stream = page.getByTestId('chat-stream')
+  await answer(1, 95)
+  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
+
+  const box = (await stream.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40)
+  await page.mouse.down()
+  for (let burst = 0; burst < 5; burst++) {
+    await answer(96 + burst * 60, 155 + burst * 60)
+    await expect.poll(held).toBeLessThanOrEqual(100)
+    await nextFrames(page, 2)
+  }
+  await page.mouse.up()
+
+  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
+  expect(await page.evaluate((sid) => (window as any).__store.getState().stickToBottom[sid], id)).toBeUndefined()
+})

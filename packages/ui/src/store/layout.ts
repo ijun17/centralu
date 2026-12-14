@@ -188,7 +188,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   setStickToBottom(sessionId, sticking) {
     set((s) => {
-      if ((s.stickToBottom[sessionId] ?? true) === sticking) return {}
+      if ((s.stickToBottom[sessionId] ?? true) === sticking) return s
       if (sticking) return { stickToBottom: omitKey(s.stickToBottom, sessionId) }
       return { stickToBottom: { ...s.stickToBottom, [sessionId]: false } }
     })
