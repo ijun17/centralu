@@ -91,5 +91,4 @@ describe('naming a session', () => {
     expect(!r.ok && r.why).toBe('ambiguous')
     expect(!r.ok && r.candidates.map((s) => s.id).sort()).toEqual([row('box').id, row('lab').id])
   })
-
 })

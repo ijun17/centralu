@@ -16,8 +16,8 @@ export type LinkedHostHost = { readonly remoteAgents: Pick<RemoteAgents, 'of' | 
 export class LinkedHost {
   constructor(private readonly host: LinkedHostHost) {}
 
-  sharedId(word: string): string {
-    return this.shared(word)?.id ?? word
+  sharedId(word: string): string | null {
+    return this.shared(word)?.id ?? null
   }
 
   private shared(word: string): SessionRow | null {

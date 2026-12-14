@@ -43,7 +43,7 @@ export type MailAcrossDeps = {
   records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   ownEntries(): FoundEntry[]
-  sharedId?(word: string): string
+  sharedId?(word: string): string | null
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }
   soon?: (fn: () => void) => void

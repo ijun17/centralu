@@ -541,6 +541,13 @@ describe('a session id in either form, on either side (#2898)', () => {
     expect(hub.store.mailbox.messages.recipient(idOf(r), at(hub, H1))).toBeDefined()
   })
 
+  it("a machine's session that names an archived hub session by its bare id is told it is archived, not that no session has it", async () => {
+    const { machine, hub } = await rig()
+    await hub.mgr.archive.trash.trashSession(H1)
+    const r = await tool(machine, W1, 'send', { to: H1.slice(0, 8), text: 'still there?', kind: 'note' })
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining('is archived, and an archived session gets no mail') })
+  })
+
   it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
     const { machine } = await rig()
     for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {

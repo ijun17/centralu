@@ -34,7 +34,7 @@ export type HostMailSessions = {
   projectTrusted(projectId: string): boolean
   onLinkedMachine?(id: string): { name: string } | undefined
   appName?(app: { projectId: string | null; appId: string }): string | undefined
-  sharedId?(word: string): string
+  sharedId?(word: string): string | null
   signedOut?(id: string): Promise<string | null>
 }
 
@@ -127,7 +127,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     ...(opts.now ? { now: opts.now } : {}),
     log: (line) => console.error(line),
-    sharedId: (word) => sessions.sharedId?.(word) ?? word,
+    sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
     ownEntries: () =>
       sessions.listSessions().map((s) => entryOf(s, { address: addressOf(s.id), project: s.projectId ? reach.projectLabel(s.projectId) : null, machine: null })),
   })

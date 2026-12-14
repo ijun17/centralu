@@ -5,7 +5,6 @@ import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
-import { SHORT_ID_CHARS } from '../kernel/session-ref.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -181,10 +180,9 @@ export class MailAcross extends AcrossReceipts {
     const route = this.route(to)
     if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
     if (route.kind === 'here') {
-      const named = to
-      to = this.shared(to)
-      const id = sessionIdOf(named) ?? ''
-      if (to === named && id.length === SHORT_ID_CHARS) return { ok: false, why: 'unknown_session', text: `No session on ${this.selfName()} has the id ${JSON.stringify(oneLineText(id, 80))}.` }
+      const shared = this.shared(to)
+      if (shared === null) return this.noSession(sessionIdOf(to) ?? to)
+      to = shared
     }
     if (route.kind === 'hub') return { ok: false, why: 'elsewhere', text: `That session is not on ${this.selfName()} or a machine it links.` }
     if (route.kind === 'machine') {
@@ -205,13 +203,19 @@ export class MailAcross extends AcrossReceipts {
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
-    const to = this.shared(this.d.mailbox.sessionAddress(p.to))
-    return this.write(from, to, p)
+    const to = this.d.mailbox.sessionAddress(p.to)
+    return this.write(from, this.shared(to) ?? to, p)
   }
 
-  private shared(address: string): string {
+  private noSession(id: string): HubMailResult {
+    return { ok: false, why: 'unknown_session', text: `No session on ${this.selfName()} has the id ${JSON.stringify(oneLineText(id, 80))}.` }
+  }
+
+  private shared(address: string): string | null {
     const party = parseAddress(address)
-    return party?.kind === 'session' && this.d.sharedId ? this.d.mailbox.sessionAddress(this.d.sharedId(party.sessionId)) : address
+    if (party?.kind !== 'session' || !this.d.sharedId) return address
+    const id = this.d.sharedId(party.sessionId)
+    return id === null ? null : this.d.mailbox.sessionAddress(id)
   }
 
   private write(

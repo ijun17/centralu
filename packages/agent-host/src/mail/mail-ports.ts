@@ -7,6 +7,8 @@ import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
 import type { MailImpl, MailPort, MailTo } from './port.js'
 
+const NOT_THERE = new Set(['unknown_session', 'bad_address', 'link_down'])
+
 export type MailCaller = { askedBy: string | null; fromHub: boolean; app: string | null }
 
 export type MailPortsHost = {
@@ -59,7 +61,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       const tool = t.impl === local ? await host.signedOut(t.to) : null
       if (tool) throw new MailRefused({ why: 'signed_out', to: t.to, tool })
       const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) }).catch((e: unknown) => {
-        throw t.guessed !== undefined && e instanceof MailRefused && e.refusal.why === 'across' && e.refusal.said.fact !== 'unsure' ? new MailRefused({ why: 'unknown_session', word: t.guessed }) : e
+        throw t.guessed !== undefined && e instanceof MailRefused && e.refusal.why === 'across' && e.refusal.said.fact === 'refused' && NOT_THERE.has(e.refusal.said.why) ? new MailRefused({ why: 'unknown_session', word: t.guessed }) : e
       })
       if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
       return { ...sent, owed: host.stillOwed(me(caller), sent.to) }
