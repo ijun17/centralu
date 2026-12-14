@@ -20,7 +20,7 @@ type InboxKeys = {
   back: () => void
   show: (row: WaitingRow, place: number) => void
   openSession: (id: string) => void
-  openListed: (id: string) => void
+  openListed: (mail: MailItem) => void
 }
 
 export function useInboxKeys(k: InboxKeys): void {
@@ -53,11 +53,11 @@ export function useInboxKeys(k: InboxKeys): void {
         else if (row) show(row, cursor)
       } else if (action === 'done') {
         if (item && doneable(item)) void useStore.getState().markDone(item.id)
-        else if (row?.kind === 'mail') openListed(row.mail.id)
+        else if (row?.kind === 'mail') openListed(row.mail)
       } else if (action === 'choose') {
         const button = keyMail && panel.querySelector<HTMLButtonElement>(`[data-testid="mail-ask-choices-${CSS.escape(keyMail.id)}-${e.key}"]`)
         if (button && !button.disabled) button.click()
-        else if (!right && row?.kind === 'mail' && row.mail.choices?.length) openListed(row.mail.id)
+        else if (!right && row?.kind === 'mail' && row.mail.choices?.length) openListed(row.mail)
       } else if (action === 'allow' || action === 'deny') {
         const button = item && approvalButton(panel, item.id, action, right?.kind === 'session' && right.id === item.id)
         if (button && !button.disabled) button.click()

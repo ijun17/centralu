@@ -66,7 +66,7 @@ function Delivered({ read }: { read: Read }) {
             onClick={() => {
               const store = useStore.getState()
               store.toggleInbox(true)
-              void store.openMail(m.id)
+              void store.openMail(m)
             }}
           >
             Open in Inbox

@@ -55,8 +55,10 @@ export function mailChains(feed: readonly MailItem[], waiting: readonly MailItem
 
 export const hasSession = (it: InboxItem): boolean => !it.proposal && !it.arrival
 
+export const rowOfMail = (rows: readonly WaitingRow[], id: string): number => rows.findIndex((r) => r.kind === 'mail' && r.mail.id === id)
+
 export const openedLeft = (openedId: string | undefined, fromList: string | null, rows: readonly WaitingRow[]): boolean =>
-  openedId !== undefined && openedId === fromList && !rows.some((r) => r.kind === 'mail' && r.mail.id === openedId)
+  openedId !== undefined && openedId === fromList && rowOfMail(rows, openedId) < 0
 
 export function paneShows(opened: MailOpened | null, wide: boolean, row: WaitingRow | undefined, cover: string | null): PaneShows | null {
   if (opened) return { kind: 'mail', mail: opened.mail, thread: opened.chain.length > 0 ? opened.chain : [opened.mail, ...opened.replies] }
