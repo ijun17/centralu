@@ -65,6 +65,7 @@ export function mailPeers(o: {
             const state = mirrored(machineId, sessionId)?.state
             return typeof state === 'string' ? state : undefined
           },
+          machineSessionIds: () => machines.all().flatMap((m) => (m.lastKnown('sessions') ?? []).flatMap((s) => (isObj(s) && typeof s.id === 'string' ? [`${m.id}.${s.id}`] : []))),
           machineDirectory: () => {
             const entries: FoundEntry[] = []
             const away: { name: string; why: string }[] = []

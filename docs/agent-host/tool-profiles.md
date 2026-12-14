@@ -233,9 +233,11 @@ A session is named by its id (`session-ref.ts`):
   prefix that names this host (its id at a hub, or its own hub label) reads as here. A short id without a prefix is this
   machine's session when one has it, else the one linked machine's session that has it (two are answered with both);
   on a linked machine, an id no session here has goes to the one hub that takes its mail (`MailAcross.shownAddress`).
-  The hub answers an id it has no session for as unknown, and the session is then told no session it can see has the
-  id, in the form it typed (`mailPorts`); any other answer (archived, a hub that is away) is passed on as it is. A hub
-  from before this answers an unknown short id as archived.
+  The hub completes a bare id against its own sessions, then its other machines' (one match, `onOtherMachine`), and
+  answers an id it has no session for as unknown; the session is then told no session it can see has the id, in the
+  form it typed (`mailPorts`). Any other answer (archived, a hub or machine that is away) is passed on as it is. A hub
+  from before this answers an unknown short id as archived: accepted, since a hub and its machines are updated with
+  each release on the same day (decided 2026-12-14).
 - **Shown** as `"name" (short id)` (`label`), in every answer, notice and list, so what a model copies reads back.
 - **Resolved** by `resolve`: live and archived sessions here, the linked machines' sessions, and the handoff record. A
   handed-off session comes with the session that took over. A session the caller's role does not read is answered as one

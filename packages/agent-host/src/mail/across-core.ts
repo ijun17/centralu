@@ -32,6 +32,7 @@ export type AcrossPeers = {
   machineSession?(machineId: string, sessionId: string): string | undefined
   machineState?(machineId: string, sessionId: string): string | undefined
   machineDirectory?(): { entries: FoundEntry[]; away: { name: string; why: string }[] }
+  machineSessionIds?(): string[]
   parentOf?(qualifiedId: string): string | undefined
   selfName(): string
   onConnect?(fn: () => void): void

@@ -560,6 +560,18 @@ describe('a session id in either form, on either side (#2898)', () => {
     expect(r.text).not.toContain('no session you can see')
   })
 
+  it("a machine's session names a session of the hub's other machine by its bare id, as that machine shows it", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const r = await tool(machine, W1, 'send', { to: sid('w2').slice(0, 8), text: 'by the bare id', kind: 'note' })
+    expect(r.text).toMatch(/^Sent /)
+    expect(second.store.mailbox.messages.recipient(idOf(r), at(second, sid('w2')))).toBeDefined()
+  })
+
   it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
     const { machine } = await rig()
     for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {

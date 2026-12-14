@@ -5,6 +5,7 @@ import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
+import { idCompletes } from '../kernel/session-ref.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -177,13 +178,14 @@ export class MailAcross extends AcrossReceipts {
       to = this.d.mailbox.sessionAddress(parentId)
     } else to = p.to
     if (to === PERSON) return this.write(sender, PERSON, p)
-    const route = this.route(to)
-    if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
-    if (route.kind === 'here') {
-      const shared = this.shared(to)
-      if (shared === null) return this.noSession(sessionIdOf(to) ?? to)
+    if (this.route(to)?.kind === 'here') {
+      const id = sessionIdOf(to) ?? to
+      const shared = this.shared(to) ?? this.onOtherMachine(machine.id, id)
+      if (shared === null) return this.noSession(id)
       to = shared
     }
+    const route = this.route(to)
+    if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
     if (route.kind === 'hub') return { ok: false, why: 'elsewhere', text: `That session is not on ${this.selfName()} or a machine it links.` }
     if (route.kind === 'machine') {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
@@ -205,6 +207,12 @@ export class MailAcross extends AcrossReceipts {
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
     const to = this.d.mailbox.sessionAddress(p.to)
     return this.write(from, this.shared(to) ?? to, p)
+  }
+
+  private onOtherMachine(asking: string, id: string): string | null {
+    const hits = (this.peers?.machineSessionIds?.() ?? []).filter((q) => !q.startsWith(`${asking}.`) && idCompletes(id, q.slice(q.indexOf('.') + 1)))
+    const [only] = hits
+    return only && hits.length === 1 ? this.d.mailbox.sessionAddress(only) : null
   }
 
   private noSession(id: string): HubMailResult {
