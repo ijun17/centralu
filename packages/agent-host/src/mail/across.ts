@@ -5,6 +5,8 @@ import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
+import { noSession, onlyOne, otherMachineSession, partyShown } from './across-ids.js'
+import { later } from '../kernel/later.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -15,6 +17,8 @@ type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; from: { hubId: 
 const FOREIGN_ID = /^[^\s/]{1,120}\.m_[0-9A-Za-z]{10,40}$/
 
 export class MailAcross extends AcrossReceipts {
+  readonly refusedAway = later<(host: { id: string; name: string }, sessionId: string, to: string) => void>('the record of mail refused while a computer was away')
+
   async send(sessionId: string, input: SendInput): Promise<AcrossSent> {
     return this.sendFrom(this.d.mailbox.sessionAddress(sessionId), input)
   }
@@ -41,18 +45,20 @@ export class MailAcross extends AcrossReceipts {
       return { refused: { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } } }
     }
     const hubs = this.peers?.hubs?.() ?? []
-    const [only] = hubs
-    if (only && hubs.length === 1) return { address: sessionAddress(only.id, PERSON_ID) }
+    const only = onlyOne(this.peers?.hubs?.() ?? [])
+    if (only) return { address: sessionAddress(only.id, PERSON_ID) }
     if (fromHub) {
       return { refused: { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } } }
     }
     return hubs.length > 1 ? { several: true } : null
   }
 
-  shownAddress(word: string): string | null {
+  shownAddress(word: string): { address: string; guess: boolean } | null {
     const dot = word.indexOf('.')
-    const hub = dot > 0 ? this.peers?.hubs?.().find((h) => h.label === word.slice(0, dot)) : undefined
-    return hub ? sessionAddress(hub.id, word.slice(dot + 1)) : null
+    const labelled = dot > 0 ? this.peers?.hubs?.().find((h) => h.label === word.slice(0, dot)) : undefined
+    if (labelled) return { address: sessionAddress(labelled.id, word.slice(dot + 1)), guess: false }
+    const only = onlyOne(this.peers?.hubs?.() ?? [])
+    return only ? { address: sessionAddress(only.id, word), guess: true } : null
   }
 
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
@@ -69,7 +75,10 @@ export class MailAcross extends AcrossReceipts {
     if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
     const way = this.way(sender, input.to, kept)
     if ('why' in way) return { ok: false, ...way }
-    if (!way.peer.reachable) return unreachable(way.peer)
+    if (!way.peer.reachable) {
+      if (sessionId) this.refusedAway.peek()?.({ id: 'hubId' in way.from ? way.from.hubId : way.from.machineId, name: way.peer.name }, sessionId, partyShown(this.label(input.to, sender), this.d.reach.shownId(input.to, sender)))
+      return unreachable(way.peer)
+    }
     const id = this.idFor(sender, input.to, kept, way.peer.name)
     const r = this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text)))
     return this.wrote(sender, r.ok ? this.completed(input.to, r.address, way.from) : input.to, kept, way.peer.name, r)
@@ -126,6 +135,7 @@ export class MailAcross extends AcrossReceipts {
     const h = this.peers?.hub?.(started.id)
     const name = h?.name ?? (displayName(started.name, 120) || 'the computer that started this session')
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
+    if (!h.reachable) this.refusedAway.peek()?.({ id: started.id, name }, sessionId, 'your parent')
     const id = this.idFor(sender, 'parent', kept, name)
     const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...this.fieldsFor(fields, h), id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
@@ -169,14 +179,20 @@ export class MailAcross extends AcrossReceipts {
       to = this.d.mailbox.sessionAddress(parentId)
     } else to = p.to
     if (to === PERSON) return this.write(sender, PERSON, p)
+    if (this.route(to)?.kind === 'here') {
+      const id = sessionIdOf(to) ?? to
+      const other = otherMachineSession(this.peers?.machineSessionIds?.() ?? [], machine.id, id)
+      const shared = this.shared(to) ?? (other === null ? null : this.d.mailbox.sessionAddress(other))
+      if (shared === null) return noSession(this.selfName(), id)
+      to = shared
+    }
     const route = this.route(to)
     if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
-    if (route.kind === 'here') to = this.shared(to)
     if (route.kind === 'hub') return { ok: false, why: 'elsewhere', text: `That session is not on ${this.selfName()} or a machine it links.` }
     if (route.kind === 'machine') {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
-      if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
+      if (!m) return noSession(this.selfName(), `${route.machineId}.${route.sessionId}`)
       const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, ...this.fieldsFor({ text: p.text, ...pick(p) }, m) } satisfies HostMailParams)
       return r.ok
         ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
@@ -191,13 +207,15 @@ export class MailAcross extends AcrossReceipts {
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
-    const to = this.shared(this.d.mailbox.sessionAddress(p.to))
-    return this.write(from, to, p)
+    const to = this.d.mailbox.sessionAddress(p.to)
+    return this.write(from, this.shared(to) ?? to, p)
   }
 
-  private shared(address: string): string {
+  private shared(address: string): string | null {
     const party = parseAddress(address)
-    return party?.kind === 'session' && this.d.sharedId ? this.d.mailbox.sessionAddress(this.d.sharedId(party.sessionId)) : address
+    if (party?.kind !== 'session' || !this.d.sharedId) return address
+    const id = this.d.sharedId(party.sessionId)
+    return id === null ? null : this.d.mailbox.sessionAddress(id)
   }
 
   private write(

@@ -101,6 +101,7 @@ export async function machineHost(
     const apps = o.apps ? hostApps(store, mgr) : null
     apps?.linked.peers.set(appsPeers({ hubs, settings: store.settings }))
     if (apps && mail) apps.linked.tell.set(appsBackNotice(mail.mailbox, id))
+    if (apps && mail) mail.across.refusedAway.set((host, sessionId, to) => apps.linked.mailedAway(host, sessionId, to))
     if (apps) appsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.linkedNotices.set(linkedNotices({ hubs }))
     if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ hubs }))

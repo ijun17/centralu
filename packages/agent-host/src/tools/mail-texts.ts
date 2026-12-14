@@ -98,6 +98,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
     case 'assistant_mail':
       return toolRefusal(what, "the Assistant's mail is read only by the Assistant.")
     case 'across': {
+      if (r.said.fact === 'refused' && r.said.why === 'unknown_session') return toolRefusal(what, unresolvedText({ ok: false, why: 'unknown', word: ops.party(r.to)?.id ?? r.to, candidates: [] }))
       const gone = r.said.fact === 'refused' && r.said.why === 'gone' ? ops.party(r.to) : undefined
       return gone ? archivedRefusal(what, gone) : toolRefusal(what, acrossRefused(r.said, partyText(r.to, ops)))
     }

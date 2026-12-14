@@ -36,6 +36,7 @@ export type AppsAcrossDeps = {
   hubs: LinkedHubs
   reverse: Pick<ReverseCallTable, 'onReverse'>
   mailbox: Pick<Mailbox, 'notice'>
+  mailAcross: { readonly refusedAway: { set(record: LinkedApps['mailedAway']): void } }
   hostId: string
   selfName: () => string
   parentProject: (qualifiedSessionId: string) => string | null
@@ -119,6 +120,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
       })
       linkedApps.peers.set(appsPeers({ machines: o.machines, hubs: o.hubs, settings: store.settings }))
       linkedApps.tell.set(appsBackNotice(o.mailbox, o.hostId))
+      o.mailAcross.refusedAway.set((host, sessionId, to) => linkedApps.mailedAway(host, sessionId, to))
       deps.sessions.linkedNotices.set(linkedNotices({ machines: o.machines, hubs: o.hubs }))
       deps.sessions.linkedApprovals.set(linkedApprovals({ machines: o.machines, hubs: o.hubs }))
     },

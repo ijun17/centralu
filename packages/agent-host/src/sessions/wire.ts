@@ -393,7 +393,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const cards = wireCards({ host: parts })
   const children = wireChildren({ host: parts, modules })
   const handoffs = wireHandoff({ host: parts, modules })
-  const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
+  const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id), ownIds: () => modules().mail.view.ownIds(), hubs: () => modules().mail.view.hubs() })
   const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts, modules) })
   const apps = new SessionAppWiring(parts, modules)
   const access = new SessionAccess({

@@ -1698,11 +1698,18 @@ Never a fallback to a copy: an app of another machine that cannot be reached ans
   link is back.
 - **Back.** A refused call is never made again by itself, since a call may change something there. The waste is the
   session idling: once the host is back (a machine answering the hub's offer, or a hub offering again to a machine),
-  each session whose call it refused in the last `LINK_HOLD_MS` (10 minutes) gets one
-  Centralu notice in its mail, "<host> is reachable again; <app> was not called while it was away" (`LinkedApps.back`,
-  wired by `appsBackOn`). An offer answered also comes while the host is still away or does not answer app calls on
-  that connection, so a session's record waits until it can call the host. An older call is not told: its session has
-  moved on. Nor is an app the session has called since the host could take it. A call of a tool not in a list the
+  each session whose call it refused while it was away, however long ago, gets one Centralu notice in its mail, "<host>
+  is reachable again; <app> was not called while it was away" (`LinkedApps.back`, wired by `appsBackOn`). The 10-minute
+  window that dropped older calls is gone (owner, 2026-12-14, #2891): an absence longer than it left a session with no
+  notice at all. Mail a session sent there while it was away and that was refused (`MailAcross.refusedAway`) goes in the
+  same notice: "<host> is reachable again; your mail to "w1" (…) was not sent. Send it again if needed.", or with both,
+  "… was not sent and <app> was not called. Retry if needed." (one line when both are told at the same offer; the app
+  part waits until the host answers app calls, so it can come as a second line). Mail a hub refused because the hub's
+  other machine was away is not known here as such and gets no notice. An archived or deleted session gets nothing
+  (`forget`). An
+  offer answered also comes while the host is still away or does not answer app calls on that connection, so a
+  session's app record waits until it can call the host. An app the session has called since the host could take it is
+  not told. A call of a tool not in a list the
   session has is not kept, as it would be refused there too; with no list yet, it is. A copy withheld by a hub that is
   reachable is not kept either: that hub was not away. Kept in memory, so a restart of the caller's host forgets them.
 - **An older machine** answers `host.apps` "Unknown method": "Update Centralu on <machine> to use its apps from here".

@@ -2,12 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as kit from './external/test-helpers.js'
 import { insideProjectRefusal } from './external/runtime.js'
 import { sessionAddress } from '../kernel/address.js'
-import { LINK_HOLD_MS, LinkedApps, type LinkedTool } from './linked-apps.js'
+import { LinkedApps, type LinkedTool } from './linked-apps.js'
+
 import { runCleanups } from '../links/links-world.test-helpers.js'
 import { hubHost, machineHost, H1 } from '../links/reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-helpers.js'
+
+const LONG_AGO_MS = 60 * 60_000
 
 afterEach(runCleanups)
 
@@ -173,6 +176,38 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
 })
 
+describe('a session whose mail was refused while its computer was away hears once that it is back (#2891)', () => {
+  const host = { id: 'm1', name: 'Box' }
+  const rig = () => {
+    const linked = new LinkedApps()
+    const told: [string, string][] = []
+    linked.tell.set((id, body) => void told.push([id, body]))
+    return { linked, told }
+  }
+
+  it('names each recipient once, and says it once', () => {
+    const { linked, told } = rig()
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.mailedAway(host, 's1', '"w2" (m1.b2b2b2b2)')
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.mailedAway(host, 's2', '"w1" (m1.a1a1a1a1)')
+    linked.back('m1')
+    linked.back('m1')
+    expect(told).toEqual([
+      ['s1', 'Box is reachable again; your mail to "w1" (m1.a1a1a1a1) and "w2" (m1.b2b2b2b2) was not sent. Send it again if needed.'],
+      ['s2', 'Box is reachable again; your mail to "w1" (m1.a1a1a1a1) was not sent. Send it again if needed.'],
+    ])
+  })
+
+  it('tells an archived or deleted session nothing', () => {
+    const { linked, told } = rig()
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.forget('s1')
+    linked.back('m1')
+    expect(told).toEqual([])
+  })
+})
+
 describe('a session whose app call was refused while its host was away hears once that the host is back', () => {
   const app = (appId: string) => ({ projectId: 'p', project: 'proj', appId, name: appId, description: '', tools: [], root: true })
   function rig() {
@@ -194,7 +229,7 @@ describe('a session whose app call was refused while its host was away hears onc
   }
   afterEach(() => vi.restoreAllMocks())
 
-  it('names each app once, per session, only for calls within LINK_HOLD_MS, and only once', async () => {
+  it('names each app once, per session, however long ago it was refused, and only once (#2891)', async () => {
     const { linked, told, ref, away } = rig()
     for (const s of ['s1', 's2', 's3', 's4']) await linked.refresh(s)
     away(true)
@@ -202,18 +237,19 @@ describe('a session whose app call was refused while its host was away hears onc
     await linked.call('s3', ref('board'), 'peek', {}, { name: 'board' })
     now.mockReturnValue(1_000_001)
     await linked.call('s4', ref('notes'), 'peek', {}, { name: 'notes' })
-    now.mockReturnValue(1_000_000 + LINK_HOLD_MS)
+    now.mockReturnValue(1_000_000 + LONG_AGO_MS)
     for (const appId of ['board', 'notes', 'board']) expect((await linked.call('s1', ref(appId), 'peek', {}, { name: appId })).error).toMatch(/Box is not reachable.*nothing ran/)
     await linked.call('s2', ref('board', 'm2'), 'peek', {}, { name: 'board' })
-    now.mockReturnValue(1_000_001 + LINK_HOLD_MS)
+    now.mockReturnValue(1_000_001 + LONG_AGO_MS)
     away(false)
     linked.back('m1')
     expect(told).toEqual([
+      ['s3', 'Box is reachable again; board was not called while it was away. Call it again if it is still needed.'],
       ['s4', 'Box is reachable again; notes was not called while it was away. Call it again if it is still needed.'],
       ['s1', 'Box is reachable again; board and notes were not called while it was away. Call them again if they are still needed.'],
     ])
     linked.back('m1')
-    expect(told).toHaveLength(2)
+    expect(told).toHaveLength(3)
     linked.back('m2')
     expect(told.at(-1)).toEqual(['s2', 'Other box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
   })

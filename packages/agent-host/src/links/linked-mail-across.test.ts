@@ -516,3 +516,79 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(r).toEqual({ ok: false, why: 'unknown_message', text: expect.stringMatching(/most likely reached you while the link failed during its sending.*Send your answer again as a new message/) })
   })
 })
+
+describe('a session id in either form, on either side (#2898)', () => {
+  it("a machine's session names a session of its own machine as the hub shows it, <machine>.<id>, and it is read and mailed here", async () => {
+    const { machine, hub } = await rig()
+    const asHubShows = `m1.${C1.slice(0, 8)}`
+    expect((await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'read', args: { sessionId: asHubShows } })).isError).not.toBe(true)
+    const r = await tool(machine, W1, 'send', { to: asHubShows, text: 'local by the hub form', kind: 'note' })
+    expect(machine.store.mailbox.messages.recipient(idOf(r), at(machine, C1))).toBeDefined()
+    expect(hub.store.mailbox.messages.message(idOf(r))).toBeUndefined()
+  })
+
+  it("a hub session names a machine's session by its bare id, as that machine shows it", async () => {
+    const { machine, hub } = await rig()
+    const r = await tool(hub, H1, 'send', { to: W1.slice(0, 8), text: 'by the bare id', kind: 'note' })
+    expect(r.text).toMatch(/^Sent /)
+    expect(machine.store.mailbox.messages.recipient(idOf(r), at(machine, W1))).toBeDefined()
+  })
+
+  it("a machine's session names a hub session by its bare id, as the hub shows it", async () => {
+    const { machine, hub } = await rig()
+    const r = await tool(machine, W1, 'send', { to: H1.slice(0, 8), text: 'by the bare id', kind: 'note' })
+    expect(r.text).toMatch(/^Sent /)
+    expect(hub.store.mailbox.messages.recipient(idOf(r), at(hub, H1))).toBeDefined()
+  })
+
+  it("a machine's session that names an archived hub session by its bare id is told it is archived, not that no session has it", async () => {
+    const { machine, hub } = await rig()
+    await hub.mgr.archive.trash.trashSession(H1)
+    const r = await tool(machine, W1, 'send', { to: H1.slice(0, 8), text: 'still there?', kind: 'note' })
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining('is archived, and an archived session gets no mail') })
+  })
+
+  it("a machine's session that names a session of the hub's other machine, <machine>.<id> as the hub shows it, while that machine is down is told so, not that no session has it", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1)
+    await hub.router.handle('machines.disconnect', { machineId: 'm2' })
+    const r = await tool(machine, W1, 'send', { to: `m2.${sid('w2').slice(0, 8)}`, text: 'are you there?', kind: 'note' })
+    expect(r).toMatchObject({ isError: true })
+    expect(r.text).not.toContain('no session you can see')
+  })
+
+  it("a machine's session names a session of the hub's other machine by its bare id, as that machine shows it", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const label = machine.hubs.mailHubs()[0]!.label
+    const r = await tool(machine, W1, 'send', { to: sid('w2').slice(0, 8), text: 'which branch?', kind: 'ask' })
+    expect(r.text).toContain(`(${label}.m2.${sid('w2').slice(0, 8)})`)
+    expect(second.store.mailbox.messages.recipient(idOf(r), at(second, sid('w2')))).toBeDefined()
+    expect((await tool(second, sid('w2'), 'reply', { mailId: idOf(r), kind: 'answer', text: 'main' })).text).toMatch(/^Answered /)
+    await eventually(() => machine.store.mailbox.messages.recipient(idOf(r), at(hub, `m2.${sid('w2')}`))?.settled === 'answered')
+  })
+
+  it("a machine's session that gives a sessions tool a hub session's id is told it is on the hub and that mail reaches it", async () => {
+    const { machine } = await rig()
+    const id = `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`
+    const r = await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'stop', args: { sessionId: id } })
+    expect(r).toEqual({ isError: true, text: `Not stopped: "${id}" is on Hub mac; this tool reaches it only there. Mail reaches it: mail(action="send", args={to: "${id}", kind: "ask", text: "…"}).` })
+    const upper = id.toUpperCase()
+    const read = await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'read', args: { sessionId: upper } })
+    expect(read).toEqual({ isError: true, text: `Not read: "${upper}" is on Hub mac; this tool reaches it only there. Mail reaches it: mail(action="send", args={to: "${upper}", kind: "ask", text: "…"}).` })
+  })
+
+  it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
+    const { machine } = await rig()
+    for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {
+      expect(await tool(machine, W1, 'send', { to: typed, text: `to nobody at ${typed}`, kind: 'note' })).toEqual({ isError: true, text: `Not sent: no session you can see has the id "${typed}".` })
+    }
+  })
+})

@@ -247,6 +247,14 @@ aside only while its reader has an open ask q, sent after M reached it (today's 
 - **(c) a new conversation to another agent, when M is itself a task** (M starts a conversation): work delegated
   for M. The person is not "another agent", so (c) never keeps a pause that (b) ended.
 
+M is also set aside while **its asker's computer is away** (#2891, owner 2026-12-14; `MailAcross.away`, read in
+`MailReminders.sweep`): no reminder, no rest counted and no "did not answer", since an answer could not be sent there.
+Reminders and that judgment run only on the reader's host, so this one rule covers both. When the computer is back the
+clock starts again from nothing. Limits: a machine knows only whether its hub is away, not the hub's other machines,
+so an ask from a sibling machine that is away while the hub is up is not set aside; a short reconnect a sweep happens to
+see counts as an absence; and the rest total is the reader's, so a reader that keeps owing an unpaused ask carries it
+over to an ask that comes back from a pause.
+
 About 14 lines in `unanswered()` (mail/owed-replies.ts:37-44).
 
 "The person has written to the reader since q" is one new store read beside `newestPersonMessage`

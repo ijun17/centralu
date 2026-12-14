@@ -16,12 +16,12 @@ export type LinkedHostHost = { readonly remoteAgents: Pick<RemoteAgents, 'of' | 
 export class LinkedHost {
   constructor(private readonly host: LinkedHostHost) {}
 
-  sharedId(word: string): string {
-    return this.shared(word)?.id ?? word
+  sharedId(word: string): string | null {
+    return this.shared(word)?.id ?? (this.shared(word, () => true) ? word : null)
   }
 
-  private shared(word: string): SessionRow | null {
-    const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, (s) => !s.isAssistant)
+  private shared(word: string, reads = (s: SessionRow) => !s.isAssistant): SessionRow | null {
+    const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, reads)
     return named.ok ? named.session : null
   }
 

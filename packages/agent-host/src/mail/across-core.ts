@@ -32,6 +32,7 @@ export type AcrossPeers = {
   machineSession?(machineId: string, sessionId: string): string | undefined
   machineState?(machineId: string, sessionId: string): string | undefined
   machineDirectory?(): { entries: FoundEntry[]; away: { name: string; why: string }[] }
+  machineSessionIds?(): string[]
   parentOf?(qualifiedId: string): string | undefined
   selfName(): string
   onConnect?(fn: () => void): void
@@ -43,7 +44,7 @@ export type MailAcrossDeps = {
   records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   ownEntries(): FoundEntry[]
-  sharedId?(word: string): string
+  sharedId?(word: string): string | null
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }
   soon?: (fn: () => void) => void
@@ -112,6 +113,13 @@ export class AcrossCore {
   foreign(address: string): boolean {
     const r = this.route(address)
     return r !== null && r.kind !== 'here'
+  }
+
+  away(address: string): boolean {
+    const r = this.route(address)
+    if (r?.kind === 'machine') return this.peers?.machine?.(r.machineId)?.reachable === false
+    if (r?.kind === 'hub') return this.peers?.hub?.(r.hubId)?.reachable === false
+    return false
   }
 
   foreignName(address: string): { name: string } | undefined {
