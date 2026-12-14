@@ -14,7 +14,8 @@
 ## Verified
 
 <!-- What you actually ran, and what it said. Numbers if you measured something:
-     "9.4ms -> 0.275ms, 7-sample median" beats "faster". -->
+     "9.4ms -> 0.275ms, 7-sample median" beats "faster". A code change names its unit tests at the head:
+     "At <sha>: N files, M tests passed" (queue_merge refuses without it). -->
 
 ## Situations checked
 

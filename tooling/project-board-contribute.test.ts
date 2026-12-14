@@ -5,6 +5,7 @@ import {
   closedIssues,
   closesProblems,
   closesSection,
+  vitestCounts,
   commitProblems,
   englishProblems,
   fillTemplate,
@@ -118,6 +119,20 @@ describe('the rules for public text', () => {
 
   const URL = (n: number) => `https://github.com/ijun17/centralu/issues/${n}`
   const described = (closes: string) => `## Why\n\nBecause.\n\n## Closes\n\n${closes}\n\n## Not exercised\n\nNothing`
+  it('reads the vitest counts of Verified and the commits they were run at, not open_pr\'s own pre-pr line nor another runner\'s counts (#2900)', () => {
+    const verified = (text: string) => `## Why\n\nBecause.\n\n## Verified\n\n${text}\n\n## Closes\n\nCloses #1`
+    const counts = (text: string) => vitestCounts(verified(text)).map((c: { commits: string[] }) => c.commits)
+    expect(counts('At 7b7eb91b5: `vitest run --changed origin/main`: 10 files, 362 tests passed (1 skipped).')).toEqual([['7b7eb91b5']])
+    expect(counts('At the head 1ab53de17:\n- `vitest --changed`: 12 test files, 140 tests passed\n- related: passed 1 file, 6 tests')).toEqual([['1ab53de17'], ['1ab53de17']])
+    expect(counts('Vitest at 0123456789:\n Test Files  9 passed (9)\n      Tests  88 passed (88)')).toEqual([['0123456789']])
+    expect(counts('vitest related passed 412 (31 files) at 5e3b0caa2')).toEqual([['5e3b0caa2']])
+    expect(counts('At the head: 26 files, 300 tests passed.')).toEqual([[]])
+    expect(counts('At 7b7eb91b5:\n\n10 files, 362 tests passed.')).toEqual([[]])
+    expect(counts('`pnpm pre-pr` passed at 7b7eb91b5c: lint on the changed files, tsc at 1 head(s), 3 files, 9 tests passed.')).toEqual([])
+    expect(counts('At 7b7eb91b5: e2e 46 passed, 80 passed, 1 skipped; cargo test result: ok. 153 passed; pre-pr revert: 6 tests of 3 changed files failing; touches 2,704 files; guard/comments (60 passed).')).toEqual([])
+    expect(vitestCounts('## Why\n\nAt 7b7eb91b5: 10 files, 362 tests passed.')).toEqual([])
+  })
+
   it('reads what a description closes: one issue per keyword, as GitHub links it, none in code', () => {
     expect(closedIssues('Closes #1\nfixes: #2\nResolves ijun17/centralu#3', 'ijun17/centralu')).toEqual(['#1', '#2', '#3'])
     expect(closedIssues(`Closes ${URL(4)}\nCloses owner/repo#5\nCloses #1 #6`, 'ijun17/centralu')).toEqual(['#4', 'owner/repo#5', '#1'])

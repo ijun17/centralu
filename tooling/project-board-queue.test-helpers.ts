@@ -100,6 +100,9 @@ if (args[0] === 'issue' && args[1] === 'view') {
   if (st.mainError) fail('Not Found (HTTP 404)')
   const m = st.main ?? { sha: 'main0', tree: 'tree-main0' }
   out({ sha: m.sha, commit: { tree: { sha: m.tree } } })
+} else if (path && path.startsWith(R + '/commits/') && /\/commits\/[0-9a-f]{7,40}$/.test(path)) {
+  const sha = path.split('/').pop()
+  out({ sha, commit: { tree: { sha: (st.trees ?? {})[sha] ?? 'tree-' + sha } } })
 } else if (path && path.startsWith(R + '/commits/queue%2F')) {
   // A batch branch's head: where the merges left it (headLost: reads that fail on the connection first)
   st.headReads = (st.headReads ?? 0) + 1
@@ -290,10 +293,11 @@ export const ghRun = (conclusion: string | null, attempt = 1, sha = SHA, extra: 
   created_at: '2026-10-17T08:00:00Z',
   ...extra,
 })
+export const verifiedAt = (sha: string) => `## Verified\n\nAt ${sha.slice(0, 9)}: 3 files, 20 tests passed.\n\n`
 export const ghPr = (number: number, extra: Record<string, unknown> = {}) => ({
   number,
   title: `feat(apps): change ${number}`,
-  body: '## Why\n\nBecause.\n\n## Closes\n\nCloses #956\n\nCo-Authored-By: Someone <x@example.com>',
+  body: `## Why\n\nBecause.\n\n${verifiedAt(String(extra.headRefOid ?? SHA))}## Closes\n\nCloses #956\n\nCo-Authored-By: Someone <x@example.com>`,
   state: 'OPEN',
   isDraft: false,
   mergeable: 'MERGEABLE',

@@ -543,5 +543,23 @@ describe('the queue judges an integrated change again on each new head and befor
     await morePolls(2)
     expect(writes().map(short2)).not.toContain('draft 600')
   })
+
+  it('asks queue_merge for no vitest count when main\'s tier.mjs finds no code in the change, and names the code when it does (#2900)', async () => {
+    const repo = integrateRepo({ 'docs/guide': { 'docs/guide.md': 'read it top down\n' }, 'feat/code': { 'src/a.ts': 'export const a = 1\n', 'src/b.mjs': 'export const b = 1\n', 'docs/a.md': 'a\n' } })
+    const body = '## Verified\n\nRead it.\n\n## Closes\n\nNone: a change with no issue of its own'
+    integrateRuntime(repo, 'docs/guide', {
+      prs: {
+        '601': ghPr(601, { headRefName: 'docs/guide', headRefOid: repo.heads['docs/guide'], body }),
+        '602': ghPr(602, { headRefName: 'feat/code', headRefOid: repo.heads['feat/code'], body }),
+      },
+    })
+    const docs = await call('queue_merge', { pr: 601, owner: 'writer' })
+    expect(docs.isError, docs.text).toBe(false)
+    const code = await call('queue_merge', { pr: 602, owner: 'writer' })
+    expect(code.isError).toBe(true)
+    const at = repo.heads['feat/code']!.slice(0, 7)
+    expect(code.text).toBe(`Not queued: #602 changes code (src/a.ts, src/b.mjs) and its Verified has no vitest count at its head ${at}: add a line "At ${at}: <N> files, <M> tests passed" from pnpm exec vitest run --changed origin/main and vitest related at that head (an edit of the description; no push).`)
+    expect(g(repo.work, 'for-each-ref', 'refs/centralu-integrate')).toBe('')
+  })
 })
 
