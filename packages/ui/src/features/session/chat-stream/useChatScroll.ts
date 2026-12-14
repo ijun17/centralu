@@ -93,6 +93,7 @@ export function useChatScroll({
 
   const anchor = useRef<{ seq: number; offset: number } | null>(null)
   const wasAtBottom = useRef(true)
+  const lastHeight = useRef(0)
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -100,6 +101,8 @@ export function useChatScroll({
     const next = stickAfterScroll({ sticking: stickToBottom.current, lastTop: lastTop.current, pos: el })
     stickToBottom.current = next.sticking
     wasAtBottom.current = stickToBottom.current
+    lastHeight.current = el.scrollHeight
+    if (!stillLanding.current) setStickToBottom(sessionId, next.sticking)
     lastTop.current = next.lastTop
     if (!stillLanding.current) anchor.current = anchorAt(el.scrollTop, virtualizer.measurementsCache, chat)
     if (
@@ -129,6 +132,10 @@ export function useChatScroll({
     if (!on) syncStickyRef.current()
     setSettlingState(on)
   }, [])
+  const letGo = () => {
+    stickToBottom.current = false
+    setStickToBottom(sessionId, false)
+  }
 
   const endLanding = () => {
     cancelAnimationFrame(landing.current)
@@ -141,6 +148,7 @@ export function useChatScroll({
     stickToBottom.current = useStore.getState().stickToBottom[sessionId] ?? true
     wasAtBottom.current = stickToBottom.current
     lastTop.current = el?.scrollTop ?? 0
+    lastHeight.current = el?.scrollHeight ?? 0
     landed.current = false
     landedSearchAt.current = null
     anchor.current = null
@@ -258,6 +266,9 @@ export function useChatScroll({
 
     if (stillLanding.current) return
 
+    const cut = lastHeight.current - el.scrollHeight
+    if (cut > 0) lastTop.current = Math.max(0, lastTop.current - cut)
+    lastHeight.current = el.scrollHeight
     const decision = decideFollow({
       sticking: stickToBottom.current,
       scrollTop: el.scrollTop,
@@ -266,7 +277,7 @@ export function useChatScroll({
     })
     if (decision === 'ignore') return
     if (decision === 'release') {
-      stickToBottom.current = false
+      letGo()
       return
     }
 
@@ -281,5 +292,5 @@ export function useChatScroll({
     return () => cancelAnimationFrame(id)
   }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom])
 
-  return { onScroll, endLanding, noteInput, held, settling }
+  return { onScroll, endLanding, noteInput, held, settling, letGo }
 }

@@ -102,7 +102,7 @@ export function ChatStream({
   }, [hit, runOf, folds, opened, sessionId])
   const toggleFold = (fold: Fold, open: boolean) => {
     clearTimeout(motionTimer.current)
-    stickToBottom.current = false
+    letGo()
     const fade = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const settle = () => {
       if (fade) motionTimer.current = setTimeout(() => setMotion(null), FOLD_FADE_MS + 50)
@@ -135,7 +135,7 @@ export function ChatStream({
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded: bottomPeek })
   const { stickyIndex } = sticky
-  const { onScroll, endLanding, noteInput, held, settling } = useChatScroll({
+  const { onScroll, endLanding, noteInput, held, settling, letGo } = useChatScroll({
     sessionId,
     scrollRef,
     chat,

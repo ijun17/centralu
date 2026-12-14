@@ -103,17 +103,31 @@ export function readBack(have: ChatItem[], held: AppState['history'][string] | u
 
 const WINDOW_SIZE = 50
 
-export function trimWindow(items: ChatItem[]): { items: ChatItem[]; oldestSeq: number } | null {
+export function trimWindow(items: ChatItem[]): { items: ChatItem[]; oldestSeq: number; cut: ChatItem[] } | null {
   if (items.length <= WINDOW_SIZE) return null
   let top = items.length - WINDOW_SIZE
   while (top < items.length && items[top]!.storedSeq === undefined) top++
   const oldestSeq = items[top]?.storedSeq
-  return oldestSeq === undefined ? null : { items: items.slice(top), oldestSeq }
+  return oldestSeq === undefined ? null : { items: items.slice(top), oldestSeq, cut: items.slice(0, top) }
+}
+
+export function trimmedWindow(
+  s: AppState,
+  sessionId: string,
+  trimmed: { oldestSeq: number; cut: ChatItem[] },
+): Pick<AppState, 'history' | 'subagentSteps'> & Partial<Pick<AppState, 'askBefore'>> {
+  const before = s.askBefore[sessionId]
+  const row = trimmed.cut.findLast((i) => i.kind === 'user') ?? (before?.beforeSeq === s.history[sessionId]?.oldestSeq ? before?.row : null)
+  return {
+    history: { ...s.history, [sessionId]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false } },
+    subagentSteps: withoutClosedSteps(s.subagentSteps, sessionId),
+    ...(row ? { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq: trimmed.oldestSeq, row } } } : {}),
+  }
 }
 
 export const OFFSCREEN_TRIM_AT = WINDOW_SIZE * 2
 
-export function withoutClosedSteps(all: AppState['subagentSteps'], sessionId: string): AppState['subagentSteps'] {
+function withoutClosedSteps(all: AppState['subagentSteps'], sessionId: string): AppState['subagentSteps'] {
   const mine = all[sessionId]
   if (!mine || Object.values(mine).every((c) => c.open)) return all
   const kept: Record<string, SubagentSteps> = {}

@@ -3,7 +3,7 @@ import { APP_ARRIVAL_ID_PREFIX, appKeyOf, gridSessionIds, isAppArrivalId, isProp
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { foldGroupsHiding } from '../foldGroups.js'
 import { sidebarProjectIdOf } from '../names.js'
-import { trimWindow, withoutClosedSteps } from '../historyPages.js'
+import { trimWindow, trimmedWindow } from '../historyPages.js'
 import { omitKey } from '../patch.js'
 import { assistantScreen } from '../assistant.js'
 import { sessionOnScreen } from '../screens.js'
@@ -87,14 +87,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
       const items = get().chat[prev]
       const trimmed = items && trimWindow(items)
       if (trimmed) {
-        set((s) => ({
-          chat: { ...s.chat, [prev]: trimmed.items },
-          history: {
-            ...s.history,
-            [prev]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false },
-          },
-          subagentSteps: withoutClosedSteps(s.subagentSteps, prev),
-        }))
+        set((s) => ({ chat: { ...s.chat, [prev]: trimmed.items }, ...trimmedWindow(s, prev, trimmed) }))
       }
     }
 
