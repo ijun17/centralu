@@ -29,7 +29,7 @@ import { errorMessage } from '@cc/protocol'
 import { agentFence, fencedEnv, stubStarts, type AgentFence } from './fixtures/agent-fence.js'
 import { seedBoardApp } from './fixtures/board-app.js'
 import { budgetOf, memoryBudgets } from './memory-budget.js'
-import { readRegionsMB, REGIONS_SKIPPED, type Region } from './vm-regions.js'
+import { readFootprint, REGIONS_SKIPPED, type Footprint } from './vm-regions.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
 import { copyStore, ownProject, scrubStore, storeRun, type StoreCounts, type StoreRun } from './fixtures/store-copy.js'
@@ -136,7 +136,7 @@ type Sample = {
   frozen: number
   rowsReceived: number
   wsBytesIn: number
-  regionsMB: Partial<Record<'gpu' | 'content', Partial<Record<Region, number>>>> | null
+  regionsMB: Partial<Record<'gpu' | 'content', Footprint>> | null
   afterGc: {
     contentFootprintMB: number
     allContentFootprintMB: number
@@ -236,6 +236,8 @@ function engineProcs(engine: Engine, before: Set<number>, hostPid: number): { pr
   return { procs, host: fp.get(hostPid) ?? 0 }
 }
 
+const REGION_FLOOR_MB = 5
+
 let regionsSkipped = false
 function regionsOf(procs: Proc[]): Sample['regionsMB'] {
   if (process.platform !== 'darwin') {
@@ -246,17 +248,22 @@ function regionsOf(procs: Proc[]): Sample['regionsMB'] {
   const out: NonNullable<Sample['regionsMB']> = {}
   for (const p of procs) {
     if (p.role !== 'gpu' && p.role !== 'content') continue
-    let read: ReturnType<typeof readRegionsMB>
+    let read: Footprint | null
     try {
-      read = readRegionsMB(p.pid)
+      read = readFootprint(p.pid)
     } catch (e) {
       console.error(`no regions of the ${p.role} process ${p.pid} in this sample, as footprint could not read it (it may have exited): ${errorMessage(e)}`)
       continue
     }
-    const mine = (out[p.role] ??= {})
-    for (const [region, mb] of Object.entries(read ?? {}) as [Region, number][]) mine[region] = (mine[region] ?? 0) + mb
+    if (!read) continue
+    const mine = (out[p.role] ??= { totalMB: 0, regionsMB: {} })
+    mine.totalMB += read.totalMB
+    for (const [region, mb] of Object.entries(read.regionsMB)) mine.regionsMB[region] = (mine.regionsMB[region] ?? 0) + mb
   }
-  for (const regions of Object.values(out)) for (const region of Object.keys(regions) as Region[]) regions[region] = round(regions[region]!)
+  for (const f of Object.values(out)) {
+    f.totalMB = round(f.totalMB)
+    f.regionsMB = Object.fromEntries(Object.entries(f.regionsMB).filter(([, mb]) => mb >= REGION_FLOOR_MB).map(([k, mb]) => [k, round(mb)]))
+  }
   return out
 }
 
@@ -895,7 +902,7 @@ async function measureEngine(
           jsEventListeners: null,
           rowsReceived: wire.rowsReceived,
           wsBytesIn: wire.bytesIn,
-          regionsMB: null,
+          regionsMB: regionsOf(procs),
           afterGc: null,
           painted: step.startsWith('stream-') && wire.lastText
             ? await page.evaluate((t) => document.body.innerText.includes(t.trim()), wire.lastText)
@@ -903,7 +910,6 @@ async function measureEngine(
         })
       }
       const pick = reps.find((s) => s.totalFootprintMB === median(reps.map((x) => x.totalFootprintMB)))!
-      pick.regionsMB = regionsOf(engineProcs(engine, before, host!.pid!).procs)
       const h = await heap(cdp)
       pick.jsEventListeners = h.jsEventListeners
       let collected = true
@@ -1336,18 +1342,18 @@ for (const r of results) {
     console.log('|---|---:|---:|')
     for (const g of rows) console.log(`| \`${g.name.replace(/\|/g, '\\|')}\` | ${g.mb} | ${g.count} |`)
   }
-  const withRegions = r.samples.filter((s) => s.regionsMB)
-  if (withRegions.length) {
-    console.log('\n### GPU and WebContent regions, dirty MB (footprint)\n')
-    console.log('| step | gpu Malloc Large | gpu graphics unmapped | gpu IOSurface | gpu IOAccelerator | content Malloc Large | content graphics |')
-    console.log('|---|---:|---:|---:|---:|---:|---:|')
-    for (const s of withRegions) {
-      const g = s.regionsMB!.gpu ?? {}
-      const c = s.regionsMB!.content ?? {}
-      console.log(
-        `| ${s.step} | ${g.mallocLarge ?? 0} | ${g.graphicsUnmapped ?? 0} | ${g.ioSurface ?? 0} | ${g.ioAccelerator ?? 0} | ` +
-          `${c.mallocLarge ?? 0} | ${c.untaggedGraphics ?? 0} |`,
-      )
+  for (const role of ['gpu', 'content'] as const) {
+    const rows = r.samples.filter((s) => s.regionsMB?.[role])
+    if (!rows.length) continue
+    const names = [...new Set(rows.flatMap((s) => Object.keys(s.regionsMB![role]!.regionsMB)))].sort()
+    console.log(`
+### ${role === 'gpu' ? 'GPU' : 'WebContent'} process, dirty MB by footprint, read with the same reading as the table above (categories of ${REGION_FLOOR_MB} MB or more)
+`)
+    console.log(`| step | footprint | ${names.join(' | ')} |`)
+    console.log(`|---|---:|${names.map(() => '---:|').join('')}`)
+    for (const s of rows) {
+      const f = s.regionsMB![role]!
+      console.log(`| ${s.step} | ${f.totalMB} | ${names.map((n) => f.regionsMB[n] ?? '–').join(' | ')} |`)
     }
   }
   for (const { step, layers } of r.layers) {
