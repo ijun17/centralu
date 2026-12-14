@@ -76,7 +76,7 @@ if (args[0] === 'api' && args[1] === '-X') {
   const git = /^repos\/[^/]+\/[^/]+\/git\/(blobs|trees|commits|refs)(?:\/(.+))?$/.exec(path)
   if (git) {
     st.git = [...(st.git ?? []), [method, git[1], git[2] ?? null, body]]
-    if (git[1] === 'refs') st.refs = { ...st.refs, [git[2] ? 'refs/' + git[2] : body.ref]: body.sha }
+    if (git[1] === 'refs') st.refs = { ...st.refs, [git[2] ? 'refs/' + decodeURIComponent(git[2]) : body.ref]: body.sha }
     save()
     json({ sha: git[1][0] + st.git.length })
   }
@@ -94,9 +94,9 @@ if (args[0] === 'api' && args[1] === '-H') {
   process.stdout.write(text)
   process.exit(0)
 }
-const gitRef = args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/git\/ref\/(.+)$/.exec(args[1])
+const gitRef = args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/git\/ref\/(.+)$/.exec(args[1].split('#')[0])
 if (gitRef) {
-  const sha = (st.refs ?? {})['refs/' + gitRef[1]]
+  const sha = (st.refs ?? {})['refs/' + decodeURIComponent(gitRef[1])]
   if (!sha) fail('gh: Not Found (HTTP 404)\n', 1, '{"message":"Not Found"}')
   json({ ref: 'refs/' + gitRef[1], object: { sha } })
 }
@@ -112,7 +112,7 @@ export let gitDirs: string[] = []
 export let rt: ExternalApps | null = null
 export let gh: FakeGh
 
-export type Pr = { number: number; state: string; headRefName: string; baseRefName: string; headRefOid: string; mergeCommit: { oid: string } | null; isCrossRepository: boolean; title: string; body: string; isDraft: boolean; mergeable: string; url: string; labels?: { name: string }[]; closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] }
+export type Pr = { number: number; state: string; headRefName: string; baseRefName: string; headRefOid: string; mergeCommit: { oid: string } | null; isCrossRepository: boolean; headRepositoryOwner?: { login: string }; title: string; body: string; isDraft: boolean; mergeable: string; url: string; labels?: { name: string }[]; closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] }
 export type Status = { state: string; context: string; description: string }
 export type Issue = { title?: string; body?: string; state?: string; url?: string }
 export type State = { mode: string; files: Record<string, string | null>; prs: Record<string, Pr>; issues?: Record<string, Issue>; prExists?: boolean; labelsRefused?: boolean; statusRefused?: boolean; statuses?: Record<string, Status[]>; git?: [string, string, string | null, Record<string, unknown>][]; refs?: Record<string, string> }

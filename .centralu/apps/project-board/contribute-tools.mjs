@@ -25,7 +25,8 @@ const commentProblems = async (body) => (String(body ?? '').trim() ? publicTextP
 
 async function assetsHead(repo, number) {
   try {
-    return (await readPr(repo, number, 'headRefName')).headRefName
+    const p = await readPr(repo, number, 'headRefName,isCrossRepository,headRepositoryOwner')
+    return p.isCrossRepository ? `${p.headRepositoryOwner?.login}:${p.headRefName}` : p.headRefName
   } catch (e) {
     if (e instanceof GitHubError && e.kind === 'not-found') return `issue-${number}`
     throw e
@@ -171,7 +172,7 @@ async function closingLinks(repo, number, issues, warnings) {
   }
 }
 
-export async function openPr({ title, head, base, draft, repo, sections, dryRun, verifiedNote, files = [], labels = [], status = null, alsoWarn = [], signal, ...named }) {
+export async function openPr({ title, head, base, draft, repo, sections, dryRun, verifiedNote, shots = { problems: [], files: [] }, labels = [], status = null, alsoWarn = [], signal, ...named }) {
   const r = repoOf(repo)
   const info = await readRepo(r)
   const target = base ?? info.defaultBranch
@@ -188,12 +189,12 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
     given[key] = [String(given[key] ?? '').trim(), verifiedNote].filter(Boolean).join('\n\n')
   }
   const changed = Object.keys(given).find((k) => headingKey(k) === headingKey(PR_SECTIONS.whatChanged)) ?? PR_SECTIONS.whatChanged
-  const fill = (shots) => fillTemplate(template, shots ? { ...given, [changed]: withImages(given[changed], shots) } : given)
-  const filled = fill(imagesMarkdown(r, files))
+  const fill = (md) => fillTemplate(template, md ? { ...given, [changed]: withImages(given[changed], md) } : given)
+  const filled = fill(imagesMarkdown(r, shots.files))
   const { conventions } = await conventionsOf(r)
   const subject = subjectProblems(title, conventions)
   const list = await privateWords()
-  const problems = [...subject.problems.map((p) => `Title: ${p}`), ...(closes.problem ? [closes.problem] : []), ...(handWritten ? [`Give what it closes as closes, not as sections.${CLOSES_HEADING}: the keywords are written from it.`] : []), ...filled.problems, ...publicTextProblems(title, list, 'The title'), ...publicTextProblems(filled.body, list, 'The description')]
+  const problems = [...subject.problems.map((p) => `Title: ${p}`), ...(closes.problem ? [closes.problem] : []), ...(handWritten ? [`Give what it closes as closes, not as sections.${CLOSES_HEADING}: the keywords are written from it.`] : []), ...filled.problems, ...shots.problems, ...publicTextProblems(title, list, 'The title'), ...publicTextProblems(filled.body, list, 'The description')]
   const warnings = [...subject.warnings.map((w) => `Title: ${w}`), ...filled.warnings]
   const long = longSubject({ number: 9999, title, body: '' })
   if (long) problems.push(longSubjectText(long))
@@ -208,7 +209,7 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
   if (dryRun)
     return linesAnswer(`Ready to open "${title}" from ${head} into ${target}${draft ? ' as a draft' : ''} (dry run, nothing sent).${lower && !lower.isDraft ? ` ${lowerLine(false)}` : ''}`, [['warnings', 'Warnings:', warnings]], { ok: true, body: filled.body })
   if (signal?.aborted) throw new GitHubError('input', 'the call was cancelled; nothing was sent to GitHub.')
-  const body = files.length ? fill(await storeImages(r, head, files)).body : filled.body
+  const body = shots.files.length ? fill(await storeImages(r, head, shots.files)).body : filled.body
   const pr = await createPr(r, { title, head, base: target, body, draft })
   try {
     noteOpened(centralu.dataDir, { repo: r, number: pr.number, notice: centralu.noticeAddress(), draft: draft === true })
@@ -327,9 +328,7 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
 }
 
 async function openPrChecked({ skipPrePr, prePrExempt, path, images, ...given }, ctx) {
-  const shots = await readImages(images)
-  if (shots.problems.length) throw new GitHubError('input', shots.problems.join(' '))
-  const args = { ...given, files: shots.files }
+  const args = { ...given, shots: await readImages(images) }
   if (args.dryRun) {
     const dry = await openPr(args)
     return dry.isError || skipPrePr !== undefined ? dry : { ...dry, content: [{ type: 'text', text: `${dry.content[0].text}\npnpm pre-pr runs when it opens (or give skipPrePr, or prePrExempt for one check, with the reason).` }] }

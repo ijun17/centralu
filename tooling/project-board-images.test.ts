@@ -40,7 +40,7 @@ describe('screenshots in a pull request and a comment (#2901)', { timeout: 60_00
     const images = [
       { path: shot('board-dark.png', PNG), alt: 'The board, dark' },
       { path: shot('board-light.png', PNG), alt: 'The board, light' },
-      { path: shot('menu.jpeg', JPEG), alt: 'The [menu] | open' },
+      { path: shot('menu.jpeg', JPEG), alt: 'The [menu] | open\\' },
     ]
     const dry = await call('open_pr', { ...OPEN, images, dryRun: true })
     expect(dry.data.body).toContain(`![The board, dark](${RAW}/not-stored-yet/board-dark.png)`)
@@ -91,17 +91,35 @@ describe('screenshots in a pull request and a comment (#2901)', { timeout: 60_00
     expect(gitWrites().at(-1)).toEqual({ method: 'POST', kind: 'refs', ref: null, body: { ref: 'refs/pr-assets/issue-113', sha: 'c7' } })
   })
 
-  it('refuses, storing and sending nothing, a file that is not a PNG or JPEG, one over 5 MB, one that does not read, and more than 10', async () => {
+  it("keeps a fork's pull request under its owner, as open_pr does, and finds its ref again whatever its branch is named", async () => {
+    runtime()
+    patchState((s) => (s.prs['8'] = pr(8, { headRefName: 'fix#1', isCrossRepository: true, headRepositoryOwner: { login: 'alice' } })))
+    for (const n of [1, 2]) await call('comment', { item: 8, body: `Try ${n}:`, images: [{ path: shot(`try-${n}.png`, PNG), alt: 'Try' }] })
+    expect(gitWrites().filter((w) => w.kind === 'refs')).toEqual([
+      { method: 'POST', kind: 'refs', ref: null, body: { ref: 'refs/pr-assets/alice/fix#1', sha: 'c3' } },
+      { method: 'PATCH', kind: 'refs', ref: 'pr-assets/alice/fix%231', body: { sha: 'c7', force: false } },
+    ])
+  })
+
+  it('refuses, storing and sending nothing, a file that is not a PNG or JPEG, one over 5 MB, one that does not read, and more than 10, with every other problem at once', async () => {
     runtime()
     const text = shot('notes.png', Buffer.from('not an image'))
-    const big = shot('big.png', Buffer.concat([PNG, Buffer.alloc(6 * 1024 * 1024)]))
+    const big = shot('big.png', Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024 + 20_000)]))
     const gone = join(root, 'shots', 'gone.png')
     const ok = { path: shot('fine.png', PNG), alt: 'Fine' }
-    const refused = await call('open_pr', { ...OPEN, images: [ok, { path: text, alt: 'x' }, { path: big, alt: 'x' }, { path: gone, alt: 'x' }] })
+    const images = [ok, { path: text, alt: 'x' }, { path: big, alt: 'x' }, { path: gone, alt: 'x' }, { path: join(root, 'shots'), alt: 'x' }, { path: 'fine.png', alt: 'x' }]
+    const refused = await call('open_pr', { ...OPEN, title: 'Show the board', images })
     expect(refused.isError).toBe(true)
-    expect(refused.text).toBe(`Not opened: ${text} is not a PNG or JPEG file. ${big} is 6.0 MB, over 5. ${gone} does not read on this app's machine (ENOENT); images are read where the board runs.`)
+    expect(refused.text.split('\n').slice(1)).toEqual([
+      expect.stringMatching(/^Title: /),
+      `${text} is not a PNG or JPEG file.`,
+      `${big} is 5.1 MB, over 5.`,
+      `${gone} does not read on this app's machine (ENOENT); images are read where the board runs.`,
+      `${join(root, 'shots')} does not read on this app's machine (not a file); images are read where the board runs.`,
+      "fine.png does not read on this app's machine (not an absolute path); images are read where the board runs.",
+    ])
     const many = await call('open_pr', { ...OPEN, images: Array.from({ length: 11 }, () => ok), dryRun: true })
-    expect(many.text).toBe('Not opened: 11 images, over 10.')
+    expect(many.text).toBe('Not opened: One rule fails; nothing was sent to GitHub.\n11 images, over 10.')
     const comment = await call('comment', { item: 113, body: 'Look.', images: [{ path: text, alt: 'x' }] })
     expect(comment.text).toBe(`Not posted on #113: ${text} is not a PNG or JPEG file.`)
     expect(writes()).toEqual([])

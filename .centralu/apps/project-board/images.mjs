@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
-import { basename, extname } from 'node:path'
+import { basename, extname, isAbsolute } from 'node:path'
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { storeAssets } from './github.mjs'
 
@@ -20,16 +20,18 @@ export const imagesInput = z
     `PNG or JPEG screenshots (at most ${MAX_FILES}, ${MAX_MB} MB each) on this app's machine, from the e2e screenshots helper (E2E_SCREENSHOTS): no real names, paths or machine names. Stored as one commit under refs/pr-assets/<head> in the repository and shown at the end of What changed; <name>-dark and <name>-light side by side.`,
   )
 
-const unread = (path, e) => `${path} does not read on this app's machine (${e?.code ?? e?.message ?? e}); images are read where the board runs.`
+const unread = (path, why) => `${path} does not read on this app's machine (${why}); images are read where the board runs.`
 
 async function readImage({ path, alt }, taken) {
+  if (!isAbsolute(path)) return { problem: unread(path, 'not an absolute path') }
   let bytes
   try {
-    const size = (await stat(path)).size
-    if (size > MAX_MB * MB) return { problem: `${path} is ${(size / MB).toFixed(1)} MB, over ${MAX_MB}.` }
+    const st = await stat(path)
+    if (!st.isFile()) return { problem: unread(path, 'not a file') }
+    if (st.size > MAX_MB * MB) return { problem: `${path} is ${(Math.ceil((st.size / MB) * 10) / 10).toFixed(1)} MB, over ${MAX_MB}.` }
     bytes = await readFile(path)
   } catch (e) {
-    return { problem: unread(path, e) }
+    return { problem: unread(path, e?.code ?? e?.message ?? e) }
   }
   const kind = KINDS.find((k) => k.magic.every((b, i) => bytes[i] === b))
   if (!kind) return { problem: `${path} is not a PNG or JPEG file.` }
@@ -37,7 +39,7 @@ async function readImage({ path, alt }, taken) {
   let name = `${stem}.${kind.ext}`
   for (let i = 2; taken.has(name); i++) name = `${stem}-${i}.${kind.ext}`
   taken.add(name)
-  return { file: { name, alt: alt.replace(/[[\]|\s]+/g, ' ').trim() || stem, bytes } }
+  return { file: { name, alt: alt.replace(/[[\]|\\\s]+/g, ' ').trim() || stem, bytes } }
 }
 
 export async function readImages(images = []) {
