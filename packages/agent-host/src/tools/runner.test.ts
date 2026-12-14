@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
+import { MEASURED_REPORTS_FOLDER, RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
 import { FIRST_LEVEL, ROLE_NAMES, type RoleName, type Standing } from './roles.js'
 import { runTool, servedTools } from './runner.js'
 import { usage } from './action-tool.js'
@@ -27,7 +27,7 @@ describe('the tools a role is served', () => {
     assistant: [FIRST_LEVEL],
   }
   it.each(ROLE_NAMES.flatMap((role) => STANDINGS[role].map((s) => [role, s] as const)))('keeps the %s’s generated tools and prompt within its budget at %o', (role, standing) => {
-    const c = residentCost(role, standing)
+    const c = residentCost(role, standing, MEASURED_REPORTS_FOLDER)
     expect(c.definitionChars + c.promptChars).toBeLessThanOrEqual(RESIDENT_BUDGET_CHARS[role])
   })
 })
