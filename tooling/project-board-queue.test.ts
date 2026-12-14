@@ -1228,9 +1228,14 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     expect(sameTree.isError, sameTree.text).toBe(false)
   })
 
-  it('asks no vitest count of a repository whose pull request template has no Verified heading (#2900)', async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Closes\n' } }))
+  it('asks a vitest count only of a repository whose pull request template has a Verified heading (#2900)', async () => {
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Verified\n\n## Closes\n' } }))
     patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Why\n\nBecause.\n\n## Closes\n\nCloses #956' })))
+    expect((await call('queue_merge', { pr: 77, owner: 'tester' })).text).toContain('its Verified has no vitest count at its head c0ffee0')
+    await rt!.dispose({ awaitTree: true })
+    forgetApp()
+    patchGh((st) => (st.files = { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Closes\n' }))
+    runtime()
     const r = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(r.isError, r.text).toBe(false)
   })
