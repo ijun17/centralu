@@ -481,7 +481,7 @@ rather than on the maintainer. Exactly two stops, no wizard:
 
 The project-creation answer ends in an action: the Assistant's `create_project` tool (#515,
 which replaced `propose_project`) raises an approval card in its own conversation with the full
-path of the new, empty folder (in `~/Centralu`, made on first use, unless another location is given). Nothing is made
+path of the new, empty folder (in `~/Centralu/projects`, made on first use, unless another location is given). Nothing is made
 until the person chooses Create, and nothing already there is reused. The new folder can also be a
 clone of a git repository (https or ssh), made with that machine's own git and saved sign-ins.
 A folder that already exists, on this computer or a linked machine, is added with the Assistant's

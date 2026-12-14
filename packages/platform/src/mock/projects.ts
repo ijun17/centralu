@@ -1,5 +1,5 @@
 import type { ProjectInfo, SavedCommand, GitSource } from '@cc/protocol/client'
-import { osPathBaseName, folderNameError, PROJECTS_DIR, gitSourceError, repoNameOf } from '@cc/protocol/client'
+import { osPathBaseName, folderNameError, PROJECTS_DIR, USER_DIR, gitSourceError, repoNameOf } from '@cc/protocol/client'
 import type { ProjectPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -39,7 +39,7 @@ export class ProjectsMock {
   private newProjectTarget(name: string, parent?: string, machine?: string | null, source?: GitSource): { parent: string; path: string | null; error: string | null } {
     const windows = !!machine && this.machinesMock.machinesList.find((m) => m.id === machine)?.shell === 'powershell'
     const sep = windows ? '\\' : '/'
-    const home = !machine ? `/Users/you/${PROJECTS_DIR}` : windows ? `C:\\Users\\you\\${PROJECTS_DIR}` : `/home/you/${PROJECTS_DIR}`
+    const home = !machine ? `/Users/you/${USER_DIR}/${PROJECTS_DIR}` : windows ? `C:\\Users\\you\\${USER_DIR}\\${PROJECTS_DIR}` : `/home/you/${USER_DIR}/${PROJECTS_DIR}`
     const where = parent?.trim() || home
     const folder = name.trim() || (source ? repoNameOf(source.git) : '')
     if (!name.trim() && !source?.git.trim()) return { parent: where, path: null, error: null }

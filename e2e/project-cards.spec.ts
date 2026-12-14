@@ -15,13 +15,13 @@ test('create_project: the card in the Assistant names the folder and its full pa
   await expect(page.getByTestId('msg-user').first()).toBeVisible()
   const orc = await page.evaluate(() => (window as any).__store.getState().assistantId as string)
   await page.evaluate(
-    (sid) => (window as any).__mock.requestApproval(sid, { kind: 'project_create', name: 'shop', path: '/Users/you/Centralu/shop' }, 'mk-1'),
+    (sid) => (window as any).__mock.requestApproval(sid, { kind: 'project_create', name: 'shop', path: '/Users/you/Centralu/projects/shop' }, 'mk-1'),
     orc,
   )
   const card = page.getByTestId('approval-card')
   await expect(card).toHaveAttribute('data-kind', 'project_create')
   await expect(card.getByTestId('approval-detail')).toHaveText('Make a new project shop?')
-  await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/Centralu/shop')
+  await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/Centralu/projects/shop')
   await expect(card.getByTestId('approve-always')).toHaveCount(0)
   await card.getByTestId('approve-allow').click()
   await expect
@@ -40,7 +40,7 @@ test('a new-project card takes y and n from the keyboard, and a does nothing —
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('session-view')).toBeVisible()
   const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
-  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'project_create', name: 'shop', path: '/Users/you/Centralu/shop' }, 'mk-2'), sid)
+  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'project_create', name: 'shop', path: '/Users/you/Centralu/projects/shop' }, 'mk-2'), sid)
   const card = page.getByTestId('approval-card')
   await expect(card).toHaveAttribute('data-kind', 'project_create')
   await card.getByTestId('approval-detail').click()
@@ -66,15 +66,15 @@ test('create_project on a linked machine: the card names the machine whose disk 
   const orc = await page.evaluate(() => (window as any).__store.getState().assistantId as string)
   await page.evaluate(
     (sid) =>
-      (window as any).__mock.requestApproval(sid, { kind: 'project_create', name: 'api', path: '/home/me/Centralu/api', machine: 'Ubuntu box' }, 'mk-4'),
+      (window as any).__mock.requestApproval(sid, { kind: 'project_create', name: 'api', path: '/home/me/Centralu/projects/api', machine: 'Ubuntu box' }, 'mk-4'),
     orc,
   )
   const card = page.getByTestId('approval-card')
   await expect(card.getByTestId('approval-detail')).toHaveText('Make a new project api on Ubuntu box?')
   await expect(card.getByTestId('approval-machine')).toHaveText('Ubuntu box')
-  await expect(card.getByTestId('approval-path')).toHaveText('/home/me/Centralu/api')
+  await expect(card.getByTestId('approval-path')).toHaveText('/home/me/Centralu/projects/api')
   await card.getByTestId('approve-deny').click()
-  await expect(page.getByText('Make the empty folder /home/me/Centralu/api on Ubuntu box and add it as the project api?')).toBeVisible()
+  await expect(page.getByText('Make the empty folder /home/me/Centralu/projects/api on Ubuntu box and add it as the project api?')).toBeVisible()
 })
 
 test('create_project with git: the card names the repository, its branch and where it goes', async ({ page }) => {
@@ -86,7 +86,7 @@ test('create_project with git: the card names the repository, its branch and whe
     (sid) =>
       (window as any).__mock.requestApproval(
         sid,
-        { kind: 'project_create', name: 'game', path: '/Users/you/Centralu/game', source: { git: 'git@github.com:me/game.git', branch: 'dev' } },
+        { kind: 'project_create', name: 'game', path: '/Users/you/Centralu/projects/game', source: { git: 'git@github.com:me/game.git', branch: 'dev' } },
         'mk-3',
       ),
     orc,
@@ -94,7 +94,7 @@ test('create_project with git: the card names the repository, its branch and whe
   const card = page.getByTestId('approval-card')
   await expect(card.getByTestId('approval-detail')).toHaveText('Clone a repository as the new project game?')
   await expect(card.getByTestId('approval-source')).toHaveText('git@github.com:me/game.git (branch dev)')
-  await expect(card.getByTestId('approval-path')).toHaveText('into /Users/you/Centralu/game')
+  await expect(card.getByTestId('approval-path')).toHaveText('into /Users/you/Centralu/projects/game')
   await card.getByTestId('approve-deny').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-3', decision: 'deny' }])
 })

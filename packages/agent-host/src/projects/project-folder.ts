@@ -3,7 +3,7 @@ import { execFailure } from '../dev-services/exec-error.js'
 import { lstatSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { PROJECTS_DIR, folderNameError } from '@cc/protocol'
+import { PROJECTS_DIR, USER_DIR, folderNameError } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 
 export type Platform = NodeJS.Platform
@@ -13,8 +13,8 @@ function pathFor(platform: Platform): path.PlatformPath {
 }
 
 export function projectsHome(platform: Platform = process.platform, home = homedir(), env: NodeJS.ProcessEnv = process.env): string {
-  if (platform === 'win32') return path.win32.join(env.USERPROFILE || home, PROJECTS_DIR)
-  return path.posix.join(home, PROJECTS_DIR)
+  if (platform === 'win32') return path.win32.join(env.USERPROFILE || home, USER_DIR, PROJECTS_DIR)
+  return path.posix.join(home, USER_DIR, PROJECTS_DIR)
 }
 
 export interface ProjectFolderTarget {
