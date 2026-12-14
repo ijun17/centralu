@@ -1162,6 +1162,20 @@ and refuses with every reason at once, sending nothing.
   A batch that is dropped because a member was a draft for a while (`open_pr` made it a lower), on the head the batch tested, does
   not mark that member `batchless` or `alone` (queue-batch.mjs `runCi`): marked ready again with no push, it is batched again, not
   sent to its session as "full-tier" (#2098, 2026-11-07: #2094 under batch-487).
+- **Images** (`images` on `open_pr` and `comment`, `[{ path, alt }]`; `images.mjs`, #2901): screenshots reach a pull request
+  without a browser. GitHub's attachment upload has no public API, so they go through the git data API: a blob per file, one
+  tree, one commit, and the ref `refs/pr-assets/<head>` (a fork's `owner:branch` as `owner/branch`; a comment on an issue
+  `issue-<n>`), a ref and not a branch, so it stays out of the branch list. A second call for the same head makes a commit whose
+  parent is the one before, so earlier links keep working; the refs are kept after the merge (the owner's, 2026-12-14: a few MB a
+  pull request, against pictures that break in history). The links are `raw.githubusercontent.com/<repo>/<commit>/<file>`,
+  pinned to the commit, a host the reader already shows. `open_pr` puts them at the end of What changed under **Screenshots**,
+  `<name>-dark` and `<name>-light` side by side in a `Dark | Light` table, any other file one per paragraph (`imagesMarkdown`);
+  `comment` at the end of the comment. At most 10 files, PNG or JPEG by their first bytes, 5 MB each (the size read before the
+  file), all checked before anything is sent: one wrong file stores nothing. `open_pr` stores them only once its checks and
+  pre-pr pass, right before it opens (a `dryRun` shows the links with `not-stored-yet` for the commit). The paths are read on
+  the machine the board runs on, as `path` is. An alt text is checked as public text with the rest; a picture cannot be, so the
+  pictures come from the e2e helper's mock and demo app (`e2e/fixtures/screenshots.ts`, CONTRIBUTING.md "Before opening a pull
+  request"). Tests: `tooling/project-board-images.test.ts`.
 - **`commit_check`** (`message` or `messages`, `repo?`): the subject (`<type>(<scope>)!?: <description>`,
   a type from the conventions' table, lowercase scope and description, no trailing period, the
   subject's length in characters), a blank second line, and the public text rules. Body lines past
