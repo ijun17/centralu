@@ -68,6 +68,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `isNewerVersion` | `(a: string, b: string): boolean` | semver.ts |
 | `isPresetThemeId` | `(id: string): boolean` | theme.ts |
 | `isRecord` | `(v: unknown): v is Record<string, unknown>` | tolerant.ts |
+| `isReportName` | `(name: string): boolean` | entities/reports.ts |
 | `isSessionId` | `(value: string): boolean` | entities/ids.ts |
 | `isSupportedVersion` | `(v: string): boolean` | semver.ts |
 | `isUnknownCard` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
@@ -76,6 +77,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` | events.ts |
 | `launchRefusal` | `(caps: AdapterCapabilities, label: string, demands: LaunchDemands): string \| null` | entities/tools.ts |
+| `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
@@ -154,6 +156,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `wireSegments` | `(path: string): string[]` | paths.ts |
 | `withoutToolRecord` | `(e: NormalizedEvent): NormalizedEvent` | events.ts |
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
+| `writtenReports` | `(text: string): string[]` | entities/reports.ts |
 
 ## @cc/common
 

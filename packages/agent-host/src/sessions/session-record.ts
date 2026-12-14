@@ -31,6 +31,7 @@ import type { RunningConfig, SessionCore } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
 import type { SessionsModules } from './other-modules.js'
+import { later } from '../kernel/later.js'
 
 export const STREAM_FLUSH_CHARS = 2000
 
@@ -69,6 +70,18 @@ export class SessionRecord {
   }
 
   readonly streams = new Map<string, StreamRun>()
+
+  readonly replies = later<(sessionId: string, text: string) => void>('the reports a reply links')
+
+  projectOf(sessionId: string): { projectId: string | null } | null {
+    const m = this.host.meta.get(sessionId)
+    return m ? { projectId: m.projectId ?? null } : null
+  }
+
+  writtenPath(sessionId: string, written: string): string | null {
+    const m = this.host.meta.get(sessionId)
+    return m ? resolveWrittenPath(written, this.host.cwdFor(m)) : null
+  }
 
   readonly unborn = new Map<string, NormalizedEvent[]>()
 
@@ -167,6 +180,7 @@ export class SessionRecord {
     if (!run) return
     this.streams.delete(sessionId)
     this.writeIndexed(sessionId, run)
+    if (run.kind === 'text') this.replies.peek()?.(sessionId, run.text)
   }
 
   private writeIndexed(sessionId: string, run: StreamRun): void {

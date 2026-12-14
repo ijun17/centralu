@@ -128,6 +128,19 @@ export function assemble(deps: AssembleDeps) {
     projects: mgr.projects.registry,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
+  const reports = mgr.appsModule.reports({
+    dataRoot: deps.dataRoot,
+    links: store.reportLinks,
+    liveSession: (id) => mgr.record.projectOf(id) !== null,
+    sessionProject: (id) => mgr.record.projectOf(id),
+    repliesName: (id, written) => mgr.record.repliesName(id, written),
+    writtenPath: (id, written) => mgr.record.writtenPath(id, written),
+    allowedOrigins,
+    hostPort: () => viewPort(launch.frontDoor, deps.listening()),
+    secret: deps.httpSecret,
+    changed: () => deps.events({ type: 'reports_changed' }),
+  })
+  mgr.record.replies.set((sessionId, text) => reports.noteReply(sessionId, text))
   const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })
@@ -148,7 +161,7 @@ export function assemble(deps: AssembleDeps) {
   })
   late.versions.set(hostUpdates.agentVersions)
   const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity, allowedOrigins, late: { ...late, door } }
+  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity, allowedOrigins, late: { ...late, door } }
 }
 
 export type LinkDeps = {
@@ -196,6 +209,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       settleDeletedProjects: () => apps.adoption.settle(),
       deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
       themes: host.themes,
+      reports: host.reports,
       terminals: host.terminals,
       updates: hostUpdates.updates,
       agentVersions: hostUpdates.agentVersions,
@@ -224,7 +238,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       port: deps.port,
       token: deps.token,
       allowedOrigins: host.allowedOrigins,
-      http: { secret: deps.httpSecret, routes: apps.views.routes },
+      http: { secret: deps.httpSecret, routes: [...apps.views.routes, ...host.reports.routes] },
       build: hostUpdates.build,
       updateContinued: () => mgr.tenure.updateContinued(),
     },

@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 84, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 85, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -281,6 +281,12 @@ erDiagram
     TEXT worktree_setup
     TEXT worktree_manager
     INTEGER trusted
+  }
+  report_links {
+    TEXT name PK
+    TEXT session_id
+    TEXT project_id
+    INTEGER linked_at
   }
   sessions {
     TEXT id PK
@@ -778,6 +784,17 @@ Added in schema.sql.
 | `worktree_setup` | TEXT | yes |  |  | v23 |
 | `worktree_manager` | TEXT | yes |  |  | v27 |
 | `trusted` | INTEGER | no | `0` |  | v33 |
+
+### `report_links`
+
+Added in v85.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `name` | TEXT | yes |  | PK | v85 |
+| `session_id` | TEXT | yes |  |  | v85 |
+| `project_id` | TEXT | yes |  |  | v85 |
+| `linked_at` | INTEGER | no |  |  | v85 |
 
 ### `sessions`
 

@@ -2,16 +2,17 @@ import { declare, ack, type Declaration } from '../rpc/declare.js'
 import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import type { AppsAcrossDoor } from './port.js'
-import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
+import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
 import { NO_EXTERNAL_APPS, rpcError, requireService } from '../kernel/rpc-error.js'
 import { gitLogFolder } from '../dev-services/git.js'
-import { resultText } from './external/runtime.js'
 import { openHomeView } from './app-home-view.js'
-import type { CallContext } from '../transport/server.js'
+import { appsHub } from './apps-hub.js'
+import { invokeFromView } from './view-invoke.js'
 import type { ExternalApps } from './external/runtime.js'
 import type { ViewHost } from './view-host.js'
 import type { InlineViews } from './inline-views.js'
 import type { AppSessions } from './app-sessions.js'
+import type { Reports } from './reports/reports.js'
 import type { SessionAppWiring, TurnInputs } from '../sessions/port.js'
 import type { SessionProjects } from '../projects/port.js'
 
@@ -25,15 +26,11 @@ type AppsContext = {
   inlineViews?: InlineViews
   hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
   appsAcross?: AppsAcrossDoor
+  reports?: Reports
 }
 
 const NO_VIEWS = 'App views are unavailable'
-
-const appsHub = ({ hubs, appsAcross }: AppsContext, ctx: CallContext | undefined) => {
-  const hub = ctx ? hubs?.appsOn?.(ctx.client) : undefined
-  if (!appsAcross || !hub) throw rpcError("Only a hub that offered apps on this connection uses this computer's apps")
-  return { hub, calls: appsAcross.calls, notice: (p: LinkedAppNoticeParams) => appsAcross.notice(hub, p) }
-}
+const reportsOf = ({ reports }: AppsContext) => requireService(reports, 'Reports are unavailable')
 
 export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.viewFrame', {
@@ -117,18 +114,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.invoke', {
     rights: 'window',
     route: view(['projectId', 'instanceId']),
-    handler: async ({ appId, name, args, projectId, instanceId }, { inlineViews, externalApps }) => {
-      const inSession = instanceId ? (inlineViews?.owner(instanceId)?.sessionId ?? null) : null
-      const caller = { kind: 'view' as const, ...(instanceId ? { instanceId } : {}), ...(inSession ? { sessionId: inSession } : {}) }
-      const out = await requireService(externalApps, NO_EXTERNAL_APPS).call({ appId, projectId: projectId ?? null }, name, args, caller)
-      return {
-        text: out.result ? resultText(out.result) : (out.error ?? ''),
-        isError: out.status !== 'ok',
-        status: out.status,
-        runId: out.runId,
-        result: out.result ?? undefined,
-      }
-    },
+    handler: async (p, { inlineViews, externalApps }) => invokeFromView(p, inlineViews, externalApps),
   }),
   declare('apps.list', {
     rights: 'everyday',
@@ -246,4 +232,10 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     route: HUB,
     handler: async (p, host, ctx) => ack(await appsHub(host, ctx).notice(p)),
   }),
+  declare('reports.list', { rights: 'everyday', route: HUB, handler: async (_p, c) => reportsOf(c).list() }),
+  declare('reports.resolve', { rights: 'everyday', route: { kind: 'noRemote', key: 'sessionId', refuse: () => null }, handler: async (p, c) => reportsOf(c).resolve(p.sessionId, p.path) }),
+  declare('reports.frame', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).frame(p.id, p.hostOrigin, p.capture) }),
+  declare('reports.preview', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).preview(p.id) }),
+  declare('reports.savePreview', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).savePreview(p.id, p.modifiedAt, p.png) }),
+  declare('reports.folder', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).folder(p.id) }),
 ]

@@ -136,7 +136,7 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
 
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(45)
+    expect(s.migrationsRun).toBe(46)
     expect(s.messages.searchMessages('zebracorn')).toEqual([])
     expect(s.messages.searchMessages('build the package').map((h) => [h.sessionId, h.seq])).toEqual([['s1', 1]])
     expect(indexRows(s)).toBe(3)
@@ -155,7 +155,7 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(45)
+    expect(s.migrationsRun).toBe(46)
     expect(indexRows(s)).toBe(3)
     s.close()
     expect(statSync(file).size).toBe(size)

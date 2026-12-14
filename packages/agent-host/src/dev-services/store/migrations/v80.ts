@@ -41,6 +41,20 @@ export class StepsV80 extends MigrationRange {
           this.addColumn('sessions', 'turn_by_seq', 'INTEGER')
         },
       },
+      {
+        to: 85,
+        breaksOlderReaders: false,
+        run: () => {
+          this.db.exec(`
+            CREATE TABLE IF NOT EXISTS report_links (
+              name TEXT PRIMARY KEY,
+              session_id TEXT,
+              project_id TEXT,
+              linked_at INTEGER NOT NULL
+            )
+          `)
+        },
+      },
     ]
   }
 

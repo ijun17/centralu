@@ -341,12 +341,16 @@
   {
    "to": 84,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 85,
+   "breaksOlderReaders": false
   }
  ],
- "version": 84,
- "ran": 83,
+ "version": 85,
+ "ran": 84,
  "store": {
-  "userVersion": 84,
+  "userVersion": 85,
   "master": [
    {
     "type": "index",
@@ -608,6 +612,12 @@
    },
    {
     "type": "index",
+    "name": "sqlite_autoindex_report_links_1",
+    "tbl_name": "report_links",
+    "sql": null
+   },
+   {
+    "type": "index",
     "name": "sqlite_autoindex_sessions_1",
     "tbl_name": "sessions",
     "sql": null
@@ -815,6 +825,12 @@
     "name": "projects",
     "tbl_name": "projects",
     "sql": "CREATE TABLE projects (\n      id            TEXT PRIMARY KEY,\n      path          TEXT NOT NULL UNIQUE,\n      name          TEXT NOT NULL,\n      default_tool  TEXT NOT NULL DEFAULT 'claude',\n      sidebar_order INTEGER NOT NULL DEFAULT 0,\n      created_at    INTEGER NOT NULL\n    , commands TEXT NOT NULL DEFAULT '[]', worktree_setup TEXT, worktree_manager TEXT, default_models TEXT, trusted INTEGER NOT NULL DEFAULT 0)"
+   },
+   {
+    "type": "table",
+    "name": "report_links",
+    "tbl_name": "report_links",
+    "sql": "CREATE TABLE report_links (\n              name TEXT PRIMARY KEY,\n              session_id TEXT,\n              project_id TEXT,\n              linked_at INTEGER NOT NULL\n            )"
    },
    {
     "type": "table",
@@ -1216,6 +1232,7 @@
     }
    ],
    "projects": [],
+   "report_links": [],
    "sessions": [
     {
      "id": 0,
@@ -1701,6 +1718,15 @@
       "trusted": 1
      }
     ]
+   },
+   "report_links": {
+    "columns": [
+     "name TEXT notnull=0 default=null pk=1",
+     "session_id TEXT notnull=0 default=null pk=0",
+     "project_id TEXT notnull=0 default=null pk=0",
+     "linked_at INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
    },
    "sessions": {
     "columns": [

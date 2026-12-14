@@ -18,6 +18,7 @@ export type HostParts = {
   sessions: { disposeAll(): Promise<void> }
   appChanges: { dispose(): void }
   themes: { close(): void }
+  reports: { close(): void }
   inlineViews: { dispose(): void }
   views: { dispose(): Promise<void> }
   server: { close(): Promise<void> }
@@ -49,6 +50,7 @@ export function stopPlan(p: HostParts): Step[] {
     },
     { name: 'app change signals', run: () => p.appChanges.dispose() },
     { name: 'the themes watcher', run: () => p.themes.close() },
+    { name: 'the reports watcher', run: () => p.reports.close() },
     { name: 'app views in conversations', run: () => p.inlineViews.dispose() },
     { name: 'app views', run: () => p.views.dispose() },
     { name: 'the process stops still running', run: () => p.stops.settled() },

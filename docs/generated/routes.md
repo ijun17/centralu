@@ -69,6 +69,11 @@ Goes to the hub's own host, whatever the parameters say.
 - `mail.inbox`
 - `prefs.get`
 - `prefs.set`
+- `reports.folder`
+- `reports.frame`
+- `reports.list`
+- `reports.preview`
+- `reports.savePreview`
 - `requests.answer`
 - `requests.list`
 - `themes.import`
@@ -257,6 +262,7 @@ Goes to as `session` or `project`, and refused for a remote one: the answer is a
 
 - `fs.resolve`: by `projectId`
 - `messages.resolveFile`: by `sessionId`; answered here for a remote one
+- `reports.resolve`: by `sessionId`; answered here for a remote one
 
 ## chain
 

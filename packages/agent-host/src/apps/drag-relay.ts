@@ -27,8 +27,12 @@ export const DRAG_RELAY_SCRIPT = `(function () {
   })
 })()`
 
-export function withDragRelay(html: string): string {
-  const tag = `<script>${DRAG_RELAY_SCRIPT}</script>`
+export function withScript(html: string, script: string): string {
+  const tag = `<script>${script}</script>`
   const at = html.toLowerCase().lastIndexOf('</body>')
   return at === -1 ? `${html}${tag}` : `${html.slice(0, at)}${tag}${html.slice(at)}`
+}
+
+export function withDragRelay(html: string): string {
+  return withScript(html, DRAG_RELAY_SCRIPT)
 }
