@@ -16,6 +16,7 @@ export type RemoteSessionsHost = {
   readonly noLinks: string
   address(sessionId: string): string | undefined
   ownIds?(): readonly string[]
+  hubs?(): readonly { label: string; name: string }[]
   emit(e: NormalizedEvent): void
 }
 

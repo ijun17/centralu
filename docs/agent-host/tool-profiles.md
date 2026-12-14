@@ -237,7 +237,9 @@ A session is named by its id (`session-ref.ts`):
   answers an id it has no session for as unknown; the session is then told no session it can see has the id, in the
   form it typed (`mailPorts`). Any other answer (archived, a hub or machine that is away) is passed on as it is. A hub
   from before this answers an unknown short id as archived: accepted, since a hub and its machines are updated with
-  each release on the same day (decided 2026-12-14).
+  each release on the same day (decided 2026-12-14). A tool other than mail given `<hub label>.<id>` on a machine is
+  answered that the session is on that hub and that mail reaches it (`on_hub`): those tools reach only this machine's
+  sessions and the machines it links.
 - **Shown** as `"name" (short id)` (`label`), in every answer, notice and list, so what a model copies reads back.
 - **Resolved** by `resolve`: live and archived sessions here, the linked machines' sessions, and the handoff record. A
   handed-off session comes with the session that took over. A session the caller's role does not read is answered as one

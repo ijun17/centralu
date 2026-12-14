@@ -575,6 +575,16 @@ describe('a session id in either form, on either side (#2898)', () => {
     await eventually(() => machine.store.mailbox.messages.recipient(idOf(r), at(hub, `m2.${sid('w2')}`))?.settled === 'answered')
   })
 
+  it("a machine's session that gives a sessions tool a hub session's id is told it is on the hub and that mail reaches it", async () => {
+    const { machine } = await rig()
+    const id = `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`
+    const r = await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'stop', args: { sessionId: id } })
+    expect(r).toEqual({ isError: true, text: `Not stopped: "${id}" is on Hub mac; this tool reaches it only there. Mail reaches it: mail(action="send", args={to: "${id}", kind: "ask", text: "…"}).` })
+    const upper = id.toUpperCase()
+    const read = await machine.mgr.assistantSlot.runCentraluTool(W1, 'sessions', { action: 'read', args: { sessionId: upper } })
+    expect(read).toEqual({ isError: true, text: `Not read: "${upper}" is on Hub mac; this tool reaches it only there. Mail reaches it: mail(action="send", args={to: "${upper}", kind: "ask", text: "…"}).` })
+  })
+
   it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
     const { machine } = await rig()
     for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {

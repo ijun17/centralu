@@ -1,6 +1,7 @@
 import { sidebarParentOf, displayName } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
+import { call, FILL } from './call-shape.js'
 import type { AcrossFact } from './across-fact.js'
 
 export type SessionRow = {
@@ -40,6 +41,7 @@ export type SessionDirectory = {
   archived(prefix: string): readonly SessionRow[]
   remote(): readonly SessionRow[]
   ownIds?(): readonly string[]
+  hubs?(): readonly { label: string; name: string }[]
   heir(id: string): string | null
   sidebar(): Promise<{ projects: ProjectRow[]; sessions: ListedSession[] }>
 }
@@ -79,6 +81,7 @@ export function sessionLine(s: SessionRow): string {
 export type Resolved =
   | { ok: true; session: SessionRow; heir?: SessionRow }
   | { ok: false; why: 'name' | 'ambiguous' | 'unknown'; word: string; candidates: SessionRow[] }
+  | { ok: false; why: 'on_hub'; word: string; hub: string; candidates: SessionRow[] }
 
 export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionRow) => boolean): Resolved {
   const w = word.trim()
@@ -97,6 +100,8 @@ export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionR
     const hits = given === null && herePool.length === 0 ? matching(dir.remote()) : [...hereHits, ...prefixed]
     const [only] = hits
     if (hits.length > 1) return { ok: false, why: 'ambiguous', word: w, candidates: hits }
+    const hub = given === null ? undefined : dir.hubs?.().find((h) => h.label.toLowerCase() === given.toLowerCase())
+    if (!only && hub) return { ok: false, why: 'on_hub', word: w, hub: hub.name, candidates: [] }
     if (!only) return { ok: false, why: 'unknown', word: w, candidates: [] }
     const heirId = only.archived ? dir.heir(only.id) : null
     const heir = heirId ? dir.here().find((s) => s.id === heirId && reads(s)) : undefined
@@ -110,6 +115,7 @@ export function unresolvedText(r: Extract<Resolved, { ok: false }>): string {
   const list = r.candidates.map((s) => `- ${sessionLine(s)}`).join('\n')
   if (r.why === 'ambiguous') return `${r.candidates.length} sessions have an id starting ${trustedJsonText(r.word)}:\n${list}`
   if (r.why === 'unknown') return `no session you can see has the id ${trustedJsonText(r.word)}.`
+  if (r.why === 'on_hub') return `${trustedJsonText(r.word)} is on ${r.hub}; this tool reaches it only there. Mail reaches it: ${call('mail', 'send', { to: r.word, kind: 'ask', text: FILL })}.`
   return r.candidates.length
     ? `a session is named by its id. Sessions matching ${trustedJsonText(r.word)}:\n${list}`
     : `a session is named by its id, and no session you can see matches ${trustedJsonText(r.word)}.`

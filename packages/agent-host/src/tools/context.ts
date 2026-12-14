@@ -48,7 +48,7 @@ export const reads = (ctx: ToolContext) => (s: SessionRow) => roleOfCtx(ctx).rea
 
 export const others = (ctx: ToolContext) => (s: SessionRow) => s.id !== ctx.sessionId && reads(ctx)(s)
 
-export function sessionNamed(ctx: ToolContext, word: string, among = reads(ctx)): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string } {
+export function sessionNamed(ctx: ToolContext, word: string, among = reads(ctx)): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string; onHub?: true } {
   const r = resolve(ctx.sessions.directory, word, among)
-  return r.ok ? r : { ok: false, why: unresolvedText(r) }
+  return r.ok ? r : { ok: false, why: unresolvedText(r), ...(r.why === 'on_hub' ? { onHub: true as const } : {}) }
 }

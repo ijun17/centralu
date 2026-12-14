@@ -24,7 +24,7 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 
 async function readSession(args: { sessionId: string; turns?: number; before?: number; around?: number; from?: number; full?: boolean }, ctx: ToolContext): Promise<ToolOutput> {
   const named = sessionNamed(ctx, args.sessionId)
-  if (!named.ok) return toolRefusal('read', named.why, `${sessionsCall('find', { words: args.sessionId })} lists the sessions you can read.`)
+  if (!named.ok) return toolRefusal('read', named.why, named.onHub ? undefined : `${sessionsCall('find', { words: args.sessionId })} lists the sessions you can read.`)
   const s = named.session
   const { sessionId: _, ...opts } = args
   const r = await ctx.sessions.read(ctx.sessionId, s.id, opts)

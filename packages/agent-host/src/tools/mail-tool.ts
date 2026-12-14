@@ -69,7 +69,7 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
   const t = to.trim().toLowerCase()
   if (t === 'person' || t === 'assistant' || t === 'parent') return { to: t }
   const r = resolve(ctx.sessions.directory, to.trim(), others(ctx))
-  if (o.send && !r.ok && r.why === 'unknown' && (to.includes('.') || !resolve(ctx.sessions.directory, to.trim(), () => true).ok)) return { to: { shownId: to.trim() } }
+  if (o.send && !r.ok && (r.why === 'unknown' || r.why === 'on_hub') && (to.includes('.') || !resolve(ctx.sessions.directory, to.trim(), () => true).ok)) return { to: { shownId: to.trim() } }
   const [first] = r.ok ? [] : r.candidates
   if (!r.ok) return { refused: toolRefusal('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
   if (r.heir) return { to: { sessionId: r.heir.id }, note: `it took over from ${shortId(r.session.id)} by handoff, so use ${shortId(r.heir.id)} from now on.` }

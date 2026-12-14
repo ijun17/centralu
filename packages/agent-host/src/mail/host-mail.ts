@@ -203,6 +203,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       const c = across.refComputers()
       return [c.label(), ...c.hubs().map((h) => h.you)].filter((id): id is string => id !== null)
     },
+    hubs: () => across.refComputers().hubs(),
     sessionGone: (id, how) => {
       store.settings.deleteAppSetting(stoppedKey(id))
       mailbox.owed.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
