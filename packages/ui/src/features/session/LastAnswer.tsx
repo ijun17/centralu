@@ -8,6 +8,7 @@ import { AnswerBubble } from './chat-stream/ChatStream.jsx'
 import { bubbleOf, lastAnswer } from './chat-stream/answerBubble.js'
 import { EMPTY_CHAT } from './empty.js'
 import { useReadGiveUp } from './useReadGiveUp.js'
+import { ReplyReports } from '../reports/ReplyReports.jsx'
 
 export function LastAnswer({ sessionId }: { sessionId: string }) {
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
@@ -31,6 +32,7 @@ export function LastAnswer({ sessionId }: { sessionId: string }) {
           <ChatRow item={item} projectRoot={projectRoot} projectId={projectId} sessionId={sessionId} />
         </AnswerBubble>
       ))}
+      <ReplyReports sessionId={sessionId} texts={answer.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))} />
     </div>
   )
 }

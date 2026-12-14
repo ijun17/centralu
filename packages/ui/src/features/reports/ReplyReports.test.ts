@@ -1,0 +1,37 @@
+import { describe, expect, it, vi } from 'vitest'
+import { MockPlatform } from '@cc/platform/mock'
+import type { ReportEntry } from '@cc/protocol/client'
+import type { ChatItem } from '../../store/store.js'
+import { answerTexts } from '../session/chat-stream/answerBubble.js'
+import { knownLinks, linkedOnce, resolveLinks } from './ReplyReports.jsx'
+
+const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null })
+
+describe('the reports under a reply', () => {
+  it('are one card per report, in the order the reply names them, without the links the host refused', () => {
+    expect(linkedOnce([entry('b'), null, entry('a'), entry('b')]).map((r) => r.id)).toEqual(['b', 'a'])
+  })
+
+  it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {
+    const platform = new MockPlatform()
+    const resolve = vi.spyOn(platform.reports, 'resolve').mockImplementation(async (_s, path) => (path === '/r/a/index.html' ? entry('a') : null))
+    const written = ['/r/a/index.html', '/r/later/index.html']
+    expect(knownLinks('s-cache', written)).toBeNull()
+    expect((await resolveLinks(platform, 's-cache', written)).map((r) => r.id)).toEqual(['a'])
+    expect((await resolveLinks(platform, 's-cache', written)).map((r) => r.id)).toEqual(['a'])
+    expect(resolve.mock.calls.map(([, path]) => path)).toEqual([...written, '/r/later/index.html'])
+    expect(knownLinks('s-cache', ['/r/a/index.html'])?.map((r) => r.id)).toEqual(['a'])
+    expect(knownLinks('another', ['/r/a/index.html'])).toBeNull()
+  })
+
+  it("come from every part of the answer since the person's message, a tool call between them or not", () => {
+    const chat = [
+      { kind: 'user', seq: 1, text: 'go' },
+      { kind: 'assistant', seq: 2, text: 'first' },
+      { kind: 'tool', seq: 3 },
+      { kind: 'assistant', seq: 4, text: 'second' },
+    ] as unknown as ChatItem[]
+    expect(answerTexts(chat, 3)).toEqual(['first', 'second'])
+    expect(answerTexts(chat, 0)).toEqual([])
+  })
+})

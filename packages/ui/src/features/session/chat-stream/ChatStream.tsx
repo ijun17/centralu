@@ -18,7 +18,8 @@ import { useChatScroll } from './useChatScroll.js'
 import { catchDroppedWheel } from './droppedWheel.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
-import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
+import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
+import { ReplyReports } from '../../reports/ReplyReports.jsx'
 import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
 
 export function ChatStream({
@@ -256,6 +257,7 @@ export function ChatStream({
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
                   at={answerEnds.has(v.index) ? chat[v.index]?.at : undefined}
+                  after={answerEnds.has(v.index) ? <ReplyReports sessionId={sessionId} texts={answerTexts(chat, v.index)} /> : undefined}
                 >
                   <ChatRow
                     item={chat[v.index]!}
@@ -316,7 +318,7 @@ const BUBBLE_EDGE: Record<BubblePart, string> = {
   last: 'rounded-b-bubble border border-t-0 pb-3',
 }
 
-export function AnswerBubble({ part, at, children }: { part: BubblePart | null; at?: number; children: ReactNode }) {
+export function AnswerBubble({ part, at, after, children }: { part: BubblePart | null; at?: number; after?: ReactNode; children: ReactNode }) {
   if (!part) return <>{children}</>
   const ends = part === 'last' || part === 'solo'
   return (
@@ -325,6 +327,7 @@ export function AnswerBubble({ part, at, children }: { part: BubblePart | null; 
         {children}
       </div>
       {ends && at !== undefined && <SaidAt at={at} className="pl-2" />}
+      {ends && after}
     </>
   )
 }
