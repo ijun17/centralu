@@ -9,14 +9,18 @@ invoke key stood in the way. Remote origins, a loopback app frame among them, we
 (tauri ≥ 2.11.1).
 
 Now `apps/desktop/src-tauri/build.rs` declares an app manifest, which creates a permission per
-command (`allow-<command>`), and `capabilities/default.json` grants the 19 commands **only to the
+command (`allow-<command>`), and `capabilities/default.json` grants the 23 commands **only to the
 window `main` on local origins**: no `remote`, no wildcard window. The granted set is exactly what
 the frontend calls. `tooling/desktop-permissions.test.ts` holds the manifest, the `invoke_handler`,
 the grants and the call sites to each other, and fails on `remote` or a wildcard. Plugin
 permissions have no call site to hold them to, so the test names every one that is granted: adding
 a plugin, or widening one, is a change to that list. The one widening so far is a scoped `opener:allow-open-url` for
 `vscode://vscode-remote/ssh-remote+*` (VS Code's Remote-SSH links for a linked machine's project, #82); the test holds
-it to that one pattern.
+it to that one pattern. `open_report` (#2919) is the one command that hands a file to the OS opener, which runs whatever
+program the file's type names, so it takes only a report's own page: `index.html` of a `<YYYY-MM-DD>-<name>` folder
+right under `<home>/Centralu/reports`, a regular file reached through no link, refused before the opener sees anything
+else (`os_integration.rs` `report_page`, its tests in `report_page_tests`). The browser then shows the report with
+network access, outside the isolation, by the person's choice ([reports.md](reports.md)).
 
 Measured on a real Tauri instance (#186, when there were 12; the five keeper commands came with #280 — `host_build`, `switch_host_build` (gone with #1895 step 4 PR 3), `background_mode`,
 `set_background_mode`, `quit_and_stop_agents` — and none of those has been measured this way): all 12 answer from the main page, in dev and in a

@@ -102,5 +102,8 @@ export function resetStore() {
     toastAction: null,
     pinnedViews: [],
     focusedApp: null,
+    reports: null,
+    reportsTrouble: null,
+    openReportId: null,
   })
 }

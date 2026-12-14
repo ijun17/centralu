@@ -1,4 +1,6 @@
-import type { FsFile } from '../ports/index.js'
+import { REPORT_POST, type ReportEntry } from '@cc/protocol/client'
+import type { FsFile, ReportsPort } from '../ports/index.js'
+import type { Emit } from './event-bus.js'
 import { MemoryFs } from './memory-fs.js'
 
 export class FilesMock {
@@ -63,6 +65,56 @@ export class FilesMock {
       this.memoryFs.requireInside(path)
       this.revealed.push(path)
       this.fileOps.push({ op: 'reveal', projectId, path, ...(sessionId ? { sessionId } : {}) })
+      return { supported: true }
+    },
+  }
+}
+
+export type MockReport = ReportEntry & { html: string }
+
+export class ReportsMock {
+  readonly reportFiles = new Map<string, MockReport>()
+  readonly previews = new Map<string, string>()
+  readonly removed: string[] = []
+  readonly opened: string[] = []
+  readonly linked = new Map<string, Set<string>>()
+  capturedPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+  constructor(private readonly emit: Emit) {}
+
+  write(report: MockReport): void {
+    this.reportFiles.set(report.id, report)
+    this.emit({ type: 'reports_changed' })
+  }
+
+  readonly reports: ReportsPort = {
+    list: async () => [...this.reportFiles.values()].sort((a, b) => b.modifiedAt - a.modifiedAt).map(({ html: _html, ...entry }) => entry),
+    resolve: async (sessionId, path) => {
+      const report = [...this.reportFiles.values()].find((r) => path === `${r.path}/index.html`)
+      if (!report || !this.linked.get(sessionId)?.has(path)) return null
+      const { html: _html, ...entry } = report
+      return entry
+    },
+    frame: async (id, o) => {
+      const report = this.reportFiles.get(id)
+      if (!report) return { url: null, refused: 'gone' }
+      const html = o.capture ? `<script>parent.postMessage({ ${REPORT_POST}: { kind: 'preview', png: '${this.capturedPng}' } }, '*')</script>` : report.html
+      return { url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), refused: null }
+    },
+    preview: async (id) => this.previews.get(id) ?? null,
+    savePreview: async (id, _modifiedAt, png) => {
+      if (!this.reportFiles.has(id)) return false
+      this.previews.set(id, png)
+      return true
+    },
+    remove: async (id) => {
+      this.removed.push(id)
+      this.reportFiles.delete(id)
+      this.emit({ type: 'reports_changed' })
+      return { supported: true }
+    },
+    openInBrowser: async (id) => {
+      this.opened.push(id)
       return { supported: true }
     },
   }

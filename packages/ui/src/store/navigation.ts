@@ -1,6 +1,10 @@
+import { errorMessage } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
+import { unknownMethod } from './unknownMethod.js'
+
+const REPORT_GONE = 'This report is gone'
 
 export let navigating = false
 
@@ -46,6 +50,9 @@ function show(st: AppState, screen: Screen): void {
     case 'assistant':
       st.setView(screen.kind)
       break
+    case 'report':
+      st.openReport(screen.id)
+      break
   }
 }
 
@@ -76,5 +83,63 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
 
   goForward() {
     navigate(get, set, 1)
+  },
+})
+
+export const reportState = (): Pick<AppState, 'reports' | 'reportsTrouble' | 'openReportId'> => ({
+  reports: null,
+  reportsTrouble: null,
+  openReportId: null,
+})
+
+type ReportActions = Pick<AppState, 'refreshReports' | 'openReport' | 'removeReport' | 'openReportInBrowser'>
+
+export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
+  async refreshReports() {
+    const platform = get().platform
+    if (!platform) return
+    try {
+      const reports = await platform.reports.list()
+      set((s) => ({
+        reports,
+        reportsTrouble: null,
+        openReportId: reports.some((r) => r.id === s.openReportId) ? s.openReportId : null,
+      }))
+    } catch (e) {
+      set({ reportsTrouble: unknownMethod(e) ? 'Update Centralu to see reports' : `Could not load the reports: ${errorMessage(e)}` })
+    }
+  },
+
+  openReport(id) {
+    set({ view: 'report', openReportId: id, introSeen: true, overlay: null })
+    get().saveWorkspace()
+    void get().refreshReports()
+  },
+
+  async removeReport(id) {
+    const platform = get().platform
+    if (!platform) return 'Not connected'
+    try {
+      const done = await platform.reports.remove(id)
+      if (!done.supported) return done.reason ?? 'Not supported here'
+    } catch (e) {
+      if (errorMessage(e) !== REPORT_GONE) return errorMessage(e)
+    }
+    set((s) => ({
+      reports: s.reports?.filter((r) => r.id !== id) ?? null,
+      openReportId: s.openReportId === id ? null : s.openReportId,
+    }))
+    return null
+  },
+
+  async openReportInBrowser(id) {
+    const platform = get().platform
+    if (!platform) return
+    try {
+      const done = await platform.reports.openInBrowser(id)
+      if (!done.supported) set({ toast: done.reason ?? 'This report cannot be opened here' })
+    } catch (e) {
+      set({ toast: `Could not open the report: ${errorMessage(e)}` })
+    }
   },
 })

@@ -38,6 +38,7 @@ export type WebPlatformOptions = {
   nativeFiles?: {
     trash(absPath: string): Promise<void>
     reveal(absPath: string): Promise<void>
+    openReport?(folder: string): Promise<void>
   }
   capabilities?: Partial<PlatformCapabilities>
   onRpcClient?: (rpc: RpcClient) => void
@@ -343,6 +344,7 @@ class WebSystemPort implements SystemPort {
 
 const NO_DESKTOP_TRASH = 'A browser has no trash — use the desktop app to delete files'
 const NO_DESKTOP_REVEAL = 'A browser cannot open a file manager — use the desktop app'
+const NO_DESKTOP_OPEN = 'A browser cannot open a file from this computer — use the desktop app'
 
 function viewToolResult(r: { text: string; isError?: boolean; result?: unknown }): AppToolResult {
   const raw = r.result
@@ -524,6 +526,25 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       save: (snapshot) => done(rpc.call('workspace.save', { layout: snapshot })),
       async load() {
         return await rpc.call('workspace.load', {})
+      },
+    },
+    reports: {
+      list: () => rpc.call('reports.list', {}),
+      resolve: (sessionId, path) => rpc.call('reports.resolve', { sessionId, path }),
+      frame: (id, o) => rpc.call('reports.frame', { id, hostOrigin: o.hostOrigin, ...(o.capture ? { capture: true } : {}) }),
+      preview: async (id) => (await rpc.call('reports.preview', { id })).png,
+      savePreview: async (id, modifiedAt, png) => (await rpc.call('reports.savePreview', { id, modifiedAt, png })).saved,
+      remove: async (id) => {
+        if (!opts.nativeFiles) return { supported: false, reason: NO_DESKTOP_TRASH }
+        const { path } = await rpc.call('reports.folder', { id })
+        await opts.nativeFiles.trash(path)
+        return { supported: true }
+      },
+      openInBrowser: async (id) => {
+        if (!opts.nativeFiles?.openReport) return { supported: false, reason: NO_DESKTOP_OPEN }
+        const { path } = await rpc.call('reports.folder', { id })
+        await opts.nativeFiles.openReport(path)
+        return { supported: true }
       },
     },
     themes: {

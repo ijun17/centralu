@@ -10,6 +10,7 @@ import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
 import { SIDEBAR_VARS } from './layout.js'
 import { AssistantButton } from './AssistantButton.jsx'
 import { GridButton } from './GridButton.jsx'
+import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
@@ -66,6 +67,7 @@ export function Sidebar() {
         </div>
         <AssistantButton />
         <GridButton />
+        <ReportButton />
       </div>
       <div className="mt-4 flex shrink-0 items-center gap-0.5 pb-1 pl-4 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>

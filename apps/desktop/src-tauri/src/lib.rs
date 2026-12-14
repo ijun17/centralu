@@ -318,6 +318,7 @@ pub fn run() {
             open_in_ide,
             reveal_path,
             trash_path,
+            open_report,
             file_manager_name,
             focus_window,
             window_controls_inset,

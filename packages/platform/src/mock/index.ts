@@ -13,7 +13,7 @@ import { MockClock } from './clock.js'
 import { CommandsMock } from './commands.js'
 import { EventBus, type Emit } from './event-bus.js'
 import { ExternalSessionsMock } from './external-sessions.js'
-import { FilesMock } from './files.js'
+import { FilesMock, ReportsMock } from './files.js'
 import { GitMock } from './git.js'
 import { GridMock } from './grid.js'
 import { HostRequestsMock } from './host-requests.js'
@@ -82,6 +82,7 @@ export class MockPlatform implements Platform {
   private readonly proposalsMock = new ProposalsMock(this.forward)
   private readonly systemMock = new SystemMock()
   private readonly themesMock = new ThemesMock(this.forward)
+  readonly mockReports = new ReportsMock(this.forward)
   private readonly usageMock = new UsageMock()
 
   readonly agents: AgentPort = {
@@ -123,6 +124,7 @@ export class MockPlatform implements Platform {
   readonly workspace = this.preferencesMock.workspace
   readonly prefs = this.preferencesMock.prefs
   readonly themes = this.themesMock.themes
+  readonly reports = this.mockReports.reports
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
   readonly crashReports: { message: string; stack: string; componentStack: string; version?: string }[] = []

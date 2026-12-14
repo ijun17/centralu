@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { MockPlatform } from '@cc/platform/mock'
+import { useStore } from './store.js'
+import { screenOf } from './screens.js'
+import { sameScreen } from './navHistory.js'
+import { rereadFor } from './events/rereads.js'
+import { resetStore } from './store.test-helpers.js'
+
+beforeEach(resetStore)
+
+const report = (id: string, modifiedAt: number) => ({ id, title: id, modifiedAt, path: `/home/you/Centralu/reports/${id}`, sessionId: null, projectId: null, html: '<p>hi</p>' })
+
+function withReports(): MockPlatform {
+  const platform = new MockPlatform()
+  platform.mockReports.write(report('2026-12-14-old', 1))
+  platform.mockReports.write(report('2026-12-15-new', 2))
+  useStore.setState({ platform })
+  return platform
+}
+
+describe('the Report view', () => {
+  it('opens on every report, newest first, and on one of them full size, each a screen of its own', async () => {
+    withReports()
+    useStore.getState().openReport(null)
+    await expect.poll(() => useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new', '2026-12-14-old'])
+    expect(screenOf(useStore.getState())).toEqual({ kind: 'report', id: null })
+    useStore.getState().openReport('2026-12-14-old')
+    expect(screenOf(useStore.getState())).toEqual({ kind: 'report', id: '2026-12-14-old' })
+    expect(sameScreen({ kind: 'report', id: null }, { kind: 'report', id: '2026-12-14-old' })).toBe(false)
+  })
+
+  it('lists again when reports change once it has listed, and leaves a report that went for the grid', async () => {
+    const platform = withReports()
+    expect(rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)).toBe(true)
+    expect(useStore.getState().reports).toBeNull()
+    useStore.getState().openReport('2026-12-15-new')
+    await expect.poll(() => useStore.getState().reports?.length).toBe(2)
+    platform.mockReports.reportFiles.delete('2026-12-15-new')
+    rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)
+    await expect.poll(() => useStore.getState().reports?.length).toBe(1)
+    expect(useStore.getState().openReportId).toBeNull()
+  })
+
+  it('takes a deleted report off at once, and keeps it with the reason when the Trash refuses', async () => {
+    const platform = withReports()
+    useStore.getState().openReport(null)
+    await expect.poll(() => useStore.getState().reports?.length).toBe(2)
+    expect(await useStore.getState().removeReport('2026-12-14-old')).toBeNull()
+    expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
+    platform.mockReports.reports.remove = async () => ({ supported: false, reason: 'No trash here' })
+    expect(await useStore.getState().removeReport('2026-12-15-new')).toBe('No trash here')
+    expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
+  })
+
+  it('says the reports could not be read, never that there are none, and takes a report already gone as deleted', async () => {
+    const platform = withReports()
+    const list = platform.mockReports.reports.list
+    platform.mockReports.reports.list = async () => {
+      throw new Error('Not connected')
+    }
+    useStore.getState().openReport(null)
+    await expect.poll(() => useStore.getState().reportsTrouble).toBe('Could not load the reports: Not connected')
+    expect(useStore.getState().reports).toBeNull()
+    platform.mockReports.reports.list = list
+    await useStore.getState().refreshReports()
+    expect(useStore.getState().reportsTrouble).toBeNull()
+    platform.mockReports.reports.remove = async () => {
+      throw new Error('This report is gone')
+    }
+    expect(await useStore.getState().removeReport('2026-12-14-old')).toBeNull()
+    expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
+  })
+
+  it('says to update when the host does not know reports', async () => {
+    const platform = withReports()
+    platform.mockReports.reports.list = async () => {
+      throw new Error('Unknown method: reports.list')
+    }
+    useStore.getState().openReport(null)
+    await expect.poll(() => useStore.getState().reportsTrouble).toBe('Update Centralu to see reports')
+    expect(useStore.getState().reports).toBeNull()
+  })
+})

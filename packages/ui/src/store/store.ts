@@ -15,6 +15,7 @@ import { gridSessionIds, type ProjectArrangement } from '@cc/core'
 import { defaultLayout } from './panelLayout.js'
 import { preferenceActions, preferenceState } from './preferences.js'
 import { closeLayer, EMPTY_NAV, sameScreen, visit } from './navHistory.js'
+export { canStep } from './navHistory.js'
 export { audienceShown, audienceText, lastTurnRefusedModel, messagesToChat } from './transcript.js'
 export type { ChatAttachment, ChatItem, NoticeLine } from './transcript.js'
 import { type AppState, type InlineView, type Notice, type PinnedView, type StoreSet } from './state.js'
@@ -51,7 +52,7 @@ export {
   SIDEBAR_MIN,
 } from './layout.js'
 import { PANEL_DEFAULT, SIDEBAR_DEFAULT } from './layout.js'
-import { navigationActions, navigating } from './navigation.js'
+import { navigationActions, navigating, reportActions, reportState } from './navigation.js'
 import { assistantActions } from './assistant.js'
 import { machineActions } from './machines.js'
 import { updateActions } from './updates.js'
@@ -161,7 +162,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     wakeLocked: {},
     panelOpen: true,
     panelLayout: defaultLayout(),
-    view: 'focus' as 'focus' | 'grid' | 'assistant' | 'app',
+    view: 'focus' as AppState['view'],
     focusedApp: null as { projectId: string | null; appId: string; machine?: string | null } | null,
     nav: EMPTY_NAV,
     pinnedViews: [] as PinnedView[],
@@ -213,6 +214,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     machineAgentVersions: {} as Record<string, AgentVersions>,
     settingsRequest: null as { category: string; at: number } | null,
     ...preferenceState(),
+    ...reportState(),
 
     async loadSleepPolicy() {
       const platform = get().platform
@@ -249,6 +251,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     ...mailActions(set, get),
     ...assistantActions(set, get),
     ...navigationActions(set, get),
+    ...reportActions(set, get),
     ...layoutActions(set, get),
   }
 }))

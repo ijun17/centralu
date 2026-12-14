@@ -7,6 +7,7 @@ const proposals = (get: StoreGet) => Promise.all([get().refreshMcpProposals(), g
 
 const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
   themes_changed: (get) => get().refreshThemes(),
+  reports_changed: (get) => (get().reports === null ? undefined : get().refreshReports()),
   prefs_changed: (get) => get().refreshPrefs(),
   external_apps_changed: (get) => get().refreshExternalApps(),
   assistant_proposals_changed: proposals,

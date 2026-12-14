@@ -3,6 +3,7 @@ import { errorMessage, gridWithSuccessor, handoffOpening, type ProjectInfo, type
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
+import { unknownMethod } from '../unknownMethod.js'
 
 function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
   if (get().replacing[sessionId]) return false
@@ -13,8 +14,6 @@ function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: A
 function unmarkReplacing(set: StoreSet, sessionId: string): void {
   set((st) => ({ replacing: Object.fromEntries(Object.entries(st.replacing).filter(([id]) => id !== sessionId)) }))
 }
-
-const unknownMethod = (e: unknown): boolean => /^Unknown method\b/.test(errorMessage(e))
 
 type HandoffActions = Pick<
   AppState,

@@ -1,0 +1,140 @@
+import { test, expect, type Page } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
+import { screenshots } from './fixtures/screenshots.js'
+
+const HOUR = 60 * 60 * 1000
+
+async function start(page: Page, reports: { id: string; title: string; ago: number; projectId?: string; sessionId?: string; png?: string; html?: string }[]) {
+  await openMock(page)
+  await page.getByTestId('intro-card-claude').click()
+  await page.evaluate((list) => {
+    const m = (window as any).__mock
+    for (const r of list) {
+      if (r.png) m.mockReports.previews.set(r.id, r.png)
+      m.mockReports.write({
+        id: r.id,
+        title: r.title,
+        modifiedAt: Date.now() - r.ago,
+        path: `/Users/you/Centralu/reports/${r.id}`,
+        sessionId: r.sessionId ?? null,
+        projectId: r.projectId ?? null,
+        html: r.html ?? `<title>${r.title}</title><h1>${r.title}</h1>`,
+      })
+    }
+  }, reports)
+  await page.getByTestId('report-button').click()
+}
+
+test('the Report view starts empty, and says where reports come from', async ({ page }) => {
+  await start(page, [])
+  await expect(page.getByTestId('report-view-name')).toHaveText('Report')
+  await expect(page.getByTestId('report-empty')).toContainText('No reports yet')
+  await screenshots(page, 'report-empty')
+  await expect(page.getByTestId('report-button')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a card per report, newest first, opens full size and comes back to all reports', async ({ page }) => {
+  await start(page, [
+    { id: '2026-12-14-sales', title: 'Sales by region', ago: 30 * HOUR },
+    { id: '2026-12-15-gpu-memory', title: 'GPU memory', ago: 2 * HOUR },
+  ])
+  const cards = page.getByTestId('report-card')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.nth(0)).toHaveAttribute('data-report', '2026-12-15-gpu-memory')
+  await expect(cards.nth(0)).toContainText('2h ago')
+  await expect(cards.nth(0).getByTestId('report-preview')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => [...(window as any).__mock.mockReports.previews.keys()].sort())).toEqual(['2026-12-14-sales', '2026-12-15-gpu-memory'])
+  await cards.nth(1).getByRole('button', { name: /Sales by region/ }).click()
+  await expect(page.getByTestId('report-title')).toHaveText('Sales by region')
+  await expect(page.frameLocator('[data-testid="report-frame"]').locator('h1')).toHaveText('Sales by region')
+  await page.getByTestId('report-back').click()
+  await expect(page.getByTestId('report-card')).toHaveCount(2)
+  await page.getByTestId('nav-back').click()
+  await expect(page.getByTestId('report-title')).toHaveText('Sales by region')
+})
+
+const page_ = (title: string, accent: string, bars: number[]) =>
+  `<!doctype html><title>${title}</title><body style="margin:0;font:15px system-ui;background:#fbfaf7;color:#1d1d1f"><main style="padding:40px 56px"><h1 style="margin:0">${title}</h1><div style="display:flex;gap:14px;align-items:flex-end;height:240px;margin-top:32px">${bars.map((h) => `<div style="flex:1;height:${h}%;background:${accent};border-radius:6px 6px 0 0"></div>`).join('')}</div></main></body>`
+
+test('a card shows its kept preview over the poster, and opens full size', async ({ page, context }) => {
+  const reports = [
+    { id: '2026-12-15-gpu-memory', title: 'GPU memory by panel count', html: page_('GPU memory by panel count', '#5b7cfa', [40, 65, 90, 55]), ago: HOUR },
+    { id: '2026-12-15-sales', title: 'Sales by region, Q4', html: page_('Sales by region, Q4', '#2fa37a', [80, 50, 35]), ago: 4 * HOUR },
+    { id: '2026-12-14-flaky-tests', title: 'Flaky tests this week', html: page_('Flaky tests this week', '#e0703a', [30, 70, 45, 95, 20]), ago: 26 * HOUR },
+  ]
+  const render = await context.newPage()
+  await render.setViewportSize({ width: 1280, height: 800 })
+  const shots: string[] = []
+  for (const r of reports) {
+    await render.setContent(r.html)
+    shots.push((await render.screenshot({ scale: 'css' })).toString('base64'))
+  }
+  await render.close()
+  await start(page, reports.map((r, i) => ({ ...r, png: shots[i] })))
+  await expect(page.getByTestId('report-preview')).toHaveCount(3)
+  await expect(page.getByTestId('report-poster')).toHaveCount(0)
+  await page.locator('[data-report="2026-12-15-sales"]').hover()
+  await screenshots(page, 'report-grid')
+  await page.locator('[data-report="2026-12-15-gpu-memory"]').getByRole('button', { name: /GPU memory/ }).click()
+  await expect(page.getByTestId('report-title')).toHaveText('GPU memory by panel count')
+  await screenshots(page, 'report-full')
+})
+
+test('Delete asks, moves the folder to the Trash and takes the card away', async ({ page }) => {
+  await start(page, [
+    { id: '2026-12-15-keep', title: 'Keep', ago: HOUR },
+    { id: '2026-12-15-drop', title: 'Drop', ago: 2 * HOUR },
+  ])
+  const card = page.locator('[data-report="2026-12-15-drop"]')
+  await card.hover()
+  await card.getByTestId('report-menu').click()
+  await expect(page.getByTestId('report-go-session')).toHaveCount(0)
+  await page.getByTestId('report-delete-open').click()
+  const dialog = page.getByTestId('report-delete')
+  await expect(dialog).toContainText('Delete this report?')
+  await expect(dialog).toContainText('Its folder moves to the Trash.')
+  await screenshots(page, 'report-delete')
+  await dialog.getByTestId('report-delete-yes').click()
+  await expect(page.getByTestId('report-card')).toHaveCount(1)
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.mockReports.removed)).toEqual(['2026-12-15-drop'])
+})
+
+test('the menu opens the report in the browser and copies its folder', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+  await start(page, [{ id: '2026-12-15-plan', title: 'Plan', ago: HOUR }])
+  const card = page.getByTestId('report-card')
+  await card.hover()
+  await card.getByTestId('report-menu').click()
+  await page.getByTestId('report-open-browser').click()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.mockReports.opened)).toEqual(['2026-12-15-plan'])
+  await card.getByTestId('report-menu').click()
+  await page.getByTestId('report-copy-path').click()
+  await expect(page.getByTestId('report-copy-path')).toHaveText('Copied')
+})
+
+test('a report deleted outside leaves the full view for the grid', async ({ page }) => {
+  await start(page, [{ id: '2026-12-15-plan', title: 'Plan', ago: HOUR }])
+  await page.getByTestId('report-card').getByRole('button', { name: /Plan/ }).click()
+  await expect(page.getByTestId('report-full')).toBeVisible()
+  await page.evaluate(() => {
+    const m = (window as any).__mock
+    m.mockReports.reportFiles.delete('2026-12-15-plan')
+    m.emit({ type: 'reports_changed' })
+  })
+  await expect(page.getByTestId('report-empty')).toBeVisible()
+})
+
+test('a link the report posts asks before it opens, keeps the first link asked, and drops one that is not web or mail', async ({ page }) => {
+  const post = (href: string) => `parent.postMessage({ centraluReport: { kind: 'link', href: '${href}' } }, '*')`
+  const html = `<title>Links</title><button id="bad" onclick="${post('file:///etc/passwd')}">bad</button><button id="go" onclick="${post('https://example.com/a')};${post('https://example.com/swapped')}">go</button>`
+  await start(page, [{ id: '2026-12-15-links', title: 'Links', ago: HOUR, html }])
+  await page.getByTestId('report-card').getByRole('button', { name: /Links/ }).click()
+  const frame = page.frameLocator('[data-testid="report-frame"]')
+  await frame.locator('#bad').click()
+  await frame.locator('#go').click()
+  const ask = page.getByTestId('report-link-ask')
+  await expect(ask).toContainText('https://example.com/a')
+  await ask.getByTestId('report-link-open').click()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.openedUrls)).toEqual(['https://example.com/a'])
+  await expect(ask).toHaveCount(0)
+})
