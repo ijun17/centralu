@@ -167,7 +167,7 @@ const CLOSING = new RegExp(String.raw`${FENCE}|${INLINE_CODE}|\b(?:close[sd]?|fi
 const NONE = /^none[ \t]*:[ \t]*\S/i
 export const CLOSES_FORM = 'Write "Closes #N", one line per issue, or "None: <why it closes no issue>" (a sweep, part of #N).'
 
-export function closesSection(body) {
+export function sectionOf(body, heading) {
   const lines = String(body ?? '').split('\n')
   const text = (from, to) => lines.slice(from, to).join('\n').replace(/<!--[\s\S]*?-->/g, '').trim()
   let fenced = false
@@ -176,10 +176,40 @@ export function closesSection(body) {
     if (/^[ \t]*(?:```|~~~)/.test(line)) fenced = !fenced
     else if (!fenced && /^#{1,2}[ \t]/.test(line)) {
       if (start >= 0) return text(start, i)
-      if (/^##[ \t]/.test(line) && headingKey(line.slice(2)) === headingKey(CLOSES_HEADING)) start = i + 1
+      if (/^##[ \t]/.test(line) && headingKey(line.slice(2)) === headingKey(heading)) start = i + 1
     }
   }
   return start >= 0 ? text(start) : null
+}
+
+export const closesSection = (body) => sectionOf(body, CLOSES_HEADING)
+
+export const VERIFIED_HEADING = 'Verified'
+const PRE_PR_PASSED = /^`pnpm pre-pr` passed at [0-9a-f]{7,40}\b.*$/gm
+const N = String.raw`\d[\d,]*`
+const VITEST_COUNT = new RegExp(
+  [
+    String.raw`\b${N}\s+(?:test\s+)?files?\b(?:\s+passed)?(?:[,;]?\s*\(?${N}\s+skipped\)?)?[,;:]?[^\n.;()]{0,30}?\b${N}\s+(?:tests?\s+)?passed\b`,
+    String.raw`\b${N}\s+(?:test\s+)?files?\s*\(${N}\s+tests?\)\s+passed\b`,
+    String.raw`\bpassed\s+${N}\s+files?,\s*${N}\s+tests?\b`,
+    String.raw`\bpassed\s+${N}\b[^\n()]{0,30}\(${N}\s+files?\)`,
+  ].join('|'),
+  'i',
+)
+const VITEST_FILES = new RegExp(String.raw`\bTest Files\s+${N}\s+passed`, 'i')
+const VITEST_TESTS = new RegExp(String.raw`^\s*Tests\s+${N}\s+passed`, 'i')
+const commitsIn = (line) => line.match(/\b[0-9a-f]{7,40}\b/g) ?? []
+
+export function vitestCounts(body) {
+  const lines = String(sectionOf(body, VERIFIED_HEADING) ?? '').replace(PRE_PR_PASSED, '').split('\n')
+  const counts = []
+  for (const [i, line] of lines.entries()) {
+    if (!VITEST_COUNT.test(line) && !(VITEST_FILES.test(line) && VITEST_TESTS.test(lines[i + 1] ?? ''))) continue
+    let commits = commitsIn(line)
+    for (let j = i - 1; !commits.length && j >= 0 && lines[j].trim(); j--) if (/:\s*$/.test(lines[j])) commits = commitsIn(lines[j])
+    counts.push({ line: line.trim(), commits })
+  }
+  return counts
 }
 
 export function closedIssues(text, repository) {

@@ -180,7 +180,7 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   after its base is moved to the default branch; the lowers are then closed with "Landed in #N".
   Refuses at once, without maintain or admin, for a draft or a closed pull
   request, for a top based on a branch none of its lowers has, for a top whose head has no `pre-pr` status (below,
-  "pre-pr's status"), for a top whose Closes section (when the template has that heading) neither closes an issue with a keyword nor says `None: <why>`
+  "pre-pr's status"), for a top that changes code whose Verified has no vitest count at its head, when the template has a Verified heading (#2900: `vitestCounts`, rules.mjs, reads a line of files and tests passed, without open_pr's own pre-pr line, with the sha on it or on the nearest line above it in its paragraph that ends in ":"; the sha of the head, or of a commit with the head's tree (`readCommit`); "code" is what main's `scripts/tier.mjs` lists under `code` (`isCode`), read by `judgeBranch` only when no count is at the head, and a change it cannot judge counts as code; the fix is an edit of the description), for a top whose Closes section (when the template has that heading) neither closes an issue with a keyword nor says `None: <why>`
   (`closesProblems`, rules.mjs, #2449; the fix is an edit of the description), for a stack whose top's description does not
   close an issue that a lower's does (the lowers close as landed, so only the top's keywords close anything; read anywhere in the
   descriptions, as GitHub reads them), and for a top whose squash subject (`Title (#N)`,

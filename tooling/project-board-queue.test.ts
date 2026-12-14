@@ -18,7 +18,7 @@ import { GitHubError, countsTowardLimit, isOutage } from '../.centralu/apps/proj
 import { batchCandidates, batchLine, decideLanding, dispatchInputs, endBatch, formBatch, gateGreen, gathering, markBatchless, MOVED_CAP, needsFull, onlyCancelledByBatch, rebatchAfterMove, splitBatch, tierToRun } from '../.centralu/apps/project-board/batch.mjs'
 import { STALL_MS, watchStalls } from '../.centralu/apps/project-board/stall.mjs'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
-import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, verifiedAt, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
 
 
 const ref = (_repo: string, n: number) => `#${n}`
@@ -1212,13 +1212,41 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     expect(Math.abs(Date.parse(lease.until) - LEASE_MS - Date.now())).toBeLessThan(6_000)
   })
 
+  it('refuses a pull request whose Verified has no vitest count at its head, or at a commit with its tree, saying what to add (#2900)', async () => {
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': CLOSES_TEMPLATE } }))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Verified\n\nAt the head: 3 files, 20 tests passed.\n\n## Closes\n\nCloses #956' })))
+    const none = await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(none.isError).toBe(true)
+    expect(none.text).toBe(
+      'Not queued: #77 may change code (it could not be judged: the integrator has no checkout to judge it in (project.json queue.conflicts.checkout)) and its Verified has no vitest count at its head c0ffee0: add a line "At c0ffee0: <N> files, <M> tests passed" from pnpm exec vitest run --changed origin/main and vitest related at that head (an edit of the description; no push).',
+    )
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: verifiedAt(SHA2) + '## Closes\n\nCloses #956' })))
+    const elsewhere = await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(elsewhere.text).toContain('its Verified has no vitest count at its head c0ffee0: its count is at beef000, another tree than the head c0ffee0: run the tests at the head and edit Verified.')
+    patchGh((st) => (st.trees = { [SHA2.slice(0, 9)]: 'tree-same', [SHA]: 'tree-same' }))
+    const sameTree = await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(sameTree.isError, sameTree.text).toBe(false)
+  })
+
+  it('asks a vitest count only of a repository whose pull request template has a Verified heading (#2900)', async () => {
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Verified\n\n## Closes\n' } }))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Why\n\nBecause.\n\n## Closes\n\nCloses #956' })))
+    expect((await call('queue_merge', { pr: 77, owner: 'tester' })).text).toContain('its Verified has no vitest count at its head c0ffee0')
+    await rt!.dispose({ awaitTree: true })
+    forgetApp()
+    patchGh((st) => (st.files = { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## Closes\n' }))
+    runtime()
+    const r = await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(r.isError, r.text).toBe(false)
+  })
+
   it('warns, when queueing, of a description that closes several issues after one keyword', async () => {
     runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }))
-    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Closes\n\nCloses #1 #2' })))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: verifiedAt(SHA) + '## Closes\n\nCloses #1 #2' })))
     const r = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(r.isError).toBe(false)
     expect(r.text).toContain('Warning: The description says "Closes #1 #2": GitHub closes only #1, not #2.')
-    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Closes\n\nCloses #1\nCloses #2' })))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: verifiedAt(SHA) + '## Closes\n\nCloses #1\nCloses #2' })))
     expect((await call('queue_merge', { pr: 77, owner: 'tester' })).text).not.toContain('Warning')
   })
 
@@ -1230,23 +1258,23 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
       expect(r.isError, body).toBe(true)
       expect(r.text).toContain('Write "Closes #N", one line per issue, or "None: <why it closes no issue>"')
     }
-    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Closes\n\nNone: part of #2410' })))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: verifiedAt(SHA) + '## Closes\n\nNone: part of #2410' })))
     expect((await call('queue_merge', { pr: 77, owner: 'tester' })).isError).toBe(false)
     await call('unqueue', { pr: 77 })
     patchGh((st) => {
-      st.prs['76'] = ghPr(76, { headRefName: 'feat/low', body: '## Closes\n\nCloses #5\nCloses #956' })
+      st.prs['76'] = ghPr(76, { headRefName: 'feat/low', body: verifiedAt(SHA) + '## Closes\n\nCloses #5\nCloses #956' })
       st.prs['77'] = ghPr(77, { baseRefName: 'feat/low' })
     })
     const stack = await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     expect(stack.isError).toBe(true)
     expect(stack.text).toContain(`#76 closes #5, and lands as #77's squash, whose description does not: add "Closes #5" to #77's Closes section, or take it out of #76's description if it should stay open.`)
-    patchGh((st) => (st.prs['77'].body = '## Why\n\nFixes https://github.com/ijun17/centralu/issues/5\n\n## Closes\n\nCloses #956'))
+    patchGh((st) => (st.prs['77'].body = verifiedAt(SHA) + '## Why\n\nFixes https://github.com/ijun17/centralu/issues/5\n\n## Closes\n\nCloses #956'))
     expect((await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })).isError).toBe(false)
   })
 
   it('refuses a pull request that closes an issue whose planned items went nowhere, naming them, and queues it once each is accounted for', async () => {
     runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': CLOSES_TEMPLATE }, issueBodies: { 956: '## Plan\n\n1. Built here\n2. Later\n- [ ] A box' } }))
-    patchGh((st) => (st.prs['77'] = ghPr(77, { body: '## Closes\n\nCloses #956' })))
+    patchGh((st) => (st.prs['77'] = ghPr(77, { body: verifiedAt(SHA) + '## Closes\n\nCloses #956' })))
     const r = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(r.isError).toBe(true)
     expect(r.text).toBe(
@@ -1278,13 +1306,13 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
   it('asks for no Closes section when the template has no Closes heading, and still for what a stack lower closes', async () => {
     runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] }, files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why\n\n## What changed\n' } }))
     patchGh((st) => {
-      st.prs['76'] = ghPr(76, { headRefName: 'feat/low', body: '## Why\n\nFixes #5' })
-      st.prs['77'] = ghPr(77, { baseRefName: 'feat/low', body: '## Why\n\nBecause.' })
+      st.prs['76'] = ghPr(76, { headRefName: 'feat/low', body: verifiedAt(SHA) + '## Why\n\nFixes #5' })
+      st.prs['77'] = ghPr(77, { baseRefName: 'feat/low', body: verifiedAt(SHA) + '## Why\n\nBecause.' })
     })
     const stack = await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     expect(stack.isError).toBe(true)
     expect(stack.text).toBe(`Not queued: #76 closes #5, and lands as #77's squash, whose description does not: add "Closes #5" to #77's description, or take it out of #76's description if it should stay open.`)
-    patchGh((st) => (st.prs['77'].body = '## Why\n\nBecause. Fixes #5'))
+    patchGh((st) => (st.prs['77'].body = verifiedAt(SHA) + '## Why\n\nBecause. Fixes #5'))
     expect((await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })).isError).toBe(false)
   })
 

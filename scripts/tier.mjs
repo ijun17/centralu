@@ -98,6 +98,7 @@ function ownTier(p, rules, added = false) {
 }
 
 const CODE_EXTENSIONS = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs']
+export const isCode = (path) => CODE_EXTENSIONS.includes(/\.([^./]+)$/.exec(path)?.[1] ?? '')
 
 export function subjectsOf(path) {
   const m = /^(.+?)\.(?:test|test-helpers)\.([cm]?[jt]sx?)$/.exec(path)
@@ -422,7 +423,7 @@ function main() {
     r = unjudged(`the change could not be judged: ${String(e.message).trim()}`)
     process.exitCode = 2
   }
-  if (o.json) process.stdout.write(`${JSON.stringify({ tier: r.tier, line: r.line, because: r.because, counts: r.counts, rulesFrom: r.rulesFrom, ...(r.unjudged ? { unjudged: r.unjudged } : {}) })}\n`)
+  if (o.json) process.stdout.write(`${JSON.stringify({ tier: r.tier, line: r.line, because: r.because, counts: r.counts, code: (r.files ?? []).map((f) => f.path).filter(isCode), rulesFrom: r.rulesFrom, ...(r.unjudged ? { unjudged: r.unjudged } : {}) })}\n`)
   else console.log(r.rulesFrom ? `${r.text}\n(rules: ${RULES_FILE} from ${r.rulesFrom})` : r.text)
 }
 

@@ -94,7 +94,7 @@ export async function judgeBranch({ dir, repo, branch, defaultBranch, head: want
   if (r.failed || typeof r.tier !== 'string') return unjudged(`${defaultBranch}'s ${TIER_SCRIPT} gave no answer (${r.failed ?? 'no tier in it'})`, { main, head })
   if (r.unjudged || r.rulesFrom !== main) return unjudged(r.unjudged ?? `the rules were not read from ${defaultBranch}`, { main, head })
   const files = Object.values(r.counts ?? {}).reduce((a, b) => a + b, 0)
-  return { tier: r.tier, line: r.line, because: r.because ?? [], counts: r.counts ?? {}, main, head, files }
+  return { tier: r.tier, line: r.line, because: r.because ?? [], counts: r.counts ?? {}, main, head, files, code: Array.isArray(r.code) ? r.code : null }
 }
 
 export function becauseLines(j, max = 12) {

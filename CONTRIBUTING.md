@@ -571,6 +571,10 @@ read, or a skipped `pnpm pre-pr` make it deep.
 The author runs that review before saying done and fixes what it finds; nobody relays review
 rounds. **Verified** records who reviewed (which model or session) and what they found, fixed
 or left; it does not restate `pnpm pre-pr`'s output, which `open_pr` sums up in one line of its own.
+A pull request that changes code (`.ts`, `.tsx`, `.js`, `.mjs` and the like: `isCode` in `scripts/tier.mjs`)
+also names its unit tests at its head, as "At <sha>: N files, M tests passed" (`vitest run --changed
+origin/main` and `vitest related`): `queue_merge` refuses it otherwise (#2900), and the fix is an edit of the
+description, with the sha of the head or of a commit with the same tree.
 Raise a tier by hand when the paths understate the risk; never lower it.
 
 **One report.** Work given by a brief is reported once, in the answer to whoever gave it: the pull

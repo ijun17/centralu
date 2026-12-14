@@ -6,13 +6,13 @@ import { itemOf, itemRef, REF_HELP } from './board.mjs'
 import { canMerge, NO_PERMISSION } from './ci.mjs'
 import { APP_DIR, CI, config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
-import { asksCloses, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
-import { GitHubError, markDraft, prsWithHead, readPr, readRepo } from './github.mjs'
+import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
+import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
 import { BATCH_ACTIVE, batchLine } from './batch.mjs'
 import { ACTIVE, dequeue, enqueue, findItem, itemLine, longSubject, longSubjectText, prePrAsk, queueOrder, SUBJECT_MAX } from './queue.mjs'
 import { readPrePr } from './pre-pr.mjs'
-import { closedIssues, closesProblems, multiClosingWarnings } from './rules.mjs'
+import { closedIssues, closesProblems, multiClosingWarnings, VERIFIED_HEADING, vitestCounts } from './rules.mjs'
 import { becauseLines, judgeBranch, labelTier, notAutoText, recordVerified } from './queue-integrate.mjs'
 import { codeAge, staleWarning } from './code-age.mjs'
 import { guardStatus, STEP_ON_READ, WORKING, queueBusy, queueRef, readLease, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
@@ -208,6 +208,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   }
   const left = await itemsLeftProblems(top.repo, [...carried], top.ref)
   problems.push(...left.problems)
+  if (p.state === 'OPEN' && (await asksFor(top.repo, defaultBranch, VERIFIED_HEADING))) problems.push(...(await vitestProblems(top, p, defaultBranch)))
   const multiClosing = [...multiClosingWarnings(p.body), ...left.warnings]
   if (problems.length) return asError(answer(`Not queued: ${problems.join(' ')}`, { queued: false, kind: long && problems.length === 1 ? 'subject' : 'refused', subject: Boolean(long) }))
 
@@ -217,6 +218,30 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   const by = r.item.author ? ` Author session: ${r.item.author}.` : ' No author session recorded (give author to name it).'
   const summary = `${r.replaced ? 'Queued again' : 'Queued'} ${top.ref} ${p.title}${stack}, for ${r.item.owner}.${by} ${plural(r.active, 'item')} in the queue. It merges once green; reruns a cancelled run, or failed jobs, once per head.`
   return queuedAnswer(multiClosing.length ? `${summary}\nWarning: ${multiClosing.join(' ')}` : summary, r)
+}
+
+async function treeOf(repo, sha) {
+  try {
+    return (await readCommit(repo, sha)).tree
+  } catch (e) {
+    if (e instanceof GitHubError && e.kind === 'not-found') return null
+    throw e
+  }
+}
+
+async function vitestProblems(top, p, defaultBranch) {
+  const head = p.headRefOid
+  const commits = [...new Set(vitestCounts(p.body).flatMap((c) => c.commits))]
+  if (commits.some((c) => head.startsWith(c))) return []
+  const headTree = commits.length ? await treeOf(top.repo, head) : null
+  for (const c of commits) if (headTree && (await treeOf(top.repo, c)) === headTree) return []
+  const j = await judgeBranch({ dir: QUEUE.conflicts.checkout, repo: top.repo, branch: p.headRefName, defaultBranch, head })
+  if (Array.isArray(j.code) && !j.code.length) return []
+  const what = Array.isArray(j.code) ? `changes code (${j.code.slice(0, 3).join(', ')}${j.code.length > 3 ? ', …' : ''})` : `may change code (it could not be judged: ${j.unjudged ?? `${defaultBranch}'s scripts/tier.mjs gives no list of code files (older than #2900)`})`
+  const fix = commits.length
+    ? `its count is at ${commits.map(short).join(', ')}, another tree than the head ${short(head)}: run the tests at the head and edit Verified.`
+    : `add a line "At ${short(head)}: <N> files, <M> tests passed" from pnpm exec vitest run --changed origin/main and vitest related at that head (an edit of the description; no push).`
+  return [`${top.ref} ${what} and its Verified has no vitest count at its head ${short(head)}: ${fix}`]
 }
 
 function enqueueFor({ repo, number, lowers = [], owner, author, deleteBranch = true, title, mark = null, prePrHead }) {
@@ -360,7 +385,7 @@ async function unqueue({ pr }) {
 }
 
 const QUEUE_DESCRIPTION =
-  'Queue pull requests to merge on their own, instead of a gh loop of gh pr merge and gh run rerun: one PR, or a stack as pr (the top) plus lowers (the PRs under it), which lands as one squash through the top after moving its base to main and closes the lowers with "Landed in #N". The queue runs in this app (it survives sessions and restarts): green and mergeable → squash with --match-head-commit and delete the branch; a cancelled run is rerun once per head (one the queue cancelled for a batch, each time), failed jobs once per head; DIRTY → it merges main into the branch itself and pushes that when only mechanical files (project.json queue.conflicts) conflict, else (a stack top whose lower one merged is restacked, as rebase_stack would) hands the conflict to the author session of the PR, posting it into that session itself when it opened the PR with open_pr; a draft that the queuing session opened with open_pr is marked ready; failing again, any other draft, or anything it cannot fix → it tells the session that queued it. Maintainer only; refuses a head without the pre-pr status that open_pr or pre_pr posts, and stops a head pushed after queueing until pre_pr posts it there; refuses a Closes section that closes no issue with a keyword and gives no reason (None: <why>), one that closes an open issue with planned items gone nowhere (the rule close_issue holds an issue to; the refusal names the items), and a stack whose top does not close an issue a lower closes; merges only when every required check of the CI workflow passed and GitHub says CLEAN, never a draft; UNSTABLE waits unless every check that did not pass is a cancelled duplicate or older run of CI on that head, or a run a batch cancelled. Several PRs whose own CI has not started are tested together in one run on a queue/batch-N branch and then land one by one in order, each only while main has the tree the batch had before it (their own waiting runs are cancelled; a red batch is split). With two tiers of CI (project.json ci.fullTier), the own run of a PR is the quick tier, which lands nothing: once it passes, the PR lands through a batch, a batch of one included, or from a full run on its own head (the full tier the queue starts on its branch itself, gh workflow run build.yml --ref <branch>). What the batch runs depends on project.json ci.landTier: with full, the full tier; with quick (this repository), the fast tier: the checks the files of the batch can affect, as .github/scripts/ci-changes.mjs picks them; the batch line, its events and the messages say which tier it ran, and the main guard (full tier on main after a landing) stays the net for the rest. If main moves while a batch runs (a merge outside the queue), the batch stops before landing and its pull requests are batched again on the new main by themselves, at most 3 times each on a head, without a message. The queue posts its news (landed, needs attention, with what to relay) into the session that queued it, as a message; the answer also gives a watch command, for a Centralu that cannot post it: run in the background, it exits with the message when an item needs you or lands.'
+  'Queue pull requests to merge on their own, instead of a gh loop of gh pr merge and gh run rerun: one PR, or a stack as pr (the top) plus lowers (the PRs under it), which lands as one squash through the top after moving its base to main and closes the lowers with "Landed in #N". The queue runs in this app (it survives sessions and restarts): green and mergeable → squash with --match-head-commit and delete the branch; a cancelled run is rerun once per head (one the queue cancelled for a batch, each time), failed jobs once per head; DIRTY → it merges main into the branch itself and pushes that when only mechanical files (project.json queue.conflicts) conflict, else (a stack top whose lower one merged is restacked, as rebase_stack would) hands the conflict to the author session of the PR, posting it into that session itself when it opened the PR with open_pr; a draft that the queuing session opened with open_pr is marked ready; failing again, any other draft, or anything it cannot fix → it tells the session that queued it. Maintainer only; refuses a head without the pre-pr status that open_pr or pre_pr posts, and stops a head pushed after queueing until pre_pr posts it there; refuses a code change whose Verified has no vitest count at its head ("At <sha>: N files, M tests passed"; the sha of the head or of a commit with the same tree); refuses a Closes section that closes no issue with a keyword and gives no reason (None: <why>), one that closes an open issue with planned items gone nowhere (the rule close_issue holds an issue to; the refusal names the items), and a stack whose top does not close an issue a lower closes; merges only when every required check of the CI workflow passed and GitHub says CLEAN, never a draft; UNSTABLE waits unless every check that did not pass is a cancelled duplicate or older run of CI on that head, or a run a batch cancelled. Several PRs whose own CI has not started are tested together in one run on a queue/batch-N branch and then land one by one in order, each only while main has the tree the batch had before it (their own waiting runs are cancelled; a red batch is split). With two tiers of CI (project.json ci.fullTier), the own run of a PR is the quick tier, which lands nothing: once it passes, the PR lands through a batch, a batch of one included, or from a full run on its own head (the full tier the queue starts on its branch itself, gh workflow run build.yml --ref <branch>). What the batch runs depends on project.json ci.landTier: with full, the full tier; with quick (this repository), the fast tier: the checks the files of the batch can affect, as .github/scripts/ci-changes.mjs picks them; the batch line, its events and the messages say which tier it ran, and the main guard (full tier on main after a landing) stays the net for the rest. If main moves while a batch runs (a merge outside the queue), the batch stops before landing and its pull requests are batched again on the new main by themselves, at most 3 times each on a head, without a message. The queue posts its news (landed, needs attention, with what to relay) into the session that queued it, as a message; the answer also gives a watch command, for a Centralu that cannot post it: run in the background, it exits with the message when an item needs you or lands.'
 
 export const tools = {
   queue_merge: {
