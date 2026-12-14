@@ -52,7 +52,9 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 10. **Giving the agent work**: inside a tool handler, `const { sessionId, mailId } = await
     centralu.agent('task', { choices, tool })` starts a session of the person's agent under this app
     (the person can read it) and returns at once. Its work is a mail from this app that needs its
-    reply; give `choices` (a list of sentences) when the answer is one of them. Read the replies with
+    reply; give `choices` (a list of sentences) when the answer is one of them. The agent cannot call
+    this app's tools (it gets no apps): it answers by replying, and your code applies the answer.
+    Read the replies with
     `await centralu.answers(mailId)`, anywhere (a timer included): `state` is "waiting", "answered" or
     "handled" (closed without a reply, with `why`), and `replies` lists every reply, oldest first, each
     with `text` and, when the mail had choices, `choice: { n, text }` (compare by `text`; 0 is "None of
@@ -68,8 +70,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 11. **Calling another app**: inside a tool handler, `await centralu.callApp('other-app', 'tool', args)`
     calls a tool of another app and returns its answer (JSON if the tool returns structured
     content, else text). Declare the app in `"uses": { "apps": ["other-app"] }`. Only tools open to
-    agents (visibility `model`) can be called. A project app reaches apps of its own project first,
-    then apps in the person's user folder; an app in the user folder reaches only user-folder apps.
+    agents (visibility `model`) can be called. An app reaches its own project's app of that id first,
+    else the one root app with that id.
     A chain of apps calling apps stops at 3 calls deep, and an app tool already in the chain cannot
     be called again from inside it.
 12. **Reading Centralu's data**: inside a tool handler, `await centralu.host('sessions.list')` or

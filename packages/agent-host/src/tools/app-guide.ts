@@ -169,16 +169,16 @@ function appsTopic(places: AppPlaces): string {
   return `# Apps
 An app is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
 MCP server. A person uses it through its screen, and agents call the same tools.
-- Where they live: a project's apps are committed with that project and run only if the project is
-  trusted; your own apps (the user folder) work in every project.
-- Making one: copy the app template (${places.template}) to .centralu/apps/<id>/ in a project, or to
-  ${places.userApps}/<id>/ for your own, replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in
-  its files, then run app check.
-- Using one: apps stand in the sidebar under their project (your own under "Your apps"); opening one
+- Where they live: inside a project, at .centralu/apps/<id>/, committed with it; or as a root app,
+  a project whose folder holds the app at its root. Either runs only if its project is trusted.
+- Making one: copy the app template (${places.template}) to .centralu/apps/<id>/ in a project; for an
+  app of its own, make a project named <id> (create_project) and copy the template's files to its
+  root. Then replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files and run app check.
+- Using one: apps stand in the sidebar under their project; opening one
   shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
   app tool that has a screen, the screen opens under that call's card in the conversation.
-- Which sessions get which apps: the Assistant gets your own apps, a project's sessions get
-  that project's apps.
+- Which sessions get which apps: a project's sessions get that project's apps; the Assistant, and
+  the sessions of a trusted project, reach other trusted projects' root apps through app find.
 - Settings → Apps lists every app with its status and, when something is wrong, why.`
 }
 

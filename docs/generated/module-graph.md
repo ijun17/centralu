@@ -11,7 +11,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 |---|---|---|
 | apps | base/agents | 6 |
 | apps | base/kernel | 31 |
-| apps | base/lifecycle | 13 |
+| apps | base/lifecycle | 12 |
 | apps | base/link | 14 |
 | apps | base/os | 19 |
 | apps | base/store | 7 |
