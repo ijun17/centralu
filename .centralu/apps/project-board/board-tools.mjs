@@ -156,7 +156,7 @@ async function addToProject(b, e) {
   return { content, itemId }
 }
 
-async function setItemFields(args) {
+export async function setItemFields(args) {
   let b, entries
   try {
     b = await board({ fresh: true })

@@ -22,6 +22,8 @@ function fullTierOf(v) {
   return typeof v === 'string' && v ? v : null
 }
 
+export const STATUSES = { filed: 'Ready', inReview: 'In review', done: 'Done', proposalLabel: 'proposal', ...config.statuses }
+
 export const CACHE_MS = Math.max(0, Number(config.cacheSeconds ?? 30)) * 1000
 export const CI = {
   workflows: config.ci?.workflows ?? ['.github/workflows/build.yml'],

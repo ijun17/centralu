@@ -4,6 +4,7 @@ import { GitHubError, ownFailure, postComment, readIssue, readRepo, readRepoFile
 import { answering, serially } from './handlers.mjs'
 import { citedPlans, planItems, PLANS, planSection } from './plan-items.mjs'
 import { asError, linesAnswer } from './reply.mjs'
+import { intoDone, onBoard } from './statuses.mjs'
 import { foreignBareIssueWarnings, itemState, publicTextProblems } from './rules.mjs'
 import { forgetThread } from './threads.mjs'
 import { plural } from './util.mjs'
@@ -104,7 +105,8 @@ async function closeIssueChecked({ item, comment, reason = 'completed', items: g
     forgetThread(want.repo, want.number)
     forget()
   }
-  return linesAnswer(`Closed ${want.ref} as ${reason}${record.length ? `, with where each of its ${plural(items.length, 'planned item')} went` : ''}: ${c.url ?? ''}`.trim(), [['warnings', 'Warnings:', warnings]], { ok: true, ref: want.ref, comment: c.url ?? null })
+  const moved = onBoard(want.repo) ? await intoDone([want.ref]) : null
+  return linesAnswer(`Closed ${want.ref} as ${reason}${record.length ? `, with where each of its ${plural(items.length, 'planned item')} went` : ''}: ${c.url ?? ''}`.trim(), [['board', '', moved ? [moved] : []], ['warnings', 'Warnings:', warnings]], { ok: true, ref: want.ref, comment: c.url ?? null })
 }
 
 export const tools = {
@@ -112,7 +114,7 @@ export const tools = {
     config: {
       title: 'Close an issue whose planned items all went somewhere',
       description:
-        'Instead of gh issue close: close an issue with a comment saying what was built and where. Refused, with nothing sent, while an item it plans went nowhere: a task-list box, or under a heading of work (proposal, to do, steps, fix, pull requests, follow-ups, later; not options to pick from) a numbered line or a numbered row of a table whose first column is #, Step, Unit or PR; in its body, and in a plan section it cites (docs/plans/<name>.md §n, #anchor or "Heading", read from the default branch; refused when that does not read; a plan named without a section is a warning). An item went somewhere when it is ticked, names an issue or pull request (#N), or says "dropped: <why>" in the issue, or when items gives it "#N" or "dropped: <why>"; as much when closing as not planned. The refusal lists the items left by number. The comment lists every planned item and where it went. dryRun answers the comment without closing.',
+        'Instead of gh issue close: close an issue with a comment saying what was built and where. Refused, with nothing sent, while an item it plans went nowhere: a task-list box, or under a heading of work (proposal, to do, steps, fix, pull requests, follow-ups, later; not options to pick from) a numbered line or a numbered row of a table whose first column is #, Step, Unit or PR; in its body, and in a plan section it cites (docs/plans/<name>.md §n, #anchor or "Heading", read from the default branch; refused when that does not read; a plan named without a section is a warning). An item went somewhere when it is ticked, names an issue or pull request (#N), or says "dropped: <why>" in the issue, or when items gives it "#N" or "dropped: <why>"; as much when closing as not planned. The refusal lists the items left by number. The comment lists every planned item and where it went; the issue moves to Done on the board. dryRun answers the comment without closing.',
       inputSchema: z.object({
         item: itemInput,
         comment: z.string().max(20000).describe('What was built and where (the pull requests), or why it is not planned; in English'),

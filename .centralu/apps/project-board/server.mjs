@@ -7,11 +7,12 @@ import { tools as decisionTools } from './decision-tools.mjs'
 import { tools as helpTools } from './help-tools.mjs'
 import { startQueue, tools as queueTools } from './queue-tools.mjs'
 import { tools as readerTools } from './reader-tools.mjs'
+import { tools as sweepTools } from './sweep-tools.mjs'
 import { tools as releaseTools } from './release-tools.mjs'
 import { UI, VIEW_CSP, tools as viewTools, viewResource } from './view-tools.mjs'
 import { tools as wordsTools } from './words-tools.mjs'
 
-const TOOLS = { ...viewTools, ...readerTools, ...ciTools, ...closeTools, ...helpTools, ...queueTools, ...decisionTools, ...contributeTools, ...releaseTools, ...wordsTools, ...boardTools }
+const TOOLS = { ...viewTools, ...readerTools, ...ciTools, ...closeTools, ...helpTools, ...queueTools, ...decisionTools, ...contributeTools, ...releaseTools, ...wordsTools, ...boardTools, ...sweepTools }
 
 const ORDER = [
   'show',
@@ -37,6 +38,7 @@ const ORDER = [
   'get_items',
   'set_item_fields',
   'add_item',
+  'sweep_board',
   'ci_status',
   'mark_ready',
   'help',

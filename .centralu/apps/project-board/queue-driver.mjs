@@ -343,6 +343,9 @@ async function squash(item, pr, n, msg, defaultBranch) {
   return { state: 'merged', merged, subject: msg.subject, landed: merged.baseRefName === defaultBranch }
 }
 
+const boardMoves = { landed: async () => null, closed: async () => null }
+export const onBoardMoves = (moves) => Object.assign(boardMoves, moves)
+
 export async function afterMerge(item, pr, ref, subject, { landed, defaultBranch }) {
   const repo = item.repo
   const n = ref(repo, item.pr)
@@ -378,6 +381,8 @@ export async function afterMerge(item, pr, ref, subject, { landed, defaultBranch
     else (closed.push(ref(repo, l)), lowers.push(lp))
   }
   if (item.deleteBranch !== false) for (const lp of lowers) await dropBranch(lp)
+  const done = await boardMoves.landed(pr.body, repo)
+  if (done) notes.push(done.replace(/\.$/, ''))
   const how = subject ? ` as ${short(commit)}, "${subject}"` : ` as ${short(commit)} (merged before this poll, by the queue or by hand)`
   return `Merge queue: merged ${n}${title}${how}.${closed.length ? ` Closed ${closed.join(', ')} as landed in it.` : ''}${notes.length ? ` Note: ${notes.join('; ')}.` : ''}`
 }
@@ -615,7 +620,8 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     Object.assign(patch, { mergedAt: at, commit: merged.mergeCommit?.oid ?? null })
     events.push({ kind: 'merged', text, notify: true })
   } else if (d.state === 'closed') {
-    events.push({ kind: 'closed', text: `Merge queue: ${ref(repo, item.pr)}${pr.title ? ` (${pr.title})` : ''} was closed without merging; it is off the queue.`, notify: true })
+    const back = await boardMoves.closed(item.statusBefore)
+    events.push({ kind: 'closed', text: `Merge queue: ${ref(repo, item.pr)}${pr.title ? ` (${pr.title})` : ''} was closed without merging; it is off the queue.${back ? ` ${back}` : ''}`, notify: true })
   }
 
   patch.errors = 0

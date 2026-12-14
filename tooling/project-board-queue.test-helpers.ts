@@ -266,6 +266,46 @@ if (args[0] === 'issue' && args[1] === 'view') {
   out({ number: Number(path.split('/')[4]), state: body.state })
 } else if (path && args.includes('DELETE')) {
   write(['delete', path.split('/heads/')[1]])
+} else if (path && path.startsWith(R + '/issues?state=open')) {
+  // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels }]
+  out([(st.openIssues ?? []).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((name) => ({ name })) }))])
+} else if (args[0] === 'api' && args[1] === 'graphql') {
+  // The project board (#2899): st.board = [{ number, state, status }], one Status field
+  const v = {}
+  let query = ''
+  for (let i = 2; i < args.length; i += 2) {
+    const [k, ...rest] = args[i + 1].split('=')
+    if (k === 'query') query = rest.join('=')
+    else v[k] = args[i] === '-F' ? Number(rest.join('=')) : rest.join('=')
+  }
+  const STATUS = ['Ready', 'Needs decision', 'In progress', 'In review', 'On hold', 'Done']
+  const board = st.board ?? []
+  const data = (d) => out({ data: d })
+  if (query.includes('updateProjectV2ItemFieldValue')) {
+    const it = board.find((i) => 'item-' + i.number === v.item)
+    it.status = STATUS[Number(v.option.slice(1))]
+    st.board = board
+    write(['board', String(it.number), it.status])
+    data({ updateProjectV2ItemFieldValue: { projectV2Item: { id: v.item } } })
+  } else if (query.includes('addProjectV2ItemById')) {
+    const n = Number(v.content.split('-')[1])
+    board.push({ number: n, state: 'OPEN', status: null })
+    st.board = board
+    write(['board-add', String(n)])
+    data({ addProjectV2ItemById: { item: { id: 'item-' + n } } })
+  } else if (query.includes('issueOrPullRequest')) {
+    data({ repository: { issueOrPullRequest: { __typename: 'Issue', id: 'content-' + v.number, number: v.number, title: 'Issue ' + v.number, url: 'https://github.com/ijun17/centralu/issues/' + v.number } } })
+  } else if (query.includes('projectV2(number')) {
+    const field = (id, name, names) => ({ id, name, options: names.map((o, n) => ({ id: id[2] + n, name: o })) })
+    data({ repositoryOwner: { projectV2: {
+      id: 'PVT', title: 'Centralu', url: 'https://github.com/users/ijun17/projects/1',
+      fields: { nodes: [field('F_status', 'Status', STATUS), field('F_priority', 'Priority', ['High']), field('F_area', 'Area', ['Apps'])] },
+      items: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: board.map((i) => ({ id: 'item-' + i.number, isArchived: false, content: { __typename: 'Issue', number: i.number, title: 'Issue ' + i.number, url: 'https://github.com/ijun17/centralu/issues/' + i.number, state: i.state, repository: { nameWithOwner: 'ijun17/centralu' } }, fieldValues: { nodes: i.status ? [{ name: i.status, field: { name: 'Status' } }] : [] } })),
+      },
+    } } })
+  } else fail('fake gh: unexpected graphql ' + query.slice(0, 80) + ' (HTTP 400)')
 } else fail('fake gh: unexpected call ' + JSON.stringify(args) + ' (HTTP 400)')
 `
 
@@ -352,6 +392,7 @@ export const FAST_LAND = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOAR
 export const REAL_QUICK = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'quick' }
 export const NO_CHECKOUT = { PROJECT_BOARD_QUEUE_CHECKOUT: '' }
 export const NO_GUARD = { PROJECT_BOARD_QUEUE_GUARD: 'off' }
+export const NO_STATUSES = { PROJECT_BOARD_STATUSES: 'off' }
 export const NO_CODE_CHECK = { PROJECT_BOARD_CODE_DIR: '' }
 
 export function runtime(state?: Gh, env: Record<string, string> = {}, path: string[] = []) {
@@ -360,7 +401,7 @@ export function runtime(state?: Gh, env: Record<string, string> = {}, path: stri
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_CODE_CHECK, ...NO_GIT_MAINTENANCE, ...env }, path),
+    env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_STATUSES, ...NO_CODE_CHECK, ...NO_GIT_MAINTENANCE, ...env }, path),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -435,7 +476,7 @@ export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
 export function watch(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [WATCH, ...args], {
-      env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT }),
+      env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_STATUSES }),
     })
     let out = ''
     let err = ''
