@@ -1,6 +1,7 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { ghCheck, ghPr, ghRun, ghState, IDLE_SERVER, runtime, call, gh, patchGh, until, stateOf, polls, SHA } from './project-board-queue.test-helpers.js'
+import { ghCheck, ghPr, ghRun, ghState, IDLE_SERVER, runtime, call, gh, patchGh, until, stateOf, polls, SHA, filesNamed, root } from './project-board-queue.test-helpers.js'
 
 const STATUSES = { PROJECT_BOARD_STATUSES: 'on' }
 const statusOf = (n: number) => (gh().board as { number: number; status: string | null }[]).find((i) => i.number === n)?.status
@@ -75,7 +76,8 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
 
   it('sweeps once a day by itself while the app runs, not at its first start', async () => {
     runtime(ghState({ ...pending(), openIssues: [{ number: 10 }], board: [] }), { ...STATUSES, PROJECT_BOARD_SWEEP_MS: '1000' })
-    await polls(3)
+    for (let i = 0; i < 40 && !filesNamed(join(root, 'data'), 'board-sweep.json').length; i++) await polls(1)
+    await polls(4)
     expect(statusOf(10)).toBeUndefined()
     for (let i = 0; i < 40 && statusOf(10) !== 'Ready'; i++) await polls(1)
     expect(statusOf(10)).toBe('Ready')
