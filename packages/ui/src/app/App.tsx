@@ -8,9 +8,8 @@ import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { applyTheme, cacheChoice, pickTheme, resolveChoice } from './theme.js'
 import { applyTypography, cacheTypography, typographyOf } from './typography.js'
-import { centerFloor, projectScreenOf, screenExists, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
+import { canStep, centerFloor, projectScreenOf, screenExists, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
 import { showsIntro } from '../store/screens.js'
-import { canStep } from '../store/navHistory.js'
 import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
 import { Sidebar } from '../features/sidebar/Sidebar.jsx'
@@ -18,6 +17,7 @@ import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
 import { Overlay } from '../features/evidence/Overlay.jsx'
 import { SessionView } from '../features/session/SessionView.jsx'
 import { KeptDraftCard } from '../features/session/KeptDraft.jsx'
+import { ReportView } from '../features/reports/ReportView.jsx'
 import { GridView } from '../features/grid/GridView.jsx'
 import { AssistantView } from '../features/assistant/AssistantView.jsx'
 import { PinnedApps } from '../features/pinned-app/PinnedApps.jsx'
@@ -176,7 +176,7 @@ function Body() {
       </div>
     )
   }
-  const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app'
+  const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app' && view !== 'report'
 
   return (
     <div className="relative flex min-h-0 flex-1">
@@ -185,6 +185,8 @@ function Body() {
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
         {view === 'assistant' ? (
           <AssistantView />
+        ) : view === 'report' ? (
+          <ReportView />
         ) : view === 'grid' ? (
           <GridView />
         ) : view === 'app' ? null : projectScreen ? (

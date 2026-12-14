@@ -334,6 +334,7 @@ async function createOnHost(onEndpointChange: (cb: (info: HostInfo) => void) => 
     nativeFiles: {
       trash: (path) => invoke<void>('trash_path', { path }).catch(rethrowAsError),
       reveal: (path) => invoke<void>('reveal_path', { path }).catch(rethrowAsError),
+      openReport: (path) => invoke<void>('open_report', { path }).catch(rethrowAsError),
     },
     onEndpointChange,
   })

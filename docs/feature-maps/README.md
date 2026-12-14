@@ -10,6 +10,7 @@ have to name every file, and nothing that holds part of the feature is missed.
 | [store-update.md](store-update.md) | The store moved to a new build's step, the copy kept before a breaking step, and the work a step does at start |
 | [worktrees.md](worktrees.md) | A session in a git worktree of its own: made, taken over, archived, removed, swept |
 | [mail-delivery.md](mail-delivery.md) | Mail between sessions: sent, delivered into a turn, answered by the report at a turn's end, shown on screen |
+| [reports.md](reports.md) | HTML reports agents write: listed in the Report view, shown isolated, deleted to the Trash |
 
 ## The format
 

@@ -108,13 +108,6 @@ export const EXCEPTIONS = {
         button: "the search box of the top bar, a button shaped as a field",
       },
     },
-    'packages/ui/src/features/sidebar/GridButton.tsx': {
-      counts: { button: 1, surface: 1 },
-      reason: {
-        button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
-        surface: "the same tile",
-      },
-    },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
       counts: { button: 1, surface: 1 },
       reason: {
@@ -226,7 +219,7 @@ export const EXCEPTIONS = {
 
 export const ARCHIVE_ALLOWED = [
   { own: true, file: "ui\\/src\\/features\\/files\\/FileTree\\.tsx$", text: "\\bto (the )?Trash\\b", why: "the OS bin that \"Move to Trash\" in the file tree uses" },
-  { own: true, file: "ui\\/src\\/features\\/project\\/DeleteProjectDialog\\.tsx$", text: "The folder itself goes to the Trash|Move the folder to the Trash too|Delete and trash folder|folder goes to this computer's trash", why: "the OS bin the project folder can be moved to" },
+  { own: true, file: "ui\\/src\\/features\\/(project\\/DeleteProjectDialog|reports\\/DeleteReportDialog)\\.tsx$", text: "The folder itself goes to the Trash|Move the folder to the Trash too|Delete and trash folder|folder goes to this computer's trash|folder moves to the Trash|report to the Trash", why: "the OS bin a project's or a report's folder is moved to" },
   { own: true, file: "ui\\/src\\/features\\/settings\\/ThemeSection\\.tsx$", text: "theme to the trash", why: "the OS bin a theme file is moved to" },
   { own: true, file: "platform\\/src\\/web\\/index\\.ts$", text: "A browser has no trash", why: "the OS bin a file is moved to, which a browser lacks" },
   { own: true, file: "platform\\/src\\/tauri\\/index\\.ts$", text: "^trash_path$", why: "the name of the shell command that moves a file to the OS bin" },

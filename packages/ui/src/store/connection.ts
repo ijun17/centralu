@@ -155,8 +155,9 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, se
   const sessionGone = screen && !!snap.focusedSessionId && !get().sessions[snap.focusedSessionId]
   if ((snap as { introSeen?: boolean }).introSeen === true) set({ introSeen: true })
   const savedView = screen ? (snap as { view?: unknown }).view : undefined
-  if (sessionGone && savedView !== 'grid' && savedView !== 'assistant' && savedView !== 'orchestrator' && savedView !== 'app') screenBack = false
+  if (sessionGone && savedView !== 'grid' && savedView !== 'report' && savedView !== 'assistant' && savedView !== 'orchestrator' && savedView !== 'app') screenBack = false
   if (savedView === 'grid') set({ view: 'grid' })
+  else if (savedView === 'report') get().openReport(null)
   else if (savedView === 'assistant' || savedView === 'orchestrator') void get().openAssistant()
   else if (savedView === 'app') {
     const app = snap.focusedApp

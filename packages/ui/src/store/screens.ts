@@ -140,6 +140,7 @@ export function screenOf(
     AppState,
     | 'settingsOpen'
     | 'view'
+    | 'openReportId'
     | 'focusedApp'
     | 'focusedSessionId'
     | 'focusedProjectId'
@@ -170,11 +171,13 @@ export function screenOf(
 }
 
 function screenUnder(
-  s: Pick<AppState, 'view' | 'focusedApp' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'externalApps'>,
+  s: Pick<AppState, 'view' | 'openReportId' | 'focusedApp' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'externalApps'>,
 ): Screen | null {
   switch (s.view) {
     case 'grid':
       return { kind: 'grid' }
+    case 'report':
+      return { kind: 'report', id: s.openReportId }
     case 'assistant':
       return { kind: 'assistant' }
     case 'app':
@@ -195,7 +198,7 @@ function screenUnder(
 }
 
 export function screenExists(
-  s: Pick<AppState, 'sessions' | 'projects' | 'externalApps'>,
+  s: Pick<AppState, 'sessions' | 'projects' | 'externalApps' | 'reports'>,
   screen: Screen,
 ): boolean {
   switch (screen.kind) {
@@ -205,6 +208,8 @@ export function screenExists(
       return !!s.projects[screen.id]
     case 'app':
       return s.externalApps.some((a) => isApp(a, screen.projectId, screen.appId, screen.machine))
+    case 'report':
+      return screen.id === null || !s.reports || s.reports.some((r) => r.id === screen.id)
     default:
       return true
   }

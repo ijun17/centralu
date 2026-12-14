@@ -11,6 +11,7 @@ import type { PreferencesPort, ThemesPort, WorkspacePort } from './preferences.j
 import type { ProjectPort } from './projects.js'
 import type { PlatformCapabilities, SystemPort } from './system.js'
 import type { CommandRunPort, TerminalPort } from './terminal.js'
+import type { ReportsPort } from './reports.js'
 
 export * from './common.js'
 export * from './agents.js'
@@ -26,6 +27,7 @@ export * from './lifecycle.js'
 export * from './machines.js'
 export * from './mail.js'
 export * from './host-requests.js'
+export * from './reports.js'
 
 export interface Platform {
   agents: AgentPort
@@ -40,6 +42,7 @@ export interface Platform {
   workspace: WorkspacePort
   prefs: PreferencesPort
   themes: ThemesPort
+  reports: ReportsPort
   updates: UpdatePort
   terminal: TerminalPort
   commands: CommandRunPort

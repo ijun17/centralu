@@ -2,6 +2,8 @@
 //! the dock icon, opening the IDE, the file manager and the trash, and what the UI may not ask the OS
 //! itself (the file manager's name, the window controls' room, the keyboard's labels).
 
+use std::path::{Path, PathBuf};
+
 use tauri::{AppHandle, Manager};
 
 use crate::host_proc;
@@ -82,6 +84,47 @@ pub(crate) fn reveal_path(path: String) -> Result<(), String> {
     let native_path = std::path::Path::new(&path);
     assert_safe_native_path(native_path).map_err(|e| e.to_string())?;
     tauri_plugin_opener::reveal_item_in_dir(native_path).map_err(|e| e.to_string())
+}
+
+/// Opens a report (#2919) in the default browser.
+///
+/// The OS opener runs whatever program a file's type names, so only a report's own page is
+/// handed to it: `index.html` in a folder of `<home>/Centralu/reports` named
+/// `<YYYY-MM-DD>-<short-name>`, a regular file reached through no link. Anything else is refused
+/// before the opener sees it.
+#[tauri::command]
+pub(crate) fn open_report(path: String) -> Result<(), String> {
+    let file = report_page(Path::new(&path), &reports_home()?)?;
+    tauri_plugin_opener::open_path(&file, None::<&str>).map_err(|e| e.to_string())
+}
+
+fn reports_home() -> Result<PathBuf, String> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home = std::env::var_os(var).ok_or_else(|| format!("{var} is not set"))?;
+    Ok(PathBuf::from(home).join("Centralu").join("reports"))
+}
+
+fn report_page(folder: &Path, reports: &Path) -> Result<PathBuf, String> {
+    assert_safe_native_path(folder).map_err(|e| e.to_string())?;
+    let name = folder.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if folder.parent() != Some(reports) || !is_report_name(name) {
+        return Err(format!("not a report folder: {}", folder.display()));
+    }
+    let file = folder.join("index.html");
+    let meta = std::fs::symlink_metadata(&file).map_err(|e| e.to_string())?;
+    if !meta.file_type().is_file() {
+        return Err(format!("not a report page: {}", file.display()));
+    }
+    Ok(file)
+}
+
+fn is_report_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 11
+        && b[..10].iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+        && b[10] == b'-'
+        && !name.ends_with('.')
+        && !name.ends_with(' ')
 }
 
 /// Sends the file to the trash (#18) — this does not delete it.
@@ -415,5 +458,74 @@ mod windows_sound_tests {
         let aliases: Vec<&str> = kinds.iter().map(|k| windows_alias(k)).collect();
         assert_eq!(aliases, ["SystemHand", "SystemAsterisk", "SystemNotification", "SystemExclamation"]);
         assert_eq!(windows_alias("anything else"), windows_alias("approval"));
+    }
+}
+
+#[cfg(test)]
+mod report_page_tests {
+    use super::{is_report_name, report_page};
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn reports_folder(tag: &str) -> PathBuf {
+        let unique = format!("cc-report-page-{tag}-{}", std::process::id());
+        let reports = std::env::temp_dir().join(unique).join("Centralu").join("reports");
+        let _ = fs::remove_dir_all(&reports);
+        fs::create_dir_all(&reports).unwrap();
+        fs::canonicalize(&reports).unwrap()
+    }
+
+    #[test]
+    fn a_report_name_starts_with_its_date_and_has_a_short_name() {
+        assert!(is_report_name("2026-12-15-sales"));
+        assert!(!is_report_name("2026-12-15-"));
+        assert!(!is_report_name("2026-1-155-sales"));
+        assert!(!is_report_name("notes"));
+        assert!(!is_report_name("2026-12-15-sales."));
+        assert!(!is_report_name("2026-12-15-sales "));
+    }
+
+    #[test]
+    fn opens_only_a_report_folders_own_page() {
+        let reports = reports_folder("only");
+        let folder = reports.join("2026-12-15-sales");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("index.html"), "<p>hi</p>").unwrap();
+        assert_eq!(report_page(&folder, &reports), Ok(folder.join("index.html")));
+
+        let other = reports.parent().unwrap().join("2026-12-15-elsewhere");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("index.html"), "<p>hi</p>").unwrap();
+        assert!(report_page(&other, &reports).is_err());
+
+        let unnamed = reports.join("sales");
+        fs::create_dir(&unnamed).unwrap();
+        fs::write(unnamed.join("index.html"), "<p>hi</p>").unwrap();
+        assert!(report_page(&unnamed, &reports).is_err());
+
+        let no_page = reports.join("2026-12-15-empty");
+        fs::create_dir(&no_page).unwrap();
+        assert!(report_page(&no_page, &reports).is_err());
+        fs::create_dir(no_page.join("index.html")).unwrap();
+        assert!(report_page(&no_page, &reports).is_err());
+        let _ = fs::remove_dir_all(reports.parent().unwrap().parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_page_or_folder_that_is_a_link() {
+        let reports = reports_folder("link");
+        let real = reports.parent().unwrap().join("real");
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join("index.html"), "<p>hi</p>").unwrap();
+        let linked_folder = reports.join("2026-12-15-linked");
+        std::os::unix::fs::symlink(&real, &linked_folder).unwrap();
+        assert!(report_page(&linked_folder, &reports).is_err());
+
+        let folder = reports.join("2026-12-15-page");
+        fs::create_dir(&folder).unwrap();
+        std::os::unix::fs::symlink(real.join("index.html"), folder.join("index.html")).unwrap();
+        assert!(report_page(&folder, &reports).is_err());
+        let _ = fs::remove_dir_all(reports.parent().unwrap().parent().unwrap());
     }
 }

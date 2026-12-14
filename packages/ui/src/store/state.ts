@@ -14,6 +14,7 @@ import type { AppViewsSlice } from './state/appViews.js'
 import type { NavigationSlice } from './state/navigation.js'
 import type { AssistantSlice } from './state/assistant.js'
 import type { MailSlice } from './state/mail.js'
+import type { ReportsSlice } from './state/reports.js'
 
 export type StoreSet = StoreApi<AppState>['setState']
 export type StoreGet = StoreApi<AppState>['getState']
@@ -38,4 +39,5 @@ export type AppState = ConnectionSlice &
   AppViewsSlice &
   NavigationSlice &
   AssistantSlice &
-  MailSlice
+  MailSlice &
+  ReportsSlice
