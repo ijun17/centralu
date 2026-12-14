@@ -37,7 +37,11 @@ export const MAIL_TEXTS: MailTexts = {
     return [`[Centralu] ${items.length} mails; read them before you act:`, ...items.map((i) => deliveredLine(i, view))].join('\n')
   },
   reminder: (items, view, toPerson) => {
-    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, kind: 'answer', text: FILL })}`)
+    const expected = (i: ReaderMail) => {
+      const later = view.later(i.message.id, view.me)
+      return later ? ` (you expected to answer by ${later.clock})` : ''
+    }
+    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)}${expected(i)} → ${call('mail', 'reply', { mailId: i.message.id, kind: 'answer', text: FILL })}`)
     const one = items[0]?.message.id ?? ''
     const cards = toPerson.map((m) => ` You also have an open ask to the person, ${m.id} ${quotedFirstLine(m)}: if they answered it in the conversation, close it with ${call('mail', 'handled', { mailId: m.id })}.`)
     return [notice('You rested without answering:'), ...lines, `A question first: the same call with kind: "ask". If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.${cards.join('')}`].join('\n')
@@ -67,6 +71,10 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
   switch (r.why) {
     case 'unknown_message':
       return toolRefusal(what, `there is no mail ${r.mailId} you can read.`, `find it with ${call('mail', 'find')}.`)
+    case 'later_note':
+      return toolRefusal(what, 'later goes with kind "note".')
+    case 'later_ask':
+      return toolRefusal(what, `later needs an ask you owe; nothing at ${r.mailId} waits for your answer.`)
     case 'not_yours':
       return toolRefusal(what, `you neither sent nor were sent ${r.mailId}; only its sender and the one it went to answer or handle it.`)
     case 'notice':

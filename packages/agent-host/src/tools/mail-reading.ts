@@ -26,6 +26,8 @@ function stateWords(i: ReaderMail, ops: MailView): string {
   if (!m.needsReply) return ''
   if (m.sender === ops.me) {
     const open = i.to.filter((r) => r.settled === null && r.answerId === null)
+    const later = open.map((r) => ops.later(m.id, r.recipient)).find((l) => l !== null)
+    if (later) return `, answers later by about ${later.clock}`
     return open.length > 0 ? ', waits for its answer' : i.to.some((r) => r.settled === 'answered') ? ', answered' : ', handled'
   }
   const row = i.row
@@ -75,7 +77,7 @@ function headOf(i: ReaderMail, ops: MailView): string {
   const quoted = `${m.replyTo}${said ? ` ${quotedFirstLine(said)}` : ''}`
   const inReply = m.replyTo === null ? '' : kind === 'answer' ? ` to your ${quoted}` : `, in reply to ${quoted}`
   const settled = settledWords(i)
-  const needs = kind === 'ask' ? (settled ? `${sentenceStart(settled)}.` : 'Needs your answer.') : kind === 'answer' ? 'Needs no reply.' : ''
+  const needs = kind === 'ask' ? (settled ? `${sentenceStart(settled)}.` : 'Needs your answer.') : kind === 'answer' ? 'Needs no reply.' : m.facts.later ? `Answers later, by about ${m.facts.later.clock}.` : ''
   const startedYou = app && kind === 'ask' ? ', which started you' : ''
   const from = agent && kind === 'ask' && m.sender === ops.starter ? `your starter ${named}, at the person's request` : agent ? `agent ${named}` : named
   return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`

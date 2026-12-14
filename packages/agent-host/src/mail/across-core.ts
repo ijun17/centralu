@@ -67,7 +67,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
 const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
 
-export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; ends?: boolean; choices?: string[]; question?: true; choice?: number }
+export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; ends?: boolean; choices?: string[]; question?: true; choice?: number; later?: { until: number; clock: string } }
 
 export type Answer = { ok: true; messageId: string; to: string; address: string; ended?: boolean } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 

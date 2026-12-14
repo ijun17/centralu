@@ -48,5 +48,6 @@ export const MailFacts = z.looseObject({
   picked: z.boolean().optional(),
   choice: z.object({ n: z.number().int().min(0), text: z.string() }).optional(),
   handled: HandledWhy.optional(),
+  later: z.object({ until: z.number(), clock: z.string() }).optional(),
 })
 export type MailFacts = z.infer<typeof MailFacts>

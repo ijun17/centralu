@@ -27,7 +27,7 @@ export function answerTarget(records: Records, reader: string, target: MailRow):
   return null
 }
 
-export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string } }; wire: ReplyWire }
+export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string }; later?: { until: number; clock: string } }; wire: ReplyWire }
 
 export function said(records: Records, from: string, target: MailRow, input: ReplyInput): Said {
   const wrong = kindRefusal(input.kind, input)
@@ -36,7 +36,7 @@ export function said(records: Records, from: string, target: MailRow, input: Rep
   if (input.kind !== 'answer') {
     const offered = asks ? checkedChoices(input.choices) : null
     const choices = offered ? { choices: offered } : {}
-    return { ends: null, text: checkedBody(input.text ?? ''), facts: {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
+    return { ends: null, text: checkedBody(input.text ?? ''), facts: input.laterMark ? { later: input.laterMark } : {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
   }
   const walked = answerTarget(records, from, target)
   const picked = pickedChoice(walked?.ask, target.id, input.choice)
@@ -72,4 +72,9 @@ export function stillOwed(records: Pick<MailStore, 'messages' | 'replies'>, read
     if (m && m.sender === other && (rootId === undefined || m.rootId === rootId)) return m
   }
   return null
+}
+
+export function laterOf(records: Records, askId: string, reader: string): { until: number; clock: string } | null {
+  const marks = records.messages.repliesTo(askId).flatMap((m) => (m.sender === reader && m.facts.later ? [m.facts.later] : []))
+  return marks.reduce<{ until: number; clock: string } | null>((newest, m) => (newest === null || m.until > newest.until ? m : newest), null)
 }

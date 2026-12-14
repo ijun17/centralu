@@ -517,6 +517,20 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   })
 })
 
+describe('an ask answered later across machines (#2896)', () => {
+  it("a machine's session marks a hub session's ask: the hub's note carries the time, and the machine's copy keeps the mark that stops its reminders", async () => {
+    const { machine, hub } = await rig()
+    const ask = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'Run the WebKit suite', kind: 'ask' }))
+    const r = await tool(machine, W1, 'reply', { mailId: ask, kind: 'note', text: 'Queued behind a long run', later: 120 })
+    expect(r.text).toContain(`: ${ask} will be answered later, by about `)
+    expect(r.text).toMatch(/by about \d\d:\d\d; no reminder until then\.$/)
+    const note = idOf(r)
+    expect(hub.store.mailbox.messages.message(note)?.facts.later).toMatchObject({ clock: expect.stringMatching(/^\d\d:\d\d$/) })
+    expect(machine.store.mailbox.messages.message(note)?.facts.later).toEqual(hub.store.mailbox.messages.message(note)?.facts.later)
+    expect(machine.store.mailbox.messages.recipient(ask, at(machine, W1))?.reminded).toBe(1)
+  })
+})
+
 describe('a session id in either form, on either side (#2898)', () => {
   it("a machine's session names a session of its own machine as the hub shows it, <machine>.<id>, and it is read and mailed here", async () => {
     const { machine, hub } = await rig()

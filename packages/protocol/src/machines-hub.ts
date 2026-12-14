@@ -12,6 +12,9 @@ export const HubOffer = z.object({
   mailKinds: z.boolean().optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
+export const MailLater = z.object({ until: z.number(), clock: z.string().max(8) })
+export type MailLater = z.infer<typeof MailLater>
+
 export const HubMailParams = z.object({
   sessionId: z.string().min(1).max(200),
   text: z.string().min(1).max(200_000),
@@ -26,6 +29,7 @@ export const HubMailParams = z.object({
   subject: z.string().max(500).optional(),
   choices: z.array(z.string().max(500)).max(10).optional(),
   choice: z.number().int().min(0).max(10).optional(),
+  later: MailLater.optional(),
 })
 export type HubMailParams = z.infer<typeof HubMailParams>
 export const HubMailResult = z.union([
@@ -46,6 +50,7 @@ export const HostMailParams = z.object({
   id: z.string().min(1).max(200).optional(),
   choices: z.array(z.string().max(500)).max(10).optional(),
   choice: z.number().int().min(0).max(10).optional(),
+  later: MailLater.optional(),
 })
 export type HostMailParams = z.infer<typeof HostMailParams>
 export const MailMoveParams = z.object({ from: z.string().min(1).max(300), to: z.string().min(1).max(300), ids: z.array(z.string().min(1).max(200)).min(1).max(500) })

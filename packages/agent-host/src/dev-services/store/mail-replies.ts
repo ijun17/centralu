@@ -61,6 +61,10 @@ export class MailReplies {
     this.t.db.prepare(`UPDATE mail_recipients SET reminded = reminded + 1, reminded_at = ? WHERE message_id = ? AND recipient = ?`).run(at, messageId, recipient)
   }
 
+  remindOnceMore(messageId: string, recipient: string): void {
+    this.t.db.prepare(`UPDATE mail_recipients SET reminded = 1 WHERE message_id = ? AND recipient = ?`).run(messageId, recipient)
+  }
+
   owedBy(recipient: string): RecipientRow[] {
     return this.t.rows(`r.recipient = ? AND ${WATCHED} AND ${owedRow('r')} ORDER BY m.created_at, m.id`, recipient)
   }

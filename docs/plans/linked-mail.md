@@ -146,8 +146,8 @@ a machine, an address of another host id is that hub's, routed to the hub that o
 
 | Call | Direction | What it carries |
 |---|---|---|
-| `hub.mail` | machine → hub | `sessionId` (the sender, the machine's own; the hub qualifies it with the link's machine). New: `to` (an address, hub naming; none means `parent`), `replyTo`, `name` (the sender's name), `notice` (the machine's notice for `to`, written as the machine's message, §6). `needsReply` is now read |
-| `host.mail` | hub → machine | `from` (an address on the hub's side, or `centralu`), `name`, `to` (the machine's own session id), `text`, `needsReply`, `urgent`, `replyTo`, `notice`. Answered only on a connection a hub offered on, and only for a `from` under that hub's id |
+| `hub.mail` | machine → hub | `sessionId` (the sender, the machine's own; the hub qualifies it with the link's machine). New: `to` (an address, hub naming; none means `parent`), `replyTo`, `name` (the sender's name), `notice` (the machine's notice for `to`, written as the machine's message, §6). `needsReply` is now read. `later` (#2896): an answer-later note's time, kept in the note's facts |
+| `host.mail` | hub → machine | `from` (an address on the hub's side, or `centralu`), `name`, `to` (the machine's own session id), `text`, `needsReply`, `urgent`, `replyTo`, `notice`, `later` (#2896). Answered only on a connection a hub offered on, and only for a `from` under that hub's id |
 | `hub.mailRows`, `host.mailRows` | both | the state of recipient rows of messages that crossed (below) |
 | `hub.find` | machine → hub | a search of the hub's directory (§8) |
 
