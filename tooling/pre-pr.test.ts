@@ -235,6 +235,23 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.warnings.filter((w: { check: string }) => w.check === 'commits').map((w: { message: string }) => w.message)).toEqual([`${sha('top~1')} "feat: add e": Body line 3 is longer than 72 characters; wrap prose at 72.`])
   })
 
+  it('warns, and still runs, when the board app\'s rules are not beside it, as an older board writes scripts/ alone out (#2906)', () => {
+    const copy = tempDir('cc-prepr-scripts-alone-')
+    try {
+      cpSync(fileURLToPath(new URL('../scripts', import.meta.url)), join(copy, 'scripts'), { recursive: true })
+      git(repo, 'commit', '-q', '--allow-empty', '-m', 'Not a conventional subject.')
+      const out = execFileSync(process.execPath, [join(copy, 'scripts', 'pre-pr.mjs'), '--only', 'commits', '--no-fetch', '--json', '--head', 'top', '--main', 'main'], { cwd: repo, encoding: 'utf8', env: GIT_ENV })
+      const r = JSON.parse(out.trim().split('\n').at(-1)!) as { ok: boolean; findings: unknown[]; passed: string[]; warnings: { check: string; message: string }[] }
+      expect(r.ok).toBe(true)
+      expect(r.passed).toEqual([])
+      expect(r.warnings.filter((w) => w.check === 'commits').map((w) => w.message.replace(/\(.*\)/, '(…)'))).toEqual([
+        'The commit messages were not checked: ../.centralu/apps/project-board/rules.mjs did not load beside this script (…). A project board app older than #2906 writes only scripts/ out to run it; update its checkout and restart the app.',
+      ])
+    } finally {
+      rmSync(copy, { recursive: true, force: true })
+    }
+  })
+
   it('reads the commit types and the subject length from docs/commit-conventions.md on main (#2906)', () => {
     git(repo, 'checkout', '-q', 'main')
     write('docs/commit-conventions.md', '| `test` | tests |\n| `wip` | work |\n\nKeep the subject at 20 characters or fewer.\n')
