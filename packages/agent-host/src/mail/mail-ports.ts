@@ -7,7 +7,7 @@ import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
 import type { MailImpl, MailPort, MailTo } from './port.js'
 
-const NOT_THERE = new Set(['unknown_session', 'bad_address', 'link_down'])
+const NOT_THERE = new Set(['unknown_session', 'bad_address'])
 
 export type MailCaller = { askedBy: string | null; fromHub: boolean; app: string | null }
 

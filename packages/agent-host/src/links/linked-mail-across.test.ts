@@ -548,6 +548,18 @@ describe('a session id in either form, on either side (#2898)', () => {
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining('is archived, and an archived session gets no mail') })
   })
 
+  it("a machine's session that names a session of the hub's other machine, <machine>.<id> as the hub shows it, while that machine is down is told so, not that no session has it", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1)
+    await hub.router.handle('machines.disconnect', { machineId: 'm2' })
+    const r = await tool(machine, W1, 'send', { to: `m2.${sid('w2').slice(0, 8)}`, text: 'are you there?', kind: 'note' })
+    expect(r).toMatchObject({ isError: true })
+    expect(r.text).not.toContain('no session you can see')
+  })
+
   it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
     const { machine } = await rig()
     for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {

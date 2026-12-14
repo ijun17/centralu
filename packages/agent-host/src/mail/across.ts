@@ -188,7 +188,7 @@ export class MailAcross extends AcrossReceipts {
     if (route.kind === 'machine') {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
-      if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
+      if (!m) return this.noSession(`${route.machineId}.${route.sessionId}`)
       const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, ...this.fieldsFor({ text: p.text, ...pick(p) }, m) } satisfies HostMailParams)
       return r.ok
         ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
