@@ -111,6 +111,7 @@ describe('pnpm worktree remove', () => {
     const { repo } = checkout()
     const left = join(repo, '.scratch', 'review')
     deepFile(left)
+    writeFileSync(join(left, '.gitignore'), 'node_modules\n')
     symlinkSync(join(repo, 'node_modules'), join(left, 'node_modules', 'linked'), junction)
     const refused = run(repo, 'remove', left)
     expect(refused.status).toBe(1)
@@ -122,18 +123,26 @@ describe('pnpm worktree remove', () => {
     expect(existsSync(join(repo, 'node_modules', 'dep', 'index.js'))).toBe(true)
   }, 60_000 * SLOW)
 
-  it('refuses as a leftover a repository, a folder holding a worktree, and files the checkout tracks, changing nothing (#2915)', () => {
+  it('refuses as a leftover a link, a repository, a folder holding a worktree, files the checkout tracks and a folder no checkout of it, changing nothing (#2915)', () => {
     const { root, repo } = checkout()
     const wt = join(root, 'all', 'review')
     git(repo, 'worktree', 'add', '-q', '--detach', wt)
     mkdirSync(join(repo, 'src'))
     writeFileSync(join(repo, 'src', 'a.ts'), '')
+    const victim = join(root, 'victim')
+    mkdirSync(victim)
+    writeFileSync(join(victim, '.gitignore'), 'kept\n')
+    symlinkSync(victim, join(root, 'pointer'), junction)
+    mkdirSync(join(repo, 'notes'))
+    writeFileSync(join(repo, 'notes', 'idea.md'), 'kept\n')
     git(repo, 'add', 'src')
     git(repo, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'src')
     const cases: [string, string][] = [
       [repo, 'holds a repository or worktree of its own (.git); nothing was changed'],
       [join(root, 'all'), `holds ${realpathSync.native(wt)}, which is not a leftover; nothing was changed`],
       [join(repo, 'src'), `holds files ${realpathSync.native(repo)} tracks; nothing was changed`],
+      [join(root, 'pointer'), 'is a link, not a folder; nothing was changed'],
+      [join(repo, 'notes'), `holds none of the files at the top of ${realpathSync.native(repo)}, so it is no leftover of a worktree of it; nothing was changed`],
     ]
     for (const [target, why] of cases) {
       const r = run(repo, 'remove', target, '--leftover')
@@ -141,6 +150,6 @@ describe('pnpm worktree remove', () => {
       expect(r.stderr).toContain(why)
       expect(existsSync(target)).toBe(true)
     }
-    expect(existsSync(join(repo, 'src', 'a.ts'))).toBe(true)
+    expect([existsSync(join(repo, 'src', 'a.ts')), existsSync(join(victim, '.gitignore')), existsSync(join(repo, 'notes', 'idea.md'))]).toEqual([true, true, true])
   }, 60_000 * SLOW)
 })

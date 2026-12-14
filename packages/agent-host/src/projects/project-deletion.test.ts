@@ -45,7 +45,7 @@ describe('deleting a project', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('keep me')
   })
 
-  it('a place backs off when a session starts in it while its clone is read (#2920)', async () => {
+  it('a place backs off when a session starts in it while its clone is read, or is being started in it (#2920)', async () => {
     const root = tempRoot('cc-settle-place-')
     roots.push(root)
     const { files: fs, paths: { path } } = realOs()
@@ -63,10 +63,15 @@ describe('deleting a project', () => {
         sessions: { sessionCwd: () => null },
       },
       worktreeRoot: path.join(root, 'worktrees'),
+      record: { startingIn: new Map() },
     } as unknown as ProjectDeletionHost
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn() } })
 
     expect(await deletion.settlePlace(id)).toBe('left')
     expect([reads, fs.existsSync(clone)]).toEqual([2, true])
+    arrived.length = 0
+    host.record.startingIn.set('s2', { projectId: null, cwd: clone })
+    expect(await deletion.settlePlace(id)).toBe('left')
+    expect(fs.existsSync(clone)).toBe(true)
   })
 })

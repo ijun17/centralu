@@ -39,5 +39,6 @@ describe('the names the screen shows (#2174)', () => {
     expect(blockProjectOf(projects, 'places::hub:app')).toBe(one)
     expect(blockProjectIds({ p2: two })).toEqual(['places::hub:app'])
     expect(blockProjectOf({ p2: two }, 'places::hub:app')).toBe(two)
+    expect([projectMachineOf(projects, 'places:m1:hub:app'), projectMachineOf(projects, 'places::hub:app')]).toEqual(['m1', null])
   })
 })

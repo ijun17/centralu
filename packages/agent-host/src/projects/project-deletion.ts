@@ -2,9 +2,10 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, type Settled } from './places.js'
+import { settlePlace, type Settled, type SettleHost } from './places.js'
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
+  readonly record: SettleHost['record']
   trashWithProject: (sessionId: string) => Promise<void>
   forgetProjectApps: (projectId: string) => void
   readonly worktreeRoot: string
@@ -56,9 +57,19 @@ export class ProjectDeletion {
     await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id))
   }
 
-  private async settleEach(ids: readonly string[]): Promise<void> {
-    for (const id of ids) {
-      await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
-    }
+  private readonly rounds = new Set<Promise<void>>()
+
+  async settled(): Promise<void> {
+    await Promise.allSettled([...this.rounds])
+  }
+
+  private settleEach(ids: readonly string[]): Promise<void> {
+    const round = (async () => {
+      for (const id of ids) {
+        await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
+      }
+    })().finally(() => this.rounds.delete(round))
+    this.rounds.add(round)
+    return round
   }
 }

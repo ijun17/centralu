@@ -12,8 +12,8 @@ export function machineNameOf(machines: Readonly<Record<string, { name: string }
   return machines[machine]?.name ?? machine
 }
 
-export function projectMachineOf(projects: Readonly<Record<string, { machine?: string | null }>>, projectId: string | null | undefined): string | null {
-  return projectId ? (projects[projectId]?.machine ?? null) : null
+export function projectMachineOf(projects: Readonly<Record<string, Placed>>, projectId: string | null | undefined): string | null {
+  return projectId ? (blockProjectOf(projects, projectId)?.machine ?? null) : null
 }
 
 type Placed = { machine?: string | null; placeOf?: { hubId: string; projectId: string } }

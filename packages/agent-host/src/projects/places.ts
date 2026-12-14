@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ProjectInfo } from '@cc/protocol'
 import { errorMessage, gitSourceError } from '@cc/protocol'
-import type { SessionCore } from '../sessions/port.js'
+import type { SessionCore, SessionRecord } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
@@ -63,7 +63,7 @@ export function sweepUnfinishedPlaces(host: PlaceHost): void {
   }
 }
 
-export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readonly worktreeRoot: string }
+export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readonly worktreeRoot: string; readonly record: Pick<SessionRecord, 'startingIn'> }
 
 export type Settled = 'gone' | 'kept' | 'left'
 
@@ -75,7 +75,7 @@ export async function settlePlace(host: SettleHost, deleteProject: (id: string) 
     [...host.meta.values()].some((s) => {
       const cwd = host.store.sessions.sessionCwd(s.id)
       return s.projectId === id || (!!cwd && isInside(folder, canonicalPath(cwd)))
-    })
+    }) || [...host.record.startingIn.values()].some((s) => s.projectId === id || isInside(folder, canonicalPath(s.cwd)))
   if (occupied()) return 'left'
   if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
