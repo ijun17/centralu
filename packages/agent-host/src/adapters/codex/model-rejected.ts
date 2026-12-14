@@ -32,6 +32,7 @@ function refusedModelIn(sentence: string): string | null {
 }
 
 export function turnError(message: string, errorInfo?: unknown): ProtocolError {
+  if (errorInfo === 'unauthorized') return { code: 'not_logged_in', message, retryable: false }
   const rejected = modelRejection(message, errorInfo)
   if (!rejected) {
     const reason = retryLaterReason(errorInfo)

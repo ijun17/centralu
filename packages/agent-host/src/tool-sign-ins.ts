@@ -3,38 +3,52 @@ import type { DetectResult } from './adapters/contract.js'
 
 export const setupOf = (d: Pick<DetectResult, 'installed' | 'loggedIn' | 'setup'>): ToolSetup => d.setup ?? setupOfDetection(d.installed, d.loggedIn)
 
-export type Redetect = (tool: ToolName) => Promise<{ label: string; setup: ToolSetup } | null>
+export type Redetect = (tool: ToolName) => Promise<{ label: string; setup: ToolSetup; signInStamp?: string } | null>
+
+export type RefusedBy = 'turn' | 'usage'
+
+export type SignInLost = (tool: ToolName, by: RefusedBy, since: number) => void
 
 export class ToolSignIns {
   private readonly terminal = new Set<ToolName>()
   private readonly told = new Map<ToolName, ToolSetupState>()
   private readonly out = new Set<ToolName>()
+  private readonly stamps = new Map<ToolName, string | undefined>()
+  private readonly refused = new Map<ToolName, { stamp: string | undefined }>()
 
   constructor(
     private readonly emit: (e: NormalizedEvent) => void,
     private readonly toolOf: (sessionId: string) => ToolName | undefined,
     private readonly redetect: Redetect,
+    private readonly lost: SignInLost = () => {},
+    private readonly now: () => number = Date.now,
   ) {}
 
   observe(e: NormalizedEvent): void {
     if (e.type === 'turn_complete') {
       const ran = e.sessionId ? this.toolOf(e.sessionId) : undefined
-      if (ran) this.out.delete(ran)
+      if (ran) this.worked(ran)
       return
     }
     if (e.type !== 'error' || e.error.code !== 'not_logged_in' || !e.sessionId) return
     const tool = this.toolOf(e.sessionId)
-    if (!tool) return
-    this.out.add(tool)
-    if (this.terminal.has(tool)) this.tell(tool, setupOfDetection(true, false))
+    if (tool) this.refusedBy(tool, 'turn')
   }
 
-  detected(tool: ToolName, setup: ToolSetup): void {
+  usageRead(tool: ToolName, outcome: 'read' | 'refused' | 'failed'): void {
+    if (outcome === 'read') this.worked(tool)
+    else if (outcome === 'refused') this.refusedBy(tool, 'usage')
+  }
+
+  detected(tool: ToolName, found: ToolSetup, signInStamp?: string): ToolSetup {
+    this.stamps.set(tool, signInStamp)
+    const setup = this.shown(tool, found, signInStamp)
     if (setup.state === 'signed_out') this.out.add(tool)
     else if (setup.state === 'ready') this.out.delete(tool)
     if (setup.signIn === 'terminal') this.terminal.add(tool)
     else this.terminal.delete(tool)
     if (this.told.has(tool)) this.tell(tool, setup)
+    return setup
   }
 
   async signedOut(sessionId: string): Promise<string | null> {
@@ -42,8 +56,32 @@ export class ToolSignIns {
     if (!tool || !this.out.has(tool)) return null
     const now = await this.redetect(tool).catch(() => null)
     if (!now) return null
-    this.detected(tool, now.setup)
-    return now.setup.state === 'signed_out' ? now.label : null
+    const setup = this.detected(tool, now.setup, now.signInStamp)
+    return setup.state === 'signed_out' ? now.label : null
+  }
+
+  private shown(tool: ToolName, found: ToolSetup, signInStamp: string | undefined): ToolSetup {
+    const refusal = this.refused.get(tool)
+    if (!refusal || found.state !== 'ready') return found
+    if (signInStamp === undefined || signInStamp !== refusal.stamp) {
+      this.refused.delete(tool)
+      return found
+    }
+    return { ...found, state: 'signed_out' }
+  }
+
+  private worked(tool: ToolName): void {
+    this.out.delete(tool)
+    if (!this.refused.delete(tool)) return
+    if (this.terminal.has(tool)) this.tell(tool, setupOfDetection(true, true))
+  }
+
+  private refusedBy(tool: ToolName, by: RefusedBy): void {
+    const first = !this.out.has(tool) && !this.refused.has(tool)
+    this.out.add(tool)
+    this.refused.set(tool, { stamp: this.stamps.get(tool) })
+    if (this.terminal.has(tool)) this.tell(tool, setupOfDetection(true, false))
+    if (first) this.lost(tool, by, this.now())
   }
 
   private tell(tool: ToolName, setup: ToolSetup): void {

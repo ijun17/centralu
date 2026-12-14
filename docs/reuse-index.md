@@ -131,6 +131,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `setupOfDetection` | `(installed: boolean, loggedIn: boolean \| null): ToolSetup` | entities/tools.ts |
 | `sidebarParentOf` | `(s: { id: string; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | session-tree.ts |
 | `sidebarProjectOf` | `<K>(own: K, placeOf: K \| undefined, listed: (project: K) => boolean): K` | session-tree.ts |
+| `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
 | `storeWorkOf` | `(raw: unknown): StoreWork \| null` | store-work.ts |
 | `storeWorkWords` | `(work: Pick<StoreWork, 'doing'>, whose = 'its'): string` | store-work.ts |

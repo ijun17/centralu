@@ -221,6 +221,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
     waiting: (id) => records.delivery.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
+    signInLost: (tool, words, since) => void mailbox.notice(PERSON, { body: WARNING_TEXT.signInLost(words), facts: {}, dedupeKey: `signinlost:${tool}:${since}` }),
     turnEnded: (id) => reminders.rested(addressOf(id)),
     mail,
     task: (fromId, toId, text) => mailbox.send(addressOf(fromId), { to: addressOf(toId), text, needsReply: true }).id,

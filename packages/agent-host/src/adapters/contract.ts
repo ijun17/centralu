@@ -94,7 +94,7 @@ export type HistoryMessage =
     }
   | { role: 'system'; event: HistoryEvent; ts?: number }
 
-export type DetectResult = { tool: ToolName; installed: boolean; loggedIn: boolean; detail: string; setup?: ToolSetup }
+export type DetectResult = { tool: ToolName; installed: boolean; loggedIn: boolean; detail: string; setup?: ToolSetup; signInStamp?: string }
 
 export interface ToolSetupControl {
   current(): ToolSetup

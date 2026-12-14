@@ -42,8 +42,12 @@ export function setupOfDetection(installed: boolean, loggedIn: boolean | null): 
   return { state, install: 'terminal', signIn: 'terminal' }
 }
 
+export function signInStep(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' | 'centralu' = 'terminal'): string {
+  return from === 'terminal' ? `Run ${d.login} in a terminal.` : d.login
+}
+
 export function notSignedIn(d: Pick<ToolDescriptor, 'label' | 'login'>, from: 'terminal' | 'centralu' = 'terminal'): string {
-  return `${d.label} is not signed in. ${from === 'terminal' ? `Run ${d.login} in a terminal.` : d.login}`
+  return `${d.label} is not signed in. ${signInStep(d, from)}`
 }
 
 export const ToolStatus = ToolDescriptor.extend({

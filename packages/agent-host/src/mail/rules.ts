@@ -4,6 +4,7 @@ import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type Refusal } from './port.js'
 import { hourFloor } from '../kernel/time-constants.js'
+import type { RefusedBy } from '../tool-sign-ins.js'
 
 const REFUSALS = [
   'bad_address',
@@ -56,6 +57,8 @@ export const WARNING_TEXT = {
     `${a} and ${b} started ${turns} turns of each other by mail in the last hour, with no word from you. Their mail still goes: write to either, or stop one, if they are going round in circles.`,
   host: (turns: number) =>
     `Mail between sessions started ${turns} turns on this computer in the last hour. It still goes: look at the busy sessions if that is more than you expect.`,
+  signInLost: ({ label, step, by }: { label: string; step: string; by: RefusedBy }) =>
+    `${label}'s sign-in on this computer stopped working: ${by === 'turn' ? 'a turn was refused' : 'its usage read was refused'}. ${step}`,
   compactCycles: (session: string, cycles: number) =>
     `${session} asked to compact its conversation and went on to its next step ${cycles} times in the last hour. It keeps working: look at it if that is more than you expect.`,
   noStoreCopy: (short: { free: string; needed: string } | null) =>

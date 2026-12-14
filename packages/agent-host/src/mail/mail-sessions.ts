@@ -1,5 +1,6 @@
 import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
+import type { RefusedBy } from '../tool-sign-ins.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
 import type { HandedOverMessage } from './handoff.js'
@@ -22,6 +23,7 @@ export type MailHooks = {
   handOverPreview?(fromSessionId: string, toSessionId: string): HandedOverMessage[]
   openWork?(sessionId: string): string[]
   compactCycles?(sessionId: string, count: number): void
+  signInLost?(tool: string, words: { label: string; step: string; by: RefusedBy }, since: number): void
   waiting?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
   notice?(sessionId: string, text: string): void

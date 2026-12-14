@@ -68,3 +68,63 @@ describe('whether a session can read mail now (owner, #2813)', () => {
     expect(await s.signedOut('s1')).toBeNull()
   })
 })
+
+describe('a sign-in that stops working (#2903)', () => {
+  function codex() {
+    const told: NormalizedEvent[] = []
+    const lost: unknown[][] = []
+    let now = 100
+    const s = new ToolSignIns((e) => told.push(e), (id) => (id === 'c1' ? 'codex' : undefined), async () => null, (...a) => lost.push(a), () => now++)
+    return { s, told, lost }
+  }
+  const out = { type: 'tool_setup', tool: 'codex', setup: setupOfDetection(true, false) }
+  const ready = { type: 'tool_setup', tool: 'codex', setup: setupOfDetection(true, true) }
+
+  it('a refused usage read of a tool found signed in raises one notice, and its detect says signed out until the sign-in file changes', () => {
+    const { s, told, lost } = codex()
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
+    s.usageRead('codex', 'refused')
+    s.observe(signedOut('c1'))
+    s.usageRead('codex', 'refused')
+    expect(lost).toEqual([['codex', 'usage', 100]])
+    expect(told).toEqual([out])
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('signed_out')
+    expect(told).toEqual([out])
+
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-2').state).toBe('ready')
+    expect(told).toEqual([out, ready])
+    s.observe(signedOut('c1'))
+    expect(lost).toEqual([['codex', 'usage', 100], ['codex', 'turn', 101]])
+  })
+
+  it('a usage read that works, or a turn that ends, ends the refusal', () => {
+    const { s, told, lost } = codex()
+    s.detected('codex', setupOfDetection(true, true), 'stamp-1')
+    s.usageRead('codex', 'refused')
+    s.usageRead('codex', 'read')
+    expect(told).toEqual([out, ready])
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
+    s.observe(signedOut('c1'))
+    s.observe({ type: 'turn_complete', sessionId: 'c1' })
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
+    expect(lost).toHaveLength(2)
+  })
+
+  it('raises no notice for a tool a detect already found signed out, nor for a read that failed for another reason', () => {
+    const { s, lost } = codex()
+    s.detected('codex', setupOfDetection(true, false))
+    s.usageRead('codex', 'refused')
+    s.observe(signedOut('c1'))
+    expect(lost).toEqual([])
+    s.detected('codex', setupOfDetection(true, true), 'stamp-1')
+    s.usageRead('codex', 'failed')
+    expect(lost).toEqual([])
+  })
+
+  it('a tool whose detect gives no sign-in stamp goes by its detect, as before', () => {
+    const { s } = codex()
+    s.detected('codex', setupOfDetection(true, true))
+    s.usageRead('codex', 'refused')
+    expect(s.detected('codex', setupOfDetection(true, true)).state).toBe('ready')
+  })
+})

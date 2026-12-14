@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
-import { noModules } from './other-modules.test-helpers.js'
+import { modulesOver, noModules } from './other-modules.test-helpers.js'
 
 let reads: number
 let answer: () => Promise<ModelOption[]>
@@ -124,5 +124,22 @@ describe("a tool's models", () => {
     const none = new ToolQueries({ adapters: new Map([['codex', {} as AgentAdapter]]) } as unknown as ToolQueriesHost, noModules)
     expect(await none.listModels('codex')).toEqual({ supported: false, reason: 'codex does not support listing models', models: [] })
     expect(await none.modelsWithin('codex', 1_000)).toBeNull()
+  })
+})
+
+describe('a usage read says how the sign-in stands (#2903)', () => {
+  it('as refused when the tool says it is not signed in, as failed for another reason, and as read when it answers', async () => {
+    const said: string[] = []
+    let answer: () => Promise<unknown> = async () => Promise.reject(Object.assign(new Error('Codex is not signed in.'), { code: 'not_logged_in' }))
+    const adapter = { descriptor: { label: 'Codex' }, listUsage: () => answer() } as unknown as AgentAdapter
+    const host = { adapters: new Map([['codex', adapter]]), meta: { get: () => undefined }, handles: new Map() } as unknown as ToolQueriesHost
+    const usage = modulesOver({ usage: { ledger: { stats: () => ({ writes: false, countingSince: '', windows: [] }) }, recorder: { snapshot: async () => {} } } })
+    const q = new ToolQueries(host, usage, { usageRead: (_tool, outcome) => void said.push(outcome) })
+    await q.usageFor('codex')
+    answer = async () => Promise.reject(new Error('the tool did not answer'))
+    await q.usageFor('codex')
+    answer = async () => ({ plan: 'Plus', windows: [], daily: [] })
+    await q.usageFor('codex')
+    expect(said).toEqual(['refused', 'failed', 'read'])
   })
 })

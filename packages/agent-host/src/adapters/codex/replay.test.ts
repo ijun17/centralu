@@ -7,6 +7,7 @@ import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
+import { readCodexUsage } from './usage-client.js'
 
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
@@ -248,5 +249,29 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(spawned).toBe(2)
     expect(of(events, 'error')).toHaveLength(1)
     expect(events.at(-1)).toMatchObject({ type: 'goal', goal: null })
+  })
+})
+
+describe('a revoked sign-in, as the app-server says it (#2903)', () => {
+  const version = () => newestVersion(CODEX_RECORDINGS, 'sign-in-revoked')
+
+  it('sign-in-revoked: a turn the app-server refused as unauthorized is a sign-in refusal, in its own words', async () => {
+    const { events } = await replay(version(), 'sign-in-revoked')
+    const errors = of(events, 'error').map((e) => e.error)
+    expect(errors.length).toBeGreaterThan(0)
+    for (const e of errors) expect(e).toMatchObject({ code: 'not_logged_in', retryable: false, message: expect.stringContaining('refresh token was revoked') })
+  })
+
+  it('sign-in-revoked: a usage read answered 401 is a sign-in refusal', async () => {
+    const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === version())!.file('sign-in-revoked'))
+    const folder = temporaryFolder('codex-usage-')
+    try {
+      const { spawn, state } = replaySpawner(recording, codexCodec(folder.path))
+      spawn({ command: 'codex', args: [], env: {} })
+      await expect(readCodexUsage('codex', spawn)).rejects.toMatchObject({ code: 'not_logged_in', message: 'Codex is not signed in. Run codex login in a terminal.' })
+      expect(state.problems).toEqual([])
+    } finally {
+      folder.remove()
+    }
   })
 })
