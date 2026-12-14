@@ -29,6 +29,7 @@ import { AppHandover } from './handover.js'
 import { carryAppFiles, returnAppFiles, sweepCarryLeftovers } from './carry.js'
 import type { Snapshot } from './versions.js'
 import type { Audience } from './visibility.js'
+import { HeldKeys } from '../../kernel/held-keys.js'
 
 export type { AppRef } from './ref.js'
 export { MANIFEST_FILE } from './manifest.js'
@@ -181,18 +182,16 @@ export class ExternalApps {
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
-  private readonly released = new Map<string, number>()
+  private readonly released = new HeldKeys()
 
   async releaseProject<T>(projectId: string, during: () => Promise<T>): Promise<T> {
-    this.released.set(projectId, (this.released.get(projectId) ?? 0) + 1)
+    this.released.hold(projectId)
     try {
       if (this.scopes.has(projectId)) this.dropScope(projectId)
       await this.projectStopped(projectId)
       return await during()
     } finally {
-      const left = (this.released.get(projectId) ?? 1) - 1
-      if (left > 0) this.released.set(projectId, left)
-      else this.released.delete(projectId)
+      this.released.letGo(projectId)
       this.refresh()
     }
   }

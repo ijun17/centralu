@@ -100,7 +100,8 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string):
         return 'kept'
       }
       if (occupied()) {
-        realOs().files.renameSync(aside, placeFolder(host, id))
+        const back = await moveAside(aside, placeFolder(host, id), () => true)
+        if (back && !back.moved) console.error(`[projects] the place ${placeFolder(host, id)} is at ${aside} and could not be moved back (${errorMessage(back.error)})`)
         return 'left'
       }
     } else if (occupied()) return 'left'
