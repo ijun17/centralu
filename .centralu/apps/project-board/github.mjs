@@ -147,10 +147,12 @@ export async function readBoard(config) {
   }
   const fields = { status: field(config.fields.status), priority: field(config.fields.priority), area: field(config.fields.area) }
   const items = nodes.filter((n) => n && !n.isArchived).map((n) => toItem(n, fields))
+  const archived = nodes.filter((n) => n?.isArchived).map((n) => toItem(n, fields))
   return {
     project: { id: project.id, title: project.title, url: project.url, owner: config.owner, number: config.number },
     fields,
     items,
+    archived,
     fetchedAt: new Date(clock()).toISOString(),
   }
 }

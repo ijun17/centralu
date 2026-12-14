@@ -2,6 +2,7 @@ import { board, itemOf, matches } from './board.mjs'
 import { setItemFields } from './board-tools.mjs'
 import { config, STATUSES } from './config.mjs'
 import { listOpenIssues } from './github.mjs'
+import { reason } from './reply.mjs'
 import { closedIssues } from './rules.mjs'
 import { sameRepo } from './util.mjs'
 
@@ -23,24 +24,26 @@ export async function moveStatuses(entries) {
     if (a.isError) return `The board's Status was not set: ${(s.failed ?? [s.summary]).join(' ')}`
     return `Board: ${[...(s.results ?? []), ...(s.failed ?? [])].join('; ')}.`
   } catch (e) {
-    return `The board's Status was not set: ${e?.message ?? e}`
+    return `The board's Status was not set: ${reason(e)}`
   }
 }
 
-export async function statusesNow(refs) {
-  if (!refs.length) return {}
+async function itemsNow(refs) {
   const b = await board({ fresh: true })
-  return Object.fromEntries(refs.map((r) => [r, b.items.find(matches(itemOf(r)))?.status ?? null]))
+  return Object.fromEntries(refs.map((r) => [r, { item: b.items.find(matches(itemOf(r))), archived: b.archived?.some(matches(itemOf(r))) }]))
 }
 
-export async function intoReview(refs) {
-  let before
+export async function intoReview(refs, stillQueued = () => true) {
+  let now
   try {
-    before = await statusesNow(refs)
+    now = await itemsNow(refs)
   } catch (e) {
-    return { before: {}, line: `The board's Status was not set: ${e?.message ?? e}` }
+    return { before: null, line: `The board's Status was not set: ${reason(e)}` }
   }
-  const moving = refs.filter((r) => before[r] !== STATUSES.done)
+  const finished = ({ item }) => item?.status === STATUSES.done && item.state !== 'OPEN'
+  const moving = refs.filter((r) => !now[r].archived && !finished(now[r]))
+  const before = Object.fromEntries(moving.map((r) => [r, now[r].item?.status ?? null]))
+  if (!stillQueued()) return { before: null, line: null }
   return { before, line: await moveStatuses(moving.map((item) => ({ item, status: STATUSES.inReview }))) }
 }
 
@@ -49,21 +52,22 @@ export async function backFromReview(before = {}) {
   if (!refs.length) return null
   let now
   try {
-    now = await statusesNow(refs)
+    now = await itemsNow(refs)
   } catch (e) {
-    return `The board's Status was not set back: ${e?.message ?? e}`
+    return `The board's Status was not set back: ${reason(e)}`
   }
-  return moveStatuses(refs.filter((r) => now[r] === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })))
+  return moveStatuses(refs.filter((r) => now[r].item?.status === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })))
 }
 
 export const intoDone = (refs) => moveStatuses(refs.map((item) => ({ item, status: STATUSES.done })))
 
 export async function sweepPlan(repo = config.repository) {
   const [issues, b] = await Promise.all([listOpenIssues(repo), board({ fresh: true })])
-  const onBoard = new Set(b.items.filter((i) => sameRepo(i.repository, repo)).map((i) => i.number))
+  const onBoard = new Set([...b.items, ...(b.archived ?? [])].filter((i) => sameRepo(i.repository, repo)).map((i) => i.number))
   const add = issues.filter((i) => !onBoard.has(i.number)).map((i) => ({ item: `#${i.number}`, status: filedStatus(i.labels) }))
+  const finished = (i) => (i.type === 'issue' && i.state === 'CLOSED') || i.state === 'MERGED'
   const done = b.items
-    .filter((i) => i.number !== null && sameRepo(i.repository, repo) && (i.state === 'CLOSED' || i.state === 'MERGED') && i.status !== STATUSES.done)
+    .filter((i) => i.number !== null && sameRepo(i.repository, repo) && finished(i) && i.status !== STATUSES.done)
     .map((i) => ({ item: `#${i.number}`, status: STATUSES.done }))
   return { add, done }
 }

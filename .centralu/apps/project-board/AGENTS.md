@@ -57,18 +57,20 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 
 - `file_issue` puts the new issue on the board as Ready, or the decision status with the `proposal` label.
 - `queue_merge` and `integrate` move the issues the pull request closes (`closedIssues` of its description) to In
-  review, except one already Done, and keep each one's Status from before on the queue item (`statusBefore`, the first
-  queueing's; a queue file from before has none, and those issues are left as they are).
-- A landing into the default branch (`afterMerge`) moves the issues the landed description closes to Done; `unqueue`, or
-  the pull request closed unmerged while queued, moves each back to its Status from before (Ready when it had none), only
+  review, except one archived or closed and Done, and keep each one's Status from before on the queue item
+  (`statusBefore`, per issue: a re-queue adds the issues not yet in it; a failed board read records nothing; a queue file
+  from before has none, and those issues are left as they are). Nothing moves once the item left the queue meanwhile.
+- A landing into the default branch (`afterMerge`) moves the issues the landed description closes to Done; `unqueue`,
+  the pull request closed unmerged while queued, or merged into another branch, moves each back to its Status from before (Ready when it had none), only
   while it is still In review: a person's change since wins. `close_issue` moves the issue to Done (as not planned too).
 - The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`), so the
   watch command, which has no Centralu runtime (whose import sends `console.log` to stderr), drives landings without
   moving Status; the daily sweep catches up.
-- **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board is added as
-  Ready (the decision status with `proposal`), and every closed issue or merged pull request on it that is not Done goes
-  to Done. The server runs it once a day while it runs (`sweepWhenDue` from the queue's tick, the last run kept in
-  `board-sweep.json` in the data folder; the first start only writes that down).
+- **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board, archived
+  items counting as on it, is added as Ready (the decision status with `proposal`), and every closed issue or merged
+  pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
+  once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
+  kept in `board-sweep.json` in the data folder; the first start only writes that down).
 - A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
   the queue. `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
   contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's

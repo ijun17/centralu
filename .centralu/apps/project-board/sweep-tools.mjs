@@ -1,7 +1,7 @@
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { setItemFields } from './board-tools.mjs'
 import { answering, serially } from './handlers.mjs'
-import { linesAnswer } from './reply.mjs'
+import { linesAnswer, reason } from './reply.mjs'
 import { STATUSES_ON, sweepPlan } from './statuses.mjs'
 
 const SWEEP_FILE = 'board-sweep.json'
@@ -32,10 +32,10 @@ export async function sweepWhenDue(at) {
     nextAt = at + SWEEP_MS
     await centralu.writeJson(SWEEP_FILE, { at: new Date(at).toISOString() })
     if (!Number.isFinite(last)) return
-    const r = await sweepBoard()
+    const r = await serially(sweepBoard)()
     console.error(`[project-board] the daily board sweep: ${r.content[0].text.split('\n')[0]}`)
   } catch (e) {
-    console.error(`[project-board] the daily board sweep failed: ${e?.message ?? e}`)
+    console.error(`[project-board] the daily board sweep failed: ${reason(e)}`)
   } finally {
     sweeping = false
   }

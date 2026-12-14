@@ -270,7 +270,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels }]
   out([(st.openIssues ?? []).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((name) => ({ name })) }))])
 } else if (args[0] === 'api' && args[1] === 'graphql') {
-  // The project board (#2899): st.board = [{ number, state, status }], one Status field
+  // The project board (#2899): st.board = [{ number, state, status, type?: 'pull', archived? }], one Status field
   const v = {}
   let query = ''
   for (let i = 2; i < args.length; i += 2) {
@@ -302,7 +302,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
       fields: { nodes: [field('F_status', 'Status', STATUS), field('F_priority', 'Priority', ['High']), field('F_area', 'Area', ['Apps'])] },
       items: {
         pageInfo: { hasNextPage: false, endCursor: null },
-        nodes: board.map((i) => ({ id: 'item-' + i.number, isArchived: false, content: { __typename: 'Issue', number: i.number, title: 'Issue ' + i.number, url: 'https://github.com/ijun17/centralu/issues/' + i.number, state: i.state, repository: { nameWithOwner: 'ijun17/centralu' } }, fieldValues: { nodes: i.status ? [{ name: i.status, field: { name: 'Status' } }] : [] } })),
+        nodes: board.map((i) => ({ id: 'item-' + i.number, isArchived: !!i.archived, content: { __typename: i.type === 'pull' ? 'PullRequest' : 'Issue', number: i.number, title: 'Issue ' + i.number, url: 'https://github.com/ijun17/centralu/issues/' + i.number, state: i.state, repository: { nameWithOwner: 'ijun17/centralu' } }, fieldValues: { nodes: i.status ? [{ name: i.status, field: { name: 'Status' } }] : [] } })),
       },
     } } })
   } else fail('fake gh: unexpected graphql ' + query.slice(0, 80) + ' (HTTP 400)')

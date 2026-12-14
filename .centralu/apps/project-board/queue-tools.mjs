@@ -220,7 +220,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   if (r.error) return asError(answer(`Not queued: ${r.error}`, { queued: false, kind: 'conflict' }))
   const stack = under.length ? ` with ${under.map((l) => l.ref).join(', ')} under it (one squash through ${top.ref}; they close as landed)` : ''
   const by = r.item.author ? ` Author session: ${r.item.author}.` : ' No author session recorded (give author to name it).'
-  const moved = await reviewing(top, p.body, r.item.statusBefore)
+  const moved = await reviewing(top, p.body)
   const summary = `${r.replaced ? 'Queued again' : 'Queued'} ${top.ref} ${p.title}${stack}, for ${r.item.owner}.${by} ${plural(r.active, 'item')} in the queue. It merges once green; reruns a cancelled run, or failed jobs, once per head.${moved ? `\n${moved}` : ''}`
   return queuedAnswer(multiClosing.length ? `${summary}\nWarning: ${multiClosing.join(' ')}` : summary, r)
 }
@@ -249,14 +249,15 @@ async function vitestProblems(top, p, defaultBranch) {
   return [`${top.ref} ${what} and its Verified has no vitest count at its head ${short(head)}: ${fix}`]
 }
 
-async function reviewing(top, body, had) {
+async function reviewing(top, body) {
   const refs = closedOnBoard(body, top.repo)
   if (!refs.length) return null
-  const { before, line } = await intoReview(refs)
-  if (!had)
+  const queued = () => Boolean(findItem(readQueue(dataDir()), top.repo, top.number))
+  const { before, line } = await intoReview(refs, queued)
+  if (before)
     updateQueue(dataDir(), (q) => {
       const item = findItem(q, top.repo, top.number)
-      if (item) item.statusBefore = before
+      if (item) item.statusBefore = { ...before, ...item.statusBefore }
     })
   return line
 }
@@ -354,7 +355,7 @@ async function integrateWrites({ repo, name, defaultBranch, title, sections, ver
   const ref = queueRef(repo, number)
   const record = opened ? `Opened ${ref} as its record (${url})` : `${ref}, open from it already, is its record (${url})`
   const summary = `Integrated ${name}: ${j.line} ${record}, and ${r.replaced ? 'queued it again' : 'queued it'} for ${r.item.owner}. It lands after the fast gate (a batch's quick tier on ${defaultBranch}: the checks its files can affect) as "${recordTitle} (#${number})", and its branch is deleted. The queue judges its tier again on each new head and right before it lands: a push that is no longer auto is stopped and comes back to you. The record stays a draft until then: should a merge-queue message say it is a draft and to mark it ready, leave it (that message is an older board's), as the queue readies it itself. ${plural(r.active, 'item')} in the queue.`
-  const moved = await reviewing({ repo, number }, taken?.body ?? body, r.item.statusBefore)
+  const moved = await reviewing({ repo, number }, taken?.body ?? body)
   return queuedAnswer(moved ? `${summary}\n${moved}` : summary, r, { integrated: true, pr: number, url, opened, tier: j.tier, line: j.line })
 }
 

@@ -37,6 +37,37 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
     expect(statusOf(956)).toBe('On hold')
   })
 
+  it('leaves an archived issue, and one closed and Done, where they are; moves one reopened while still Done', async () => {
+    for (const [row, after] of [
+      [{ state: 'CLOSED', status: 'Done' }, 'Done'],
+      [{ state: 'OPEN', status: 'In progress', archived: true }, 'In progress'],
+      [{ state: 'OPEN', status: 'Done' }, 'In review'],
+    ] as const) {
+      runtime(ghState({ ...pending(), board: [{ number: 956, ...row }] }), { ...IDLE_SERVER, ...STATUSES })
+      await call('queue_merge', { pr: 77, owner: 'tester' })
+      expect(statusOf(956)).toBe(after)
+    }
+  })
+
+  it('keeps the Status from before of an issue the description closes after the first queueing', async () => {
+    runtime(ghState({ ...pending(), board: [{ number: 956, state: 'OPEN', status: 'In progress' }, { number: 957, state: 'OPEN', status: 'Ready' }] }), { ...IDLE_SERVER, ...STATUSES })
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    patchGh((st) => (st.prs['77'].body = st.prs['77'].body.replace('Closes #956', 'Closes #956\nCloses #957')))
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect([statusOf(956), statusOf(957)]).toEqual(['In review', 'In review'])
+    await call('unqueue', { pr: 77 })
+    expect([statusOf(956), statusOf(957)]).toEqual(['In progress', 'Ready'])
+  })
+
+  it('moves what a pull request merged into another branch while queued closes back to where it was', async () => {
+    runtime(ghState({ ...pending(), board: [{ number: 956, state: 'OPEN', status: 'In progress' }] }), STATUSES)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    expect(statusOf(956)).toBe('In review')
+    patchGh((st) => Object.assign(st.prs['77'], { state: 'MERGED', baseRefName: 'feat/low', mergeCommit: { oid: SHA } }))
+    await until((x) => stateOf(x) === 'merged', 'the merge')
+    expect(statusOf(956)).toBe('In progress')
+  })
+
   it('moves what a landed pull request closes to Done', async () => {
     runtime(ghState({ board: [{ number: 956, state: 'OPEN', status: 'Ready' }] }), STATUSES)
     await call('queue_merge', { pr: 77, owner: 'tester' })
@@ -56,21 +87,24 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
   it('sweeps the board: open issues missing from it are added, closed ones on it go to Done; a dry run writes nothing', async () => {
     runtime(
       ghState({
-        openIssues: [{ number: 10 }, { number: 11, labels: ['proposal'] }, { number: 12 }],
+        openIssues: [{ number: 10 }, { number: 11, labels: ['proposal'] }, { number: 12 }, { number: 17 }],
         board: [
           { number: 12, state: 'OPEN', status: 'In progress' },
           { number: 13, state: 'CLOSED', status: 'In review' },
           { number: 14, state: 'CLOSED', status: 'Done' },
+          { number: 15, state: 'CLOSED', status: 'In review', type: 'pull' },
+          { number: 16, state: 'MERGED', status: 'In review', type: 'pull' },
+          { number: 17, state: 'OPEN', status: 'In progress', archived: true },
         ],
       }),
       STATUSES,
     )
     const dry = await call('sweep_board', { dryRun: true })
-    expect(dry.text).toBe('2 open issue(s) to add and 1 closed item(s) to move to Done (dry run, nothing written).\n#10 not on the board: add as Ready\n#11 not on the board: add as Needs decision\n#13 closed: move to Done')
+    expect(dry.text).toBe('2 open issue(s) to add and 2 closed item(s) to move to Done (dry run, nothing written).\n#10 not on the board: add as Ready\n#11 not on the board: add as Needs decision\n#13 closed: move to Done\n#16 closed: move to Done')
     expect(gh().writes ?? []).toEqual([])
     const r = await call('sweep_board', {})
     expect(r.isError, r.text).toBe(false)
-    expect([statusOf(10), statusOf(11), statusOf(12), statusOf(13), statusOf(14)]).toEqual(['Ready', 'Needs decision', 'In progress', 'Done', 'Done'])
+    expect([10, 11, 12, 13, 14, 15, 16, 17].map(statusOf)).toEqual(['Ready', 'Needs decision', 'In progress', 'Done', 'Done', 'In review', 'Done', 'In progress'])
     expect((await call('sweep_board', {})).text).toBe('The board is in step: no open issue is missing from it, and every closed issue and merged pull request on it is Done.')
   })
 

@@ -353,7 +353,8 @@ export async function afterMerge(item, pr, ref, subject, { landed, defaultBranch
   const title = item.title ? ` (${item.title})` : ''
   if (!landed) {
     const open = (item.lowers ?? []).map((l) => ref(repo, l))
-    return `Merge queue: ${n}${title} was merged into ${pr.baseRefName}, not ${defaultBranch}, so the stack has not landed: the queue ${open.length ? `left ${open.join(', ')} open and ` : ''}deleted no branch. It is off the queue.`
+    const back = await boardMoves.closed(item.statusBefore)
+    return `Merge queue: ${n}${title} was merged into ${pr.baseRefName}, not ${defaultBranch}, so the stack has not landed: the queue ${open.length ? `left ${open.join(', ')} open and ` : ''}deleted no branch. It is off the queue.${back ? ` ${back}` : ''}`
   }
   const notes = []
   const stack = new Set([item.pr, ...(item.lowers ?? [])])
