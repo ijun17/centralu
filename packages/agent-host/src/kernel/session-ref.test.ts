@@ -89,4 +89,10 @@ describe('naming a session', () => {
     expect(!r.ok && r.why).toBe('ambiguous')
     expect(!r.ok && r.candidates.map((s) => s.id).sort()).toEqual([row('box').id, row('lab').id])
   })
+
+  it('does not read a bare id as another machine’s session when a session here the caller may not read has it (#2898)', () => {
+    const elsewhere: SessionRow = { id: `lab.${ASSISTANT}`, name: 'over there', project: 'p1', state: 'idle', machine: 'lab', isAssistant: false, startedBy: null }
+    const r = resolve(world({ remote: [elsewhere] }).dir, shortId(ASSISTANT), notAssistant)
+    expect(!r.ok && r.why).toBe('unknown')
+  })
 })

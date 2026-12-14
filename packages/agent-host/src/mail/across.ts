@@ -42,21 +42,26 @@ export class MailAcross extends AcrossReceipts {
       return { refused: { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } } }
     }
     const hubs = this.peers?.hubs?.() ?? []
-    const [only] = hubs
-    if (only && hubs.length === 1) return { address: sessionAddress(only.id, PERSON_ID) }
+    const only = this.onlyHub()
+    if (only) return { address: sessionAddress(only.id, PERSON_ID) }
     if (fromHub) {
       return { refused: { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } } }
     }
     return hubs.length > 1 ? { several: true } : null
   }
 
-  shownAddress(word: string): string | null {
-    const hubs = this.peers?.hubs?.() ?? []
+  shownAddress(word: string): { address: string; guess: boolean } | null {
     const dot = word.indexOf('.')
-    const labelled = dot > 0 ? hubs.find((h) => h.label === word.slice(0, dot)) : undefined
-    if (labelled) return sessionAddress(labelled.id, word.slice(dot + 1))
+    const labelled = dot > 0 ? this.peers?.hubs?.().find((h) => h.label === word.slice(0, dot)) : undefined
+    if (labelled) return { address: sessionAddress(labelled.id, word.slice(dot + 1)), guess: false }
+    const only = this.onlyHub()
+    return only ? { address: sessionAddress(only.id, word), guess: true } : null
+  }
+
+  private onlyHub(): { id: string } | null {
+    const hubs = this.peers?.hubs?.() ?? []
     const [only] = hubs
-    return only && hubs.length === 1 ? sessionAddress(only.id, word) : null
+    return only && hubs.length === 1 ? only : null
   }
 
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {

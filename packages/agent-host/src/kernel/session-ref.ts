@@ -89,10 +89,12 @@ export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionR
     const p = idPart.toLowerCase()
     const ownPrefix = given !== null && dir.ownIds?.().some((id) => id.toLowerCase() === given.toLowerCase()) === true
     const own = (s: SessionRow) => s.id.slice(s.id.lastIndexOf('.') + 1).toLowerCase()
-    const matching = (pool: readonly SessionRow[]) => pool.filter((s) => reads(s) && (whole ? own(s) === p : own(s).startsWith(p)))
-    const hereHits = given === null || ownPrefix ? matching([...dir.here().filter((s) => !s.machine), ...dir.archived(p)]) : []
+    const idMatches = (s: SessionRow) => (whole ? own(s) === p : own(s).startsWith(p))
+    const matching = (pool: readonly SessionRow[]) => pool.filter((s) => reads(s) && idMatches(s))
+    const herePool = given === null || ownPrefix ? [...dir.here().filter((s) => !s.machine), ...dir.archived(p)].filter(idMatches) : []
+    const hereHits = matching(herePool)
     const prefixed = given === null ? [] : matching([...dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${given.toLowerCase()}.`)), ...dir.archived(`${given}.${p}`)])
-    const hits = given === null && hereHits.length === 0 ? matching(dir.remote()) : [...hereHits, ...prefixed]
+    const hits = given === null && herePool.length === 0 ? matching(dir.remote()) : [...hereHits, ...prefixed]
     const [only] = hits
     if (hits.length > 1) return { ok: false, why: 'ambiguous', word: w, candidates: hits }
     if (!only) return { ok: false, why: 'unknown', word: w, candidates: [] }

@@ -24,11 +24,11 @@ export type MailPortsHost = {
 export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHost): MailPort {
   const across = host.across
   const me = (caller: string) => host.address(caller)
-  const target = (caller: string, to: MailTo): { impl: MailImpl; to: string; via?: string } => {
+  const target = (caller: string, to: MailTo): { impl: MailImpl; to: string; via?: string; guessed?: string } => {
     if (typeof to === 'object' && 'shownId' in to) {
-      const address = across?.shownAddress(to.shownId)
-      if (!address) throw new MailRefused({ why: 'unknown_session', word: to.shownId })
-      return { impl: remote, to: address }
+      const shown = across?.shownAddress(to.shownId)
+      if (!shown) throw new MailRefused({ why: 'unknown_session', word: to.shownId })
+      return { impl: remote, to: shown.address, ...(shown.guess ? { guessed: to.shownId } : {}) }
     }
     if (typeof to === 'object') {
       const address = host.address(to.sessionId)
@@ -58,7 +58,9 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       const t = target(caller, input.to)
       const tool = t.impl === local ? await host.signedOut(t.to) : null
       if (tool) throw new MailRefused({ why: 'signed_out', to: t.to, tool })
-      const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) })
+      const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) }).catch((e: unknown) => {
+        throw t.guessed !== undefined && e instanceof MailRefused && e.refusal.why === 'across' && e.refusal.said.fact !== 'unsure' ? new MailRefused({ why: 'unknown_session', word: t.guessed }) : e
+      })
       if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
       return { ...sent, owed: host.stillOwed(me(caller), sent.to) }
     },
