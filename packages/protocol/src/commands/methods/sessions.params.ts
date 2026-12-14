@@ -11,7 +11,7 @@ import {
 } from '../../entities.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'
-import { SUBAGENT_STEPS_PAGE } from '../sessions.js'
+import { StoredMessage, SUBAGENT_STEPS_PAGE } from '../sessions.js'
 
 export const sessionsParams = {
   'agents.createSession': CreateSessionParams,
@@ -99,6 +99,7 @@ export const sessionsParams = {
     sessionId: SessionId,
     limit: z.number().default(200),
     beforeSeq: z.number().optional(),
+    role: StoredMessage.shape.role.optional(),
   }),
   'messages.subagent': z.object({
     sessionId: SessionId,

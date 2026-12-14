@@ -25,7 +25,7 @@ import type {
   SystemPort,
   Unsubscribe,
 } from '../ports/index.js'
-import { SUBAGENT_STEPS_PAGE } from '@cc/protocol/client'
+import { SUBAGENT_STEPS_PAGE, type StoredMessage } from '@cc/protocol/client'
 import { isAppToolResult } from '../app-tool-result.js'
 import { RpcClient } from './rpc-client.js'
 
@@ -187,8 +187,8 @@ class WebAgentPort implements AgentPort {
   listSessions() {
     return this.rpc.call('sessions.list', {})
   }
-  loadMessages(sessionId: string, limit = 200, beforeSeq?: number) {
-    return this.rpc.call('messages.load', { sessionId, limit, beforeSeq })
+  loadMessages(sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']) {
+    return this.rpc.call('messages.load', { sessionId, limit, beforeSeq, ...(role ? { role } : {}) })
   }
   loadSubagentMessages(sessionId: string, parentCallId: string, afterSeq?: number, limit = SUBAGENT_STEPS_PAGE) {
     return this.rpc.call('messages.subagent', { sessionId, parentCallId, afterSeq, limit })

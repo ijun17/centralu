@@ -92,7 +92,7 @@ export interface AgentPort {
   clearError(sessionId: string, seq: number): Promise<{ cleared: boolean; newer: boolean }>
   stopContinue(sessionId: string): Promise<{ stopped: boolean }>
   listSessions(): Promise<SessionInfo[]>
-  loadMessages(sessionId: string, limit?: number, beforeSeq?: number): Promise<StoredMessage[]>
+  loadMessages(sessionId: string, limit?: number, beforeSeq?: number, role?: StoredMessage['role']): Promise<StoredMessage[]>
   loadSubagentMessages(sessionId: string, parentCallId: string, afterSeq?: number, limit?: number): Promise<StoredMessage[]>
   subagentTrashed(sessionId: string, parentCallId: string): Promise<{ steps: number }>
   messageImage(sessionId: string, path: string): Promise<MessageImage>
