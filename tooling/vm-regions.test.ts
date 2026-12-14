@@ -33,7 +33,11 @@ describe('what a perf-memory sample reads of a process from footprint (#2894)', 
   })
 
   it('never reads the column header or the TOTAL row as a category', () => {
-    expect(footprintOf('  Dirty      Clean  Reclaimable    Regions    Category\n 228 MB      20 MB       256 MB       5470    TOTAL\n').regionsMB).toEqual({})
+    expect(footprintOf('x [1]: 64-bit    Footprint: 228 MB (16384 bytes per page)\n  Dirty      Clean  Reclaimable    Regions    Category\n 228 MB      20 MB       256 MB       5470    TOTAL\n')?.regionsMB).toEqual({})
+  })
+
+  it('reads output without its Footprint total as unreadable, rather than as a process of 0 MB', () => {
+    expect(footprintOf('footprint: process 99999 not found\n')).toBeNull()
   })
 
   it.skipIf(process.platform === 'darwin')('reads nothing off macOS, so a run elsewhere skips the regions instead of failing', () => {

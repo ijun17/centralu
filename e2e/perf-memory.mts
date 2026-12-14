@@ -877,6 +877,7 @@ async function measureEngine(
       for (let i = 0; i < 3; i++) {
         if (i) await sleep(1_000)
         const { procs, host: hostFp } = engineProcs(engine, before, host!.pid!)
+        const regionsMB = regionsOf(procs)
         const footprintMB: Record<string, number> = {}
         const rssMB: Record<string, number> = {}
         for (const p of procs) {
@@ -902,7 +903,7 @@ async function measureEngine(
           jsEventListeners: null,
           rowsReceived: wire.rowsReceived,
           wsBytesIn: wire.bytesIn,
-          regionsMB: regionsOf(procs),
+          regionsMB,
           afterGc: null,
           painted: step.startsWith('stream-') && wire.lastText
             ? await page.evaluate((t) => document.body.innerText.includes(t.trim()), wire.lastText)
@@ -1346,14 +1347,12 @@ for (const r of results) {
     const rows = r.samples.filter((s) => s.regionsMB?.[role])
     if (!rows.length) continue
     const names = [...new Set(rows.flatMap((s) => Object.keys(s.regionsMB![role]!.regionsMB)))].sort()
-    console.log(`
-### ${role === 'gpu' ? 'GPU' : 'WebContent'} process, dirty MB by footprint, read with the same reading as the table above (categories of ${REGION_FLOOR_MB} MB or more)
-`)
-    console.log(`| step | footprint | ${names.join(' | ')} |`)
-    console.log(`|---|---:|${names.map(() => '---:|').join('')}`)
+    console.log(`\n### ${role === 'gpu' ? 'GPU' : 'WebContent'} process, dirty MB by footprint, read in the same reading as the steps table (categories of ${REGION_FLOOR_MB} MB or more)\n`)
+    console.log(`| ${['step', 'footprint', ...names].join(' | ')} |`)
+    console.log(`|---|${['---:', ...names.map(() => '---:')].join('|')}|`)
     for (const s of rows) {
       const f = s.regionsMB![role]!
-      console.log(`| ${s.step} | ${f.totalMB} | ${names.map((n) => f.regionsMB[n] ?? '–').join(' | ')} |`)
+      console.log(`| ${[s.step, f.totalMB, ...names.map((n) => f.regionsMB[n] ?? '–')].join(' | ')} |`)
     }
   }
   for (const { step, layers } of r.layers) {
