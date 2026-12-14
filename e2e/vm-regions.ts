@@ -1,30 +1,28 @@
 import { execFileSync } from 'node:child_process'
 
-export const REGIONS = {
-  'Malloc Large': 'mallocLarge',
-  'Owned physical footprint (unmapped) (graphics)': 'graphicsUnmapped',
-  IOSurface: 'ioSurface',
-  'IOAccelerator (graphics)': 'ioAccelerator',
-  'Untagged (graphics)': 'untaggedGraphics',
-} as const
-export type Region = (typeof REGIONS)[keyof typeof REGIONS]
+export type Footprint = { totalMB: number; regionsMB: Record<string, number> }
 
 const UNIT_MB = { B: 1 / 1048576, KB: 1 / 1024, MB: 1, GB: 1024 } as const
+const SIZE = /([\d.]+)\s+(B|KB|MB|GB)/
 
-export function dirtyRegionsMB(footprintText: string): Partial<Record<Region, number>> {
-  const out: Partial<Record<Region, number>> = {}
+export function footprintOf(footprintText: string): Footprint | null {
+  const mb = (size: string, unit: string) => Number(size) * UNIT_MB[unit as keyof typeof UNIT_MB]
+  const head = footprintText.match(new RegExp(`Footprint:\\s+${SIZE.source}`))
+  if (!head) return null
+  const regionsMB: Record<string, number> = {}
   for (const line of footprintText.split('\n')) {
     const m = line.match(/^\s*([\d.]+)\s+(B|KB|MB|GB)\s+[\d.]+\s+(?:B|KB|MB|GB)\s+[\d.]+\s+(?:B|KB|MB|GB)\s+\d+\s+(.+?)\s*$/)
-    if (!m) continue
-    const region = REGIONS[m[3] as keyof typeof REGIONS]
-    if (region) out[region] = (out[region] ?? 0) + Number(m[1]) * UNIT_MB[m[2] as keyof typeof UNIT_MB]
+    if (!m || m[3] === 'TOTAL') continue
+    regionsMB[m[3]!] = (regionsMB[m[3]!] ?? 0) + mb(m[1]!, m[2]!)
   }
-  return out
+  return { totalMB: mb(head[1]!, head[2]!), regionsMB }
 }
 
 export const REGIONS_SKIPPED = 'regions are read with macOS footprint(1) only'
 
-export function readRegionsMB(pid: number): Partial<Record<Region, number>> | null {
+export function readFootprint(pid: number): Footprint | null {
   if (process.platform !== 'darwin') return null
-  return dirtyRegionsMB(execFileSync('footprint', ['-p', String(pid)], { maxBuffer: 16 * 1024 * 1024, timeout: 10_000 }).toString())
+  const read = footprintOf(execFileSync('footprint', ['-p', String(pid)], { maxBuffer: 16 * 1024 * 1024, timeout: 10_000 }).toString())
+  if (!read) throw new Error(`footprint printed no total for ${pid}`)
+  return read
 }
