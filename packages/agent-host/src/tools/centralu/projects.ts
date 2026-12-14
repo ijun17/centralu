@@ -21,7 +21,7 @@ export const PROJECTS = [
   command('projects', {
     name: 'create_project',
     about:
-      'Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone, or any folder in parent, on a card first; ' +
+      'Makes a new project: an empty folder, or a clone of git, in ~/Centralu/projects or in parent. The person approves a clone, or any folder in parent, on a card first; ' +
       'you are told when they answer.',
     asks: (a) => (a.name ? `to create the project ${trustedJsonText(a.name)}` : 'to create a project'),
     args: z.object({

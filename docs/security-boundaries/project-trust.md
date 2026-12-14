@@ -38,7 +38,7 @@ a gap. What each reads there:
   on 1.0.106); whether its hooks there stay out was not measured.
 
 **Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
-new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu`, no `parent`)
+new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu/projects`, no `parent`)
 is made and trusted at once, with no card: it holds nothing to run. Given a `parent`, the folder may sit inside
 an untrusted project or repository whose files (its git config and hooks, an ancestor `CLAUDE.md`) a trusted
 session there would read, so the card stays, under both presets (`cardFor`: `askHost` with no `action`); so it does when the

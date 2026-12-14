@@ -27,7 +27,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-newproj-')))
   home = join(root, 'home')
   mkdirSync(home)
-  centralu = join(home, 'Centralu')
+  centralu = join(home, 'Centralu', 'projects')
   store = new Store()
   events = []
   claude = new CrossAdapter('claude')
@@ -57,7 +57,7 @@ async function askAssistant() {
 }
 
 describe('projects.create', () => {
-  it('makes an empty folder in ~/Centralu, making ~/Centralu when it is missing, and registers it', async () => {
+  it('makes an empty folder in ~/Centralu/projects, making it when it is missing, and registers it', async () => {
     const info = (await rpc('projects.create', { name: 'game' })) as { id: string; name: string; path: string }
     expect(info.path).toBe(join(centralu, 'game'))
     expect(info.name).toBe('game')
@@ -114,7 +114,7 @@ describe('projects.create', () => {
   })
 
   itSymlink('never reuses what is there: a folder, a file or a broken link of that name is refused, and left as it was', async () => {
-    mkdirSync(centralu)
+    mkdirSync(centralu, { recursive: true })
     mkdirSync(join(centralu, 'taken'))
     writeFileSync(join(centralu, 'taken', 'keep.txt'), 'mine')
     writeFileSync(join(centralu, 'notes'), 'a file')

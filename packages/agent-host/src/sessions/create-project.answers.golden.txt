@@ -1,4 +1,4 @@
-## projects.create > makes an empty folder in ~/Centralu, making ~/Centralu when it is missing, and registers it
+## projects.create > makes an empty folder in ~/Centralu/projects, making it when it is missing, and registers it
 
 ## projects.create > fills the folder before it is registered, and a fill that fails leaves no folder and no project (#2885)
 
@@ -29,7 +29,7 @@
 < Asked the person to create the project "inner" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
 > centralu {"action":"create_project","args":{"name":"inner"}}
-< Made the project inner (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/inner". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
+< Made the project inner (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/inner". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 
 ## create_project (the Assistant) > the default location inside an untrusted project kept through a link to it asks first too (#2643)
 > centralu {"action":"create_project","args":{"name":"inner"}}
@@ -38,9 +38,9 @@
 
 ## create_project (the Assistant) > an empty folder is made and trusted at once, with no card, under every preset (#2643)
 > centralu {"action":"create_project","args":{"name":"auto"}}
-< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
+< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 > centralu {"action":"create_project","args":{"name":"ask","parent":"  "}}
-< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/ask". Start work in it with sessions(action="create", args={project: "id3", task: "…"}).
+< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/ask". Start work in it with sessions(action="create", args={project: "id3", task: "…"}).
 
 ## create_project (the Assistant) > auto: create_project follows the caller preset on every call
 > centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}
@@ -68,10 +68,10 @@
 
 ## create_project (the Assistant) > refuses a taken name before any card, and a name taken while the card stood, after it
 > centralu {"action":"create_project","args":{"name":"old"}}
-<! Nothing was made: Something named "old" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu — choose another name.
+<! Nothing was made: Something named "old" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu/projects — choose another name.
 > centralu {"action":"create_project","args":{"name":"late","git":"https://127.0.0.1:<port>/shop.git"}}
 < Asked the person to create the project "late" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="create_project") failed after the person's card: Nothing was made: Something named "late" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu — choose another name.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: Something named "late" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu/projects — choose another name.
 
 ## create_project (the Assistant) > refuses an address it does not clone, and a folder that is not a full path, in the window's own sentence
 > centralu {"action":"create_project","args":{"name":"x","git":"git://host/repo"}}

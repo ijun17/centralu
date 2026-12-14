@@ -46,7 +46,7 @@ nothing inherited.
 ## 3. Creating and importing
 
 `apps.create` / `create_app` / New app with no project make a **new folder** `<parent>/<id>` (parent:
-`~/Centralu` unless the person picks another, the same default and picker as a new project), write the
+`~/Centralu/projects` unless the person picks another, the same default and picker as a new project), write the
 template there, register it as a project (trusted: Centralu made the folder, #655) and start its
 builder in the project root. A project's "New app…" still makes an inner app. An import lands the
 same way, in a new project folder under the parent; "Import and enable" registers it trusted,
