@@ -1,7 +1,6 @@
 import type { SessionCore } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { randomUUID } from 'node:crypto'
-import type { SessionAppsHub } from '../apps/port.js'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
@@ -35,7 +34,6 @@ export type ProjectCreationTexts = {
 
 export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
-  readonly appsHub: SessionAppsHub | null
   readonly creationTexts: ProjectCreationTexts
   readonly linkedReader: LinkedSessions | null
   readonly worktreeRoot: string
@@ -65,12 +63,6 @@ export class ProjectCreation {
     return this.registry.projectInfo(id, at)
   }
 
-  async registerFolder(path: string): Promise<ProjectInfo> {
-    const info = await this.addProject(path)
-    this.host.appsHub?.rt.refresh()
-    return info
-  }
-
   async inspectFolder(given: string): Promise<FolderFacts> {
     const typed = given.trim()
     const expanded = expandHome(typed, homedir(), familyOf()) ?? typed
@@ -98,7 +90,7 @@ export class ProjectCreation {
       if (refused) return { ok: false, error: refused }
       const changed = folderRefusal(await this.inspectFolder(facts.path))
       if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
-      const info = await this.registerFolder(facts.path)
+      const info = await this.addProject(facts.path)
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {

@@ -9,6 +9,7 @@ import { SESSION_SETTING_OF } from './settings.js'
 import { HUB_SELF_KEY } from './store-keys.js'
 import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
+import type { ProjectRootsSignal } from './projects.js'
 
 export type TrashRecord = {
   projectId: string | null
@@ -49,6 +50,7 @@ export class TrashRecords {
     private readonly db: Database.Database,
     private readonly sessions: SessionRecords,
     private readonly mailbox: Pick<MailMessages, 'purgeParty'>,
+    private readonly roots: ProjectRootsSignal,
   ) {}
 
   private nextDeletedAt(): number {
@@ -262,5 +264,6 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM projects WHERE id = ?`).run(projectId)
     })
     tx()
+    this.roots.committed()
   }
 }

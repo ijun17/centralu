@@ -61,6 +61,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
     adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),
   })
   externalApps.refresh()
+  store.projectRoots.onChanged(() => externalApps.refresh())
   onExternalAppListChanged(externalApps, () => push({ type: 'external_apps_changed' }))
   const linkedApps = new LinkedApps()
   deps.sessions.attachRuntime(externalApps, { linked: linkedApps })

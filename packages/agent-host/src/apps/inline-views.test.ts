@@ -95,6 +95,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
     log: () => {},
   })
   inline = attachInlineViews(mgr.apps, rt, views, { log: (line) => logged.push(line), limits })
+  store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt, views, inlineViews: inline })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })

@@ -69,8 +69,7 @@ a folder, and nothing named the machines. Both are commands of the `centralu` to
    exists and is a folder, and the git facts; `text` carries the whole question for a window that does not know the kind
    (#844). Allow or deny; "always" is read as allow and nothing is remembered.
 4. On Allow the folder is registered as the sidebar's Add project registers it: on this computer the facts are read again
-   (a folder gone or added meanwhile is refused) and `addProject` registers it, then the apps list is read again
-   (`ProjectCreation.registerFolder`, the steps of `projects.add`); on a linked machine, that machine's `projects.add`
+   (a folder gone or added meanwhile is refused) and `addProject` registers it, the steps of `projects.add`; on a linked machine, that machine's `projects.add`
    through the router, which checks again there. New, it is untrusted. The host then sends `projects_changed` with
    `added` (additive), and a window asks about the project's trust as it does for a folder the person added.
 

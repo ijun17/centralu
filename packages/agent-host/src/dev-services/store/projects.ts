@@ -4,15 +4,42 @@ import { asObj, filled, isObj } from '../../kernel/json-value.js'
 import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
 import { writeStoreKey } from './store-keys.js'
+import { createListeners } from '@cc/common'
 
 export const placeKey = (projectId: string) => `place_of:${projectId}`
+
+export class ProjectRootsSignal {
+  private readonly listeners = createListeners((err) => console.error('[store] project-roots listener failed:', err))
+  private pending = false
+
+  onChanged(listener: () => void): () => void {
+    return this.listeners.add(listener)
+  }
+
+  committed(): void {
+    if (this.pending) return
+    this.pending = true
+    queueMicrotask(() => {
+      this.pending = false
+      this.listeners.emit()
+    })
+  }
+}
 
 type PlaceFrom = { hub: { id: string; name: string }; project: { id: string; name: string } }
 
 export class ProjectRecords {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly roots: ProjectRootsSignal,
+  ) {}
 
   addProject(p: { id: string; path: string; name: string; trusted?: boolean }): void {
+    this.insertProject(p)
+    this.roots.committed()
+  }
+
+  private insertProject(p: { id: string; path: string; name: string; trusted?: boolean }): void {
     this.db
       .prepare(
         `INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, ?)
@@ -27,9 +54,10 @@ export class ProjectRecords {
 
   addPlace(p: { id: string; path: string; name: string }, from: PlaceFrom): void {
     this.db.transaction(() => {
-      this.addProject({ ...p, trusted: true })
+      this.insertProject({ ...p, trusted: true })
       writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
     })()
+    this.roots.committed()
   }
 
   unfinishedPlaces(): string[] {
@@ -167,7 +195,9 @@ export class ProjectRecords {
   }
 
   setProjectTrusted(projectId: string, trusted: boolean): boolean {
-    return this.db.prepare(`UPDATE projects SET trusted = ? WHERE id = ?`).run(trusted ? 1 : 0, projectId).changes > 0
+    const found = this.db.prepare(`UPDATE projects SET trusted = ? WHERE id = ?`).run(trusted ? 1 : 0, projectId).changes > 0
+    if (found) this.roots.committed()
+    return found
   }
 
   findProjectByPath(path: string): { id: string } | undefined {

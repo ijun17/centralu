@@ -196,7 +196,6 @@ export class UserAppAdoption {
       }
     }
     if (adopted > 0) {
-      this.deps.rt.refresh()
       this.deps.changed()
     }
     return adopted
