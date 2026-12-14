@@ -43,9 +43,6 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
     projects: {
       appNamesMoved: (...a) => source.appNamesMoved(...a),
       appSessionMoved: (...a) => source.appSessionMoved(...a),
-      get appsHub() {
-        return source.appsHub
-      },
       askChange: (...a) => source.askChange(...a),
       creationTexts: texts.creationTexts,
       emit: (...a) => source.emit(...a),

@@ -63,6 +63,7 @@ beforeEach(async () => {
   mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   mgr.apps.attachRuntime(rt)
+  store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })

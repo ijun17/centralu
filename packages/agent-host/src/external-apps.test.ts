@@ -34,6 +34,7 @@ beforeEach(() => {
   const mgr = testHost(store, adapters, () => {})
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
   rt.refresh()
+  store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 })
 

@@ -100,6 +100,7 @@ beforeEach(async () => {
   mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
   mgr.apps.attachRuntime(rt)
+  store.projectRoots.onChanged(() => rt.refresh())
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   call = (m, p) => rpc(m as never, p)
   server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: (m, p) => rpc(m as never, p) })

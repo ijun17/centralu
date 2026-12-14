@@ -88,6 +88,7 @@ beforeEach(async () => {
   mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
   mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })
+  store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   alpha = ((await rpc('projects.add', { path: a })) as { id: string }).id
   beta = ((await rpc('projects.add', { path: b })) as { id: string }).id

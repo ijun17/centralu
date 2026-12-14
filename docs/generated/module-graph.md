@@ -115,7 +115,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 2 |
-| projects | apps | 4 |
+| projects | apps | 2 |
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
@@ -370,7 +370,7 @@ other's port is no cycle.
 | preferences | sessions port | 1 |
 | preferences | window | 2 |
 | preferences port | preferences | 5 |
-| projects | apps port | 4 |
+| projects | apps port | 2 |
 | projects | projects port | 3 |
 | projects | projects/workspace port | 3 |
 | projects | sessions | 1 |

@@ -48,6 +48,7 @@ beforeEach(() => {
     runs: storeRunLedger(store),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
+  store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 })
 

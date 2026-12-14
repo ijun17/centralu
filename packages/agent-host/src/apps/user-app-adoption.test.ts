@@ -61,6 +61,7 @@ function makeRuntime(): void {
     adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),
   })
   rt.refresh()
+  store.projectRoots.onChanged(() => rt.refresh())
 }
 
 function startHost(): void {

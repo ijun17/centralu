@@ -55,6 +55,10 @@ visibility is not read as the default: the side that is wrong stays closed.
 
 - Only the **registered project root** is scanned, never a worktree. A worktree carries its own copy
   of the folder, but the app runs once per project and worktree sessions use the root's app.
+- A root is scanned and watched from the moment it is registered, by whichever path registers it
+  (the window, the Assistant's `create_project` and `add_project`, a place, a user-folder app made a
+  project): the store raises one "project roots changed" signal after each committed write of a
+  project's id, path or trust, and the app runtime reads the roots again on it (#2879).
 - The root's own `centralu.app.json` is read with it, and the root is always watched, so a manifest
   added or removed there is seen without a restart. An app in `.centralu/apps/` with the same id keeps
   it; the root app is then listed `invalid` with the reason. A root manifest that does not pass is listed

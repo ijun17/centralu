@@ -19,7 +19,7 @@ import type { SayStoreWork } from './store/store-work.js'
 import { type MigrationStep } from './store/migrations/context.js'
 import { migrationSteps } from './store/migrations/index.js'
 import { PermissionRecords } from './store/permissions.js'
-import { ProjectRecords } from './store/projects.js'
+import { ProjectRecords, ProjectRootsSignal } from './store/projects.js'
 import { StoreTooNewError, storeTooNewMessage } from './store/reader-gate.js'
 import { SessionRecords } from './store/sessions.js'
 import { SettingsRecords } from './store/settings.js'
@@ -40,6 +40,7 @@ const SCHEMA_PATH = shippedPath(
 
 export class Store extends MigrationRunner {
   protected db: Database.Database
+  readonly projectRoots = new ProjectRootsSignal()
   readonly projects: ProjectRecords
   readonly sessions: SessionRecords
   readonly grid: GridRecords
@@ -65,7 +66,7 @@ export class Store extends MigrationRunner {
     super()
     const path = dbPath
     this.db = new Database(path)
-    this.projects = new ProjectRecords(this.db)
+    this.projects = new ProjectRecords(this.db, this.projectRoots)
     this.sessions = new SessionRecords(this.db)
     this.grid = new GridRecords(this.db)
     this.messages = new MessageRecords(this.db)
@@ -77,9 +78,9 @@ export class Store extends MigrationRunner {
     this.keptRuns = new KeptRuns(this.db)
     this.children = new ChildOwnershipRecords(this.db)
     this.mailbox = mailStoreOf(this.db)
-    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox.messages)
+    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox.messages, this.projectRoots)
     this.machines = new LinkedMachineRecords(this.db, this.settings)
-    this.adoption = new UserAppAdoptionRecords(this.db, this.settings)
+    this.adoption = new UserAppAdoptionRecords(this.db, this.settings, this.projectRoots)
     this.usage = new UsageRecords(this.db)
     try {
       this.refuseIfTooNew()

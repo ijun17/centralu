@@ -3,6 +3,7 @@ import { APP_SERVER_PREFIX, appKeyOf, sameApp } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import type { SettingsRecords } from './settings.js'
+import type { ProjectRootsSignal } from './projects.js'
 
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
 const APP_BUILDERS_KEY = 'apps.builders'
@@ -15,6 +16,7 @@ export class UserAppAdoptionRecords {
   constructor(
     private readonly db: Database.Database,
     private readonly settings: SettingsRecords,
+    private readonly roots: ProjectRootsSignal,
   ) {}
 
   adopted(): Record<string, AdoptedRecord> {
@@ -32,7 +34,7 @@ export class UserAppAdoptionRecords {
   }
 
   carry(appId: string, project: { path: string; name: string; newId: string }, mark: string): { projectId: string; sessions: string[] } {
-    return this.db.transaction(() => {
+    const moved = this.db.transaction(() => {
       const known = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM projects WHERE path = ?`).get(project.path)
       const projectId = known?.id ?? project.newId
       if (!known) {
@@ -135,6 +137,8 @@ export class UserAppAdoptionRecords {
       })
       return { projectId, sessions }
     })()
+    this.roots.committed()
+    return moved
   }
 
   forget(appId: string, mark: string): void {
