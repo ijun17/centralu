@@ -33,7 +33,7 @@ export const LOOKUP_TEXTS: LookupTexts = {
   appsCalled: (named, labels) => `${labels.length} apps are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
 }
 
-function proposalRefusal(r: ProposalRefused): string {
+function proposalRefusal(r: Exclude<ProposalRefused, { why: 'folderName' }>): string {
   switch (r.why) {
     case 'serverName':
       return r.error
@@ -55,6 +55,9 @@ function proposalRefusal(r: ProposalRefused): string {
 }
 
 export function proposalAnswer(r: { ok: true } | { ok: false; refused: ProposalRefused }, o: { what: string; approved: string; after: string; until: string }): ToolOutput {
-  if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
-  return { text: `Proposed ${o.what}. An approval card appeared on screen, and once the person approves it, ${o.approved} and this session restarts; after the restart, the conversation continues and ${o.after}. ${o.until}` }
+  if (!r.ok) {
+    const { refused } = r
+    return { text: refused.why === 'folderName' ? `Not proposed: "${refused.name}" is a name Windows does not allow for a folder — choose another name.` : `Could not propose it: ${proposalRefusal(refused)}`, isError: true }
+  }
+  return { text: `Proposed ${o.what}. An approval card appeared on screen, and once the person approves it, ${o.approved}; ${o.after}. ${o.until}` }
 }

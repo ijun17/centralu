@@ -17,6 +17,7 @@ const SERVER = { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attac
 
 let root = ''
 let dataRoot = ''
+let projectsHome = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
@@ -41,6 +42,8 @@ beforeEach(() => {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
+  projectsHome = join(root, 'home', 'Centralu')
+  mgr.projects.creation.home.set(() => projectsHome)
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
@@ -58,11 +61,15 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const manifestPath = (id: string) => join(dataRoot, 'apps', id, 'centralu.app.json')
+const manifestPath = (id: string) => join(projectsHome, id, 'centralu.app.json')
 const readManifest = (id: string) => JSON.parse(readFileSync(manifestPath(id), 'utf8')) as Record<string, unknown>
 const userApps = () => rt.list().filter((a) => a.projectId === null).map((a) => a.appId)
+const rootApps = () => rt.list().filter((a) => a.root === true).map((a) => a.appId)
+const rootRef = (id: string) => ({ projectId: rt.list().find((a) => a.root === true && a.appId === id)!.projectId, appId: id })
+const legacyLeft = (n: number | null) => until(() => store.settings.appSetting(LEGACY_KEY), (v) => (n === null ? v === null : v !== null && (JSON.parse(v) as unknown[]).length === n))
 const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server) ?? []
-const live = (sessionId: string) => mgr.apps.sessionAppsHub()!.liveFor(sessionId)!
+const appCall = (sessionId: string, app: string, tool: string, input: Record<string, unknown>) =>
+  mgr.assistantSlot.runCentraluTool(sessionId, 'app', { action: 'call', args: { app, tool, input } })
 
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
@@ -80,14 +87,14 @@ async function askAssistant() {
   return { ...made, permissionPreset: 'ask' as const }
 }
 
-describe('an approved MCP server becomes a user-folder app (A-7)', () => {
+describe('an approved MCP server becomes a root app in the default projects folder (A-7, #2885)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
     const orc = await askAssistant()
     await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
-    expect(existsSync(join(dataRoot, 'apps', 'echoer'))).toBe(false)
-    expect(userApps()).toEqual([])
+    expect(existsSync(join(projectsHome, 'echoer'))).toBe(false)
+    expect(rootApps()).toEqual([])
 
     const before = adapter.seen.length
     expect(await mgr.assistantSlot.resolveMcpProposal('echoer', true)).toEqual({ ok: true })
@@ -96,28 +103,30 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     const m = readManifest('echoer')
     expect(m).toMatchObject({ manifestVersion: 1, id: 'echoer', name: 'echoer', description: 'test server', server: SERVER })
     expect(m).not.toHaveProperty('home')
-    expect(rt.list().find((a) => a.appId === 'echoer')).toMatchObject({ projectId: null, status: 'stopped', trusted: true, error: null })
+    expect(rt.list().find((a) => a.appId === 'echoer')).toMatchObject({ root: true, dir: join(projectsHome, 'echoer'), status: 'stopped', trusted: true, error: null })
+    expect(readdirSync(join(projectsHome, 'echoer'))).toEqual(['centralu.app.json'])
+    expect(existsSync(join(dataRoot, 'apps'))).toBe(false)
     expect(store.settings.appSetting(LEGACY_KEY)).toBeNull()
 
     expect(adapter.seen.length).toBe(before)
     const o = adapter.last()
     expect(o.sessionId).toBe(orc.id)
-    expect(attached(o)).toEqual(['app-echoer'])
+    expect(attached(o)).toEqual([])
     expect(o).not.toHaveProperty('extraMcpServers')
 
-    const call = live(orc.id).call('app-echoer', 'poke', { to: 3 })
+    const call = appCall(orc.id, 'echoer', 'poke', { to: 3 })
     const card = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null)
     expect(card!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":3}', about: 'app_call' })
     mgr.inputs.respondApproval(orc.id, card!.requestId, 'always')
     const out = await call
     expect(out.isError).toBeFalsy()
-    expect(out.content).toEqual([{ type: 'text', text: 'poked 3' }])
-    const again = live(orc.id).call('app-echoer', 'poke', { to: 4 })
+    expect(out.content).toContainEqual({ type: 'text', text: 'poked 3' })
+    const again = appCall(orc.id, 'echoer', 'poke', { to: 4 })
     const second = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null && p.requestId !== card!.requestId)
     expect(second!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":4}', about: 'app_call' })
     mgr.inputs.respondApproval(orc.id, second!.requestId, 'deny')
     await again
-    expect(rt.runs({ projectId: null, appId: 'echoer' })).toEqual([
+    expect(rt.runs(rootRef('echoer'))).toEqual([
       expect.objectContaining({ tool: 'poke', status: 'ok', callerKind: 'session', callerSessionId: orc.id }),
     ])
   })
@@ -145,11 +154,23 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
   })
 
-  it('if a different app with the same id appeared while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
+  it('is not proposed under a name Windows keeps for a device, on every machine, since its project folder could not be made there', async () => {
+    connect()
+    const orc = await askAssistant()
+    for (const name of ['con', 'nul', 'com1', 'lpt9']) {
+      expect(await propose(orc.id, { name, command: 'npx', args: [] })).toEqual({
+        text: `Not proposed: "${name}" is a name Windows does not allow for a folder — choose another name.`,
+        isError: true,
+      })
+    }
+    expect(mgr.assistantSlot.mcpProposals()).toEqual([])
+  })
+
+  it('if a folder of that name appeared in the projects folder while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
     connect()
     const orc = await askAssistant()
     await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
-    plantApp(join(dataRoot, 'apps'), 'taken', { server: SERVER })
+    plantApp(projectsHome, 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
     expect(r.ok).toBe(false)
     expect(r.error).toContain('taken')
@@ -166,7 +187,8 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     ]
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify(legacy))
     connect()
-    expect(userApps()).toEqual(['echoer'])
+    await legacyLeft(1)
+    expect(rootApps()).toEqual(['echoer'])
     expect(readManifest('echoer')).toMatchObject({ id: 'echoer', server: SERVER })
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
@@ -175,26 +197,27 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     const text = readFileSync(manifestPath('echoer'), 'utf8')
     await new Promise((r) => setTimeout(r, 30))
     connect()
-    expect(userApps()).toEqual(['echoer'])
+    await legacyLeft(1)
+    expect(rootApps()).toEqual(['echoer'])
     expect(statSync(manifestPath('echoer')).mtimeMs).toBe(written)
     expect(readFileSync(manifestPath('echoer'), 'utf8')).toBe(text)
-    expect(readdirSync(join(dataRoot, 'apps'))).toEqual(['echoer'])
+    expect(readdirSync(projectsHome)).toEqual(['echoer'])
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
-    await askAssistant()
-    expect(attached(adapter.last())).toEqual(['app-echoer'])
+    const orc = await askAssistant()
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
+    expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'find' }))).toContain('echoer')
   })
 
   it('once everything is migrated, the legacy key disappears', async () => {
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify([{ name: 'echoer', ...SERVER }]))
     connect()
-    expect(userApps()).toEqual(['echoer'])
-    expect(store.settings.appSetting(LEGACY_KEY)).toBeNull()
+    await legacyLeft(null)
+    expect(rootApps()).toEqual(['echoer'])
   })
 
-  it('if a different app with the same id already exists, does not overwrite it, and keeps the entry', async () => {
-    plantApp(join(dataRoot, 'apps'), 'echoer', { server: SERVER })
+  it('if a folder of that name is already in the projects folder, does not overwrite it, and keeps the entry', async () => {
+    plantApp(projectsHome, 'echoer', { server: SERVER })
     const mine = readFileSync(manifestPath('echoer'), 'utf8')
     const theirs = { name: 'echoer', command: 'npx', args: ['-y', 'other-server'] }
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify([theirs]))
@@ -205,22 +228,16 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
 })
 
 describe('removal (apps.remove, A-7)', () => {
-  it('removing a user-folder app drops it from the list and the Assistant, and its folder goes to app-trash', async () => {
+  it('an approved server is removed with its project: the Assistant reaches it no more, and its name can be proposed again (#2885)', async () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')
-    const apps = live(orc.id)
-    await apps.call('app-echoer', 'peek', {})
+    const { projectId } = rootRef('echoer')
+    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/part of the project's repository/)
 
-    await rpc('apps.remove', { appId: 'echoer', projectId: null })
-
-    expect(userApps()).toEqual([])
-    expect(existsSync(join(dataRoot, 'apps', 'echoer'))).toBe(false)
-    expect(readdirSync(join(dataRoot, 'app-trash'))).toEqual([expect.stringMatching(/^echoer-\d+$/)])
-    expect(apps.current().map((a) => a.server)).toEqual([])
-    const late = await apps.call('app-echoer', 'poke', { to: 1 })
-    expect(late.isError).toBe(true)
-    expect(JSON.stringify(late.content)).toContain('This session has no app named echoer')
-    expect(rt.runs({ projectId: null, appId: 'echoer' })).toEqual([expect.objectContaining({ tool: 'peek', callerSessionId: orc.id })])
+    await rpc('projects.delete', { projectId })
+    rt.refresh()
+    expect(rootApps()).toEqual([])
+    expect((await appCall(orc.id, 'echoer', 'poke', { to: 1 })).isError).toBe(true)
     const again = await propose(orc.id, { name: 'echoer', ...SERVER })
     expect(again.isError).toBeFalsy()
   })

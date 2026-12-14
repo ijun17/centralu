@@ -3,7 +3,7 @@ import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
-import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
@@ -25,7 +25,7 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
     sessionOf: (sessionId: string) => SessionInfo
     defaultToolFor: (projectId: string | null) => ToolName | null
     readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
-    migrateApprovedMcpServers: (rt: ExternalApps) => void
+    migrateApprovedMcpServers: (rt: ExternalApps) => Promise<void>
     readonly appCallTexts: AppCallTexts
     readonly attachTexts: AttachTexts
     readonly runStatusSpec: Omit<AppToolSpec, 'name'>
@@ -123,7 +123,7 @@ export class SessionAppWiring {
       if (this.host.meta.has(p.sessionId)) this.host.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
     rt.attachBrokerHost(this.brokerHost())
-    this.host.migrateApprovedMcpServers(rt)
+    this.host.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[apps] moving approved MCP servers into root apps failed: ${errorMessage(err)}`))
   }
 
   appReach(sessionId: string, ref: AppRef): AppReach {

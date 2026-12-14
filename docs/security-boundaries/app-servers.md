@@ -7,8 +7,9 @@ then who may call it:
 
 - A project's apps start only in a trusted project (previous section). A cloned repository's
   `.centralu/apps/` does nothing until the user trusts the project, and an app that arrives later
-  with `git pull` is governed by that same trust: there is no second gate for it. User-folder apps,
-  approved MCP servers included, are trusted because the user put them there, an app an earlier
+  with `git pull` is governed by that same trust: there is no second gate for it. User-folder apps
+  are trusted because the user put them there (an approved MCP server is a trusted root app's project the
+  approval made, #2885), an app an earlier
   build imported included ([imported-apps.md](imported-apps.md)), and so is the project such an app
   becomes when the host adopts it ([what-an-app-is.md](../apps/what-an-app-is.md#where-apps-live)).
 - The host withholds its own environment: every `CC_*` and `CENTRALU_*` variable is removed (the

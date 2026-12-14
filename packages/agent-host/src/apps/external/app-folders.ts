@@ -1,10 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appKeyOf, type ExternalAppInfo } from '@cc/protocol'
+import { appKeyOf, errorMessage, type ExternalAppInfo } from '@cc/protocol'
 import type { AppLifecycle } from './app-lifecycle.js'
 import type { AppEntry } from './app-entry.js'
 import { MANIFEST_FILE, MANIFEST_VERSION, appIdRefusal, parseManifest } from './manifest.js'
-import { AppFolderTaken, placeAppFolder } from './placement.js'
 import type { AppRef } from './ref.js'
 import type { ExternalAppsDeps } from './runtime-types.js'
 import { AppUnavailableError } from './unavailable.js'
@@ -14,6 +13,8 @@ export type FoldersHost = {
   disposed(): boolean
   readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'reservedIds' | 'projects'>
   rescanUser(): void
+  refresh(): void
+  rootEntry(appId: string): AppEntry | undefined
   find(ref: AppRef): AppEntry | undefined
   require(ref: AppRef): AppEntry
   info(e: AppEntry): ExternalAppInfo
@@ -22,9 +23,11 @@ export type FoldersHost = {
   readonly lifecycle: AppLifecycle
 }
 
-export type UserAppSpec = { id: string; name: string; description: string; server: { command: string; args: string[] } }
+export type ServerAppSpec = { id: string; name: string; description: string; server: { command: string; args: string[] } }
 
-export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAppInfo {
+export type MakeProject = (name: string, fill: (path: string) => void) => Promise<{ id: string; path: string }>
+
+export async function installRootApp(host: FoldersHost, spec: ServerAppSpec, makeProject: MakeProject): Promise<ExternalAppInfo> {
   if (host.disposed()) throw new AppUnavailableError('The app runtime has shut down')
   const refusal = appIdRefusal(spec.id, host.deps.reservedIds)
   if (refusal) throw new AppUnavailableError(refusal)
@@ -43,32 +46,26 @@ export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAp
   const parsed = parseManifest(text)
   if (!parsed.ok) throw new AppUnavailableError(`This cannot become an app — ${parsed.error}`)
 
-  host.rescanUser()
-  const ref: AppRef = { projectId: null, appId: spec.id }
-  const alreadyThere = () => new AppUnavailableError(`Your user folder already has an app "${spec.id}" — use another name, or remove that app first`)
-  const held = host.find(ref)
-  if (held) {
-    const same =
-      held.manifest?.server.command === spec.server.command &&
-      JSON.stringify(held.manifest.server.args) === JSON.stringify(spec.server.args)
-    if (same) return host.info(held)
-    throw alreadyThere()
-  }
+  host.refresh()
+  const held = host.rootEntry(spec.id)
+  const same =
+    held?.manifest?.server.command === spec.server.command &&
+    JSON.stringify(held.manifest.server.args) === JSON.stringify(spec.server.args)
+  if (held && same) return host.info(held)
+  return placeRootApp(host, spec.id, text, makeProject)
+}
 
-  let dir: string
-  try {
-    dir = placeAppFolder(host.deps.dataRoot, null, spec.id, (staging) => {
-      mkdirSync(staging)
-      writeFileSync(join(staging, MANIFEST_FILE), text + '\n')
-    })
-  } catch (err) {
-    if (err instanceof AppFolderTaken) throw alreadyThere()
-    throw new AppUnavailableError(`Could not write the app folder: ${(err as Error).message}`)
-  }
-  mkdirSync(host.dataDirOf(ref), { recursive: true })
-  host.rescanUser()
-  const made = host.find(ref)
-  if (!made) throw new AppUnavailableError(`The app folder was written, but discovery did not find it: ${dir}`)
+async function placeRootApp(host: FoldersHost, appId: string, text: string, makeProject: MakeProject): Promise<ExternalAppInfo> {
+  const project = await makeProject(appId, (path) => {
+    try {
+      writeFileSync(join(path, MANIFEST_FILE), text + '\n')
+    } catch (err) {
+      throw new AppUnavailableError(`Could not write the app's manifest in ${path}: ${errorMessage(err)}`)
+    }
+  })
+  host.refresh()
+  const made = host.find({ projectId: project.id, appId })
+  if (!made) throw new AppUnavailableError(`The app's manifest was written, but discovery did not find it: ${project.path}`)
   return host.info(made)
 }
 

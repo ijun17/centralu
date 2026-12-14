@@ -178,7 +178,7 @@ export class ProjectCreation {
     }
   }
 
-  async createProject(name: string, parent?: string, source?: GitSource): Promise<ProjectInfo> {
+  async createProject(name: string, parent?: string, source?: GitSource, fill?: (path: string) => void): Promise<ProjectInfo> {
     const target = await this.newProjectTarget(name, parent, source)
     makeProjectFolder(target)
     if (source) {
@@ -188,6 +188,14 @@ export class ProjectCreation {
       } catch (e) {
         realOs().files.rmSync(target.path, { recursive: true, force: true })
         console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
+        throw e
+      }
+    }
+    if (fill) {
+      try {
+        fill(target.path)
+      } catch (e) {
+        realOs().files.rmSync(target.path, { recursive: true, force: true })
         throw e
       }
     }
