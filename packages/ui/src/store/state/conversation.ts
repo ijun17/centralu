@@ -20,6 +20,7 @@ export type ConversationSlice = {
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
   history: Record<string, { oldestSeq: number; more: boolean; loading: boolean }>
+  askBefore: Record<string, { beforeSeq: number; row: ChatItem | null }>
   subagentSteps: Record<string, Record<string, SubagentSteps>>
   foldOpen: Record<string, Record<string, true>>
   setFoldOpen(sessionId: string, keys: readonly string[], open: boolean): void
@@ -34,6 +35,7 @@ export type ConversationSlice = {
   loadHistory(sessionId: string): Promise<void>
   loadHistoryAt(sessionId: string, seq: number): Promise<void>
   loadOlder(sessionId: string): Promise<void>
+  loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>
   askComposerFocus(sessionId: string | null): void
   requestSettingsMenu(sessionId: string): void
   setDraft(sessionId: string, draft: Draft): void

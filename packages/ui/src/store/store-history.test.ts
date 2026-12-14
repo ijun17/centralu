@@ -594,3 +594,55 @@ describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
     expect(messagesToChat(msgs).map((i) => i.kind)).toEqual(['tool', 'tool', 'tool'])
   })
 })
+
+describe('the question a held window starts below (#2792)', () => {
+  const turn = (id: string, n: number) => [
+    { sessionId: id, seq: 1, role: 'user' as const, kind: 'text' as const, payload: { text: 'Fix the build' }, ts: 1 },
+    ...Array.from({ length: n }, (_, i) => ({
+      sessionId: id, seq: i + 2, role: 'assistant' as const, kind: 'text' as const, payload: { text: `step ${i}` }, ts: i + 2,
+    })),
+  ]
+
+  async function opened(id: string, mock: MockPlatform) {
+    mock.sessions.set(id, sessionInfo(id))
+    mock.messages.set(id, turn(id, 150))
+    await useStore.getState().attach(mock)
+    await useStore.getState().focusSession(id)
+    await vi.waitFor(() => expect(useStore.getState().history[id]?.more).toBe(true))
+    return useStore.getState().history[id]!.oldestSeq
+  }
+
+  it('is loaded on its own, a page above the held rows', async () => {
+    const mock = new MockPlatform()
+    const before = await opened('q1', mock)
+    expect(useStore.getState().chat['q1']!.some((i) => i.kind === 'user')).toBe(false)
+    await useStore.getState().loadAskBefore('q1', before)
+    const asked = useStore.getState().askBefore['q1']!
+    expect(asked.beforeSeq).toBe(before)
+    expect(asked.row).toMatchObject({ kind: 'user', text: 'Fix the build', storedSeq: 1 })
+  })
+
+  it('is no question when an older host ignores the role and answers its latest row of any kind', async () => {
+    const mock = new MockPlatform()
+    const before = await opened('q2', mock)
+    const load = mock.agents.loadMessages
+    vi.spyOn(mock.agents, 'loadMessages').mockImplementation((id, limit, beforeSeq) => load(id, limit, beforeSeq))
+    await useStore.getState().loadAskBefore('q2', before)
+    expect(useStore.getState().askBefore['q2']).toEqual({ beforeSeq: before, row: null })
+  })
+
+  it('an answer for a window that has since moved is dropped', async () => {
+    const mock = new MockPlatform()
+    const before = await opened('q3', mock)
+    const load = mock.agents.loadMessages
+    let answerLate = () => {}
+    vi.spyOn(mock.agents, 'loadMessages').mockImplementationOnce(
+      (...a) => new Promise((done) => { answerLate = () => done(load(...a)) }),
+    )
+    const first = useStore.getState().loadAskBefore('q3', before)
+    await useStore.getState().loadAskBefore('q3', 2)
+    answerLate()
+    await first
+    expect(useStore.getState().askBefore['q3']).toEqual({ beforeSeq: 2, row: expect.objectContaining({ storedSeq: 1 }) })
+  })
+})

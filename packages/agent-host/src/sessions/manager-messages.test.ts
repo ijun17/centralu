@@ -130,6 +130,19 @@ describe('approvals, read state, and messages', () => {
     expect(msgs[0]!.role).toBe('user')
   })
 
+  it('messages.load with a role answers only that role, so a window can pin a question a page above it (#2792)', async () => {
+    const p = await addProject()
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
+    await rpc('agents.send', { sessionId: s.id, text: 'First message' })
+    const all = (await rpc('messages.load', { sessionId: s.id, limit: 100 })) as { role: string; seq: number }[]
+    const last = all.at(-1)!
+    expect(last.role).not.toBe('user')
+    const before = last.seq + 1
+    expect(((await rpc('messages.load', { sessionId: s.id, limit: 1, beforeSeq: before })) as { role: string }[]).map((m) => m.role)).toEqual([last.role])
+    const asked = (await rpc('messages.load', { sessionId: s.id, limit: 1, beforeSeq: before, role: 'user' })) as { role: string; payload: { text?: string } }[]
+    expect(asked.map((m) => [m.role, m.payload.text])).toEqual([['user', 'First message']])
+  })
+
   it('a message I sent is automatically marked as read', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }

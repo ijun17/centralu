@@ -80,6 +80,7 @@ export function resetStore() {
     focusedProjectId: null,
     view: 'focus',
     history: {},
+    askBefore: {},
     subagentSteps: {},
     foldOpen: {},
     resuming: {},

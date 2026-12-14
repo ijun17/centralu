@@ -181,6 +181,18 @@ describe('Store (dev sqlite)', () => {
     expect(s.messages.loadMessages('s1', 2, 4).map((m) => m.seq)).toEqual([2, 3])
   })
 
+  it('a role reads the latest row of that role before beforeSeq, and none when there is none (#2792)', () => {
+    const s = seeded()
+    const roles = ['assistant', 'user', 'assistant', 'user', 'assistant', 'assistant'] as const
+    s.messages.appendMessages(
+      roles.map((role, i) => ({ sessionId: 's1', seq: i + 1, role, kind: 'text' as const, payload: { i }, ts: i })),
+    )
+    expect(s.messages.loadMessages('s1', 1, 7, 'user').map((m) => m.seq)).toEqual([4])
+    expect(s.messages.loadMessages('s1', 1, 4, 'user').map((m) => m.seq)).toEqual([2])
+    expect(s.messages.loadMessages('s1', 1, 2, 'user')).toEqual([])
+    expect(s.messages.loadMessages('s1', 1, 7).map((m) => m.seq)).toEqual([6])
+  })
+
   it('the read position never moves backward', () => {
     const s = seeded()
     s.sessions.markRead('s1', 5)

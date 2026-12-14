@@ -940,6 +940,13 @@ describe('envelope', () => {
     expect(RpcMethods['agents.send'].params.parse({ sessionId: 's1', text: 'mine now', intent: 'takeover' })).toEqual({ sessionId: 's1', text: 'mine now' })
   })
 
+  it('messages.load carries an optional role, and refuses a role that is not one (#2792)', () => {
+    const load = RpcMethods['messages.load'].params
+    expect(load.parse({ sessionId: 's1', limit: 1, beforeSeq: 9, role: 'user' })).toEqual({ sessionId: 's1', limit: 1, beforeSeq: 9, role: 'user' })
+    expect(load.parse({ sessionId: 's1' })).not.toHaveProperty('role')
+    expect(load.safeParse({ sessionId: 's1', role: 'person' }).success).toBe(false)
+  })
+
   it('hello_ok / event / res server frames', () => {
     expect(
       parseServerFrame({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 0 })
