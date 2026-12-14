@@ -128,6 +128,22 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     expect(boardRuns(hub, 'p-hub')).toHaveLength(1)
   })
 
+  it('tells a session whose mail was refused while the hub was away, once the hub offers again, with its app call in the same line (#2891)', async () => {
+    const { machine, hub, attach } = await world({ mail: true })
+    const live = attach(W1)
+    expect(text(await live.call('app-board', 'peek', {}))).toBe('peeked')
+    const label = machine.hubs.mailHubs()[0]!.label
+    const mailTool = (to: string) => machine.mgr.assistantSlot.runCentraluTool(W1, 'mail', { action: 'send', args: { to, text: 'are you there?', kind: 'note' } })
+    await machine.bounce(undefined, async () => {
+      await eventually(() => machine.hubs.appsPeer(hub.id)?.reachable === false)
+      expect((await mailTool(`${label}.${H1.slice(0, 8)}`)).text).toMatch(/^Not sent: Hub mac is not reachable/)
+      expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Hub mac is not reachable.*nothing ran/)
+    })
+    const mail = () => machine.store.mailbox.messages.feedOf(sessionAddress(machine.id, W1), { limit: 10 }).map((m) => m.body).filter((b) => b.includes('reachable again'))
+    await eventually(() => mail().length > 0)
+    expect(mail()).toEqual([`Hub mac is reachable again; your mail to "a session on Hub mac" (${label}.${H1.slice(0, 8)}) was not sent and board was not called. Retry if needed.`])
+  })
+
   it("delivers the hub's app's notice to the agent that uses it, and to no other session there", async () => {
     const { machine, hub, attach } = await world({ mail: true })
     await attach(W1).call('app-board', 'peek', {})

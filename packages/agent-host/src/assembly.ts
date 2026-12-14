@@ -183,6 +183,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     hubs,
     reverse: reverseCalls,
     mailbox: hostMailbox.mailbox,
+    mailAcross: hostMailbox.across,
     hostId: hubSelfId(store),
     selfName: o.selfName,
     parentProject: (id) => mgr.table.sessionInfo(mgr.remote.linkedHost.remoteAgentParent(id) ?? '')?.projectId ?? null,

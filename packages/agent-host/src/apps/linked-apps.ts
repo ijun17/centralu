@@ -10,8 +10,6 @@ import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call
 import { later } from '../kernel/later.js'
 import { call } from '../kernel/call-shape.js'
 
-export const LINK_HOLD_MS = 10 * 60_000
-
 export type LinkedAppsDeps = {
   lookupMs?: number
   chunkMs?: number
@@ -41,7 +39,8 @@ export class LinkedApps {
   private labels = new Map<string, string>()
   private lost = new Set<string>()
   private into = new Map<string, { open: number; until: number }>()
-  private refusedAway = new Map<string, { name: string; sessions: Map<string, Map<string, number>> }>()
+  private refusedAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
+  private mailAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
 
   readonly peers = later<AppsPeers>('the linked hosts')
   readonly tell = later<TellSession>('the notice that a host is back')
@@ -58,23 +57,30 @@ export class LinkedApps {
 
   forget(sessionId: string): void {
     for (const k of this.lists.keys()) if (k.endsWith(`\0${sessionId}`)) this.lists.delete(k)
-    for (const host of this.refusedAway.values()) host.sessions.delete(sessionId)
+    for (const host of [...this.refusedAway.values(), ...this.mailAway.values()]) host.sessions.delete(sessionId)
   }
 
   back(hostId: string): void {
+    const told = new Map<string, { apps: string[]; mail: string[] }>()
     const host = this.refusedAway.get(hostId)
-    if (!host) return
-    const now = Date.now()
-    for (const [sessionId, apps] of host.sessions) {
+    for (const [sessionId, apps] of host?.sessions ?? []) {
       if (!this.peersOf(sessionId).some((p) => p.id === hostId && p.reachable && p.answers)) continue
-      host.sessions.delete(sessionId)
-      const names = [...apps].filter(([, at]) => now - at <= LINK_HOLD_MS).map(([name]) => name)
-      if (names.length === 0) continue
-      const which = names.length === 1 ? `${names[0]} was` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were`
-      const body = `${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
-      this.tell.peek()?.(sessionId, body, `reachable-again:${hostId}:${sessionId}:${now}`)
+      host?.sessions.delete(sessionId)
+      told.set(sessionId, { apps: [...apps], mail: [] })
     }
-    if (host.sessions.size === 0) this.refusedAway.delete(hostId)
+    if (host?.sessions.size === 0) this.refusedAway.delete(hostId)
+    const mail = this.mailAway.get(hostId)
+    this.mailAway.delete(hostId)
+    for (const [sessionId, to] of mail?.sessions ?? []) told.set(sessionId, { apps: told.get(sessionId)?.apps ?? [], mail: [...to] })
+    const name = host?.name ?? mail?.name ?? hostId
+    const now = Date.now()
+    for (const [sessionId, t] of told) if (t.apps.length + t.mail.length > 0) this.tell.peek()?.(sessionId, backText(name, t), `reachable-again:${hostId}:${sessionId}:${now}`)
+  }
+
+  mailedAway(host: { id: string; name: string }, sessionId: string, to: string): void {
+    const kept = this.mailAway.get(host.id) ?? { name: host.name, sessions: new Map<string, Set<string>>() }
+    this.mailAway.set(host.id, kept)
+    kept.sessions.set(sessionId, (kept.sessions.get(sessionId) ?? new Set<string>()).add(to))
   }
 
   withheldCall(sessionId: string, name: string): void {
@@ -83,11 +89,9 @@ export class LinkedApps {
   }
 
   private calledAway(host: AppsPeer, sessionId: string, name: string): void {
-    const kept = this.refusedAway.get(host.id) ?? { name: host.name, sessions: new Map<string, Map<string, number>>() }
+    const kept = this.refusedAway.get(host.id) ?? { name: host.name, sessions: new Map<string, Set<string>>() }
     this.refusedAway.set(host.id, kept)
-    const apps = kept.sessions.get(sessionId) ?? new Map<string, number>()
-    kept.sessions.set(sessionId, apps)
-    apps.set(name, Date.now())
+    kept.sessions.set(sessionId, (kept.sessions.get(sessionId) ?? new Set<string>()).add(name))
   }
 
   givingHub(sessionId: string): AppsPeer | null {
@@ -328,4 +332,14 @@ function isContent(c: { type: string } & Record<string, unknown>): c is { type: 
 
 function failed(runId: string, error: string): AppCallOutcome {
   return { runId, status: 'error', result: null, error, durationMs: 0 }
+}
+
+const listed = (names: readonly string[]): string => (names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+function backText(host: string, t: { apps: string[]; mail: string[] }): string {
+  const called = `${listed(t.apps)} ${t.apps.length === 1 ? 'was' : 'were'} not called`
+  if (t.mail.length === 0) return `${host} is reachable again; ${called} while it was away. Call ${t.apps.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
+  const mailed = `your mail to ${listed(t.mail)} was not sent`
+  if (t.apps.length === 0) return `${host} is reachable again; ${mailed}. Send it again if needed.`
+  return `${host} is reachable again; ${mailed} and ${called}. Retry if needed.`
 }
