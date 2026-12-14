@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { isAway } from '@cc/core'
 import { groupProjectAppSessions } from '../tree.js'
-import { useStore } from '../../../store/store.js'
+import { rootAppOf, useStore } from '../../../store/store.js'
 import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
 import { DeleteProjectDialog } from '../../project/DeleteProjectDialog.jsx'
 import { useIsProjectOpen, useSidebarSessionsOf } from '../../../store/selectors.js'
@@ -30,8 +30,9 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const open = useIsProjectOpen(projectId)
   const askingTrust = useStore((s) => s.trustAsk === projectId)
   const apps = useProjectApps(projectId)
-  const rootApp = apps.find((a) => a.info.root === true)
-  const projectApps = useMemo(() => apps.filter((a) => a.info.root !== true), [apps])
+  const root = useStore((s) => rootAppOf(s, projectId))
+  const rootApp = apps.find((a) => a.info === root)
+  const projectApps = useMemo(() => apps.filter((a) => a.info !== root), [apps, root])
   const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, projectApps.map((app) => app.appId), projectId), [sessions, projectApps, projectId])
   const [deleting, setDeleting] = useState(false)
   const folded = useStore((s) => s.foldedProjects.includes(projectId))

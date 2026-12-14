@@ -23,9 +23,10 @@ import type { CommandRun } from './state/projects.js'
 export type { CommandRun } from './state/projects.js'
 export type { AppState, Draft, InlineView, PinnedView } from './state.js'
 export { gridAppViewKey, isApp } from './appKeys.js'
-import { screenOf } from './screens.js'
+import { rootAppOf, screenOf } from './screens.js'
 export {
   evidenceProjectOf,
+  rootAppOf,
   gridScreenAppKeys,
   newSessionProjectOf,
   openProjectOf,
@@ -268,3 +269,11 @@ function recordScreen(next: AppState, prev: AppState): void {
 }
 
 useStore.subscribe(recordScreen)
+
+function addOnInPlaceOfItsProject(next: AppState): void {
+  if (next.view !== 'focus' || next.focusedSessionId) return
+  const root = rootAppOf(next, next.focusedProjectId)
+  if (root) next.openApp(root.projectId, root.appId)
+}
+
+useStore.subscribe(addOnInPlaceOfItsProject)

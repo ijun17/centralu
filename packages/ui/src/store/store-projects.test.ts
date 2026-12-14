@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
-import { useStore } from './store.js'
+import { projectScreenOf, useStore } from './store.js'
+import { screenOf } from './screens.js'
+import { EMPTY_NAV } from './navHistory.js'
 import { omitKey } from './patch.js'
 import { appInfo, resetStore, sessionInfo } from './store.test-helpers.js'
 
@@ -30,6 +32,64 @@ describe('picking a project', () => {
     })
     useStore.getState().focusProject('p1')
     expect(useStore.getState()).toMatchObject({ focusedProjectId: 'p1', focusedSessionId: null, view: 'focus' })
+  })
+})
+
+describe("a root add-on's project has no project screen (#2880)", () => {
+  const board = appInfo('board', { root: true, dir: '/tmp/p1' })
+  const seed = () =>
+    useStore.setState({
+      projects: { p1: { id: 'p1', path: '/tmp/p1', name: 'p1' } as never, p2: { id: 'p2', path: '/tmp/p2', name: 'p2' } as never },
+      sessions: { s1: { ...sessionInfo('s1'), projectId: 'p1' } as never },
+      externalApps: [board, appInfo('notes', { projectId: 'p2' })],
+      nav: EMPTY_NAV,
+    })
+
+  it('picking it opens the add-on, and a project with only inner apps keeps its screen', () => {
+    seed()
+    useStore.getState().focusProject('p1')
+    expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
+    expect(screenOf(useStore.getState())).toEqual({ kind: 'app', projectId: 'p1', appId: 'board' })
+    expect(useStore.getState().nav.entries).toEqual([{ kind: 'app', projectId: 'p1', appId: 'board' }])
+    useStore.getState().focusProject('p2')
+    expect(projectScreenOf(useStore.getState())).toBe('p2')
+  })
+
+  it('its focused session leaving opens the add-on', () => {
+    seed()
+    useStore.setState({ view: 'focus', focusedProjectId: 'p1', focusedSessionId: 's1' })
+    useStore.setState({ sessions: {}, focusedSessionId: null })
+    expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
+  })
+
+  it('a root manifest appearing under its open project screen opens the add-on', () => {
+    seed()
+    useStore.setState({ externalApps: [] })
+    useStore.getState().focusProject('p1')
+    expect(projectScreenOf(useStore.getState())).toBe('p1')
+    useStore.setState({ externalApps: [board] })
+    expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
+  })
+
+  it("closing the add-on's own screen lands on the Assistant, not on its project screen", async () => {
+    await useStore.getState().attach(new MockPlatform())
+    seed()
+    useStore.getState().focusProject('p1')
+    useStore.getState().closeApp('p1/board')
+    expect(useStore.getState().view).toBe('assistant')
+    expect(projectScreenOf(useStore.getState())).toBeNull()
+  })
+
+  it('closing it while the Assistant cannot open leaves it closed', async () => {
+    const mock = new MockPlatform()
+    vi.spyOn(mock.agents, 'assistantPeek').mockRejectedValue(new Error('offline'))
+    await useStore.getState().attach(mock)
+    seed()
+    useStore.getState().focusProject('p1')
+    useStore.getState().closeApp('p1/board')
+    await vi.waitFor(() => expect(useStore.getState().toast).toMatch(/Could not open the Assistant/))
+    expect(useStore.getState().view).toBe('focus')
+    expect(useStore.getState().pinnedViews).toEqual([])
   })
 })
 

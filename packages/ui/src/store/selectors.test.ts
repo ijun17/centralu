@@ -51,15 +51,22 @@ describe('evidenceProjectOf', () => {
   } as never
 
   it("is a focused session's own project, not the project looked at last", () => {
-    expect(evidenceProjectOf({ focusedSessionId: 's1', focusedProjectId: 'p2', sessions })).toBe('p1')
+    expect(evidenceProjectOf({ focusedSessionId: 's1', focusedProjectId: 'p2', sessions, externalApps: [] })).toBe('p1')
   })
 
   it('is no project for a focused session without one, even with a project looked at last', () => {
-    expect(evidenceProjectOf({ focusedSessionId: 'orch', focusedProjectId: 'p2', sessions })).toBe(null)
+    expect(evidenceProjectOf({ focusedSessionId: 'orch', focusedProjectId: 'p2', sessions, externalApps: [] })).toBe(null)
   })
 
   it('is the project looked at last while no session is focused', () => {
-    expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p2', sessions })).toBe('p2')
+    expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p2', sessions, externalApps: [] })).toBe('p2')
+  })
+
+  it("is no project for a root add-on's project, with or without one of its sessions focused (#2880)", () => {
+    const externalApps = [{ projectId: 'p1', appId: 'board', root: true }, { projectId: 'p2', appId: 'notes' }] as never
+    expect(evidenceProjectOf({ focusedSessionId: 's1', focusedProjectId: 'p2', sessions, externalApps })).toBe(null)
+    expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p1', sessions, externalApps })).toBe(null)
+    expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p2', sessions, externalApps })).toBe('p2')
   })
 })
 

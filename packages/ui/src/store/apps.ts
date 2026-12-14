@@ -6,7 +6,7 @@ import { gridAppViewKey, isApp } from './appKeys.js'
 import { appKeyOf, noteAppArrivals } from '@cc/core'
 import { usesLines } from './uses-lines.js'
 import { appTitleOf } from './names.js'
-import { returnsToPanel } from './screens.js'
+import { returnsToPanel, rootAppOf } from './screens.js'
 import { reloadBudget } from './reloadBudget.js'
 import { viewReconnect } from './viewReconnect.js'
 import { coalescedRead } from './single-flight.js'
@@ -411,14 +411,17 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const pv = get().pinnedViews.find((p) => p.key === key)
     if (!pv) return
     if (pv.instanceId) void get().platform?.apps.closeView(pv.instanceId).catch(() => {})
-    set((s) => {
-      const focused = !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === key
-      return {
-        pinnedViews: s.pinnedViews.filter((p) => p.key !== key),
-        ...(focused ? { focusedApp: null } : {}),
-        ...(focused && s.view === 'app' ? { view: 'focus' as const } : {}),
-      }
+    const s = get()
+    const focused = !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === key
+    const leaving = focused && s.view === 'app'
+    const toAssistant = leaving && !s.focusedSessionId && !!rootAppOf(s, s.focusedProjectId)
+    set({
+      pinnedViews: s.pinnedViews.filter((p) => p.key !== key),
+      ...(focused ? { focusedApp: null } : {}),
+      ...(leaving && !toAssistant ? { view: 'focus' as const } : {}),
+      ...(toAssistant ? { focusedProjectId: null } : {}),
     })
+    if (toAssistant) void get().openAssistant()
     get().saveWorkspace()
   },
 

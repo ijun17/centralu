@@ -749,30 +749,111 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await page.evaluate(() => (window as any).__store.getState().gridPanels)).toEqual([{ kind: 'app', projectId: null, appId: 'timer', machine: 'm1' }])
   })
 
-  test('a project whose folder has the manifest at its root is an app (#1141): its line carries the app mark, the mark and the menu open it, and it is not a row under itself', async ({ page }) => {
+  test("a root add-on's project is its add-on (#2880): its name and icon open it, the icon right after the name, no \"Open as app\" and no project screen; an ordinary project's name opens its screen", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [
       app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true }),
       app('notes', pid, { name: 'Notes' }),
     ])
     const block = page.getByTestId('project-board')
+    const name = block.getByTestId('project-header-board')
     const mark = block.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'stopped')
     await expect(block.getByTestId(`app-row-${pid}/notes`)).toBeVisible()
     await expect(block.getByTestId(`app-row-${pid}/timer`)).toHaveCount(0)
+    const text = (await name.getByText('board', { exact: true }).boundingBox())!
+    const icon = (await mark.boundingBox())!
+    expect(icon.x).toBeGreaterThanOrEqual(text.x + text.width)
+    expect(icon.x - (text.x + text.width)).toBeLessThan(12)
+    await expect(name).toHaveAttribute('aria-label', 'board — open the app')
+    await name.hover()
+    await expect(page.getByTestId('project-detail-board')).toBeVisible()
+    await expect(page.getByTestId('project-app-status-board')).toHaveCount(0)
 
-    await block.getByTestId('project-app-board').click()
+    await mark.click()
     const pinned = page.getByTestId(`pinned-app-${pid}/timer`)
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     expect(await opened(page)).toEqual([{ appId: 'timer', projectId: pid }])
-    await expect(block.getByTestId('project-app-board')).toHaveAttribute('aria-label', 'Open the app Board')
+    await expect(name).toHaveAttribute('aria-current', 'page')
+    await page.getByTestId('pinned-close').click()
+    await name.click()
+    await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
+    await expect(page.getByTestId('project-view')).toHaveCount(0)
+    await expect(page.getByTestId('evidence-project')).toHaveCount(0)
 
     await block.getByTestId('project-menu-board').click()
-    await expect(page.getByTestId('open-app-board')).toHaveText('Open as app')
+    await expect(page.getByTestId('new-session-board')).toBeVisible()
+    await expect(page.getByTestId('project-menu-open-board')).not.toContainText('Open as app')
     await page.keyboard.press('Escape')
     await addProject(page, '/tmp/plain')
-    await expect(page.getByTestId('project-plain')).toBeVisible()
     await expect(page.getByTestId('project-app-mark-plain')).toHaveCount(0)
+    await page.getByTestId('project-header-plain').click()
+    await expect(page.getByTestId('project-view-name')).toHaveText('plain')
+    await page.getByTestId('project-menu-plain').click()
+    await expect(page.getByTestId('project-menu-open-plain')).not.toContainText('Open as app')
+    await page.keyboard.press('Escape')
+  })
+
+  test("no path shows a root add-on's project screen (#2880): a manifest appearing, back and forward, the palette", async ({ page }) => {
+    const pid = await addProject(page, '/tmp/board')
+    await addProject(page, '/tmp/plain')
+    const board = app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true })
+    const pinned = page.getByTestId(`pinned-app-${pid}/timer`)
+    const projectScreenOfBoard = page.getByTestId('project-view-name').getByText('board', { exact: true })
+
+    await test.step('a manifest appearing under its open project screen shows the add-on', async () => {
+      await page.getByTestId('project-header-board').click()
+      await expect(page.getByTestId('project-view-name')).toHaveText('board')
+      await setApps(page, [board])
+      await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
+      await expect(page.getByTestId('project-view')).toHaveCount(0)
+    })
+
+    await test.step('back and forward over a history entry of its project screen land on the add-on', async () => {
+      await page.getByTestId('project-header-plain').click()
+      await expect(page.getByTestId('project-view-name')).toHaveText('plain')
+      for (const _ of [1, 2]) {
+        await page.getByTestId('nav-back').click()
+        await expect(pinned).toBeVisible()
+        await expect(projectScreenOfBoard).toHaveCount(0)
+      }
+      await page.getByTestId('nav-forward').click()
+      await expect(pinned).toBeVisible()
+      await page.getByTestId('nav-forward').click()
+      await expect(page.getByTestId('project-view-name')).toHaveText('plain')
+    })
+
+    await test.step('the palette, with no session in it', async () => {
+      await page.keyboard.press('ControlOrMeta+k')
+      await page.keyboard.type('board')
+      await page.getByTestId('palette-item-project').filter({ hasText: 'board' }).click()
+      await expect(pinned).toBeVisible()
+      await expect(projectScreenOfBoard).toHaveCount(0)
+    })
+
+  })
+
+  test("a root add-on's focused session leaving shows the add-on, and closing the add-on lands on the Assistant (#2880)", async ({ page }) => {
+    const pid = await addProject(page, '/tmp/board')
+    await setApps(page, [app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true })])
+    const pinned = page.getByTestId(`pinned-app-${pid}/timer`)
+    const projectScreenOfBoard = page.getByTestId('project-view-name').getByText('board', { exact: true })
+    const view = () => page.evaluate(() => (window as any).__store.getState().view)
+
+    await test.step('its focused session leaving shows the add-on', async () => {
+      const id = await startSession(page, 'board')
+      await expect(page.getByTestId('session-view')).toBeVisible()
+      await expect(page.getByTestId('evidence-project')).toHaveCount(0)
+      await page.evaluate((s) => (window as any).__store.getState().dispatchEvent({ type: 'session_deleted', sessionId: s }, s), id)
+      await expect(pinned).toBeVisible()
+      await expect(projectScreenOfBoard).toHaveCount(0)
+    })
+
+    await test.step('closing its screen lands on the Assistant', async () => {
+      await page.getByTestId('pinned-close').click()
+      await expect.poll(view).toBe('assistant')
+      await expect(projectScreenOfBoard).toHaveCount(0)
+    })
   })
 
   test('a root app that cannot run says why on its mark, dimmed, and the manifest going takes the mark away', async ({ page }) => {
@@ -781,7 +862,9 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const mark = page.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'invalid')
     await expect(mark).toHaveClass(/opacity-50/)
-    await expect(page.getByTestId('project-app-board')).toHaveAttribute('aria-label', 'Open the app Board — invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the app — invalid: centralu.app.json is not JSON')
+    await page.getByTestId('project-header-board').hover()
+    await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.app.json is not JSON')
     await setApps(page, [])
     await expect(page.getByTestId('project-app-mark-board')).toHaveCount(0)
     await expect(page.getByTestId('project-board')).toBeVisible()

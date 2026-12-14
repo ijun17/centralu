@@ -9,7 +9,6 @@ import { IconButton } from '../../../components/IconButton.jsx'
 import { AppIcon, ChevronIcon, DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
-import { useRemoteIde } from '../../machines/remoteIde.js'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
@@ -38,11 +37,10 @@ export function ProjectHeader({
   appCount: number
   setDeleting: (deleting: boolean) => void
 }) {
-  const remoteIde = useRemoteIde(projectId)
   const focusProject = useStore((s) => s.focusProject)
   const openNewSession = useStore((s) => s.openNewSession)
   const startSessionNow = useStore((s) => s.startSessionNow)
-  const selected = useIsProjectSelected(projectId)
+  const projectShown = useIsProjectSelected(projectId)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
   const [menuOpen, setMenuOpen] = useState(false)
   const setProjectTrusted = useStore((s) => s.setProjectTrusted)
@@ -53,7 +51,8 @@ export function ProjectHeader({
     (s) =>
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === rootApp.key,
   )
-  const openRootApp = rootApp ? () => openApp(projectId, rootApp.appId) : undefined
+  const selected = rootApp ? appShown : projectShown
+  const appBlocked = rootApp && !rootApp.status.runnable && rootApp.status.reason ? `${rootApp.status.label}: ${rootApp.status.reason}` : undefined
   const summary = foldSummary(sessions)
   const foldShown = usePresence(summary.length > 0).shown
 
@@ -91,37 +90,31 @@ export function ProjectHeader({
           </IconButton>
         </span>
         <span className="flex min-w-0 items-baseline gap-1">
-          <Tooltip content={<ProjectDetail project={project} />} testId={`project-tip-${project.name}`}>
+          <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
-              className="cursor-pointer truncate text-left text-md font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline"
-              onClick={() => focusProject(projectId)}
+              className={`cursor-pointer text-left text-md font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
+              onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
+              aria-label={rootApp ? `${project.name} — open the app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
               data-testid={`project-header-${project.name}`}
             >
-              {project.name}
+              {rootApp ? <span className="truncate">{project.name}</span> : project.name}
+              {rootApp && (
+                <span
+                  className={`flex shrink-0 self-center transition-colors ${appShown ? 'text-ink' : 'text-ink-faint group-hover/name:text-ink'} ${rootApp.status.runnable ? '' : 'opacity-50'}`}
+                  data-testid={`project-app-mark-${project.name}`}
+                  data-status={rootApp.info.status}
+                >
+                  <AppIcon />
+                </span>
+              )}
             </button>
           </Tooltip>
           {project.machine && (
             <MachineBadge machine={project.machine} testId={`project-machine-${project.name}`} className="-translate-y-px" />
           )}
         </span>
-        {rootApp && openRootApp && (
-          <span
-            className={`-my-1 flex shrink-0 items-center ${rootApp.status.runnable ? '' : 'opacity-50'}`}
-            data-testid={`project-app-mark-${project.name}`}
-            data-status={rootApp.info.status}
-          >
-            <IconButton
-              label={`Open the app ${rootApp.title}${rootApp.status.reason ? ` — ${rootApp.status.label.toLowerCase()}: ${rootApp.status.reason}` : ''}`}
-              onClick={openRootApp}
-              testId={`project-app-${project.name}`}
-              lit={appShown}
-            >
-              <AppIcon />
-            </IconButton>
-          </span>
-        )}
 
         <ProjectMarks project={project} />
         {foldShown && <FoldSummary name={project.name} counts={summary} />}
@@ -152,10 +145,8 @@ export function ProjectHeader({
         anchorEl={menuAnchor.current}
         onClose={() => setMenuOpen(false)}
         onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
-        onOpenApp={openRootApp}
         onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
         trustListsApps={!project.trusted && appCount > 0}
-        onOpenInVsCode={remoteIde ? () => void remoteIde.open('') : undefined}
         onDelete={() => setDeleting(true)}
       />
     </>

@@ -6,7 +6,7 @@ import { formatChangedCount } from '../../../app/format.js'
 import { BranchIcon, ChangesIcon } from '../../../components/icons.jsx'
 import { UNTRUSTED_OFF } from '../../project/TrustCard.jsx'
 
-export function ProjectDetail({ project }: { project: ProjectInfo }) {
+export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; appBlocked?: string }) {
   const changed = project.git?.changedFiles ?? 0
   const away = useStore((s) => isAway(project, s.machines))
   const machineName = useMachineName(project.machine)
@@ -50,6 +50,11 @@ export function ProjectDetail({ project }: { project: ProjectInfo }) {
       <span className="border-t border-line pt-1.5 text-ink-muted" data-testid={`project-trust-${project.name}`}>
         {project.trusted ? 'Trusted — its apps can run' : `Not trusted — ${UNTRUSTED_OFF}`}
       </span>
+      {appBlocked && (
+        <span className="border-t border-line pt-1.5 text-ink" data-testid={`project-app-status-${project.name}`}>
+          {appBlocked}
+        </span>
+      )}
     </span>
   )
 }
