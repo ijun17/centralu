@@ -320,7 +320,7 @@ describe('the notification switches (#1306)', () => {
     for (const args of [{ notifications: { error: false } }, { notifications: { allDone: false } }, { notifications: { error: true, done: false } }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
-      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
+      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences: .+\. Nothing ran\.\n\n## set_preferences\n/)
     }
     expect(card(orc.id)).toBeUndefined()
     expect(await prefs()).toEqual(before)
@@ -596,7 +596,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
       for (const args of [{ checkForUpdates: true }, { applyUpdatesWhenIdle: true }, { checkForUpdates: false }]) {
         const r = await run(orc.id, 'set_preferences', args)
         expect(r.isError, JSON.stringify(args)).toBe(true)
-        expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
+        expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences: .+\. Nothing ran\.\n\n## set_preferences\n/)
       }
       expect(card(orc.id)).toBeUndefined()
       expect(updates.calls.filter((c) => c.startsWith('set'))).toEqual([])
@@ -672,7 +672,7 @@ describe('what set_preferences does not reach', () => {
     for (const args of [{ sessionTools: false }, { agentCeiling: 0 }, { agentDepth: 3 }, { themeMode: 'system' }, { fontSize: 14 }, { accent: '#ff0000' }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
-      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
+      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences: .+\. Nothing ran\.\n\n## set_preferences\n/)
     }
     expect(await prefs()).toEqual(before)
   })

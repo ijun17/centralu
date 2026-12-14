@@ -4,8 +4,12 @@ The Assistant's `create`: `sessions(action="create", args={project, task})` star
 that project**, on the machine that holds it, with the task, and answers at once, as every start does
 ([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-start.ts`, then `namedPlace`
 (`sessions/remote/sessions-across.ts`) and `AgentStartFlow.startAgent` (`sessions/children/start-agent-flow.ts`), or
-`RemoteAgents` for a linked machine's project. It takes no `worktree`, `tool`, `difficulty`, `name` or `lsp`: the
-session runs the project's default tool.
+`RemoteAgents` for a linked machine's project. It takes no `worktree`, `difficulty`, `name` or `lsp`. Its `tool` means what
+`create_sub`'s does: the agent CLI, the project's default when left out (owner 2026-12-14, #2877). The tool is never
+worked out from the model id, as two tools may share a model name: a model is checked against the tool that runs, and a
+model the default tool lacks is refused with the other installed tools to start again with; the Assistant's refusal also
+points to `centralu agent_models`, which other sessions are not served. A tool that cannot run outside a project
+(`startCannotOutside`) is refused with this `create` and that tool, so the Assistant starts it in one call.
 
 **Only the Assistant's `create` starts** (owner 12-05 B-21, 2026-12-11 #2677, 2026-12-13 #2829). Every session is shown
 `create` ([tool-profiles.md](../tool-profiles.md) "Roles"); any other session's call starts nothing and is its ask to the

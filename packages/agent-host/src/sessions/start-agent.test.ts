@@ -391,7 +391,7 @@ describe('starting another agent in the same project', () => {
       await w.until(() => childrenOf(s).length === 1)
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
       const bad = await startTool(s, { task: 'x', difficulty: 'hard' })
-      expect(bad).toMatchObject({ isError: true, text: expect.stringMatching(/^Wrong arguments for sessions create_sub\.\n\n## create_sub\n/) })
+      expect(bad).toMatchObject({ isError: true, text: expect.stringMatching(/^Wrong arguments for sessions create_sub: difficulty: expected one of "light" \| "standard" \| "heavy"\. Nothing ran\.\n\n## create_sub\n/) })
       expect(childrenOf(s)).toHaveLength(1)
     })
     it('says, after the start line, which model a difficulty with no setting ran on', async () => {
@@ -414,6 +414,20 @@ describe('starting another agent in the same project', () => {
 
   describe('what the model check says about the list (#660)', () => {
     const option = (id: string): ModelOption => ({ id, label: id, efforts: [], defaultEffort: null, tiers: [] })
+
+    it("names the other tools for a model the default tool lacks, the Assistant's with where their models are listed, and not when a tool was named (#2877)", async () => {
+      w.adapters.get('claude')!.listModels = async () => [option('opus')]
+      const lacks = 'claude has no model "neon". Its models: opus.'
+      const s = await session()
+      expect(await w.mgr.children.start(s, { task: 'x', model: 'neon' })).toEqual({ ok: false, error: `${lacks} If another tool has it, start again with tool: one of "codex".` })
+      expect(await w.mgr.children.start(s, { task: 'x', tool: 'claude', model: 'neon' })).toEqual({ ok: false, error: lacks })
+      const orch = await w.mgr.assistantSlot.assistant()
+      expect(await w.mgr.children.start(orch.id, { task: 'x', tool: 'claude', model: 'neon' })).toEqual({ ok: false, error: lacks })
+      w.mgr.assistantSlot.configureAssistant('claude')
+      expect(await w.mgr.children.start(orch.id, { task: 'x', model: 'neon' })).toEqual({
+        ok: false, error: `${lacks} If another tool has it, start again with tool: one of "codex" (each one's models: centralu(action="agent_models", args={tool: "…"})).`,
+      })
+    })
 
     it('an empty list is said to be empty, not late', async () => {
       const s = await session()
@@ -639,7 +653,7 @@ describe('starting another agent in the same project', () => {
       w.adapters.set(acp.tool, acp)
       const { orch } = await theAssistant()
       expect(await w.mgr.children.start(orch.id, { task: 'Look up the release notes', tool: acp.tool })).toEqual({
-        ok: false, error: `${acp.descriptor.label} cannot run a session outside any project; start it with tool "claude" or "codex".`,
+        ok: false, error: `${acp.descriptor.label} cannot run a session outside any project: start it in one with sessions(action="create", args={project: "…", task: "…", tool: "acp-like"}), or here with tool "claude" or "codex".`,
       })
       expect(agentCard(orch.id)).toBeUndefined()
       expect(childrenOf(orch.id)).toEqual([])
@@ -727,7 +741,7 @@ describe('starting another agent in the same project', () => {
       expect(r).toEqual({ text: `Asked the Assistant to start it, as only the Assistant starts a session in another project: your request went to it as ${ask!.id}, an ask from you, so you are woken when it answers. Nothing is started until then.` })
       expect(card(s)).toBeFalsy()
       expect(there()).toEqual([])
-      expect((await startTool(s, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^Wrong arguments for sessions create_sub\./)
+      expect((await startTool(s, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^Wrong arguments for sessions create_sub: project: not an argument\. Nothing ran\./)
       await w.mgr.assistantSlot.runCentraluTool(orch.id, 'mail', { action: 'reply', args: { mailId: ask!.id, kind: 'answer', text: 'Started it as 1234abcd.' } })
       expect(w.store.mailbox.messages.recipient(ask!.id, addr(orch.id))?.settled).not.toBeNull()
       expect(asksOf(orch.id, s).map((m) => m.body)).toEqual(['Started it as 1234abcd.'])
@@ -777,7 +791,7 @@ describe('starting another agent in the same project', () => {
       w.store.projects.setProjectTrusted(w.target.id, true)
       const orch = await w.mgr.assistantSlot.assistant()
       for (const extra of [{ worktree: true }, { difficulty: 'light' }, { name: 'Lexer' }, { lsp: true }]) {
-        expect((await createTool(orch.id, { task: 'port the lexer', project: w.target.name, ...extra })).text).toMatch(/^Wrong arguments for sessions create\./)
+        expect((await createTool(orch.id, { task: 'port the lexer', project: w.target.name, ...extra })).text).toMatch(new RegExp(`^Wrong arguments for sessions create: ${Object.keys(extra)[0]}: not an argument\\. Nothing ran\\.`))
       }
       expect(there()).toEqual([])
     })

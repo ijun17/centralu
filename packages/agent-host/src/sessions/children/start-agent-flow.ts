@@ -1,4 +1,4 @@
-import { launchRefusal } from '@cc/protocol'
+import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../ports.js'
@@ -67,7 +67,7 @@ export class AgentStartFlow {
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
     if (outside && !runsOutside(tool)) {
-      return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, [...this.host.adapters.keys()].filter(runsOutside)) })
+      return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, tool, [...this.host.adapters.keys()].filter(runsOutside)) })
     }
     const listAsked = Date.now()
     const same = await this.host.sameModelFor(opts, tool)
@@ -82,7 +82,10 @@ export class AgentStartFlow {
     )
     if (checked.error) {
       const theirs = difficulty && (checked.on === 'model' || !opts.effort)
-      return done({ ok: false, error: theirs ? this.host.startTexts.startSettingRefused(checked.error, difficulty) : checked.error })
+      if (theirs) return done({ ok: false, error: this.host.startTexts.startSettingRefused(checked.error, difficulty) })
+      const otherTool = checked.on === 'model' && !opts.tool && !difficulty
+      const others = [...this.host.adapters.keys()].filter((t) => t !== tool)
+      return done({ ok: false, error: otherTool ? this.host.startTexts.startOtherTool(checked.error, others, isAssistantKind(caller.kind)) : checked.error })
     }
     const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
     const found = await adapter.detect()

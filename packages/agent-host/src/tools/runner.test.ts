@@ -67,8 +67,20 @@ describe('a call', () => {
   it('answers wrong arguments with the action’s usage, and runs nothing', async () => {
     const r = await call(PARENT, 'sessions', { action: 'read', args: { session: 'x' } })
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Wrong arguments for sessions read\.\n\n## read\n/)
+    expect(r.text).toMatch(/^Wrong arguments for sessions read: sessionId: missing; session: not an argument\. Nothing ran\.\n\n## read\n/)
     expect(r.text).toContain('Example: sessions(action="read", args={sessionId: "9b3e10f2"})')
+    expect(r.calls).toEqual([])
+  })
+
+  it.each([
+    ['mail', 'find', { unread: true }, 'Wrong arguments for mail find: unread: not an argument. Nothing ran.'],
+    ['sessions', 'create', { project: 'shop', task: 'x', bogus: 1 }, 'Wrong arguments for sessions create: bogus: not an argument. Nothing ran.'],
+    ['sessions', 'create', { project: 3, task: 'x' }, 'Wrong arguments for sessions create: project: expected string, got number. Nothing ran.'],
+    ['sessions', 'create', { task: 'x' }, 'Wrong arguments for sessions create: project: missing. Nothing ran.'],
+  ])('names each refused argument of %s %s and why, above its usage (#2878)', async (tool, action, args, line) => {
+    const r = await call(ASSISTANT, tool, { action, args })
+    expect(r.text.split('\n\n')[0]).toBe(line)
+    expect(r.text).toContain(`\n\n## ${action}\n`)
     expect(r.calls).toEqual([])
   })
 

@@ -49,7 +49,7 @@ describe('find and help', () => {
   it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
     const r = await run({}, 'find', { words: 5 })
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Wrong arguments for centralu find\.\n\n## find\n/)
+    expect(r.text).toMatch(/^Wrong arguments for centralu find: words: Invalid input\. Nothing ran\.\n\n## find\n/)
     expect(r.text).toContain('  - words (string | string[], required): text matched exactly as written; in a list, any item may match')
   })
 
@@ -99,11 +99,11 @@ describe('a run', () => {
     const tools = fakeProposals()
     const missing = await run(tools, 'propose_mcp_server', { name: 'pw' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
+    expect(missing.text).toMatch(/^Wrong arguments for centralu propose_mcp_server: command: missing\. Nothing ran\.\n\n## propose_mcp_server\n/)
     expect(missing.text).toContain('  - command (string, required)')
     const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
     expect(extra.isError).toBe(true)
-    expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
+    expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server: arguments: not an argument\. Nothing ran\.\n\n## propose_mcp_server\n/)
     expect(tools.proposals.proposeMcpServer).not.toHaveBeenCalled()
   })
 

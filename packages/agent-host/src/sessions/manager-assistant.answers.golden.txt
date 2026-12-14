@@ -101,7 +101,7 @@ Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions y
 
 ## the Assistant > sessions create — starts one at the top level of a project named by name, and refuses a create with no task
 > sessions {"action":"create","args":{"project":"ct-XXXXXX"}}
-<! Wrong arguments for sessions create.
+<! Wrong arguments for sessions create: task: missing. Nothing ran.
 
 ## create
 a new session in any project.
@@ -120,7 +120,7 @@ Example: sessions(action="create", args={project: "shop", task: "Summarize READM
 > sessions {"action":"create","args":{"task":"hard work","project":"ct-XXXXXX","model":"opus","effort":"max"}}
 < Started "hard work" (s3) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "s3"}). For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "s3"}).
 > sessions {"action":"create","args":{"task":"typed work","project":"ct-XXXXXX","difficulty":"heavy"}}
-<! Wrong arguments for sessions create.
+<! Wrong arguments for sessions create: difficulty: not an argument. Nothing ran.
 
 ## create
 a new session in any project.
@@ -133,7 +133,7 @@ Arguments:
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
 Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
 > sessions {"action":"create","args":{"task":"typed work","project":"ct-XXXXXX","lsp":true}}
-<! Wrong arguments for sessions create.
+<! Wrong arguments for sessions create: lsp: not an argument. Nothing ran.
 
 ## create
 a new session in any project.
@@ -322,7 +322,7 @@ and it never applies what the button would not offer. With it on, a failed insta
 again after 10 minutes, then 1 hour, then every 6 hours; the error stays until the next attempt.
 From the terminal: `centralu update`. `centralu install --force` replaces a kept local build.
 > app {"action":"guide","args":{"topic":"approvals"}}
-<! Wrong arguments for app guide.
+<! Wrong arguments for app guide: topic: not an argument. Nothing ran.
 
 ## guide
 how to build or change an app.

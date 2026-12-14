@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { appToolsText, plainQuoted } from './tool-answers.js'
+import { z } from 'zod'
+import { appToolsText, issuesText, plainQuoted } from './tool-answers.js'
 
 describe("an app's tools as app find lists them (W24)", () => {
   it('writes each tool with its arguments, the optional ones marked, and the first line of its description', () => {
@@ -25,5 +26,22 @@ describe('plainQuoted', () => {
     const quoted = plainQuoted('safe\u202Egnp.exe\u200B\u0085')
     expect(quoted).toBe(String.raw`"safe\u202egnp.exe\u200b\u0085"`)
     expect(quoted).not.toMatch(/[\p{Cc}\p{Cf}]/u)
+  })
+})
+
+describe('the reasons a wrong call is refused with (#2878)', () => {
+  const args = z.object({ project: z.string(), kind: z.enum(['ask', 'note']), unread: z.boolean().optional() }).strict()
+  const reasons = (input: unknown) => {
+    const r = args.safeParse(input, { reportInput: true })
+    return r.success ? '' : issuesText(r.error)
+  }
+
+  it('names an unknown argument, a missing one and one of the wrong type or value, each with its reason', () => {
+    expect(reasons({ project: 'shop', kind: 'ask', bogus: 1, tool: 'x' })).toBe('bogus: not an argument; tool: not an argument')
+    expect(reasons({ kind: 'ask' })).toBe('project: missing')
+    expect(reasons({ project: 'shop' })).toBe('kind: missing')
+    expect(reasons({ project: 3, kind: 'ask', unread: 'yes' })).toBe('project: expected string, got number; unread: expected boolean, got string')
+    expect(reasons({ project: 'shop', kind: 'tell' })).toBe('kind: expected one of "ask" | "note"')
+    expect(reasons('not json')).toBe('(args): expected object, got string')
   })
 })

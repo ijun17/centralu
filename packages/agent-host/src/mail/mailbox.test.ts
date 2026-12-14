@@ -71,9 +71,9 @@ describe('an ask', () => {
 
   it('every send and reply names its kind; one without is answered with the usage', async () => {
     const w = world()
-    expect((await w.tool(A, 'send', { to: B, text: 'Which branch?' })).text).toMatch(/^Wrong arguments for mail send\./)
+    expect((await w.tool(A, 'send', { to: B, text: 'Which branch?' })).text).toMatch(/^Wrong arguments for mail send: kind: missing\. Nothing ran\.\n\n## send\n/)
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })).text)
-    expect((await w.tool(B, 'reply', { mailId: id, text: 'main' })).text).toMatch(/^Wrong arguments for mail reply\./)
+    expect((await w.tool(B, 'reply', { mailId: id, text: 'main' })).text).toMatch(/^Wrong arguments for mail reply: kind: missing\. Nothing ran\.\n\n## reply\n/)
     expect((await w.tool(B, 'reply', { mailId: id, kind: 'answer', text: ' ' })).text).toBe('Not sent: give text (an answer may give choice instead).')
     expect(w.row(id, at(B))).toMatchObject({ settled: null })
   })
@@ -134,7 +134,7 @@ describe('choices', () => {
     const w = world()
     const id = await asked(w)
     expect((await w.tool(B, 'reply', { mailId: id, kind: 'note', choice: 1, text: 'hm' })).text).toBe('Not sent: choice picks from the ask you answer, so it goes with kind: "answer".')
-    expect((await w.tool(B, 'reply', { mailId: id, kind: 'answer', choice: 0, text: 'x' })).text).toMatch(/^Wrong arguments for mail reply\./)
+    expect((await w.tool(B, 'reply', { mailId: id, kind: 'answer', choice: 0, text: 'x' })).text).toMatch(/^Wrong arguments for mail reply: choice: Too small: expected number to be >=1\. Nothing ran\./)
     const plain = sentId((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).text)
     expect((await w.tool(B, 'reply', { mailId: plain, kind: 'answer', choice: 1, text: 'yes' })).text).toBe(`Not sent: ${plain} offers no choices; answer in text.`)
     expect((await w.tool(B, 'reply', { mailId: plain, kind: 'note', text: 'Which?', choices: ['a', 'b'] })).text).toBe('Not sent: choices are answers to pick from, so they go with kind: "ask".')

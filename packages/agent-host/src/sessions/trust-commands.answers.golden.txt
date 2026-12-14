@@ -146,7 +146,7 @@ Its app:
 
 ## set_project_trust > refuses arguments its schema would not take with the command's help
 > centralu {"action":"set_project_trust","args":{"project":"x","trusted":"yes"}}
-<! Wrong arguments for centralu set_project_trust.
+<! Wrong arguments for centralu set_project_trust: trusted: expected boolean, got string. Nothing ran.
 
 ## set_project_trust
 Trusts a project (its apps run, its settings apply) or takes trust away.
@@ -156,7 +156,7 @@ Arguments:
   - trusted (boolean, required)
 Example: centralu(action="set_project_trust", args={project: "…", trusted: "…"})
 > centralu {"action":"set_project_trust","args":{"project":"x","trusted":true,"shared":true}}
-<! Wrong arguments for centralu set_project_trust.
+<! Wrong arguments for centralu set_project_trust: shared: not an argument. Nothing ran.
 
 ## set_project_trust
 Trusts a project (its apps run, its settings apply) or takes trust away.
@@ -262,7 +262,7 @@ You can change them back in Settings.
 
 ## set_agent_limits > has no field but levels: {"sessionTools":false} is refused with its help, before any card
 > centralu {"action":"set_agent_limits","args":{"sessionTools":false}}
-<! Wrong arguments for centralu set_agent_limits.
+<! Wrong arguments for centralu set_agent_limits: levels: missing; sessionTools: not an argument. Nothing ran.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
@@ -273,7 +273,7 @@ Example: centralu(action="set_agent_limits", args={levels: "…"})
 
 ## set_agent_limits > has no field but levels: {"agentCeiling":8,"levels":3} is refused with its help, before any card
 > centralu {"action":"set_agent_limits","args":{"agentCeiling":8,"levels":3}}
-<! Wrong arguments for centralu set_agent_limits.
+<! Wrong arguments for centralu set_agent_limits: agentCeiling: not an argument. Nothing ran.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
@@ -288,7 +288,7 @@ Example: centralu(action="set_agent_limits", args={levels: "…"})
 
 ## set_agent_limits > refuses a value the window would not take, before any card
 > centralu {"action":"set_agent_limits","args":{"levels":5}}
-<! Wrong arguments for centralu set_agent_limits.
+<! Wrong arguments for centralu set_agent_limits: levels: Too big: expected number to be <=4. Nothing ran.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
@@ -297,7 +297,7 @@ Arguments:
   - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
 Example: centralu(action="set_agent_limits", args={levels: "…"})
 > centralu {"action":"set_agent_limits","args":{}}
-<! Wrong arguments for centralu set_agent_limits.
+<! Wrong arguments for centralu set_agent_limits: levels: missing. Nothing ran.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
@@ -316,7 +316,7 @@ You can change them back in Settings.
 
 ## set_agent_limits > is the one way: set_preferences still has no field for them, and get_preferences names this command
 > centralu {"action":"set_preferences","args":{"agentDepth":3}}
-<! Wrong arguments for centralu set_preferences.
+<! Wrong arguments for centralu set_preferences: agentDepth: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
