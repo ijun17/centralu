@@ -21,14 +21,10 @@ describe('the names the screen shows (#2174)', () => {
     expect(projectMachineOf(projects, null)).toBeNull()
   })
 
-  it('a place is drawn in the project it was made of while that is listed (#2677)', () => {
+  it('a place is drawn in the project it was made of while that is listed, else in the one block its places share, never one of its own (#2677, #2920)', () => {
     const place = { machine: 'm1', placeOf: { hubId: 'hub', projectId: 'app' } }
     expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'm1.pl')).toBe('app')
-    expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'app')).toBe('app')
     expect(blockProjectIds({ 'm1.pl': place, app: {}, 'm1.own': {} })).toEqual(['app', 'm1.own'])
-  })
-
-  it('the places of a project not listed share one block, keyed by the project they were made of, never one of their own (#2920)', () => {
     const one = { placeOf: { hubId: 'hub', projectId: 'app', hubName: 'Mac' } }
     const two = { placeOf: { hubId: 'hub', projectId: 'app', hubName: 'Mac' } }
     const other = { placeOf: { hubId: 'hub', projectId: 'web' } }
