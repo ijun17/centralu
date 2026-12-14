@@ -1,9 +1,10 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, MANIFEST_FILE } from './runtime.js'
 import { MANIFEST_VERSION } from './manifest.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { realOs } from '../../os/real.js'
+
+const { files: { mkdirSync, renameSync, writeFileSync }, paths: { path: { join } } } = realOs()
 
 let root: string
 let rt: ExternalApps

@@ -1,9 +1,10 @@
-import { mkdirSync, existsSync, watch, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { errnoCode } from '../os/errors.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { moveAside } from './places.js'
+import { realOs } from '../os/real.js'
+
+const { files: { mkdirSync, existsSync, watch, writeFileSync }, paths: { path: { join } } } = realOs()
 
 const roots: string[] = []
 afterEach(async () => {
