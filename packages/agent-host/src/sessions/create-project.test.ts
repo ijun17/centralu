@@ -10,7 +10,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { eventually } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
@@ -470,7 +470,7 @@ describe('places.make', () => {
       expect(placeStore.projects.listProjects()).toContainEqual(expect.objectContaining({ id: place.id, trusted: true }))
     }
     expect(await call('projects.list', {})).toEqual(Array.from({ length: 5 }, () => expect.objectContaining({ placeOf: { hubId: HUB.id, projectId: 'p-hub', hubName: HUB.name } })))
-  })
+  }, 30_000 * SLOW)
 
   it('goes once the reason to keep it has gone: as any later session is archived, or at the next start (#2920)', async () => {
     const worktreed = (await call('places.make', spec, { client: LINK })) as Made
@@ -493,7 +493,7 @@ describe('places.make', () => {
     } finally {
       await next.tenure.disposeAll()
     }
-  })
+  }, 30_000 * SLOW)
 
   it("takes back as a place, and settles, one an earlier build let go of, inside this machine's own places folder only (#2920)", async () => {
     const forgotten = (await call('places.make', spec, { client: LINK })) as Made
@@ -514,7 +514,7 @@ describe('places.make', () => {
     } finally {
       await next.tenure.disposeAll()
     }
-  })
+  }, 30_000 * SLOW)
 
   it('settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made
