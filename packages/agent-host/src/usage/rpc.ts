@@ -13,8 +13,8 @@ export const DECLARATIONS: readonly Declaration<UsageContext>[] = [
   declare('agents.usage', {
     rights: 'everyday',
     route: { kind: 'machine', result: usageResult, sharesAccount: true },
-    handler: async ({ tool, limits, settle }, { toolQueries }) => {
-      return toolQueries.usageFor(tool, { limits, settle })
+    handler: async ({ tool, limits, settle, poll }, { toolQueries }) => {
+      return toolQueries.usageFor(tool, { limits, settle, poll })
     },
   }),
   declare('agents.account', {

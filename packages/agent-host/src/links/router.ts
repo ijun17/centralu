@@ -219,11 +219,12 @@ export class Router {
       const a = isObj(mine) ? mine.fingerprint : null
       const b = isObj(theirs) ? theirs.fingerprint : null
       if (typeof a !== 'string' || a === '' || a !== b) return undefined
-      const own = await this.opts.local(method, { tool }, ctx)
+      const own = await this.opts.local(method, { tool, ...(params.poll === true ? { poll: true } : {}) }, ctx)
       if (!isObj(own) || own.supported !== true || !own.usage) return undefined
       const there = await callOn(m, method, { tool, limits: false }, ctx)
       const cache = isObj(there) ? there.cache : undefined
-      return { supported: true, usage: own.usage, sameAccountAsHub: true, ...(cache ? { cache } : {}) }
+      const age = typeof own.readAgeMs === 'number' ? { readAgeMs: own.readAgeMs } : {}
+      return { supported: true, usage: own.usage, sameAccountAsHub: true, ...age, ...(cache ? { cache } : {}) }
     } catch {
       return undefined
     }

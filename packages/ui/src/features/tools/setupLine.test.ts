@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolSetup, ToolStatus } from '@cc/protocol/client'
-import { setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
+import { changedSetupTools, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
 
 const managed = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'centralu', signIn: 'centralu', ...over })
 const status = (name: string, installed: boolean, loggedIn: boolean, setup?: ToolSetup): ToolStatus => ({
@@ -125,5 +125,12 @@ describe('setupStates: what a list of tools depends on', () => {
     const b = { antigravity: managed({ state: 'installing', progress: { received: 2, total: 10 } }) }
     expect(setupStates(a)).toBe(setupStates(b))
     expect(setupStates(a)).not.toBe(setupStates({ antigravity: managed({ state: 'signed_out' }) }))
+  })
+})
+
+describe('changedSetupTools (#2904)', () => {
+  it('names the tools whose setup state changed or appeared, not the ones that stayed', () => {
+    expect(changedSetupTools('claude:ready,antigravity:signed_out', 'claude:ready,antigravity:ready,codex:installing')).toEqual(['antigravity', 'codex'])
+    expect(changedSetupTools('', '')).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
+import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { isAssistantRow } from './session-facts.js'
 import type { Store } from '../dev-services/store.js'
@@ -19,6 +19,10 @@ export type SessionCore = {
   dropHandle: (sessionId: string) => void
   readonly emit: (e: NormalizedEvent) => void
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
+}
+
+export function liveTools(core: Pick<SessionCore, 'handles' | 'meta'>): ToolName[] {
+  return [...new Set([...core.handles.keys()].map((id) => core.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))]
 }
 
 export class SessionTable {

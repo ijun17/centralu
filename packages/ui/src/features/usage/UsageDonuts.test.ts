@@ -15,3 +15,10 @@ describe('toSnap — whether a tool reports limits (#1616)', () => {
     expect(toSnap({ supported: true, usage: null }).limits).toBe('read')
   })
 })
+
+describe('toSnap — when the reading was taken (#2904)', () => {
+  it('puts the age the host says back on this clock, and none for an older host', () => {
+    expect(toSnap({ supported: true, usage: null, readAgeMs: 300_000 }, 1_000_000).readAt).toBe(700_000)
+    expect(toSnap({ supported: true, usage: null }, 1_000_000).readAt).toBeUndefined()
+  })
+})

@@ -98,7 +98,7 @@ export interface AgentPort {
   messageImage(sessionId: string, path: string): Promise<MessageImage>
   capabilities(tool: ToolName, machine?: MachineRef): Promise<AdapterCapabilities>
   commands(sessionId: string): Promise<{ ready: boolean; commands: CommandInfo[] }>
-  usage(tool: ToolName, machine?: MachineRef, opts?: { settle?: boolean }): Promise<UsageAnswer>
+  usage(tool: ToolName, machine?: MachineRef, opts?: { settle?: boolean; poll?: boolean }): Promise<UsageAnswer>
   usageHistory(
     range: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName },
     machine?: MachineRef,

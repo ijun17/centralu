@@ -10,9 +10,10 @@ import { useStore, usageTools } from '../../store/store.js'
 import { useMachineName, useToolMeta } from '../../store/selectors.js'
 import { Tooltip } from '../../components/primitives.jsx'
 import { NOT_REPORTED_COPY, UsagePanel } from './UsagePanel.jsx'
+import { ReadAgo } from './ReadAgo.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { isWeekly, providerReasons, resetText, snapshotBarWindow, usageTone } from './weekly.js'
-import { setupStates, signedOutTools, withLiveSetups } from '../tools/setupLine.js'
+import { changedSetupTools, setupStates, signedOutTools, withLiveSetups } from '../tools/setupLine.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 
 type Snap = {
@@ -20,6 +21,7 @@ type Snap = {
   reason?: string
   cache?: CacheStats
   sameAccount?: boolean
+  readAt?: number
   limits: 'read' | 'never' | 'unknown'
 }
 
@@ -30,12 +32,14 @@ export function toSnap(r: {
   usage: UsageSnapshot | null
   cache?: CacheStats
   sameAccountAsHub?: boolean
-}): Snap {
+  readAgeMs?: number
+}, now = Date.now()): Snap {
   return {
     usage: r.usage,
     reason: r.supported ? undefined : r.reason,
     cache: r.cache,
     sameAccount: r.sameAccountAsHub,
+    readAt: r.readAgeMs === undefined ? undefined : now - r.readAgeMs,
     limits: r.supported === true ? 'read' : r.supported === false && r.notReported === true ? 'never' : 'unknown',
   }
 }
@@ -86,7 +90,7 @@ export function UsageDonuts() {
 
   const retries = useRef<ReturnType<typeof setTimeout>[]>([])
   const loadOne = useCallback(
-    (machine: string | null) => {
+    (machine: string | null, how: { poll?: boolean; fresh?: readonly ToolName[] } = {}) => {
       if (useStore.getState().connection !== 'connected') return
       const key = machine ?? HERE
       const on = machine ?? undefined
@@ -115,15 +119,16 @@ export function UsageDonuts() {
                   .catch(() => {})
               }
             }
+            const ask = how.poll && !how.fresh?.includes(tool) ? { poll: true } : undefined
             void platform.agents
-              .usage(tool, on)
+              .usage(tool, on, ask)
               .then(take)
               .catch((e: unknown) => {
                 failed(errorMessage(e))
                 retries.current.push(
                   setTimeout(() => {
                     void platform.agents
-                      .usage(tool, on)
+                      .usage(tool, on, ask)
                       .then(take)
                       .catch(() => {})
                   }, RETRY_MS),
@@ -132,7 +137,7 @@ export function UsageDonuts() {
           }
         })
         .catch(() => {
-          const t = setTimeout(() => loadOneRef.current?.(machine), RETRY_MS)
+          const t = setTimeout(() => loadOneRef.current?.(machine, how), RETRY_MS)
           retries.current.push(t)
         })
     },
@@ -146,15 +151,16 @@ export function UsageDonuts() {
   const setupStateSeen = useRef(setupState)
   useEffect(() => {
     if (setupStateSeen.current === setupState) return
+    const fresh = changedSetupTools(setupStateSeen.current, setupState)
     setupStateSeen.current = setupState
-    loadOneRef.current?.(null)
+    loadOneRef.current?.(null, { poll: true, fresh })
   }, [setupState])
 
   const asked = useRef<Set<string>>(new Set())
   const loadAll = useCallback(() => {
-    loadOne(null)
+    loadOne(null, { poll: true })
     const ids = connectedIds(useStore.getState().machines)
-    for (const id of ids) loadOne(id)
+    for (const id of ids) loadOne(id, { poll: true })
     asked.current = new Set(ids)
   }, [loadOne])
 
@@ -162,7 +168,7 @@ export function UsageDonuts() {
 
   useEffect(() => {
     const now = new Set(connectedKey ? connectedKey.split(',') : [])
-    for (const id of now) if (!asked.current.has(id)) loadOne(id)
+    for (const id of now) if (!asked.current.has(id)) loadOne(id, { poll: true })
     asked.current = now
   }, [connectedKey, loadOne])
 
@@ -186,7 +192,7 @@ export function UsageDonuts() {
   const show = (next: Open | null) => {
     setOpen(next)
     toggleUsage(next !== null)
-    if (next) loadOne(next.machine)
+    if (next) loadOne(next.machine, { poll: true, fresh: [next.tool] })
   }
   const isOpen = (machine: string | null, tool: ToolName) => open?.machine === machine && open.tool === tool
 
@@ -266,7 +272,7 @@ export function UsageDonuts() {
             </header>
             <div className="max-h-[calc(60vh/var(--text-zoom))] overflow-y-auto">
               {(groups[drop.machine ?? HERE] ?? EMPTY).signedOut.includes(drop.tool) ? (
-                <SignedOutPanel tool={drop.tool} machine={drop.machine} group={groups[drop.machine ?? HERE] ?? EMPTY} redetect={() => loadOne(drop.machine)} />
+                <SignedOutPanel tool={drop.tool} machine={drop.machine} group={groups[drop.machine ?? HERE] ?? EMPTY} redetect={() => loadOne(drop.machine, { poll: true, fresh: [drop.tool] })} />
               ) : (
                 <UsagePanel key={`${drop.machine ?? ''}:${drop.tool}`} tool={drop.tool} machine={drop.machine} />
               )}
@@ -389,6 +395,7 @@ function Donut({
                   : 'Usage unknown'}
             </span>
           )}
+          {!signedOut && known && snap?.readAt !== undefined && <ReadAgo at={snap.readAt} testId={`usage-donut-read-${id}`} />}
           {!signedOut && known && snap?.sameAccount && (
             <span className="readout block text-ink-faint" data-testid={`usage-donut-same-${id}`}>
               {SAME_ACCOUNT_LABEL}

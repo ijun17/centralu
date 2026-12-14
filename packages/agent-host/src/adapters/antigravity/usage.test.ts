@@ -154,7 +154,7 @@ describe('readAgyUsage with recorded and scripted peers', () => {
     expect(quota[0]?.buckets[0]?.remaining).toBe(100)
   })
 
-  it('adapter.listUsage exposes limits and shares concurrent reads', async () => {
+  it('adapter.listUsage exposes limits, shares concurrent reads, and says each read starts a process (#2904)', async () => {
     const temp = tempData()
     data.push(temp)
     fakeInstall(temp.home, HOST_TEST_ARCHIVE)
@@ -173,6 +173,7 @@ describe('readAgyUsage with recorded and scripted peers', () => {
     expect(first).toEqual(second)
     expect(ownLimits(first)?.windows.length).toBeGreaterThan(0)
     expect(spawns).toBe(1)
+    expect(adapter.usageReadStartsAProcess).toBe(true)
   })
 
   it('fails if availableCommands does not advertise usage', async () => {
