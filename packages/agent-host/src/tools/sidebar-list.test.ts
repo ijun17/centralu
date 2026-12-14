@@ -107,4 +107,19 @@ describe('a place (#2677)', () => {
     expect(sidebarList([place], [kid], {}, null)).toEqual(['app (p_pl) · Box · trusted', `  ${sessionLabel(kid)} · idle`])
     expect(headingProject([place], 'app')).toBe(place)
   })
+
+  it('on the machine that holds them, the places of one project are listed under one heading, never one each (#2920)', () => {
+    const one: ProjectRow = { id: 'pl1', name: 'app', machine: null, machineId: null, trusted: true, placeOf: 'hp' }
+    const two: ProjectRow = { ...one, id: 'pl2' }
+    const web: ProjectRow = { ...one, id: 'pl3', name: 'web', placeOf: 'hw' }
+    const a = listedSession({ id: 'a', name: 'a', project: 'pl1', state: 'idle', isAssistant: false, startedBy: null }, null, () => false, 2)
+    const b = listedSession({ id: 'b', name: 'b', project: 'pl2', state: 'idle', isAssistant: false, startedBy: null }, null, () => false, 1)
+    expect(sidebarList([one, two, web], [a, b], {}, null)).toEqual([
+      'app (p_pl1) · this machine · trusted',
+      `  ${sessionLabel(a)} · idle`,
+      `  ${sessionLabel(b)} · idle`,
+      'web (p_pl3) · this machine · trusted · no sessions',
+    ])
+    expect(headingProject([one, two], 'app')).toBe(one)
+  })
 })

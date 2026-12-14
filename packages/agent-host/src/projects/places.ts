@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ProjectInfo } from '@cc/protocol'
 import { errorMessage, gitSourceError } from '@cc/protocol'
-import type { SessionCore } from '../sessions/port.js'
+import type { SessionCore, SessionRecord } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
@@ -63,25 +63,26 @@ export function sweepUnfinishedPlaces(host: PlaceHost): void {
   }
 }
 
-export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readonly worktreeRoot: string }
+export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readonly worktreeRoot: string; readonly record: Pick<SessionRecord, 'startingIn'> }
 
-export async function settlePlace(host: SettleHost, deleteProject: (id: string) => Promise<void>, id: string): Promise<void> {
-  const path = host.store.projects.placeOf(id) ? host.store.projects.listProjects().find((p) => p.id === id)?.path : undefined
-  if (!path || !isUuid(id) || !isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))) return
+export type Settled = 'gone' | 'kept' | 'left'
+
+export async function settlePlace(host: SettleHost, deleteProject: (id: string) => Promise<void>, id: string): Promise<Settled> {
+  const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
+  if (!path || !isUuid(id) || !isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))) return 'left'
   const folder = canonicalPath(path)
   const occupied = () =>
     [...host.meta.values()].some((s) => {
       const cwd = host.store.sessions.sessionCwd(s.id)
       return s.projectId === id || (!!cwd && isInside(folder, canonicalPath(cwd)))
-    })
-  if (occupied()) return
+    }) || [...host.record.startingIn.values()].some((s) => s.projectId === id || isInside(folder, canonicalPath(s.cwd)))
+  if (occupied()) return 'left'
+  if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
-  if (occupied()) return
+  if (occupied()) return 'left'
   if (work) {
-    host.store.projects.forgetPlace(id)
-    host.emit({ type: 'projects_changed' })
-    console.error(`[projects] kept ${path} as a project of this machine: no session is in it any more, and it ${work}`)
-    return
+    console.error(`[projects] kept the place ${path} for now: no session is in it any more, but it ${work}; it is settled again at the next start`)
+    return 'kept'
   }
   const aside = goneFolder(host, id)
   if (realOs().files.existsSync(placeFolder(host, id))) {
@@ -89,12 +90,13 @@ export async function settlePlace(host: SettleHost, deleteProject: (id: string) 
       realOs().files.renameSync(placeFolder(host, id), aside)
     } catch (e) {
       console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(e)})`)
-      return
+      return 'kept'
     }
   }
   await deleteProject(id)
   realOs().files.rmSync(aside, { recursive: true, force: true })
   console.error(`[projects] removed the place ${placeFolder(host, id)}: no session is in it any more, and nothing in it was unsaved`)
+  return 'gone'
 }
 
 const goneFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.gone-${id}`)

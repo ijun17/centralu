@@ -12,14 +12,23 @@ export function machineNameOf(machines: Readonly<Record<string, { name: string }
   return machines[machine]?.name ?? machine
 }
 
-export function projectMachineOf(projects: Readonly<Record<string, { machine?: string | null }>>, projectId: string | null | undefined): string | null {
-  return projectId ? (projects[projectId]?.machine ?? null) : null
+export function projectMachineOf(projects: Readonly<Record<string, Placed>>, projectId: string | null | undefined): string | null {
+  return projectId ? (blockProjectOf(projects, projectId)?.machine ?? null) : null
 }
 
-export function sidebarProjectIdOf(projects: Readonly<Record<string, { placeOf?: { projectId: string } }>>, projectId: string): string {
-  return sidebarProjectOf(projectId, projects[projectId]?.placeOf?.projectId, (id) => !!projects[id])
+type Placed = { machine?: string | null; placeOf?: { hubId: string; projectId: string } }
+
+export function sidebarProjectIdOf(projects: Readonly<Record<string, Placed>>, projectId: string): string {
+  const project = projects[projectId]
+  const placeOf = project?.placeOf
+  return placeOf ? sidebarProjectOf(`places:${project.machine ?? ''}:${placeOf.hubId}:${placeOf.projectId}`, placeOf.projectId, (id) => !!projects[id]) : projectId
 }
 
-export function blockProjectIds(projects: Readonly<Record<string, { placeOf?: { projectId: string } }>>): string[] {
-  return Object.keys(projects).filter((id) => sidebarProjectIdOf(projects, id) === id)
+export function blockProjectIds(projects: Readonly<Record<string, Placed>>): string[] {
+  const ids = Object.keys(projects)
+  return [...new Set(ids.map((id) => sidebarProjectIdOf(projects, id)).filter((block, at) => block === ids[at] || !projects[block]))]
+}
+
+export function blockProjectOf<P extends Placed>(projects: Readonly<Record<string, P>>, block: string): P | undefined {
+  return projects[block] ?? projects[Object.keys(projects).find((id) => sidebarProjectIdOf(projects, id) === block) ?? '']
 }

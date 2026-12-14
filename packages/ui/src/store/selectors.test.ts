@@ -37,10 +37,11 @@ describe('a place in the sidebar (#2677)', () => {
     expect(tintedProjectOf(s)).toBe('p-hub')
   })
 
-  it('lists them in its own block once that project is gone', () => {
+  it('lists them in the block its places share once that project is gone, never in one of its own (#2920)', () => {
     const s = state({ 'p-other': {}, 'm1.pl': place })
-    expect(sidebarSessionsOf(s, 'm1.pl').map((x) => x.id)).toEqual(['m1.c1'])
-    expect(tintedProjectOf(s)).toBe('m1.pl')
+    expect(sidebarSessionsOf(s, 'm1.pl')).toEqual([])
+    expect(sidebarSessionsOf(s, 'places:m1:hub:p-hub').map((x) => x.id)).toEqual(['m1.c1'])
+    expect(tintedProjectOf(s)).toBe('places:m1:hub:p-hub')
   })
 })
 

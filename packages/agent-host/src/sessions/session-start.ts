@@ -129,7 +129,13 @@ export class SessionStarts {
     let fallbackBase: string | null = null
     if (params.worktree && params.projectId) {
       let base: ForkBase
-      ;({ worktree, setupProblems, base, branchWasThere } = await this.host.worktrees.createWorktree({ ...params, projectId: params.projectId }, id))
+      this.host.record.startingIn.set(id, { projectId: params.projectId, cwd: params.cwd })
+      try {
+        ;({ worktree, setupProblems, base, branchWasThere } = await this.host.worktrees.createWorktree({ ...params, projectId: params.projectId }, id))
+      } catch (e) {
+        this.host.record.startingIn.delete(id)
+        throw e
+      }
       params.onWorktreeBase?.(base.note)
       if (base.unfetched) fallbackBase = base.note
     }
@@ -164,6 +170,7 @@ export class SessionStarts {
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
     this.host.record.unborn.set(id, [])
+    this.host.record.startingIn.set(id, { projectId: info.projectId ?? null, cwd })
     const started = this.host.tools.starting(info)
     try {
       const role = this.host.tools.roleOfRow(info)
@@ -202,6 +209,7 @@ export class SessionStarts {
       started()
       if (params.handoff?.fromSessionId) this.host.apps.appsHub?.sessionGone(id)
       this.host.record.unborn.delete(id)
+      this.host.record.startingIn.delete(id)
       this.host.modelWindows.forget(id)
       apps?.close()
       const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : []
@@ -245,6 +253,7 @@ export class SessionStarts {
     handle.applyRules?.(this.host.approvalRules.rulesFor(id, params.projectId))
     const early = this.host.record.unborn.get(id) ?? []
     this.host.record.unborn.delete(id)
+    this.host.record.startingIn.delete(id)
     for (const e of early) this.host.onEvent(e)
     if (worktree && setupProblems.length) {
       this.host.onEvent({

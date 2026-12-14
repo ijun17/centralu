@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { realOs } from '../os/real.js'
+import { runGit } from '../dev-services/git-exec.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
 
@@ -41,5 +43,35 @@ describe('deleting a project', () => {
     expect(forgetProject).toHaveBeenCalledWith('p1', folder)
     expect(fs.existsSync(folder)).toBe(true)
     expect(fs.readFileSync(file, 'utf8')).toBe('keep me')
+  })
+
+  it('a place backs off when a session starts in it while its clone is read, or is being started in it (#2920)', async () => {
+    const root = tempRoot('cc-settle-place-')
+    roots.push(root)
+    const { files: fs, paths: { path } } = realOs()
+    const id = randomUUID()
+    const clone = path.join(root, 'worktrees', 'places', id, 'shop')
+    fs.mkdirSync(clone, { recursive: true })
+    await runGit(clone, ['init', '-q'])
+    let reads = 0
+    const arrived = [{ id: 's1', projectId: id }]
+    const host = {
+      emit: vi.fn(),
+      meta: { values: () => (++reads === 1 ? [] : arrived).values() },
+      store: {
+        projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
+        sessions: { sessionCwd: () => null },
+      },
+      worktreeRoot: path.join(root, 'worktrees'),
+      record: { startingIn: new Map() },
+    } as unknown as ProjectDeletionHost
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn() } })
+
+    expect(await deletion.settlePlace(id)).toBe('left')
+    expect([reads, fs.existsSync(clone)]).toEqual([2, true])
+    arrived.length = 0
+    host.record.startingIn.set('s2', { projectId: null, cwd: clone })
+    expect(await deletion.settlePlace(id)).toBe('left')
+    expect(fs.existsSync(clone)).toBe(true)
   })
 })

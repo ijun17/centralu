@@ -35,15 +35,28 @@ the Assistant's refusal points to `create` in a project there.
   whole: a clean tree, no worktree of the clone, no commit that no remote has on any ref or HEAD (a detached HEAD, a tag
   and the stash included), and no session working in it; what git ignores (`.env`, build output) goes with it, as with a
   worktree. The folder is first moved aside whole (`places/.gone-<id>`), so one that cannot be moved (a process still running
-  in it) leaves the place as it was for the next start to try again, and one a stopped host left aside goes at its next start. Otherwise it is kept as that machine's own project, its record let go: drawn, listed and named as any project
-  there (with its trust), so `create {project}` by its name meets the two-machine refusal. Nothing is said to the session
-  that archived it; the machine's log has a line either way. A local worktree's archive removes nothing, so this is a rule
+  in it) leaves the place as it was for the next start to try again, and one a stopped host left aside goes at its next start. Otherwise it is kept as a place, its record and trust as they were (owner 2026-12-15, #2920: a place never becomes
+  a project of its own; #2837 had let its record go, which drew it as that machine's project). A kept place is settled again
+  as any later session on that machine is archived (`ProjectDeletion.settleAfterArchive`, the places this host kept) and at
+  each start, so it goes once its reason has (a leftover worktree removed, its commits pushed). At each start a project row
+  with a uuid id whose folder is inside this host's own `places/<id>/` and that has no record (one a #2837 build let go of)
+  is settled as the place it was made as; kept, it stays a project of that machine, since what it was made from went with
+  its record, and is tried again at the next start. Nothing is said to the session that archived it; the machine's log has
+  a line either way. A local worktree's archive removes nothing, so this is a rule
   of places alone. A machine whose build has no D2 keeps its places as before.
 - **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its
   windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`), and to `sessions find` as
   `LinkedProject.placeOf`: both draw the place inside that project (`sidebarProjectOf`). Deleting the project on the
   hub, or removing the link, leaves its places on the machine, each settled as above once no session is in it;
-  meanwhile `placeOf` names a hub project that no longer exists, which reads as the machine's own project.
+  meanwhile the places of that project share one block, named as the project, with their machine's badge.
+- **The view on the machine that holds the places** (owner 2026-12-15, #2920). Its window has no project of the hub, so
+  the places of one hub project share one block there: named as the project, with the hub's name as its badge
+  (`ProjectInfo.placeOf.hubName`, the name the hub had when the place was made; a window of an older host gets none
+  and draws no badge), every session of those places inside it, keyed by the hub and its project so its fold stays as
+  the places come and go (`sidebarProjectIdOf`, `blockProjectIds` in ui/src/store/names.ts). The block has no
+  actions menu, no apps, no tooltip and no drag: each of those acts on one project, and the block stands for several
+  places (a new session in a place is the hub's `create_sub`). `sessions find` lists them under one heading, the first
+  place's (`placesInto`, tools/sidebar-list.ts).
 - **A linked project named.** The Assistant's `create` in a linked machine's project is made in that project as it is,
   on its machine, with no card and no place.
 
@@ -109,8 +122,8 @@ machine was removed, while the hub could not see it is cleared by `sessions` fin
 children's records, and a handoff gives them to the heir. In the sidebar it hangs under its caller, inside the caller's
 project, since its place is a copy of that project and not a project of its own (#2677, `sidebarProjectOf`); its row
 carries its machine's badge (owner 2026-12-07, B12), and `sessions find` lists it there too, its line ending `· on <machine>`.
-The place has no row of its own while that project is listed; once it is gone the place is drawn as that machine's project,
-as any project there is (#1416). Its session header's ⋯ menu keeps the way back to its caller (#2213). The caller's row carries no
+The place has no row of its own while that project is listed; once it is gone the places of that project share one block,
+named as the project, with that machine's badge (#2920). Its session header's ⋯ menu keeps the way back to its caller (#2213). The caller's row carries no
 count of it (owner, 2026-10-26: a count on the caller's row was noise); the child keeps its row, its way back and its inbox entry. The hub names the
 caller as its `askedBy` in that machine's rows and owner events (`LinkDeps.ownerOf`, `LinkedHost.remoteAgentParent`)
 and sends `session_owner` when it records the child, hands it to an heir, or forgets it with its caller; the mark

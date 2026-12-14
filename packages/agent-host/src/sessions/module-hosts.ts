@@ -59,6 +59,9 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
         return source.merges
       },
       meta: source.meta,
+      get record() {
+        return source.record
+      },
       onEvent: (...a) => source.onEvent(...a),
       refreshLaunchSettings: (...a) => source.refreshLaunchSettings(...a),
       registryTexts: texts.registryTexts,

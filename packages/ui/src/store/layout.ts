@@ -5,7 +5,7 @@ import { activateTab } from './panelLayout.js'
 import { FOLDED_GROUPS_MAX, deadFoldKeys, sameKeys } from './foldGroups.js'
 import { gridAppViewKey } from './appKeys.js'
 import { omitKey } from './patch.js'
-import { machineNameOf } from './names.js'
+import { blockProjectIds, machineNameOf } from './names.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
 
@@ -254,7 +254,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
   },
 
   foldOtherProjects(projectId) {
-    set((s) => ({ foldedProjects: Object.keys(s.projects).filter((id) => id !== projectId) }))
+    set((s) => ({ foldedProjects: blockProjectIds(s.projects).filter((id) => id !== projectId) }))
     get().saveWorkspace()
   },
 

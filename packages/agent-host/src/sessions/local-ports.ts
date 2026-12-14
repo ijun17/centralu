@@ -95,7 +95,10 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
     sidebar: async () => {
       const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
       return {
-        projects: host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
+        projects: host.store.projects.listProjects().map((p) => {
+          const placeOf = host.store.projects.placeOf(p.id)?.projectId
+          return { id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted, ...(placeOf ? { placeOf } : {}) }
+        }),
         sessions: [...host.meta.values()].map((s) => listedSession(liveRow(s), s.parentSessionId, inProjectOf(s), lastActive(s.id))),
       }
     },

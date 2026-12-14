@@ -5,15 +5,14 @@ import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
-import { IconButton } from '../../../components/IconButton.jsx'
-import { AppIcon, ChevronIcon, DotsIcon } from '../../../components/icons.jsx'
+import { AppIcon, DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
-import { GUTTER_WIDTH, DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
+import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
@@ -79,16 +78,7 @@ export function ProjectHeader({
           e.dataTransfer.effectAllowed = 'move'
         }}
       >
-        <span data-fold-trigger className={`-my-1 -mr-2 flex ${GUTTER_WIDTH} shrink-0 justify-center self-center`}>
-          <IconButton
-            label={folded ? `Expand ${project.name}` : `Collapse ${project.name}`}
-            onClick={onToggleFold}
-            testId={`project-fold-${project.name}`}
-            className={DISCLOSURE_BUTTON}
-          >
-            <ChevronIcon open={!folded} size={DISCLOSURE_ICON} />
-          </IconButton>
-        </span>
+        <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
         <span className="flex min-w-0 items-baseline gap-1">
           <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button

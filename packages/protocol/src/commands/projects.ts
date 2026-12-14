@@ -39,7 +39,7 @@ export const ProjectInfo = z.object({
   worktreeManager: z.object({ sessionId: z.string(), baseBranch: z.string() }).nullable().default(null),
   trusted: z.boolean().default(false),
   fromUserFolder: z.boolean().optional(),
-  placeOf: z.object({ hubId: z.string(), projectId: z.string() }).optional(),
+  placeOf: z.object({ hubId: z.string(), projectId: z.string(), hubName: z.string().optional() }).optional(),
   git: z
     .object({
       branch: z.string(),
