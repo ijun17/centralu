@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CENTRALU, sessionAddress } from '../kernel/address.js'
 import { at, hostWorld, REMINDER_MS } from './mail.test-helpers.js'
-import { MAIL_TEXTS } from '../tools/mail-texts.js'
 
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
@@ -12,7 +11,7 @@ const HUB = 'hub-00000009'
 const ASKER = sessionAddress(HUB, 'a1a1a1a1-0000-4000-8000-000000000000')
 
 function world() {
-  const w = hostWorld({ texts: MAIL_TEXTS })
+  const w = hostWorld()
   worlds.push(w)
   w.afterReady()
   const hub = { name: 'Hub mac', reachable: true, you: 'm1', call: () => Promise.resolve({ ok: true }) }
