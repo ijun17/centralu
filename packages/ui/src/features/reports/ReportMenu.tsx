@@ -21,13 +21,19 @@ export function ReportMenu({ report, onHover = false, className = '' }: { report
         <DotsIcon />
       </IconButton>
       <Menu open={open} onClose={close} anchor={trigger.current} trigger={trigger.current} align="right" testId="report-menu-items">
-        <MenuItem label="Open in browser" testId="report-open-browser" onClick={then(() => void useStore.getState().openReportInBrowser(report.id))} />
+        {!report.machine && (
+          <MenuItem label="Open in browser" testId="report-open-browser" onClick={then(() => void useStore.getState().openReportInBrowser(report.id))} />
+        )}
         <MenuItem label={copied ? 'Copied' : 'Copy folder path'} testId="report-copy-path" onClick={() => copy(report.path)} />
         {sessionShown && report.sessionId && (
           <MenuItem label="Go to the session" testId="report-go-session" onClick={then(() => useStore.getState().focusSession(report.sessionId))} />
         )}
-        <MenuDivider />
-        <MenuItem label="Delete…" danger testId="report-delete-open" onClick={then(() => setDeleting(true))} />
+        {!report.machine && (
+          <>
+            <MenuDivider />
+            <MenuItem label="Delete…" danger testId="report-delete-open" onClick={then(() => setDeleting(true))} />
+          </>
+        )}
       </Menu>
       {deleting && <DeleteReportDialog report={report} onClose={() => setDeleting(false)} />}
     </span>

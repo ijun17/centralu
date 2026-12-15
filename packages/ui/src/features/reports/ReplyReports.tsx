@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { writtenReports, type ReportEntry } from '@cc/protocol/client'
+import { reportKey, writtenReports, type ReportEntry } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
@@ -8,8 +8,12 @@ import { ReportCard } from './ReportCard.jsx'
 
 export function linkedOnce(found: readonly (ReportEntry | null)[]): ReportEntry[] {
   const byId = new Map<string, ReportEntry>()
-  for (const r of found) if (r && !byId.has(r.id)) byId.set(r.id, r)
+  for (const r of found) if (r && !byId.has(reportKey(r))) byId.set(reportKey(r), r)
   return [...byId.values()]
+}
+
+export function stillListed(linked: readonly ReportEntry[], listed: readonly ReportEntry[] | null): ReportEntry[] {
+  return linked.flatMap((r) => (listed ? listed.filter((l) => reportKey(l) === reportKey(r)) : [r]))
 }
 
 const resolved = new Map<string, ReportEntry>()
@@ -52,13 +56,13 @@ export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: r
 
   if (written.length === 0) return null
   const known = knownLinks(sessionId, written) ?? found
-  const shown = (known ?? []).flatMap((r) => (listed ? listed.filter((l) => l.id === r.id) : [r]))
+  const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null
   return (
     <div role="group" aria-label="Reports in this reply" className="cc-fade grid max-w-[36rem] grid-cols-2 gap-3 pt-2" data-testid="reply-reports">
       {known === null
         ? written.map((w) => <div key={w} className="aspect-[16/10] rounded-lg border border-line bg-surface-deck" aria-hidden />)
-        : shown.map((r) => <ReportCard key={r.id} report={r} onOpen={() => useStore.getState().openReport(r.id)} />)}
+        : shown.map((r) => <ReportCard key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
       {known !== null && <PreviewCapture />}
     </div>
   )

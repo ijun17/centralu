@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
-import { reportPostOf, reportPreviews, useNextCapture } from './previews.js'
+import { reportPostOf, reportPreviews, shotKey, useNextCapture } from './previews.js'
 
 export const REPORT_FRAME_SANDBOX = 'allow-scripts allow-same-origin'
 
@@ -26,11 +26,11 @@ export function PreviewCapture() {
       if (post?.kind !== 'preview') return
       clearTimeout(timer)
       live = false
-      void platform.reports.savePreview(shot.id, shot.modifiedAt, post.png).catch(() => false)
+      void platform.reports.savePreview(shot.id, shot.modifiedAt, post.png, shot.machine).catch(() => false)
       reportPreviews.put(shot, post.png)
     }
     window.addEventListener('message', heard)
-    platform.reports.frame(shot.id, { hostOrigin: window.location.origin, capture: true }).then(
+    platform.reports.frame(shot.id, { hostOrigin: window.location.origin, capture: true, machine: shot.machine }).then(
       (f) => (live && f.url ? setUrl(f.url) : finish()),
       finish,
     )
@@ -44,7 +44,7 @@ export function PreviewCapture() {
   if (!shot || !url) return null
   return (
     <iframe
-      key={`${shot.id}@${shot.modifiedAt}`}
+      key={shotKey(shot)}
       ref={frame}
       inert
       src={url}

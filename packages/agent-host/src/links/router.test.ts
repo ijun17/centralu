@@ -643,6 +643,36 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('apps.list', {})).toEqual(expect.arrayContaining([expect.objectContaining({ appId: 'other' })]))
     })
 
+    it("lists every reachable machine's reports with the hub's, newest first, each naming its machine, and leaves out a machine that is away (#2919)", async () => {
+      const { router, localAnswers, m1, m2 } = rig()
+      localAnswers['reports.list'] = [{ id: '2026-12-14-hub', modifiedAt: 2, sessionId: 'h1', projectId: null, machine: null }]
+      m1.answers['reports.list'] = [{ id: '2026-12-15-one', modifiedAt: 3, sessionId: 's1', projectId: 'p1' }]
+      m2.answers['reports.list'] = [{ id: '2026-12-15-two', modifiedAt: 4, sessionId: null, projectId: null }]
+      m2.reachable = false
+      expect(await router.handle('reports.list', {})).toEqual([
+        expect.objectContaining({ id: '2026-12-15-one', sessionId: 'm1.s1', projectId: 'm1.p1', machine: 'm1' }),
+        expect.objectContaining({ id: '2026-12-14-hub', sessionId: 'h1', machine: null }),
+      ])
+    })
+
+    it("asks a linked machine's session for its report link, and a linked machine for its report's page and preview (#2919)", async () => {
+      const { router, local, m1 } = rig()
+      m1.answers['reports.resolve'] = { id: '2026-12-15-one', modifiedAt: 3, sessionId: 's1', projectId: 'p1' }
+      m1.answers['reports.document'] = { html: '<p>one</p>', refused: null }
+      expect(await router.handle('reports.resolve', { sessionId: 'm1.s1', path: '~/Centralu/reports/2026-12-15-one/index.html' })).toEqual(
+        expect.objectContaining({ sessionId: 'm1.s1', projectId: 'm1.p1', machine: 'm1' }),
+      )
+      expect(await router.handle('reports.document', { id: '2026-12-15-one', machine: 'm1' })).toEqual({ html: '<p>one</p>', refused: null })
+      m1.answers['reports.preview'] = { png: null }
+      await router.handle('reports.preview', { id: '2026-12-15-one', machine: 'm1' })
+      expect(m1.calls).toEqual([
+        { method: 'reports.resolve', params: { sessionId: 's1', path: '~/Centralu/reports/2026-12-15-one/index.html' } },
+        { method: 'reports.document', params: { id: '2026-12-15-one' } },
+        { method: 'reports.preview', params: { id: '2026-12-15-one' } },
+      ])
+      expect(local).toEqual([])
+    })
+
     it('answers for an unreachable machine from the mirror, marked, with live as last known', async () => {
       const { router, localAnswers, m1 } = rig()
       localAnswers['sessions.list'] = []

@@ -1,4 +1,4 @@
-import { REPORT_POST, type ReportEntry } from '@cc/protocol/client'
+import { REPORT_POST, reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { FsFile, ReportsPort } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { MemoryFs } from './memory-fs.js'
@@ -70,10 +70,10 @@ export class FilesMock {
   }
 }
 
-export type MockReport = ReportEntry & { html: string }
+export type MockReport = Omit<ReportEntry, 'machine'> & { machine?: string | null; html: string }
 
 export class ReportsMock {
-  readonly reportFiles = new Map<string, MockReport>()
+  readonly reportFiles = new Map<string, ReportEntry & { html: string }>()
   readonly previews = new Map<string, string>()
   readonly removed: string[] = []
   readonly opened: string[] = []
@@ -83,7 +83,8 @@ export class ReportsMock {
   constructor(private readonly emit: Emit) {}
 
   write(report: MockReport): void {
-    this.reportFiles.set(report.id, report)
+    const entry = { ...report, machine: report.machine ?? null }
+    this.reportFiles.set(reportKey(entry), entry)
     this.emit({ type: 'reports_changed' })
   }
 
@@ -96,15 +97,16 @@ export class ReportsMock {
       return entry
     },
     frame: async (id, o) => {
-      const report = this.reportFiles.get(id)
+      const report = this.reportFiles.get(reportKey({ id, machine: o.machine ?? null }))
       if (!report) return { url: null, refused: 'gone' }
       const html = o.capture ? `<script>parent.postMessage({ ${REPORT_POST}: { kind: 'preview', png: '${this.capturedPng}' } }, '*')</script>` : report.html
       return { url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), refused: null }
     },
-    preview: async (id) => this.previews.get(id) ?? null,
-    savePreview: async (id, _modifiedAt, png) => {
-      if (!this.reportFiles.has(id)) return false
-      this.previews.set(id, png)
+    preview: async (id, machine) => this.previews.get(reportKey({ id, machine: machine ?? null })) ?? null,
+    savePreview: async (id, _modifiedAt, png, machine) => {
+      const key = reportKey({ id, machine: machine ?? null })
+      if (!this.reportFiles.has(key)) return false
+      this.previews.set(key, png)
       return true
     },
     remove: async (id) => {

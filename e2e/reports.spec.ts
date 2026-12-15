@@ -4,13 +4,14 @@ import { screenshots } from './fixtures/screenshots.js'
 
 const HOUR = 60 * 60 * 1000
 
-async function start(page: Page, reports: { id: string; title: string; ago: number; projectId?: string; sessionId?: string; png?: string; html?: string }[]) {
+async function start(page: Page, reports: { id: string; title: string; ago: number; projectId?: string; sessionId?: string; machine?: string; png?: string; html?: string }[]) {
   await openMock(page)
   await page.getByTestId('intro-card-claude').click()
   await page.evaluate((list) => {
     const m = (window as any).__mock
+    ;(window as any).__store.setState({ machines: { box: { id: 'box', name: 'Box', status: 'connected' } } })
     for (const r of list) {
-      if (r.png) m.mockReports.previews.set(r.id, r.png)
+      if (r.png) m.mockReports.previews.set(r.machine ? `${r.machine}/${r.id}` : r.id, r.png)
       m.mockReports.write({
         id: r.id,
         title: r.title,
@@ -18,6 +19,7 @@ async function start(page: Page, reports: { id: string; title: string; ago: numb
         path: `/Users/you/Centralu/reports/${r.id}`,
         sessionId: r.sessionId ?? null,
         projectId: r.projectId ?? null,
+        machine: r.machine ?? null,
         html: r.html ?? `<title>${r.title}</title><h1>${r.title}</h1>`,
       })
     }
@@ -137,4 +139,36 @@ test('a link the report posts asks before it opens, keeps the first link asked, 
   await ask.getByTestId('report-link-open').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.openedUrls)).toEqual(['https://example.com/a'])
   await expect(ask).toHaveCount(0)
+})
+
+test("a linked machine's report names its machine, keeps apart from this one's of the same name with its own preview, opens, and offers no browser or delete", async ({ page, context }) => {
+  const render = await context.newPage()
+  await render.setViewportSize({ width: 1280, height: 800 })
+  const shot = async (title: string, accent: string, bars: number[]) => {
+    await render.setContent(page_(title, accent, bars))
+    return (await render.screenshot({ scale: 'css' })).toString('base64')
+  }
+  const here = await shot('GPU here', '#5b7cfa', [40, 65, 90, 55])
+  const onBox = await shot('GPU on Box', '#e0703a', [85, 30, 60])
+  await render.close()
+  await start(page, [
+    { id: '2026-12-15-gpu', title: 'GPU here', ago: 2 * HOUR, png: here },
+    { id: '2026-12-15-gpu', title: 'GPU on Box', ago: HOUR, machine: 'box', png: onBox },
+  ])
+  const cards = page.getByTestId('report-card')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.nth(0).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${onBox}`)
+  await expect(cards.nth(1).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${here}`)
+  await expect(cards.nth(0).getByTestId('report-machine')).toHaveText('Box ·')
+  await expect(cards.nth(1).getByTestId('report-machine')).toHaveCount(0)
+  await screenshots(page, 'report-linked-machine')
+  await cards.nth(0).hover()
+  await cards.nth(0).getByTestId('report-menu').click()
+  await expect(page.getByTestId('report-copy-path')).toBeVisible()
+  await expect(page.getByTestId('report-open-browser')).toHaveCount(0)
+  await expect(page.getByTestId('report-delete-open')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await cards.nth(0).getByRole('button', { name: /GPU on Box/ }).click()
+  await expect(page.getByTestId('report-title')).toHaveText('GPU on Box')
+  await expect(page.frameLocator('[data-testid="report-frame"]').getByRole('heading', { name: 'GPU on Box' })).toBeVisible()
 })

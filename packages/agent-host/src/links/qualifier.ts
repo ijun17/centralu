@@ -174,6 +174,10 @@ export class Qualifier {
     return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), machine: this.machine } : a
   }
 
+  report(r: unknown): unknown {
+    return isObj(r) ? { ...r, sessionId: this.maybeId(r.sessionId), projectId: this.maybeId(r.projectId), machine: this.machine } : r
+  }
+
   rule(r: unknown, encode: (n: number) => number): unknown {
     if (!isObj(r)) return r
     return {
@@ -298,6 +302,7 @@ export class Qualifier {
       case 'fs_changed':
         return { ...base, projectId: this.maybeId(e.projectId) }
       case 'external_apps_changed':
+      case 'reports_changed':
         return base
       case 'projects_changed':
         return typeof e.added === 'string' ? { ...base, added: this.maybeId(e.added) } : base

@@ -222,8 +222,7 @@ packages/agent-host/src/links/remote-client.test.ts @typescript-eslint/no-base-t
 packages/agent-host/src/links/remote-client.ts @typescript-eslint/no-base-to-string 2
 packages/agent-host/src/links/remote-client.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/links/router.ts @typescript-eslint/no-base-to-string 1
-packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-assignment 11
-packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-return 2
+packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/links/ssh-run.ts @typescript-eslint/no-non-null-assertion 6
 packages/agent-host/src/links/stored.ts @typescript-eslint/no-unsafe-type-assertion 1

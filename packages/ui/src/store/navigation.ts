@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, reportKey } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
@@ -103,7 +103,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
       set((s) => ({
         reports,
         reportsTrouble: null,
-        openReportId: reports.some((r) => r.id === s.openReportId) ? s.openReportId : null,
+        openReportId: reports.some((r) => reportKey(r) === s.openReportId) ? s.openReportId : null,
       }))
     } catch (e) {
       set({ reportsTrouble: unknownMethod(e) ? 'Update Centralu to see reports' : `Could not load the reports: ${errorMessage(e)}` })
@@ -126,7 +126,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
       if (errorMessage(e) !== REPORT_GONE) return errorMessage(e)
     }
     set((s) => ({
-      reports: s.reports?.filter((r) => r.id !== id) ?? null,
+      reports: s.reports?.filter((r) => reportKey(r) !== id) ?? null,
       openReportId: s.openReportId === id ? null : s.openReportId,
     }))
     return null

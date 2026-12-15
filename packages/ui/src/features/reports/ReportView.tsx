@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReportEntry } from '@cc/protocol/client'
+import { reportKey, type ReportEntry } from '@cc/protocol/client'
 import { DragRegion } from '../../components/DragRegion.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { LEAVE_MS } from '../../components/presence.js'
@@ -8,11 +8,11 @@ import { PreviewCapture } from './PreviewCapture.jsx'
 import { ReportCard } from './ReportCard.jsx'
 import { ReportFull } from './ReportFull.jsx'
 
-const newestFirst = (a: ReportEntry, b: ReportEntry) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id)
+const newestFirst = (a: ReportEntry, b: ReportEntry) => b.modifiedAt - a.modifiedAt || reportKey(a).localeCompare(reportKey(b))
 
 export function withLeaving(now: readonly ReportEntry[], gone: readonly ReportEntry[]): { report: ReportEntry; leaving: boolean }[] {
-  const listed = new Set(now.map((r) => r.id))
-  return [...now.map((report) => ({ report, leaving: false })), ...gone.filter((r) => !listed.has(r.id)).map((report) => ({ report, leaving: true }))].sort((a, b) =>
+  const listed = new Set(now.map(reportKey))
+  return [...now.map((report) => ({ report, leaving: false })), ...gone.filter((r) => !listed.has(reportKey(r))).map((report) => ({ report, leaving: true }))].sort((a, b) =>
     newestFirst(a.report, b.report),
   )
 }
@@ -22,8 +22,8 @@ function useLeaving(reports: readonly ReportEntry[]): { report: ReportEntry; lea
   const before = useRef(reports)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   useEffect(() => {
-    const listed = new Set(reports.map((r) => r.id))
-    const left = before.current.filter((r) => !listed.has(r.id))
+    const listed = new Set(reports.map(reportKey))
+    const left = before.current.filter((r) => !listed.has(reportKey(r)))
     before.current = reports
     if (left.length === 0) return
     setGone((g) => [...g, ...left])
@@ -44,8 +44,8 @@ export function ReportView() {
   const reports = useStore((s) => s.reports)
   const openId = useStore((s) => s.openReportId)
   const trouble = useStore((s) => s.reportsTrouble)
-  const open = openId ? reports?.find((r) => r.id === openId) : undefined
-  if (open) return <ReportFull key={open.id} report={open} />
+  const open = openId ? reports?.find((r) => reportKey(r) === openId) : undefined
+  if (open) return <ReportFull key={reportKey(open)} report={open} />
   return <ReportGrid reports={reports} trouble={trouble} />
 }
 
@@ -66,7 +66,7 @@ function ReportGrid({ reports, trouble }: { reports: readonly ReportEntry[] | nu
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4" data-testid="report-grid">
             {shown.map(({ report, leaving }) => (
-              <ReportCard key={report.id} report={report} leaving={leaving} onOpen={() => useStore.getState().openReport(report.id)} />
+              <ReportCard key={reportKey(report)} report={report} leaving={leaving} onOpen={() => useStore.getState().openReport(reportKey(report))} />
             ))}
           </div>
         )}

@@ -51,6 +51,20 @@ only the capture, under a policy no script of the report passes").
 `trash_path`, the door "Delete and trash folder" uses. No agent tool deletes a report: the person does it on screen, and the
 Assistant with its own commands when the person asks (owner, 2026-12-15).
 
+**A linked machine's report** (owner, #2919: the hub lists every connected machine's reports). The hub asks that machine for
+the file over the link (`reports.document`, the same name rule, `O_NOFOLLOW` read and 20 MiB cap, on that machine) and serves
+it from its own address in the same opaque page, so the frame runs with no more than one of the hub's own reports: no
+access to the window, the host, either machine's ports or credentials, or the network. The machine is named by the
+address's `machine` query, behind the same secret, and must be a linked machine of this hub. A linked machine's report is
+never deleted or opened in a browser from the hub; its previews are kept on that machine. The hub checks the name before
+it asks. The hub keeps a fetched file for 15 s without asking the machine again, so a machine unlinked in that time can
+still have that one page served once more.
+
+**Who may read a linked machine's report.** `reports.document` is an everyday method, so the limited credential (each
+agent's process) can read any report on any linked machine through the hub, as it can read a linked session's messages
+(`messages.load`). Listing every connected machine's reports (owner) brings this reach; it is written here so it is
+known, and it is no wider than what the credential already reads of a linked machine.
+
 Limits:
 
 - **A report's script can stall the window.** Its frame is a cross-origin frame in the window's own engine. Measured with a

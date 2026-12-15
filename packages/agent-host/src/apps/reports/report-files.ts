@@ -10,6 +10,17 @@ const TITLE_MAX_CHARS = 200
 
 export type ReportFile = { id: string; file: string; modifiedAt: number; size: number }
 
+export function servableReport(os: Os, root: string, id: string): { refused: 'gone' | 'too_large' | null; report: ReportFile | null } {
+  const report = reportFileOf(os, root, id)
+  if (!report) return { refused: 'gone', report: null }
+  return report.size > REPORT_MAX_BYTES ? { refused: 'too_large', report: null } : { refused: null, report }
+}
+
+export function reportPageUrl(port: number, secret: string, id: string, hostOrigin: string, capture: boolean, machine: string | null): string {
+  const query = new URLSearchParams({ host: hostOrigin, ...(capture ? { capture: '1' } : {}), ...(machine === null ? {} : { machine }) })
+  return `http://127.0.0.1:${port}/${secret}/reports/${encodeURIComponent(id)}/?${query}`
+}
+
 export function reportFileOf(os: Os, root: string, id: string): ReportFile | null {
   if (!isReportName(id)) return null
   const folder = os.paths.path.join(root, id)

@@ -14,6 +14,7 @@ export function machineEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): 
       set((s) => ({ sessions, workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()) }))
     }
     if (was === 'connected' && e.machine.status === 'connected' && resyncOwed(get().platform, e.machine.id)) void get().recoverMachine(e.machine.id)
+    if (was !== e.machine.status && get().reports !== null) void get().refreshReports()
     return true
   }
   if (e.type === 'machine_resync') {

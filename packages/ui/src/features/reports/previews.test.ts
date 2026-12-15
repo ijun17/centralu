@@ -4,7 +4,7 @@ import { createMockPlatform } from '@cc/platform/mock'
 import { ReportPreviews, reportPostOf } from './previews.js'
 import { withLeaving } from './ReportView.jsx'
 
-const entry = (id: string, modifiedAt: number): ReportEntry => ({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null })
+const entry = (id: string, modifiedAt: number): ReportEntry => ({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null, machine: null })
 
 describe('a post from a report frame', () => {
   it('is a link or a preview with a string, and anything else is nothing', () => {
@@ -62,5 +62,24 @@ describe('the report grid', () => {
       ['2026-12-15-c', false],
     ])
     expect(withLeaving([a], [a]).map((x) => x.leaving)).toEqual([false])
+  })
+
+  it("keeps a linked machine's report's preview apart from this one's of the same name, asks that machine for it, and keeps both cards through a re-list (#2919)", async () => {
+    const platform = createMockPlatform()
+    platform.mockReports.write({ ...entry('2026-12-15-gpu', 1), html: '' })
+    platform.mockReports.write({ ...entry('2026-12-15-gpu', 1), machine: 'box', html: '' })
+    platform.mockReports.previews.set('box/2026-12-15-gpu', 'Qk9Y')
+    const previews = new ReportPreviews()
+    const here = entry('2026-12-15-gpu', 1)
+    const onBox = { ...here, machine: 'box' }
+    previews.want(platform, onBox)
+    previews.want(platform, here)
+    await expect.poll(() => previews.urlOf(onBox)).toBe('data:image/png;base64,Qk9Y')
+    await expect.poll(() => previews.next()).toEqual(here)
+    expect(previews.urlOf(here)).toBeNull()
+    previews.put(here, 'SEVSRQ==')
+    expect([previews.urlOf(here), previews.urlOf(onBox)]).toEqual(['data:image/png;base64,SEVSRQ==', 'data:image/png;base64,Qk9Y'])
+    expect(withLeaving([here, onBox], [onBox]).map((r) => r.leaving)).toEqual([false, false])
+    expect(withLeaving([here], [onBox]).map((r) => [r.report.machine, r.leaving])).toEqual([[null, false], ['box', true]])
   })
 })

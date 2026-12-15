@@ -14,6 +14,10 @@ describe('a linked machine\'s events about itself', () => {
     expect(q.event({ type: 'a_later_event' })).toBeNull()
   })
 
+  it("passes reports_changed, so the hub's Report view lists that machine's reports again (#2919)", () => {
+    expect(q.event({ type: 'reports_changed' })).toEqual({ type: 'reports_changed' })
+  })
+
   it('drops host_credential_used, which a hub from before it does not know and which names no session', () => {
     expect(q.event({ type: 'host_credential_used', credential: { id: 'abab1212', label: 'x', created: 1, replaced: false, nonce: 'bm9uY2Vub25jZQ', check: 'c' } })).toBeNull()
   })

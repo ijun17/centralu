@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { reportKey, type MachineInfo } from '@cc/protocol/client'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
-import { screenOf } from './screens.js'
+import { screenExists, screenOf } from './screens.js'
 import { sameScreen } from './navHistory.js'
+import { machineEvent } from './events/machines.js'
 import { rereadFor } from './events/rereads.js'
 import { resetStore } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-const report = (id: string, modifiedAt: number) => ({ id, title: id, modifiedAt, path: `/home/you/Centralu/reports/${id}`, sessionId: null, projectId: null, html: '<p>hi</p>' })
+const report = (id: string, modifiedAt: number) => ({ id, title: id, modifiedAt, path: `/home/you/Centralu/reports/${id}`, sessionId: null, projectId: null, machine: null, html: '<p>hi</p>' })
 
 function withReports(): MockPlatform {
   const platform = new MockPlatform()
@@ -69,6 +71,24 @@ describe('the Report view', () => {
     }
     expect(await useStore.getState().removeReport('2026-12-14-old')).toBeNull()
     expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
+  })
+
+  it("keeps a linked machine's report apart from this one's of the same name, and lists again when a machine comes or goes (#2919)", async () => {
+    const platform = withReports()
+    platform.mockReports.write({ ...report('2026-12-15-new', 3), machine: 'box' })
+    useStore.getState().openReport(null)
+    await expect.poll(() => useStore.getState().reports?.map(reportKey)).toEqual(['box/2026-12-15-new', '2026-12-15-new', '2026-12-14-old'])
+    useStore.getState().openReport('box/2026-12-15-new')
+    expect(screenOf(useStore.getState())).toEqual({ kind: 'report', id: 'box/2026-12-15-new' })
+    expect(screenExists(useStore.getState(), { kind: 'report', id: 'box/2026-12-15-new' })).toBe(true)
+    expect(screenExists(useStore.getState(), { kind: 'report', id: 'box/2026-12-14-old' })).toBe(false)
+    await useStore.getState().refreshReports()
+    expect(useStore.getState().openReportId).toBe('box/2026-12-15-new')
+    platform.mockReports.reportFiles.delete('box/2026-12-15-new')
+    const box = { id: 'box', name: 'Box', status: 'unreachable' } as unknown as MachineInfo
+    machineEvent({ type: 'machine_status', machine: box }, useStore.setState, useStore.getState)
+    await expect.poll(() => useStore.getState().reports?.map(reportKey)).toEqual(['2026-12-15-new', '2026-12-14-old'])
+    expect(useStore.getState().openReportId).toBeNull()
   })
 
   it('says to update when the host does not know reports', async () => {

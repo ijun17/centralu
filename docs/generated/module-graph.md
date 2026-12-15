@@ -10,9 +10,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 7 |
-| apps | base/kernel | 34 |
+| apps | base/kernel | 35 |
 | apps | base/lifecycle | 11 |
-| apps | base/link | 14 |
+| apps | base/link | 16 |
 | apps | base/os | 22 |
 | apps | base/store | 8 |
 | apps | base/transport | 5 |
