@@ -69,13 +69,13 @@ export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readon
 
 export type Settled = 'gone' | 'kept' | 'left'
 
-export type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
+type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
 
-export type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
+type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
 
 export async function settlePlace(host: SettleHost, ops: SettleOps, id: string): Promise<Settled> {
   const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
-  if (!path || !isUuid(id) || !isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))) return 'left'
+  if (!path || !inPlaceFolder(host, id, path)) return 'left'
   const folder = canonicalPath(path)
   const occupied = () =>
     [...host.meta.values()].some((s) => {
@@ -112,7 +112,7 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string):
   })
 }
 
-export const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
+const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
 export type MoveAside = { moved: true } | { moved: false; error: unknown }
 
@@ -147,6 +147,11 @@ async function workIn(path: string): Promise<string | null> {
 }
 
 const placeFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', id)
+
+const inPlaceFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string, path: string): boolean => isUuid(id) && isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))
+
+export const isPlace = (host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, project: { id: string; path: string }): boolean =>
+  host.store.projects.placeOf(project.id) !== undefined || inPlaceFolder(host, project.id, project.path)
 
 function dropPlace(host: PlaceHost, id: string): void {
   realOs().files.rmSync(placeFolder(host, id), { recursive: true, force: true })

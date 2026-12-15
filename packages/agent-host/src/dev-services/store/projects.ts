@@ -27,7 +27,6 @@ export class ProjectRootsSignal {
 }
 
 type PlaceFrom = { hub: { id: string; name: string }; project: { id: string; name: string } }
-type ProjectRoot = { id: string; path: string; trusted: boolean }
 
 export class ProjectRecords {
   constructor(
@@ -181,18 +180,10 @@ export class ProjectRecords {
     this.db.prepare(`UPDATE projects SET default_models = ? WHERE id = ?`).run(JSON.stringify(next), projectId)
   }
 
-  projectRoots(): ProjectRoot[] {
-    return this.rootRows('')
-  }
-
-  appRoots(): ProjectRoot[] {
-    return this.rootRows(`WHERE ? || id NOT IN (SELECT key FROM app_settings)`, placeKey(''))
-  }
-
-  private rootRows(where: string, ...params: string[]): ProjectRoot[] {
+  projectRoots(): { id: string; path: string; trusted: boolean }[] {
     const rows = this.db
-      .prepare<unknown[], { id: string; path: string; trusted: number }>(`SELECT id, path, trusted FROM projects ${where} ORDER BY sidebar_order, created_at`)
-      .all(...params)
+      .prepare<unknown[], { id: string; path: string; trusted: number }>(`SELECT id, path, trusted FROM projects ORDER BY sidebar_order, created_at`)
+      .all()
     return rows.map((r) => ({ id: r.id, path: r.path, trusted: r.trusted === 1 }))
   }
 

@@ -27,7 +27,7 @@ export type AppsRuntimeDeps = {
   dataRoot: string
   push: (e: NormalizedEvent) => void
   sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
-  projects: Pick<ProjectRegistry, 'sessionsMovedToProject'>
+  projects: Pick<ProjectRegistry, 'sessionsMovedToProject' | 'appRoots'>
   views: { secret: string; allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
 }
 
@@ -50,7 +50,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
   const externalApps = new ExternalApps({
-    projects: () => store.projects.appRoots(),
+    projects: () => deps.projects.appRoots(),
     dataRoot: deps.dataRoot,
     reservedIds: RESERVED_APP_IDS,
     runs: storeRunLedger(store),

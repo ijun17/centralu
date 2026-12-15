@@ -29,7 +29,9 @@ the Assistant's refusal points to `create` in a project there.
   `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
 - **Its apps never run there** (owner 2026-12-15, #2932). The app files come with the copy, but a project's apps run only
   from the hub's own project folder: the machine holding a place never scans, watches, lists, starts or resumes an app in
-  it (`ProjectRecords.appRoots`, the project rows with no `place_of` record, is all the app runtime reads). An agent in a
+  it (`ProjectRegistry.appRoots`, the project rows that are not places, is all the app runtime reads). One rule says what a
+  place is, for this and for settling (`isPlace`, projects/places.ts): a project row with a `place_of` record, or one with a
+  uuid id whose folder is inside this host's `places/<id>/`, as a #2837 build left the places it kept. An agent in a
   place reaches its project's apps on the hub, through the link (`hubAppCalls`).
 - **When no session is in it any more** (owner 2026-12-12, #2677 D2). The machine settles a place once the last live
   session in it is archived, by any door (the hub's `sessions archive`, either window), after the archive has answered,

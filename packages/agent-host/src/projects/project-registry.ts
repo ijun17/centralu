@@ -7,6 +7,7 @@ import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { HostApps } from '../apps/port.js'
 import { assistantHome } from '../data-dir.js'
+import { isPlace } from './places.js'
 
 export type ProjectRegistryTexts = {
   untrusted(project: string | null, boundary: string, toAgent: boolean): string
@@ -43,6 +44,10 @@ export class ProjectRegistry {
     const p = this.projectRow(projectId)
     if (!p) throw rpcError(`Project not found: ${projectId}`)
     return p
+  }
+
+  appRoots(): { id: string; path: string; trusted: boolean }[] {
+    return this.host.store.projects.projectRoots().filter((p) => !isPlace(this.host, p))
   }
 
   projectTrusted(projectId: string | null): boolean {
