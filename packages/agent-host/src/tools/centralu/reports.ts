@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { REPORTS_FOLDER } from '../../adapters/contract/system-prompt.js'
+import { shown, shownPath } from '../../kernel/place-labels.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import { minuteText } from '../../timing.js'
@@ -21,7 +22,7 @@ export const REPORTS = [
 export const REPORT_HOUSEKEEPING_TEXTS = {
   reports: (rows, more) => {
     if (!rows.length) return 'No report yet, here or on a linked machine.'
-    const lines = rows.map((r) => `- ${plainQuoted(r.title, 120)}: ${r.path}, updated ${minuteText(r.modifiedAt)} UTC${r.machine ? `, on ${plainQuoted(r.machine, 64)}` : ''}`)
+    const lines = rows.map((r) => `- ${plainQuoted(r.title, 120)}: ${shownPath(r.path)}, updated ${minuteText(r.modifiedAt)} UTC${r.machine ? `, on ${shown(r.machine)}` : ''}`)
     return ['The reports, newest first:', ...lines, ...(more > 0 ? [`- and ${more} more`] : [])].join('\n')
   },
 } satisfies Partial<HousekeepingTexts>

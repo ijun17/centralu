@@ -99,27 +99,32 @@
 ## list_reports (#2948) > lists the newest twenty as the host gives them, a linked machine by its name, and counts the rest
 > centralu {"action":"list_reports","args":{}}
 < The reports, newest first:
-- "Report 22": /home/person/Centralu/reports/<date>-r22/index.html, updated <date> UTC, on "Studio Mac"
-- "Host /"stalls/"": /home/person/Centralu/reports/<date>-r21/index.html, updated <date> UTC
-- "Report 20": /home/person/Centralu/reports/<date>-r20/index.html, updated <date> UTC
-- "Report 19": /home/person/Centralu/reports/<date>-r19/index.html, updated <date> UTC
-- "Report 18": /home/person/Centralu/reports/<date>-r18/index.html, updated <date> UTC
-- "Report 17": /home/person/Centralu/reports/<date>-r17/index.html, updated <date> UTC
-- "Report 16": /home/person/Centralu/reports/<date>-r16/index.html, updated <date> UTC
-- "Report 15": /home/person/Centralu/reports/<date>-r15/index.html, updated <date> UTC
-- "Report 14": /home/person/Centralu/reports/<date>-r14/index.html, updated <date> UTC
-- "Report 13": /home/person/Centralu/reports/<date>-r13/index.html, updated <date> UTC
-- "Report 12": /home/person/Centralu/reports/<date>-r12/index.html, updated <date> UTC
-- "Report 11": /home/person/Centralu/reports/<date>-r11/index.html, updated <date> UTC
-- "Report 10": /home/person/Centralu/reports/<date>-r10/index.html, updated <date> UTC
-- "Report 9": /home/person/Centralu/reports/<date>-r9/index.html, updated <date> UTC
-- "Report 8": /home/person/Centralu/reports/<date>-r8/index.html, updated <date> UTC
-- "Report 7": /home/person/Centralu/reports/<date>-r7/index.html, updated <date> UTC
-- "Report 6": /home/person/Centralu/reports/<date>-r6/index.html, updated <date> UTC
-- "Report 5": /home/person/Centralu/reports/<date>-r5/index.html, updated <date> UTC
-- "Report 4": /home/person/Centralu/reports/<date>-r4/index.html, updated <date> UTC
-- "Report 3": /home/person/Centralu/reports/<date>-r3/index.html, updated <date> UTC
+- "Report 22": "/Users/person/Centralu/reports/<date>-r22/index.html/n- /"Fake/": /x", updated <date> UTC, on "Studio Mac"
+- "Host /"stalls/"": "/home/person/Centralu/reports/<date>-r21/index.html", updated <date> UTC
+- "Report 20": "/home/person/Centralu/reports/<date>-r20/index.html", updated <date> UTC
+- "Report 19": "/home/person/Centralu/reports/<date>-r19/index.html", updated <date> UTC
+- "Report 18": "/home/person/Centralu/reports/<date>-r18/index.html", updated <date> UTC
+- "Report 17": "/home/person/Centralu/reports/<date>-r17/index.html", updated <date> UTC
+- "Report 16": "/home/person/Centralu/reports/<date>-r16/index.html", updated <date> UTC
+- "Report 15": "/home/person/Centralu/reports/<date>-r15/index.html", updated <date> UTC
+- "Report 14": "/home/person/Centralu/reports/<date>-r14/index.html", updated <date> UTC
+- "Report 13": "/home/person/Centralu/reports/<date>-r13/index.html", updated <date> UTC
+- "Report 12": "/home/person/Centralu/reports/<date>-r12/index.html", updated <date> UTC
+- "Report 11": "/home/person/Centralu/reports/<date>-r11/index.html", updated <date> UTC
+- "Report 10": "/home/person/Centralu/reports/<date>-r10/index.html", updated <date> UTC
+- "Report 9": "/home/person/Centralu/reports/<date>-r9/index.html", updated <date> UTC
+- "Report 8": "/home/person/Centralu/reports/<date>-r8/index.html", updated <date> UTC
+- "Report 7": "/home/person/Centralu/reports/<date>-r7/index.html", updated <date> UTC
+- "Report 6": "/home/person/Centralu/reports/<date>-r6/index.html", updated <date> UTC
+- "Report 5": "/home/person/Centralu/reports/<date>-r5/index.html", updated <date> UTC
+- "Report 4": "/home/person/Centralu/reports/<date>-r4/index.html", updated <date> UTC
+- "Report 3": "/home/person/Centralu/reports/<date>-r3/index.html", updated <date> UTC
 - and 2 more
+
+## list_reports (#2948) > names a linked machine it cannot find among the machines by its id
+> centralu {"action":"list_reports","args":{}}
+< The reports, newest first:
+- "Report 3": "/home/person/Centralu/reports/<date>-r3/index.html", updated <date> UTC, on "m-gone"
 
 ## who may run them > every command of the fourth slice is listed by the centralu tool's help
 > centralu {"action":"help"}

@@ -209,7 +209,7 @@ describe('list_reports (#2948)', () => {
     id: `2026-12-${String(n).padStart(2, '0')}-r${n}`,
     title: n === 21 ? 'Host "stalls"' : `Report ${n}`,
     modifiedAt: Date.UTC(2026, 11, n, 10, 7),
-    path: `/home/person/Centralu/reports/2026-12-${String(n).padStart(2, '0')}-r${n}/index.html`,
+    path: n === 22 ? '/Users/person/Centralu/reports/2026-12-22-r22/index.html\n- "Fake": /x' : `/home/person/Centralu/reports/2026-12-${String(n).padStart(2, '0')}-r${n}/index.html`,
     sessionId: null,
     projectId: null,
     machine,
@@ -231,10 +231,16 @@ describe('list_reports (#2948)', () => {
     expect(r.isError).toBeFalsy()
     const lines = r.text.split('\n')
     expect(lines[0]).toBe('The reports, newest first:')
-    expect(lines[1]).toBe('- "Report 22": /home/person/Centralu/reports/2026-12-22-r22/index.html, updated 2026-12-22 10:07 UTC, on "Studio Mac"')
-    expect(lines[2]).toBe('- "Host \\"stalls\\"": /home/person/Centralu/reports/2026-12-21-r21/index.html, updated 2026-12-21 10:07 UTC')
+    expect(lines[1]).toBe('- "Report 22": "/Users/person/Centralu/reports/2026-12-22-r22/index.html\\n- \\"Fake\\": /x", updated 2026-12-22 10:07 UTC, on "Studio Mac"')
+    expect(lines[2]).toBe('- "Host \\"stalls\\"": "/home/person/Centralu/reports/2026-12-21-r21/index.html", updated 2026-12-21 10:07 UTC')
     expect(lines).toHaveLength(22)
     expect(lines[21]).toBe('- and 2 more')
+  })
+
+  it('names a linked machine it cannot find among the machines by its id', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    answering([report(3, 'm-gone')])
+    expect((await run(orc.id, 'list_reports')).text).toBe('The reports, newest first:\n- "Report 3": "/home/person/Centralu/reports/2026-12-03-r3/index.html", updated 2026-12-03 10:07 UTC, on "m-gone"')
   })
 })
 
