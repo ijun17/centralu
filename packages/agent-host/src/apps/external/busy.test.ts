@@ -296,6 +296,18 @@ describe('an app busy in a project let go of for a while starts again after (#29
     expect(Number(await call(r, 'queue', 'pid'))).not.toBe(pid)
   })
 
+  it('keeps the record of a busy app through a host start that comes while its project is let go of, and starts it once it is taken back', async () => {
+    plant('queue', { atStart: true })
+    const first = runtime()
+    await call(first, 'queue', 'pid')
+    await until(() => info(first, 'queue')?.busy, (b) => b === 'started busy')
+    await first.dispose()
+
+    const r = runtime()
+    await r.releaseProject('p1', () => new Promise((resolve) => setTimeout(resolve, RESUME_MS * 6)))
+    await until(() => info(r, 'queue'), (a) => a?.status === 'running' && a.busy === 'started busy')
+  })
+
   it('spends the record of an app whose project went while it was let go of, and starts nothing', async () => {
     plant('queue')
     const r = runtime()

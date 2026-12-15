@@ -224,7 +224,7 @@ export class ExternalApps {
     if (projectId === undefined) this.resumeTimer = null
     if (this.disposed) return
     for (const rec of this.busyBook.list()) {
-      if (projectId !== undefined && rec.projectId !== projectId) continue
+      if ((projectId !== undefined && rec.projectId !== projectId) || (rec.projectId !== null && this.released.has(rec.projectId))) continue
       const ref = { projectId: rec.projectId, appId: rec.appId }
       this.busyBook.set(appKeyOf(ref), null)
       const e = this.find(ref)

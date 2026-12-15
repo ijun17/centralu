@@ -43,7 +43,7 @@ describe('moving a place aside (#2932)', () => {
     expect([existsSync(from), existsSync(to)]).toEqual([false, true])
   })
 
-  it.runIf(process.platform === 'win32')('on Windows, gives up with the error after its last try, or at once when the host stops, leaving the place where it was', async () => {
+  it.runIf(process.platform === 'win32')('on Windows, gives up with the error after its last try, or at once and without trying again when the host stops, leaving the place where it was', async () => {
     const { from, to, inner } = place()
     const holder = watch(inner, { recursive: true }, () => {})
     try {
@@ -51,7 +51,7 @@ describe('moving a place aside (#2932)', () => {
       const stopping = new AbortController()
       setTimeout(() => stopping.abort(), 100)
       const started = Date.now()
-      expect(codeOf(await moveAside(from, to, () => true, stopping.signal, [0, 60_000]))).toBe('EPERM')
+      expect(await moveAside(from, to, () => true, stopping.signal, [0, 60_000])).toBeNull()
       expect(Date.now() - started).toBeLessThan(30_000)
       expect([existsSync(from), existsSync(to)]).toEqual([true, false])
     } finally {

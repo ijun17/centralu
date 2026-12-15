@@ -119,7 +119,7 @@ export type MoveAside = { moved: true } | { moved: false; error: unknown }
 export async function moveAside(from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
   let error: unknown = null
   for (const ms of waits) {
-    if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) break
+    if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) return null
     if (!mayTry()) return null
     try {
       await realOs().files.promises.rename(from, to)
