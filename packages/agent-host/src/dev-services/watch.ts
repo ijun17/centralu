@@ -1,10 +1,10 @@
 import { lstatSync, watch, type FSWatcher } from 'node:fs'
 import { resolve } from 'node:path'
 import { wireJoin, wireParent } from '@cc/protocol'
+import { HeldKeys } from '@cc/common'
 import { traitsFor } from '../os.js'
 import { safeJoin } from './fs.js'
 import { assertExistingPathSync, isMissingPathError } from './path-guard.js'
-import { HeldKeys } from './held-keys.js'
 
 export const MAX_WATCHED_DIRS = 256
 
