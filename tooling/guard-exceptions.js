@@ -108,13 +108,6 @@ export const EXCEPTIONS = {
         button: "the search box of the top bar, a button shaped as a field",
       },
     },
-    'packages/ui/src/features/sidebar/AssistantButton.tsx': {
-      counts: { button: 1, surface: 1 },
-      reason: {
-        button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
-        surface: "the same tile",
-      },
-    },
     'packages/ui/src/features/inbox/InboxPill.tsx': {
       counts: { capsule: 1 },
       reason: {
