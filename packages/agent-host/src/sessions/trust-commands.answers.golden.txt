@@ -375,6 +375,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, forget_app_answer, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
+- reports: list_reports
 One area's commands: centralu(action="help", args={area: "…"}). One command's arguments: centralu(action="help", args={action: "…"}).
 
 ## who may run them > only the Assistant: they are commands of its centralu tool
