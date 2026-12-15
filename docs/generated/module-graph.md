@@ -88,7 +88,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 103 |
+| mcp | base/kernel | 104 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
