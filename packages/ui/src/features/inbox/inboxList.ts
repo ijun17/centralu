@@ -1,7 +1,13 @@
 import { waitedAt, waitsOnAnswer, type InboxItem } from '@cc/core'
-import { chainRoot, type MailItem, type MailOpened } from '@cc/protocol/client'
+import { chainRoot, inboxListing, type Interruption, type MailItem, type MailOpened, type SessionState } from '@cc/protocol/client'
 
 export type WaitingRow = { kind: 'session'; item: InboxItem } | { kind: 'mail'; mail: MailItem }
+
+export function doneable(it: { state: SessionState; interruption?: Interruption | null }): boolean {
+  return it.state === 'error' || inboxListing(it) === 'unread'
+}
+
+export const doneByKey = (row: WaitingRow | undefined): InboxItem | undefined => (row?.kind === 'session' && doneable(row.item) ? row.item : undefined)
 
 export const rowKeyOf = (row: WaitingRow): string => (row.kind === 'session' ? row.item.id : `mail:${row.mail.id}`)
 

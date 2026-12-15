@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { screenshots } from './screenshots.js'
 
 type Mock = {
   emit(e: Record<string, unknown>): void
@@ -34,6 +35,7 @@ const hostRead = (page: Page, id: string) =>
 
 const item = (page: Page, id: string) => page.getByTestId(`inbox-item-${id}`)
 const waitingCount = (page: Page) => page.getByTestId('count-waiting')
+const doneHint = (page: Page) => page.getByTestId('inbox').locator('header').getByText(/^D\s*Done$/)
 
 async function openInbox(page: Page) {
   await page.getByTestId('counter').click()
@@ -85,11 +87,12 @@ export function inboxDoneTests() {
     expect(listed.lastReadSeq).toBe(listed.lastSeq)
   })
 
-  test('Done by keyboard: d on the row under the cursor, without opening it', async ({ page }) => {
+  test('Done by keyboard: d on the row under the cursor, without opening it; with no row left, the header no longer offers D (#2887)', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
     await answer(page, target, 'a finished answer')
     await page.keyboard.press('Meta+i')
     await expect(item(page, target)).toBeVisible()
+    await expect(doneHint(page)).toBeVisible()
 
     await page.keyboard.press('d')
 
@@ -97,6 +100,7 @@ export function inboxDoneTests() {
     expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(shown)
     expect((await hostRead(page, target)).lastReadSeq).toBe((await hostRead(page, target)).lastSeq)
     await expect(page.getByTestId('inbox-empty')).toBeVisible()
+    await expect(doneHint(page)).toHaveCount(0)
   })
 
   test('Enter on a focused Done presses Done, and does not open the row', async ({ page }) => {
@@ -145,7 +149,7 @@ export function inboxDoneTests() {
     await expect(waitingCount(page)).toContainText('1')
   })
 
-  test('approvals and errors are listed whether read or not, and only an error has Done', async ({ page }) => {
+  test('approvals and errors are listed whether read or not, and only an error has Done, in its row and in the header (#2887)', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const approval = await newSession(page, 'alpha')
     const error = await newSession(page, 'alpha')
@@ -173,9 +177,13 @@ export function inboxDoneTests() {
     await expect(item(page, error)).toBeVisible()
     await expect(page.getByTestId(`inbox-done-${approval}`)).toHaveCount(0)
     await expect(page.getByTestId(`inbox-done-${error}`)).toBeVisible()
+    await expect(doneHint(page)).toHaveCount(0)
+    await screenshots(page, 'inbox-approval-no-done-hint')
     await page.keyboard.press('d')
     await expect(item(page, approval)).toBeVisible()
     await expect(item(page, error)).toBeVisible()
+    await page.keyboard.press('j')
+    await expect(doneHint(page)).toBeVisible()
   })
 
   const fail = (page: Page, id: string, message: string) =>

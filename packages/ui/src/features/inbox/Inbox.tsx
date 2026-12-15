@@ -7,7 +7,7 @@ import { useInbox } from '../../store/selectors.js'
 import { mailWaiting } from '../../store/mail.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
-import { arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, rowOfMail, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
+import { arrangeInbox, CURSOR_START, doneByKey, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, rowOfMail, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
 import { INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { InboxRows } from './InboxRows.jsx'
 import { useInboxKeys } from './useInboxKeys.js'
@@ -128,7 +128,7 @@ export function Inbox() {
         className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 max-h-[min(37.5rem,calc(100vh/var(--text-zoom)-3.5rem))] focus:outline-none`}
         style={room === null ? undefined : { maxWidth: room }}
         data-testid="inbox"
-        header={<InboxHeader count={items.length + mailWaiting(mail)} choices={choices} done={onRow?.kind !== 'mail'} />}
+        header={<InboxHeader count={items.length + mailWaiting(mail)} choices={choices} done={doneByKey(onRow) !== undefined} />}
         list={<InboxRows list={list} cursor={cursor} settled={settled} show={show} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}
         pane={<InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />}
       />
