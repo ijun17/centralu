@@ -22,13 +22,11 @@ import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
-import { codeIntelligenceKey, codeIntelligenceOff, noteSeat } from './session-facts.js'
+import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
-
-export const freshStartKey = (sessionId: string) => `fresh_start:${sessionId}`
 
 function externalMissingReason(label: string, cwd: string): string {
   return (
@@ -194,7 +192,6 @@ export class SessionStarts {
           noCodeIntelligence,
           inheritsHandoff: !!params.handoff?.fromSessionId,
           apps,
-          memory: false,
         }),
         from.sink,
         this.untrusted(info.projectId),
@@ -346,10 +343,9 @@ export class SessionStarts {
       noCodeIntelligence: boolean
       inheritsHandoff: boolean
       apps: SessionApps | undefined
-      memory: boolean
     },
   ): CreateSessionOpts {
-    const past = isAssistantKind(m.kind) && o.memory ? this.host.assistantMemory(m.id) : ''
+    const past = isAssistantKind(m.kind) ? this.host.assistantMemory(m.id) : ''
     return {
       sessionId: m.id,
       cwd: o.cwd,
@@ -462,7 +458,6 @@ export class SessionStarts {
           noCodeIntelligence: this.host.launches.codeIntelligenceOffFor(sessionId),
           inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
           apps,
-          memory: !resumeId,
         }),
         from.sink,
         this.untrusted(m.projectId),

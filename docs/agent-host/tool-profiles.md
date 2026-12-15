@@ -318,7 +318,10 @@ its description and its answers, not in this prompt, and an agent that read them
 (an orchestrator used its built-in subagents for long work that the tools say goes to `sessions create_sub`). Quoted words of
 other parties stay information, so the sentence draws the line where the answers already draw it.
 
-The Assistant also gets `ASSISTANT_PROMPT`, then its approved skills and, in a new process, its past conversation:
+The Assistant also gets `ASSISTANT_PROMPT`, then its approved skills and, after it started over in a new conversation (a tool
+switch, or a conversation lost before the agent wrote anything), its past conversation: what it said with the person before that start (`fresh_start:<id>`), the same text on every
+launch of that conversation. A resumed Claude conversation sends the prompt it recorded on its first request until it
+compacts, then the one its current launch passed (measured on CLI 2.1.296, #2947), so a resumed launch must not pass less:
 
 > You are the Assistant: the one Centralu session that works across all of the person's projects.
 > - Give any work that reads or changes a project's files, however small, to a session in that project, where it runs
@@ -339,7 +342,7 @@ empty: one channel, said once.
 
 | Tool | How the text travels |
 |---|---|
-| Claude | `systemPrompt.append` |
+| Claude | `systemPrompt.append`; Claude Code records the prompt on a conversation's first request and resends it until the conversation compacts, so a changed text reaches a long-lived session at its next compaction (owner, 2026-12-15, #2947: no change to the record, no notice) |
 | Codex | the thread's developer instructions (read at `thread/start` only, so a thread keeps the text it started with) |
 | Antigravity | `_meta.antigravity.systemPrompt.append` |
 | OpenCode (ACP) | prepended to the first prompt of a new conversation: its ACP server takes no system prompt (measured: the model followed it 3 of 3) |

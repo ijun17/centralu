@@ -130,8 +130,8 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
   return ''
 }
 
-export function assistantMemory(reader: MessageReader, sessionId: string): string {
-  const rows = reader.loadMessages(sessionId, MEMORY_MESSAGES)
+export function assistantMemory(reader: MessageReader, sessionId: string, beforeSeq: number): string {
+  const rows = reader.loadMessages(sessionId, MEMORY_MESSAGES, beforeSeq)
   const lines: string[] = []
   for (const m of rows) {
     if (m.kind !== 'text') continue
