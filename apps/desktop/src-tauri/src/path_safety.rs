@@ -326,4 +326,19 @@ mod tests {
         assert_eq!(assert_safe_native_entry(&link), Ok(()));
         assert_eq!(assert_safe_native_path(&dir), Ok(()));
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_trailing_backslash_or_dot_that_components_would_drop_is_refused_on_windows() {
+        let temp = TempTree::new("trailing-backslash");
+        let dir = temp.path().join("dir");
+        fs::create_dir(&dir).expect("test directory should be created");
+        let slash = PathBuf::from(format!("{}\\", dir.display()));
+        let dot = PathBuf::from(format!("{}\\.", dir.display()));
+        for p in [&slash, &dot] {
+            assert!(matches!(super::assert_safe_native_entry(p), Err(NativePathError::TrailingSeparator(_))), "{}", p.display());
+            assert!(matches!(assert_safe_native_path(p), Err(NativePathError::TrailingSeparator(_))), "{}", p.display());
+        }
+        assert_eq!(super::assert_safe_native_entry(&dir), Ok(()));
+    }
 }

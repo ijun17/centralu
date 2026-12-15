@@ -104,7 +104,7 @@ describe('the name is decided in one place', () => {
     const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).trim().split('\n')
     const offenders: string[] = []
     for (const f of files) {
-      if (f === 'tooling/brand.test.ts' || f === 'packages/protocol/src/brand.ts') continue
+      if (f === 'tooling/brand.test.ts' || f === 'packages/protocol/src/brand.ts' || f === 'apps/desktop/src-tauri/keeper/src/data_folder.rs') continue
       let text: string
       try {
         text = read(f)

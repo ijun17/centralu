@@ -114,9 +114,7 @@ pub fn runs_in_process(asked: bool, build: crate::start_plan::Build) -> bool {
  * otherwise exits at once with `EXIT_NOT_A_KEEPER` (module docs). Returns the exit code.
  */
 pub fn run_from_window(args: &[String]) -> i32 {
-    let asked = std::env::var_os(IN_PROCESS_ENV).is_some();
-    // Not passed on to the host and its children, nor to the next keeper of a handoff.
-    std::env::remove_var(IN_PROCESS_ENV);
+    let asked = asked_in_process_and_hidden_from_every_child();
     if runs_in_process(asked, crate::start_plan::Build::current()) {
         return super::server::run(args);
     }
@@ -126,6 +124,12 @@ pub fn run_from_window(args: &[String]) -> i32 {
          \"Restart completely\" in the window starts a keeper of the new build."
     );
     EXIT_NOT_A_KEEPER
+}
+
+fn asked_in_process_and_hidden_from_every_child() -> bool {
+    let asked = std::env::var_os(IN_PROCESS_ENV).is_some();
+    std::env::remove_var(IN_PROCESS_ENV);
+    asked
 }
 
 #[cfg(test)]

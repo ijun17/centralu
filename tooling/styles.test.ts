@@ -332,3 +332,28 @@ describe('borders are solid tokens', () => {
     expect(found).toEqual([])
   })
 })
+
+describe('the stylesheet holds what the window and WebKit need, which no look on screen asks for', () => {
+  const source = readFileSync(join(ROOT, 'packages/ui/src/styles/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const bodies = (selector: string) =>
+    [...source.matchAll(/([^{};]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(',').map((s) => s.trim()).includes(selector)).map((m) => m[2]!)
+
+  it("clips textareas and vertical scrollers sideways: WebKit rounds a box's scrollWidth up 1px under a zoom, which shows a horizontal bar for nothing", () => {
+    for (const selector of ['textarea', '.overflow-y-auto']) expect(bodies(selector).some((b) => /overflow-x:\s*hidden/.test(b)), selector).toBe(true)
+  })
+
+  it('selects no text on the window-move handle, where a selection would eat the drag, and lets what opts out of the drag be selected', () => {
+    const handle = bodies('[data-tauri-drag-region]').join('\n')
+    expect(handle).toMatch(/(?:^|\s)user-select:\s*none/)
+    expect(handle).toMatch(/-webkit-user-select:\s*none/)
+    expect(bodies('[data-tauri-drag-region] [data-no-drag]').join('\n')).toMatch(/(?:^|\s)user-select:\s*text/)
+  })
+
+  it('leaves no final frame on an entrance that moves by transform: a transform left in place makes a containing block and changes what a backdrop-filter inside shows', () => {
+    for (const selector of ['.cc-hang', '.cc-drop', '.cc-composer-rise']) {
+      const rules = bodies(selector).join('\n')
+      expect(rules, selector).toMatch(/animation:\s*cc-/)
+      expect(rules, selector).not.toMatch(/\b(?:forwards|both)\b|animation-fill-mode/)
+    }
+  })
+})

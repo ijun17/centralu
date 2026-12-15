@@ -91,7 +91,7 @@ pub use crate::data_folder::{data_dir, data_dir_with};
 /// it there and never move the real data — the exact trap `data-dir.ts` records for an empty
 /// `orchestrator/` folder. So the keeper moves it first, by the same rule.
 pub fn migrate_legacy(home: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
-    let from = home.join(if dev { ".control-center-dev" } else { ".control-center" }); // legacy-name
+    let from = home.join(if dev { crate::data_folder::LEGACY_DATA_FOLDER_DEV } else { crate::data_folder::LEGACY_DATA_FOLDER });
     let to = home.join(if dev { ".centralu-dev" } else { ".centralu" });
     if !from.exists() || to.exists() {
         return None;
@@ -373,8 +373,8 @@ mod tests {
     fn the_legacy_folder_is_moved_before_the_new_one_exists() {
         let home = std::env::temp_dir().join(format!("cc-keeper-home-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(".control-center")).unwrap(); // legacy-name
-        std::fs::write(home.join(".control-center/store.db"), "x").unwrap(); // legacy-name
+        std::fs::create_dir_all(home.join(crate::data_folder::LEGACY_DATA_FOLDER)).unwrap();
+        std::fs::write(home.join(crate::data_folder::LEGACY_DATA_FOLDER).join("store.db"), "x").unwrap();
         assert!(migrate_legacy(&home, false).is_some());
         assert!(home.join(".centralu/store.db").is_file());
         assert!(migrate_legacy(&home, false).is_none(), "nothing left to move");

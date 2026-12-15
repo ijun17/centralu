@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { parseDocument } from 'yaml'
 
 const WORKFLOW = '.github/workflows/release.yml'
 const lines = readFileSync(new URL(`../${WORKFLOW}`, import.meta.url), 'utf8').split('\n')
+type Step = { name?: string; uses?: string; run?: string; shell?: string; with?: Record<string, unknown> }
+type Job = { steps: Step[]; permissions?: Record<string, string>; strategy?: { 'fail-fast'?: boolean } }
+const parsed = parseDocument(lines.join('\n')).toJS() as { concurrency: { 'cancel-in-progress': boolean }; permissions: Record<string, string>; jobs: Record<string, Job> }
 
 function job(name: string): string[] {
   const start = lines.indexOf(`  ${name}:`)
@@ -65,6 +69,37 @@ describe('the release workflow publishes exactly what the shim pins', () => {
 
   it('the version guard runs before anything is built', () => {
     expect(job('platform').find((l) => l.trim().startsWith('needs:'))).toContain('guard')
+  })
+})
+
+describe('a publish that has begun is never cut short, nor started by mistake', () => {
+  const publishStep = (job: string) => parsed.jobs[job]!.steps.find((s) => (s.run ?? '').includes('pnpm release:npm $args'))!
+
+  it('never cancels a release in flight, nor one platform for another that failed: a package on the registry cannot be taken back', () => {
+    expect(parsed.concurrency['cancel-in-progress']).toBe(false)
+    expect(parsed.jobs.platform!.strategy!['fail-fast']).toBe(false)
+  })
+
+  it("gives the workflow's token read access alone: the npm credential lives in the npm-publish environment", () => {
+    expect(parsed.permissions).toEqual({ contents: 'read' })
+    for (const [name, job] of Object.entries(parsed.jobs)) expect(Object.values(job.permissions ?? {}), name).not.toContain('write')
+  })
+
+  it('adds --publish in the shell only when DRY_RUN is exactly "false", never through an expression whose && || falls through on an empty string', () => {
+    for (const job of ['platform', 'shim']) expect(publishStep(job).run, job).toContain('if [ "$DRY_RUN" = "false" ]; then args="$args --publish"; fi\n')
+    expect(lines.join('\n')).not.toMatch(/\$\{\{[^}]*--publish/)
+  })
+
+  it('runs the publish in bash on every runner, Windows included, whose PowerShell would read set -euo pipefail as an error', () => {
+    expect(publishStep('platform').shell).toBe('bash')
+  })
+
+  it('points npm at the registry through setup-node, whose .npmrc lies outside the checkout: one inside would be a credential in the workspace and a dirty tree release-npm.mts refuses', () => {
+    for (const job of ['platform', 'shim']) {
+      const node = parsed.jobs[job]!.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))!
+      expect(node.with?.['registry-url'], job).toBe('https://registry.npmjs.org')
+    }
+    expect(Object.values(parsed.jobs).flatMap((j) => j.steps.map((s) => s.run ?? '')).join('\n')).not.toContain('.npmrc')
   })
 })
 

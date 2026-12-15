@@ -25,7 +25,7 @@ use tauri::{AppHandle, State};
  * and there is no way to intercept them either, for the reasons above.
  */
 #[cfg(target_os = "macos")]
-pub(crate) fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn replace_the_unvetoable_quit_item(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, MenuItemKind};
 
     let menu = Menu::default(app)?;

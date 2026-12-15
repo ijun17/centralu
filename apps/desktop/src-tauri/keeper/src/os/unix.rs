@@ -111,13 +111,17 @@ pub fn original_descriptor_limit(cmd: &mut Command) {
     // pre_exec requires; the closure allocates nothing.
     unsafe {
         cmd.pre_exec(move || {
-            let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) == 0 && lim.rlim_cur > original {
-                lim.rlim_cur = original;
-                libc::setrlimit(libc::RLIMIT_NOFILE, &lim);
-            }
+            lower_soft_descriptor_limit_async_signal_safely(original);
             Ok(())
         });
+    }
+}
+
+fn lower_soft_descriptor_limit_async_signal_safely(original: u64) {
+    let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } == 0 && lim.rlim_cur > original {
+        lim.rlim_cur = original;
+        unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) };
     }
 }
 
@@ -228,9 +232,15 @@ pub fn pid_alive(pid: u32) -> bool {
 /// npm launcher reads the same way): `ps -o lstart=` in the C locale, so the writer and a reader in another locale read
 /// the same text. None when `ps` cannot say.
 pub fn process_start_text(pid: u32) -> Option<String> {
-    let out = std::process::Command::new("ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C").output().ok()?;
+    let out = start_time_from_ps_in_the_c_locale_the_host_records(pid).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !text.is_empty()).then_some(text)
+}
+
+fn start_time_from_ps_in_the_c_locale_the_host_records(pid: u32) -> Command {
+    let mut ps = Command::new("ps");
+    ps.args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C");
+    ps
 }
 
 /// When a process was created, in epoch milliseconds: read on Windows only, whose host records no `started` (#1723).
@@ -349,6 +359,8 @@ pub fn probe_login_shell() -> Option<String> {
 /// manager, on a cold disk) gets the extra time here, where it matters.
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+const SHELL_CONFIGURATION_PROMPTS_FOR_NOTHING: [(&str, &str); 2] = [("TERM", "dumb"), ("CI", "1")];
+
 /// `probe_login_shell` with the shell and the bound given, so a test can hand it a shell that hangs
 /// or stops itself.
 pub fn probe_shell(shell: &str, timeout: std::time::Duration) -> Option<String> {
@@ -373,9 +385,7 @@ pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: 
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        // So the shell's initialization script does not put up an interactive prompt.
-        .env("TERM", "dumb")
-        .env("CI", "1");
+        .envs(SHELL_CONFIGURATION_PROMPTS_FOR_NOTHING);
     // A session of its own, not only a group: its group is still its pid, which `kill_group`
     // below needs, and it has no controlling terminal. An interactive shell in a background group
     // of a terminal's session is stopped (SIGTTOU) when it sets up job control, so an app started
@@ -491,12 +501,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cc-keeper-probe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name).to_string_lossy().to_string();
-        let script = format!("#!/bin/sh\n{body}\n");
-        let written = Command::new("/bin/sh")
-            .args(["-c", "rm -f \"$2\" && printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", &script, &path])
-            .status()
-            .unwrap();
-        assert!(written.success(), "could not write {path}");
+        crate::host_proc::tests::write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\n{body}\n"), &path);
         path
     }
 
@@ -529,6 +534,41 @@ mod tests {
         let began = std::time::Instant::now();
         assert_eq!(probe_shell(&shell, std::time::Duration::from_millis(300)), None);
         assert!(began.elapsed() < std::time::Duration::from_secs(3), "{:?}", began.elapsed());
+    }
+
+    #[test]
+    fn a_shell_configuration_is_told_it_has_a_dumb_terminal_under_ci_so_it_prompts_for_nothing() {
+        let node = fake_shell("node-quiet", "exit 0");
+        let shell = fake_shell("prompts", &format!("[ \"$TERM\" = dumb ] && [ \"$CI\" = 1 ] || exec sleep 30\necho \"__CC_NODE__:{node}\""));
+        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), Some(node));
+    }
+
+    #[test]
+    fn the_keepers_own_process_group_is_never_signalled() {
+        let own = unsafe { libc::getpgrp() } as u32;
+        let refused = signal_group(own, 0).expect_err("signal 0 to the keeper's own group went through");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{refused}");
+    }
+
+    #[test]
+    fn a_socket_bound_under_the_mask_is_born_private_with_no_window_before_a_chmod() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cc-keeper-umask-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("keeper.sock");
+        let _ = std::fs::remove_file(&sock);
+        let listener = with_umask(0o077, || std::os::unix::net::UnixListener::bind(&sock)).unwrap();
+        let mode = std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
+        drop(listener);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(mode & 0o077, 0, "the socket was born {mode:o}");
+    }
+
+    #[test]
+    fn the_start_time_is_asked_of_ps_in_the_c_locale_the_host_records_it_in() {
+        let ps = start_time_from_ps_in_the_c_locale_the_host_records(4242);
+        let envs: Vec<_> = ps.get_envs().collect();
+        assert!(envs.contains(&(std::ffi::OsStr::new("LC_ALL"), Some(std::ffi::OsStr::new("C")))), "{envs:?}");
     }
 
     /// PA2: an interactive shell sets up job control, and in a background group of a terminal's

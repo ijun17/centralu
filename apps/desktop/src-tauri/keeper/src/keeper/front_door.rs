@@ -140,7 +140,7 @@ impl FrontDoor {
                         refused = 0;
                     }
                     // The listener is non-blocking for the poll; the relay wants blocking writes.
-                    let _ = stream.set_nonblocking(false);
+                    undo_the_nonblocking_mode_macos_accept_inherits_from_the_listener(&stream);
                     self.start_relay(stream);
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
@@ -150,7 +150,7 @@ impl FrontDoor {
     }
 
     /// Starts the thread that relays one connection. One the OS refuses is closed and forgotten,
-    /// never a panic (`accept::spawn`).
+    /// never a panic (`accept::spawn_without_panicking`).
     fn start_relay(&self, client: TcpStream) {
         // Counted before it starts, so the cap sees it at once
         if let Ok(mut d) = self.shared.door.lock() {
@@ -158,7 +158,7 @@ impl FrontDoor {
         }
         let me = self.clone();
         // Refused: the socket goes with the closure.
-        if let Err(e) = accept::spawn("keeper-relay", move || me.relay(client)) {
+        if let Err(e) = accept::spawn_without_panicking("keeper-relay", move || me.relay(client)) {
             log(&format!("could not start a relay: {e}"));
             self.forget();
         }
@@ -297,6 +297,10 @@ impl FrontDoor {
 
 fn log(msg: &str) {
     eprintln!("[keeper] front door {msg}");
+}
+
+fn undo_the_nonblocking_mode_macos_accept_inherits_from_the_listener(stream: &TcpStream) {
+    let _ = stream.set_nonblocking(false);
 }
 
 /// A token for the door: 16 random bytes from the OS, as hex.
@@ -495,6 +499,7 @@ mod tests {
     fn listens_on_loopback_only() {
         let door = FrontDoor::open(0, "t".into()).unwrap();
         assert!(door.url().starts_with("ws://127.0.0.1:"));
+        assert!(door.listener.local_addr().unwrap().ip().is_loopback(), "the door is bound beyond loopback");
         assert_eq!(new_token().unwrap().len(), 32);
         assert_ne!(new_token().unwrap(), new_token().unwrap());
     }

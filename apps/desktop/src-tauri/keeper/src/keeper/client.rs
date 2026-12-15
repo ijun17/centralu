@@ -178,7 +178,7 @@ pub fn attach(
         return Err(first.get("error").and_then(Value::as_str).unwrap_or("the keeper refused the attach").to_string());
     }
     // From here on the connection only carries pushed events, and may be quiet for days.
-    stream.set_read_timeout(None).map_err(|e| e.to_string())?;
+    pushes_may_be_quiet_for_days_so_reads_wait_unbounded(&stream).map_err(|e| e.to_string())?;
     thread::spawn(move || {
         while let Ok(Some(line)) = read_line(&mut reader) {
             if let Ok(v) = serde_json::from_str::<Value>(&line) {
@@ -188,6 +188,10 @@ pub fn attach(
         on_close();
     });
     Ok((first, Attached { stream }))
+}
+
+pub(super) fn pushes_may_be_quiet_for_days_so_reads_wait_unbounded(stream: &UnixStream) -> io::Result<()> {
+    stream.set_read_timeout(None)
 }
 
 /**
@@ -342,5 +346,15 @@ mod tests {
         assert!(gone.load(Ordering::SeqCst), "it waited for the keeper's lock, not its socket");
         keeper.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_log_a_detached_keeper_writes_with_its_hosts_stderr_is_readable_by_this_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::keeper::test_support::temp_dir("launch-log");
+        let log = dir.0.join("keeper.log");
+        let mut child = spawn_detached(Path::new("/bin/sh"), &["-c".into(), "exit 0".into()], &[], &log).unwrap();
+        child.wait().unwrap();
+        assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

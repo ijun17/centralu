@@ -47,7 +47,7 @@ impl Pusher {
     pub(in crate::keeper) fn start(stream: Arc<UnixStream>, on_fail: impl FnOnce(&std::io::Error) + Send + 'static) -> std::io::Result<Arc<Pusher>> {
         let p = Pusher::new();
         let writer = p.clone();
-        accept::spawn("keeper-window-push", move || writer.run(stream, on_fail))?;
+        accept::spawn_without_panicking("keeper-window-push", move || writer.run(stream, on_fail))?;
         Ok(p)
     }
 

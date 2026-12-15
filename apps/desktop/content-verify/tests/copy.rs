@@ -24,6 +24,11 @@ fn run(
     )
 }
 
+fn make_fifo(p: &Path) {
+    let c = std::ffi::CString::new(p.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+}
+
 fn mode(p: &Path) -> u32 {
     fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777
 }
@@ -339,9 +344,7 @@ fn a_listed_path_that_is_a_folder_or_a_fifo_is_refused_without_waiting() {
 
     let t = content("fifo", &[("a", b"a".to_vec(), false)], &key);
     fs::remove_file(t.join("src/a")).unwrap();
-    let c = std::ffi::CString::new(t.join("src/a").to_str().unwrap()).unwrap();
-    // SAFETY: a valid C string.
-    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    make_fifo(&t.join("src/a"));
     // A FIFO opened for reading without O_NONBLOCK would block here until a writer appeared.
     assert!(matches!(run(&t, &key), Err(Error::NotRegularFile(_))));
     assert_nothing_left(&t);
@@ -349,9 +352,7 @@ fn a_listed_path_that_is_a_folder_or_a_fifo_is_refused_without_waiting() {
     // And a FIFO where a folder on the way should be.
     let t = content("fifodir", &[("a/b", b"b".to_vec(), false)], &key);
     fs::remove_dir_all(t.join("src/a")).unwrap();
-    let c = std::ffi::CString::new(t.join("src/a").to_str().unwrap()).unwrap();
-    // SAFETY: a valid C string.
-    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    make_fifo(&t.join("src/a"));
     assert!(matches!(run(&t, &key), Err(Error::NotRegularFile(_))));
     assert_nothing_left(&t);
 }
@@ -494,4 +495,23 @@ fn remove_content_removes_a_read_only_copy() {
     );
     remove_content(&t.join("dest")).unwrap();
     assert!(!t.join("dest").exists());
+}
+
+#[test]
+fn remove_content_never_follows_a_symlink_inside_to_change_a_folder_outside() {
+    let key = new_key();
+    let t = content("remove-link", &[("a/b", b"b".to_vec(), false)], &key);
+    run(&t, &key).unwrap();
+    let outside = t.join("outside");
+    fs::create_dir_all(outside.join("inner")).unwrap();
+    for d in [&outside, &outside.join("inner")] {
+        fs::set_permissions(d, fs::Permissions::from_mode(0o555)).unwrap();
+    }
+    let dest = t.join("dest");
+    fs::set_permissions(dest.join("a"), fs::Permissions::from_mode(0o755)).unwrap();
+    symlink(&outside, dest.join("a/link")).unwrap();
+    remove_content(&dest).unwrap();
+    assert!(!dest.exists());
+    assert_eq!(mode(&outside), 0o555, "the folder a symlink points to was made writable");
+    assert_eq!(mode(&outside.join("inner")), 0o555, "a folder below the symlink's target was made writable");
 }

@@ -152,3 +152,23 @@ fn writers_at_once_leave_the_highest_floor() {
     let left: Vec<_> = std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left.len(), 1, "temporary files were left: {left:?}");
 }
+
+#[test]
+fn a_reader_never_sees_half_a_floor_while_a_writer_replaces_it() {
+    let t = Temp::new("floor-reader");
+    let f = t.join("highest-version");
+    record_started(&f, "0.0.1", Rollback::Refuse).unwrap();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for round in 0..1000u64 {
+                record_started(&f, &format!("0.{round}.0"), Rollback::Allow).unwrap();
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            let seen = read_highest_seen(&f);
+            assert!(matches!(seen, Ok(Some(_))), "{seen:?}");
+        }
+    });
+}

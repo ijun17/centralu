@@ -21,18 +21,28 @@ fn die_by_term() {
 }
 
 extern "C" fn on_term(_sig: libc::c_int, info: *mut libc::siginfo_t, _ctx: *mut libc::c_void) {
-    // SAFETY: errno is this thread's; a handler leaves it as it found it
+    leaving_errno_as_the_interrupted_code_had_it(|| {
+        let (from, fd) = unsafe { ((*info).si_pid, STOP_PIPE.load(std::sync::atomic::Ordering::Relaxed)) };
+        if super::is_system_stop(from) && fd >= 0 {
+            hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd);
+        } else {
+            die_by_term()
+        }
+    })
+}
+
+fn leaving_errno_as_the_interrupted_code_had_it(handle: impl FnOnce()) {
     let errno = unsafe { *libc::__error() };
-    // SAFETY: the kernel gives a valid siginfo to a SA_SIGINFO handler; read and write are async-signal-safe
-    let (from, fd) = unsafe { ((*info).si_pid, STOP_PIPE.load(std::sync::atomic::Ordering::Relaxed)) };
-    if super::is_system_stop(from) && fd >= 0 {
-        // A thread takes it from here: nothing that locks or allocates runs in a handler
-        unsafe { libc::write(fd, b"1".as_ptr().cast(), 1) };
-    } else {
-        die_by_term()
-    }
-    // SAFETY: as above
+    handle();
     unsafe { *libc::__error() = errno };
+}
+
+fn hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd: libc::c_int) {
+    unsafe { libc::write(fd, b"1".as_ptr().cast(), 1) };
+}
+
+fn never_block_the_handler_on_a_full_pipe(write: libc::c_int) {
+    unsafe { libc::fcntl(write, libc::F_SETFL, libc::fcntl(write, libc::F_GETFL) | libc::O_NONBLOCK) };
 }
 
 /// Runs `told` when launchd stops this process (SIGTERM from pid 1, `is_system_stop`), and then ends the process as the signal
@@ -48,8 +58,7 @@ pub fn on_system_stop(told: impl Fn() + Send + 'static) {
     for fd in [read, write] {
         let _ = super::set_cloexec(fd);
     }
-    // SAFETY: fcntl on a descriptor just made; a full pipe must not block the handler
-    unsafe { libc::fcntl(write, libc::F_SETFL, libc::fcntl(write, libc::F_GETFL) | libc::O_NONBLOCK) };
+    never_block_the_handler_on_a_full_pipe(write);
     STOP_PIPE.store(write, std::sync::atomic::Ordering::Relaxed);
     std::thread::spawn(move || {
         let mut byte = [0u8; 1];

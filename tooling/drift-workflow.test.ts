@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { parseDocument } from 'yaml'
 
 const WORKFLOW = '.github/workflows/drift.yml'
 const at = (p: string) => new URL(`../${p}`, import.meta.url)
@@ -76,6 +77,27 @@ describe('drift is information, not a gate', () => {
     expect(on).toContain('workflow_dispatch:')
     const triggers = [...on!.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1])
     expect(triggers.sort()).toEqual(['schedule', 'workflow_dispatch'])
+  })
+})
+
+describe('a red drift run says that a vendor moved, and nothing else', () => {
+  const jobs = (parseDocument(text).toJS() as { jobs: Record<string, { 'timeout-minutes'?: number; steps: { run?: string }[] }> }).jobs
+
+  it('runs every scheduled workflow off the hour, when GitHub delays or drops the most scheduled runs', () => {
+    const scheduled = readdirSync(at('.github/workflows/')).flatMap((file) => {
+      const on = (parseDocument(readFileSync(at(`.github/workflows/${file}`), 'utf8')).toJS() as { on?: { schedule?: { cron: string }[] } }).on
+      return (on?.schedule ?? []).map((s) => [file, s.cron] as const)
+    })
+    expect(scheduled.map(([file]) => file)).toContain('drift.yml')
+    for (const [file, cron] of scheduled) expect(cron.split(' ')[0], file).not.toMatch(/^0+$|\*/)
+  })
+
+  it('installs no workspace in the claude-sdk job, whose node_modules hold the pinned SDK this check must not measure', () => {
+    expect(jobs['claude-sdk']!.steps.map((s) => s.run ?? '').join('\n')).not.toMatch(/\bpnpm install\b|\bnpm (?:ci|install)\b/)
+  })
+
+  it('gives every job a time limit, so a hung registry fails the run rather than holding a runner for six hours', () => {
+    for (const [name, job] of Object.entries(jobs)) expect(job['timeout-minutes'], name).toBeGreaterThan(0)
   })
 })
 

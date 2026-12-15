@@ -84,10 +84,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     // Before anything creates the folder: the host leaves a legacy folder alone once the new one
     // exists, so creating it first would strand the person's data (data-dir.ts).
-    if let Some((from, to)) = super::prepare_default_dir(&data, std::env::var("CC_DEV").as_deref() == Ok("1")) {
-        log(&format!("data folder moved: {} -> {}", from.display(), to.display()));
-    }
-    if let Err(e) = fs::create_dir_all(&data) {
+    if let Err(e) = move_the_legacy_folder_then_create_the_data_folder(&data) {
         log(&format!("cannot create the data folder {}: {e}", data.display()));
         return 1;
     }
@@ -129,7 +126,7 @@ pub fn run(args: &[String]) -> i32 {
 
     // A socket left by a keeper that died is ours to replace: we hold the lock.
     let _ = fs::remove_file(&sock);
-    let listener = match os::with_umask(0o077, || UnixListener::bind(&sock)) {
+    let listener = match bind_for_this_user_only_with_no_moment_open_to_others(&sock) {
         Ok(l) => l,
         Err(e) => {
             // The usual cause is a path over the 104-byte limit for unix sockets.
@@ -137,11 +134,10 @@ pub fn run(args: &[String]) -> i32 {
             return 5;
         }
     };
-    let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
 
     // A child socket a keeper of beta.48 or older left when it died: no host may take it for a live service (agent-host
     // `lifecycle/keeper-held.ts`). The host spawns its own children, and an update stops them and continues their turns
-    let _ = fs::remove_file(data.join("children.sock"));
+    remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(&data);
 
     let desired = own_build(&opts);
     let settings = source::load_settings(&data);
@@ -197,4 +193,21 @@ fn record_lock_holder(mut lock: &File) {
     let _ = lock.set_len(0);
     let _ = lock.seek(std::io::SeekFrom::Start(0));
     let _ = writeln!(lock, "{}", std::process::id());
+}
+
+fn move_the_legacy_folder_then_create_the_data_folder(data: &Path) -> std::io::Result<()> {
+    if let Some((from, to)) = super::prepare_default_dir(data, std::env::var("CC_DEV").as_deref() == Ok("1")) {
+        log(&format!("data folder moved: {} -> {}", from.display(), to.display()));
+    }
+    fs::create_dir_all(data)
+}
+
+pub(super) fn bind_for_this_user_only_with_no_moment_open_to_others(sock: &Path) -> std::io::Result<UnixListener> {
+    let listener = os::with_umask(0o077, || UnixListener::bind(sock))?;
+    let _ = fs::set_permissions(sock, fs::Permissions::from_mode(0o600));
+    Ok(listener)
+}
+
+fn remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(data: &Path) {
+    let _ = fs::remove_file(data.join("children.sock"));
 }

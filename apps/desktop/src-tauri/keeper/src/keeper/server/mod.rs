@@ -61,7 +61,7 @@ use crate::os;
 pub use self::start::{parse_args, run, Options};
 pub(super) use self::host::{launcher, sink};
 #[cfg(test)]
-use self::start::{missing_option, own_build, EXIT_NO_TAKE_OVER, EXIT_USAGE};
+use self::start::{bind_for_this_user_only_with_no_moment_open_to_others, missing_option, own_build, EXIT_NO_TAKE_OVER, EXIT_USAGE};
 pub(super) use self::windows::WINDOW_WRITE_TIMEOUT;
 #[cfg(test)]
 use self::windows::add_test_window;
@@ -240,7 +240,7 @@ fn accept_loop(k: &Arc<Keeper>) {
                 errors.accepted();
                 let k2 = k.clone();
                 // Refused: the window retries on the closed connection.
-                if let Err(e) = accept::spawn("keeper-request", move || handle(k2, stream)) {
+                if let Err(e) = accept::spawn_without_panicking("keeper-request", move || handle(k2, stream)) {
                     log(&format!("could not start a thread for a request: {e}"));
                 }
             }
@@ -490,6 +490,8 @@ pub(super) const KEEPER_STOPPING: &str = "the keeper is stopping";
 /// The answer to `switch` and `upgrade` (#1895 step 4, PR 4), in words an earlier window shows as it is
 pub(super) const GONE: &str = "gone: this keeper runs one build for its whole life and no longer switches builds; quit Centralu completely and open it again to run another build";
 
+const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn reply(stream: &mut UnixStream, v: &Value) {
     let _ = stream.write_all(&json_line(v));
 }
@@ -503,7 +505,7 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
     if !accept::from_this_user(&stream, log) {
         return;
     }
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_read_timeout(Some(REQUEST_READ_TIMEOUT));
     let _ = stream.set_write_timeout(Some(WINDOW_WRITE_TIMEOUT));
     let Ok(read_half) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read_half);

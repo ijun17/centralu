@@ -133,21 +133,20 @@ pub(crate) fn install(app: &AppHandle) {
     #[cfg(windows)]
     if let Some(w) = app.get_webview_window("main") {
         if let Ok(hwnd) = w.hwnd() {
-            subclass(hwnd.0 as windows_sys::Win32::Foundation::HWND, notifier(app.clone()));
+            subclass_on_the_thread_that_made_it(hwnd.0 as windows_sys::Win32::Foundation::HWND, notifier(app.clone()));
         }
     }
     #[cfg(target_os = "macos")]
-    observe_power_off(notifier(app.clone()));
+    observe_power_off_for_the_life_of_the_process(notifier(app.clone()));
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = app;
 }
 
 /// Puts the end-session messages of `hwnd` through `subclass_proc`, for the life of the process (the leaked sender to the notifier is its data)
 #[cfg(windows)]
-fn subclass(hwnd: windows_sys::Win32::Foundation::HWND, tell: Notifier) {
+fn subclass_on_the_thread_that_made_it(hwnd: windows_sys::Win32::Foundation::HWND, tell: Notifier) {
     use windows_sys::Win32::UI::Shell::SetWindowSubclass;
-    let data = Box::into_raw(Box::new(tell)) as usize;
-    // SAFETY: called on the thread that made the window (the setup closure); `data` lives for the rest of the process
+    let data = leak_for_the_life_of_the_process(tell);
     let ok = unsafe { SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, data) };
     if ok == 0 {
         eprintln!("[system-ending] could not hear the end-session messages: SetWindowSubclass failed");
@@ -167,23 +166,43 @@ unsafe extern "system" fn subclass_proc(
     data: usize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
     if let Some(what) = end_session_message(msg, wparam, lparam) {
-        // SAFETY: `data` is the leaked sender `subclass` passed
-        let tell = unsafe { &*(data as *const Notifier) };
-        tell.send(what);
-        // The confirmed end: the process may be ended right after this returns, so what is queued is written first, within a bound
-        if msg == WM_ENDSESSION && what != EndSession::Cancelled {
-            tell.flush(CONFIRMED_END_WAIT);
-        }
+        hand_over_before_the_process_may_end(the_notifier_leaked_for_the_life_of_the_process(data), msg, what);
     }
-    // The answer is the next procedure's: the window never refuses the end
-    // SAFETY: the next procedure of the chain, with the message as it came
+    pass_on_to_the_next_procedure_never_refusing_the_end(hwnd, msg, wparam, lparam)
+}
+
+#[cfg(windows)]
+fn leak_for_the_life_of_the_process(tell: Notifier) -> usize {
+    Box::into_raw(Box::new(tell)) as usize
+}
+
+#[cfg(windows)]
+fn the_notifier_leaked_for_the_life_of_the_process(data: usize) -> &'static Notifier {
+    unsafe { &*(data as *const Notifier) }
+}
+
+#[cfg(windows)]
+fn pass_on_to_the_next_procedure_never_refusing_the_end(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+) -> windows_sys::Win32::Foundation::LRESULT {
     unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hand_over_before_the_process_may_end(tell: &Notifier, msg: u32, what: EndSession) {
+    tell.send(what);
+    if msg == WM_ENDSESSION && what != EndSession::Cancelled {
+        tell.flush(CONFIRMED_END_WAIT);
+    }
 }
 
 /// `NSWorkspaceWillPowerOffNotification` is posted for a shutdown, a restart and a log out alike, before any program is asked to quit.
 /// There is no notice for it being called off: the host calls an end it outlives off by itself
 #[cfg(target_os = "macos")]
-fn observe_power_off(tell: Notifier) {
+fn observe_power_off_for_the_life_of_the_process(tell: Notifier) {
     use block2::RcBlock;
     use objc2_app_kit::{NSWorkspace, NSWorkspaceWillPowerOffNotification};
     use objc2_foundation::NSNotification;
@@ -273,5 +292,19 @@ mod tests {
         stuck.send(EndSession::Ending { logoff: false });
         assert!(!stuck.flush(Duration::from_millis(50)), "a host that stops reading does not hold the system");
         drop(release);
+    }
+
+    #[test]
+    fn a_confirmed_end_is_written_before_the_window_procedure_returns() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let w = written.clone();
+        let n = Notifier::new(move |what| {
+            std::thread::sleep(Duration::from_millis(100));
+            w.lock().unwrap().push(what);
+        });
+        hand_over_before_the_process_may_end(&n, WM_ENDSESSION, EndSession::Ending { logoff: true });
+        assert_eq!(*written.lock().unwrap(), vec![EndSession::Ending { logoff: true }]);
     }
 }

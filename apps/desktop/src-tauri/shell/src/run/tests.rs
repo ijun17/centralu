@@ -365,6 +365,24 @@ fn a_keeper_that_cannot_start_exits_or_never_answers_is_refused() {
 /// the versions nothing uses) and the same floor (`keeper::content`): both must name the folder, the
 /// floor and the host alike.
 #[test]
+fn a_keeper_exiting_already_running_while_another_answers_counts_as_started() {
+    let c = Case::new("lost-the-lock");
+    let script = format!("#!/bin/sh
+echo $$ > \"$2/fake-pid\"
+exit {EXIT_ALREADY_RUNNING}
+");
+    write_content(&c.t.join("src"), "0.2.0", 1, &files(&script), &c.k);
+    let pid_file = c.data().join("fake-pid");
+    let mut env = c.env();
+    env.alive = Box::new(move |_| {
+        let pid = fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<i32>().ok());
+        pid.is_some_and(|pid| unsafe { libc::kill(pid, 0) } != 0)
+    });
+    let s = run(&c.args(), &env).unwrap();
+    assert!(s.already_running, "{s:?}");
+}
+
+#[test]
 fn the_shell_and_the_keeper_lay_out_the_content_folder_alike() {
     use centralu_keeper_core::keeper::content;
     assert_eq!(CONTENT_DIR, content::CONTENT_DIR);

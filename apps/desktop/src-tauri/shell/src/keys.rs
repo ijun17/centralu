@@ -25,7 +25,7 @@ pub const TEST_BUILD: bool = cfg!(feature = "test-key");
 
 #[cfg(feature = "test-key")]
 fn test_key() -> content_verify::Result<TrustedKey> {
-    use base64_lite::decode;
+    use base64_without_a_release_dependency::decode;
     let raw = decode(env!("CENTRALU_SHELL_TEST_KEY").trim())
         .ok_or_else(|| content_verify::Error::SignatureMalformed("CENTRALU_SHELL_TEST_KEY is not base64".into()))?;
     TrustedKey::from_raw("test", &raw)
@@ -34,7 +34,7 @@ fn test_key() -> content_verify::Result<TrustedKey> {
 /// Standard base64 for one 44-character key, so the test build needs no crate the release build
 /// does not link.
 #[cfg(feature = "test-key")]
-mod base64_lite {
+mod base64_without_a_release_dependency {
     pub fn decode(s: &str) -> Option<Vec<u8>> {
         let val = |c: u8| -> Option<u32> {
             Some(match c {

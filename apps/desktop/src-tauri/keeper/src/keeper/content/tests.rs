@@ -447,3 +447,30 @@ fn every_refusal_of_the_verifier_has_its_own_id_and_the_ones_about_a_file_name_i
     }
     assert_eq!(ids.len(), cases.len(), "an id is used twice");
 }
+
+#[test]
+fn a_symlink_named_like_a_version_in_the_content_folder_is_not_a_copy_to_clean() {
+    let c = Case::new("clean-link");
+    let elsewhere = c.t.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::create_dir_all(content_root(&c.data())).unwrap();
+    let link = version_dir(&c.data(), "0.1.0");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    assert_eq!(clean(&c.data(), &[], &|_| true), Vec::<String>::new());
+    assert!(fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()), "the link was taken for a copy and removed");
+    assert!(elsewhere.is_dir());
+}
+
+#[test]
+fn hashing_a_listed_file_swapped_for_a_fifo_returns_rather_than_waits_for_a_writer() {
+    let t = Temp::new("fifo");
+    let fifo = std::ffi::CString::new(t.join("pipe").to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    let root = t.0.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(hash_listed(&root, "pipe", 10).is_err());
+    });
+    let refused = rx.recv_timeout(std::time::Duration::from_secs(5));
+    assert_eq!(refused, Ok(true), "the hash waited on a FIFO for a writer that never comes");
+}

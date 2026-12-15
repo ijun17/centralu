@@ -819,3 +819,74 @@ fn a_stop_for_an_update_from_a_process_that_is_not_a_window_is_refused() {
     assert_eq!(fs::read_to_string(&told).unwrap_or_default(), "");
     let _ = fs::remove_dir_all(&data);
 }
+
+fn serving(k: &Arc<Keeper>) -> PathBuf {
+    let k2 = k.clone();
+    thread::spawn(move || accept_loop(&k2));
+    k.sock.clone()
+}
+
+#[test]
+fn the_control_socket_is_bound_for_this_user_only() {
+    let data = crate::keeper::test_support::temp_dir("sock-mode");
+    let sock = data.0.join("keeper.sock");
+    let _listener = bind_for_this_user_only_with_no_moment_open_to_others(&sock).unwrap();
+    assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn the_state_file_a_person_reads_never_holds_the_token() {
+    let data = crate::keeper::test_support::temp_dir("state-file");
+    let k = keeper_with_a_host(&data.0);
+    k.write_state_file();
+    let written = fs::read_to_string(data.0.join("keeper.json")).unwrap();
+    assert!(written.contains("\"frontDoor\""), "{written}");
+    assert!(!written.contains(DOOR_TOKEN), "the token was written down: {written}");
+    assert!(!written.contains(&limited::limited_token(DOOR_TOKEN)), "the limited credential was written down: {written}");
+}
+
+#[test]
+fn an_earlier_build_asking_what_the_keeper_holds_is_told_nothing() {
+    let data = crate::keeper::test_support::temp_dir("children");
+    let k = test_keeper(&data.0);
+    let lines = ask(&serving(&k), &json!({ "op": "children" }), 1);
+    let answer: Option<Value> = lines.first().and_then(|l| serde_json::from_str(l).ok());
+    assert_eq!(answer, Some(json!({ "ok": true, "children": [] })), "{lines:?}");
+}
+
+#[test]
+fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
+    use std::io::BufRead;
+    let data = crate::keeper::test_support::temp_dir("quiet-window");
+    let k = test_keeper(&data.0);
+    let mut window = UnixStream::connect(serving(&k)).unwrap();
+    window.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    window.write_all(&json_line(&json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }))).unwrap();
+    let mut answer = String::new();
+    BufReader::new(window.try_clone().unwrap()).read_line(&mut answer).unwrap();
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+    thread::sleep(REQUEST_READ_TIMEOUT + Duration::from_secs(1));
+    assert_eq!(k.state.lock().unwrap().attached, 1, "a window that said nothing for a while was taken for gone");
+    drop(window);
+}
+
+#[test]
+fn windows_are_shown_the_front_door_never_the_hosts_own_port() {
+    let data = crate::keeper::test_support::temp_dir("door-shown");
+    let k = test_keeper(&data.0);
+    sink(&k).status(&HostStatus::Ready(HostInfo { port: 4321, token: k.door.token().into() }));
+    assert_eq!(k.door.target(), Some(4321), "the door does not lead to the host");
+    let shown = k.state.lock().unwrap().status.clone();
+    assert_eq!(shown, HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().into() }));
+}
+
+#[test]
+fn a_host_of_beta_48_or_earlier_that_says_only_keeps_agents_is_stopped_as_a_quit() {
+    let data = crate::keeper::test_support::temp_dir("swap-line");
+    let k = test_keeper(&data.0);
+    let sink = sink(&k);
+    assert!(sink.json_line(&json!({ "swap": { "stopsForUpdate": true } })));
+    assert!(k.state.lock().unwrap().host_stops_for_update);
+    assert!(sink.json_line(&json!({ "swap": { "keepsAgents": true } })));
+    assert!(!k.state.lock().unwrap().host_stops_for_update, "a host that never said it takes the stop for an update is sent one");
+}

@@ -43,7 +43,7 @@ pub(super) fn attach(k: Arc<Keeper>, mut stream: UnixStream, reader: BufReader<U
         // The answer is the first line the window's writer sends, queued under the same lock as
         // the window joins the push list, so no event can overtake it.
         // The request has been read: the reader waits for the window's end with no bound
-        let _ = stream.set_read_timeout(None);
+        let _ = client::pushes_may_be_quiet_for_days_so_reads_wait_unbounded(&stream);
         let Some(w) = Window::start(&k, id, stream, full, peer) else {
             st.attached = st.attached.saturating_sub(1);
             return;

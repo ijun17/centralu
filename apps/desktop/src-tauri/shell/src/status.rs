@@ -96,6 +96,12 @@ mod tests {
     }
 
     #[test]
+    fn the_status_says_whether_the_build_trusts_a_test_key_so_a_test_build_never_passes_for_a_real_one() {
+        let v = body(None, &Err(Refusal::new(Reason::Usage, "x")));
+        assert_eq!(v["testBuild"], keys::TEST_BUILD);
+    }
+
+    #[test]
     fn the_file_is_replaced_whole_and_private() {
         use std::os::unix::fs::PermissionsExt;
         let d = centralu_keeper_core::keeper::test_support::temp_path("shell-status");

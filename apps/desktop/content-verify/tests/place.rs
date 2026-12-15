@@ -152,3 +152,49 @@ fn a_file_missing_from_the_content_is_its_fault_and_a_folder_that_cannot_be_writ
     assert_eq!(Error::BadSignature.fault(true), Fault::Unsigned);
     assert_eq!(Error::Missing("content-manifest.json").fault(false), Fault::Unreadable);
 }
+
+#[test]
+fn two_placements_of_the_same_version_at_once_both_get_the_copy_that_verifies() {
+    let key = new_key();
+    let t = content("place-race", &files(), &key);
+    let keys = [trusted("current", &key)];
+    let (manifest, bytes) = read_verified_manifest(&t.join("src"), &keys, &expect()).unwrap();
+    let expect = expect();
+    for round in 0..20 {
+        let root = t.join(&format!("data{round}/content"));
+        let p = Placement { root: &root, src: &t.join("src"), manifest: &manifest, manifest_bytes: &bytes, keys: &keys, expect: &expect, in_use: false };
+        let together = std::sync::Barrier::new(2);
+        let placed: Vec<_> = std::thread::scope(|s| {
+            let racers: Vec<_> = (0..2)
+                .map(|_| {
+                    s.spawn(|| {
+                        together.wait();
+                        place(&p, &mut |_| ())
+                    })
+                })
+                .collect();
+            racers.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        for result in placed {
+            assert_eq!(result.unwrap(), root.join("0.1.0-beta.12"), "round {round}");
+        }
+    }
+}
+
+#[test]
+fn a_hand_built_manifest_whose_version_names_a_folder_outside_the_root_removes_nothing() {
+    let key = new_key();
+    let t = content("place-escape", &files(), &key);
+    let keys = [trusted("current", &key)];
+    let (mut manifest, bytes) = read_verified_manifest(&t.join("src"), &keys, &expect()).unwrap();
+    manifest.app_version = "../precious".into();
+    let precious = t.join("data/precious");
+    fs::create_dir_all(&precious).unwrap();
+    fs::write(precious.join("keep"), b"x").unwrap();
+    let root = t.join("data/content");
+    let expect = expect();
+    let p = Placement { root: &root, src: &t.join("src"), manifest: &manifest, manifest_bytes: &bytes, keys: &keys, expect: &expect, in_use: false };
+    let placed = place(&p, &mut |_| ());
+    assert!(matches!(placed, Err(PlaceError::Copy(Error::BadVersion(_)))), "{placed:?}");
+    assert!(precious.join("keep").exists(), "a folder outside the content root was removed");
+}

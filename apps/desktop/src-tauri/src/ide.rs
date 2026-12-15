@@ -132,9 +132,9 @@ mod tests {
     /// Windows (#14): the installer's `code.cmd`, never the sh script named `code` beside it.
     #[cfg(windows)]
     #[test]
-    fn windows_finds_the_batch_file_on_path() {
+    fn windows_finds_the_batch_file_on_path_never_the_sh_script_beside_it() {
         let dir = "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\bin";
-        let found = pick_code(&code_candidates(Some(dir), ""), |p| p.extension().is_some_and(|e| e == "cmd"));
+        let found = pick_code(&code_candidates(Some(dir), ""), |p| p.starts_with(dir));
         assert_eq!(found, Ok(Path::new(dir).join("code.cmd")));
     }
 

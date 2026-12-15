@@ -432,14 +432,18 @@ fn fake_node(version: &str, name: &str) -> String {
     #[cfg(not(windows))]
     {
         let path = std::env::temp_dir().join(name).to_string_lossy().to_string();
-        let body = format!("#!/bin/sh\necho {version}\n");
-        let written = Command::new("/bin/sh")
-            .args(["-c", "rm -f \"$2\" && printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", &body, &path])
-            .status()
-            .unwrap();
-        assert!(written.success(), "could not write {path}");
+        write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\necho {version}\n"), &path);
         path
     }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn write_script_through_a_child_so_no_forking_test_thread_holds_it_open(body: &str, path: &str) {
+    let written = Command::new("/bin/sh")
+        .args(["-c", "rm -f \"$2\" && printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", body, path])
+        .status()
+        .unwrap();
+    assert!(written.success(), "could not write {path}");
 }
 
 #[test]
@@ -632,6 +636,16 @@ fn looks_where_windows_installers_put_node() {
     assert!(windows_node_paths(|_| None, |_| Vec::new()).is_empty(), "nothing set, nothing guessed");
 }
 
+#[test]
+fn a_windows_folder_named_in_two_cases_is_listed_once_as_windows_paths_ignore_case() {
+    let env = |name: &str| match name {
+        "ProgramFiles" => Some("C:\\Program Files".to_string()),
+        "ProgramW6432" => Some("C:\\PROGRAM FILES".to_string()),
+        _ => None,
+    };
+    assert_eq!(windows_node_paths(env, |_| Vec::new()), vec!["C:\\Program Files\\nodejs\\node.exe"]);
+}
+
 /// PATH comes first on Windows, but only its absolute entries: `.` or `bin` on PATH would be
 /// resolved against the working directory, which could be a cloned repository.
 #[test]
@@ -745,6 +759,65 @@ fn a_windows_host_is_asked_to_stop_by_closing_its_stdin() {
     let started = Instant::now();
     stop_child(&mut child);
     assert!(started.elapsed() < STOP_GRACE, "stopped only after the grace: {:?}", started.elapsed());
+}
+
+fn host_that_ignores_the_polite_stop() -> HostLaunch {
+    #[cfg(windows)]
+    {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        HostLaunch { program: format!("{root}\\System32\\PING.EXE"), args: vec!["-n".into(), "60".into(), "127.0.0.1".into()], env: vec![], token: None }
+    }
+    #[cfg(not(windows))]
+    {
+        let script = "trap '' TERM; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done";
+        HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.into()], env: vec![], token: None }
+    }
+}
+
+#[test]
+fn the_supervisor_answers_while_a_host_is_given_its_stop_grace() {
+    struct Quiet;
+    impl StatusSink for Quiet {
+        fn status(&self, _: &HostStatus) {}
+    }
+    let launch = host_that_ignores_the_polite_stop();
+    let sup = Supervisor::new();
+    assert!(sup.start(Arc::new(Quiet), Arc::new(move || Ok(launch.clone()))));
+    let end = Instant::now() + Duration::from_secs(10);
+    while sup.pid().is_none() && Instant::now() < end {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(sup.pid().is_some(), "the host did not start");
+    let began = Instant::now();
+    let stopping = {
+        let sup = sup.clone();
+        thread::spawn(move || sup.shutdown())
+    };
+    let mut slowest = Duration::ZERO;
+    loop {
+        let asked = Instant::now();
+        let pid = sup.pid();
+        slowest = slowest.max(asked.elapsed());
+        if pid.is_none() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    stopping.join().unwrap();
+    let stop_took = began.elapsed();
+    assert!(stop_took >= STOP_GRACE, "the host did not need its grace: {stop_took:?}");
+    assert!(slowest < Duration::from_secs(1), "the supervisor was locked while the host was being stopped: {slowest:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_windows_tree_is_not_ended_by_a_pid_once_its_host_has_ended_since_the_pid_may_be_someone_elses() {
+    let mut other = spawn_host(&host_that_ignores_the_polite_stop()).unwrap();
+    stop_pid_gracefully(other.id(), None, || true);
+    let survived = other.try_wait().unwrap().is_none();
+    let _ = other.kill();
+    let _ = other.wait();
+    assert!(survived, "taskkill /T ended a tree by a pid whose host had already ended");
 }
 
 /// #538: the token goes as the first line on the host's stdin, never in its environment, which every

@@ -38,7 +38,6 @@ const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 /// Whether a process with this pid is running. One this account may not open (another user's) exists, so it counts.
 pub fn pid_alive(pid: u32) -> bool {
     const STILL_ACTIVE: u32 = 259;
-    const ERROR_ACCESS_DENIED: i32 = 5;
     if pid == 0 {
         return false;
     }
@@ -46,13 +45,18 @@ pub fn pid_alive(pid: u32) -> bool {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
-            return std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
+            return refused_as_another_users_process_that_exists();
         }
         let mut code = 0u32;
         let read = GetExitCodeProcess(handle, &mut code);
         CloseHandle(handle);
         read != 0 && code == STILL_ACTIVE
     }
+}
+
+fn refused_as_another_users_process_that_exists() -> bool {
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED)
 }
 
 /// When a process was created, in epoch milliseconds, as the npm launcher's `processCreatedAt` reads it. None for one this
@@ -179,6 +183,20 @@ mod tests {
         assert_eq!(program, std::path::Path::new(&root).join("System32").join("taskkill.exe"));
         let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().to_string()).collect();
         assert_eq!(args, ["/PID", "4242", "/T", "/F"]);
+    }
+
+    #[test]
+    fn an_ended_process_whose_handle_is_still_held_is_not_alive() {
+        let mut child = Command::new(windows_system_tool("cmd.exe")).args(["/c", "exit 0"]).spawn().unwrap();
+        child.wait().unwrap();
+        assert!(!pid_alive(child.id()), "the process object our handle keeps counted as a running process");
+    }
+
+    #[test]
+    fn a_process_creation_is_read_in_unix_epoch_milliseconds_as_the_launcher_reads_it() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let created = process_created_ms(std::process::id()).expect("this process's creation");
+        assert!(created <= now && now - created < 24 * 60 * 60 * 1000, "created {created}, now {now}");
     }
 
     /// #428: a `SystemRoot` that is empty, relative or drive-relative would put the tool under the working directory.

@@ -263,6 +263,69 @@ mod host_status_tests {
     }
 }
 
+fn exit_waits_for_the_persons_confirmation(code: Option<i32>, quit_approved: bool) -> bool {
+    code.is_none() && !quit_approved
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::exit_waits_for_the_persons_confirmation;
+
+    fn body_of(src: &str, name: &str) -> String {
+        let start = src.find(&format!("fn {name}(")).unwrap_or_else(|| panic!("no fn {name}"));
+        let rest = &src[start..];
+        rest[..rest.find("\n}\n").unwrap_or(rest.len())].to_string()
+    }
+
+    #[test]
+    fn an_exit_the_app_asks_for_itself_such_as_the_update_relaunch_is_never_held() {
+        assert!(!exit_waits_for_the_persons_confirmation(Some(0), false));
+        assert!(!exit_waits_for_the_persons_confirmation(Some(0), true));
+    }
+
+    #[test]
+    fn a_persons_exit_waits_until_the_quit_is_confirmed() {
+        assert!(exit_waits_for_the_persons_confirmation(None, false));
+        assert!(!exit_waits_for_the_persons_confirmation(None, true));
+    }
+
+    #[test]
+    fn the_update_relaunch_goes_through_the_exit_events_that_detach_the_host() {
+        let body = body_of(include_str!("lib.rs"), "apply_update_relaunch");
+        let goes_through_the_exit_events = [".request_", "restart()"].concat();
+        let skips_the_exit_events = [".", "restart()"].concat();
+        assert!(body.contains(&goes_through_the_exit_events), "{body}");
+        assert!(!body.contains(&skips_the_exit_events), "{body}");
+    }
+
+    #[test]
+    fn every_exit_the_app_asks_for_itself_is_approved_before_it_is_asked() {
+        let exit = [".exit", "(0)"].concat();
+        let relaunch = [".request_", "restart()"].concat();
+        let approve = [".0.store", "(true"].concat();
+        let mut checked = 0;
+        for (file, src) in [("lib.rs", include_str!("lib.rs")), ("quit.rs", include_str!("quit.rs"))] {
+            for call in [&exit, &relaunch] {
+                for (at, _) in src.match_indices(call.as_str()) {
+                    let start = src[..at].rfind("fn ").unwrap_or(0);
+                    let approved = src[start..at].contains(approve.as_str());
+                    assert!(approved, "{file}: {call} in `{}` comes before the quit is approved", src[start..].lines().next().unwrap_or(""));
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 3, "quit_app, quit_and_stop_agents and apply_update_relaunch");
+    }
+
+    #[test]
+    fn the_app_leaves_its_own_folder_before_it_starts_anything_that_inherits_it() {
+        let run = body_of(include_str!("lib.rs"), "run");
+        let leave = run.find("leave_app_folder();").expect("run leaves the app folder");
+        let builds = run.find("tauri::Builder").expect("run builds the app");
+        assert!(leave < builds, "{run}");
+    }
+}
+
 #[cfg(test)]
 mod working_dir_tests {
     use super::working_dir_away_from;
@@ -362,7 +425,7 @@ pub fn run() {
                 // Windows: no OS title bar above ours; the top bar draws the controls (os_integration.rs)
                 own_title_bar(app);
                 #[cfg(target_os = "macos")]
-                if let Err(e) = install_quit_menu(app.handle()) {
+                if let Err(e) = replace_the_unvetoable_quit_item(app.handle()) {
                     // The app still launches even if the menu could not be changed — ⌘Q then
                     // quits without asking.
                     eprintln!("[menu] could not install the quit item: {e}");
@@ -390,7 +453,7 @@ pub fn run() {
              * `Some` too would mean the app blocking its own restart.
              */
             if let RunEvent::ExitRequested { api, code, .. } = &event {
-                if code.is_none() && !quit_approved.load(std::sync::atomic::Ordering::SeqCst) {
+                if exit_waits_for_the_persons_confirmation(*code, quit_approved.load(std::sync::atomic::Ordering::SeqCst)) {
                     api.prevent_exit();
                     let _ = app.emit("quit-requested", ());
                     return;

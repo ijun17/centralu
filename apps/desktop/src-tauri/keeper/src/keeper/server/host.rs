@@ -109,12 +109,12 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         let mut running = desired.clone();
         // Held until the state below names the copy as the running host's, so no cleanup can take
         // it in between (#368)
-        let mut claim = None;
+        let mut held_from_cleanup_until_the_state_names_it = None;
         let mut launch: HostLaunch = if desired.host_dir.is_some() {
             let held = k.copies.claim(&desired).map_err(LaunchError::Retry)?;
             running.copy_dir = Some(held.path().to_string_lossy().to_string());
             let launch = host_proc::bundled_launch(&held.path().join("main.mjs"), &extra)?;
-            claim = Some(held);
+            held_from_cleanup_until_the_state_names_it = Some(held);
             launch
         } else {
             host_proc::source_launch(&extra)
@@ -124,7 +124,7 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         if let Ok(mut st) = k.state.lock() {
             st.source = Some(running);
         }
-        drop(claim);
+        drop(held_from_cleanup_until_the_state_names_it);
         k.write_state_file();
         Ok(launch)
     })

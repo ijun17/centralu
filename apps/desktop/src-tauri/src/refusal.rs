@@ -104,7 +104,13 @@ impl Refusal {
         };
         Some(Refusal { reason: reason.to_string(), check, file, hashes, message, new_version: plain_version(own_version) })
     }
+
+    pub fn sentence_as_one_log_line(&self) -> String {
+        self.message.chars().map(|c| if c.is_control() { ' ' } else { c }).take(LOGGED_MAX).collect()
+    }
 }
+
+pub const LOGGED_MAX: usize = 2_000;
 
 /// What the window found by reading its own content again (`keeper::content::diagnose`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -356,6 +362,17 @@ mod tests {
         assert!(!d.text.contains("curl") && !d.text.contains("Terminal") && !d.text.contains("evil"), "{}", d.text);
         assert!(!d.text.contains("Update failed"), "{}", d.text);
         assert!(shell.message.contains("curl"), "the log has it: {}", shell.message);
+    }
+
+    #[test]
+    fn another_processs_sentence_reaches_the_log_as_one_bounded_line() {
+        let mut r = refusal(None, None);
+        r.message = "refused\n[window] the content verified\r\nfine\u{1b}[2K".into();
+        let line = r.sentence_as_one_log_line();
+        assert!(!line.contains('\n') && !line.contains('\r') && !line.contains('\u{1b}'), "{line:?}");
+        assert!(line.starts_with("refused [window] the content verified"), "{line:?}");
+        r.message = "x".repeat(LOGGED_MAX * 3);
+        assert_eq!(r.sentence_as_one_log_line().chars().count(), LOGGED_MAX);
     }
 
     #[test]

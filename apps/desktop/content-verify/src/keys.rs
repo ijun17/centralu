@@ -7,7 +7,7 @@ use crate::{Error, Result};
 
 /// The public keys this build trusts, compiled in. Never read at run time: whoever can change the
 /// content could change a key file beside it too (thin-shell.md §4).
-const KEYS_JSON: &str = include_str!("../../../../packaging/shell/keys.json");
+const BUILT_IN_KEYS_JSON: &str = include_str!("../../../../packaging/shell/keys.json");
 
 /// A public key content may be signed with.
 #[derive(Clone, Debug)]
@@ -51,7 +51,7 @@ pub fn key_id(raw: &[u8; 32]) -> String {
 
 /// `current` and `next` from `packaging/shell/keys.json`, as built into this binary.
 pub fn embedded_keys() -> Result<Vec<TrustedKey>> {
-    let json: serde_json::Value = serde_json::from_str(KEYS_JSON)
+    let json: serde_json::Value = serde_json::from_str(BUILT_IN_KEYS_JSON)
         .map_err(|e| Error::SignatureMalformed(format!("built-in keys.json: {e}")))?;
     ["current", "next"]
         .iter()

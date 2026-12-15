@@ -128,6 +128,23 @@ mod tests {
         assert!(!keeper_same_build(None, &app));
     }
 
+    #[test]
+    fn a_launched_keeper_is_waited_for_past_the_stop_of_the_keeper_on_its_way_out() {
+        use crate::host_proc::{STOP_FOR_UPDATE_WAIT, STOP_GRACE, STOP_WAIT};
+        let outgoing_keepers_stop = STOP_FOR_UPDATE_WAIT + STOP_GRACE + STOP_WAIT;
+        assert!(KEEPER_ANSWERS_WITHIN > outgoing_keepers_stop, "{KEEPER_ANSWERS_WITHIN:?} <= {outgoing_keepers_stop:?}");
+    }
+
+    #[test]
+    fn the_legacy_data_folder_moves_before_the_new_one_is_created() {
+        let src = include_str!("link.rs");
+        let start = src.find(&["fn launch", "_keeper("].concat()).expect("launch_keeper");
+        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+        let moved = body.find("prepare_default_dir(").expect("the legacy folder is moved");
+        let created = body.find("create_dir_all(").expect("the data folder is created");
+        assert!(moved < created, "{body}");
+    }
+
     /// Any change to what the UI is given counts, not a list of named fields, so a field added to
     /// `HostBuild` reaches the UI without being named.
     #[test]
@@ -421,7 +438,7 @@ impl KeeperLink {
             // The full sentence the shell gave is for the log; the dialog is built from the check, the file, the hashes and
             // this window's version only
             // One line in the log, whatever the sentence holds (it is another process's text)
-            let sentence: String = r.message.chars().map(|c| if c.is_control() { ' ' } else { c }).take(2_000).collect();
+            let sentence = r.sentence_as_one_log_line();
             crate::shell::log(&self.data, &format!("showing why signed content was refused ({}): {sentence}", r.reason));
             crate::refusal::show(app, crate::refusal::dialog(&r), crate::keeper::log_path(&self.data), open);
         }

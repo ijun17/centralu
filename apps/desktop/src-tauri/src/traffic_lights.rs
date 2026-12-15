@@ -29,7 +29,7 @@ const INSET_X: f64 = 19.0;
 pub fn install(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
 
-    apply(&window);
+    apply_on_main_thread(&window);
 
     // Why this has to reposition a few more times right after the event:
     // macOS 26 **delivers the resize event first and settles the window frame afterward.** So
@@ -54,7 +54,7 @@ pub fn install(app: &tauri::AppHandle) {
                     std::thread::sleep(std::time::Duration::from_millis(wait_ms));
                     let inner = w.clone();
                     // AppKit can only be touched from the main thread.
-                    if w.run_on_main_thread(move || apply(&inner)).is_err() {
+                    if w.run_on_main_thread(move || apply_on_main_thread(&inner)).is_err() {
                         return; // The window is gone — nothing left to do.
                     }
                 }
@@ -73,28 +73,28 @@ pub fn install(app: &tauri::AppHandle) {
             event,
             WindowEvent::Resized(_) | WindowEvent::Moved(_) | WindowEvent::Focused(_) | WindowEvent::ScaleFactorChanged { .. }
         ) {
-            apply(&w);
+            apply_on_main_thread(&w);
             let _ = tx.send(());
         }
     });
 }
 
-fn apply(window: &tauri::WebviewWindow) {
-    let Ok(ptr) = window.ns_window() else { return };
+fn apply_on_main_thread(window: &tauri::WebviewWindow) {
+    let Some(ns) = ns_window_living_as_long_as(window) else { return };
+    unsafe { place_on_main_thread(ns) }
+}
+
+fn ns_window_living_as_long_as(window: &tauri::WebviewWindow) -> Option<&NSWindow> {
+    let ptr = window.ns_window().ok()?;
     if ptr.is_null() {
-        return;
+        return None;
     }
-    // SAFETY: the pointer Tauri gives us is this window's NSWindow. Only used while the window
-    // is alive.
-    unsafe {
-        let ns: &NSWindow = &*(ptr as *const NSWindow);
-        place(ns);
-    }
+    Some(unsafe { &*(ptr as *const NSWindow) })
 }
 
 /// # Safety
 /// `ns` has to be a live NSWindow, and this must only be called from the main thread.
-unsafe fn place(ns: &NSWindow) {
+unsafe fn place_on_main_thread(ns: &NSWindow) {
     let Some(close) = ns.standardWindowButton(NSWindowButton::CloseButton) else { return };
     let Some(bar) = close.superview() else { return };
 

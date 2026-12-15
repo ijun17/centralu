@@ -142,6 +142,14 @@ mod tests {
     }
 
     #[test]
+    fn a_writer_created_within_one_windows_clock_tick_after_its_record_is_still_its_writer() {
+        let lock = parse(&said()).unwrap();
+        let at = lock.at.unwrap();
+        assert_eq!(writer(&lock, live, no_start, |_| Some(1_800_000_000_000 + 10), at + 1), Some(true));
+        assert_eq!(writer(&lock, live, no_start, |_| Some(1_800_000_000_000 + CLOCK_TICK_MS + 1), at + 1), Some(false));
+    }
+
+    #[test]
     fn a_writer_that_cannot_be_identified_counts_only_while_its_record_is_young() {
         let lock = parse(&said()).unwrap();
         let at = lock.at.unwrap();

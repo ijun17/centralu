@@ -84,7 +84,7 @@ pub(super) fn from_this_user(stream: &std::os::unix::net::UnixStream, log: fn(&s
 
 /// Starts a thread for one connection, or returns why the OS refused one (the caller drops the
 /// connection and undoes its bookkeeping) instead of panicking (`thread::spawn`).
-pub(super) fn spawn<F: FnOnce() + Send + 'static>(name: &str, f: F) -> io::Result<()> {
+pub(super) fn spawn_without_panicking<F: FnOnce() + Send + 'static>(name: &str, f: F) -> io::Result<()> {
     thread::Builder::new().name(name.to_string()).spawn(f).map(|_| ())
 }
 
@@ -114,7 +114,8 @@ pub(crate) mod few_descriptors {
         let stdout = String::from_utf8_lossy(&out.stdout);
         // Not the exit status alone: a test whose code under test ends the process (`exit(0)`)
         // would read as a pass.
-        assert!(out.status.success() && stdout.contains("1 passed"), "the child run failed:\n{stdout}\n{stderr}");
+        let ran_to_its_end_not_merely_exited_with_zero = out.status.success() && stdout.contains("1 passed");
+        assert!(ran_to_its_end_not_merely_exited_with_zero, "the child run failed:\n{stdout}\n{stderr}");
         Some(stderr)
     }
 

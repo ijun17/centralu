@@ -206,7 +206,7 @@ pub fn install_with(carried: &Carried, shell_dir: &Path, fail: &dyn Fn(Step) -> 
     let old = shell_dir.join(OLD);
     remove_any(&new).map_err(|e| format!("cannot remove a leftover {}: {e}", new.display()))?;
 
-    let copied = fail(Step::Copy).and_then(|()| copy_tree(&carried.app, &new));
+    let copied = fail(Step::Copy).and_then(|()| copy_without_extended_attributes(&carried.app, &new));
     if let Err(e) = copied {
         let _ = remove_any(&new);
         return Err(format!("could not copy the shell into {}: {e}", new.display()));
@@ -261,14 +261,14 @@ pub fn recover(shell_dir: &Path) -> bool {
 
 /// Copies files and folders with their permission bits and nothing else: no extended attributes (a
 /// quarantine flag on the window's bundle must not follow the shell), no symlinks (refused).
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_without_extended_attributes(from: &Path, to: &Path) -> io::Result<()> {
     DirBuilder::new().mode(0o755).create(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         let meta = fs::symlink_metadata(entry.path())?;
         let dest = to.join(entry.file_name());
         if meta.is_dir() {
-            copy_tree(&entry.path(), &dest)?;
+            copy_without_extended_attributes(&entry.path(), &dest)?;
         } else if meta.is_file() {
             let mut src = fs::File::open(entry.path())?;
             let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&dest)?;

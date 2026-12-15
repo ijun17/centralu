@@ -151,10 +151,15 @@ pub(crate) fn trash_path(path: String) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 fn send_to_trash(path: &std::path::Path) -> Result<(), trash::Error> {
+    trash_without_a_finder_automation_prompt().delete(path)
+}
+
+#[cfg(target_os = "macos")]
+fn trash_without_a_finder_automation_prompt() -> trash::TrashContext {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
     let mut ctx = trash::TrashContext::default();
     ctx.set_delete_method(DeleteMethod::NsFileManager);
-    ctx.delete(path)
+    ctx
 }
 
 /// On Linux, the default backend already is the OS's own trash.
@@ -176,7 +181,8 @@ fn send_to_trash(path: &std::path::Path) -> Result<(), trash::Error> {
 #[cfg(target_os = "windows")]
 fn send_to_trash(path: &std::path::Path) -> Result<(), trash::Error> {
     let owned = path.to_path_buf();
-    std::thread::spawn(move || trash::delete(&owned))
+    let a_thread_with_no_com_apartment_yet = std::thread::spawn(move || trash::delete(&owned));
+    a_thread_with_no_com_apartment_yet
         .join()
         .unwrap_or_else(|_| Err(trash::Error::Unknown { description: "the trash thread panicked".into() }))
 }
@@ -402,13 +408,16 @@ fn windows_alias(kind: &str) -> &'static str {
 /// Not heard on a Windows machine yet: the alert still also flashes the taskbar button (`request_user_attention`).
 #[cfg(windows)]
 fn play_sound(kind: &str) {
-    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT};
-    let alias: Vec<u16> = windows_alias(kind).encode_utf16().chain(std::iter::once(0)).collect();
-    // SAFETY: `alias` is a NUL-terminated UTF-16 name (SND_ALIAS); winmm copies a name before the call returns, so dropping it after is fine.
-    let played = unsafe { PlaySoundW(alias.as_ptr(), std::ptr::null_mut(), SND_ALIAS | SND_ASYNC | SND_NODEFAULT) };
-    if played == 0 {
+    if !play_alias_from_a_name_winmm_copies_before_returning(windows_alias(kind)) {
         eprintln!("[alert] failed to play sound ({})", windows_alias(kind));
     }
+}
+
+#[cfg(windows)]
+fn play_alias_from_a_name_winmm_copies_before_returning(alias: &str) -> bool {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT};
+    let nul_terminated: Vec<u16> = alias.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe { PlaySoundW(nul_terminated.as_ptr(), std::ptr::null_mut(), SND_ALIAS | SND_ASYNC | SND_NODEFAULT) != 0 }
 }
 
 /// Deliberately silent, and deliberately not a compile error, where there is no way to play a sound here.
@@ -422,12 +431,13 @@ fn play_sound(_kind: &str) {}
 /// because the caller knows what it was trying to play, and "could not play a sound"
 /// without the reason is the kind of log line nobody can act on.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn spawn_and_reap(program: &str, args: &[&str]) -> std::io::Result<()> {
+fn spawn_and_reap(program: &str, args: &[&str]) -> std::io::Result<u32> {
     let mut child = std::process::Command::new(program).args(args).spawn()?;
+    let pid = child.id();
     std::thread::spawn(move || {
         let _ = child.wait();
     });
-    Ok(())
+    Ok(pid)
 }
 
 /// Says a thing once. Repeating it on every alert would itself become the noise.
@@ -445,6 +455,63 @@ pub(crate) fn focus_window(app: AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_trash_tests {
+    use super::send_to_trash;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(reserved: *const std::ffi::c_void, coinit: u32) -> i32;
+    }
+
+    const COINIT_MULTITHREADED: u32 = 0;
+
+    fn join_the_multithreaded_com_apartment() {
+        let hr = unsafe { CoInitializeEx(std::ptr::null(), COINIT_MULTITHREADED) };
+        assert!(hr >= 0, "CoInitializeEx: {hr:#x}");
+    }
+
+    #[test]
+    fn trashing_from_a_thread_already_in_the_multithreaded_com_apartment_does_not_panic() {
+        join_the_multithreaded_com_apartment();
+        let file = std::env::temp_dir().join(format!("cc-trash-from-a-multithreaded-apartment-{}.txt", std::process::id()));
+        std::fs::write(&file, "x").unwrap();
+        let trashed = send_to_trash(&file);
+        let left_in_place = file.exists();
+        let _ = std::fs::remove_file(&file);
+        assert!(trashed.is_ok(), "{trashed:?}");
+        assert!(!left_in_place);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_trash_tests {
+    use super::trash_without_a_finder_automation_prompt;
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+
+    #[test]
+    fn the_trash_never_asks_finder_so_no_automation_prompt_can_stop_a_delete() {
+        assert!(matches!(trash_without_a_finder_automation_prompt().delete_method(), DeleteMethod::NsFileManager));
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod reaping_tests {
+    use super::spawn_and_reap;
+    use std::time::Duration;
+
+    fn exists_even_as_a_zombie(pid: u32) -> bool {
+        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+    }
+
+    #[test]
+    fn a_played_sound_leaves_no_zombie_behind() {
+        let pid = spawn_and_reap("/bin/sh", &["-c", "exit 0"]).expect("sh starts");
+        let reaped = crate::host_proc::wait_until(Duration::from_secs(10), || !exists_even_as_a_zombie(pid));
+        assert!(reaped, "the child {pid} was never reaped");
     }
 }
 
