@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
-import { HeldKeys, createListeners } from '@cc/common'
+import { createListeners } from '@cc/common'
 import { USER_APP_SCOPE, appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from './app-process.js'
@@ -181,27 +181,11 @@ export class ExternalApps {
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
-  private readonly released = new HeldKeys()
-
-  async releaseProject<T>(projectId: string, during: () => Promise<T>): Promise<T> {
-    this.released.hold(projectId)
-    try {
-      if (this.scopes.has(projectId)) this.dropScope(projectId)
-      await this.projectStopped(projectId)
-      return await during()
-    } finally {
-      const last = this.released.letGo(projectId)
-      this.refresh()
-      if (last) this.resumeBusy('when its folder was let go of for a while', projectId)
-    }
-  }
-
   refresh(): void {
     if (this.disposed) return
     const want = new Map<string, Scope>()
     want.set(USER_APP_SCOPE, { key: USER_APP_SCOPE, projectId: null, root: this.deps.dataRoot, trusted: true })
     for (const p of this.deps.projects()) {
-      if (this.released.has(p.id)) continue
       want.set(p.id, { key: p.id, projectId: p.id, root: p.path, trusted: p.trusted })
     }
     for (const key of [...this.scopes.keys()]) {
@@ -215,21 +199,20 @@ export class ExternalApps {
     }
     if (!this.resumeScheduled) {
       this.resumeScheduled = true
-      this.resumeTimer = setTimeout(() => this.resumeBusy('when Centralu last stopped'), this.timing.resumeBusyMs)
+      this.resumeTimer = setTimeout(() => this.resumeBusy(), this.timing.resumeBusyMs)
       this.resumeTimer.unref()
     }
   }
 
-  private resumeBusy(when: string, projectId?: string): void {
-    if (projectId === undefined) this.resumeTimer = null
+  private resumeBusy(): void {
+    this.resumeTimer = null
     if (this.disposed) return
     for (const rec of this.busyBook.list()) {
-      if ((projectId !== undefined && rec.projectId !== projectId) || (rec.projectId !== null && this.released.has(rec.projectId))) continue
       const ref = { projectId: rec.projectId, appId: rec.appId }
       this.busyBook.set(appKeyOf(ref), null)
       const e = this.find(ref)
       if (!e || this.blocker(e) || !e.manifest?.uses.background) continue
-      console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) ${when} — starting it again`)
+      console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
       this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[apps] ${this.label(ref)} could not start again: ${err.message}`))
     }
   }

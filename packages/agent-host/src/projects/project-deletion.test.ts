@@ -92,7 +92,6 @@ describe('deleting a project', () => {
       },
       worktreeRoot: path.join(root, 'worktrees'),
       record: { startingIn: new Map() },
-      releaseProjectApps: <T,>(_id: string, during: () => Promise<T>) => during(),
     } as unknown as ProjectDeletionHost
     const forgetProject = vi.fn()
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
@@ -120,7 +119,6 @@ describe('deleting a project', () => {
       },
       worktreeRoot: path.join(root, 'worktrees'),
       record: { startingIn: new Map() },
-      releaseProjectApps: <T,>(_id: string, during: () => Promise<T>) => during(),
     } as unknown as ProjectDeletionHost
     const deleteProject = vi.fn()
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: deleteProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })

@@ -2,13 +2,12 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, type Release, type Settled, type SettleHost } from './places.js'
+import { settlePlace, type Settled, type SettleHost } from './places.js'
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
   readonly record: SettleHost['record']
   trashWithProject: (sessionId: string) => Promise<void>
   forgetProjectApps: (projectId: string) => void
-  releaseProjectApps: Release
   readonly worktreeRoot: string
 }
 
@@ -39,7 +38,7 @@ export class ProjectDeletion {
   settlePlace(projectId: string): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
-    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.host.releaseProjectApps(id, () => this.projects.files.releaseWatchers(id, during)), stopping: this.stopping.signal }, projectId)
+    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId)
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)

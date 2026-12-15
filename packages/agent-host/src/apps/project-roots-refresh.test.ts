@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -8,6 +9,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { MANIFEST_FILE, MANIFEST_VERSION } from './external/manifest.js'
+import { PROJECT_APPS, plantApp } from './external/test-helpers.js'
 import { realOs } from '../os/real.js'
 
 const { files, paths } = realOs()
@@ -73,5 +75,31 @@ describe('a project registered by any path is scanned for apps (#2879)', () => {
     await mgr.projects.deletion.deleteProject(info.id)
     await eventually(() => order.includes('refresh'))
     expect(order).toEqual(['forget', 'refresh'])
+  })
+})
+
+describe("a place's apps never run on the machine that holds it (#2932)", () => {
+  const movable = (folder: string): boolean => {
+    try {
+      files.renameSync(folder, `${folder}-moved`)
+    } catch {
+      return false
+    }
+    files.renameSync(`${folder}-moved`, folder)
+    return true
+  }
+
+  it('lists and watches the apps of a project of this machine, never those that came with a place', async () => {
+    const project = await mgr.projects.creation.createProject('board')
+    plantApp(join(project.path, ...PROJECT_APPS), 'notes')
+    const id = randomUUID()
+    const clone = join(root, 'places', id, 'board')
+    plantApp(join(clone, ...PROJECT_APPS), 'notes')
+    rootManifest(clone)
+    store.projects.addPlace({ id, path: clone, name: 'board' }, { hub: { id: 'hub', name: 'Hub' }, project: { id: 'p', name: 'board' } })
+    await eventually(() => apps.externalApps.list().some((a) => a.projectId === project.id))
+    apps.externalApps.refresh()
+    expect(apps.externalApps.list().map((a) => a.projectId)).toEqual([project.id])
+    if (process.platform === 'win32') expect([movable(join(root, 'places', id)), movable(paths.path.dirname(project.path))]).toEqual([true, false])
   })
 })

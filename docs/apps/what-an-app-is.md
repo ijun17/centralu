@@ -55,8 +55,12 @@ visibility is not read as the default: the side that is wrong stays closed.
 
 - Only the **registered project root** is scanned, never a worktree. A worktree carries its own copy
   of the folder, but the app runs once per project and worktree sessions use the root's app.
+- A **place** (a project's clone on a linked machine, made for a session started there) is never
+  scanned either (owner 2026-12-15, #2932): the app files come with the copy, but a project's apps run
+  only from the hub's own project folder, and an agent in the place reaches them there through the link
+  ([start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)).
 - A root is scanned and watched from the moment it is registered, by whichever path registers it
-  (the window, the Assistant's `create_project` and `add_project`, a place, a user-folder app made a
+  (the window, the Assistant's `create_project` and `add_project`, a user-folder app made a
   project): the store raises one "project roots changed" signal after each committed write of a
   project's id, path or trust, and the app runtime reads the roots again on it (#2879).
 - The root's own `centralu.app.json` is read with it, and the root is always watched, so a manifest

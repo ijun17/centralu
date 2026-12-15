@@ -48,7 +48,6 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
       emit: (...a) => source.emit(...a),
       firstTool: (...a) => source.firstTool(...a),
       forgetProjectApps: (...a) => source.forgetProjectApps(...a),
-      releaseProjectApps: (projectId, during) => source.releaseProjectApps(projectId, during),
       get hostCards() {
         return source.hostCards
       },

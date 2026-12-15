@@ -50,7 +50,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
   const externalApps = new ExternalApps({
-    projects: () => store.projects.projectRoots(),
+    projects: () => store.projects.appRoots(),
     dataRoot: deps.dataRoot,
     reservedIds: RESERVED_APP_IDS,
     runs: storeRunLedger(store),

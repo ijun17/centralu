@@ -1,7 +1,6 @@
 import { lstatSync, watch, type FSWatcher } from 'node:fs'
 import { resolve } from 'node:path'
 import { wireJoin, wireParent } from '@cc/protocol'
-import { HeldKeys } from '@cc/common'
 import { traitsFor } from '../os.js'
 import { safeJoin } from './fs.js'
 import { assertExistingPathSync, isMissingPathError } from './path-guard.js'
@@ -20,7 +19,7 @@ export class DirWatchers {
   private pending = new Map<string, Set<string>>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private closed = false
-  private readonly released = new HeldKeys()
+  private readonly released = new Map<string, number>()
 
   constructor(
     private onChange: (projectId: string, dirs: string[]) => void,
@@ -150,13 +149,15 @@ export class DirWatchers {
     const cur = this.byProject.get(projectId)
     if (cur) closeAll(cur)
     this.byProject.delete(projectId)
-    this.released.hold(projectId)
+    this.released.set(projectId, (this.released.get(projectId) ?? 0) + 1)
     try {
       return await during()
     } finally {
-      const last = this.released.letGo(projectId)
+      const left = (this.released.get(projectId) ?? 1) - 1
+      if (left > 0) this.released.set(projectId, left)
+      else this.released.delete(projectId)
       const entry = this.wants.get(projectId)
-      const rels = entry && !this.closed && last ? [...entry.by.values()].flat() : []
+      const rels = entry && !this.closed && left === 0 ? [...entry.by.values()].flat() : []
       if (entry && rels.length) this.apply(projectId, entry.root, rels)
       for (const rel of new Set(rels)) this.schedule(projectId, rel)
     }
