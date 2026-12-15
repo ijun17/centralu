@@ -5,6 +5,7 @@ import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import type { SessionAssistant } from './assistant/index.js'
 import { assistantMemory } from './transcript-view.js'
+import { freshStartKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
 export type LaunchInputsHost = Pick<SessionCore, 'store'> &
@@ -31,6 +32,7 @@ export class LaunchInputs {
   }
 
   assistantMemory(sessionId: string): string {
-    return assistantMemory(this.host.store.messages, sessionId)
+    const start = this.host.store.settings.wholeNumberSetting(freshStartKey(sessionId))
+    return start === null ? '' : assistantMemory(this.host.store.messages, sessionId, start + 1)
   }
 }

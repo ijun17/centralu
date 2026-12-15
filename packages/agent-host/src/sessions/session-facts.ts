@@ -29,6 +29,8 @@ export function isAssistantRow(m: Pick<SessionInfo, 'kind' | 'projectId'>): bool
   return isAssistantKind(m.kind) && !m.projectId
 }
 
+export const freshStartKey = (sessionId: string) => `fresh_start:${sessionId}`
+
 export const ASSISTANT_NOTE_SEAT = 'assistant'
 
 export function noteSeat(projectId: string | null, assistant: boolean): string | null {

@@ -50,6 +50,8 @@ Next: sessions(action="read", args={sessionId: "s4"}) reads one.
 
 ## the Centralu tools see only this app's sessions > an Assistant that switched tools inherits the past conversation
 
+## the Centralu tools see only this app's sessions > a resumed Assistant is handed the same past conversation as its fresh start
+
 ## the Centralu tools see only this app's sessions > an old row that has a source is not carried into the Assistant's handoff memory
 
 ## the Centralu tools see only this app's sessions > switching tools drops model, effort, verbosity, and tier — words not in the other tool's dictionary

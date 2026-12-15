@@ -9,7 +9,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryM
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
-import { freshStartKey } from './session-start.js'
+import { freshStartKey } from './session-facts.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
