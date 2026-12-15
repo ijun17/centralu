@@ -2090,7 +2090,6 @@
     "tooling/project-board-system.test.ts": 16.4,
     "tooling/project-board-wait-checks.test.ts": 9.2,
     "tooling/project-board-wait-policy.test.ts": 0,
-    "tooling/promises.test.ts": 0.3,
     "tooling/pure-calls.test.ts": 1.5,
     "tooling/quality.test.ts": 0.1,
     "tooling/release-guard.test.ts": 0.6,
