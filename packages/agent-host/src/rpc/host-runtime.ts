@@ -5,6 +5,7 @@ import type { Drain } from '../drain.js'
 import { detectToken } from '../elevation.js'
 import { HostRequests } from '../host-requests.js'
 import { createMemoryProbe } from '../memory-probe.js'
+import { startStallWatch } from '../lifecycle/stall-watch.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from '../lifecycle/used-credentials-file.js'
 import { Router, type RoutedMachine } from '../links/router.js'
@@ -38,6 +39,7 @@ export function windowHost(deps: WindowHostDeps) {
   const devTabs = launch.startedByServe || launch.serveState ? undefined : new DevTabs()
   const memoryProbe = createMemoryProbe()
   memoryProbe.start()
+  startStallWatch({ calls: deps.drain })
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),

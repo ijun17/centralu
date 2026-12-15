@@ -19,7 +19,13 @@ function cutMessage(boundMs: number): string {
   )
 }
 
-type Entry = { label: string; cut: (e: DrainCut) => void }
+type Entry = { label: string; started: number; cut: (e: DrainCut) => void }
+
+export const SLOW_CALL_MS = 1_000
+const SLOW_KEPT = 5
+
+export type RunningCall = { label: string; ms: number }
+export type SlowCall = { label: string; ms: number; endedAt: number }
 
 export type DrainReport = {
   waitedFor: number
@@ -31,6 +37,9 @@ export class Drain {
   private readonly inflight = new Set<Entry>()
   private refusing = false
   private idle: (() => void)[] = []
+  private slow: SlowCall[] = []
+
+  constructor(private readonly now: () => number = Date.now) {}
 
   get draining(): boolean {
     return this.refusing
@@ -38,6 +47,15 @@ export class Drain {
 
   get running(): number {
     return this.inflight.size
+  }
+
+  calls(): RunningCall[] {
+    const at = this.now()
+    return [...this.inflight].map((e) => ({ label: e.label, ms: at - e.started }))
+  }
+
+  recentSlow(): SlowCall[] {
+    return [...this.slow]
   }
 
   track<T>(label: string, run: () => Promise<T>): Promise<T> {
@@ -48,10 +66,11 @@ export class Drain {
         if (settled) return false
         settled = true
         this.inflight.delete(entry)
+        this.noteIfSlow(entry)
         if (this.inflight.size === 0) for (const r of this.idle.splice(0)) r()
         return true
       }
-      const entry: Entry = { label, cut: (e) => settle() && reject(e) }
+      const entry: Entry = { label, started: this.now(), cut: (e) => settle() && reject(e) }
       this.inflight.add(entry)
       Promise.resolve()
         .then(run)
@@ -60,6 +79,13 @@ export class Drain {
           (e: unknown) => settle() && reject(e),
         )
     })
+  }
+
+  private noteIfSlow(entry: Entry): void {
+    const endedAt = this.now()
+    const ms = endedAt - entry.started
+    if (ms < SLOW_CALL_MS) return
+    this.slow = [...this.slow, { label: entry.label, ms, endedAt }].slice(-SLOW_KEPT)
   }
 
   async drain(boundMs: number): Promise<DrainReport> {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Question, QuestionAnswer } from '@cc/protocol/client'
 import { Button } from '../../components/Button.js'
-import { useStore } from '../../store/store.js'
+import { STILL_SENDING_ANSWER, useStore } from '../../store/store.js'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 export function answersOnPick(questions: Question[]): boolean {
@@ -23,6 +23,7 @@ export function QuestionCard({
   const [otherText, setOtherText] = useState<Record<number, string>>({})
   const [active, setActive] = useState(0)
   const [sending, setSending] = useState(false)
+  const [unsure, setUnsure] = useState(false)
   const inFlight = useRef(false)
 
   const toggle = (qi: number, label: string, multi: boolean) => {
@@ -54,12 +55,10 @@ export function QuestionCard({
     if (inFlight.current) return
     inFlight.current = true
     setSending(true)
-    try {
-      await answer(sessionId, requestId, answers)
-    } finally {
-      inFlight.current = false
-      setSending(false)
-    }
+    const outcome = await answer(sessionId, requestId, answers)
+    if (outcome === 'unsure') return setUnsure(true)
+    inFlight.current = false
+    setSending(false)
   }
 
   const submit = async () => {
@@ -186,7 +185,9 @@ export function QuestionCard({
           {sending ? 'Sending…' : 'Answer'}
         </Button>
         <span className="text-xs text-ink-faint">
-          {ready
+          {unsure
+            ? STILL_SENDING_ANSWER
+            : ready
             ? 'Sends your choice back to the agent'
             : tabbed
               ? `${answered.filter(Boolean).length} of ${questions.length} answered`

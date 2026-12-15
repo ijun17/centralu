@@ -207,7 +207,7 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     FakeWebSocket.last.ready()
 
     const call = rpc.call('sessions.list', {})
-    const assertion = expect(call).rejects.toMatchObject({ code: 'timeout', retryable: true })
+    const assertion = expect(call).rejects.toMatchObject({ code: 'timeout', retryable: true, sent: true })
     await vi.advanceTimersByTimeAsync(5001)
     await assertion
 
@@ -222,7 +222,7 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     FakeWebSocket.last.drop()
 
     const call = rpc.call('sessions.list', {})
-    const assertion = expect(call).rejects.toMatchObject({ code: 'timeout' })
+    const assertion = expect(call).rejects.toMatchObject({ code: 'timeout', sent: false })
     await vi.advanceTimersByTimeAsync(5001)
     await assertion
 

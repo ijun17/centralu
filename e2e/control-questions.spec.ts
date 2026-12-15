@@ -61,6 +61,31 @@ test('Two clicks, or a click and Enter, on a single-choice option send one answe
   await expect(page.getByTestId('chat-stream')).not.toContainText('Answer received: Ramen')
 })
 
+test('An answer that outlives its call budget is not reported as failed: the card says it is still sending until the question resolves (#2944)', async ({
+  page,
+}) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'q')
+  await page.evaluate(() => {
+    const m = (window as any).__mock
+    m.agents.answerQuestion = async () => {
+      throw Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', retryable: true, sent: true })
+    }
+  })
+  await emitEvent(page, 0, { type: 'question_request', requestId: 'q1', questions: [QUESTIONS[0]] })
+
+  await page.getByTestId('question-option').filter({ hasText: 'Ramen' }).click()
+
+  const card = page.getByTestId('question-card')
+  await expect(card).toContainText('Still sending your answer — Centralu is slow to respond')
+  await expect(page.getByTestId('question-submit')).toBeDisabled()
+  await expect(page.getByTestId('question-submit')).toHaveText('Sending…')
+  await expect(page.getByText('RPC timed out')).toHaveCount(0)
+
+  await emitEvent(page, 0, { type: 'question_resolved', requestId: 'q1' })
+  await expect(card).toHaveCount(0)
+})
+
 test('A single-choice question still opens "Other" without sending, and Answer sends the typed text (#543)', async ({
   page,
 }) => {

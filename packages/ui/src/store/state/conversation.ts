@@ -4,6 +4,8 @@ import type {
 } from '@cc/protocol/client'
 import type { ChatAttachment, ChatItem } from '../transcript.js'
 
+export type AnswerOutcome = 'sent' | 'unsure' | 'failed'
+
 export type Draft = { text: string; attachments: ChatAttachment[] }
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 
@@ -50,7 +52,7 @@ export type ConversationSlice = {
     decision: 'allow' | 'deny' | 'always',
     scope?: 'session' | 'project',
   ): Promise<void>
-  answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): Promise<boolean>
+  answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): Promise<AnswerOutcome>
   interrupt(sessionId: string): Promise<void>
   stopBackgroundTask(sessionId: string, taskId: string): Promise<void>
   clearBackgroundTasks(sessionId: string): Promise<void>
