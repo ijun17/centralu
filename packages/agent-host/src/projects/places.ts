@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { ProjectInfo } from '@cc/protocol'
 import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore, SessionRecord } from '../sessions/port.js'
-import type { ProjectRegistry } from './project-registry.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
@@ -20,7 +19,7 @@ export type PlaceSpec = { project: { id: string; name: string }; git: string; br
 
 export async function makePlace(
   host: PlaceHost,
-  registry: Pick<ProjectRegistry, 'projectInfo'>,
+  registry: { projectInfo: (id: string, path: string) => Promise<ProjectInfo> },
   clone: (git: string, into: string, cwd: string) => Promise<void>,
   hub: { id: string; name: string },
   spec: PlaceSpec,
