@@ -37,7 +37,7 @@ async function recycle(os: TrashOs, full: HostPath): Promise<void> {
   const id = freeName(os, bin)
   const moved = path.join(bin, `$R${id}`)
   const info = path.join(bin, `$I${id}`)
-  const record = recycleRecord(full, await treeBytes(os, full), os.clock.now())
+  const record = recycleRecord(full, await sizeForRecord(os, full), os.clock.now())
   try {
     await os.files.promises.writeFile(info, record, { flag: 'wx' })
   } catch (e) {
@@ -77,11 +77,11 @@ function freeName(os: TrashOs, bin: HostPath): string {
   return refuseMove(`no free name in ${bin}`)
 }
 
-async function treeBytes(os: TrashOs, at: HostPath): Promise<number> {
+async function sizeForRecord(os: TrashOs, at: HostPath): Promise<number> {
   const s = await os.files.promises.lstat(at)
   if (!s.isDirectory()) return s.size
   let sum = 0
-  for (const name of await os.files.promises.readdir(at)) sum += await treeBytes(os, os.paths.path.join(at, name))
+  for (const name of await os.files.promises.readdir(at)) sum += await sizeForRecord(os, os.paths.path.join(at, name))
   return sum
 }
 
@@ -118,7 +118,7 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   const { path } = os.paths
   const home = os.env.home
   const dataHome = os.env.get('XDG_DATA_HOME') || path.join(home, '.local', 'share')
-  const drives = wslDrives(readOrNull(os, '/proc/sys/kernel/osrelease'), readOrNull(os, '/etc/wsl.conf'))
+  const drives = wslDrives(textIfThere(os, '/proc/sys/kernel/osrelease'), textIfThere(os, '/etc/wsl.conf'))
   if (drives && /^[a-z](\/|$)/i.test(full.slice(drives.length)) && full.startsWith(drives)) refuseMove(`${full} is on a Windows drive, where neither Windows nor Linux would list it as deleted`)
   const dev = os.files.statSync(path.dirname(full)).dev
   if (deviceOf(os, dataHome) === dev) return { dir: path.join(dataHome, 'Trash'), shownPath: (p) => p }
@@ -133,7 +133,7 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   return { dir, shownPath: (p) => path.relative(top, p) }
 }
 
-function readOrNull(os: TrashOs, file: HostPath): string | null {
+function textIfThere(os: TrashOs, file: HostPath): string | null {
   try {
     return os.files.readFileSync(file, 'utf8')
   } catch {
