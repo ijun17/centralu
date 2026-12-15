@@ -149,7 +149,6 @@ packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-non-nul
 packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/external/app-check.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/app-check.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/apps/external/app-folders.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/app-lifecycle.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/apps/external/app-lifecycle.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/apps/external/app-process.ts @typescript-eslint/no-non-null-assertion 1
@@ -198,8 +197,6 @@ packages/agent-host/src/kernel/cli-version.ts @typescript-eslint/no-unsafe-type-
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/lifecycle/handed-token.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/lifecycle/host-process.test.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/lifecycle/host-process.test.ts @typescript-eslint/no-unnecessary-type-assertion 10
 packages/agent-host/src/lifecycle/launch-env.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/shutdown.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/steps.ts @typescript-eslint/no-non-null-assertion 1
@@ -209,7 +206,7 @@ packages/agent-host/src/lifecycle/work-job.ts @typescript-eslint/no-non-null-ass
 packages/agent-host/src/lifecycle/work-job.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/links/links.test.ts @typescript-eslint/await-thenable 7
+packages/agent-host/src/links/links.test.ts @typescript-eslint/await-thenable 4
 packages/agent-host/src/links/links.test.ts @typescript-eslint/no-base-to-string 2
 packages/agent-host/src/links/links.test.ts @typescript-eslint/prefer-promise-reject-errors 1
 packages/agent-host/src/links/node-floor.ts @typescript-eslint/no-non-null-assertion 1
