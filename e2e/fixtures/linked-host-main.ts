@@ -21,6 +21,7 @@ import { onExternalAppListChanged } from '../../packages/agent-host/src/apps/app
 import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { randomBytes } from 'node:crypto'
+import { hubSelfId } from '../../packages/agent-host/src/links/self-id.js'
 
 const { values } = parseArgs({
   options: {
@@ -72,6 +73,7 @@ const links = new Links({
   sessionMarks: storeSessionMarks(store),
   tellPerson: (text) => console.error(`[links] to the person: ${text}`),
   registry,
+  hubSelf: () => ({ id: hubSelfId(store), name: 'Hub' }),
   tunnelFor: (record) => {
     const ssh = sshLinks.find((l) => l.id === record.id)
     if (ssh) return new SshTunnel({ target: ssh.target, remote: record.remote, configFile: ssh.configFile, log: (line) => console.error(line) })

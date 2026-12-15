@@ -6,6 +6,7 @@ import { Relay } from './real-host.js'
 import { LINKED_RELAY_PORT, MACHINE, restartRemote, startLinkedHost, startPair, type LinkedPair } from './linked-hosts.js'
 import { hubCall } from './linked-hosts-scenarios.js'
 import { dragRowToGrid } from './grid-apps.js'
+import { screenshots } from './screenshots.js'
 
 type Machine = { id: string; name: string; status: string }
 
@@ -420,6 +421,7 @@ export function linkedHostsUiTests(): void {
       const ids = async (port: number, method: 'projects.list' | 'sessions.list') => ((await hubCall(port, method, {})) as { id: string }[]).map((x) => x.id)
       const project = ((await hubCall(pair.hub.port, 'projects.list', {})) as { id: string; path: string; machine?: string }[]).find((p) => p.machine === MACHINE)!
       const session = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as { id: string }
+      const scheme = async (themeMode: 'dark' | 'light') => void (await hubCall(pair.hub.port, 'prefs.set', { patch: { themeMode } }))
       const openDialog = async () => {
         await page.getByTestId('project-menu-remote-project').click()
         await page.getByTestId('delete-project-remote-project').click()
@@ -429,9 +431,19 @@ export function linkedHostsUiTests(): void {
       await expect(page.getByTestId(`session-row-${session.id}`)).toBeVisible()
       await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected')
 
-      await test.step('while the machine is connected the dialog says nothing about when', async () => {
+      await test.step('while the machine is connected the dialog says nothing about when, and offers to move the folder to its Trash (#2874)', async () => {
         await openDialog()
         await expect(page.getByTestId('delete-project-away-note')).toHaveCount(0)
+        const box = page.getByTestId('delete-project-files-toggle')
+        await expect(box).toHaveText('Move the folder to the Trash on Remote box too')
+        await expect(box.locator('input')).toBeEnabled()
+        await expect(box.locator('input')).not.toBeChecked()
+        await screenshots(page, 'linked-delete-box', undefined, scheme)
+        await box.locator('input').check()
+        await expect(page.getByTestId('delete-project-warning')).toContainText('The folder itself goes to the Trash on Remote box')
+        await expect(page.getByTestId('delete-project-warning')).toContainText(pair.remoteSide.project)
+        await expect(page.getByTestId('delete-project-confirm')).toHaveText('Delete and trash folder')
+        await screenshots(page, 'linked-delete-ticked', undefined, scheme)
         await page.keyboard.press('Escape')
         await expect(page.getByTestId('delete-project-dialog')).toHaveCount(0)
       })
@@ -443,6 +455,10 @@ export function linkedHostsUiTests(): void {
         await expect(page.getByTestId('delete-project-away-note')).toHaveText(
           'Not connected to Remote box, so the project only leaves the list now. The rest happens on Remote box when it is connected again.',
         )
+        await expect(page.getByTestId('delete-project-files-toggle').locator('input')).toBeDisabled()
+        await expect(page.getByTestId('delete-project-files-toggle').locator('input')).not.toBeChecked()
+        await expect(page.getByTestId('delete-project-files-away')).toHaveText('Remote box is not connected, so its folder can only stay.')
+        await screenshots(page, 'linked-delete-away', undefined, scheme)
         await page.getByTestId('delete-project-name-input').fill('remote-project')
         await page.getByTestId('delete-project-confirm').click()
         await expect(page.getByTestId('delete-project-dialog')).toHaveCount(0)
