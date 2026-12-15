@@ -41,7 +41,7 @@ async function recycle(os: TrashOs, full: HostPath): Promise<void> {
   try {
     await os.files.promises.writeFile(info, record, { flag: 'wx' })
   } catch (e) {
-    await os.files.promises.rm(info, { force: true }).catch(() => {})
+    if (errnoCode(e) !== 'EEXIST') await os.files.promises.rm(info, { force: true }).catch(() => {})
     refuseMove(`its Recycle Bin record could not be written (${errnoCode(e) ?? String(e)})`)
   }
   try {
@@ -119,7 +119,7 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   const home = os.env.home
   const dataHome = os.env.get('XDG_DATA_HOME') || path.join(home, '.local', 'share')
   const drives = wslDrives(readOrNull(os, '/proc/sys/kernel/osrelease'), readOrNull(os, '/etc/wsl.conf'))
-  if (drives && /^[a-z]\//i.test(full.slice(drives.length)) && full.startsWith(drives)) refuseMove(`${full} is on a Windows drive, where neither Windows nor Linux would list it as deleted`)
+  if (drives && /^[a-z](\/|$)/i.test(full.slice(drives.length)) && full.startsWith(drives)) refuseMove(`${full} is on a Windows drive, where neither Windows nor Linux would list it as deleted`)
   const dev = os.files.statSync(path.dirname(full)).dev
   if (deviceOf(os, dataHome) === dev) return { dir: path.join(dataHome, 'Trash'), shownPath: (p) => p }
   const top = topOf(os, full, dev)

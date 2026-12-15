@@ -59,7 +59,8 @@ describe('moving a folder to the Recycle Bin, in the form Explorer reads (#2874)
     const os = windows()
     project(os, 'C:\\work\\shop')
     os.files.mkdirSync(bin, { recursive: true })
-    const failing: TrashOs = { ...os, files: { ...os.files, promises: { ...os.files.promises, writeFile: () => Promise.reject(Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' })) } } }
+    const partly = (path: string) => (os.files.writeFileSync(path, 'half'), Promise.reject(Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' })))
+    const failing: TrashOs = { ...os, files: { ...os.files, promises: { ...os.files.promises, writeFile: partly } } }
     expect(await refusal(trashFolder(failing, 'recycle-bin', 'C:\\work\\shop'))).toBe('refused')
     expect([os.files.readFileSync('C:\\work\\shop\\src\\a.txt', 'utf8'), os.files.readdirSync(bin)]).toEqual(['hello', []])
   })
@@ -99,6 +100,7 @@ describe('moving a folder to the freedesktop trash (#2874)', () => {
     os.files.writeFileSync('/proc/sys/kernel/osrelease', '5.15.167.4-microsoft-standard-WSL2')
     project(os, '/mnt/c/work/shop')
     expect(await refusal(trashFolder(os, 'freedesktop', '/mnt/c/work/shop'))).toBe('refused')
+    expect(await refusal(trashFolder(os, 'freedesktop', '/mnt/c'))).toBe('refused')
     expect(os.files.existsSync('/mnt/c/work/shop/b.txt')).toBe(true)
   })
 
