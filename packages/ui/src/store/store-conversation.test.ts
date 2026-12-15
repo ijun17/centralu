@@ -850,6 +850,30 @@ describe('a failed send returns what was written (#180)', () => {
     expect(useStore.getState().toast).toBe('That question is already gone')
   })
 
+  it('text sent as an answer stays sent when the call outlives its budget, and says it is still being sent (#2944)', async () => {
+    const mock = new MockPlatform()
+    const open = [{ requestId: 'r1', questions: [{ question: 'Which DB?', header: 'DB', options: [{ label: 'pg', description: '' }], multiSelect: false }] }]
+    mock.sessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open as never }))
+    await useStore.getState().attach(mock)
+    useStore.getState().setDraft('a2944', { text: 'typed after', attachments: [] })
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout' }))
+    await useStore.getState().send('a2944', 'sqlite please')
+    expect(useStore.getState().drafts['a2944']!.text).toBe('typed after')
+    expect(useStore.getState().toast).toBe('Still sending your answer — Centralu is slow to respond')
+  })
+
+  it('an answer that outlives its budget is unsure, not failed, and raises no failure toast (#2944)', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    useStore.setState({ toast: null })
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout' }))
+    expect(await useStore.getState().answerQuestion('s1', 'r1', [])).toBe('unsure')
+    expect(useStore.getState().toast).toBeNull()
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('That question is already gone'), { code: 'question_gone' }))
+    expect(await useStore.getState().answerQuestion('s1', 'r1', [])).toBe('failed')
+    expect(useStore.getState().toast).toBe('That question is already gone')
+  })
+
   it('never claims the first question went out if the Assistant failed to be born', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

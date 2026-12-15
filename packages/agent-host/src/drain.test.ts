@@ -60,3 +60,21 @@ describe('drain (#280 step 3)', () => {
     expect(report).toEqual({ waitedFor: 0, cut: [], ms: 0 })
   })
 })
+
+describe('drain records slow calls for the stall line (#2944)', () => {
+  it('keeps the last five calls that took a second or more, not the quick ones, and drops a call from running when it ends', async () => {
+    let now = 0
+    const d = new Drain(() => now)
+    for (const [label, ms] of [['rpc quick', 999], ['rpc a', 1_000], ['rpc b', 2_000], ['rpc c', 1_000], ['rpc d', 1_000], ['rpc e', 1_000], ['rpc f', 3_000]] as const) {
+      let release = () => {}
+      const held = new Promise<void>((r) => (release = r))
+      const call = d.track(label, () => held)
+      expect(d.calls()).toEqual([{ label, ms: 0 }])
+      now += ms
+      release()
+      await call
+    }
+    expect(d.calls()).toEqual([])
+    expect(d.recentSlow().map((c) => [c.label, c.ms])).toEqual([['rpc b', 2_000], ['rpc c', 1_000], ['rpc d', 1_000], ['rpc e', 1_000], ['rpc f', 3_000]])
+  })
+})

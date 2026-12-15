@@ -30,7 +30,8 @@ agent-host/src/
 ├─ machines/            # linked machines: install and update over ssh
 ├─ dev-services/        # git/fs/store (not dev-only — it is where messages live, store-migrations.md)
 ├─ terminal/            # the terminals and the Run button's commands, the broker that starts terminals outside the host's work job (#1067), leftover processes (strays.ts)
-├─ drain.ts             # a stop's wait for calls
+├─ drain.ts             # a stop's wait for calls; the calls running and the last slow ones, for the stall line
+├─ stall-watch.ts       # a line in the host log when the event loop stops for a second or more ("Stall line" below)
 ├─ log-file.ts          # tees stderr to ~/.centralu/host.log (stdout is reserved, see below)
 ├─ memory-probe.ts      # what the host and its windows hold, a line a minute while switched on ("Memory probe" below)
 ├─ env-path.ts          # PATH augmentation — a GUI app inherits no login-shell PATH
@@ -160,6 +161,25 @@ The one addition (#280): under the keeper (`CC_KEEPER=1`), the host also writes
 `{"activity":{"busy":true|false}}` to stdout, once at start and whenever it changes
 (`keeper-link.ts`). That is what the keeper's idle rule reads. Started any other way, the host
 writes nothing but the ready line.
+
+## Stall line
+
+A host that does not run for a while times out every call a window makes (30 s, `call-budget.ts`) and gives no reason
+(#2944: 2.5 min of silence on macOS, then two overdue timers in one millisecond). `stall-watch.ts` sets one timer every
+500 ms; when it fires a second or more late it writes one line to the host log, always on, at a cost of one unref'd
+timer and three reads per tick:
+
+`[agent-host] stall: the event loop ran nothing for 2.0 s from <time>; across it the process used 2.0 s of CPU, the monotonic clock moved 2.5 s, the wall clock 2.5 s: blocked: the host ran code; running: rpc agents.send (2.3 s); last slow: rpc projects.list 1.4 s ending <time>`
+
+The three readings tell the causes apart: CPU about the gap is a blocked loop (`blocked: the host ran code`); CPU near
+zero is a process that got none, `no CPU (suspended, throttled, or waiting in a sync call)` (a child waited for with
+`execFileSync` uses none, so this cannot tell those apart); a wall clock that moved a second or more past the monotonic
+one is `the machine slept`, as the monotonic clock stops in system sleep on macOS and Linux (not measured on Windows).
+`running` and `last slow` come from `Drain`, which wraps every RPC, host request and mail delivery: the calls in flight
+with their age, and the last five that took a second or more. A synchronous handler that is itself the stall finishes
+before the timer fires, so it is the `last slow` entry whose time matches the gap. Labels are method names only, never
+parameters, paths or ids. Measured on Windows (Node 22): a 2 s busy loop in a call reads `2.0 s of CPU ... blocked`, a
+2 s `sleepSync` reads `0.0 s of CPU ... no CPU`, each with the call as `last slow`.
 
 ## Memory probe
 

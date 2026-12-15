@@ -6,6 +6,7 @@ import { EMPTY_DRAFT } from '../state.js'
 import { ifSessionStill, omitKey, withDraft } from '../patch.js'
 import { trackWorkingSince } from '../sessionList.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
+import { STILL_SENDING_ANSWER } from './answers.js'
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
@@ -167,10 +168,11 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     const target = composerTarget(open, !!attachments?.length)
     if (target === 'answer' && text.trim()) {
       const only = open[0]!
-      const landed = await get().answerQuestion(sessionId, only.requestId, [
+      const outcome = await get().answerQuestion(sessionId, only.requestId, [
         { question: only.questions[0]!.question, answers: [text.trim()] },
       ])
-      if (!landed) restoreDraft(set, sessionId, text, attachments)
+      if (outcome === 'failed') restoreDraft(set, sessionId, text, attachments)
+      if (outcome === 'unsure') set({ toast: STILL_SENDING_ANSWER })
       return
     }
     const dropped = target === 'drops' ? open.flatMap((q) => q.questions.map((x) => x.question)) : []

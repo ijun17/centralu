@@ -1,6 +1,10 @@
 import { errorMessage, alwaysAllowKey } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 
+export const STILL_SENDING_ANSWER = 'Still sending your answer — Centralu is slow to respond'
+
+const outlivedBudget = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'timeout'
+
 export function inFlightKey(sessionId: string, requestId: string): string {
   return `${sessionId}\u0000${requestId}`
 }
@@ -48,10 +52,11 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
   async answerQuestion(sessionId, requestId, answers) {
     try {
       await get().platform!.agents.answerQuestion(sessionId, requestId, answers)
-      return true
+      return 'sent'
     } catch (e) {
+      if (outlivedBudget(e)) return 'unsure'
       set({ toast: errorMessage(e) || 'Could not send the answer' })
-      return false
+      return 'failed'
     }
   },
 })
