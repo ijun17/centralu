@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { memoryOs, type MemoryOs } from './memory.js'
 import { realOs } from './real.js'
 import { systemTool } from './rules.js'
+import { errnoCode } from './errors.js'
 import { recycleRecord, trashFolder, trashInfo, TrashRefused, type TrashOs } from './trash.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { powershell } from '../os.js'
@@ -54,13 +55,22 @@ describe('moving a folder to the Recycle Bin, in the form Explorer reads (#2874)
     expect([os.files.existsSync('C:\\work\\shop\\b.txt'), nobody.files.existsSync('C:\\work\\shop\\b.txt'), os.files.readdirSync('C:\\elsewhere')]).toEqual([true, true, []])
   })
 
-  it('moves the folder back when its record cannot be written, so no $R is left that Explorer would not show', async () => {
+  it('moves nothing when its record cannot be written, and leaves no record behind', async () => {
     const os = windows()
     project(os, 'C:\\work\\shop')
     os.files.mkdirSync(bin, { recursive: true })
-    const failing: TrashOs = { ...os, files: { ...os.files, writeFileSync: () => { throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' }) } } }
+    const failing: TrashOs = { ...os, files: { ...os.files, promises: { ...os.files.promises, writeFile: () => Promise.reject(Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' })) } } }
     expect(await refusal(trashFolder(failing, 'recycle-bin', 'C:\\work\\shop'))).toBe('refused')
     expect([os.files.readFileSync('C:\\work\\shop\\src\\a.txt', 'utf8'), os.files.readdirSync(bin)]).toEqual(['hello', []])
+  })
+
+  it('takes its record back when the move fails, so the bin lists nothing that is not there', async () => {
+    const os = windows()
+    project(os, 'C:\\work\\shop')
+    os.files.mkdirSync(bin, { recursive: true })
+    const failing: TrashOs = { ...os, files: { ...os.files, promises: { ...os.files.promises, rename: () => Promise.reject(Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })) } } }
+    const said = await trashFolder(failing, 'recycle-bin', 'C:\\work\\shop').then(() => null, (e: unknown) => errnoCode(e))
+    expect([said, os.files.readdirSync(bin), os.files.existsSync('C:\\work\\shop\\b.txt')]).toEqual(['EPERM', [], true])
   })
 })
 
@@ -81,6 +91,15 @@ describe('moving a folder to the freedesktop trash (#2874)', () => {
 
   it('writes the path percent-encoded and the time as the spec has it', () => {
     expect(trashInfo('/home/a b/ü', new Date(2026, 11, 15, 9, 5, 7).getTime())).toBe('[Trash Info]\nPath=/home/a%20b/%C3%BC\nDeletionDate=2026-12-15T09:05:07\n')
+  })
+
+  it('refuses a folder on a Windows drive under WSL, whose bin neither side would show', async () => {
+    const os = memoryOs({ as: 'posix' })
+    os.files.mkdirSync('/proc/sys/kernel', { recursive: true })
+    os.files.writeFileSync('/proc/sys/kernel/osrelease', '5.15.167.4-microsoft-standard-WSL2')
+    project(os, '/mnt/c/work/shop')
+    expect(await refusal(trashFolder(os, 'freedesktop', '/mnt/c/work/shop'))).toBe('refused')
+    expect(os.files.existsSync('/mnt/c/work/shop/b.txt')).toBe(true)
   })
 
   it('takes its record back and leaves the folder when the move fails', async () => {
@@ -146,7 +165,7 @@ describe.runIf(process.platform === 'win32')("on Windows, this account's own Rec
     roots.push(root)
     const folder = os.paths.path.join(root, 'shop')
     project(os, folder)
-    const failing: TrashOs = { ...os, files: { ...os.files, writeFileSync: () => { throw Object.assign(new Error('EACCES: refused'), { code: 'EACCES' }) } } }
+    const failing: TrashOs = { ...os, files: { ...os.files, promises: { ...os.files.promises, writeFile: () => Promise.reject(Object.assign(new Error('EACCES: refused'), { code: 'EACCES' })) } } }
     expect(await refusal(trashFolder(failing, 'recycle-bin', folder))).toBe('refused')
     expect(os.files.readFileSync(os.paths.path.join(folder, 'src', 'a.txt'), 'utf8')).toBe('hello')
     expect(await inBin(folder)).toEqual([])

@@ -47,7 +47,7 @@ describe("deleting a linked machine's project can move its folder to that machin
     const { machine, hub, trashed } = await rig()
     await machine.server.close()
     await eventually(() => !hub.links.get('m1')!.reachable)
-    expect(await hub.router.handle('projects.delete', { projectId: 'm1.p-remote', deleteFiles: true }, WINDOW)).toEqual({ ok: true, folder: 'stayed', reason: 'Remote box is not connected' })
+    expect(await hub.router.handle('projects.delete', { projectId: 'm1.p-remote', deleteFiles: true }, WINDOW)).toEqual({ ok: true, folder: 'stayed', reason: 'it is not connected' })
     await machine.bounce()
     await eventually(() => machine.store.projects.listProjects().length === 0)
     expect(trashed.mock.calls).toEqual([])

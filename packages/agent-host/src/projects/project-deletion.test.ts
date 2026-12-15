@@ -140,6 +140,12 @@ describe("moving a deleted project's folder to the trash (#2874)", () => {
     expect(trash.mock.calls).toEqual([['/w/shop'], ['/w/shop']])
   }, 10_000 * SLOW)
 
+  it('says in plain words that the folder stayed when something holds it past the last try', async () => {
+    const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValue(Object.assign(new Error("EPERM: operation not permitted, rename 'C:\\w\\shop'"), { code: 'EPERM' }))
+    expect(await deletion(trash).trashFolder('/w/shop')).toEqual({ folder: 'stayed', reason: 'a program or an open file there still holds it' })
+    expect(trash).toHaveBeenCalledTimes(3)
+  }, 20_000 * SLOW)
+
   it('says the folder stayed, with what the trash said, when it refuses', async () => {
     const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValue(new TrashRefused('D: has no Recycle Bin for this account'))
     expect(await deletion(trash).trashFolder('/w/shop')).toEqual({ folder: 'stayed', reason: 'D: has no Recycle Bin for this account' })

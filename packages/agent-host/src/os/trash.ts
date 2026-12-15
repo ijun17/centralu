@@ -1,5 +1,5 @@
 import type { Os, OsStats } from './port.js'
-import { systemTool } from './rules.js'
+import { systemTool, wslDrives } from './rules.js'
 import { errnoCode } from './errors.js'
 
 type HostPath = string
@@ -8,7 +8,7 @@ export type TrashOs = Pick<Os, 'files' | 'paths' | 'processes' | 'env' | 'clock'
 
 export class TrashRefused extends Error {}
 
-function refuse(why: string): never {
+function refuseMove(why: string): never {
   throw new TrashRefused(why)
 }
 
@@ -16,7 +16,7 @@ export type TrashKind = 'recycle-bin' | 'mac' | 'freedesktop'
 
 export async function trashFolder(os: TrashOs, kind: TrashKind, path: HostPath): Promise<void> {
   const full = os.paths.path.resolve(path)
-  if (!os.files.lstatSync(full, { throwIfNoEntry: false })) refuse(`${full} is not there`)
+  if (!os.files.lstatSync(full, { throwIfNoEntry: false })) refuseMove(`${full} is not there`)
   if (kind === 'recycle-bin') return recycle(os, full)
   if (kind === 'mac') return trashOnMac(os, full)
   return freedesktopTrash(os, full)
@@ -28,22 +28,27 @@ const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 async function recycle(os: TrashOs, full: HostPath): Promise<void> {
   const { path } = os.paths
   const root = path.parse(full).root
-  if (!/^[A-Za-z]:\\$/.test(root)) refuse(`${full} is not on a drive with a Recycle Bin`)
+  if (!/^[A-Za-z]:\\$/.test(root)) refuseMove(`${full} is not on a drive with a Recycle Bin`)
   const sid = await accountSid(os)
   const bin = path.join(root, '$Recycle.Bin', sid)
   const binStat = os.files.lstatSync(bin, { throwIfNoEntry: false })
-  if (!binStat) refuse(`${root} has no Recycle Bin for this account (${bin})`)
-  if (binStat.isSymbolicLink() || !binStat.isDirectory()) refuse(`${bin} is not a Recycle Bin folder`)
+  if (!binStat) refuseMove(`${root} has no Recycle Bin for this account (${bin})`)
+  if (binStat.isSymbolicLink() || !binStat.isDirectory()) refuseMove(`${bin} is not a Recycle Bin folder`)
   const id = freeName(os, bin)
   const moved = path.join(bin, `$R${id}`)
   const info = path.join(bin, `$I${id}`)
-  const size = sizeOf(os, full)
-  await os.files.promises.rename(full, moved)
+  const record = recycleRecord(full, await treeBytes(os, full), os.clock.now())
   try {
-    os.files.writeFileSync(info, recycleRecord(full, size, os.clock.now()), { flag: 'wx' })
+    await os.files.promises.writeFile(info, record, { flag: 'wx' })
   } catch (e) {
-    await os.files.promises.rename(moved, full).catch((back: unknown) => refuse(`${full} was moved to ${moved}, its Recycle Bin record could not be written (${String(e)}), and it could not be moved back (${String(back)})`))
-    refuse(`its Recycle Bin record could not be written (${String(e)})`)
+    await os.files.promises.rm(info, { force: true }).catch(() => {})
+    refuseMove(`its Recycle Bin record could not be written (${errnoCode(e) ?? String(e)})`)
+  }
+  try {
+    await os.files.promises.rename(full, moved)
+  } catch (e) {
+    await os.files.promises.rm(info, { force: true })
+    throw e
   }
 }
 
@@ -59,8 +64,8 @@ export function recycleRecord(full: HostPath, size: number, nowMs: number): Buff
 
 async function accountSid(os: TrashOs): Promise<string> {
   const run = await os.processes.run(systemTool(['whoami.exe'], os.env.all()), ['/user', '/fo', 'csv', '/nh'], { timeoutMs: 10_000 }).catch(() => null)
-  const sid = run && run.code === 0 ? /S-1-\d+(?:-\d+)+/.exec(run.stdout.toString('utf8'))?.[0] : undefined
-  return sid ?? refuse('the Windows account it runs as could not be read')
+  const sid = run && run.code === 0 ? /"(S-1-\d+(?:-\d+)+)"\s*$/.exec(run.stdout.toString('utf8'))?.[1] : undefined
+  return sid ?? refuseMove('the Windows account it runs as could not be read')
 }
 
 function freeName(os: TrashOs, bin: HostPath): string {
@@ -69,13 +74,15 @@ function freeName(os: TrashOs, bin: HostPath): string {
     const taken = [`$R${id}`, `$I${id}`].some((n) => os.files.lstatSync(os.paths.path.join(bin, n), { throwIfNoEntry: false }))
     if (!taken) return id
   }
-  return refuse(`no free name in ${bin}`)
+  return refuseMove(`no free name in ${bin}`)
 }
 
-function sizeOf(os: TrashOs, at: HostPath): number {
-  const s = os.files.lstatSync(at)
+async function treeBytes(os: TrashOs, at: HostPath): Promise<number> {
+  const s = await os.files.promises.lstat(at)
   if (!s.isDirectory()) return s.size
-  return os.files.readdirSync(at).reduce((sum, name) => sum + sizeOf(os, os.paths.path.join(at, name)), 0)
+  let sum = 0
+  for (const name of await os.files.promises.readdir(at)) sum += await treeBytes(os, os.paths.path.join(at, name))
+  return sum
 }
 
 const MAC_TRASH = `function run(argv) {
@@ -88,7 +95,7 @@ const MAC_TRASH = `function run(argv) {
 
 async function trashOnMac(os: TrashOs, full: HostPath): Promise<void> {
   const run = await os.processes.run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC_TRASH, full], { timeoutMs: 60_000 })
-  if (run.code !== 0 || run.stdout.toString('utf8').trim() !== 'trashed') refuse(run.stderr.toString('utf8').trim() || `${full} was not moved`)
+  if (run.code !== 0 || run.stdout.toString('utf8').trim() !== 'trashed') refuseMove(run.stderr.toString('utf8').trim() || `${full} was not moved`)
 }
 
 async function freedesktopTrash(os: TrashOs, full: HostPath): Promise<void> {
@@ -101,7 +108,7 @@ async function freedesktopTrash(os: TrashOs, full: HostPath): Promise<void> {
     await os.files.promises.rename(full, path.join(target.dir, 'files', name))
   } catch (e) {
     os.files.rmSync(info, { force: true })
-    refuse(`it could not be moved to ${target.dir} (${String(e)})`)
+    refuseMove(`it could not be moved to ${target.dir} (${String(e)})`)
   }
 }
 
@@ -111,6 +118,8 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   const { path } = os.paths
   const home = os.env.home
   const dataHome = os.env.get('XDG_DATA_HOME') || path.join(home, '.local', 'share')
+  const drives = wslDrives(readOrNull(os, '/proc/sys/kernel/osrelease'), readOrNull(os, '/etc/wsl.conf'))
+  if (drives && /^[a-z]\//i.test(full.slice(drives.length)) && full.startsWith(drives)) refuseMove(`${full} is on a Windows drive, where neither Windows nor Linux would list it as deleted`)
   const dev = os.files.statSync(path.dirname(full)).dev
   if (deviceOf(os, dataHome) === dev) return { dir: path.join(dataHome, 'Trash'), shownPath: (p) => p }
   const top = topOf(os, full, dev)
@@ -120,8 +129,16 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   const sticky = !!sharedStat && sharedStat.isDirectory() && !sharedStat.isSymbolicLink() && (sharedStat.mode & 0o1000) !== 0
   const dir = sticky ? path.join(shared, String(uid)) : path.join(top, `.Trash-${uid}`)
   const own = os.files.lstatSync(dir, { throwIfNoEntry: false })
-  if (own && (own.isSymbolicLink() || !own.isDirectory())) refuse(`${dir} is not a plain folder`)
+  if (own && (own.isSymbolicLink() || !own.isDirectory())) refuseMove(`${dir} is not a plain folder`)
   return { dir, shownPath: (p) => path.relative(top, p) }
+}
+
+function readOrNull(os: TrashOs, file: HostPath): string | null {
+  try {
+    return os.files.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
 }
 
 function deviceOf(os: TrashOs, at: HostPath): bigint {
@@ -154,10 +171,10 @@ function reserveInfo(os: TrashOs, dir: HostPath, base: string, shown: string): {
       os.files.writeFileSync(info, trashInfo(shown, os.clock.now()), { flag: 'wx', mode: 0o600 })
       return { name, info }
     } catch (e) {
-      if (errnoCode(e) !== 'EEXIST') refuse(`its record could not be written in ${dir} (${String(e)})`)
+      if (errnoCode(e) !== 'EEXIST') refuseMove(`its record could not be written in ${dir} (${String(e)})`)
     }
   }
-  return refuse(`no free name in ${dir}`)
+  return refuseMove(`no free name in ${dir}`)
 }
 
 export function trashInfo(shown: string, nowMs: number): string {
