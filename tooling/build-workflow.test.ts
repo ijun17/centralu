@@ -935,6 +935,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
       why: 'reads the host files `NAMED_IN_A_VARIABLE` names, each in the three packages',
     },
     'packages/agent-host/src/sessions/assistant-commands.test-helpers.ts': { why: 'the root is a path it masks in the output it compares' },
+    'packages/agent-host/src/sessions/answers-golden.test.ts': { why: "starts vitest's own bin in node_modules, an installed package, not a file of the repository" },
     'scripts/frames-canary.mts': { why: 'reads the adapters folder in the host and starts scripts/frames-record.mts, both named' },
     'packages/agent-host/src/dev-services/instance-lock.test.ts': { why: CWD },
     'packages/agent-host/src/dev-services/store-copy.test.ts': { why: CWD },

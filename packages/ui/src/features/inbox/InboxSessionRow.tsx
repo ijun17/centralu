@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { waitsOnAnswer, type InboxItem } from '@cc/core'
-import { CONTINUE_WORDS, inboxListing, turnStop, type Interruption, type SessionState } from '@cc/protocol/client'
+import { CONTINUE_WORDS, turnStop } from '@cc/protocol/client'
 import { useLabelNow } from '../../app/useLabelNow.js'
 import { nextWaitingTick } from '../../app/labelClock.js'
 import { Button } from '../../components/Button.js'
@@ -11,6 +11,7 @@ import { appCanLines } from '../../store/uses-lines.js'
 import { SessionMachineTag } from '../machines/MachineTag.jsx'
 import { RowApproval } from '../approval/RowApproval.jsx'
 import { ANSWER_WORDS, inboxStateLabel } from './inboxLabel.js'
+import { doneable } from './inboxList.js'
 
 export function InboxSessionRow({ it, project, active, settled, onOpen }: { it: InboxItem; project: string; active: boolean; settled: boolean; onOpen: () => void }) {
   const markDone = useStore((s) => s.markDone)
@@ -96,10 +97,6 @@ function WaitingTime({ since }: { since: number | null }) {
       {formatWaiting(elapsed)}
     </span>
   )
-}
-
-export function doneable(it: { state: SessionState; interruption?: Interruption | null }): boolean {
-  return it.state === 'error' || inboxListing(it) === 'unread'
 }
 
 function arrivalAsks(asks: readonly string[]): string {

@@ -2,9 +2,8 @@ import { useEffect, type RefObject } from 'react'
 import type { MailItem } from '@cc/protocol/client'
 import { isTextEntry, pressesItself } from '../../app/keys.js'
 import { useStore } from '../../store/store.js'
-import { doneable } from './InboxSessionRow.jsx'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
-import { hasSession, type PaneShows, type WaitingRow } from './inboxList.js'
+import { doneByKey, hasSession, type PaneShows, type WaitingRow } from './inboxList.js'
 import { approvalButton, inboxTabTarget } from './InboxPanel.jsx'
 
 type InboxKeys = {
@@ -52,7 +51,8 @@ export function useInboxKeys(k: InboxKeys): void {
         if (item && (wide || !hasSession(item))) openSession(item.id)
         else if (row) show(row, cursor)
       } else if (action === 'done') {
-        if (item && doneable(item)) void useStore.getState().markDone(item.id)
+        const done = doneByKey(row)
+        if (done) void useStore.getState().markDone(done.id)
         else if (row?.kind === 'mail') openListed(row.mail)
       } else if (action === 'choose') {
         const button = keyMail && panel.querySelector<HTMLButtonElement>(`[data-testid="mail-ask-choices-${CSS.escape(keyMail.id)}-${e.key}"]`)

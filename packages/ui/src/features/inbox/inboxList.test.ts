@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '@cc/core'
 import type { MailItem } from '@cc/protocol/client'
-import { answersRow, arrangeInbox, CURSOR_START, keyMailOf, mailChains, openedLeft, paneShows, rowKeyOf, settleCursor } from './inboxList.js'
+import { answersRow, arrangeInbox, CURSOR_START, doneByKey, keyMailOf, mailChains, openedLeft, paneShows, rowKeyOf, settleCursor } from './inboxList.js'
 
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
@@ -49,6 +49,18 @@ describe('the inbox list (design §8, #2213)', () => {
 
   it('with no mailbox yet, only the sessions', () => {
     expect(arrangeInbox([session('a', 1)], null).map(rowKeyOf)).toEqual(['a'])
+  })
+})
+
+describe('what D marks done, for the key and the header hint alike (#2887)', () => {
+  it('the highlighted session row whose turn is unread or that failed; no row, a mail row or an approval is nothing', () => {
+    const unread = session('a', 1)
+    const failed: InboxItem = { ...session('b', 1), state: 'error' }
+    expect(doneByKey({ kind: 'session', item: unread })).toBe(unread)
+    expect(doneByKey({ kind: 'session', item: failed })).toBe(failed)
+    expect(doneByKey(undefined)).toBeUndefined()
+    expect(doneByKey({ kind: 'mail', mail: mail('m') })).toBeUndefined()
+    expect(doneByKey({ kind: 'session', item: { ...session('c', 1), state: 'waiting_approval' } })).toBeUndefined()
   })
 })
 

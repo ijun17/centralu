@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi, type RunnerTestFile, type RunnerTestSuite } from 'vitest'
 import { realOs } from '../os/real.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import type { TestHost } from '../test-host.js'
@@ -79,11 +79,17 @@ export function answersGolden(mgr: () => TestHost, golden: string): void {
       notice(sessionId, text)
     }
   })
-  it('answers as the golden file holds them (B16)', async () => {
+  it('answers as the golden file holds them (B16)', async ({ task }) => {
     noted = null
+    const left = testsLeftOut(task.file)
+    if (left.length > 0) throw new Error(`${golden} holds every test of this file, and this run left out ${left.join(', ')}: run the whole file, with -u to rewrite it`)
     const all = [...tests].filter(([name]) => !name.endsWith('(B16)')).flatMap(([name, lines]) => [`## ${name}`, ...lines, ''])
     await expect(all.join('\n')).toMatchFileSnapshot(golden)
   })
+}
+
+function testsLeftOut(suite: RunnerTestFile | RunnerTestSuite): string[] {
+  return suite.tasks.flatMap((t) => (t.type === 'suite' ? testsLeftOut(t) : t.mode === 'run' ? [] : [`"${t.name}"`]))
 }
 
 function shower(): (text: string) => string {
