@@ -19,6 +19,7 @@ let rt: ExternalApps | null = null
 
 beforeEach(() => {
   off = new Set()
+  listed = true
   root = tempRoot('cc-app-busy-')
   dataRoot = join(root, 'data')
   projRoot = join(root, 'proj')
@@ -63,10 +64,11 @@ serveStdio(() => {
 }
 
 let off = new Set<string>()
+let listed = true
 
 function runtime(): ExternalApps {
   rt = new ExternalApps({
-    projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
+    projects: () => (listed ? [{ id: 'p1', path: projRoot, trusted: true }] : []),
     dataRoot,
     reservedIds: [],
     off: (r) => off.has(r.appId),
@@ -276,5 +278,31 @@ describe('a hold belongs to the process that made it (#1236)', () => {
     expect(lifecycle.setBusy(e, 2, 'work')).toMatch(/does not declare/)
     expect(lifecycle.busyReason(e)).toBe(null)
     expect(recordedHolds).toEqual([])
+  })
+})
+
+describe('an app busy in a project let go of for a while starts again after (#2932)', () => {
+  const busyFile = () => join(dataRoot, 'app-busy.json')
+  const recorded = () => (existsSync(busyFile()) ? Object.values(JSON.parse(readFileSync(busyFile(), 'utf8')) as Record<string, { appId: string }>).map((r) => r.appId) : [])
+
+  it('is stopped while the folder is let go of, and runs and holds again once it is taken back', async () => {
+    plant('queue', { atStart: true })
+    const r = runtime()
+    const pid = Number(await call(r, 'queue', 'pid'))
+    await until(() => info(r, 'queue')?.busy, (b) => b === 'started busy')
+    const during = await r.releaseProject('p1', async () => [alive(pid), info(r, 'queue')])
+    expect(during).toEqual([false, undefined])
+    await until(() => info(r, 'queue'), (a) => a?.status === 'running' && a.busy === 'started busy')
+    expect(Number(await call(r, 'queue', 'pid'))).not.toBe(pid)
+  })
+
+  it('spends the record of an app whose project went while it was let go of, and starts nothing', async () => {
+    plant('queue')
+    const r = runtime()
+    await call(r, 'queue', 'hold', { reason: 'work' })
+    await r.releaseProject('p1', async () => {
+      listed = false
+    })
+    expect([recorded(), r.list().filter((a) => a.projectId === 'p1')]).toEqual([[], []])
   })
 })

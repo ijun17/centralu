@@ -191,8 +191,9 @@ export class ExternalApps {
       await this.projectStopped(projectId)
       return await during()
     } finally {
-      this.released.letGo(projectId)
+      const last = this.released.letGo(projectId)
       this.refresh()
+      if (last) this.resumeBusy('when its folder was let go of for a while', projectId)
     }
   }
 
@@ -215,20 +216,21 @@ export class ExternalApps {
     }
     if (!this.resumeScheduled) {
       this.resumeScheduled = true
-      this.resumeTimer = setTimeout(() => this.resumeBusy(), this.timing.resumeBusyMs)
+      this.resumeTimer = setTimeout(() => this.resumeBusy('when Centralu last stopped'), this.timing.resumeBusyMs)
       this.resumeTimer.unref()
     }
   }
 
-  private resumeBusy(): void {
-    this.resumeTimer = null
+  private resumeBusy(when: string, projectId?: string): void {
+    if (projectId === undefined) this.resumeTimer = null
     if (this.disposed) return
     for (const rec of this.busyBook.list()) {
+      if (projectId !== undefined && rec.projectId !== projectId) continue
       const ref = { projectId: rec.projectId, appId: rec.appId }
       this.busyBook.set(appKeyOf(ref), null)
       const e = this.find(ref)
       if (!e || this.blocker(e) || !e.manifest?.uses.background) continue
-      console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
+      console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) ${when} — starting it again`)
       this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[apps] ${this.label(ref)} could not start again: ${err.message}`))
     }
   }
