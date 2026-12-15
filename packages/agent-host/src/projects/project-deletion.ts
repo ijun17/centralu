@@ -2,7 +2,13 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, type Settled, type SettleHost } from './places.js'
+import { settlePlace, whileHeld, type Settled, type SettleHost } from './places.js'
+import { realOs } from '../os/real.js'
+import { TrashRefused, trashFolder } from '../os/trash.js'
+import { isHeld } from '../os/held.js'
+import { trashKind } from '../os.js'
+
+export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: string }
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
   readonly record: SettleHost['record']
@@ -15,7 +21,15 @@ export class ProjectDeletion {
   constructor(
     private readonly host: ProjectDeletionHost,
     private readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject' | 'releaseWatchers'> },
+    private readonly trash: (path: string) => Promise<void> = (path) => trashFolder(realOs(), trashKind(), path),
   ) {}
+
+  async trashFolder(path: string): Promise<FolderTrashed> {
+    const tried = await whileHeld(() => this.trash(path), () => true, this.stopping.signal)
+    const result: FolderTrashed = !tried ? { folder: 'stayed', reason: 'Centralu was stopping' } : tried.moved ? { folder: 'trashed' } : { folder: 'stayed', reason: whyItStayed(tried.error) }
+    console.error(result.folder === 'trashed' ? `[projects] moved ${path} to the operating system's bin, as its project's delete asked` : `[projects] ${path} stays: its project's delete asked to move it to the operating system's bin, but ${result.reason}`)
+    return result
+  }
 
   async deleteProject(projectId: string): Promise<void> {
     const mine = [...this.host.meta.values()].filter((s) => s.projectId === projectId)
@@ -76,3 +90,5 @@ export class ProjectDeletion {
     return round
   }
 }
+
+const whyItStayed = (error: unknown): string => (error instanceof TrashRefused ? error.message : isHeld(error) ? 'a program or an open file there still holds it' : errorMessage(error))

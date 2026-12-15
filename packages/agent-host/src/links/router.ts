@@ -128,7 +128,7 @@ export class Router {
     if (!m.reachable) {
       if (method === 'projects.delete' && m.pendingDeletes && isObj(params) && typeof params.projectId === 'string') {
         m.pendingDeletes.keep(params.projectId)
-        return { ok: true }
+        return params.deleteFiles === true ? { ok: true, folder: 'stayed', reason: 'it is not connected' } : { ok: true }
       }
       const done = method === 'sessions.markRead' || method === 'sessions.clearError'
       if (done && m.sessionMarks && isObj(params) && typeof params.sessionId === 'string' && typeof params.seq === 'number') {

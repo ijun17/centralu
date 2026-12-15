@@ -225,6 +225,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       operation: this.operation,
       autostart: this.bootStart,
       switchNote: this.switchNote,
+      trashesFolders: this.trashesFolders,
       ...this.otherCredentials(),
     }
   }
@@ -404,9 +405,11 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.link.client === client) this.kindsBack = isObj(answer) && answer.mailKinds === true
       if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
+      if (this.link.client === client) this.trashBack(isObj(answer) && answer.trash === true)
       this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name })
     } catch {
       if (this.link.client === client) this.appsBack = false
+      if (this.link.client === client) this.trashBack(false)
       if (this.link.client === client) this.mailBack = false
       if (this.link.client === client) this.kindsBack = false
     }
@@ -459,6 +462,14 @@ export abstract class LinkedMachineLife implements RoutedMachine {
 
   get answersApps(): boolean {
     return this.appsBack
+  }
+
+  private trashesFolders = false
+
+  private trashBack(can: boolean): void {
+    if (this.trashesFolders === can) return
+    this.trashesFolders = can
+    this.deps.broadcast({ type: 'machine_status', machine: this.info() })
   }
 
   connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {

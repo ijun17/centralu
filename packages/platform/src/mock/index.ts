@@ -412,6 +412,7 @@ export class MockPlatform implements Platform {
   get deleteOutlooks() { return this.projectsMock.deleteOutlooks }
   get deleteOutlooksAsked() { return this.projectsMock.deleteOutlooksAsked }
   set deleteOutlookUnknown(value: boolean) { this.projectsMock.deleteOutlookUnknown = value }
+  set folderTrash(value: { folder: 'trashed' } | { folder: 'stayed'; reason: string }) { this.projectsMock.folderTrash = value }
   set deleteOutlookHold(value: Promise<void> | null) { this.projectsMock.deleteOutlookHold = value }
 
   get themeFiles() { return this.themesMock.themeFiles }

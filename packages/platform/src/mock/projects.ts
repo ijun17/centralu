@@ -31,6 +31,7 @@ export class ProjectsMock {
   readonly deleteOutlooks = new Map<string, 'stays' | 'may_move' | 'around_may_move' | 'unsure'>()
   readonly deleteOutlooksAsked: string[] = []
   deleteOutlookUnknown = false
+  folderTrash: { folder: 'trashed' } | { folder: 'stayed'; reason: string } = { folder: 'trashed' }
   deleteOutlookHold: Promise<void> | null = null
   takenPaths = new Set<string>()
   readonly createProjectCalls: { name: string; parent?: string; machine?: string | null; source?: GitSource }[] = []
@@ -114,7 +115,7 @@ export class ProjectsMock {
       if (!p) throw projectNotFound(projectId)
       return this.projectStore.withGit(p)
     },
-    remove: async (projectId: string) => {
+    remove: async (projectId: string, options: { deleteFiles?: boolean } = {}) => {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)
       if (at === -1) throw projectNotFound(projectId)
       for (const s of [...this.store.sessions.values()].filter((s) => s.projectId === projectId)) {
@@ -122,7 +123,7 @@ export class ProjectsMock {
       }
       this.projectStore.list.splice(at, 1)
       this.gridMock.gridPanels = this.gridMock.gridPanels.filter((p) => !(p.kind === 'app' && p.projectId === projectId))
-      return { ok: true as const }
+      return options.deleteFiles ? { ok: true as const, ...this.folderTrash } : { ok: true as const }
     },
     deleteOutlook: async (projectId: string) => {
       if (this.deleteOutlookUnknown) throw mockError('Unknown method: projects.deleteOutlook')

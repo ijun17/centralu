@@ -270,8 +270,8 @@ class WebProjectPort implements ProjectPort {
   gitStatus(projectId: string) {
     return this.rpc.call('projects.gitStatus', { projectId })
   }
-  remove(projectId: string) {
-    return this.rpc.call('projects.delete', { projectId })
+  remove(projectId: string, options: { deleteFiles?: boolean } = {}) {
+    return this.rpc.call('projects.delete', { projectId, ...(options.deleteFiles ? { deleteFiles: true } : {}) })
   }
   deleteOutlook(projectId: string) {
     return this.rpc.call('projects.deleteOutlook', { projectId })

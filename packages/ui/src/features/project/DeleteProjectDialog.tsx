@@ -14,7 +14,7 @@ const OUTLOOK_WAIT_MS = 3000
 export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo; onClose: () => void }) {
   const deleteProject = useStore((s) => s.deleteProject)
   const [typed, setTyped] = useState('')
-  const [withFiles, setWithFiles] = useState(false)
+  const [filesTicked, setWithFiles] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const platform = usePlatform()
@@ -33,6 +33,9 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   }, [platform, project.id])
   const away = useStore((s) => isAway(project, s.machines))
   const machineName = useMachineName(project.machine)
+  const offersTrash = useStore((s) => !project.machine || s.machines[project.machine]?.trashesFolders === true)
+  const withFiles = filesTicked && offersTrash && !away
+  const onMachine = project.machine && machineName ? ` on ${machineName}` : ''
   const armed = typed.trim() === project.name
 
   return (
@@ -63,7 +66,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
             className="mt-2 rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-xs leading-body text-ink"
             data-testid="delete-project-warning"
           >
-            The folder itself goes to the Trash —{' '}
+            The folder itself goes to the Trash{onMachine} —{' '}
             <span className="readout text-ink-muted">{project.path}</span> and everything inside it,{' '}
             <span className="text-danger">including work the agents have not committed</span>. Its sessions go
             to Centralu’s session archive.
@@ -84,10 +87,10 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
           </p>
         )}
 
-        {!project.machine && (
+        {offersTrash && (
           <label
-            className={`mt-3 flex cursor-pointer items-start gap-2 text-xs ${
-              withFiles ? 'text-danger' : 'text-ink-muted hover:text-ink'
+            className={`mt-3 flex items-start gap-2 text-xs ${
+              away ? 'cursor-default text-ink-faint' : withFiles ? 'cursor-pointer text-danger' : 'cursor-pointer text-ink-muted hover:text-ink'
             }`}
             data-testid="delete-project-files-toggle"
           >
@@ -95,9 +98,17 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
               type="checkbox"
               className={`mt-0.5 ${withFiles ? 'accent-danger' : 'accent-ink-muted'}`}
               checked={withFiles}
+              disabled={away}
               onChange={(e) => setWithFiles(e.target.checked)}
             />
-            <span>Move the folder to the Trash too</span>
+            <span>
+              Move the folder to the Trash{onMachine} too
+              {away && machineName && (
+                <span className="block" data-testid="delete-project-files-away">
+                  {machineName} is not connected, so its folder can only stay.
+                </span>
+              )}
+            </span>
           </label>
         )}
 

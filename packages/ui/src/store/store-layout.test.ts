@@ -361,6 +361,21 @@ describe('sidebar folding (#205)', () => {
     expect(useStore.getState().projects[a.id]).toBeUndefined()
   })
 
+  it("deleting a linked machine's project with its folder asks that machine, and says so when the folder stayed there (#2874)", async () => {
+    const mock = new MockPlatform()
+    const a = await trustedProject(mock,'/tmp/trash-there')
+    await useStore.getState().attach(mock)
+    useStore.setState((s) => ({ projects: { ...s.projects, [a.id]: { ...s.projects[a.id]!, machine: 'm1' } }, machines: { ...s.machines, m1: { ...s.machines.m1!, id: 'm1', name: 'Remote box' } } }))
+    mock.folderTrash = { folder: 'stayed', reason: 'something there still holds it' }
+    const removed = vi.spyOn(mock.projects, 'remove')
+
+    await useStore.getState().deleteProject(a.id, true)
+
+    expect([mock.trashedProjects, removed.mock.calls]).toEqual([[], [[a.id, { deleteFiles: true }]]])
+    expect(useStore.getState().toast).toBe('The project is deleted, but its folder stayed on Remote box: something there still holds it.')
+    expect(useStore.getState().projects[a.id]).toBeUndefined()
+  })
+
   it('a deleted project leaves no fold behind', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/fold-gone')

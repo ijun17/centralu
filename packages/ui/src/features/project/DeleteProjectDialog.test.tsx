@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProjectInfo } from '@cc/protocol/client'
+import type { MachineInfo, ProjectInfo } from '@cc/protocol/client'
 import { MockPlatform } from '@cc/platform/mock'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { resetStore } from '../../store/store.test-helpers.js'
-import { useStore } from '../../store/store.js'
+import type { AppState } from '../../store/state.js'
 
 vi.mock('../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
+vi.mock('../../store/store.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../store/store.js')>()
+  const useStore = (selector: (s: AppState) => unknown) => selector(real.useStore.getState())
+  return { ...real, useStore: Object.assign(useStore, real.useStore) }
+})
+const { useStore } = await import('../../store/store.js')
 const { DeleteProjectDialog } = await import('./DeleteProjectDialog.jsx')
 
 const project = (over: Partial<ProjectInfo> = {}): ProjectInfo => ({ id: 'p1', name: 'Demo', path: '/work/demo', ...over }) as ProjectInfo
@@ -35,10 +41,24 @@ describe('the Delete project dialog\'s Trash box (#2865)', () => {
     expect(html).not.toContain('data-testid="delete-project-warning"')
   })
 
-  it('offers no Trash box for a project on a linked machine: the Trash is this computer\'s and the folder is on the other machine', () => {
+})
+
+const machine = (status: MachineInfo['status'], trashesFolders?: boolean) => ({ id: 'm1', name: 'Remote box', status, ...(trashesFolders === undefined ? {} : { trashesFolders }) }) as MachineInfo
+
+describe("the Trash box for a linked machine's project (#2874)", () => {
+  it("offers to move the folder to that machine's Trash, naming it, when the machine says it can, and no box when its build says nothing", () => {
+    useStore.setState({ machines: { m1: machine('connected', true) } })
     const html = draw(project({ machine: 'm1' }))
-    expect(html).not.toContain('delete-project-files-toggle')
-    expect(html).not.toContain('Move the folder to the Trash too')
-    expect(box(html)).toBeUndefined()
+    expect(html).toContain('Move the folder to the Trash on Remote box too')
+    expect(box(html)).not.toContain('disabled')
+    useStore.setState({ machines: { m1: machine('connected') } })
+    expect(box(draw(project({ machine: 'm1' })))).toBeUndefined()
+  })
+
+  it('shows the box disabled, with why, while that machine is away', () => {
+    useStore.setState({ machines: { m1: machine('unreachable', true) } })
+    const html = draw(project({ machine: 'm1' }))
+    expect(box(html)).toContain('disabled')
+    expect(html).toContain('Remote box is not connected, so its folder can only stay.')
   })
 })

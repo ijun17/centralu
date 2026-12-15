@@ -29,7 +29,9 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
     '.',
   'agents.archiveIfAtRest': () => 'The session moves to the session archive if that loses nothing it holds.',
   'agents.deleteAssistantSkill': (p) => `The Assistant skill ${plainQuoted(str(p.name), 120)} is deleted.`,
-  'projects.delete': () => "Centralu's records of the project are erased: its sessions, their conversations, its search index and approval rules. Its folder stays.",
+  'projects.delete': (p) =>
+    "Centralu's records of the project are erased: its sessions, their conversations, its search index and approval rules. " +
+    (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
   'apps.remove': () => "The app's folder moves to app-trash in the data folder, and it is taken off every session it was attached to.",
   'machines.remove': () => "The machine is unlinked: its sessions and projects leave this computer's lists.",
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',

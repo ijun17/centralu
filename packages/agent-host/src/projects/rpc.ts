@@ -55,7 +55,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
   declare('projects.delete', {
     rights: 'asks',
     route: project(),
-    handler: async ({ projectId }, { terminals, commands, settleDeletedProjects, projects }) => {
+    handler: async ({ projectId, deleteFiles }, { terminals, commands, settleDeletedProjects, projects }) => {
       let cwd: string | null = null
       try {
         cwd = projects.registry.cwdOf(projectId)
@@ -66,7 +66,9 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
         commands?.stopCwd(cwd)
       }
       void settleDeletedProjects?.()
-      return { ok: true as const }
+      if (!deleteFiles) return { ok: true as const }
+      if (cwd === null) return { ok: true as const, folder: 'stayed' as const, reason: 'its folder could not be found' }
+      return { ok: true as const, ...(await projects.deletion.trashFolder(cwd)) }
     },
   }),
   declare('projects.deleteOutlook', {

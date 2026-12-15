@@ -4,6 +4,8 @@ import { realOs } from '../os/real.js'
 import { runGit } from '../dev-services/git-exec.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
+import { TrashRefused } from '../os/trash.js'
+import { SLOW } from '../../../../tooling/test-timing.js'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -125,5 +127,36 @@ describe('deleting a project', () => {
 
     expect(await deletion.settlePlace(id)).toBe('left')
     expect([reads, fs.existsSync(clone), fs.existsSync(path.join(root, 'worktrees', 'places', '.gone-' + id)), deleteProject.mock.calls.length]).toEqual([4, true, false, 0])
+  })
+})
+
+describe("moving a deleted project's folder to the trash (#2874)", () => {
+  const deletion = (trash: (path: string) => Promise<void>) =>
+    new ProjectDeletion({} as ProjectDeletionHost, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } }, trash)
+
+  it('tries again while something still holds the folder, then says it was trashed', async () => {
+    const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValueOnce(Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })).mockResolvedValue()
+    expect(await deletion(trash).trashFolder('/w/shop')).toEqual({ folder: 'trashed' })
+    expect(trash.mock.calls).toEqual([['/w/shop'], ['/w/shop']])
+  }, 10_000 * SLOW)
+
+  it('says in plain words that the folder stayed when something holds it past the last try', async () => {
+    const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValue(Object.assign(new Error("EPERM: operation not permitted, rename 'C:\\w\\shop'"), { code: 'EPERM' }))
+    expect(await deletion(trash).trashFolder('/w/shop')).toEqual({ folder: 'stayed', reason: 'a program or an open file there still holds it' })
+    expect(trash).toHaveBeenCalledTimes(3)
+  }, 20_000 * SLOW)
+
+  it('says the folder stayed, with what the trash said, when it refuses', async () => {
+    const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValue(new TrashRefused('D: has no Recycle Bin for this account'))
+    expect(await deletion(trash).trashFolder('/w/shop')).toEqual({ folder: 'stayed', reason: 'D: has no Recycle Bin for this account' })
+    expect(trash).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops trying once the host is stopping, and says the folder stayed', async () => {
+    const trash = vi.fn<(path: string) => Promise<void>>().mockRejectedValue(Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }))
+    const d = deletion(trash)
+    const result = d.trashFolder('/w/shop')
+    await d.stop()
+    expect(await result).toEqual({ folder: 'stayed', reason: 'Centralu was stopping' })
   })
 })

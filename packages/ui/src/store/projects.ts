@@ -5,6 +5,7 @@ import { forgetSessions } from './sessionList.js'
 import { coalescedRead } from './single-flight.js'
 import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
+import { machineNameOf } from './names.js'
 
 const PROJECT_SETTING_KEYS = ['trusted', 'commands', 'worktreeSetup', 'worktreeManager', 'defaultTool', 'defaultModels', 'fromUserFolder'] as const satisfies readonly (keyof ProjectInfo)[]
 
@@ -170,12 +171,16 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
 
   async deleteProject(projectId, deleteFiles) {
     const platform = get().platform
+    const machine = get().projects[projectId]?.machine
     if (!platform || !get().projects[projectId]) return
-    if (deleteFiles) {
+    if (deleteFiles && !machine) {
       const r = await platform.fs.trashProjectFolder(projectId)
       if (!r.supported) throw new Error(r.reason ?? 'This build cannot delete files')
     }
-    await platform.projects.remove(projectId)
+    const removed = await platform.projects.remove(projectId, machine && deleteFiles ? { deleteFiles: true } : {})
+    if (machine && removed.folder === 'stayed') {
+      set({ toast: `The project is deleted, but its folder stayed on ${machineNameOf(get().machines, machine)}: ${removed.reason ?? 'it could not be moved'}.` })
+    }
     set((s) => {
       const projects = omitKey(s.projects, projectId)
       const doomed = Object.values(s.sessions)
