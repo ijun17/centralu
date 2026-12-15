@@ -1,4 +1,4 @@
-import { HIDDEN_CHARS, SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
+import { HIDDEN_CHARS, SessionId, type ReportEntry, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { LookupTexts } from '../../apps/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
@@ -19,12 +19,14 @@ export type HousekeepingMethod =
   | 'projects.gitStatus'
   | 'projects.origin'
   | 'files.search'
+  | 'reports.list'
 type Calls = WindowCalls<HousekeepingMethod>
 
 export type HousekeepingFlowHost = { readonly window: WindowPort<HousekeepingMethod> }
 
 type Named = Pick<SessionInfo, 'id' | 'name'>
 export type AgentStatusRow = { status: RpcResult<'agents.detect'>[number]; usage: RpcResult<'agents.usage'> | null }
+export type ReportRow = Pick<ReportEntry, 'title' | 'path' | 'modifiedAt'> & { machine: string | null }
 export type GitFacts = { label: string; path: string; status: RpcResult<'projects.gitStatus'>; origin: string | null }
 
 export type HousekeepingTexts = LookupTexts & {
@@ -51,9 +53,11 @@ export type HousekeepingTexts = LookupTexts & {
   queryMissing: string
   queryHidden: string
   files(f: { label: string; query: string; paths: readonly string[] }): string
+  reports(rows: readonly ReportRow[], more: number): string
 }
 
 const NAME_MAX = 120
+const REPORTS_SHOWN = 20
 
 export class HousekeepingFlow {
   constructor(
@@ -164,6 +168,16 @@ export class HousekeepingFlow {
       const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)
       const hits = await call('files.search', { projectId: found.project.id, query: q, limit: n })
       return { ok: true, text: this.texts.files({ label: projectPlace(found.project, all.machines), query: q, paths: hits.map((h) => h.path) }) }
+    })
+  }
+
+  listReports(): Promise<FlowAnswer> {
+    return this.windowed(async (call) => {
+      const all = await call('reports.list', {})
+      const machines = all.some((r) => r.machine) ? await call('machines.list', {}) : []
+      const machineName = (id: string) => machines.find((m) => m.id === id)?.name ?? id
+      const rows = all.slice(0, REPORTS_SHOWN).map((r) => ({ title: r.title, path: r.path, modifiedAt: r.modifiedAt, machine: r.machine ? machineName(r.machine) : null }))
+      return { ok: true, text: this.texts.reports(rows, all.length - rows.length) }
     })
   }
 }

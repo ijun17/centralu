@@ -50,6 +50,7 @@ export const WINDOW_METHODS = [
   'apps.runs',
   'apps.errors',
   'apps.usage',
+  'reports.list',
 ] as const satisfies readonly RpcMethodName[]
 
 export type WindowMethod = (typeof WINDOW_METHODS)[number]

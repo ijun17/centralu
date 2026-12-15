@@ -12,6 +12,7 @@ import { LIMITS } from './centralu/limits.js'
 import { MACHINES } from './centralu/machines.js'
 import { PREFERENCES } from './centralu/preferences.js'
 import { PROJECTS } from './centralu/projects.js'
+import { REPORTS } from './centralu/reports.js'
 import { SESSIONS } from './centralu/sessions.js'
 import { UPDATES } from './centralu/updates.js'
 import { sessionNamed, type ToolContext } from './context.js'
@@ -19,7 +20,7 @@ import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
-export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...APPS, ...PREFERENCES, ...LIMITS]
+export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...REPORTS, ...APPS, ...PREFERENCES, ...LIMITS]
 export const COMMAND_NAMES: readonly string[] = COMMANDS.map((c) => c.name)
 
 const SPEC: ToolSpec<ToolContext> = {
