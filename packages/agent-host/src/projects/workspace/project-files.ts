@@ -53,6 +53,10 @@ export class ProjectFiles {
     return this.watchers.watchedCount(projectId)
   }
 
+  releaseWatchers<T>(projectId: string, during: () => Promise<T>): Promise<T> {
+    return this.watchers.without(projectId, during)
+  }
+
   forgetProject(projectId: string, root: string | undefined): void {
     this.watchers.drop(projectId)
     if (root) invalidateFileIndex(root)

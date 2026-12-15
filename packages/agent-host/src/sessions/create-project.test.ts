@@ -427,6 +427,13 @@ describe('places.make', () => {
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
   })
 
+  it('goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    expect(await call('fs.watch', { projectId: place.id, paths: [''] }, { client: 9 })).toEqual({ watched: 1 })
+    await archive(await sessionIn(place))
+    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+  }, 30_000 * SLOW)
+
   it('goes whole when its paths are longer than Windows allows by default (#2915)', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made
     writeFileSync(join(place.path, '.git', 'info', 'exclude'), 'node_modules\n')

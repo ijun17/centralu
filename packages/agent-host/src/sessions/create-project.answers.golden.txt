@@ -105,6 +105,8 @@
 
 ## places.make > goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)
 
+## places.make > goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)
+
 ## places.make > goes whole when its paths are longer than Windows allows by default (#2915)
 
 ## places.make > stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again

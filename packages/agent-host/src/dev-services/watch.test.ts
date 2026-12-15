@@ -207,3 +207,39 @@ describe('a .. past a symlink cannot watch outside (#119)', () => {
     expect(w.setWatched('p', root, ['link/../evil'])).toBe(0)
   })
 })
+
+describe('DirWatchers — let go of one project for a while (#2932)', () => {
+  it('watches nothing of that project while the work runs, the others as before, and that project again after, saying what it may have missed', async () => {
+    const root = tmp()
+    mkdirSync(join(root, 'a', 'src'), { recursive: true })
+    mkdirSync(join(root, 'b', 'src'), { recursive: true })
+    const got: [string, string[]][] = []
+    const w = makeWatcher((p, d) => got.push([p, d]))
+    w.setWatched('a', join(root, 'a'), ['src'])
+    w.setWatched('b', join(root, 'b'), ['src'])
+    const during = await w.without('a', async () => {
+      w.setWatched('a', join(root, 'a'), ['src'])
+      return [w.watchedCount('a'), w.watchedCount('b')]
+    })
+    expect([...during, w.watchedCount('a')]).toEqual([0, 1, 1])
+    await eventually(() => got.some(([p, d]) => p === 'a' && d.includes('src')))
+    await expect(w.without('a', () => Promise.reject(new Error('stuck')))).rejects.toThrow('stuck')
+    expect(w.watchedCount('a')).toBe(1)
+  })
+
+  it('watches that project again only once the last of two overlapping releases ends', async () => {
+    const root = tmp()
+    mkdirSync(join(root, 'a', 'src'), { recursive: true })
+    const w = makeWatcher(() => {})
+    w.setWatched('a', join(root, 'a'), ['src'])
+    let endInner: () => void = () => {}
+    const inner = w.without('a', () => new Promise<void>((resolve) => (endInner = resolve)))
+    const outer = w.without('a', async () => {
+      endInner()
+      await inner
+      w.setWatched('a', join(root, 'a'), ['src'])
+      return w.watchedCount('a')
+    })
+    expect([await outer, w.watchedCount('a')]).toEqual([0, 1])
+  })
+})

@@ -14,7 +14,7 @@ export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> &
 export class ProjectDeletion {
   constructor(
     private readonly host: ProjectDeletionHost,
-    private readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject'> },
+    private readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject' | 'releaseWatchers'> },
   ) {}
 
   async deleteProject(projectId: string): Promise<void> {
@@ -38,7 +38,7 @@ export class ProjectDeletion {
   settlePlace(projectId: string): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
-    const run = settlePlace(this.host, (id) => this.deleteProject(id), projectId)
+    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId)
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)
@@ -59,7 +59,10 @@ export class ProjectDeletion {
 
   private readonly rounds = new Set<Promise<void>>()
 
-  async settled(): Promise<void> {
+  private readonly stopping = new AbortController()
+
+  async stop(): Promise<void> {
+    this.stopping.abort()
     await Promise.allSettled([...this.rounds])
   }
 

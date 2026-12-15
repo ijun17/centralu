@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { ProjectInfo } from '@cc/protocol'
 import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore, SessionRecord } from '../sessions/port.js'
-import type { ProjectRegistry } from './project-registry.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
+import { isHeld } from '../os/held.js'
+import { sleep } from '../timing.js'
 import { shownRepository } from './project-clone.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 
@@ -18,7 +19,7 @@ export type PlaceSpec = { project: { id: string; name: string }; git: string; br
 
 export async function makePlace(
   host: PlaceHost,
-  registry: Pick<ProjectRegistry, 'projectInfo'>,
+  registry: { projectInfo: (id: string, path: string) => Promise<ProjectInfo> },
   clone: (git: string, into: string, cwd: string) => Promise<void>,
   hub: { id: string; name: string },
   spec: PlaceSpec,
@@ -67,9 +68,13 @@ export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & { readon
 
 export type Settled = 'gone' | 'kept' | 'left'
 
-export async function settlePlace(host: SettleHost, deleteProject: (id: string) => Promise<void>, id: string): Promise<Settled> {
+type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
+
+type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
+
+export async function settlePlace(host: SettleHost, ops: SettleOps, id: string): Promise<Settled> {
   const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
-  if (!path || !isUuid(id) || !isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))) return 'left'
+  if (!path || !inPlaceFolder(host, id, path)) return 'left'
   const folder = canonicalPath(path)
   const occupied = () =>
     [...host.meta.values()].some((s) => {
@@ -85,18 +90,45 @@ export async function settlePlace(host: SettleHost, deleteProject: (id: string) 
     return 'kept'
   }
   const aside = goneFolder(host, id)
-  if (realOs().files.existsSync(placeFolder(host, id))) {
+  return ops.release(id, async () => {
+    if (realOs().files.existsSync(placeFolder(host, id))) {
+      const move = await moveAside(placeFolder(host, id), aside, () => !occupied() && !ops.stopping.aborted, ops.stopping)
+      if (!move) return 'left'
+      if (!move.moved) {
+        console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(move.error)})`)
+        return 'kept'
+      }
+      if (occupied()) {
+        const back = await moveAside(aside, placeFolder(host, id), () => true)
+        if (back && !back.moved) console.error(`[projects] the place ${placeFolder(host, id)} is at ${aside} and could not be moved back (${errorMessage(back.error)})`)
+        return 'left'
+      }
+    } else if (occupied()) return 'left'
+    await ops.deleteProject(id)
+    realOs().files.rmSync(aside, { recursive: true, force: true })
+    console.error(`[projects] removed the place ${placeFolder(host, id)}: no session is in it any more, and nothing in it was unsaved`)
+    return 'gone'
+  })
+}
+
+const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
+
+export type MoveAside = { moved: true } | { moved: false; error: unknown }
+
+export async function moveAside(from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
+  let error: unknown = null
+  for (const ms of waits) {
+    if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) return null
+    if (!mayTry()) return null
     try {
-      realOs().files.renameSync(placeFolder(host, id), aside)
+      await realOs().files.promises.rename(from, to)
+      return { moved: true }
     } catch (e) {
-      console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(e)})`)
-      return 'kept'
+      error = e
+      if (!isHeld(e)) break
     }
   }
-  await deleteProject(id)
-  realOs().files.rmSync(aside, { recursive: true, force: true })
-  console.error(`[projects] removed the place ${placeFolder(host, id)}: no session is in it any more, and nothing in it was unsaved`)
-  return 'gone'
+  return { moved: false, error }
 }
 
 const goneFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.gone-${id}`)
@@ -114,6 +146,11 @@ async function workIn(path: string): Promise<string | null> {
 }
 
 const placeFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', id)
+
+const inPlaceFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string, path: string): boolean => isUuid(id) && isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))
+
+export const isPlace = (host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, project: { id: string; path: string }): boolean =>
+  host.store.projects.placeOf(project.id) !== undefined || inPlaceFolder(host, project.id, project.path)
 
 function dropPlace(host: PlaceHost, id: string): void {
   realOs().files.rmSync(placeFolder(host, id), { recursive: true, force: true })

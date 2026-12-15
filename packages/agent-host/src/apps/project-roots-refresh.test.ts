@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { eventually } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { MANIFEST_FILE, MANIFEST_VERSION } from './external/manifest.js'
+import { PROJECT_APPS, plantApp } from './external/test-helpers.js'
 import { realOs } from '../os/real.js'
+import { runGit } from '../dev-services/git-exec.js'
 
 const { files, paths } = realOs()
 const join = paths.path.join
@@ -27,7 +30,7 @@ beforeEach(() => {
   files.mkdirSync(dataRoot)
   store = new Store()
   const agents = new Map<ToolName, AgentAdapter>([['claude', new CapturingAdapter()]])
-  mgr = testHost(store, agents, (e) => events.push(e))
+  mgr = testHost(store, agents, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
   apps = mgr.appsModule.runtime({
     store,
@@ -74,4 +77,46 @@ describe('a project registered by any path is scanned for apps (#2879)', () => {
     await eventually(() => order.includes('refresh'))
     expect(order).toEqual(['forget', 'refresh'])
   })
+})
+
+describe("a place's apps never run on the machine that holds it (#2932)", () => {
+  const movable = (folder: string): boolean => {
+    try {
+      files.renameSync(folder, `${folder}-moved`)
+    } catch {
+      return false
+    }
+    files.renameSync(`${folder}-moved`, folder)
+    return true
+  }
+
+  const placeWithApp = async (): Promise<{ id: string; clone: string }> => {
+    const id = randomUUID()
+    const clone = join(root, 'worktrees', 'places', id, 'board')
+    plantApp(join(clone, ...PROJECT_APPS), 'notes')
+    rootManifest(clone)
+    await runGit(clone, ['init', '-q'])
+    files.writeFileSync(join(clone, '.git', 'info', 'exclude'), '/*\n')
+    return { id, clone }
+  }
+
+  it('lists and watches the apps of a project of this machine, never those that came with a place', async () => {
+    const project = await mgr.projects.creation.createProject('board')
+    plantApp(join(project.path, ...PROJECT_APPS), 'notes')
+    const { id, clone } = await placeWithApp()
+    store.projects.addPlace({ id, path: clone, name: 'board' }, { hub: { id: 'hub', name: 'Hub' }, project: { id: 'p', name: 'board' } })
+    await eventually(() => apps.externalApps.list().some((a) => a.projectId === project.id))
+    apps.externalApps.refresh()
+    expect(apps.externalApps.list().map((a) => a.projectId)).toEqual([project.id])
+    if (process.platform === 'win32') expect([movable(join(root, 'worktrees', 'places', id)), movable(paths.path.dirname(project.path))]).toEqual([true, false])
+  })
+
+  it('never runs the apps of a place an earlier build kept with no record, and removes it, clean, at the next start (#2837)', async () => {
+    const { id, clone } = await placeWithApp()
+    store.projects.addProject({ id, path: clone, name: 'board', trusted: true })
+    apps.externalApps.refresh()
+    expect(apps.externalApps.list()).toEqual([])
+    await mgr.projects.deletion.settlePlaces()
+    expect([files.existsSync(clone), store.projects.listProjects()]).toEqual([false, []])
+  }, 30_000 * SLOW)
 })

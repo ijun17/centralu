@@ -19,6 +19,7 @@ export class DirWatchers {
   private pending = new Map<string, Set<string>>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private closed = false
+  private readonly released = new Map<string, number>()
 
   constructor(
     private onChange: (projectId: string, dirs: string[]) => void,
@@ -46,6 +47,7 @@ export class DirWatchers {
   }
 
   private apply(projectId: string, root: string, rels: readonly string[]): number {
+    if (this.released.has(projectId)) return 0
     const want = new Set([...new Set(rels)].slice(0, MAX_WATCHED_DIRS))
     const cur = this.byProject.get(projectId) ?? { dirs: new Map<string, FSWatcher | null>(), tree: null }
     this.byProject.set(projectId, cur)
@@ -141,6 +143,24 @@ export class DirWatchers {
     }, this.flushMs)
     t.unref?.()
     this.timers.set(projectId, t)
+  }
+
+  async without<T>(projectId: string, during: () => Promise<T>): Promise<T> {
+    const cur = this.byProject.get(projectId)
+    if (cur) closeAll(cur)
+    this.byProject.delete(projectId)
+    this.released.set(projectId, (this.released.get(projectId) ?? 0) + 1)
+    try {
+      return await during()
+    } finally {
+      const left = (this.released.get(projectId) ?? 1) - 1
+      if (left > 0) this.released.set(projectId, left)
+      else this.released.delete(projectId)
+      const entry = this.wants.get(projectId)
+      const rels = entry && !this.closed && left === 0 ? [...entry.by.values()].flat() : []
+      if (entry && rels.length) this.apply(projectId, entry.root, rels)
+      for (const rel of new Set(rels)) this.schedule(projectId, rel)
+    }
   }
 
   drop(projectId: string): void {

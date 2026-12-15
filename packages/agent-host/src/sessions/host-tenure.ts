@@ -145,7 +145,7 @@ export class HostTenure {
     const cut = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
     const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     for (const [id, run] of this.host.record.streams) this.host.record.flushStream(id, run)
-    await Promise.allSettled([...[...this.host.handles.values()].map((h) => h.dispose()), ...this.host.merges.mergeChecks, this.modules().projects.deletion.settled()])
+    await Promise.allSettled([...[...this.host.handles.values()].map((h) => h.dispose()), ...this.host.merges.mergeChecks, this.modules().projects.deletion.stop()])
     await Promise.allSettled([...this.host.adapters.values()].map((a) => a.settle?.() ?? Promise.resolve()))
     for (const id of [...this.host.record.streams.keys()]) this.host.record.closeStream(id)
     if ((cut.length || stopped.length) && this.host.keeperOpts.updateResume) {
