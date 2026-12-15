@@ -30,8 +30,9 @@ on 2026-10-30 (image `macos-15-arm64`, version 20261028.0489.1).
 The Ubuntu 26 migration of `ubuntu-latest` starts on 2026-10-19 (#639); a separate PR
 should try `ubuntu-26.04` across the matrix before changing these pins.
 
-JavaScript actions use Node 24 releases pinned to full commit SHAs, with version
-comments. This action runtime is separate from the host/build Node 22 selected by
+JavaScript actions use Node 24 releases pinned to full commit SHAs. Each SHA stands in
+`tooling/action-pins.json` beside the version it is, and `tooling/actions-pinned.test.ts` fails on a `uses:` whose
+SHA is not the table's: a pin moves in the workflow and the table together. This action runtime is separate from the host/build Node 22 selected by
 `setup-node`. When updating pins, check upstream release notes and `action.yml`, and
 exercise the artifact upload/download pair together.
 
@@ -83,6 +84,10 @@ script rehearses by default and why nothing publishes automatically.
   the bundles as artifacts. Since nobody on the project owns a Linux machine, this is the
   only place a Linux build is ever exercised. Download the artifact to try it; GitHub
   artifacts are zips and drop the exec bit, so `chmod +x` the AppImage after unzipping.
+- **Scheduled workflows** (`drift.yml`, `lint-tighten.yml`, `test-durations.yml`): GitHub sends a failed
+  scheduled run's notice to whoever last edited its cron line, so after editing one check your own Actions
+  notification settings. In a public repository GitHub turns scheduled workflows off after 60 days with
+  no activity, silently: re-enable them in the Actions tab after a quiet spell.
 - **Two tiers** (owner decision, 2026-10-18): a full run is about 24 jobs and the free plan runs 20
   at once, so every push of every pull request used to queue a whole run behind the others. A pull
   request now runs the **quick tier**: `changes`, `verify` (and its test shards, `verify (vitest i/n)`, since #2153), the Windows unit tests and the macOS tests
@@ -620,6 +625,11 @@ verifies and starts the keeper from ([plans/thin-shell.md](plans/thin-shell.md) 
 - The manifest and its signature are kept as the run's `content-manifest-darwin-arm64` artifact. That
   upload cannot fail the job.
 - To check one by hand: `pnpm exec tsx scripts/content-manifest.mts verify <folder>`.
+- The writer and the verifier are held to each other by one fixture: content-verify's `tests/writer.rs`
+  verifies `tests/fixtures/writer/content` as signed, and `tooling/content-manifest.test.ts` checks the
+  writer still produces those bytes. After a deliberate format change, sign it again with a throwaway key
+  (`pnpm exec tsx scripts/content-manifest.mts sign apps/desktop/content-verify/tests/fixtures/writer/content --app-version 0.0.0-fixture.1 --platform darwin-arm64`)
+  and put the public key it prints in the fixture's `key.pub`.
 
 ## Local maintainer updates (#610)
 
