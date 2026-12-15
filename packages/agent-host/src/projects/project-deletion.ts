@@ -2,7 +2,12 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, type Settled, type SettleHost } from './places.js'
+import { settlePlace, whileHeld, type Settled, type SettleHost } from './places.js'
+import { realOs } from '../os/real.js'
+import { trashFolder, trashKindOf } from '../os/trash.js'
+import { HOST_PLATFORM } from '../os.js'
+
+export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: string }
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
   readonly record: SettleHost['record']
@@ -15,7 +20,15 @@ export class ProjectDeletion {
   constructor(
     private readonly host: ProjectDeletionHost,
     private readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject' | 'releaseWatchers'> },
+    private readonly trash: (path: string) => Promise<void> = (path) => trashFolder(realOs(), trashKindOf(HOST_PLATFORM), path),
   ) {}
+
+  async trashFolder(path: string): Promise<FolderTrashed> {
+    const tried = await whileHeld(() => this.trash(path), () => true, this.stopping.signal)
+    const result: FolderTrashed = !tried ? { folder: 'stayed', reason: 'Centralu was stopping' } : tried.moved ? { folder: 'trashed' } : { folder: 'stayed', reason: errorMessage(tried.error) }
+    console.error(result.folder === 'trashed' ? `[projects] moved ${path} to the trash, as its project's delete asked` : `[projects] ${path} stays: its project's delete asked to move it to the trash, but ${result.reason}`)
+    return result
+  }
 
   async deleteProject(projectId: string): Promise<void> {
     const mine = [...this.host.meta.values()].filter((s) => s.projectId === projectId)

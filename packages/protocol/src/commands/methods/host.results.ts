@@ -72,6 +72,7 @@ export const hostResults = {
     mail: z.boolean().optional(),
     mailKinds: z.boolean().optional(),
     apps: z.boolean().optional(),
+    trash: z.boolean().optional(),
     host: z.string().max(200).optional(),
   }),
   'host.mail': z.union([

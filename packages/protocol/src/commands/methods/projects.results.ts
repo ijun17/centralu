@@ -52,7 +52,7 @@ export const projectsResults = {
     path: z.string().nullable(),
     error: z.string().nullable(),
   }),
-  'projects.delete': z.object({ ok: z.literal(true) }),
+  'projects.delete': z.object({ ok: z.literal(true), folder: z.enum(['trashed', 'stayed']).optional().catch(undefined), reason: z.string().max(1000).optional().catch(undefined) }),
   'projects.deleteOutlook': z.object({ folder: z.enum(['stays', 'may_move', 'around_may_move', 'unsure']) }),
   'projects.setTrusted': z.object({ ok: z.literal(true) }),
   'projects.reorder': z.array(ProjectInfo),

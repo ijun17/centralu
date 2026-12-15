@@ -67,7 +67,7 @@ export const projectsParams = {
     source: GitSource.optional(),
     ...machineParam,
   }),
-  'projects.delete': z.object({ projectId: ProjectId }),
+  'projects.delete': z.object({ projectId: ProjectId, deleteFiles: z.boolean().optional() }),
   'projects.deleteOutlook': z.object({ projectId: ProjectId }),
   'projects.setTrusted': z.object({ projectId: ProjectId, trusted: z.boolean() }),
   'projects.reorder': z.object({ orderedIds: z.array(z.string()) }),

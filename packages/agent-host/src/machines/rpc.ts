@@ -161,6 +161,7 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
         ok: true as const,
         ...(mailAcross && hubs ? { mail: true, mailKinds: true, host: mailAcross.hostId } : {}),
         ...(appsAcross && hubs?.appsOn ? { apps: true } : {}),
+        trash: true,
       }
     },
   }),

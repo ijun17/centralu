@@ -115,13 +115,16 @@ const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
 export type MoveAside = { moved: true } | { moved: false; error: unknown }
 
-export async function moveAside(from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
+export const moveAside = (from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits?: readonly number[]): Promise<MoveAside | null> =>
+  whileHeld(() => realOs().files.promises.rename(from, to), mayTry, stopping, waits)
+
+export async function whileHeld(op: () => Promise<void>, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
   let error: unknown = null
   for (const ms of waits) {
     if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) return null
     if (!mayTry()) return null
     try {
-      await realOs().files.promises.rename(from, to)
+      await op()
       return { moved: true }
     } catch (e) {
       error = e
