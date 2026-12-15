@@ -24,7 +24,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
 | assembly | base/kernel | 3 |
-| assembly | base/lifecycle | 22 |
+| assembly | base/lifecycle | 23 |
 | assembly | base/link | 1 |
 | assembly | base/os | 5 |
 | assembly | base/store | 3 |
@@ -48,7 +48,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 32 |
+| base/lifecycle | base/os | 34 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 25 |
@@ -325,7 +325,7 @@ other's port is no cycle.
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 32 |
+| base/lifecycle | base/os | 34 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |
