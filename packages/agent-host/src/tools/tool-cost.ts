@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { CENTRALU_MCP_NAME, type RoleName } from '../adapters/contract/tool-contract.js'
 import { FIRST_LEVEL, ROLE_NAMES, type Standing } from './roles.js'
 import { servedTools } from './runner.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
+import { ASSISTANT_PROMPT, REPORTS_FOLDER, sharedPrompt } from '../adapters/contract/system-prompt.js'
 
 export const TOOL_ROLES = ROLE_NAMES
 
-export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3830, assistant: 5300 }
+export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3957, assistant: 5427 }
 
 export type ServedDefinition = {
   name: string
@@ -26,7 +26,12 @@ export function servedDefinitions(role: RoleName, standing: Standing = FIRST_LEV
   })
 }
 
-export const promptOf = (role: RoleName): string => (role === 'assistant' ? `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}` : SHARED_PROMPT)
+export const MEASURED_REPORTS_FOLDER = '/Users/person/Centralu/reports'
+
+export function promptOf(role: RoleName, reports = REPORTS_FOLDER): string {
+  const shared = sharedPrompt(reports)
+  return role === 'assistant' ? `${shared}\n\n${ASSISTANT_PROMPT}` : shared
+}
 
 export type ResidentCost = {
   role: RoleName
@@ -36,9 +41,9 @@ export type ResidentCost = {
   prefixHash: string
 }
 
-export function residentCost(role: RoleName, standing: Standing = FIRST_LEVEL): ResidentCost {
+export function residentCost(role: RoleName, standing: Standing = FIRST_LEVEL, reports = REPORTS_FOLDER): ResidentCost {
   const defs = servedDefinitions(role, standing)
-  const prompt = promptOf(role)
+  const prompt = promptOf(role, reports)
   return {
     role,
     tools: defs.length,

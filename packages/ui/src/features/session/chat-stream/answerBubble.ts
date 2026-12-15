@@ -55,3 +55,13 @@ export function dayBreaks(chat: readonly ChatItem[]): Map<number, string> {
   })
   return at
 }
+
+export function answerTexts(chat: readonly ChatItem[], end: number): string[] {
+  const texts: string[] = []
+  for (let i = end; i >= 0; i--) {
+    const item = chat[i]
+    if (!item || item.kind === 'user') break
+    if (item.kind === 'assistant') texts.unshift(item.text)
+  }
+  return texts
+}

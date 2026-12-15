@@ -1,4 +1,4 @@
-import { isReportName, REPORT_FILE, REPORTS_HOME_PARTS } from '@cc/protocol'
+import { isReportName, REPORT_FILE } from '@cc/protocol'
 import { errnoCode } from '../../os/errors.js'
 import type { Os } from '../../os/port.js'
 
@@ -9,10 +9,6 @@ const TITLE_SCAN_BYTES = 64 * 1024
 const TITLE_MAX_CHARS = 200
 
 export type ReportFile = { id: string; file: string; modifiedAt: number; size: number }
-
-export function reportsRoot(os: Os): string {
-  return os.paths.path.join(os.env.home, ...REPORTS_HOME_PARTS)
-}
 
 export function reportFileOf(os: Os, root: string, id: string): ReportFile | null {
   if (!isReportName(id)) return null

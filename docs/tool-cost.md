@@ -144,14 +144,14 @@ over repetitions. Two runs compare only when they used the same prompt file and 
 
 One ceiling per role, `RESIDENT_BUDGET_CHARS` in `tools/tool-cost.ts`, over what that role carries in every request:
 its generated definitions (each tool's full name `mcp__centralu__<tool>`, description and JSON schema, the shape the
-Messages API takes) plus its system prompt's Centralu lines (`promptOf`: `SHARED_PROMPT`, and for the Assistant
+Messages API takes) plus its system prompt's Centralu lines (`promptOf`: `sharedPrompt` with the reports folder, and for the Assistant
 `ASSISTANT_PROMPT`, without its skills and past conversation). It counts characters, not tokens. `tools/runner.test.ts`
 fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 3,830 | 3,761 = 3,213 + 548 (a child at the last level, started by an app: the longest standing); 3,656 at level 1 | `mail`, `sessions`, `app` |
-| `assistant` | 5,300 | 5,221 = 3,776 + 1,445 (always level 1: no project, no parent) | those and `centralu` |
+| `session` | 3,957 | 3,895 = 3,220 + 675 (a child at the last level, started by an app: the longest standing); 3,790 at level 1 | `mail`, `sessions`, `app` |
+| `assistant` | 5,427 | 5,355 = 3,783 + 1,572 (always level 1: no project, no parent) | those and `centralu` |
 
 The sessions tool's purpose depends on where a session stands (its level, the levels allowed, whether an app started it),
 so `tools/runner.test.ts` measures every standing and holds the longest to the ceiling.
@@ -161,7 +161,7 @@ and the frame around them: the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
 |---|---|---|---|---|---|
-| System prompt, every session | W1 | | | | 548 |
+| System prompt, every session | W1, and the reports line (#2919) with a 30-character folder | | | | 675 |
 | System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 897 |
 | `mail` | W3 | 599 | 280 | 81 | 960 |
 | `sessions` | W4, for a level-1 session (the Assistant's too) | 1,030 | 312 | 76 | 1,418 |
@@ -194,7 +194,12 @@ or find (4/4 against 0/4). The start result now says to mail a child for more wo
 were then set to the longest measured standing plus a small margin: 4,709 → 3,750 and 6,834 → 5,350. The owner raised
 the session's again when `create` was shown to every session (2026-12-13, #2829: its line is one for both roles, its
 detail in help only), to the measured cost plus the same margin: 3,750 → 3,830; the Assistant's, whose `create` line got
-shorter, was lowered the same way: 5,350 → 5,300.
+shorter, was lowered the same way: 5,350 → 5,300. The owner raised both by what the reports line costs (2026-12-15, #2919):
+`HTML reports: one self-contained file at <reports>/<YYYY-MM-DD>-<name>/index.html; link it in your reply.`, where
+`<reports>` is the computer's own folder, written in full so a tool that takes only absolute paths writes it right. Measured
+with the 30-character `/Users/person/Centralu/reports` (`MEASURED_REPORTS_FOLDER`), the line and its space are 127
+characters: 3,830 → 3,957 and 5,300 → 5,427. A home folder longer than the stand-in's adds its extra characters to every
+request; `tools/runner.test.ts` holds the stand-in to the ceiling, not the home of the machine it runs on.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

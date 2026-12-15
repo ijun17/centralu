@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
+import { REPORTS_FOLDER } from '../contract/system-prompt.js'
 
 type Rec = { t: number; dir: 'in' | 'out' | 'exit'; msg?: Record<string, unknown>; code?: number | null; signal?: string | null; line?: number }
 
@@ -240,7 +241,7 @@ export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswe
 })
 
 export function inFolder<T>(v: T, cwd: string): T {
-  if (typeof v === 'string') return v.split('<cwd>').join(cwd) as T
+  if (typeof v === 'string') return v.split('<cwd>').join(cwd).split('<reports>').join(REPORTS_FOLDER) as T
   if (Array.isArray(v)) return v.map((x) => inFolder(x, cwd)) as T
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inFolder(x, cwd)])) as T
   return v
