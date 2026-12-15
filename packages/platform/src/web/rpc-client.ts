@@ -284,8 +284,9 @@ export class RpcClient {
     }
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
-        if (!this.take(id)) return
-        reject(rpcError(`RPC timed out: ${method}`, 'timeout', true))
+        const p = this.take(id)
+        if (!p) return
+        reject(Object.assign(rpcError(`RPC timed out: ${method}`, 'timeout', true), { sent: p.frame === null }))
       }, this.opts.callTimeoutMs ?? callBudgetMs(method))
       const ws = this.ready ? this.ws : null
       const viewRead = ['apps.viewFrame', 'apps.recoverView', 'apps.inlineReopen', 'apps.inlineViews', 'apps.holdViews'].includes(method) ||

@@ -33,43 +33,32 @@ function stallCause(wall: number, mono: number, cpu: number): string {
 export function stallLine(before: StallReading, after: StallReading, calls: Pick<Drain, 'calls' | 'recentSlow'> | undefined): string | null {
   const wall = after.wallMs - before.wallMs
   const mono = after.monoMs - before.monoMs
-  const late = Math.max(wall, mono) - STALL_TICK_MS
+  const gap = Math.max(wall, mono)
+  const late = gap - STALL_TICK_MS
   if (late < STALL_MS) return null
   const cpu = after.cpuMs - before.cpuMs
   const running = calls?.calls().slice(0, RUNNING_SHOWN).map((c) => `${c.label} (${seconds(c.ms)})`) ?? []
   const slow = calls?.recentSlow().map((c) => `${c.label} ${seconds(c.ms)} ending ${iso(c.endedAt)}`) ?? []
   return (
-    `[agent-host] stall: the event loop ran nothing for ${seconds(late)} from ${iso(before.wallMs + STALL_TICK_MS)}; ` +
+    `[agent-host] stall: the event loop ran nothing for ${seconds(late)} to ${seconds(gap)} after ${iso(before.wallMs)}; ` +
     `across it the process used ${seconds(cpu)} of CPU, the monotonic clock moved ${seconds(mono)}, the wall clock ${seconds(wall)}: ` +
     `${stallCause(wall, mono, cpu)}; running: ${running.join(', ') || 'none'}; last slow: ${slow.join(', ') || 'none'}`
   )
 }
 
-export function createStallWatch(opts: StallWatchOptions = {}) {
+export function startStallWatch(opts: StallWatchOptions = {}) {
   const clock = opts.clock ?? realOs().clock
   const read = opts.read ?? processReading
   const write = opts.write ?? ((line: string) => console.error(line))
-  let timer: { cancel(): void } | null = null
-  let last: StallReading | null = null
+  let last = read()
 
   const tick = () => {
     const now = read()
-    const line = last ? stallLine(last, now, opts.calls) : null
+    const line = stallLine(last, now, opts.calls)
     if (line) write(line)
     last = now
-    timer = clock.setTimeout(tick, STALL_TICK_MS)
+    clock.setTimeout(tick, STALL_TICK_MS)
   }
 
-  return {
-    start(): void {
-      if (timer) return
-      last = read()
-      timer = clock.setTimeout(tick, STALL_TICK_MS)
-    },
-    stop(): void {
-      timer?.cancel()
-      timer = null
-      last = null
-    },
-  }
+  clock.setTimeout(tick, STALL_TICK_MS)
 }

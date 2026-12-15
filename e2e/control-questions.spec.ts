@@ -69,7 +69,7 @@ test('An answer that outlives its call budget is not reported as failed: the car
   await page.evaluate(() => {
     const m = (window as any).__mock
     m.agents.answerQuestion = async () => {
-      throw Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', retryable: true })
+      throw Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', retryable: true, sent: true })
     }
   })
   await emitEvent(page, 0, { type: 'question_request', requestId: 'q1', questions: [QUESTIONS[0]] })

@@ -3,7 +3,7 @@ import type { AppState, StoreGet, StoreSet } from '../state.js'
 
 export const STILL_SENDING_ANSWER = 'Still sending your answer — Centralu is slow to respond'
 
-const outlivedBudget = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'timeout'
+const outlivedBudget = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'timeout' && 'sent' in e && e.sent === true
 
 export function inFlightKey(sessionId: string, requestId: string): string {
   return `${sessionId}\u0000${requestId}`

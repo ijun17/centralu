@@ -856,17 +856,28 @@ describe('a failed send returns what was written (#180)', () => {
     mock.sessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open }))
     await useStore.getState().attach(mock)
     useStore.getState().setDraft('a2944', { text: 'typed after', attachments: [] })
-    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout' }))
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', sent: true }))
     await useStore.getState().send('a2944', 'sqlite please')
     expect(useStore.getState().drafts['a2944']!.text).toBe('typed after')
     expect(useStore.getState().toast).toBe('Still sending your answer — Centralu is slow to respond')
+  })
+
+  it('an answer that timed out while still queued for a reconnect was never sent: it fails and the text comes back (#2944)', async () => {
+    const mock = new MockPlatform()
+    const open = [{ requestId: 'r1', questions: [{ question: 'Which DB?', header: 'DB', options: [{ label: 'pg', description: '' }], multiSelect: false }] }]
+    mock.sessions.set('n2944', sessionInfo('n2944', { state: 'waiting_approval', pendingQuestions: open }))
+    await useStore.getState().attach(mock)
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', sent: false }))
+    await useStore.getState().send('n2944', 'sqlite please')
+    expect(useStore.getState().drafts['n2944']!.text).toBe('sqlite please')
+    expect(useStore.getState().toast).toBe('RPC timed out: agents.answerQuestion')
   })
 
   it('an answer that outlives its budget is unsure, not failed, and raises no failure toast (#2944)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     useStore.setState({ toast: null })
-    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout' }))
+    vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', sent: true }))
     expect(await useStore.getState().answerQuestion('s1', 'r1', [])).toBe('unsure')
     expect(useStore.getState().toast).toBeNull()
     vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('That question is already gone'), { code: 'question_gone' }))
