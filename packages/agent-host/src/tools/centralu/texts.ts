@@ -8,10 +8,11 @@ import { PREFERENCES_TEXTS } from './preference-texts.js'
 import { LIMIT_TRUST_TEXTS } from './limits.js'
 import { PROJECT_HOUSEKEEPING_TEXTS, PROJECT_TRUST_TEXTS } from './projects.js'
 import { LOOKUP_TEXTS, NO_WINDOW } from './words.js'
+import { REPORT_HOUSEKEEPING_TEXTS } from './reports.js'
 import { SESSION_HOUSEKEEPING_TEXTS } from './sessions.js'
 import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
 
-export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...LOOKUP_TEXTS, ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS }
+export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...LOOKUP_TEXTS, ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS, ...REPORT_HOUSEKEEPING_TEXTS }
 
 const CARD_ANSWERS = {
   noWindow: NO_WINDOW,

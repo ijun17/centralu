@@ -12,7 +12,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import { expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
-const COMMANDS = ['rename_session', 'clear_background_tasks', 'agent_status', 'agent_models', 'project_git_status', 'search_project_files'] as const
+const COMMANDS = ['rename_session', 'clear_background_tasks', 'agent_status', 'agent_models', 'project_git_status', 'search_project_files', 'list_reports'] as const
 type Command = (typeof COMMANDS)[number]
 
 let root: string
@@ -201,6 +201,40 @@ describe('project_git_status and search_project_files', () => {
     expect((await run(orc.id, 'search_project_files', { project: project.id, query: 'zzz' })).text).toContain('matches "zzz"')
     expect((await run(orc.id, 'search_project_files', { project: project.id, query: 'a‮b' })).isError).toBe(true)
     expect((await run(orc.id, 'search_project_files', { project: project.id, query: ' ' })).isError).toBe(true)
+  })
+})
+
+describe('list_reports (#2948)', () => {
+  const report = (n: number, machine: string | null = null) => ({
+    id: `2026-12-${String(n).padStart(2, '0')}-r${n}`,
+    title: n === 21 ? 'Host "stalls"' : `Report ${n}`,
+    modifiedAt: Date.UTC(2026, 11, n, 10, 7),
+    path: `/home/person/Centralu/reports/2026-12-${String(n).padStart(2, '0')}-r${n}/index.html`,
+    sessionId: null,
+    projectId: null,
+    machine,
+  })
+  const answering = (reports: unknown[], machines: unknown[] = []) =>
+    mgr.late.window.set((method, params) => (method === 'reports.list' ? Promise.resolve(reports) : method === 'machines.list' ? Promise.resolve(machines) : rpc(method, params)))
+
+  it('says there is none, here or on a linked machine', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    answering([])
+    expect((await run(orc.id, 'list_reports')).text).toBe('No report yet, here or on a linked machine.')
+  })
+
+  it('lists the newest twenty as the host gives them, a linked machine by its name, and counts the rest', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const mac = { id: 'm-mac', name: 'Studio Mac', sshTarget: 'mac', status: 'connected', os: 'darwin' }
+    answering([report(22, 'm-mac'), ...Array.from({ length: 21 }, (_, i) => report(21 - i))], [mac])
+    const r = await run(orc.id, 'list_reports')
+    expect(r.isError).toBeFalsy()
+    const lines = r.text.split('\n')
+    expect(lines[0]).toBe('The reports, newest first:')
+    expect(lines[1]).toBe('- "Report 22": /home/person/Centralu/reports/2026-12-22-r22/index.html, updated 2026-12-22 10:07 UTC, on "Studio Mac"')
+    expect(lines[2]).toBe('- "Host \\"stalls\\"": /home/person/Centralu/reports/2026-12-21-r21/index.html, updated 2026-12-21 10:07 UTC')
+    expect(lines).toHaveLength(22)
+    expect(lines[21]).toBe('- and 2 more')
   })
 })
 

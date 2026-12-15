@@ -25,6 +25,10 @@ describe('find and help', () => {
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
+  it.each(['report', 'reports', 'document', 'publish', 'artifact', 'html', 'chart'])('finds list_reports first by %j, which once found only check_app (#2948)', async (word) => {
+    expect((await run({}, 'find', { words: [word] })).text).toMatch(/^\d+ commands? match(es)?:\n- list_reports: Lists the HTML reports here and on linked machines: title, file and date\./)
+  })
+
   it.each([
     [['create_sub', 'session', 'subagent'], 'Another tool does this: sessions(action="create_sub", args={task: "…"}): a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.'],
     [['create', 'session'], 'Another tool does this: sessions(action="create", args={project: "…", task: "…"}): a new session in any project.'],
