@@ -318,6 +318,18 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(codexAdapter.lastOpts?.systemPromptAppend).toBe(fresh)
   })
 
+  it('an Assistant that never started over is handed no past conversation, resumed or not', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
+
+    expect(mgr.parts.assistantMemory(orc.id)).toBe('')
+    await mgr.tenure.disposeAll()
+    await mgr.processes.resumeSession(orc.id)
+
+    expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
+    expect(adapter.lastOpts?.systemPromptAppend).not.toContain('Past conversation')
+  })
+
   it("an old row that has a source is not carried into the Assistant's handoff memory", async () => {
     const orc = await mgr.assistantSlot.assistant()
     mgr.parts.store.messages.appendMessages([

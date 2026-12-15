@@ -319,7 +319,7 @@ its description and its answers, not in this prompt, and an agent that read them
 other parties stay information, so the sentence draws the line where the answers already draw it.
 
 The Assistant also gets `ASSISTANT_PROMPT`, then its approved skills and, after it started over in a new conversation (a tool
-switch), its past conversation: what it said with the person before that start (`fresh_start:<id>`), the same text on every
+switch, or a conversation lost before the agent wrote anything), its past conversation: what it said with the person before that start (`fresh_start:<id>`), the same text on every
 launch of that conversation. A resumed Claude conversation sends the prompt it recorded on its first request until it
 compacts, then the one its current launch passed (measured on CLI 2.1.296, #2947), so a resumed launch must not pass less:
 
