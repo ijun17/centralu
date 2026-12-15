@@ -88,7 +88,7 @@ const MAC_TRASH = `function run(argv) {
 
 async function trashOnMac(os: TrashOs, full: HostPath): Promise<void> {
   const run = await os.processes.run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC_TRASH, full], { timeoutMs: 60_000 })
-  if (run.code !== 0 || run.stdout.toString('utf8').trim() !== 'trashed') refuse(run.stderr.toString('utf8').trim() || `the Trash did not take ${full}`)
+  if (run.code !== 0 || run.stdout.toString('utf8').trim() !== 'trashed') refuse(run.stderr.toString('utf8').trim() || `${full} was not moved`)
 }
 
 async function freedesktopTrash(os: TrashOs, full: HostPath): Promise<void> {
@@ -120,7 +120,7 @@ function trashFor(os: TrashOs, full: HostPath): TrashDir {
   const sticky = !!sharedStat && sharedStat.isDirectory() && !sharedStat.isSymbolicLink() && (sharedStat.mode & 0o1000) !== 0
   const dir = sticky ? path.join(shared, String(uid)) : path.join(top, `.Trash-${uid}`)
   const own = os.files.lstatSync(dir, { throwIfNoEntry: false })
-  if (own && (own.isSymbolicLink() || !own.isDirectory())) refuse(`${dir} is not a trash folder`)
+  if (own && (own.isSymbolicLink() || !own.isDirectory())) refuse(`${dir} is not a plain folder`)
   return { dir, shownPath: (p) => path.relative(top, p) }
 }
 
@@ -154,7 +154,7 @@ function reserveInfo(os: TrashOs, dir: HostPath, base: string, shown: string): {
       os.files.writeFileSync(info, trashInfo(shown, os.clock.now()), { flag: 'wx', mode: 0o600 })
       return { name, info }
     } catch (e) {
-      if (errnoCode(e) !== 'EEXIST') refuse(`its trash record could not be written in ${dir} (${String(e)})`)
+      if (errnoCode(e) !== 'EEXIST') refuse(`its record could not be written in ${dir} (${String(e)})`)
     }
   }
   return refuse(`no free name in ${dir}`)

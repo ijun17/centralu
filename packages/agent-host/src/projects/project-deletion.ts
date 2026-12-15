@@ -26,7 +26,7 @@ export class ProjectDeletion {
   async trashFolder(path: string): Promise<FolderTrashed> {
     const tried = await whileHeld(() => this.trash(path), () => true, this.stopping.signal)
     const result: FolderTrashed = !tried ? { folder: 'stayed', reason: 'Centralu was stopping' } : tried.moved ? { folder: 'trashed' } : { folder: 'stayed', reason: errorMessage(tried.error) }
-    console.error(result.folder === 'trashed' ? `[projects] moved ${path} to the trash, as its project's delete asked` : `[projects] ${path} stays: its project's delete asked to move it to the trash, but ${result.reason}`)
+    console.error(result.folder === 'trashed' ? `[projects] moved ${path} to the operating system's bin, as its project's delete asked` : `[projects] ${path} stays: its project's delete asked to move it to the operating system's bin, but ${result.reason}`)
     return result
   }
 
