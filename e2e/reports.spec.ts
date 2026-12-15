@@ -11,7 +11,7 @@ async function start(page: Page, reports: { id: string; title: string; ago: numb
     const m = (window as any).__mock
     ;(window as any).__store.setState({ machines: { box: { id: 'box', name: 'Box', status: 'connected' } } })
     for (const r of list) {
-      if (r.png) m.mockReports.previews.set(r.id, r.png)
+      if (r.png) m.mockReports.previews.set(r.machine ? `${r.machine}/${r.id}` : r.id, r.png)
       m.mockReports.write({
         id: r.id,
         title: r.title,
@@ -141,13 +141,24 @@ test('a link the report posts asks before it opens, keeps the first link asked, 
   await expect(ask).toHaveCount(0)
 })
 
-test("a linked machine's report names its machine, keeps apart from this one's of the same name, opens, and offers no browser or delete", async ({ page }) => {
+test("a linked machine's report names its machine, keeps apart from this one's of the same name with its own preview, opens, and offers no browser or delete", async ({ page, context }) => {
+  const render = await context.newPage()
+  await render.setViewportSize({ width: 1280, height: 800 })
+  const shot = async (title: string, accent: string, bars: number[]) => {
+    await render.setContent(page_(title, accent, bars))
+    return (await render.screenshot({ scale: 'css' })).toString('base64')
+  }
+  const here = await shot('GPU here', '#5b7cfa', [40, 65, 90, 55])
+  const onBox = await shot('GPU on Box', '#e0703a', [85, 30, 60])
+  await render.close()
   await start(page, [
-    { id: '2026-12-15-gpu', title: 'GPU here', ago: 2 * HOUR },
-    { id: '2026-12-15-gpu', title: 'GPU on Box', ago: HOUR, machine: 'box' },
+    { id: '2026-12-15-gpu', title: 'GPU here', ago: 2 * HOUR, png: here },
+    { id: '2026-12-15-gpu', title: 'GPU on Box', ago: HOUR, machine: 'box', png: onBox },
   ])
   const cards = page.getByTestId('report-card')
   await expect(cards).toHaveCount(2)
+  await expect(cards.nth(0).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${onBox}`)
+  await expect(cards.nth(1).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${here}`)
   await expect(cards.nth(0).getByTestId('report-machine')).toHaveText('Box ·')
   await expect(cards.nth(1).getByTestId('report-machine')).toHaveCount(0)
   await screenshots(page, 'report-linked-machine')
