@@ -1,34 +1,3 @@
-//! The keeper process: `centralu-keeper`.
-//!
-//! Control socket protocol (`<data>/keeper.sock`, newline-delimited JSON, one request per
-//! connection except `attach`):
-//!
-//! | request | answer |
-//! |---|---|
-//! | `{"op":"status"}` | `{"ok":true,"view":KeeperView}` — host state, the front door's port and a credential (the token for a Centralu window, the limited credential for any other process, #1405, `view.rights`), build source |
-//! | `{"op":"attach","protocol":1,"build":BuildSource?}` | `{"ok":true,"view":..,"sameBuild":bool?,"keeperSameBuild":bool?}`, then one `{"event":"status","view":..}` line per change for as long as the connection stays open. (No `relaunched`, #1895 step 4 PR 3: an earlier window reads its absence as false) |
-//! | `{"op":"stop"}` | `{"ok":true}`, then the host is stopped and the keeper exits |
-//! | `{"op":"stop","forUpdate":true}` | the host is stopped for an update (it lists what it ends for the next host), then `{"ok":true}`, and the keeper exits (#1895 step 3). A window's only: anyone else gets `{"ok":false,"error":"window_only: …"}` |
-//! | `{"op":"switch"}`, `{"op":"upgrade"}` | `{"ok":false,"error":"gone: …"}` (#1895 step 4, PR 4): a keeper runs one build for its life. An earlier window that asks shows the refusal, which says to quit Centralu completely and open it again: such a window offers "Restart completely" only when the host already runs its build |
-//! | `{"op":"system_ending","cancelled":bool?}` | a window's only (#1970: one attached now, by pid and start, or one by its path; `Keeper::may_tell_system_ending`): `{"ok":true}` once the host has been told, on its stdin, that the system is ending (a shutdown, restart or sign-out; `cancelled`: that it is not after all); `{"ok":false}` when no host is up |
-//! | `{"op":"restart"}` | `{"ok":true,"started":bool}` — Retry after the host gave up |
-//! | `{"op":"settings"}` | `{"ok":true,"background":bool}` |
-//! | `{"op":"set_background","on":bool}` | `{"ok":true,"background":bool}` |
-//!
-//! The socket is created `0600` (under `umask 077`, so there is no window before a chmod) and
-//! every connection's peer uid must be ours: only this user's processes get in. Of those, only a
-//! Centralu window gets the front door's token and may stop the keeper for an update (#1405, `window_peer.rs`:
-//! the kernel's record of the peer names the window's executable); any other process gets the
-//! limited credential (`limited.rs`) on `status` and `attach`, and each attached client's pushes
-//! carry its own.
-//!
-//! The port and token in `status` are the **front door's** (#280 step 3, `front_door.rs`), not a
-//! host's: the same for as long as this keeper lives, whichever host run is behind them.
-//!
-//! **Files.** This one: the keeper's state, the accept loop and the requests. `start.rs`: the
-//! options and a fresh keeper's start. `host.rs`: the status sink and the launcher. `windows.rs`:
-//! attach and detach; `push.rs`, each window's writer.
-
 mod host;
 mod push;
 mod start;
@@ -65,7 +34,6 @@ use self::start::{bind_for_this_user_only_with_no_moment_open_to_others, missing
 pub(super) use self::windows::WINDOW_WRITE_TIMEOUT;
 #[cfg(test)]
 use self::windows::add_test_window;
-// What the moved parts name as `super::…` (the keeper module itself).
 use super::{data_dir, prepare_default_dir};
 #[cfg(test)]
 use self::host::*;
@@ -73,11 +41,8 @@ use self::windows::*;
 
 pub(super) struct State {
     pub(super) status: HostStatus,
-    /// The build the current host runs or is starting.
     pub(super) source: Option<BuildSource>,
-    /// The build every launch runs: this keeper's own.
     pub(super) desired: BuildSource,
-    /// The attached windows status is pushed to.
     pub(super) subscribers: Vec<Window>,
     pub(super) next_id: u64,
     pub(super) attached: usize,
@@ -87,20 +52,12 @@ pub(super) struct State {
     pub(super) last_busy: Instant,
     pub(super) settings: Settings,
     pub(super) stopping: bool,
-    /// The current host said it takes the keeper's stop lines on its stdin (`{"swap":{"stopsForUpdate":true}}`, #1895 step
-    /// 3): only then is "Apply now" a stop for an update here (`view.stops_for_update`). A host of an earlier build takes
-    /// them only from a window, and would be stopped as a quit
     pub(super) host_stops_for_update: bool,
-    /// Until when the keeper waits for a window it closed itself (it stopped taking its status) to
-    /// attach again: with no window attached, nothing stops it meanwhile. Cleared by the next attach.
     pub(super) reattach_until: Option<Instant>,
-    /// Every window this keeper took by its path, by pid and start, for its life (#2119, `window_peer::judge_attaching`):
-    /// one that attaches again after an install, when its path reads as no window's, is still taken
     pub(super) known_windows: Vec<window_peer::Attached>,
 }
 
 impl State {
-    /// A fresh keeper's state: no host yet, the next launch runs `desired`.
     pub(super) fn new(desired: BuildSource, settings: Settings) -> State {
         let now = Instant::now();
         State {
@@ -122,7 +79,6 @@ impl State {
         }
     }
 
-    /// Counts a window as attached and returns its id. `attach` adds the window to the push list once it has answered.
     fn count_window(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -131,7 +87,6 @@ impl State {
         id
     }
 
-    /// Takes the window `id` off the push list and ends its writer.
     fn remove_window(&mut self, id: u64) {
         self.subscribers.retain(|w| {
             if w.id == id {
@@ -141,36 +96,19 @@ impl State {
         });
     }
 
-    /// A window the keeper closed itself may still come back (`reattach_until`).
     pub(super) fn reattaching(&self, now: Instant) -> bool {
         self.reattach_until.is_some_and(|u| now < u)
     }
 }
 
-/// An attached window: its connection and the writer that pushes to it
-/// (`push.rs`).
 pub(super) struct Window {
     pub(super) id: u64,
-    /// Whether the process at the other end is a Centralu window (#1405, `window_peer.rs`): only
-    /// then do its views carry the front door's token. Read from the kernel when it attached.
     pub(super) full: bool,
-    /// For a window (`full`), its pid and start as it attached (#2117): what a stop for an update is judged by, since after
-    /// an install macOS names no executable, or the old path, for it (`window_peer::judge_for_update`).
     pub(super) peer: Option<window_peer::Attached>,
     pub(super) push: Arc<push::Pusher>,
 }
 
 impl Window {
-    /**
-     * Starts the writer for the window `id` on `stream`. A write that fails closes the window
-     * (#840 item 5): it is taken off the push list and given `REATTACH_GRACE` to come back,
-     * since it may only be stalled, before its connection is shut down, so its detach (which
-     * `watch_window` sees as the connection ends) finds the grace already set. None, and the
-     * connection shut down, when no thread could be started for it: the window attaches again.
-     */
-    /// `full`: whether the peer is a Centralu window (`window_peer::judge`), judged by the caller before it takes the
-    /// state lock, since the judgement may run `codesign`; `peer`, its pid and start as read around that judgement
-    /// (`Keeper::judge_attaching`), kept for a window only.
     fn start(k: &Arc<Keeper>, id: u64, stream: UnixStream, full: bool, peer: Option<window_peer::Attached>) -> Option<Window> {
         let k2 = k.clone();
         let on_fail = move |e: &std::io::Error| {
@@ -202,25 +140,17 @@ pub(super) struct Keeper {
     pub(super) sock: PathBuf,
     pub(super) info: KeeperInfo,
     pub(super) sup: Supervisor,
-    /// Where every client connects, whichever host is current (#280 step 3).
     pub(super) door: FrontDoor,
-    /// The per-build host copies and which are in use (#368, `source::Copies`).
     pub(super) copies: source::Copies,
-    /// Where this keeper's own executable is: verified content (`<data>/content/<version>/`, the
-    /// shell started it) or anywhere else (`content.rs`).
     pub(super) origin: content::Origin,
     pub(super) state: Mutex<State>,
     pub(super) idle: Duration,
     pub(super) started: Instant,
-    /// `keeper.lock`, held (flock) for this keeper's life: kept open, never read.
     pub(super) _lock: File,
-    /// `keeper.sock`'s listener.
     pub(super) listener: UnixListener,
 }
 
-/// Runs a keeper that is fully set up: the idle rule and the control socket, until it exits.
 pub(super) fn serve(k: Arc<Keeper>) -> i32 {
-    // launchd stopping everything at a shutdown (macOS): the host is told before this process goes (#1970)
     let host = k.clone();
     os::on_system_stop(move || {
         log("stopped by the system: telling the host");
@@ -231,7 +161,6 @@ pub(super) fn serve(k: Arc<Keeper>) -> i32 {
     0
 }
 
-/// Accepts on `keeper.sock`, one thread per request.
 fn accept_loop(k: &Arc<Keeper>) {
     let mut errors = AcceptErrors::new(log);
     loop {
@@ -239,7 +168,6 @@ fn accept_loop(k: &Arc<Keeper>) {
             Ok((stream, _)) => {
                 errors.accepted();
                 let k2 = k.clone();
-                // Refused: the window retries on the closed connection.
                 if let Err(e) = accept::spawn_without_panicking("keeper-request", move || handle(k2, stream)) {
                     log(&format!("could not start a thread for a request: {e}"));
                 }
@@ -254,12 +182,6 @@ pub(super) fn log(msg: &str) {
 }
 
 impl Keeper {
-    /**
-     * The window executables this keeper accepts (#1405, `window_peer::accepted_windows`): the one beside its own
-     * executable, unless it runs from content, and the window of each build it names: its own (`--bundle-path`), the
-     * current host's and the next launch's. Read under the state lock, which is let go
-     * before anything is judged.
-     */
     pub(super) fn window_exes(&self) -> Vec<PathBuf> {
         let mut bundles: Vec<String> = self.info.build.iter().filter_map(|b| b.bundle_path.clone()).collect();
         if let Ok(st) = self.state.lock() {
@@ -270,21 +192,14 @@ impl Keeper {
         window_peer::accepted_windows(beside, &bundles)
     }
 
-    /// Whether the peer of `stream` is a Centralu window, judged against `window_exes`; never under the state lock.
     pub(super) fn is_window(&self, stream: &UnixStream) -> bool {
         window_peer::is_window(stream, &self.window_exes())
     }
 
-    /// The same, with why not (`window_peer::judge`).
     pub(super) fn judge_window(&self, stream: &UnixStream) -> Result<(), String> {
         window_peer::judge(stream, &self.window_exes())
     }
 
-    /// Whether an attaching peer is a window: by its path, or as a window this keeper took by its path
-    /// before (#2119, `window_peer::judge_attaching`); a window taken by its path is remembered. Never under the state
-    /// lock while the path is judged, which may run `codesign`.
-    /// With the window's record as it was read around the path check (`window_peer::judge_path_of`), which `Window::start`
-    /// keeps, so the process remembered and the one judged are the same.
     pub(super) fn judge_attaching(&self, stream: &UnixStream) -> Result<(window_peer::Taken, Option<window_peer::Attached>), String> {
         let (by_path, peer) = window_peer::judge_path_of(|| window_peer::attached(stream), || self.judge_window(stream));
         let running = |w: &window_peer::Attached| crate::os::process_started(w.pid).ok() == Some(w.started);
@@ -294,28 +209,18 @@ impl Keeper {
         }
     }
 
-    /// Whether the peer may tell the host the system is ending (#1970): a window attached now, by pid and start, as for a
-    /// stop for an update (after an install its path reads as no window's), or else by its path.
     pub(super) fn may_tell_system_ending(&self, stream: &UnixStream) -> bool {
         self.judge_window_for_update(stream).is_ok() || self.is_window(stream)
     }
 
-    /// Whether the peer may stop the keeper for an update: a window attached now, by pid and start, whatever its executable
-    /// reads after an install (#2117, `window_peer::judge_for_update`).
     pub(super) fn judge_window_for_update(&self, stream: &UnixStream) -> Result<(), String> {
         window_peer::judge_for_update(stream, &self.attached_windows())
     }
 
-    /// The windows attached now, as each was judged when it attached (#2117).
     pub(super) fn attached_windows(&self) -> Vec<window_peer::Attached> {
         self.state.lock().map(|st| st.subscribers.iter().filter_map(|w| w.peer).collect()).unwrap_or_default()
     }
 
-    /**
-     * What this keeper says about itself and its host, for one client: `full` for a window, whose
-     * view carries the front door's token; any other process gets the limited credential in its
-     * place (#1405, `limited.rs`). Nothing else differs.
-     */
     pub(super) fn view(&self, st: &State, full: bool) -> KeeperView {
         let status = match &st.status {
             HostStatus::Ready(info) if !full => HostStatus::Ready(HostInfo { port: info.port, token: limited::limited_token(&info.token) }),
@@ -334,12 +239,7 @@ impl Keeper {
         }
     }
 
-    /// Pushes the current view to every attached window. Only queued here: each window's writer sends it (`push.rs`), so a window that stopped
-    /// reading holds up neither this lock nor the other windows (#840 item 5). One whose write fails
-    /// has its connection closed (`Window::start`): that is its detach, which `watch_window` counts,
-    /// and the window attaches again.
     pub(super) fn broadcast(&self, st: &mut State) {
-        // One line per credential: a window's carries the token, any other client's the limited one (#1405)
         let full = json_line(&json!({ "event": "status", "view": self.view(st, true) }));
         let limited = json_line(&json!({ "event": "status", "view": self.view(st, false) }));
         for w in &st.subscribers {
@@ -347,8 +247,6 @@ impl Keeper {
         }
     }
 
-    /// `keeper.json`: what this keeper is and what it runs, for a person reading the data folder
-    /// (the socket is how programs ask). It holds no token.
     pub(super) fn write_state_file(&self) {
         let Ok(st) = self.state.lock() else { return };
         let body = json!({
@@ -369,14 +267,12 @@ impl Keeper {
                 "pid": self.sup.pid(),
                 "source": st.source,
             },
-            // The address clients use; the token is not written down
             "frontDoor": self.door.url(),
         });
         drop(st);
         let _ = source::write_private(&self.data.join("keeper.json"), &serde_json::to_vec_pretty(&body).unwrap_or_default());
     }
 
-    /// Stops the host and ends the keeper. Idempotent.
     fn shutdown(self: &Arc<Self>, reason: &str) {
         {
             let Ok(mut st) = self.state.lock() else { return };
@@ -386,26 +282,13 @@ impl Keeper {
             st.stopping = true;
         }
         log(&format!("stopping: {reason}"));
-        // Nobody new reaches a keeper on its way out. A new keeper waits for our lock, which
-        // goes when this process does.
         let _ = fs::remove_file(&self.sock);
-        // A stop, unlike a host restart, ends the agents, terminals and commands: the host stops them, told on its stdin,
-        // and notes the person quit (#1143)
         self.sup.stop_by_line(host_proc::STOP_LINE, host_proc::STOP_WAIT);
         let _ = fs::remove_file(self.data.join("keeper.json"));
         log(&format!("stopped (pid {})", self.info.pid));
         std::process::exit(0);
     }
 
-    /**
-     * "Apply now" (#1895 step 3): stops the host for an update, so the next host continues the turns it ended and opens its
-     * terminals and Run commands again, then ends the keeper. The relaunched window opens the shell, which starts the new
-     * build's keeper from its verified content: no keeper ever runs a host of another build this way
-     * (docs/plans/keeper-removal.md §2.3). Answers once the host is gone, so the window relaunches after it, not before.
-     *
-     * Returns whether it stopped: the caller then ends the process. A window's only (`window`), as `system_ending` is: any
-     * other process of this user could otherwise cut every turn and have it continued as if Centralu had been updated.
-     */
     pub(super) fn stop_for_update(self: &Arc<Self>, stream: &mut UnixStream, window: Result<(), String>, wait: Duration) -> bool {
         {
             let Ok(mut st) = self.state.lock() else { return false };
@@ -429,14 +312,8 @@ impl Keeper {
     }
 }
 
-/// The refusal of a stop for an update to a process that is not a Centralu window attached to this keeper, in words true
-/// for whoever asks (#2119): any other process (an agent's shell) gets it, and so does the person's own window
-/// when this keeper does not know it (one started after the install, or a window whose attach could not be taken again);
-/// for that window, quitting and reopening runs the installed build, which is the update
 pub(super) const NOT_A_WINDOW: &str = "window_only: only a Centralu window attached to this keeper can stop it for an update; if this is Centralu's window and an update was installed while it ran, quit Centralu and open it again to finish the update";
 
-/// Why this keeper cannot stop for an update now, or None (#1895 step 3), each in words the window shows after "Not
-/// relaunched:". Nothing is stopped when it cannot: the window says why and stays
 pub(super) fn stop_for_update_refusal(st: &State, window: bool) -> Option<&'static str> {
     if !window {
         Some(NOT_A_WINDOW)
@@ -476,8 +353,6 @@ pub(super) fn spawn_idle_watch(k: Arc<Keeper>) {
     });
 }
 
-/// Ends the keeper once it has stopped for an update. A test runs the dispatcher inside its own binary: there this panics on the
-/// request's thread instead, so a stop that should not have happened fails the test rather than end the run as if it passed
 pub(in crate::keeper) fn exit_after_stop() -> ! {
     #[cfg(test)]
     panic!("the keeper would exit here");
@@ -485,9 +360,7 @@ pub(in crate::keeper) fn exit_after_stop() -> ! {
     std::process::exit(0)
 }
 
-/// The refusal of a restart by a keeper on its way out
 pub(super) const KEEPER_STOPPING: &str = "the keeper is stopping";
-/// The answer to `switch` and `upgrade` (#1895 step 4, PR 4), in words an earlier window shows as it is
 pub(super) const GONE: &str = "gone: this keeper runs one build for its whole life and no longer switches builds; quit Centralu completely and open it again to run another build";
 
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -496,8 +369,6 @@ fn reply(stream: &mut UnixStream, v: &Value) {
     let _ = stream.write_all(&json_line(v));
 }
 
-/// Every op `handle` answers (#1405): `ops_are_listed` checks this list against the dispatcher, so a new op
-/// is in `no_reply_carries_the_token_to_a_process_that_is_not_a_window` from the day it is added.
 #[cfg(test)]
 pub(super) const OPS: &[&str] = &["status", "attach", "children", "stop", "system_ending", "switch", "upgrade", "restart", "settings", "set_background"];
 
@@ -519,13 +390,11 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
     let op = req.get("op").and_then(Value::as_str).unwrap_or("");
     match op {
         "status" => {
-            // A window's status carries the token; anyone else's the limited credential (#1405)
             let full = k.is_window(&stream);
             let view = k.state.lock().map(|st| k.view(&st, full)).ok();
             reply(&mut stream, &json!({ "ok": true, "view": view }));
         }
         "attach" => attach(k, stream, reader, &req),
-        // What the keeper holds (#538): nothing (#1895 step 4), said so to the tools and hosts of earlier builds that ask
         "children" => reply(&mut stream, &json!({ "ok": true, "children": [] })),
         "stop" if req.get("forUpdate").and_then(Value::as_bool) == Some(true) => {
             let window = k.judge_window_for_update(&stream);
@@ -539,8 +408,6 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
             drop(stream);
             k.shutdown("asked to stop (Quit completely, or Restart completely)");
         }
-        // The window heard the system end (macOS: the workspace's power-off notice). A process that is not a window could make a
-        // false mark, so it is the window's alone
         "system_ending" if !k.may_tell_system_ending(&stream) => {
             log("refused system_ending to a process that is not a Centralu window");
             reply(&mut stream, &json!({ "ok": false, "error": "window_only: only a Centralu window can tell the host the system is ending" }))
@@ -553,8 +420,6 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
                 Err(e) => reply(&mut stream, &json!({ "ok": false, "error": format!("the host was not told: {e}") })),
             }
         }
-        // No swap and no move to another build's keeper (#1895 step 4, PR 4): an earlier window that asks shows this and
-        // offers "Restart completely"
         "switch" | "upgrade" => reply(&mut stream, &json!({ "ok": false, "error": GONE })),
         "restart" => {
             if k.state.lock().map(|st| st.stopping).unwrap_or(true) {

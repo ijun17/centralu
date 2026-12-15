@@ -2,29 +2,22 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-/// Why content was refused. Every variant is a refusal: nothing was put in place.
 #[derive(Debug)]
 pub enum Error {
-    /// The manifest or the signature file is absent from the content folder.
     Missing(&'static str),
-    /// The manifest or the signature file is a symlink, not a regular file, or too large.
     BadFile {
         name: &'static str,
         reason: &'static str,
     },
     ManifestMalformed(String),
     SignatureMalformed(String),
-    /// `format` (of the manifest or the signature file) is not one this verifier knows.
     UnsupportedFormat(u64),
-    /// Signed with a key that is not built in, which includes every throwaway key.
     UnknownKey(String),
-    /// The key is built in and the signature does not verify over these bytes.
     BadSignature,
     WrongPlatform {
         expected: String,
         found: String,
     },
-    /// The content needs a newer shell than the one asking.
     ShellTooOld {
         needed: u64,
         have: u64,
@@ -34,9 +27,7 @@ pub enum Error {
         reason: &'static str,
     },
     DuplicatePath(String),
-    /// A component of a listed path is a symlink in the source.
     Symlink(String),
-    /// A listed path is a directory, a FIFO, a device or a socket in the source.
     NotRegularFile(String),
     SizeMismatch {
         path: String,
@@ -44,11 +35,9 @@ pub enum Error {
         found: u64,
     },
     HashMismatch(String),
-    /// The copy, read back, is not what was written. Something changed it underneath us.
     CopyMismatch(String),
     DestinationExists(PathBuf),
     BadVersion(String),
-    /// A lower version than the highest one started, without an explicit rollback.
     Downgrade {
         candidate: String,
         highest: String,
@@ -60,27 +49,16 @@ pub enum Error {
     },
 }
 
-/// What a failed I/O call was doing, so a caller can tell reading the content apart from writing
-/// the copy without reading the words of `context`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IoStep {
-    /// Opening, examining or reading a file or folder the verifier was given to read. Opening the
-    /// copy to read it back counts here too: the shell's and the keeper's refusals must read an error
-    /// the same way, and a shell already installed reads it this way.
     Read,
-    /// Anything else: creating, writing, syncing, listing or reading back the copy, renaming it into
-    /// place, locking or writing the floor.
     Other,
 }
 
-/// Whose fault a refusal is, for the reason and the words a caller gives it (`Error::fault`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
-    /// Writing the copy into the data folder failed: the data folder's fault, not the content's.
     Copy,
-    /// The content is incomplete or a file of it cannot be read.
     Unreadable,
-    /// The content is not what the project signed (or not for this platform or shell).
     Unsigned,
 }
 
@@ -93,7 +71,6 @@ impl Error {
         }
     }
 
-    /// An I/O failure while opening, examining or reading what was given to read (`IoStep::Read`).
     pub(crate) fn read_io(context: impl Into<String>, source: io::Error) -> Error {
         Error::Io {
             context: context.into(),
@@ -102,14 +79,10 @@ impl Error {
         }
     }
 
-    /// Whether this is an I/O failure reading the content rather than writing the copy.
     pub fn reads_the_source(&self) -> bool {
         matches!(self, Error::Io { step: IoStep::Read, .. })
     }
 
-    /// Whose fault this refusal is. `copying`: the error came from `verify_and_copy` (or `place`),
-    /// where an I/O failure other than a read is the copy's, not the content's. The shell and the
-    /// keeper both word their refusals from this.
     pub fn fault(&self, copying: bool) -> Fault {
         match self {
             Error::Io { .. } if copying && !self.reads_the_source() => Fault::Copy,

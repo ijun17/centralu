@@ -1,19 +1,5 @@
-//! Whether "Apply now" can relaunch this window into the update just installed (#352). Unix only, as
-//! the keeper is: elsewhere the window refuses a relaunch (`Supervisor::relaunch_info`).
-
 use super::RelaunchInfo;
 
-/**
- * Whether relaunching starts a different build than this window (#352), from what is on disk now.
- *
- * - No bundle around the executable (`pnpm app:dev`, a bare binary): a relaunch starts the same
- *   build, and the update went to the installed app, not here.
- * - Nothing readable on disk where the build should be: the bundle is half replaced or gone, and a
- *   relaunch could start nothing at all.
- * - The same build on disk as this window: the update did not replace this bundle. This is the
- *   case of `pnpm app:open`, which runs the build output in place while `centralu install` writes
- *   `/Applications/Centralu.app`.
- */
 pub(crate) fn relaunch_decision(
     app: &crate::keeper::source::BuildSource,
     on_disk: Option<&crate::keeper::source::BuildSource>,
@@ -35,11 +21,6 @@ pub(crate) fn relaunch_decision(
     RelaunchInfo { ready: true, bundle_path: Some(bundle.to_string()), ..Default::default() }
 }
 
-/**
- * `relaunch_decision` for this window, from what is on disk now: this window's own build `app`, and the host folder the
- * bundle carries (`host_dir`, None for a dev build, which has none to compare). The window that has a keeper and the one
- * that starts its host itself ask the same question (#1895).
- */
 pub(crate) fn relaunch_info(app: &crate::keeper::source::BuildSource, host_dir: Option<&std::path::Path>) -> RelaunchInfo {
     use crate::keeper::source::BuildSource;
     let exe = std::env::current_exe().unwrap_or_default();
@@ -54,16 +35,12 @@ pub(crate) fn relaunch_info(app: &crate::keeper::source::BuildSource, host_dir: 
     info
 }
 
-/// What a window that starts its host itself compares the bundle on disk with (#1895): its own build as it started, and the
-/// host folder it carries. Kept at start, since the update replaces the folder the build would be read from.
 static DIRECT_APP: std::sync::OnceLock<(crate::keeper::source::BuildSource, Option<std::path::PathBuf>)> = std::sync::OnceLock::new();
 
-/// Keeps this window's own build for `direct_info`; the first call is the one that counts
 pub(crate) fn remember(host_dir: Option<std::path::PathBuf>, version: &str) {
     let _ = DIRECT_APP.set((app_build(host_dir.as_deref(), version), host_dir));
 }
 
-/// `relaunch_info` for a window that starts its host itself: a relaunch there stops it for an update (`restarts_host`)
 pub(crate) fn direct_info() -> RelaunchInfo {
     let not = |reason: &str| RelaunchInfo { reason: Some(reason.into()), ..Default::default() };
     match DIRECT_APP.get() {
@@ -73,7 +50,6 @@ pub(crate) fn direct_info() -> RelaunchInfo {
     }
 }
 
-/// This window's own build, from the host folder it carries (None for a dev build) and the app's version
 pub(crate) fn app_build(host_dir: Option<&std::path::Path>, version: &str) -> crate::keeper::source::BuildSource {
     use crate::keeper::source::BuildSource;
     match host_dir {
@@ -85,8 +61,6 @@ pub(crate) fn app_build(host_dir: Option<&std::path::Path>, version: &str) -> cr
     }
 }
 
-/// The version in a bundle's `Info.plist` (`CFBundleShortVersionString`), read as text: Tauri
-/// writes an XML plist, and this is for showing a version, so an unreadable one is just absent.
 pub(crate) fn bundle_version(bundle: &std::path::Path) -> Option<String> {
     let text = std::fs::read_to_string(bundle.join("Contents/Info.plist")).ok()?;
     plist_string(&text, "CFBundleShortVersionString")
@@ -104,7 +78,6 @@ fn plist_string(text: &str, key: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// #352: "Apply now" is only offered when relaunching starts the build the update installed.
     #[test]
     fn apply_now_relaunches_only_into_a_different_build_on_disk() {
         use crate::keeper::source::BuildSource;

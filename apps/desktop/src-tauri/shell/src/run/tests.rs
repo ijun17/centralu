@@ -1,8 +1,3 @@
-//! One start, end to end inside this process: real content signed with a key made here, a stand-in
-//! keeper (a shell script listed in that content), and a readiness check the stand-in satisfies by
-//! creating a file. scripts/shell-integration.mts runs the real binary with a
-//! keeper that answers on a real socket.
-
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -19,8 +14,6 @@ use super::*;
 
 const PLATFORM: &str = "test-platform";
 
-/// A stand-in keeper: writes where it runs from and its arguments into `<data>/fake-keeper.out`
-/// (the data folder is its second argument, after `--data-dir`), then marks itself ready.
 const READY_KEEPER: &str = "#!/bin/sh\nprintf '%s\\n' \"$0\" \"$@\" > \"$2/fake-keeper.out\"\necho \"keeper output\"\n: > \"$2/fake-ready\"\nexec sleep 2\n";
 
 fn key() -> SigningKey {
@@ -46,7 +39,6 @@ impl Drop for Temp {
     }
 }
 
-/// Content in `dir`: `files` (path, bytes, executable), with a manifest for `version` signed by `k`.
 fn write_content(dir: &Path, version: &str, min_shell: u64, files: &[(&str, Vec<u8>, bool)], k: &SigningKey) {
     let _ = remove_content(dir);
     fs::create_dir_all(dir).unwrap();
@@ -112,7 +104,6 @@ impl Case {
     }
     fn run(&self) -> Result<Started, Refusal> {
         let r = run(&self.args(), &self.env());
-        // The next start in the same case begins with no keeper answering.
         let _ = fs::remove_file(self.data().join("fake-ready"));
         r
     }
@@ -144,13 +135,11 @@ fn starts_the_keeper_from_the_verified_copy_with_the_windows_command_line() {
         ran[1..],
         ["--data-dir", &data, "--host-source", &host, "--bundle-path", "/Applications/Centralu.app", "--app-version", "0.2.0"]
     );
-    // Its output went to keeper.log, after the shell's own lines.
     let log = fs::read_to_string(c.data().join("keeper.log")).unwrap();
     assert!(log.contains("[shell] shell 1"), "{log}");
     assert!(log.contains("verified and copied 3 files"), "{log}");
     wait_for(|| fs::read_to_string(c.data().join("keeper.log")).unwrap().contains("keeper output"));
     assert_eq!(fs::read_to_string(floor_path(&c.data())).unwrap().trim(), "0.2.0", "the floor rose to what started");
-    // Read-only, as copied.
     assert_eq!(fs::metadata(&dest).unwrap().permissions().mode() & 0o777, 0o555);
 }
 
@@ -177,7 +166,6 @@ fn a_second_start_of_the_same_version_uses_the_copy_once_it_verifies_again() {
     assert!(fs::read_to_string(c.data().join("keeper.log")).unwrap().contains("verifies; starting from it"));
     c.keeper_run().unwrap();
 
-    // A copy changed since is replaced by a fresh one, and the keeper runs from that.
     fs::set_permissions(&dest, fs::Permissions::from_mode(0o755)).unwrap();
     fs::set_permissions(dest.join("host"), fs::Permissions::from_mode(0o755)).unwrap();
     fs::set_permissions(dest.join("host/main.mjs"), fs::Permissions::from_mode(0o644)).unwrap();
@@ -194,7 +182,6 @@ fn a_keeper_already_answering_means_nothing_is_verified_copied_or_started() {
     let c = Case::new("running");
     let mut env = c.env();
     env.alive = Box::new(|_| true);
-    // Even content that would be refused: nothing is looked at.
     fs::write(c.t.join("src/host/main.mjs"), b"tampered").unwrap();
     let s = run(&c.args(), &env).unwrap();
     assert!(s.already_running);
@@ -276,7 +263,6 @@ fn an_older_version_than_one_that_ran_is_refused_unless_rolled_back_on_purpose()
     assert_eq!(s.app_version.as_deref(), Some("0.1.9"));
     assert_eq!(fs::read_to_string(floor_path(&c.data())).unwrap().trim(), "0.1.9", "a rollback sets the floor to what it chose");
     assert!(c.keeper_run().is_some());
-    // A prerelease of the same version is older too.
     let _ = fs::remove_file(c.data().join("fake-ready"));
     write_content(&c.t.join("src"), "0.1.9-beta.1", 1, &files(READY_KEEPER), &c.k);
     assert_eq!(c.refused().reason, Reason::Downgrade);
@@ -307,8 +293,6 @@ fn content_inside_the_folder_the_shell_copies_into_is_refused() {
     c.run().unwrap();
     c.keeper_run().unwrap();
     let copy = c.data().join("content/0.2.0");
-    // Directly, through a symlink, and a folder there that does not exist (yet). `..` never gets
-    // here (`args`).
     let link = c.t.join("link");
     std::os::unix::fs::symlink(&copy, &link).unwrap();
     for content in [copy.clone(), link, c.data().join("content/0.3.0")] {
@@ -344,7 +328,6 @@ fn a_keeper_that_cannot_start_exits_or_never_answers_is_refused() {
         env.ready_timeout = Duration::from_secs(timeout);
         let began = std::time::Instant::now();
         let r = run(&c.args(), &env).unwrap_err();
-        // Within the timeout and a margin, not the 30 s the stand-in would take to end by itself.
         assert!(began.elapsed() < Duration::from_secs(timeout + 10), "{script}: took {:?}", began.elapsed());
         assert_eq!(r.reason, reason, "{script}: {r:?}");
         assert!(!fs::read_to_string(floor_path(&c.data())).map(|s| s.contains("0.2.0")).unwrap_or(false), "a failed start raised the floor");
@@ -353,17 +336,12 @@ fn a_keeper_that_cannot_start_exits_or_never_answers_is_refused() {
             wait_for(|| fs::read_to_string(c.data().join("keeper.log")).unwrap().contains("no store"));
         }
         if reason == Reason::KeeperTimeout {
-            // The keeper it started and gave up on is stopped, so the window's own start is not kept
-            // waiting for the lock.
             let pid: i32 = fs::read_to_string(c.data().join("fake-pid")).unwrap().trim().parse().unwrap();
             assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "the keeper that never answered still runs");
         }
     }
 }
 
-/// The keeper this shell started reads the same `<data>/content/` (where it runs from, the cleanup of
-/// the versions nothing uses) and the same floor (`keeper::content`): both must name the folder, the
-/// floor and the host alike.
 #[test]
 fn a_keeper_exiting_already_running_while_another_answers_counts_as_started() {
     let c = Case::new("lost-the-lock");

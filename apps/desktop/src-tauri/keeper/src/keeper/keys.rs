@@ -1,10 +1,5 @@
-//! The public keys the keeper verifies content with (docs/plans/thin-shell.md §4): `packaging/shell/keys.json`,
-//! compiled in through `content_verify::embedded_keys`, the same keys the shell trusts, and nothing else. Used for the
-//! window's account of why the shell refused its content (`content::diagnose`).
-
 use content_verify::{embedded_keys, TrustedKey};
 
-/// The keys this build verifies content with.
 pub fn trusted_keys() -> content_verify::Result<Vec<TrustedKey>> {
     embedded_keys()
 }
@@ -13,7 +8,6 @@ pub fn trusted_keys() -> content_verify::Result<Vec<TrustedKey>> {
 mod tests {
     use super::*;
 
-    /// The keeper trusts exactly the keys in packaging/shell/keys.json, as the shell does.
     #[test]
     fn the_keeper_trusts_exactly_keys_json() {
         let ids = |keys: Vec<TrustedKey>| keys.into_iter().map(|k| (k.name, k.id)).collect::<Vec<_>>();

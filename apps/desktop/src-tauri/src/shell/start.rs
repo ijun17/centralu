@@ -1,47 +1,21 @@
-//! Starting the keeper through the installed shell (docs/plans/thin-shell.md §6), and the decision of
-//! when to fall back to starting it directly.
-//!
-//! The shell is opened **through LaunchServices**, never as this window's child: the measurement
-//! (docs/spikes/2026-10-thin-shell-tcc.md) found that only then is the shell its own responsible
-//! process, so that macOS judges the keeper and everything under it as the shell. The window runs
-//! `/usr/bin/open -n -g -a <shell> --args ...` (`open_command`), which is how the spike launched it:
-//! `open` asks LaunchServices to launch the app and returns; launchd starts the shell, not `open` and
-//! not this window. `-n` starts a new instance even if one is still running, `-g` leaves the window in
-//! front (the shell is `LSUIElement`, has no window and never activates either). The arguments after
-//! `--args` reach the shell's `argv` unchanged; its environment is launchd's, which is why every path
-//! is an argument. The shell's exit code and stderr reach no one, so it reports in
-//! `<data>/shell-status.json`, matched to this start by a fresh nonce.
-//!
-//! Everything the start needs from the world goes through `World`, so the tests below exercise the
-//! decision without LaunchServices, a keeper or a clock.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
 
-/// How long the window waits for the shell's report. The shell itself waits up to 25 s for the
-/// keeper to answer (`READY_TIMEOUT` in the shell crate), after verifying and copying the content.
 pub const REPORT_TIMEOUT: Duration = Duration::from_secs(45);
-/// After a keeper answers, how long the window still waits for the shell's report before it takes
-/// the answering keeper as the outcome.
 pub const REPORT_GRACE: Duration = Duration::from_secs(3);
 pub const POLL: Duration = Duration::from_millis(100);
 
-/// One start through the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
-    /// `<data>/shell/Centralu.app`.
     pub shell_app: PathBuf,
-    /// The signed content the window carries (`Contents/Resources/content`).
     pub content: PathBuf,
     pub data_dir: PathBuf,
-    /// The window's bundle, recorded by the keeper as where its build came from.
     pub bundle_path: Option<String>,
     pub nonce: String,
 }
 
-/// The shell's command line (`args.rs` in the shell crate reads it).
 pub fn shell_args(r: &Request) -> Vec<String> {
     let mut a = vec![
         "--content".to_string(),
@@ -58,26 +32,19 @@ pub fn shell_args(r: &Request) -> Vec<String> {
     a
 }
 
-/// The program and arguments that open the shell through LaunchServices (module docs).
 pub fn open_command(shell_app: &Path, args: &[String]) -> (PathBuf, Vec<String>) {
     let mut v = vec!["-n".to_string(), "-g".into(), "-a".into(), shell_app.to_string_lossy().to_string(), "--args".into()];
     v.extend(args.iter().cloned());
     (PathBuf::from("/usr/bin/open"), v)
 }
 
-/// What the start sees of the world.
 pub trait World {
-    /// Whether a keeper answers on `<data>/keeper.sock`.
     fn keeper_alive(&self) -> bool;
-    /// Asks LaunchServices to open the shell with these arguments.
     fn open_shell(&self, shell_app: &Path, args: &[String]) -> Result<(), String>;
-    /// `<data>/shell-status.json`, if there is one that parses.
     fn read_status(&self) -> Option<Value>;
     fn sleep(&self, d: Duration);
 }
 
-/// Why the keeper was started directly instead. The shell's own reasons (`Reason::id` in the shell
-/// crate) are passed through as they are; the window adds its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fallback {
     pub reason: String,
@@ -92,16 +59,11 @@ impl Fallback {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// A keeper already answered: nothing was opened.
     KeeperAnswering,
-    /// The shell reported a keeper started (or found one answering), or a keeper answered and the
-    /// shell's report did not come within `REPORT_GRACE`.
     Started { reported: bool },
-    /// Start the keeper directly, for this reason.
     Fallback(Fallback),
 }
 
-/// Opens the shell and waits for its report (module docs).
 pub fn start(r: &Request, w: &dyn World) -> Outcome {
     if w.keeper_alive() {
         return Outcome::KeeperAnswering;
@@ -147,10 +109,8 @@ fn from_status(s: &Value) -> Outcome {
     }
 }
 
-/// 32 hex characters from the system's random source; the shell accepts letters, digits and dashes.
 pub fn nonce() -> String {
     let b = centralu_keeper_core::os::random_bytes::<16>().unwrap_or_else(|_| {
-        // Only matches the report to this start; uniqueness is what matters, not secrecy.
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
         (t ^ ((std::process::id() as u128) << 64)).to_le_bytes()
     });

@@ -1,17 +1,3 @@
-//! Where a host came from, and the per-build copy it runs from.
-//!
-//! A host started by the keeper never runs from a bundle (#280): the running app may be the
-//! build-output bundle that `pnpm app:open` opens in place, which the next `tauri build` rewrites
-//! on disk, and a host holds its code in memory but reads the Codex bridge, `schema.sql` and
-//! `app-template/` from its folder on demand, so it could mix two builds. The keeper copies the
-//! bundle's `resources/host` folder to `<data>/hosts/<key>/` first and runs it from there.
-//! Rebuilding, replacing or deleting the bundle afterwards cannot touch the running host.
-//!
-//! A keeper the macOS shell started runs its hosts from the verified content copy instead,
-//! `<data>/content/<version>/host/` (thin-shell plan §5): already a copy no bundle change can
-//! touch, read-only, and checked against the signed manifest. `<data>/hosts/` stays for a keeper
-//! started directly (debug builds, Linux, the window's fallback).
-
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
@@ -21,49 +7,33 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-/// Where a host came from. Kept in the keeper's state, reported to every attached window, and
-/// passed to the host (`CC_HOST_SOURCE`) so its `hello_ok` says the same.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildSource {
-    /// The commit `bundle.mjs` stamped into `bundle-info.json` (`abc1234`, `abc1234-dirty`,
-    /// `unknown`), or `dev` for a host run from source.
     pub commit: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_at: Option<String>,
-    /// The app version (`0.1.0-beta.6`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// The WebSocket protocol version the host speaks (`PROTOCOL_VERSION`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol_version: Option<u32>,
-    /// The app bundle the build came from (`/Applications/Centralu.app`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle_path: Option<String>,
-    /// The host folder inside that bundle — what gets copied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_dir: Option<String>,
-    /// The per-build copy the host actually runs from. Set by the keeper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_dir: Option<String>,
 }
 
 impl BuildSource {
-    /// The identity two builds are compared by, and the name of the copy's folder.
     pub fn key(&self) -> String {
         build_key(&self.commit, self.built_at.as_deref())
     }
 
-    /// Same build means same code, not same path: a fresh `tauri build` at the same path is a
-    /// different build, and two installs of one release are the same one.
     pub fn same_build(&self, other: &BuildSource) -> bool {
         self.key() == other.key()
     }
 
-    /// Reads `bundle-info.json` from a bundle's host folder.
-    ///
-    /// Lenient on purpose: a folder without the file still gets an identity (the main
-    /// script's modification time), so it is never mistaken for a different build's copy.
     pub fn from_host_dir(host_dir: &Path, bundle_path: Option<String>, version: Option<String>) -> BuildSource {
         let info = fs::read_to_string(host_dir.join("bundle-info.json"))
             .ok()
@@ -93,22 +63,11 @@ impl BuildSource {
         }
     }
 
-    /// A host run from source by tsx (a debug build opted into the keeper). There is no bundle
-    /// to copy, and every source run counts as the same build.
     pub fn dev() -> BuildSource {
         BuildSource { commit: "dev".into(), ..Default::default() }
     }
 }
 
-/**
- * The folder name for a build.
- *
- * A clean commit names its code exactly, so two builds of it share one copy. A `-dirty` or
- * `unknown` commit does not: two builds from the same dirty tree can hold different code, and
- * reusing the first copy for the second would run stale code under a name that looks right. Those
- * get the build time appended. Anything outside `[A-Za-z0-9._-]` is replaced, so a commit string
- * can never climb out of `hosts/`.
- */
 pub fn build_key(commit: &str, built_at: Option<&str>) -> String {
     let clean = |s: &str| -> String {
         s.chars()
@@ -134,17 +93,6 @@ pub fn hosts_dir(data: &Path) -> PathBuf {
     data.join("hosts")
 }
 
-/// Copies the build's host folder into `<data>/hosts/<key>/`, or reuses a complete copy that is
-/// already there. Returns the copy's path.
-///
-/// The copy is written to a temporary folder and renamed into place, so a keeper that dies half
-/// way leaves a `.tmp-*` folder (removed by the next cleanup), never a half copy under the
-/// real name.
-///
-/// A complete copy is reused even when the folder it came from is gone. On Linux that folder is
-/// inside the AppImage, which exists only while it is mounted: a keeper can outlive the window whose
-/// mount held it, and a host restart that read the missing source would fail and give up
-/// (measured in WSL2, docs/spikes/2026-10-linux-keeper.md).
 pub fn copy_into(data: &Path, src: &BuildSource) -> Result<PathBuf, String> {
     let from = src.host_dir.as_deref().ok_or("this build has no host folder to copy")?;
     let from = Path::new(from);
@@ -174,10 +122,6 @@ pub fn copy_into(data: &Path, src: &BuildSource) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-/// A copy counts once both the script and the build stamp are there. `bundle-info.json` is the
-/// last thing `bundle.mjs` writes, and `copy_tree` copies it like any other file, so its presence
-/// alone would not prove the rest arrived — but a copy only ever gets its real name through the
-/// rename above, after `copy_tree` returned without an error.
 fn complete(dir: &Path) -> bool {
     dir.join("main.mjs").is_file() && dir.join("bundle-info.json").is_file()
 }
@@ -193,23 +137,16 @@ pub(super) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         } else if kind.is_dir() {
             copy_tree(&entry.path(), &dest)?;
         } else {
-            // fs::copy keeps the permission bits: node-pty's spawn-helper must stay executable,
-            // or every terminal dies with `posix_spawnp failed` (bundle.mjs checks the same bit).
             fs::copy(entry.path(), &dest)?;
         }
     }
     Ok(())
 }
 
-/// Which entries of `hosts/` to remove: every one not named in `keep` (the copy the running host
-/// uses, and the copies a launch has claimed). Leftover temporary folders are from a
-/// keeper that died mid-copy.
 pub fn stale_copies(names: &[String], keep: &HashSet<String>) -> Vec<String> {
     names.iter().filter(|n| !keep.contains(n.as_str())).cloned().collect()
 }
 
-/// Removes every copy not named in `keep`. Returns what was removed. Only through `Copies`, which
-/// decides `keep` while no copy can be made or claimed.
 fn clean_copies(data: &Path, keep: &HashSet<String>) -> Vec<String> {
     let hosts = hosts_dir(data);
     let Ok(entries) = fs::read_dir(&hosts) else { return Vec::new() };
@@ -217,8 +154,6 @@ fn clean_copies(data: &Path, keep: &HashSet<String>) -> Vec<String> {
     let mut removed = Vec::new();
     for name in stale_copies(&names, keep) {
         let path = hosts.join(&name);
-        // A temporary copy still being written belongs to a launch in progress (#280 step 4: a cleanup
-        // can delete one under its copy). One a dead keeper left behind goes once it is old.
         if name.starts_with(".tmp-") && in_progress(&path) {
             continue;
         }
@@ -230,8 +165,6 @@ fn clean_copies(data: &Path, keep: &HashSet<String>) -> Vec<String> {
     removed
 }
 
-/// How long a temporary copy counts as still being written: copying a 20 MB host takes well
-/// under a second; this only has to outlast a slow disk.
 const COPY_IN_PROGRESS: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 fn in_progress(path: &Path) -> bool {
@@ -243,46 +176,20 @@ fn in_progress(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/**
- * The per-build copies in `<data>/hosts/`, and which of them are spoken for (#368).
- *
- * A copy is in use from the moment a launch starts making it until a host runs from it, and the
- * cleanup a ready host sets off must not take it in between (a copy deleted before the host
- * starts from it fails the start with "Cannot find module .../main.mjs").
- *
- * So every copy and every cleanup in a keeper goes through one lock:
- *   - `claim` makes or reuses a build's copy and holds it until the claim is dropped. A launch
- *     drops it once the keeper's state names the copy as the running host's;
- *   - `clean` reads the copy to keep (the running host's) when it runs, not when it was asked
- *     for, and spares every claimed copy.
- *
- * **Verified content** (thin-shell plan §5, §10 step 5). A host whose folder is a verified copy's
- * `<data>/content/<version>/host/` runs from there as it is: the copy is read-only and was made from
- * signed content, which is everything a copy in `hosts/` is for. Claiming such a build holds its
- * `content/<version>/` folder instead of copying it. The cleanup removes every version folder
- * that no claim holds, that is not the keeper's own (`own`, the folder its executable runs from) and
- * that no host in use runs from, and every `.partial-*` folder a copy that died left behind; never
- * `highest-started`.
- */
 pub struct Copies {
     data: PathBuf,
-    /// The content folder this keeper's own executable runs from, when the shell started it there.
     own: Option<PathBuf>,
     inner: Mutex<Held>,
 }
 
 #[derive(Default)]
 struct Held {
-    /// Claimed folder (`hosts/<key>` or `content/<version>`) -> how many claims hold it
     claims: HashMap<PathBuf, usize>,
 }
 
-/// A copy held for a launch. Dropping it gives the copy up (it stays on disk).
 pub struct Claim<'a> {
     copies: &'a Copies,
-    /// What is held: `hosts/<key>`, or `content/<version>`.
     folder: PathBuf,
-    /// The host folder to run: the same as `folder` in `hosts/`, its `host/` in `content/`.
     path: PathBuf,
     released: bool,
 }
@@ -301,8 +208,6 @@ impl Copies {
         Claim { copies: self, folder, path, released: false }
     }
 
-    /// Copies the build (or reuses its complete copy) and holds it. No cleanup removes it until the
-    /// claim is dropped. A build from verified content is held where it is, never copied.
     pub fn claim(&self, src: &BuildSource) -> Result<Claim<'_>, String> {
         let mut held = self.held();
         if let Some(dir) = src.host_dir.as_deref().map(Path::new) {
@@ -317,9 +222,6 @@ impl Copies {
         Ok(self.hold(&mut held, path.clone(), path))
     }
 
-    /// Removes every copy but the ones in use (`keep`: the host folders a host runs from or the next
-    /// launch will, read now), the claimed ones and the keeper's own content folder. Returns what was
-    /// removed.
     pub fn clean<I: IntoIterator<Item = PathBuf>>(&self, keep: impl FnOnce() -> I) -> Vec<String> {
         let held = self.held();
         let mut folders: Vec<PathBuf> = held.claims.keys().cloned().collect();
@@ -341,7 +243,6 @@ impl Copies {
 }
 
 impl Claim<'_> {
-    /// The host folder to run.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -371,23 +272,13 @@ impl Drop for Claim<'_> {
     }
 }
 
-/// Background mode (#280, decision 1): whether closing the last window leaves the keeper and
-/// the host running. Off by default.
-///
-/// The file is shared by every build that serves this data folder, an older keeper after a person
-/// goes back a release included (#384): each reads what it knows and keeps the rest. A field this
-/// build does not know stays in `rest` and is written back with it; a value it cannot read takes its
-/// default alone, and is said.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Settings {
     pub background: bool,
-    /// The fields this build does not know (a newer build's), as they were read.
     pub rest: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Settings {
-    /// Reads the fields this build knows from the file's JSON, and keeps the others. Errs on a file
-    /// that is not a JSON object at all.
     pub fn from_json(text: &str) -> Result<(Settings, Vec<String>), String> {
         let value: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not JSON ({e})"))?;
         let serde_json::Value::Object(mut rest) = value else { return Err("not a JSON object".into()) };
@@ -414,9 +305,6 @@ pub fn settings_path(data: &Path) -> PathBuf {
     data.join("keeper-settings.json")
 }
 
-/// A missing file reads as the default (off), and so does one this build cannot read: failing to
-/// read a preference must never be the reason agents keep running unwatched. What could not be read
-/// is said on stderr (`keeper.log`), naming the file.
 pub fn load_settings(data: &Path) -> Settings {
     let path = settings_path(data);
     let text = match fs::read_to_string(&path) {
@@ -445,8 +333,6 @@ pub fn save_settings(data: &Path, settings: &Settings) -> io::Result<()> {
     write_private(&settings_path(data), &serde_json::to_vec_pretty(&settings.to_json())?)
 }
 
-/// Sets background mode in the file, keeping every other field there as it is (a newer build's).
-/// A file that cannot be read is replaced.
 pub fn save_background(data: &Path, on: bool) -> io::Result<Settings> {
     let mut settings = load_settings(data);
     settings.background = on;
@@ -456,25 +342,12 @@ pub fn save_background(data: &Path, on: bool) -> io::Result<Settings> {
 
 static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/**
- * Writes a file only this user can read, atomically (temp file + rename): a reader sees the old
- * file or the new one, whole.
- *
- * The temporary name is this process's and this call's (#840 item 11). With one name per process,
- * two threads writing `keeper.json` at once (the status sink and a request) would truncate and write
- * the same temporary file, and the rename could publish the two interleaved, or fail because the
- * other thread renamed it away. The data is synced before the rename, so a crash leaves the old file,
- * not an empty new one. A temporary file an earlier process with this pid left behind (killed
- * between create and rename) is removed and the create tried once more.
- */
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let n = NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
     let written = (|| {
         use std::io::Write;
         let open = || fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp);
-        // A name is this process's and this call's, so one that exists was left by an earlier process
-        // with the same pid that died between create and rename: nobody else is writing it.
         let mut f = match open() {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 fs::remove_file(&tmp)?;
@@ -499,14 +372,10 @@ mod tests {
     use super::*;
     use crate::keeper::test_support::temp_path as temp;
 
-    /// #840 item 11: threads writing the same file at once each publish their own content whole.
-    /// With one temporary name per process they would truncate and write the same temporary file,
-    /// and a rename would fail or publish a mix.
     #[test]
     fn a_stale_temporary_file_of_a_dead_process_with_this_pid_does_not_stop_the_write() {
         let dir = temp("stale-tmp");
         let path = dir.join("shell-status.json");
-        // The names this call may pick: this pid's, from the counter on (other tests advance it).
         let from = NEXT_TMP.load(std::sync::atomic::Ordering::Relaxed);
         for n in from..from + 256 {
             fs::write(path.with_extension(format!("tmp-{}-{n}", std::process::id())), b"stale").unwrap();
@@ -572,8 +441,6 @@ mod tests {
         assert_eq!(build_key("3e742a93", Some("2026-10-04T07:56:33.816Z")), "3e742a93");
     }
 
-    /// Two builds from one dirty tree can hold different code; sharing a copy would run the
-    /// first one's code under the second one's name.
     #[test]
     fn a_dirty_or_unknown_build_is_told_apart_by_its_build_time() {
         assert_eq!(build_key("3e742a93-dirty", Some("2026-10-04T07:56:33.816Z")), "3e742a93-dirty-20261004075633816");
@@ -612,7 +479,6 @@ mod tests {
         assert!(!a.same_build(&c), "a fresh build at the same path is a different build");
     }
 
-    /// The point of the copy: the host must keep running from files no rebuild can touch.
     #[test]
     fn the_copy_survives_the_bundle_being_rewritten_and_keeps_the_exec_bit() {
         let data = temp("copy-data");
@@ -625,7 +491,6 @@ mod tests {
         let mode = fs::metadata(copy.join("node_modules/node-pty/prebuilds/spawn-helper")).unwrap().permissions().mode();
         assert!(mode & 0o111 != 0, "spawn-helper lost its exec bit: {mode:o}");
 
-        // A rebuild rewrites the bundle in place.
         fs::write(bundle.join("main.mjs"), "// rewritten").unwrap();
         assert_eq!(fs::read_to_string(copy.join("main.mjs")).unwrap(), "// abc1234");
         let _ = fs::remove_dir_all(&data);
@@ -649,8 +514,6 @@ mod tests {
         let _ = fs::remove_dir_all(&bundle);
     }
 
-    /// An AppImage's host folder exists only while the AppImage is mounted. A keeper whose host
-    /// came from a window that has since quit restarts that host from the copy it already made.
     #[test]
     fn a_complete_copy_outlives_the_folder_it_came_from() {
         let data = temp("gone-data");
@@ -686,7 +549,6 @@ mod tests {
         for n in &names {
             fs::create_dir_all(hosts_dir(&data).join(n)).unwrap();
         }
-        // A temporary copy left by a keeper that died long ago
         age(&hosts_dir(&data).join(".tmp-ghi-12"), 3600);
         let mut removed = Copies::new(&data, None).clean(|| Some(hosts_dir(&data).join("def")));
         removed.sort();
@@ -695,16 +557,13 @@ mod tests {
         let _ = fs::remove_dir_all(&data);
     }
 
-    /// Sets a file's modification time `secs` into the past.
     fn age(path: &Path, secs: i64) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
         let t = libc::timeval { tv_sec: (now - secs) as libc::time_t, tv_usec: 0 };
         let c = std::ffi::CString::new(path.to_string_lossy().as_bytes()).unwrap();
-        // SAFETY: a valid C string and two valid timevals.
         assert_eq!(unsafe { libc::utimes(c.as_ptr(), [t, t].as_ptr()) }, 0);
     }
 
-    /// A copy being written right now is a launch in progress, not a leftover.
     #[test]
     fn cleanup_leaves_a_copy_being_written_alone() {
         let data = temp("clean-fresh");
@@ -715,7 +574,6 @@ mod tests {
         let _ = fs::remove_dir_all(&data);
     }
 
-    /// Two builds' bundles, A (running) and C (being launched), and a data folder.
     fn two_builds(name: &str) -> (PathBuf, BuildSource, BuildSource, PathBuf, PathBuf) {
         let data = temp(&format!("{name}-data"));
         let a = temp(&format!("{name}-a"));
@@ -726,9 +584,6 @@ mod tests {
         (data, a_src, c_src, a, c)
     }
 
-    /// #368, in order: build C's copy is claimed, then a cleanup a ready host set off runs with build A as
-    /// the running host's copy. C's copy must still be there when its host starts (else "Cannot find module
-    /// .../hosts/handoff-C/main.mjs").
     #[test]
     fn a_claimed_copy_survives_the_cleanup_a_ready_host_sets_off() {
         let (data, a_src, c_src, a, c) = two_builds("held");
@@ -741,7 +596,6 @@ mod tests {
         assert!(running.join("main.mjs").is_file(), "the running host's copy is kept");
         assert!(removed.is_empty(), "{removed:?}");
 
-        // Once nothing holds it and no host runs from it, it is unused like any other
         drop(held);
         assert_eq!(copies.clean(|| Some(running.clone())), vec!["handoff-C".to_string()]);
         for d in [&data, &a, &c] {
@@ -749,15 +603,12 @@ mod tests {
         }
     }
 
-    /// The cleanup asks which copy the running host uses when it runs, not when it was set off: a
-    /// restart may have launched from another copy in between, and the old answer names the old one.
     #[test]
     fn the_cleanup_keeps_the_copy_the_host_runs_from_when_it_runs() {
         let (data, a_src, c_src, a, c) = two_builds("late");
         let copies = Copies::new(&data, None);
         let a_copy = copies.claim(&a_src).unwrap().path().to_path_buf();
         let running = Mutex::new(a_copy);
-        // A launch from C's copy (the keeper's state now names it), then lets its claim go
         let launch = copies.claim(&c_src).unwrap();
         *running.lock().unwrap() = launch.path().to_path_buf();
         drop(launch);
@@ -768,8 +619,6 @@ mod tests {
         }
     }
 
-    /// A cleanup and a launch in two threads, as in a keeper: whatever the interleaving, a
-    /// claimed copy is complete for as long as it is held.
     #[test]
     fn a_claimed_copy_is_never_taken_by_a_concurrent_cleanup() {
         let (data, a_src, c_src, a, c) = two_builds("race");
@@ -812,9 +661,6 @@ mod tests {
         let _ = fs::remove_dir_all(&data);
     }
 
-    /// #384: the file is shared with every other build that serves this data folder. A newer build's
-    /// fields survive this one saving, and a newer shape of a known field, or a file that is no object
-    /// at all, reads as off without a crash.
     #[test]
     fn a_newer_settings_file_keeps_what_this_build_does_not_know() {
         let data = temp("settings-newer");
@@ -828,7 +674,6 @@ mod tests {
         let written: serde_json::Value = serde_json::from_str(&fs::read_to_string(settings_path(&data)).unwrap()).unwrap();
         assert_eq!(written, serde_json::json!({ "background": false, "idleQuitMinutes": 30, "windows": { "reopen": ["main"] } }));
 
-        // A newer shape of `background` is off, alone: the rest still reads
         fs::write(settings_path(&data), r#"{ "background": { "on": true }, "idleQuitMinutes": 30 }"#).unwrap();
         let (settings, problems) = Settings::from_json(&fs::read_to_string(settings_path(&data)).unwrap()).unwrap();
         assert!(!settings.background);
@@ -841,7 +686,6 @@ mod tests {
             assert!(!load_settings(&data).background, "{broken:?}");
             assert!(Settings::from_json(broken).is_err(), "{broken:?}");
         }
-        // A broken file is replaced by the next save
         save_background(&data, true).unwrap();
         assert!(load_settings(&data).background);
         let _ = fs::remove_dir_all(&data);

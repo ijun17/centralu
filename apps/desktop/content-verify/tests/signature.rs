@@ -1,5 +1,3 @@
-//! The signature and the manifest, before any file is touched.
-
 mod common;
 
 use base64::engine::general_purpose::STANDARD;
@@ -93,8 +91,6 @@ fn a_throwaway_key_never_verifies_against_the_built_in_keys() {
     }
 }
 
-/// Every byte of the manifest matters: flipping any one bit of any byte is refused, at every
-/// position, before the manifest is parsed.
 #[test]
 fn flipping_any_bit_of_any_manifest_byte_is_refused() {
     let key = new_key();
@@ -136,7 +132,6 @@ fn a_truncated_or_extended_manifest_is_refused() {
     }
 }
 
-/// Every bit of the 64 signature bytes.
 #[test]
 fn flipping_any_bit_of_the_signature_is_refused() {
     let key = new_key();
@@ -158,8 +153,6 @@ fn flipping_any_bit_of_the_signature_is_refused() {
     }
 }
 
-/// And every byte of the signature file around them: the key id, the format, the algorithm,
-/// the JSON itself. (A signature file carries no comment here; a comment is not trusted, below.)
 #[test]
 fn flipping_any_byte_of_the_signature_file_is_refused() {
     let key = new_key();
@@ -225,7 +218,6 @@ fn a_missing_empty_or_malformed_signature_file_is_refused() {
         v.as_object_mut().unwrap().remove(field);
         cases.push(to_bytes(&v));
     }
-    // A duplicated field: JSON readers disagree on which one wins, so neither does.
     let text = String::from_utf8(s.clone()).unwrap();
     cases.push(
         text.replacen("\"format\": 1,", "\"format\": 1, \"format\": 1,", 1)
@@ -240,7 +232,6 @@ fn a_missing_empty_or_malformed_signature_file_is_refused() {
     }
 }
 
-/// A signature over a different (or no) manifest must not be accepted with this one.
 #[test]
 fn a_valid_signature_for_another_manifest_is_refused() {
     let key = new_key();
@@ -276,7 +267,6 @@ fn a_manifest_for_another_platform_is_refused() {
         verify_json(v.clone(), &expect()),
         Err(Error::WrongPlatform { .. })
     ));
-    // Exact match, not a prefix or a case-insensitive one.
     for p in ["test-platform ", "Test-platform", "test", ""] {
         v["platform"] = json!(p);
         assert!(
@@ -313,7 +303,6 @@ fn a_manifest_needing_a_newer_shell_is_refused_and_says_which() {
             Err(other) => panic!("{other:?}"),
         }
     }
-    // The keeper does not know the shell's version and does not judge it.
     let mut v = manifest_json(vec![]);
     v["minShellVersion"] = json!(99);
     assert!(verify_json(
@@ -404,7 +393,6 @@ fn duplicate_paths_are_refused_also_when_they_differ_only_in_case() {
             "{pair:?}"
         );
     }
-    // Different files in folders that differ only in case are still different files.
     let v = manifest_json(vec![entry("a/x", b"1", false), entry("b/x", b"2", false)]);
     assert!(verify_json(v, &expect()).is_ok());
 }
@@ -423,8 +411,6 @@ fn a_path_that_is_also_the_folder_of_another_is_refused() {
     }
 }
 
-/// The same table the Node writer is tested with (tests/fixtures/paths.json), so the two cannot
-/// disagree about what a path may be.
 #[test]
 fn listed_paths_follow_the_shared_rules() {
     let table: Vec<serde_json::Value> =
@@ -443,7 +429,6 @@ fn listed_paths_follow_the_shared_rules() {
 
 #[test]
 fn a_weak_or_malformed_trusted_key_is_refused_when_built() {
-    // The identity point, a small-order key under which signatures are not binding.
     let mut identity = [0u8; 32];
     identity[0] = 1;
     assert!(TrustedKey::from_raw("weak", &identity).is_err());

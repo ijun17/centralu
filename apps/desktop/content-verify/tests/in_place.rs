@@ -1,6 +1,3 @@
-//! Verifying a copy where it is (`verify_in_place`) and reading a verified manifest on its own
-//! (`read_verified_manifest`): what the shell does when the version's folder is already there.
-
 mod common;
 
 use std::fs;
@@ -19,15 +16,12 @@ fn files() -> Vec<(&'static str, Vec<u8>, bool)> {
     ]
 }
 
-/// A source signed by `key` and its verified copy at `dest`.
 fn copied(tag: &str, key: &ed25519_dalek::SigningKey) -> Temp {
     let t = content(tag, &files(), key);
     verify_and_copy(&t.join("src"), &t.join("dest"), &[trusted("current", key)], &expect()).unwrap();
     t
 }
 
-/// Make a read-only copy writable at `rel` (and its folder) so a test can change it, as another
-/// process of the same user could.
 fn unlock(dest: &Path, rel: &str) {
     let p = dest.join(rel);
     let mut dir = p.parent().unwrap().to_path_buf();
@@ -63,7 +57,6 @@ fn a_copy_verifies_in_place_with_the_same_manifest_bytes_as_its_source() {
 fn reading_a_manifest_checks_its_signature_and_nothing_else() {
     let key = new_key();
     let t = content("read", &files(), &key);
-    // The files themselves are not looked at.
     fs::write(t.join("src/host/main.mjs"), b"changed").unwrap();
     assert!(read_verified_manifest(&t.join("src"), &[trusted("current", &key)], &expect()).is_ok());
     let other = new_key();

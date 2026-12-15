@@ -1,11 +1,3 @@
-# Remote phase 3, probe: install the Centralu host on Linux without npm, sudo or build tools.
-# docs/plans/remote-hub.md §10. Throwaway; kept so the measurement can be re-run.
-#
-# Run from the hub through `run-probe.mjs` (which sets ROOT, NODE_V, CENTRALU_V, MODE and LAUNCH
-# first), or by hand in bash after setting them. Everything happens under $ROOT; CC_DATA_DIR points
-# inside it. Prints one `STEP <name> <ms> <result>` line per measured step. Modes as in
-# install-probe.ps1: install, serve, check, locks, stop, clean, plus `once` (install, sizes, serve, locks,
-# clean in one session: WSL empties /tmp when the distro stops, about 15 s after its last client).
 set -u
 case "$(uname -m)" in x86_64) ARCH=x64 ;; aarch64|arm64) ARCH=arm64 ;; *) echo "STEP arch 0 FAIL $(uname -m)"; exit 1 ;; esac
 DL="$ROOT/dl"
@@ -18,13 +10,13 @@ PIDS="$ROOT/pids.txt"
 export CC_DATA_DIR="$DATA"
 
 now() { date +%s%3N; }
-step() { # step <name> <command...>: runs it, prints STEP with its time and last output line
+step() {
   name=$1; shift
   t0=$(now)
   if out=$("$@" 2>&1); then r=ok; else r=FAIL; fi
   echo "STEP $name $(( $(now) - t0 )) $r $(printf %s "$out" | tail -n 1)"
 }
-fetch() { # fetch <url> <file>: curl, else wget
+fetch() {
   if command -v curl >/dev/null 2>&1; then curl -sSfL --retry 2 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
   else echo "neither curl nor wget"; return 1; fi
@@ -42,13 +34,12 @@ node_unpack() {
   mkdir -p "$t" && tar -xzf "$DL/node-v$NODE_V-linux-$ARCH.tar.gz" -C "$t" --strip-components 1 && mv "$t" "$NODE_DIR" || return 1
   echo "$(du -sm "$NODE_DIR" | cut -f1) MB unpacked"
 }
-npm_pkg() { # npm_pkg <name> <dest>: the registry's tarball, checked against its integrity, unpacked
+npm_pkg() {
   meta=$(fetch_meta "$1") || return 1
   url=$(printf %s "$meta" | sed -n 's/.*"tarball":"\([^"]*\)".*/\1/p')
   want=$(printf %s "$meta" | sed -n 's/.*"integrity":"\(sha512-[^"]*\)".*/\1/p')
   f="$DL/$(printf %s "$1" | tr '@/' '__').tgz"
   fetch "$url" "$f" >/dev/null || return 1
-  # The pinned Node is in place by now, so it hashes: no openssl or xxd needed
   have="sha512-$("$NODE" -e "process.stdout.write(require('crypto').createHash('sha512').update(require('fs').readFileSync(process.argv[1])).digest('base64'))" "$f")"
   [ "$have" = "$want" ] || { echo "integrity mismatch ($have vs $want)"; return 1; }
   mkdir -p "$2" && tar -xzf "$f" -C "$2" --strip-components 1 || return 1
@@ -97,7 +88,6 @@ case "$1" in
     step node-version "$NODE" --version
     step pkg-shim npm_pkg centralu "$VER/node_modules/centralu"
     step pkg-platform npm_pkg "@centralu/linux-$ARCH" "$VER/node_modules/@centralu/linux-$ARCH"
-    # What the AppImage costs a host-only install: the bytes a host-only package would save
     echo "INFO platform package: AppImage $(du -sm "$VER/node_modules/@centralu/linux-$ARCH/Centralu.AppImage" | cut -f1) MB, host $(du -sm "$VER/node_modules/@centralu/linux-$ARCH/host" | cut -f1) MB"
     step native-modules native
     step connection-cold "$NODE" "$CLI" serve --connection
@@ -121,7 +111,6 @@ case "$1" in
     step switch-symlink sh -c "ln -sfn '$VER' '$ROOT/remote/.current.tmp' && mv -T '$ROOT/remote/.current.tmp' '$ROOT/remote/current' && readlink '$ROOT/remote/current'"
     ;;
   stop|clean)
-    # Only the pids this probe recorded, then anything left whose command line names $ROOT
     [ -f "$PIDS" ] && while read -r how p; do kill "$p" 2>/dev/null; done < "$PIDS"
     sleep 2
     for p in $(ps -eo pid,args | grep -F "$ROOT/remote" | grep -v grep | awk '{print $1}'); do echo "INFO stopping leftover $p"; kill "$p" 2>/dev/null; done

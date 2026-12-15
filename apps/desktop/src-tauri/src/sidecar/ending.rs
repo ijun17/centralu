@@ -1,18 +1,3 @@
-//! The system ending (a shutdown, restart or sign-out), told to the host (#1397, #1970).
-//!
-//! The host cannot hear it itself where it matters: on Windows only a process with a window gets `WM_QUERYENDSESSION` (Node ignores
-//! `CTRL_SHUTDOWN_EVENT` outside services), and on macOS launchd's SIGTERM looks like the keeper's own. So the window, which hears
-//! both, says it:
-//!
-//!   - Windows: the main window is subclassed, and the end-session question and its call-off become the host's
-//!     `{"op":"system-ending"}` line (`end_session_message`). The host is the window's child (its stdin) or, with `serve --window`,
-//!     the launcher's, which passes the line on to the host over its socket (`host.systemEnding`, serve-window.mjs);
-//!   - macOS: `NSWorkspaceWillPowerOffNotification` (shutdown, restart and log out). The window writes the line itself in direct
-//!     mode and asks the keeper to under one (`system_ending`); the keeper hears launchd's SIGTERM on its own
-//!     (`os::on_system_stop`).
-//!
-//! The window's OS integration, not the runtime (`platform_checks.rs`).
-
 #[cfg(unix)]
 use super::Choice;
 use super::Supervisor;
@@ -20,8 +5,6 @@ use centralu_keeper_core::host_proc::{SYSTEM_ENDING_CANCELLED_LINE, SYSTEM_ENDIN
 use tauri::AppHandle;
 
 impl Supervisor {
-    /// Tells the host the system is ending, or (`cancelled`) that it is not after all: its stdin in direct mode, through the keeper
-    /// under one. Best effort: the system does not wait for it, and a host that is not up has nothing to be told
     pub fn system_ending(&self, what: EndSession) {
         #[cfg(unix)]
         if self.choice() == Choice::Keeper {
@@ -36,7 +19,6 @@ impl Supervisor {
     }
 }
 
-/// The control line the host takes for a notice
 fn line_of(what: EndSession) -> &'static str {
     match what {
         EndSession::Cancelled => SYSTEM_ENDING_CANCELLED_LINE,
@@ -45,41 +27,28 @@ fn line_of(what: EndSession) -> &'static str {
     }
 }
 
-/// What a window message says about the system ending
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EndSession {
-    /// The system asks (or has decided) to end; `logoff`: only the user's session does (a sign-out)
     Ending { logoff: bool },
-    /// What was asked was called off: another program refused it
     Cancelled,
 }
 
 const WM_QUERYENDSESSION: u32 = 0x0011;
 const WM_ENDSESSION: u32 = 0x0016;
-/// How long the confirmed end waits for the notice to be written before it lets the system go on
 #[cfg_attr(not(windows), allow(dead_code))]
 const CONFIRMED_END_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
-/// `lParam` of both: the Restart Manager closes this program to replace a file it holds, which is no end of the system
 const ENDSESSION_CLOSEAPP: u32 = 0x1;
-/// `lParam` of both: a sign-out, not a shutdown or a restart
 const ENDSESSION_LOGOFF: u32 = 0x8000_0000;
 
-/// Reads a window message: `WM_QUERYENDSESSION` is the question (the end may still be refused by another program), and
-/// `WM_ENDSESSION` its outcome, with `wParam` FALSE when it was called off. A Restart Manager's request to close is neither
-#[cfg_attr(not(windows), allow(dead_code))] // read by the Windows window procedure; tested everywhere
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn end_session_message(msg: u32, wparam: usize, lparam: isize) -> Option<EndSession> {
-    // The flags are the low 32 bits; the upper half is whatever the platform extended them with
     let flags = lparam as u32;
     if !matches!(msg, WM_QUERYENDSESSION | WM_ENDSESSION) || flags & ENDSESSION_CLOSEAPP != 0 {
         return None;
     }
-    // The question and a confirmed end both say it (the host keeps the first); only a refusal takes it back
     Some(if msg == WM_ENDSESSION && wparam == 0 { EndSession::Cancelled } else { EndSession::Ending { logoff: flags & ENDSESSION_LOGOFF != 0 } })
 }
 
-/// Tells the host on a thread of its own, in the order it was told: a write to a host that stopped reading, or a keeper that is slow to
-/// answer, must not hold the window's thread (the Windows message loop, the main thread on macOS). `flush` is for the one moment the
-/// process may go right after (Windows' confirmed end), when what was queued has to be written first
 pub(crate) struct Notifier {
     tx: std::sync::mpsc::Sender<EndSession>,
     queued: std::sync::atomic::AtomicU64,
@@ -108,8 +77,7 @@ impl Notifier {
         let _ = self.tx.send(what);
     }
 
-    /// Waits up to `limit` for everything sent so far to have been handled; whether it was
-    #[cfg_attr(not(windows), allow(dead_code))] // the Windows window procedure's; tested everywhere
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn flush(&self, limit: std::time::Duration) -> bool {
         let want = self.queued.load(std::sync::atomic::Ordering::SeqCst);
         let Ok(n) = self.handled.0.lock() else { return false };
@@ -126,7 +94,6 @@ fn notifier(app: AppHandle) -> Notifier {
     })
 }
 
-/// Starts listening for the system ending, once the main window exists. Where the OS offers no notice there is nothing to listen to
 pub(crate) fn install(app: &AppHandle) {
     #[cfg(windows)]
     use tauri::Manager;
@@ -142,7 +109,6 @@ pub(crate) fn install(app: &AppHandle) {
     let _ = app;
 }
 
-/// Puts the end-session messages of `hwnd` through `subclass_proc`, for the life of the process (the leaked sender to the notifier is its data)
 #[cfg(windows)]
 fn subclass_on_the_thread_that_made_it(hwnd: windows_sys::Win32::Foundation::HWND, tell: Notifier) {
     use windows_sys::Win32::UI::Shell::SetWindowSubclass;
@@ -154,7 +120,7 @@ fn subclass_on_the_thread_that_made_it(hwnd: windows_sys::Win32::Foundation::HWN
 }
 
 #[cfg(windows)]
-const SUBCLASS_ID: usize = 0x4343_5345; // "CCSE"
+const SUBCLASS_ID: usize = 0x4343_5345;
 
 #[cfg(windows)]
 unsafe extern "system" fn subclass_proc(
@@ -199,21 +165,15 @@ fn hand_over_before_the_process_may_end(tell: &Notifier, msg: u32, what: EndSess
     }
 }
 
-/// `NSWorkspaceWillPowerOffNotification` is posted for a shutdown, a restart and a log out alike, before any program is asked to quit.
-/// There is no notice for it being called off: the host calls an end it outlives off by itself
 #[cfg(target_os = "macos")]
 fn observe_power_off_for_the_life_of_the_process(tell: Notifier) {
     use block2::RcBlock;
     use objc2_app_kit::{NSWorkspace, NSWorkspaceWillPowerOffNotification};
     use objc2_foundation::NSNotification;
     use std::ptr::NonNull;
-    // The block runs on the main thread and only hands the notice over
     let block = RcBlock::new(move |_note: NonNull<NSNotification>| tell.send(EndSession::Ending { logoff: false }));
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
-    // SAFETY: the name is a constant of AppKit, no object or queue is named (the block runs on the posting thread), and the block
-    // owns what it captures and is `Send` (an `AppHandle`)
     let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(NSWorkspaceWillPowerOffNotification), None, None, &block) };
-    // Observing for the life of the process: the center holds the block, and nothing removes the observer
     std::mem::forget(observer);
 }
 
@@ -221,8 +181,7 @@ fn observe_power_off_for_the_life_of_the_process(tell: Notifier) {
 mod tests {
     use super::*;
 
-    /// The ways Windows says a user session ends (`lParam`): a shutdown carries none of them, a sign-out `ENDSESSION_LOGOFF`
-    const LOGOFF: isize = 0x8000_0000u32 as i32 as isize; // sign-extended, as a 64-bit message may carry it
+    const LOGOFF: isize = 0x8000_0000u32 as i32 as isize;
     const LOGOFF_ZERO_EXTENDED: isize = 0x8000_0000;
     const CRITICAL: isize = 0x4000_0000;
 
@@ -244,7 +203,6 @@ mod tests {
         assert_eq!(end_session_message(WM_ENDSESSION, 1, LOGOFF), Some(EndSession::Ending { logoff: true }));
     }
 
-    /// An installer's Restart Manager closes programs the same way, and the system is not ending then
     #[test]
     fn a_restart_managers_request_to_close_is_no_end() {
         for (msg, wparam) in [(WM_QUERYENDSESSION, 0), (WM_ENDSESSION, 0), (WM_ENDSESSION, 1)] {
@@ -254,7 +212,6 @@ mod tests {
 
     #[test]
     fn other_messages_say_nothing() {
-        // WM_CLOSE, WM_QUIT, WM_PAINT, WM_NULL
         for msg in [0x0010, 0x0012, 0x000F, 0x0000] {
             assert_eq!(end_session_message(msg, 1, 0), None, "{msg:#x}");
         }
@@ -268,7 +225,6 @@ mod tests {
         assert_eq!(line_of(EndSession::Cancelled), SYSTEM_ENDING_CANCELLED_LINE);
     }
 
-    /// M1: the confirmed end waits for what was queued, within a bound, and says whether it was written
     #[test]
     fn a_flush_waits_for_the_notices_sent_and_gives_up_on_a_stuck_one() {
         use std::sync::{mpsc, Arc, Mutex};

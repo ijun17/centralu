@@ -1,24 +1,3 @@
-//! Copying verified content into place (Unix).
-//!
-//! The order is what makes this safe, so it is spelled out:
-//!
-//! 1. The manifest and the signature are read from the source folder without following a symlink,
-//!    and the signature is checked before anything in the manifest is believed.
-//! 2. Each listed file is opened by walking its path one component at a time with `openat` and
-//!    `O_NOFOLLOW`, so no component can be a symlink, and `fstat` on that descriptor must say
-//!    regular file. The bytes are read **once**, from that descriptor, and each chunk is hashed and
-//!    written to the copy in the same step. There is no check of one file followed by use of
-//!    another: what was hashed is exactly what was copied.
-//! 3. The copy goes into a fresh folder beside the destination (created `0700`, so no other user can
-//!    write into it), is read back and hashed again, and everything in it is made read-only. Its
-//!    top folder is then renamed onto the destination with a rename that refuses to replace
-//!    anything, and made read-only last, through a descriptor opened before the rename (macOS will
-//!    not rename a folder its owner cannot write; see `place`). A refusal at any point removes the
-//!    copy; the destination either does not exist or holds all of it.
-//!
-//! What this does not protect against: another process of the same user, which can change the copy
-//! after this returns as it can change anything else of that user's (thin-shell.md §4).
-
 use std::collections::BTreeSet;
 use std::ffi::{CStr, CString};
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
@@ -39,17 +18,12 @@ use crate::{
 
 const CHUNK: usize = 256 * 1024;
 
-/// Verify the content in `source_dir` against `keys` and `expect`, and copy what it lists to
-/// `dest_dir`, which must not exist yet. The manifest and its signature are copied too, so the
-/// copy can be verified again later. Returns the manifest that was verified.
 pub fn verify_and_copy(
     source_dir: &Path,
     dest_dir: &Path,
     keys: &[TrustedKey],
     expect: &Expect,
 ) -> Result<Manifest> {
-    // The source folder itself may be reached through a symlink (`/tmp` and `/var` are symlinks on
-    // macOS); only what is below it is held to the no-symlink rule.
     let root = open_dir(source_dir)?;
     let manifest_bytes = read_small(&root, MANIFEST_NAME, MAX_MANIFEST_BYTES)?;
     let signature_bytes = read_small(&root, SIGNATURE_NAME, MAX_SIGNATURE_BYTES)?;
@@ -69,15 +43,11 @@ pub fn verify_and_copy(
     )
     .and_then(|()| place(&partial, dest_dir, &manifest, &|_| ()));
     if result.is_err() {
-        // Gone already if the rename happened; `place` cleans up after itself from there.
         let _ = remove_content(&partial);
     }
     result.map(|()| manifest)
 }
 
-/// Read the manifest in `dir` and check its signature and what `expect` asks, without looking at
-/// any listed file. Returns the manifest and its exact bytes. The shell uses this to learn the
-/// version (and so the destination, and whether it is a downgrade) before copying anything.
 pub fn read_verified_manifest(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Result<(Manifest, Vec<u8>)> {
     let root = open_dir(dir)?;
     let manifest_bytes = read_small(&root, MANIFEST_NAME, MAX_MANIFEST_BYTES)?;
@@ -86,17 +56,6 @@ pub fn read_verified_manifest(dir: &Path, keys: &[TrustedKey], expect: &Expect) 
     Ok((manifest, manifest_bytes))
 }
 
-/**
- * Verify, where it is, a copy `verify_and_copy` made earlier: the signature over its manifest,
- * every listed file (reached without a symlink, a regular file, its size and hash, read-only, and
- * executable exactly when listed so), and nothing in the folder the manifest does not list: no
- * other file, folder or symlink at any depth. Returns the manifest and its exact bytes.
- *
- * For a start that finds the version's folder already there (the shell starting the same release
- * again). It is as strong as copying again against a change made before it ran, and as weak after
- * it: another process of the same user can change the folder once this returns, as it can the
- * folder a fresh copy goes into (module docs).
- */
 pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Result<(Manifest, Vec<u8>)> {
     use std::os::unix::fs::MetadataExt;
     let (manifest, bytes) = read_verified_manifest(dir, keys, expect)?;
@@ -115,7 +74,6 @@ pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Resu
             return Err(Error::HashMismatch(entry.path.clone()));
         }
     }
-    // Everything on disk must be listed, or be a folder on the way to something listed.
     let mut allowed: BTreeSet<String> = [MANIFEST_NAME, SIGNATURE_NAME].map(String::from).into();
     for entry in &manifest.files {
         let mut acc = String::new();
@@ -150,9 +108,6 @@ pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Resu
     Ok((manifest, bytes))
 }
 
-/// Remove a content folder this crate wrote. Its folders are read-only, so a plain recursive
-/// remove fails on them; this gives the owner write permission back first. Symlinks are not
-/// followed.
 pub fn remove_content(dir: &Path) -> io::Result<()> {
     fn writable(p: &Path) -> io::Result<()> {
         if fs::symlink_metadata(p)?.is_dir() {
@@ -167,8 +122,6 @@ pub fn remove_content(dir: &Path) -> io::Result<()> {
     fs::remove_dir_all(dir)
 }
 
-/// `before_read_back` runs between writing the copy and reading it back; only the tests give it
-/// anything to do.
 fn fill(
     root: &OwnedFd,
     manifest: &Manifest,
@@ -216,8 +169,6 @@ fn fill(
     }
 
     before_read_back(partial);
-    // Read every copy back. The bytes were hashed on the way in; this catches the copy being
-    // changed or lost between the write and here.
     let copy_root = open_dir(partial)?;
     for entry in &manifest.files {
         let mut f = open_beneath(&copy_root, &entry.path)?;
@@ -227,7 +178,6 @@ fn fill(
         }
     }
 
-    // Deepest first, so a parent is not made read-only before its children are done.
     let mut ordered: Vec<&String> = dirs.iter().collect();
     ordered.sort_by_key(|d| std::cmp::Reverse(d.matches('/').count()));
     for d in ordered {
@@ -238,23 +188,11 @@ fn fill(
         fs::set_permissions(&p, Permissions::from_mode(0o555))
             .map_err(|e| Error::io(format!("chmod {d}"), e))?;
     }
-    // Not the top folder: it stays 0700 until `place` has renamed it (see there).
     File::open(partial)
         .and_then(|f| f.sync_all())
         .map_err(|e| Error::io("sync the copy", e))
 }
 
-/// Rename the filled `partial` onto `dest`, then make its top folder read-only.
-///
-/// In that order because macOS refuses to rename a folder its owner cannot write: always on
-/// macOS 14 (EACCES on CI, #445), and on macOS 27 when the new name is in another parent (moving
-/// a folder rewrites its `..`). So the top folder is still `0700` when it is renamed. The
-/// descriptor opened before the rename follows the folder, so the `fchmod` after it changes the
-/// folder that was filled and not whatever is at `dest` by then. In between, only the owner could
-/// have written into it, and only at the top (every folder below is read-only already); the
-/// listing after the `fchmod` refuses the copy if anything was added there.
-///
-/// `between` runs after the rename and before the `fchmod`; only the tests give it work.
 fn place(partial: &Path, dest: &Path, manifest: &Manifest, between: &dyn Fn(&Path)) -> Result<()> {
     let top = File::from(open_dir(partial)?);
     rename_no_replace(partial, dest)?;
@@ -306,8 +244,6 @@ fn copy_one(root: &OwnedFd, entry: &FileEntry, dest: &Path) -> Result<()> {
             Err(e) => return Err(Error::read_io(format!("read {}", entry.path), e)),
         };
         total += n as u64;
-        // Stop at the first byte past the listed size: a file that grows (or never ends) is not
-        // read to its end.
         if total > entry.size {
             return Err(Error::SizeMismatch {
                 path: entry.path.clone(),
@@ -395,9 +331,6 @@ fn file_type_at_without_following(dir: BorrowedFd, name: &CStr) -> Option<libc::
     (r == 0).then(|| unsafe { st.assume_init() }.st_mode & libc::S_IFMT)
 }
 
-/// Open `rel` below `root` without following a symlink at any component, and only if it is a
-/// regular file. Every component is resolved from the descriptor of the one before, so nothing can
-/// swap a component for a symlink between a check and the open.
 fn open_beneath(root: &OwnedFd, rel: &str) -> Result<File> {
     let parts: Vec<&str> = rel.split('/').collect();
     let mut owned: Option<OwnedFd> = None;
@@ -405,10 +338,6 @@ fn open_beneath(root: &OwnedFd, rel: &str) -> Result<File> {
         let dir = owned.as_ref().unwrap_or(root).as_fd();
         let last = i == parts.len() - 1;
         let c = cstr(part.as_bytes(), rel)?;
-        // O_NONBLOCK: opening a FIFO for reading would otherwise wait for a writer forever. On a
-        // folder component O_DIRECTORY already refuses a FIFO before opening it (ENOTDIR, macOS
-        // 27); O_NONBLOCK there too costs nothing on a system that checks later. It changes
-        // nothing for a regular file or a folder.
         let flags = libc::O_RDONLY
             | libc::O_NOFOLLOW
             | libc::O_CLOEXEC
@@ -427,8 +356,6 @@ fn open_beneath(root: &OwnedFd, rel: &str) -> Result<File> {
     Ok(file)
 }
 
-/// Turn a failed `openat` into the refusal it stands for. Only the message depends on this: the
-/// open has already failed.
 fn classify(dir: BorrowedFd, name: &CStr, rel: &str, err: io::Error) -> Error {
     match file_type_at_without_following(dir, name) {
         Some(libc::S_IFLNK) => Error::Symlink(rel.to_string()),
@@ -473,7 +400,6 @@ fn read_small(root: &OwnedFd, name: &'static str, max: u64) -> Result<Vec<u8>> {
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A new, empty, owner-only folder beside `dest`, named so it is hidden and recognisable.
 fn make_partial_dir(dest: &Path) -> Result<PathBuf> {
     let parent = dest
         .parent()
@@ -505,8 +431,6 @@ fn make_partial_dir(dest: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Rename `from` onto `to`, failing if `to` exists, also when it appeared after the check in
-/// `verify_and_copy`. A plain `rename` would replace an empty folder there.
 fn rename_no_replace(from: &Path, to: &Path) -> Result<()> {
     let a = cstr(from.as_os_str().as_bytes(), &from.display().to_string())?;
     let b = cstr(to.as_os_str().as_bytes(), &to.display().to_string())?;
@@ -641,8 +565,6 @@ mod tests {
         remove_content(&t).unwrap();
     }
 
-    /// Nothing in the public API can change the copy between the write and the read-back, so the
-    /// read-back is tested here, with the hook doing what another writer would.
     #[test]
     fn the_read_back_catches_a_copy_changed_after_it_was_written() {
         let t = temp("readback");
@@ -680,10 +602,6 @@ mod tests {
         remove_content(&t).unwrap();
     }
 
-    /// The rename and the read-only top folder, for every shape of copy, with the destination
-    /// beside the staging folder (as `verify_and_copy` places it) and in another folder. macOS
-    /// refuses to rename a folder its owner cannot write (always on macOS 14, across parents on
-    /// macOS 27), so a copy made read-only before the rename fails here.
     #[test]
     fn a_filled_copy_is_placed_and_then_made_read_only_in_any_parent() {
         let shapes: [&[(&str, &[u8])]; 3] = [
@@ -742,8 +660,6 @@ mod tests {
         }
     }
 
-    /// The top folder is writable by its owner between the rename and the `fchmod`; anything
-    /// added there in that moment is refused, and the copy is removed.
     #[test]
     fn something_added_to_the_top_folder_before_it_is_read_only_is_refused() {
         let t = temp("added");
@@ -779,8 +695,6 @@ mod tests {
         remove_content(&t).unwrap();
     }
 
-    /// The exclusive rename on its own, without the existence check before it: a folder that
-    /// appears at the destination after that check is not replaced.
     #[test]
     fn the_rename_refuses_a_destination_that_appeared_after_the_check() {
         let t = temp("rename");

@@ -1,9 +1,3 @@
-//! Refusing a downgrade (thin-shell.md §3 step 4).
-//!
-//! A signed old release is still signed. Without a floor, anyone who can hand the shell a content
-//! folder could hand it an old one with a known bug. The floor is the highest app version this
-//! data folder has started; a lower one needs an explicit rollback from the window.
-
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Write};
@@ -11,8 +5,6 @@ use std::path::Path;
 
 use crate::{Error, Result};
 
-/// A SemVer 2.0 version: `MAJOR.MINOR.PATCH[-PRERELEASE]`. Build metadata (`+…`) is refused rather
-/// than ignored, so two different strings never compare equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version {
     major: u64,
@@ -80,7 +72,6 @@ impl Ord for Version {
             .cmp(&(other.major, other.minor, other.patch))
             .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
                 (true, true) => Ordering::Equal,
-                // A release is newer than any of its prereleases.
                 (true, false) => Ordering::Greater,
                 (false, true) => Ordering::Less,
                 (false, false) => {
@@ -107,15 +98,12 @@ impl PartialOrd for Version {
     }
 }
 
-/// Whether a lower version than the floor may start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rollback {
     Refuse,
-    /// The window asked for this version on purpose.
     Allow,
 }
 
-/// Refuse `candidate` if it is lower than `highest_seen`, unless rolling back on purpose.
 pub fn check_not_downgrade(
     candidate: &str,
     highest_seen: Option<&str>,
@@ -132,7 +120,6 @@ pub fn check_not_downgrade(
     Ok(())
 }
 
-/// The floor stored at `path`, or `None` when nothing has started yet.
 pub fn read_highest_seen(path: &Path) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(s) => {
@@ -145,16 +132,6 @@ pub fn read_highest_seen(path: &Path) -> Result<Option<String>> {
     }
 }
 
-/// Record that `version` started. The floor only rises, except on an explicit rollback, which sets
-/// it to the version rolled back to: otherwise the next start after a reboot would refuse the
-/// version the person chose. Written to a temporary file and renamed, so a crash leaves the old
-/// floor or the new one, never half of one.
-///
-/// The read, the comparison and the write happen under an exclusive lock on the floor's folder
-/// (unix), with a temporary file of this call's own (#840 item 14). The shell and a keeper, or two
-/// threads of one keeper, record at once: without the lock one could read the floor, the other
-/// raise it, and the first write back a lower version over it; with one temporary name per
-/// process, two threads would write the same file and a rename would fail or publish a mix.
 pub fn record_started(path: &Path, version: &str, rollback: Rollback) -> Result<()> {
     let v = Version::parse(version)?;
     let _held = lock_folder_of(path).map_err(|e| Error::io(format!("lock the folder of {}", path.display()), e))?;
@@ -180,9 +157,6 @@ pub fn record_started(path: &Path, version: &str, rollback: Rollback) -> Result<
     })
 }
 
-/// An exclusive `flock` on the folder `path` is in, held until the returned file is dropped. The
-/// folder, not a lock file beside the floor, so nothing is left behind; the floor itself is replaced
-/// by each rename, so a lock on it would not exclude the next writer.
 #[cfg(unix)]
 fn lock_folder_of(path: &Path) -> io::Result<fs::File> {
     use std::os::unix::io::AsRawFd;
@@ -192,7 +166,6 @@ fn lock_folder_of(path: &Path) -> io::Result<fs::File> {
     };
     let f = fs::File::open(dir)?;
     loop {
-        // SAFETY: a plain syscall on a descriptor this File owns.
         if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0 {
             return Ok(f);
         }
@@ -203,7 +176,6 @@ fn lock_folder_of(path: &Path) -> io::Result<fs::File> {
     }
 }
 
-/// Windows runs no keeper beside the shell: one writer only.
 #[cfg(not(unix))]
 fn lock_folder_of(_path: &Path) -> io::Result<()> {
     Ok(())

@@ -6,7 +6,6 @@ const WIN: Os = Os::Windows;
 const DEBUG: Build = Build::Debug;
 const RELEASE: Build = Build::Release;
 
-/// A window with nothing set: no variables, no bundled host, no keeper answering.
 fn window(os: Os, build: Build) -> Facts {
     Facts {
         os,
@@ -19,7 +18,6 @@ fn window(os: Os, build: Build) -> Facts {
     }
 }
 
-/// A packaged app: the bundled host shipped.
 fn packaged(os: Os) -> Facts {
     Facts { bundled_host: true, ..window(os, RELEASE) }
 }
@@ -30,20 +28,12 @@ fn env(f: Facts, e: Env) -> Facts {
 
 const USE_KEEPER: Env = Env { use_keeper: true, host_cmd: Var::Unset, keeper_host_source: Var::Unset, shell_unpinned: false };
 
-/**
- * Every row of docs/agent-host/lifecycle/start.md, in the order the table lists them. Each row is what the code
- * did before this module existed (`use_keeper`, `shell_resources`, `bundled_host_dir`,
- * `direct_launcher`, `launch_keeper` and `exe::exec_target`), less the compatibility rows #461
- * removed; `the_plan_is_the_code_it_replaced` below checks every combination against a transcription
- * of that code.
- */
 #[test]
 fn every_row_of_the_start_table() {
     use Host::*;
     use StartMode::*;
     let shell = |allow_unpinned| ThroughShell { allow_unpinned };
     let rows: Vec<(&str, Facts, StartMode, Option<Host>, bool, Reason)> = vec![
-        // macOS
         ("macOS release: through the shell", packaged(MAC), shell(false), Some(Bundle), false, Reason::MacRelease),
         (
             "macOS release, CC_SHELL_UNPINNED=1: through the shell, an unpinned one too",
@@ -134,7 +124,6 @@ fn every_row_of_the_start_table() {
             true,
             Reason::HostCommand,
         ),
-        // Linux
         ("Linux release: direct, the bundled host", packaged(LINUX), Direct, Some(Bundle), false, Reason::LinuxDirect),
         ("Linux debug: direct, the source host", window(LINUX, DEBUG), Direct, Some(Source), true, Reason::LinuxDirect),
         (
@@ -161,7 +150,6 @@ fn every_row_of_the_start_table() {
             false,
             Reason::LinuxDirect,
         ),
-        // Windows
         ("Windows release: direct, the bundled host", packaged(WIN), Direct, Some(Bundle), false, Reason::NoKeeperHere),
         ("Windows debug: direct, the source host", window(WIN, DEBUG), Direct, Some(Source), true, Reason::NoKeeperHere),
         (
@@ -204,32 +192,25 @@ fn every_row_of_the_start_table() {
     }
 }
 
-/// What the window did before this module, written as it was. `centralu --keeper` decided too, until
-/// #461 made it refuse unless a debug window asked (`keeper::exe::run_from_window`).
 fn legacy(f: &Facts) -> (StartMode, Option<Host>, bool) {
     let release = f.build == Build::Release;
-    // Added on purpose by #1223: a Windows release whose data folder has serve's launcher uses that host
     if f.os == Os::Windows && f.serve_usable && release && f.bundled_host && f.env.host_cmd == Var::Unset {
         return (StartMode::Direct, Some(Host::Serve), false);
     }
     let unix = f.os != Os::Windows;
     let macos = f.os == Os::MacOs;
-    // sidecar::use_keeper
     let use_keeper = (|| {
         if f.env.host_cmd != Var::Unset || !unix {
             return false;
         }
         let opted_in = f.env.use_keeper;
-        // Changed on purpose by #1895 step 4 PR 7: Linux, where only CC_USE_KEEPER=1 ran a keeper, is direct
         if !macos {
             return false;
         }
         release || opted_in
     })();
-    // sidecar::bundled_host_dir
     let bundled = release && f.bundled_host;
     if !use_keeper {
-        // sidecar::direct_launcher
         let host = if f.env.host_cmd == Var::Set {
             Host::Command
         } else if bundled {
@@ -239,7 +220,6 @@ fn legacy(f: &Facts) -> (StartMode, Option<Host>, bool) {
         };
         return (StartMode::Direct, Some(host), !bundled);
     }
-    // KeeperLink::new
     let dev = !bundled;
     let host = if f.env.keeper_host_source == Var::Set {
         Host::Named
@@ -248,18 +228,13 @@ fn legacy(f: &Facts) -> (StartMode, Option<Host>, bool) {
     } else {
         Host::Source
     };
-    // client::ensure: a keeper answering is attached to, and nothing is launched
     if f.keeper_answering {
         return (StartMode::Attach, Some(host), dev);
     }
-    // sidecar::shell_resources, filtered by `!dev` in KeeperLink::new, and `shell_off`
     let shell_resources = macos && release && f.env.keeper_host_source == Var::Unset && !dev;
     if shell_resources && f.shell == Shell::Untried {
         return (StartMode::ThroughShell { allow_unpinned: f.env.shell_unpinned }, Some(host), dev);
     }
-    // KeeperLink::launch_keeper: a debug build starts itself in-process, else `exe::to_start`, which
-    // fell back to the window's own executable when no `centralu-keeper` was beside it. Changed on
-    // purpose by #461: that bundle now fails to start its keeper, and says so.
     let mode = if !release {
         StartMode::KeeperInProcess
     } else {
@@ -268,8 +243,6 @@ fn legacy(f: &Facts) -> (StartMode, Option<Host>, bool) {
     (mode, Some(host), dev)
 }
 
-/// Every combination of every fact, against `legacy`: the plan changed where the decision lives,
-/// not what it decides.
 #[test]
 fn the_plan_is_the_code_it_replaced() {
     let vars = [Var::Unset, Var::Blank, Var::Set];
@@ -278,7 +251,6 @@ fn the_plan_is_the_code_it_replaced() {
         for build in [DEBUG, RELEASE] {
             for host_cmd in vars {
                 for keeper_host_source in vars {
-                    // The six yes-or-no facts, one bit each
                     for bits in 0u32..(1 << 6) {
                         let bit = |i: u32| bits & (1 << i) != 0;
                         let f = Facts {

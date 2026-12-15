@@ -1,6 +1,3 @@
-//! Test helpers: a signer that mirrors scripts/content-manifest.mts, and temporary folders.
-//!
-//! Signing keys here are made from fresh random bytes on every run and never leave memory.
 #![allow(dead_code)]
 
 use std::fs;
@@ -42,7 +39,6 @@ pub fn id_of(key: &SigningKey) -> String {
     key_id(key.verifying_key().as_bytes())
 }
 
-/// A folder removed (read-only parts included) when dropped.
 pub struct Temp(pub PathBuf);
 
 impl Temp {
@@ -89,7 +85,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// One listed file, as the writer would describe it.
 pub fn entry(path: &str, bytes: &[u8], executable: bool) -> serde_json::Value {
     json!({ "path": path, "size": bytes.len(), "sha256": sha256_hex(bytes), "executable": executable })
 }
@@ -114,13 +109,11 @@ pub fn signature_for(manifest: &[u8], key: &SigningKey) -> Vec<u8> {
     }))
 }
 
-/// Write `manifest` and its signature by `key` into `dir`.
 pub fn sign_into(dir: &Path, manifest: &[u8], key: &SigningKey) {
     fs::write(dir.join(MANIFEST_NAME), manifest).unwrap();
     fs::write(dir.join(SIGNATURE_NAME), signature_for(manifest, key)).unwrap();
 }
 
-/// A content folder with `files` (path, bytes, executable), signed by `key`.
 pub fn content(tag: &str, files: &[(&str, Vec<u8>, bool)], key: &SigningKey) -> Temp {
     let t = Temp::new(tag);
     let src = t.join("src");
@@ -134,14 +127,12 @@ pub fn content(tag: &str, files: &[(&str, Vec<u8>, bool)], key: &SigningKey) -> 
     t
 }
 
-/// Bytes that are not all the same, so a misplaced chunk changes the hash.
 pub fn pattern(len: usize, salt: u8) -> Vec<u8> {
     (0..len)
         .map(|i| (i as u32).wrapping_mul(2_654_435_761).to_le_bytes()[1] ^ salt)
         .collect()
 }
 
-/// No partial folder left beside the destination, and no destination.
 pub fn assert_nothing_left(t: &Temp) {
     let dest = t.join("dest");
     assert!(

@@ -1,6 +1,3 @@
-//! Putting verified content into `<data>/content/<version>/` (`place`), removing a copy (`discard`), and
-//! whose fault a refusal is (`Error::fault`): the one implementation the shell and the keeper share.
-
 mod common;
 
 use std::fs;
@@ -14,7 +11,6 @@ fn files() -> Vec<(&'static str, Vec<u8>, bool)> {
     vec![("centralu-keeper", pattern(3000, 1), true), ("host/main.mjs", pattern(700, 2), false)]
 }
 
-/// What a placement logged, in words a test can compare.
 fn run(t: &Temp, keys: &[TrustedKey], in_use: bool) -> (Result<PathBuf, PlaceError>, Vec<String>) {
     let (manifest, bytes): (Manifest, Vec<u8>) = read_verified_manifest(&t.join("src"), keys, &expect()).unwrap();
     let root = t.join("data/content");
@@ -109,7 +105,6 @@ fn discard_removes_a_read_only_copy_a_file_or_a_symlink_and_nothing_is_no_error(
     discard(&file).unwrap();
     assert!(!file.exists());
 
-    // A symlink goes, what it points at stays
     let link = t.join("a-link");
     symlink(t.join("src"), &link).unwrap();
     discard(&link).unwrap();
@@ -117,8 +112,6 @@ fn discard_removes_a_read_only_copy_a_file_or_a_symlink_and_nothing_is_no_error(
     assert!(t.join("src/host/main.mjs").exists());
 }
 
-/// The shell and the keeper word a refusal from its fault, not from the words of the error's
-/// context, which a rewording here would silently turn into the other refusal.
 #[test]
 fn a_file_missing_from_the_content_is_its_fault_and_a_folder_that_cannot_be_written_is_the_copys() {
     let key = new_key();
@@ -144,7 +137,6 @@ fn a_file_missing_from_the_content_is_its_fault_and_a_folder_that_cannot_be_writ
         Err(PlaceError::Copy(e)) => {
             assert!(matches!(e, Error::Io { .. }) && !e.reads_the_source(), "{e}");
             assert_eq!(e.fault(true), Fault::Copy, "{e}");
-            // Read from the content alone (not copying), an I/O failure is the content's
             assert_eq!(e.fault(false), Fault::Unreadable);
         }
         other => panic!("{other:?}"),

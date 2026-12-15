@@ -2,14 +2,11 @@ use super::*;
 use serde_json::json;
 use std::cell::{Cell, RefCell};
 
-/// A world where the keeper, LaunchServices and the status file do what the test says.
 #[derive(Default)]
 struct Fake {
-    /// The keeper answers from this check on (`keeper_alive` calls, counted from 0).
     alive_from: Option<usize>,
     checks: Cell<usize>,
     open_error: Option<String>,
-    /// The status file appears after this many reads, with the nonce the window sent (or `foreign`).
     status: Option<(usize, Value)>,
     reads: Cell<usize>,
     opened: RefCell<Vec<(PathBuf, Vec<String>)>>,
@@ -99,7 +96,6 @@ fn every_refusal_falls_back_with_the_shells_reason() {
 
 #[test]
 fn a_report_from_another_start_is_not_this_ones() {
-    // An old status file (another nonce) and no keeper: the window waits it out, then falls back.
     let mut old = refused("content", "an earlier start");
     old["nonce"] = json!("ffff");
     let w = Fake { status: Some((0, old)), ..Default::default() };

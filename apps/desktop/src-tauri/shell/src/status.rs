@@ -1,18 +1,3 @@
-//! `<data>/shell-status.json`: how a start ended, for the window that asked for it.
-//!
-//! A shell opened through LaunchServices is not the window's child, so its exit code and stderr go
-//! nowhere the window can read. The window passes a nonce and reads this file until it carries that
-//! nonce (or a keeper answers). Shape, `format` 1:
-//!
-//! ```json
-//! { "format": 1, "shellVersion": 1, "testBuild": false, "nonce": "…", "pid": 123, "at": 1791390905,
-//!   "result": "started", "appVersion": "0.1.0-beta.12", "contentDir": "…/content/0.1.0-beta.12",
-//!   "keeperPid": 456, "alreadyRunning": false }
-//! { "format": 1, …, "result": "refused", "reason": "downgrade", "exitCode": 12, "message": "…" }
-//! ```
-//!
-//! Written to a temporary file and renamed, so a reader sees the old status or the new one.
-
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -56,8 +41,6 @@ pub fn body(nonce: Option<&str>, outcome: &Result<Started, Refusal>) -> Value {
     v
 }
 
-/// Best effort: a status that cannot be written leaves the window to its timeout, and the line in
-/// keeper.log still says what happened.
 pub fn write(data: &Path, nonce: Option<&str>, outcome: &Result<Started, Refusal>) {
     let bytes = serde_json::to_vec_pretty(&body(nonce, outcome)).unwrap_or_default();
     let _ = write_private(&path(data), &bytes);

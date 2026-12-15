@@ -1,30 +1,9 @@
-//! Find VS Code's `code` command (#159).
-//!
-//! A `.app` launched from the GUI does not inherit the login shell's PATH, and gets only
-//! `/usr/bin:/bin:/usr/sbin:/sbin` (`host_proc::node::resolve_node` in the keeper crate records the same measurement).
-//! `code` lives in none of those four directories, so running the command by name ends in
-//! `No such file or directory` on the installed app, even on a Mac with VS Code installed.
-//! `tauri dev` inherits the terminal's PATH, so development does not show it. The npm launcher
-//! also launches with `open -a`, so it gets the same PATH.
-//!
-//! This checks the known locations in order instead of asking the login shell. Spawning a
-//! shell costs around one second every time the button is pressed, and the places `code` can
-//! live are a short, fixed list.
-
 use std::path::{Path, PathBuf};
 
-/// The places to look, in order.
-///
-/// The current PATH comes first — during development, or when the app was launched from a
-/// terminal, that is the exact `code` the person already uses. Next come the locations where
-/// VS Code's "Install 'code' command in PATH" places the link, and Homebrew, and finally the
-/// original inside the app bundle (someone can have VS Code installed without ever having
-/// installed the link).
 pub fn code_candidates(path_var: Option<&str>, home: &str) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = path_var
         .map(|p| {
             std::env::split_paths(p)
-                // A relative entry would be looked up in the working directory.
                 .filter(|dir| dir.is_absolute())
                 .flat_map(|dir| CODE_NAMES.iter().map(move |name| dir.join(name)))
                 .collect()
@@ -48,9 +27,6 @@ pub fn code_candidates(path_var: Option<&str>, home: &str) -> Vec<PathBuf> {
         out.push(PathBuf::from("/usr/local/bin/code"));
         out.push(PathBuf::from("/snap/bin/code"));
     }
-    // Windows (#14): VS Code's installer puts `bin\code.cmd` on PATH, not `code` or `code.exe`,
-    // and the per-user install (the default) lives under LOCALAPPDATA. `home` is unused here;
-    // the folders come from the variables the installer itself reads.
     #[cfg(windows)]
     {
         let _ = home;
@@ -66,18 +42,11 @@ pub fn code_candidates(path_var: Option<&str>, home: &str) -> Vec<PathBuf> {
     out
 }
 
-/// The names `code` goes by on PATH. On Windows a bare `code` is a sh script (for Git Bash and
-/// WSL) that cannot be started, so only the batch file counts.
 #[cfg(windows)]
 const CODE_NAMES: &[&str] = &["code.cmd"];
 #[cfg(not(windows))]
 const CODE_NAMES: &[&str] = &["code"];
 
-/// Pick the first one that exists. `exists` is passed in so this can be tested without a real
-/// filesystem.
-///
-/// If nothing is found, say **where it looked** — "not found" alone does not tell the person
-/// what to fix.
 pub fn pick_code(
     candidates: &[PathBuf],
     exists: impl Fn(&Path) -> bool,
@@ -93,7 +62,6 @@ pub fn pick_code(
     ))
 }
 
-/// Find `code` using this process's PATH and home directory.
 pub fn find_code() -> Result<PathBuf, String> {
     let path_var = std::env::var("PATH").ok();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -106,7 +74,6 @@ pub fn find_code() -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// The PATH a GUI-launched app actually gets (measured for `host_proc::node::resolve_node`).
     #[cfg(unix)]
     const GUI_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -129,7 +96,6 @@ mod tests {
         assert_eq!(found, Ok(PathBuf::from("/somewhere/bin/code")));
     }
 
-    /// Windows (#14): the installer's `code.cmd`, never the sh script named `code` beside it.
     #[cfg(windows)]
     #[test]
     fn windows_finds_the_batch_file_on_path_never_the_sh_script_beside_it() {
@@ -141,7 +107,6 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn gui_path_still_finds_homebrew_code() {
-        // The shape of this particular Mac: no /usr/local/bin/code, but Homebrew has it.
         let found = pick_code(&code_candidates(Some(GUI_PATH), "/Users/me"), |p| {
             p == Path::new("/opt/homebrew/bin/code")
         });

@@ -1,30 +1,7 @@
-# Refreshes tooling/test-durations.json once a week, so the shards stay balanced.
-#
-# build.yml splits the Windows unit tests, the remote Node's host tests on Windows, the macOS full run and `verify`'s Linux
-# tests into shards by each file's measured time on that OS. The times go stale as tests change (a file that took 72 s took
-# 369 s weeks later, one shard ran 2567 s against 1769 s), and refreshing them by hand (`tsx tooling/os-tests.ts
-# --refresh-durations`) was forgotten. The unit shards upload their vitest JSON report as `windows-test-times-<shard>`; the
-# remote Node's shards theirs as `windows-test-times-remote-node-<shard>`, and they time the files the unit shards do not run
-# (94 of 525 had no time, and the two shards of that job took 6.0 and 9.1 minutes); the macOS and Linux shards theirs as
-# `macos-test-times-<shard>` and `linux-test-times-<shard>`. This takes those of the newest green push run of build.yml on
-# main that still has the Windows unit shards' reports; an OS whose reports that run lacks (its job skipped) keeps its times.
-#
-# That run is often behind main (a push run is cancelled by the next landing). So the file written holds exactly the
-# test files of this checkout (`refreshDurations` in tooling/os-tests.ts): a time of the run for a file it timed, the
-# current entry for one it did not, the median for a new one, nothing for a file that is gone. The summary says how
-# far behind main the run is.
-#
-# Two jobs, as lint-tighten.yml: no code from the dependencies runs where a write token is.
-#   refresh  reads only: downloads the reports, runs the refresh, hands the file on as an artifact.
-#   open     writes only: no install; puts the file on a fresh checkout of main and pushes it to one branch,
-#            `test-durations/weekly`. It opens no pull request: the repository does not let GITHUB_TOKEN do that
-#            (#1983), and allowing it would widen the token. The job summary names the branch and the `gh pr create`
-#            line for a person to run.
 name: test durations
 
 on:
   schedule:
-    # Tuesday 03:17 UTC, off the hour (GitHub's high-load times)
     - cron: '17 3 * * 2'
   workflow_dispatch:
 
@@ -46,7 +23,7 @@ jobs:
       behind: ${{ steps.times.outputs.behind }}
       age_days: ${{ steps.times.outputs.age_days }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -54,9 +31,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The newest green push run of build.yml on main that still has every unit shard's report (artifacts last 30 days).
-      # UNIT_SHARDS, REMOTE_NODE_SHARDS, MAC_SHARDS and LINUX_SHARDS are build.yml's `windows-tests-unit`, `host-tests-remote-node`
-      # (its Windows rows), `macos-tests` and `verify-tests` shard lists (tooling/build-workflow.test.ts holds them equal).
       - name: Download the test times
         id: times
         env:
@@ -77,18 +51,13 @@ jobs:
             if $all; then
               sha=$(jq -r --argjson run "$run" '.[] | select(.databaseId == $run) | .headSha' "$RUNNER_TEMP/runs.json")
               created=$(jq -r --argjson run "$run" '.[] | select(.databaseId == $run) | .createdAt' "$RUNNER_TEMP/runs.json")
-              # How many commits main has that the run's head has not; the run's age in days
               behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq '.ahead_by' 2>/dev/null || true)
-              # An error body goes to stdout too: anything but a number is unknown
               [[ "$behind" =~ ^[0-9]+$ ]] || behind=unknown
               age_days=$(( ($(date +%s) - $(date -d "$created" +%s)) / 86400 ))
               echo "Times of run $run, $behind commits and $age_days days behind $GITHUB_REF_NAME."
-              # The files only the remote Node's Windows job runs are timed by its own shards. A run from before that job kept
-              # its times has none: the unit shards' reports alone are enough, and those files weigh the median until a later run.
               for shard in $REMOTE_NODE_SHARDS; do
                 gh run download "$run" -n "windows-test-times-remote-node-$shard" -D "$RUNNER_TEMP/times/remote-node-$shard" || echo "::notice::Run $run kept no times of the remote Node's Windows shard $shard."
               done
-              # The macOS and Linux shards' (MAC_SHARDS and LINUX_SHARDS: build.yml's `macos-tests` and `verify-tests` lists)
               for shard in $MAC_SHARDS; do
                 gh run download "$run" -n "macos-test-times-$shard" -D "$RUNNER_TEMP/times/macos-$shard" || echo "::notice::Run $run kept no times of the macOS shard $shard."
               done
@@ -119,7 +88,7 @@ jobs:
           done
           pnpm exec tsx tooling/os-tests.ts --refresh-durations "${reports[@]}"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: test-durations
           path: tooling/test-durations.json
@@ -133,10 +102,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Only git runs here: nothing installed, nothing from the repository executed
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: test-durations
           path: tooling
@@ -148,7 +116,6 @@ jobs:
           AGE_DAYS: ${{ needs.refresh.outputs.age_days }}
         run: |
           if [ -z "$(git status --porcelain -- tooling/test-durations.json)" ]; then
-            # An older week's branch is left as it is; a person closes or deletes it
             older=''
             if git ls-remote --exit-code --heads origin test-durations/weekly > /dev/null 2>&1; then
               older=' The branch test-durations/weekly of an earlier week is still there; it may hold older times: close its pull request and delete it if it is not wanted.'
@@ -169,7 +136,6 @@ jobs:
             behind="WARNING: $behind (more than 20 commits or 7 days), so its times may be old"
           fi
           title='chore(test): refresh the Windows shard times'
-          # The pull request template's sections; nothing here has a single quote, as the line below quotes it
           body=$(printf '%s\n' \
             '## Why' '' 'The weekly refresh of tooling/test-durations.json (.github/workflows/test-durations.yml): the Windows shards are split by these times.' '' \
             '## What changed' '' "Only tooling/test-durations.json, from the windows-test-times reports of ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN}; ${behind}. It holds the test files of this checkout only: a file the run did not time keeps its entry or gets the median, a deleted file is dropped." '' \

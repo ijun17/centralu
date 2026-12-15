@@ -1,33 +1,7 @@
-//! How the host starts: one decision, from what a process knows about itself, to one `StartMode`
-//! with its reason. docs/agent-host/lifecycle/start.md lists every row this function returns, per platform; the
-//! table test below holds those rows.
-//!
-//! Every start site reads its facts (`Facts::window`), asks `plan`, and does what the answer says.
-//!
-//! `centralu --keeper` is not a start site of its own (#461): the window's executable runs
-//! the keeper only for a debug window that asked (`StartMode::KeeperInProcess`), and otherwise
-//! refuses at once (`keeper::exe::run_from_window`).
-//!
-//! What it does not decide, because each is already its own table-tested decision and is the
-//! outcome of an attempt rather than a fact known beforehand:
-//!   - what the shell does once it is opened: install or keep (`shell::install::plan` in the window),
-//!     whether the carried shell is pinned, and why it refused (`shell::start::start`). The window
-//!     tells this plan only whether the shell already failed to start a keeper in its life
-//!     (`Shell::FellBack`), after which every start is direct;
-//!   - `centralu serve` and the npm launcher, which start the host from Node
-//!     (`packaging/npm/centralu/bin/`), listed in the same table.
-//!
-//! Pure: no environment, no files, no `cfg!`. `Env::current`, `Os::current` and `Build::current` are
-//! the only readers of those, and the call sites hand their answers in.
-
-/// The operating system, as far as starting the host goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
     MacOs,
-    /// Linux, and any other unix: the window is the host's parent (#1895 step 4 PR 7). The keeper
-    /// crate compiles there because the window supervises its host with `host_proc`.
     Linux,
-    /// Windows, and anything else that is not unix: there is no keeper.
     Windows,
 }
 
@@ -45,7 +19,6 @@ impl Os {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Build {
-    /// `debug_assertions`: `pnpm app:dev`, `cargo run`, the keeper scripts' `cargo build`.
     Debug,
     Release,
 }
@@ -60,38 +33,26 @@ impl Build {
     }
 }
 
-/// A variable that names something: absent, present but naming nothing usable, or naming something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Var {
     #[default]
     Unset,
-    /// Present, but empty or only whitespace (or, for `CC_KEEPER_HOST_SOURCE`, not unicode).
     Blank,
     Set,
 }
 
-/// The environment variables that change how the host starts, as read once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Env {
-    /// `CC_HOST_CMD`: the host's command line, split on whitespace. Any value, even a blank one,
-    /// keeps the window the host's parent; only a non-blank one replaces the host it runs.
     pub host_cmd: Var,
-    /// `CC_USE_KEEPER=1`: a macOS debug build uses the keeper. Linux ignores it (#1895 step 4 PR 7).
     pub use_keeper: bool,
-    /// `CC_KEEPER_HOST_SOURCE`: the host folder a keeper runs (the keeper scripts' way of naming the
-    /// repository's freshly bundled host). Any value keeps the window from going through the shell;
-    /// only a non-blank one replaces the host.
     pub keeper_host_source: Var,
-    /// `CC_SHELL_UNPINNED=1`: open a shell the window carries unpinned anyway (`shell` module docs).
     pub shell_unpinned: bool,
 }
 
-/// Names of the variables `Env` reads, for the sites that set them on a child.
 pub const HOST_CMD_ENV: &str = "CC_HOST_CMD";
 pub const USE_KEEPER_ENV: &str = "CC_USE_KEEPER";
 pub const KEEPER_HOST_SOURCE_ENV: &str = "CC_KEEPER_HOST_SOURCE";
 pub const SHELL_UNPINNED_ENV: &str = "CC_SHELL_UNPINNED";
-/// Set by a debug window on the keeper it starts in its own executable (`StartMode::KeeperInProcess`).
 pub const KEEPER_IN_PROCESS_ENV: &str = "CC_KEEPER_IN_PROCESS";
 
 impl Env {
@@ -105,7 +66,6 @@ impl Env {
     }
 }
 
-/// A variable read as text: one that is not unicode counts as absent (`std::env::var` errs).
 fn text_var(name: &str) -> Var {
     match std::env::var(name) {
         Ok(v) if v.trim().is_empty() => Var::Blank,
@@ -114,7 +74,6 @@ fn text_var(name: &str) -> Var {
     }
 }
 
-/// A variable whose presence counts whatever it holds: one that is not unicode is present but blank.
 fn os_var(name: &str) -> Var {
     match (std::env::var_os(name), std::env::var(name)) {
         (None, _) => Var::Unset,
@@ -123,14 +82,10 @@ fn os_var(name: &str) -> Var {
     }
 }
 
-/// The shell, as far as this window has seen it (macOS release builds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Shell {
-    /// Not opened yet, or it started every keeper so far.
     #[default]
     Untried,
-    /// It did not start a keeper once (refused, not carried, unpinned, no report, …): every later
-    /// start in this window's life is direct (thin-shell plan §10.2).
     FellBack,
 }
 
@@ -139,20 +94,13 @@ pub struct Facts {
     pub os: Os,
     pub build: Build,
     pub env: Env,
-    /// `resources/host/main.mjs` is in the window's resource folder. A debug build ignores it
-    /// (`Plan::dev`).
     pub bundled_host: bool,
-    /// A keeper answers on `<data>/keeper.sock`.
     pub keeper_answering: bool,
     pub shell: Shell,
-    /// This data folder has the `centralu` launcher `centralu serve` keeps (`os::serve_launcher`, Windows only, #1223),
-    /// and that serve said it takes `--window` and speaks this window's protocol (`serve_window::choose`): a linked
-    /// hub's serve may hold the folder, and the window can use its host.
     pub serve_usable: bool,
 }
 
 impl Facts {
-    /// The window's facts on this platform and build, before it has looked for a keeper.
     pub fn window(env: Env, bundled_host: bool, serve_usable: bool) -> Facts {
         Facts {
             os: Os::current(),
@@ -166,53 +114,32 @@ impl Facts {
     }
 }
 
-/// Who holds the host, and how that holder is started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartMode {
-    /// The window is the host's parent; there is no keeper. Quitting stops the host.
     Direct,
-    /// A keeper already answers: the window attaches to it and starts nothing.
     Attach,
-    /// The window opens the shell through LaunchServices, and the shell starts `centralu-keeper` from
-    /// the verified content (`<data>/content/<version>/`), so macOS judges it as the shell.
     ThroughShell {
-        /// `CC_SHELL_UNPINNED=1`: open a shell the window carries unpinned anyway.
         allow_unpinned: bool,
     },
-    /// The window starts `centralu-keeper` next to its own executable. A bundle without one (assembled
-    /// by hand) fails to start it, and says so (#461).
     KeeperBeside,
-    /// A debug window starts its own executable with `--keeper` and `CC_KEEPER_IN_PROCESS=1`, which
-    /// then runs the keeper itself rather than `exec` a `centralu-keeper` that may be older code.
     KeeperInProcess,
 }
 
 impl StartMode {
-    /// Whether a keeper holds the host.
     pub fn keeper(self) -> bool {
         self != StartMode::Direct
     }
 }
 
-/// Which host code the window's build runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Host {
-    /// `CC_HOST_CMD`'s command line.
     Command,
-    /// The bundled host (`resources/host/main.mjs`) through the system Node; under a keeper, from its
-    /// per-build copy or the verified content.
     Bundle,
-    /// The folder `CC_KEEPER_HOST_SOURCE` names.
     Named,
-    /// The source, through the workspace's tsx, with `CC_DEV=1`.
     Source,
-    /// The data folder's `centralu` launcher as `centralu serve --window` (#1223): it makes sure the folder's serve
-    /// host runs, in this sign-in, and hands the window that host's port and token as a ready line. The host is not
-    /// the window's: quitting the window leaves it running for the hub linked to this machine.
     Serve,
 }
 
-/// Why this mode, in a word the table and the tests use, and in words (`text`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     HostCommand,
@@ -233,7 +160,6 @@ impl Reason {
         match self {
             Reason::HostCommand => "CC_HOST_CMD is set: the window runs that host itself",
             Reason::NoKeeperHere => "the keeper is built on unix sockets, descriptor passing and flock; Windows has no keeper yet",
-            // Why Linux is direct: docs/plans/keeper-removal.md §2.4.
             Reason::LinuxDirect => "a Linux window is the host's parent: there is no permission model for a keeper to hold",
             Reason::DebugDirect => "a debug build is the host's parent unless CC_USE_KEEPER=1",
             Reason::KeeperAnswers => "a keeper already answers on keeper.sock",
@@ -249,23 +175,16 @@ impl Reason {
     }
 }
 
-/// The decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Plan {
     pub mode: StartMode,
-    /// The host the window's build runs.
     pub host: Option<Host>,
-    /// The dev data folder and `CC_DEV=1`: a debug build, or a release with no bundled host.
     pub dev: bool,
     pub reason: Reason,
 }
 
-/// How the host starts, given `f`. docs/agent-host/lifecycle/start.md is this function as a table.
 pub fn plan(f: &Facts) -> Plan {
     let release = f.build == Build::Release;
-    // Never decide dev or release by the bundle's existence alone: `tauri dev`'s resource folder is
-    // target/debug/, and once a release build has been made a bundled host stays copied there too. A
-    // debug build that ran it would miss source edits and take the release app's data folder.
     let dev = !(release && f.bundled_host);
 
     let direct = |reason| {
@@ -282,7 +201,6 @@ pub fn plan(f: &Facts) -> Plan {
         return direct(Reason::HostCommand);
     }
     match f.os {
-        // One host per data folder: a linked hub's serve holds this one, or will (#1223). A dev build has its own folder
         Os::Windows if f.serve_usable && !dev => {
             return Plan { mode: StartMode::Direct, host: Some(Host::Serve), dev, reason: Reason::ServeInstalled };
         }
@@ -303,7 +221,6 @@ pub fn plan(f: &Facts) -> Plan {
     if f.keeper_answering {
         return keeper(StartMode::Attach, Reason::KeeperAnswers);
     }
-    // Why the shell does not start this keeper, if it does not.
     let no_shell = if !release {
         Some(Reason::DebugKeeper)
     } else if f.env.keeper_host_source != Var::Unset {

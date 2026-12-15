@@ -1,17 +1,13 @@
-//! Hex and the hash of a file: one way to write them for the verifier, the keeper and the window.
-
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-/// Lowercase hex, two characters per byte.
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The SHA-256 of a file's bytes, in lowercase hex, read in 64 KiB pieces. Follows a symlink.
 pub fn sha256_file(path: &Path) -> io::Result<String> {
     let mut f = File::open(path)?;
     let mut h = Sha256::new();

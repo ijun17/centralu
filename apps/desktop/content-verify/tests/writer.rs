@@ -1,16 +1,3 @@
-//! The Node writer and this verifier, checked against each other.
-//!
-//! `tests/fixtures/writer/content` was signed by `scripts/content-manifest.mts` with a throwaway key
-//! whose public half is `key.pub` (the private half was never written anywhere). This test verifies
-//! the writer's bytes as they are; `tooling/content-manifest.test.ts` checks that the writer still
-//! produces exactly those manifest bytes from the same folder. Together: what the writer signs, this
-//! crate accepts. To regenerate after a deliberate format change:
-//!
-//!   pnpm exec tsx scripts/content-manifest.mts sign apps/desktop/content-verify/tests/fixtures/writer/content \
-//!     --app-version 0.0.0-fixture.1 --platform darwin-arm64
-//!
-//! and put the printed public key in `key.pub`.
-
 mod common;
 
 use std::fs;

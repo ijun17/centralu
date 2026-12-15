@@ -1,5 +1,3 @@
-//! The downgrade floor.
-
 mod common;
 
 use common::Temp;
@@ -8,8 +6,6 @@ use content_verify::version::{
 };
 use content_verify::Error;
 
-/// Strictly increasing, the SemVer 2.0 §11 example extended with this project's beta numbering,
-/// where `beta.11` must sort after `beta.2` (numerically, not as text).
 const ORDERED: &[&str] = &[
     "0.0.9",
     "0.1.0-alpha",
@@ -99,7 +95,6 @@ fn the_floor_only_rises_and_a_rollback_sets_it_on_purpose() {
         read_highest_seen(&f).unwrap().as_deref(),
         Some("0.1.0-beta.11")
     );
-    // The window asked for beta.9: the next start after a reboot must not refuse it.
     record_started(&f, "0.1.0-beta.9", Rollback::Allow).unwrap();
     assert_eq!(
         read_highest_seen(&f).unwrap().as_deref(),
@@ -122,10 +117,6 @@ fn a_corrupt_floor_is_an_error_not_a_reset() {
     assert!(record_started(&f, "9.9.9", Rollback::Refuse).is_err());
 }
 
-/// #840 item 14: writers recording at once (the shell and a keeper, two threads of a keeper) leave
-/// the highest version they recorded, and every write succeeds. Without a lock one could read the
-/// floor, another raise it, and the first write a lower version back over it; with one temporary
-/// name per process, threads would write the same file and renames would fail.
 #[test]
 fn writers_at_once_leave_the_highest_floor() {
     let t = Temp::new("floor-race");

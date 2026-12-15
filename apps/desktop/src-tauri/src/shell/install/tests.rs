@@ -7,7 +7,6 @@ fn plist(version: u64) -> String {
     )
 }
 
-/// A shell bundle at `<dir>/Centralu.app` of `version`, whose executable holds `exe`.
 fn bundle(dir: &Path, version: u64, exe: &str) -> PathBuf {
     let app = dir.join(SHELL_APP);
     fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
@@ -19,7 +18,6 @@ fn bundle(dir: &Path, version: u64, exe: &str) -> PathBuf {
     app
 }
 
-/// The window's resources carrying a shell of `version`, described as the release staging does.
 fn carried(version: u64, exe: &str, pinned: bool) -> Carried {
     let resources = temp("res");
     let app = bundle(&resources.join("shell"), version, exe);
@@ -42,7 +40,6 @@ fn names(dir: &Path) -> Vec<String> {
     v
 }
 
-/// The same tree `tooling/bundle-stage.test.ts` hashes with `treeHash`: the two must agree.
 #[test]
 fn the_tree_hash_is_the_one_the_release_staging_writes() {
     let d = temp("tree");
@@ -128,7 +125,6 @@ fn a_corrupted_installed_bundle_is_replaced() {
     assert_eq!(plan(&c, &installed(&dir)), Plan::Install);
     install(&c, &dir).unwrap();
     assert_eq!(installed(&dir), Installed::Shell { version: 1, tree: c.tree.clone() });
-    // Same version, a file changed: not the pinned bytes any more.
     fs::write(dir.join(SHELL_APP).join("Contents/MacOS/centralu-shell"), "tampered").unwrap();
     assert_eq!(plan(&c, &installed(&dir)), Plan::Install);
 }
@@ -139,13 +135,11 @@ fn a_copy_that_does_not_hash_to_the_carried_hash_is_refused_and_the_old_shell_st
     let dir = shell_dir(&data);
     install(&carried(1, "one", true), &dir).unwrap();
     let mut c = carried(2, "two", true);
-    // The carried bytes are not what the release described (a damaged window bundle).
     fs::write(c.app.join("Contents/MacOS/centralu-shell"), "two, damaged").unwrap();
     let err = install(&c, &dir).unwrap_err();
     assert!(err.contains("hashes to"), "{err}");
     assert_eq!(exe_of(&dir.join(SHELL_APP)), "one");
     assert_eq!(names(&dir), [SHELL_APP], "no copy left behind");
-    // And a descriptor naming another hash, the same way.
     c = carried(2, "two", true);
     c.tree = "f".repeat(64);
     assert!(install(&c, &dir).is_err());
@@ -208,9 +202,6 @@ fn reads_the_shell_version_from_the_plist() {
     assert_eq!(bundle_version(&app), None);
 }
 
-/// A leftover `.new` or `.old` whose folders cannot all be made writable (a folder root owns, after an
-/// install run with sudo) is still removed when the removal itself can go through: the verifier's
-/// `remove_content` gives up at the first chmod and leaves it there.
 #[test]
 fn a_leftover_whose_folders_cannot_be_made_writable_is_still_removed_when_it_can_be() {
     let dir = temp("leftover-chmod");
@@ -221,7 +212,6 @@ fn a_leftover_whose_folders_cannot_be_made_writable_is_still_removed_when_it_can
     let refused = |_: &Path| -> io::Result<()> { Err(io::Error::from(io::ErrorKind::PermissionDenied)) };
     remove_any_with(&left, &refused).unwrap();
     assert!(fs::symlink_metadata(&left).is_err(), "removed");
-    // Nothing there is not an error, and a read-only copy of this module's own goes with the real chmod
     remove_any(&left).unwrap();
     let copy = dir.join(".Centralu.app.old");
     fs::create_dir_all(copy.join("Contents")).unwrap();

@@ -1,5 +1,3 @@
-//! Copying: what reaches the destination, and everything that must keep it from existing.
-
 mod common;
 
 use std::fs;
@@ -9,7 +7,6 @@ use std::path::Path;
 use common::*;
 use content_verify::{remove_content, verify_and_copy, Error, MANIFEST_NAME, SIGNATURE_NAME};
 
-/// The crate copies in chunks of this size (copy.rs `CHUNK`); the sweeps straddle it.
 const CHUNK: usize = 256 * 1024;
 
 fn run(
@@ -47,7 +44,6 @@ fn listed_files_arrive_byte_for_byte_read_only_with_their_exec_bit() {
         ),
     ];
     let t = content("arrive", &files, &key);
-    // Not listed, so not copied.
     write_file(&t.join("src"), "host/stray.mjs", b"not listed", false);
 
     let m = run(&t, &key).unwrap();
@@ -70,7 +66,6 @@ fn listed_files_arrive_byte_for_byte_read_only_with_their_exec_bit() {
     ] {
         assert_eq!(mode(&dest.join(d)), 0o555, "folder {d:?}");
     }
-    // The manifest and signature come along, unchanged, so the copy can be verified again.
     for name in [MANIFEST_NAME, SIGNATURE_NAME] {
         assert_eq!(
             fs::read(dest.join(name)).unwrap(),
@@ -182,7 +177,6 @@ fn an_empty_file_list_copies_only_the_manifest() {
     assert_eq!(names, [MANIFEST_NAME, SIGNATURE_NAME]);
 }
 
-/// Every byte position of a file, changed after signing: refused, and nothing is left behind.
 #[test]
 fn changing_any_byte_of_a_file_is_refused() {
     let key = new_key();
@@ -254,7 +248,6 @@ fn an_extended_file_is_refused_and_not_read_far_past_its_size() {
         b.extend(pattern(extra, 8));
         fs::write(t.join("src/a"), &b).unwrap();
         match run(&t, &key) {
-            // Stops within one chunk of the listed size.
             Err(Error::SizeMismatch {
                 expected, found, ..
             }) => {
@@ -301,7 +294,6 @@ fn a_folder_on_the_way_to_a_listed_file_that_is_a_symlink_is_refused() {
         let rel = format!("{}/f", parts.join("/"));
         let t = content("dirlink", &[(rel.as_str(), b"f".to_vec(), false)], &key);
         let src = t.join("src");
-        // Move the real folder at `depth` aside and put a symlink to it in its place.
         let link = src.join(parts[..=depth].join("/"));
         let real = t.join(&format!("real{depth}"));
         fs::rename(&link, &real).unwrap();
@@ -345,11 +337,9 @@ fn a_listed_path_that_is_a_folder_or_a_fifo_is_refused_without_waiting() {
     let t = content("fifo", &[("a", b"a".to_vec(), false)], &key);
     fs::remove_file(t.join("src/a")).unwrap();
     make_fifo(&t.join("src/a"));
-    // A FIFO opened for reading without O_NONBLOCK would block here until a writer appeared.
     assert!(matches!(run(&t, &key), Err(Error::NotRegularFile(_))));
     assert_nothing_left(&t);
 
-    // And a FIFO where a folder on the way should be.
     let t = content("fifodir", &[("a/b", b"b".to_vec(), false)], &key);
     fs::remove_dir_all(t.join("src/a")).unwrap();
     make_fifo(&t.join("src/a"));

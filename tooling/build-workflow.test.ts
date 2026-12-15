@@ -51,7 +51,7 @@ describe('the weekly test-times refresh opens no pull request itself (#1983)', (
 
 describe('CI bundles carry the release their commit was cut from (#1501)', () => {
   it('fetches the tags and stamps the resolved version before building, on every platform', () => {
-    expect(steps[0]).toMatch(/^uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n(?: {10}#[^\n]*\n)* {10}fetch-depth: 0\n {10}filter: blob:none\n/)
+    expect(steps[0]).toMatch(/^uses: actions\/checkout@[0-9a-f]{40}\n {8}with:\n {10}fetch-depth: 0\n {10}filter: blob:none\n/)
     const stamp = steps.findIndex((s) => s.startsWith('name: Stamp the version'))
     const build = steps.findIndex((s) => s.startsWith('name: Build bundle'))
     expect(stamp).toBeGreaterThan(-1)
@@ -373,14 +373,14 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           '        id: image',
           '        run: echo "name=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"',
           '',
-          '      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           '        with:',
           '          path: ~/.cache/ms-playwright',
           `          key: playwright-\${{ runner.os }}-\${{ steps.playwright.outputs.version }}-${browser}`,
           '',
           '      - name: Restore the apt packages of an earlier run',
           '        id: debs',
-          '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           '        with:',
           '          path: ${{ runner.temp }}/apt-debs',
           `          key: ${debsKey(browser)}`,
@@ -408,7 +408,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           "        if: steps.debs.outputs.cache-hit != 'true'",
           '        run: bash .github/scripts/apt-deb-cache.sh save "$RUNNER_TEMP/apt-debs"',
           '',
-          '      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           "        if: steps.debs.outputs.cache-hit != 'true' && steps.kept.outputs.count != '0'",
           '        with:',
           '          path: ${{ runner.temp }}/apt-debs',

@@ -1,33 +1,3 @@
-//! The keeper (#280, option C step 1).
-//!
-//! The keeper is **its own executable, `centralu-keeper`** (#440), shipped next to the window's
-//! executable and linking no Tauri and no webview; `centralu --keeper` refuses unless a debug window
-//! asks (`exe.rs`, #461). For macOS privacy permissions it is the app that started it: macOS judges a
-//! process by the app that started its tree (the responsible process, measured for #440 in
-//! docs/spikes/2026-10-thin-shell-tcc.md).
-//!
-//! What it does:
-//!   - holds the host: launches it, restarts it by the same rules as the window's direct path, stops it;
-//!   - runs every host from a per-build copy under the data folder (`source.rs`);
-//!   - answers a user-only control socket (`server/`) through which the app attaches, learns
-//!     the host's port, token and build, and asks it to stop (for good, or for an update);
-//!   - applies background mode: with it off (the default) the keeper and host stop when the last
-//!     window detaches; with it on they keep running.
-//!
-//! It does not hold the host's agents, terminals and commands (#1895 step 4): the host spawns its
-//! own, and an update stops them and continues their turns.
-//!
-//! **The front door** (`front_door.rs`, step 3): one loopback port and one token for the keeper's whole
-//! life, relayed byte for byte to the host, so clients and Codex bridges never learn a host's own port.
-//!
-//! A keeper runs one build for its whole life (#1895 step 4, PR 4): it neither swaps to another build nor
-//! hands over to another build's keeper. An update or another build is a stop: the window stops this
-//! keeper (`stop {forUpdate}`, or a plain `stop`) and starts its own build's keeper
-//! (docs/plans/keeper-removal.md §2.3).
-//!
-//! A keeper the macOS shell started runs from verified content, `<data>/content/<version>/`
-//! (`content.rs`, thin-shell plan §10 step 5), and its hosts run from that copy as well.
-
 mod accept;
 pub mod client;
 pub mod content;
@@ -49,33 +19,18 @@ use serde::{Deserialize, Serialize};
 use crate::host_proc::HostStatus;
 use source::BuildSource;
 
-/// The control socket's protocol version. An app refuses a keeper that speaks another one
-/// rather than guessing at its answers.
 pub const KEEPER_PROTOCOL: u32 = 1;
 
-/// The version of a keeper that runs no built host (started by hand, or a debug window's): what the
-/// version carriers hold in git (#1501, `scripts/app-version.mjs`).
 pub const DEV_VERSION: &str = "0.0.0-dev";
 
-/// The flag the window's `main()` looks for before anything graphical exists. Only a debug window
-/// passes it, to run the keeper in its own executable; anything else that passes it to the window's
-/// executable is refused there (`exe::run_from_window`, #461). `centralu-keeper` ignores it.
 pub const KEEPER_FLAG: &str = "--keeper";
 
-/// Exit code of a keeper that found another one already holding the data folder.
 pub const EXIT_ALREADY_RUNNING: i32 = 3;
 
-/// How long a window may stay away before an unwatched keeper in background mode ends itself.
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(30 * 60);
 
-/// How long a freshly started keeper waits for its first window. The app that launched it attaches
-/// within a second; a keeper nobody attaches to within this is the leftover of an app that died
-/// between launching it and attaching.
 pub const STARTUP_GRACE: Duration = Duration::from_secs(60);
 
-/// How long a keeper that closed a window itself (it stopped taking its status, #840 item 5)
-/// waits for that window to attach again before the idle rule applies as usual. A window that was
-/// only stalled (suspended, in a debugger, its reader blocked) attaches again once it runs.
 pub const REATTACH_GRACE: Duration = Duration::from_secs(300);
 
 pub fn is_keeper_invocation(args: &[String]) -> bool {
@@ -84,12 +39,6 @@ pub fn is_keeper_invocation(args: &[String]) -> bool {
 
 pub use crate::data_folder::{data_dir, data_dir_with};
 
-/// Moves the pre-rename data folder to its new name before anything creates the new one.
-///
-/// The host does the same move (`data-dir.ts`), but it leaves both alone when the new folder
-/// already exists. If the keeper created `~/.centralu` for its socket first, the host would find
-/// it there and never move the real data — the exact trap `data-dir.ts` records for an empty
-/// `orchestrator/` folder. So the keeper moves it first, by the same rule.
 pub fn migrate_legacy(home: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
     let from = home.join(if dev { crate::data_folder::LEGACY_DATA_FOLDER_DEV } else { crate::data_folder::LEGACY_DATA_FOLDER });
     let to = home.join(if dev { ".centralu-dev" } else { ".centralu" });
@@ -99,9 +48,6 @@ pub fn migrate_legacy(home: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
     std::fs::rename(&from, &to).ok().map(|_| (from, to))
 }
 
-/// Runs `migrate_legacy` when `data` is the default folder (no `CC_DATA_DIR`), before anything
-/// creates it. Both the app (which creates the folder for `keeper.log` before launching the
-/// keeper) and the keeper call this. Returns what was moved, for the log.
 pub fn prepare_default_dir(data: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
     if std::env::var("CC_DATA_DIR").map(|d| !d.trim().is_empty()).unwrap_or(false) {
         return None;
@@ -117,13 +63,10 @@ pub fn socket_path(data: &Path) -> PathBuf {
     data.join("keeper.sock")
 }
 
-/// `<data>/keeper.log`: the keeper's stdout and stderr, the host's stderr, and the lines the shell
-/// and the window add to them.
 pub fn log_path(data: &Path) -> PathBuf {
     data.join("keeper.log")
 }
 
-/// Appends `[tag] msg` to `keeper.log`, for whoever is not the keeper's own stderr (the shell, the window).
 pub fn log_line(data: &Path, tag: &str, msg: &str) {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -132,12 +75,8 @@ pub fn log_line(data: &Path, tag: &str, msg: &str) {
     }
 }
 
-/// For the window, which links this crate and not the verifier: the one way to write hex and a
-/// file's hash.
 pub use content_verify::{hex, sha256_file};
 
-/// What the keeper says about itself and its host: the answer to `status` and `attach`, and the
-/// body of every pushed event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeeperView {
@@ -145,30 +84,17 @@ pub struct KeeperView {
     pub status: HostStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_pid: Option<u32>,
-    /// The build the current host runs (or is starting).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<BuildSource>,
     pub background: bool,
-    /// Windows attached right now.
     pub attached: usize,
-    /// The host's last activity report: a session working or waiting, a terminal, a command run.
     pub busy: bool,
-    // No `swap` or `keepsAgents` (#1895 step 4, PR 4): every window build since step 3 reads both as optional, so an
-    // earlier window attached to this keeper reads their absence as no swap and unknown.
-    /**
-     * Which credential `status.token` is (#1405): `full`, the front door's token, for a window;
-     * `limited`, the limited credential (`limited.rs`), for any other process. Absent from a keeper
-     * from before #1405, which hands everyone the token.
-     */
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rights: Option<String>,
-    /// `stop` with `forUpdate` stops the host for an update and ends the keeper (#1895 step 3): what "Apply now" and a restart
-    /// into another window's build ask of it. A keeper without it gets a plain stop from a window of #1895 step 4 PR 3.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stops_for_update: bool,
 }
 
-/// Seconds since the epoch, as every record the keeper keeps writes its times.
 pub(super) fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -179,19 +105,13 @@ pub struct KeeperInfo {
     pub pid: u32,
     pub protocol: u32,
     pub version: String,
-    /// Seconds since the epoch.
     pub started_at: u64,
     pub data_dir: String,
-    /// The build this keeper's own executable is from: the build the app or shell that launched it named with
-    /// `--host-source` (#280 step 4). A window tells a keeper of another build by it. Absent from keepers that predate
-    /// step 4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<BuildSource>,
 }
 
 impl KeeperInfo {
-    /// This process, started now, serving `data`, from the build `build`. The version is the build's, as
-    /// the app passed it (`--app-version`); a keeper running the source host has none (`DEV_VERSION`).
     pub(super) fn of_this_process(data: &Path, build: BuildSource) -> KeeperInfo {
         KeeperInfo {
             pid: std::process::id(),
@@ -204,7 +124,6 @@ impl KeeperInfo {
     }
 }
 
-/// Everything the idle rule looks at, so the rule can be tested without a clock.
 #[derive(Debug, Clone, Copy)]
 pub struct IdleInput {
     pub background: bool,
@@ -215,26 +134,9 @@ pub struct IdleInput {
     pub since_start: Duration,
     pub since_detach: Duration,
     pub since_busy: Duration,
-    /// A window the keeper closed itself (it stopped taking its status) may still attach again (`REATTACH_GRACE`): no
-    /// window for a moment is not "the last window left".
     pub window_expected: bool,
 }
 
-/**
- * Whether a keeper with no window should end itself now, and why.
- *
- * - A window attached: never.
- * - A window expected back (`window_expected`): not yet, whatever the mode. Once its grace runs out,
- *   the rules below apply.
- * - No window has attached since start: after `STARTUP_GRACE`, whatever the mode. The app that
- *   launched it died before attaching, and nobody else knows it is there.
- * - Background mode off: at once. Detaching already stops it; this catches a detach that raced
- *   the mode being turned off.
- * - Background mode on: once nothing has happened for `idle` — no window, and the host has
- *   reported no working or waiting session, no terminal and no command run for that long. A turn
- *   that is still running, or an approval waiting for someone, keeps it alive however long that
- *   takes. That is the point of background mode.
- */
 pub fn idle_decision(i: IdleInput, idle: Duration) -> Option<&'static str> {
     if i.stopping || i.attached > 0 || i.window_expected {
         return None;
@@ -252,16 +154,10 @@ pub fn idle_decision(i: IdleInput, idle: Duration) -> Option<&'static str> {
     (quiet >= idle).then_some("no window and no activity for the idle limit")
 }
 
-/**
- * Whether a window detaching should stop the keeper at once: the last one gone, background mode
- * off, and no window expected back. With one expected the idle rule decides instead, once its
- * grace runs out.
- */
 pub fn stop_on_detach(attached: usize, background: bool, window_expected: bool) -> bool {
     attached == 0 && !background && !window_expected
 }
 
-/// The idle limit: `CC_KEEPER_IDLE_SECS` (for tests), else 30 minutes.
 pub fn idle_limit() -> Duration {
     std::env::var("CC_KEEPER_IDLE_SECS")
         .ok()
@@ -318,7 +214,6 @@ mod tests {
         assert!(idle_decision(quiet(30), DEFAULT_IDLE).is_some());
     }
 
-    /// A turn running or an approval waiting is exactly what background mode exists for.
     #[test]
     fn a_busy_host_is_never_idle() {
         let mut i = quiet(600);
@@ -343,7 +238,6 @@ mod tests {
         assert!(idle_decision(i, DEFAULT_IDLE).is_some());
     }
 
-    /// A window the keeper closed itself may attach again: with background mode off, its going must not stop the keeper
     #[test]
     fn a_window_expected_back_holds_a_keeper_with_background_off() {
         let mut i = quiet(0);
@@ -363,7 +257,6 @@ mod tests {
         assert_eq!(idle_decision(i, DEFAULT_IDLE), None);
     }
 
-    /// A test's or a person's own CC_DATA_DIR is never treated as the default folder.
     #[test]
     fn only_the_default_folder_takes_part_in_the_legacy_move() {
         assert_eq!(prepare_default_dir(Path::new("/tmp/cc-not-the-default"), false), None);
