@@ -5,6 +5,7 @@ import { systemTool } from './rules.js'
 import { recycleRecord, trashFolder, trashInfo, TrashRefused, type TrashOs } from './trash.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { powershell } from '../os.js'
+import { SLOW } from '../../../../tooling/test-timing.js'
 
 const SID = 'S-1-5-21-1-2-3-1001'
 
@@ -137,7 +138,7 @@ describe.runIf(process.platform === 'win32')("on Windows, this account's own Rec
     const moved = listed[0]!.split('|')[0]!
     os.files.rmSync(moved, { recursive: true, force: true })
     os.files.rmSync(moved.replace(/\\\$R(\w+)$/, '\\$$I$1'), { force: true })
-  }, 120_000)
+  }, 120_000 * SLOW)
 
   it('leaves the folder where it was when the record cannot be written', async () => {
     const os = realOs()
@@ -149,5 +150,5 @@ describe.runIf(process.platform === 'win32')("on Windows, this account's own Rec
     expect(await refusal(trashFolder(failing, 'recycle-bin', folder))).toBe('refused')
     expect(os.files.readFileSync(os.paths.path.join(folder, 'src', 'a.txt'), 'utf8')).toBe('hello')
     expect(await inBin(folder)).toEqual([])
-  }, 120_000)
+  }, 120_000 * SLOW)
 })

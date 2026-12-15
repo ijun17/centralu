@@ -4,8 +4,8 @@ import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
 import { settlePlace, whileHeld, type Settled, type SettleHost } from './places.js'
 import { realOs } from '../os/real.js'
-import { trashFolder, trashKindOf } from '../os/trash.js'
-import { HOST_PLATFORM } from '../os.js'
+import { trashFolder } from '../os/trash.js'
+import { trashKind } from '../os.js'
 
 export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: string }
 
@@ -20,7 +20,7 @@ export class ProjectDeletion {
   constructor(
     private readonly host: ProjectDeletionHost,
     private readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject' | 'releaseWatchers'> },
-    private readonly trash: (path: string) => Promise<void> = (path) => trashFolder(realOs(), trashKindOf(HOST_PLATFORM), path),
+    private readonly trash: (path: string) => Promise<void> = (path) => trashFolder(realOs(), trashKind(), path),
   ) {}
 
   async trashFolder(path: string): Promise<FolderTrashed> {

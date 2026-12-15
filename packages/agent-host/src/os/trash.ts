@@ -14,8 +14,6 @@ function refuse(why: string): never {
 
 export type TrashKind = 'recycle-bin' | 'mac' | 'freedesktop'
 
-export const trashKindOf = (platform: NodeJS.Platform): TrashKind => (platform === 'win32' ? 'recycle-bin' : platform === 'darwin' ? 'mac' : 'freedesktop')
-
 export async function trashFolder(os: TrashOs, kind: TrashKind, path: HostPath): Promise<void> {
   const full = os.paths.path.resolve(path)
   if (!os.files.lstatSync(full, { throwIfNoEntry: false })) refuse(`${full} is not there`)
@@ -166,6 +164,6 @@ export function trashInfo(shown: string, nowMs: number): string {
   const d = new Date(nowMs)
   const two = (n: number) => String(n).padStart(2, '0')
   const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
-  const encoded = shown.split('/').map(encodeURIComponent).join('/')
+  const encoded = encodeURI(shown).replace(/[?#]/g, encodeURIComponent)
   return `[Trash Info]\nPath=${encoded}\nDeletionDate=${date}\n`
 }

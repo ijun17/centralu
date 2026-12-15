@@ -4,6 +4,7 @@ import { posix, win32, type PlatformPath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_NAME, APP_SLUG, type HostLogon } from '@cc/protocol'
 import { commandInterpreter as rulesCommandInterpreter, pathRules, systemTool as rulesSystemTool, traitsOf, type OsFamily, type OsTraits } from './os/rules.js'
+import type { TrashKind } from './os/trash.js'
 
 export type Platform = NodeJS.Platform
 
@@ -31,6 +32,10 @@ export function commandInterpreter(env: Record<string, string | undefined> = pro
 
 export function powershell(env: Record<string, string | undefined> = process.env): string {
   return systemTool(['WindowsPowerShell', 'v1.0', 'powershell.exe'], env)
+}
+
+export function trashKind(platform: Platform = HOST_PLATFORM): TrashKind {
+  return platform === 'win32' ? 'recycle-bin' : platform === 'darwin' ? 'mac' : 'freedesktop'
 }
 
 export function clonesFiles(platform: Platform = HOST_PLATFORM): boolean {
