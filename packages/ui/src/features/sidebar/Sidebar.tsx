@@ -65,9 +65,11 @@ export function Sidebar() {
         <div className="px-2 pt-2">
           <SearchField />
         </div>
-        <AssistantButton />
-        <GridButton />
-        <ReportButton />
+        <div className="flex flex-col gap-1.5 px-2 pb-1 pt-1.5">
+          <AssistantButton />
+          <GridButton />
+          <ReportButton />
+        </div>
       </div>
       <div className="mt-4 flex shrink-0 items-center gap-0.5 pb-1 pl-4 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>

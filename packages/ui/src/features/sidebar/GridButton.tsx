@@ -18,37 +18,35 @@ export function GridButton() {
   const active = view === 'grid'
 
   return (
-    <div className="px-2 pb-1 pt-1.5">
-      <button
-        className={`${sidebarTileClass(active)} ${over ? 'shadow-[inset_0_0_0_2px_var(--color-focus)]' : ''}`}
-        onClick={() => setView('grid')}
-        aria-pressed={active}
-        data-testid="grid-button"
-        title="See sessions and apps side by side."
-        onDragOver={(e) => {
-          if (!gridTakes(e.dataTransfer.types)) return
-          e.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          setOver(false)
-          const st = useStore.getState()
-          const panel = droppedGridPanel(
-            (type) => e.dataTransfer.getData(type),
-            new Set(Object.keys(st.sessions)),
-            catalogByKey(st.externalApps),
-          )
-          if (!panel) return
-          e.preventDefault()
-          void setGridPanels(droppedGridList(panels, panel, null, false))
-          setView('grid')
-        }}
-      >
-        <GridIcon />
-        <span className="truncate font-medium tracking-tight">Grid</span>
-      </button>
-    </div>
+    <button
+      className={`${sidebarTileClass(active)} ${over ? 'shadow-[inset_0_0_0_2px_var(--color-focus)]' : ''}`}
+      onClick={() => setView('grid')}
+      aria-pressed={active}
+      data-testid="grid-button"
+      title="See sessions and apps side by side."
+      onDragOver={(e) => {
+        if (!gridTakes(e.dataTransfer.types)) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false)
+        const st = useStore.getState()
+        const panel = droppedGridPanel(
+          (type) => e.dataTransfer.getData(type),
+          new Set(Object.keys(st.sessions)),
+          catalogByKey(st.externalApps),
+        )
+        if (!panel) return
+        e.preventDefault()
+        void setGridPanels(droppedGridList(panels, panel, null, false))
+        setView('grid')
+      }}
+    >
+      <GridIcon />
+      <span className="truncate font-medium tracking-tight">Grid</span>
+    </button>
   )
 }
 

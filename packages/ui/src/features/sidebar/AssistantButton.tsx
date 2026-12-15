@@ -11,6 +11,7 @@ import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
 import { SessionChildRow } from './rows/SessionChildRow.jsx'
 import { Fold } from '../../components/Fold.jsx'
+import { sidebarTileClass } from './GridButton.jsx'
 
 export function AssistantButton() {
   const view = useStore((s) => s.view)
@@ -19,13 +20,9 @@ export function AssistantButton() {
   const active = view === 'assistant'
 
   return (
-    <div className="px-2 pt-1.5">
+    <div>
       <button
-        className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors ${
-          active
-            ? 'border-line-strong bg-surface-hover text-ink'
-            : 'border-line bg-surface-raised text-ink-muted hover:border-line-strong hover:text-ink'
-        }`}
+        className={sidebarTileClass(active)}
         onClick={() => void open()}
         draggable={!!id}
         onDragStart={(e) => {
