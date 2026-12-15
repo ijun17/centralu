@@ -53,21 +53,26 @@ describe("deleting a linked machine's project can move its folder to that machin
     expect(trashed.mock.calls).toEqual([])
   })
 
-  it('offers no folder move for a machine whose build does not say it can', async () => {
+  it('offers the folder move only for a machine that says it can, none for a build that says nothing', async () => {
     const call = RemoteClient.prototype.call
-    let offers = 0
+    let older = true
+    let olderOffers = 0
     vi.spyOn(RemoteClient.prototype, 'call').mockImplementation(async function (this: RemoteClient, method, params, timeoutMs, signal) {
       const answer = await call.call(this, method, params, timeoutMs, signal)
-      if (method !== 'host.hubOffer' || !isObj(answer)) return answer
-      offers++
-      const { trash: _trash, ...older } = answer
-      return older
+      if (method !== 'host.hubOffer' || !isObj(answer) || !older) return answer
+      olderOffers++
+      const { trash: _trash, ...rest } = answer
+      return rest
     })
-    const machine = await machineHost()
-    const hub = await hubHost(machine.port)
-    await eventually(() => hub.machine().status === 'connected')
-    await hub.links.get('m1')!.offerAnswered()
-    expect(offers).toBeGreaterThan(0)
-    expect(hub.machine().trashesFolders ?? false).toBe(false)
+    const said = async () => {
+      const machine = await machineHost()
+      const hub = await hubHost(machine.port)
+      await eventually(() => hub.machine().status === 'connected')
+      await hub.links.get('m1')!.offerAnswered()
+      return hub.machine().trashesFolders ?? false
+    }
+    const olderSaid = await said()
+    older = false
+    expect([olderOffers > 0, olderSaid, await said()]).toEqual([true, false, true])
   })
 })
