@@ -4,7 +4,7 @@ import { wireJoin, wireParent } from '@cc/protocol'
 import { traitsFor } from '../os.js'
 import { safeJoin } from './fs.js'
 import { assertExistingPathSync, isMissingPathError } from './path-guard.js'
-import { HeldKeys } from '../kernel/held-keys.js'
+import { HeldKeys } from './held-keys.js'
 
 export const MAX_WATCHED_DIRS = 256
 

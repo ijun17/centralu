@@ -29,7 +29,7 @@ import { AppHandover } from './handover.js'
 import { carryAppFiles, returnAppFiles, sweepCarryLeftovers } from './carry.js'
 import type { Snapshot } from './versions.js'
 import type { Audience } from './visibility.js'
-import { HeldKeys } from '../../kernel/held-keys.js'
+import { HeldKeys } from '../../dev-services/held-keys.js'
 
 export type { AppRef } from './ref.js'
 export { MANIFEST_FILE } from './manifest.js'
