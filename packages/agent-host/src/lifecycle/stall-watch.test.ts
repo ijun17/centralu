@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Drain } from './drain.js'
+import { Drain } from '../drain.js'
 import { createStallWatch, STALL_TICK_MS, type StallReading } from './stall-watch.js'
 
 const T0 = Date.UTC(2026, 11, 15, 10, 7, 36)

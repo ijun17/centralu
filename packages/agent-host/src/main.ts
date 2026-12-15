@@ -20,7 +20,6 @@ import { copySwapMayPrompt } from './os.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
-import { createStallWatch } from './stall-watch.js'
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
 import { runGit, stopGitChildren } from './dev-services/git-exec.js'
@@ -115,7 +114,6 @@ const stopLog = dbPath === ':memory:' ? () => {} : teeStderrToFile(hostLogPath(d
 if (dbPath !== ':memory:') console.error(startupBanner({ build: BUILD, db: dbPath, pid: process.pid }))
 if (movedNote) console.error(movedNote)
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
-createStallWatch({ calls: hostDrain }).start()
 
 start.at('path')
 const pathResult = ensureToolPath()

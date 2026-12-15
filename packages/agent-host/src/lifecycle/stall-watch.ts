@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
-import type { Drain } from './drain.js'
-import type { OsClock } from './os/port.js'
-import { realOs } from './os/real.js'
+import type { Drain } from '../drain.js'
+import type { OsClock } from '../os/port.js'
+import { realOs } from '../os/real.js'
 
 export const STALL_TICK_MS = 500
 export const STALL_MS = 1_000

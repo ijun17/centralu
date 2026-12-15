@@ -8,7 +8,8 @@ agent-host/src/
 │                       #   launch-env (variables read once, deleted), start (the order as data,
 │                       #   the final refusal), gate (nothing to a screen before the server),
 │                       #   steps + shutdown (the ordered, run-once, bounded stop plan),
-│                       #   endings (signals, the parent's pipe, crashes, host-errors.log)
+│                       #   endings (signals, the parent's pipe, crashes, host-errors.log),
+│                       #   stall-watch (a line in the host log when the event loop stops, "Stall line" below)
 ├─ rpc.ts               # RPC method dispatch, and the rights and routes tables gathered from the declarations
 ├─ rpc/                 # each method's declaration (declare.ts): its rights, route and handler, a file per owning module
 ├─ transport/
@@ -31,7 +32,6 @@ agent-host/src/
 ├─ dev-services/        # git/fs/store (not dev-only — it is where messages live, store-migrations.md)
 ├─ terminal/            # the terminals and the Run button's commands, the broker that starts terminals outside the host's work job (#1067), leftover processes (strays.ts)
 ├─ drain.ts             # a stop's wait for calls; the calls running and the last slow ones, for the stall line
-├─ stall-watch.ts       # a line in the host log when the event loop stops for a second or more ("Stall line" below)
 ├─ log-file.ts          # tees stderr to ~/.centralu/host.log (stdout is reserved, see below)
 ├─ memory-probe.ts      # what the host and its windows hold, a line a minute while switched on ("Memory probe" below)
 ├─ env-path.ts          # PATH augmentation — a GUI app inherits no login-shell PATH
@@ -165,7 +165,7 @@ writes nothing but the ready line.
 ## Stall line
 
 A host that does not run for a while times out every call a window makes (30 s, `call-budget.ts`) and gives no reason
-(#2944: 2.5 min of silence on macOS, then two overdue timers in one millisecond). `stall-watch.ts` sets one timer every
+(#2944: 2.5 min of silence on macOS, then two overdue timers in one millisecond). `lifecycle/stall-watch.ts`, started with the window host (`rpc/host-runtime.ts`), sets one timer every
 500 ms; when it fires a second or more late it writes one line to the host log, always on, at a cost of one unref'd
 timer and three reads per tick:
 
