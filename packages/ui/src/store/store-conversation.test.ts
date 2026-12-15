@@ -853,7 +853,7 @@ describe('a failed send returns what was written (#180)', () => {
   it('text sent as an answer stays sent when the call outlives its budget, and says it is still being sent (#2944)', async () => {
     const mock = new MockPlatform()
     const open = [{ requestId: 'r1', questions: [{ question: 'Which DB?', header: 'DB', options: [{ label: 'pg', description: '' }], multiSelect: false }] }]
-    mock.sessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open as never }))
+    mock.sessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open }))
     await useStore.getState().attach(mock)
     useStore.getState().setDraft('a2944', { text: 'typed after', attachments: [] })
     vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout' }))
