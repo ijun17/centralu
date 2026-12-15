@@ -231,5 +231,6 @@ export const ARCHIVE_ALLOWED = [
   { own: true, file: "protocol\\/src\\/commands\\/files\\.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
   { own: true, file: "agent-host\\/src\\/os\\/trash\\.ts$", text: "[Tt]rash", why: "the OS bin this module moves a folder to: the Recycle Bin, the macOS Trash, the freedesktop Trash (#2874)" },
   { own: true, file: "agent-host\\/src\\/projects\\/project-deletion\\.ts$", text: "\\btrash(ed)?\\b", why: "a deleted project's folder moved to its machine's OS bin (#2874)" },
+  { own: true, file: "agent-host\\/src\\/host-request-targets\\.ts$", text: "moves to the Trash of the computer", why: "an agent's project delete that moves the folder to its machine's OS bin (#2874)" },
   { own: true, file: "(protocol\\/src\\/commands\\/methods\\/projects\\.results|platform\\/src\\/mock\\/projects)\\.ts$", text: "^trashed$", why: "`projects.delete`'s answer that the folder went to its machine's OS bin (#2874)" },
 ]
