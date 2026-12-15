@@ -185,8 +185,10 @@ a host of an earlier build has no such method, and the window takes that as off.
 - `window`: DOM elements, conversation rows mounted, chat streams, images, animations; the store's entries (sessions,
   conversation items, history, subagent steps, mail, inline views, drafts, notices), the conversation items also split
   by whether their session is focused, on screen or off it; the screen (grid or not, panels), window size, scale and
-  visibility, and whether a composer holds the keyboard (its caret keeps the page repainting); the caches outside the
-  store (view frames, held events, local images, known files); the handlers listening on the connection.
+  visibility, whether the window has focus (a visible window can be behind another app), and whether a composer holds
+  the keyboard (its caret keeps the page repainting, which held about 100 MB of WebKit's GPU memory in #2894's
+  measurements); the caches outside the store (view frames, held events, local images, known files); the handlers
+  listening on the connection.
 - `snapshot`: how long a heap snapshot took and its size, or the error's code.
 
 Named whole numbers only: the protocol refuses a count under any other key or of any other value, so no line can carry

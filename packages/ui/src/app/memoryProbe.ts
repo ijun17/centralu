@@ -43,6 +43,7 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     'window.height': window.innerHeight,
     'window.scale100': Math.round(window.devicePixelRatio * 100),
     'window.visible': document.visibilityState === 'visible' ? 1 : 0,
+    'window.focused': document.hasFocus() ? 1 : 0,
     composerFocused: document.activeElement?.getAttribute('data-testid') === 'prompt-input' ? 1 : 0,
     ...prefixed('frames', viewFrameCounts()),
     ...prefixed('heldEvents', heldEventCounts()),
