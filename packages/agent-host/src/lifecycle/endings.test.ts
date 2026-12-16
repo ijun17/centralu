@@ -35,7 +35,7 @@ function fakeStdin() {
   }
 }
 
-describe('a signal while starting (HO6)', () => {
+describe('a signal while starting', () => {
   it('is held, not obeyed, and acted on once the shutdown exists', () => {
     const f = fakeProcess()
     const signals = holdSignals(f.proc, () => {})
@@ -78,7 +78,7 @@ describe('a signal while starting (HO6)', () => {
   })
 })
 
-describe("the parent's pipe (HO7)", () => {
+describe("the parent's pipe", () => {
   it('without --watch-parent the end of stdin means nothing, and stdin is not even read', () => {
     const s = fakeStdin()
     let gone = 0
@@ -109,7 +109,7 @@ describe("the parent's pipe (HO7)", () => {
   })
 })
 
-describe('errors nobody caught (HO10)', () => {
+describe('errors nobody caught', () => {
   it('a rejection is recorded and survived; an uncaught exception is recorded and shuts down', () => {
     const f = fakeProcess()
     const recorded: string[] = []
@@ -124,7 +124,7 @@ describe('errors nobody caught (HO10)', () => {
   })
 })
 
-describe('host-errors.log (HO4)', () => {
+describe('host-errors.log', () => {
   const dirs: string[] = []
   afterEach(async () => {
     for (const d of dirs.splice(0)) await removeTree(d)
@@ -152,7 +152,7 @@ describe('host-errors.log (HO4)', () => {
   })
 })
 
-describe('every ending, wired (HO15)', () => {
+describe('every ending, wired', () => {
   function wired(watch = true) {
     const clock = { t: 0 }
     const f = fakeProcess()

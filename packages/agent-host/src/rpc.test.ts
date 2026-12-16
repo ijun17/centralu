@@ -3,9 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { RpcMethods } from '@cc/protocol'
-import { ROUTES, createRpcHandler } from './rpc.js'
-import { renderRoutesDoc } from './rpc/routes-doc.js'
-import { HUB, app, project, view } from './links/routes.js'
+import { createRpcHandler } from './rpc.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
@@ -28,36 +26,6 @@ describe('the declarations', () => {
 
   it('reads no sessions object: a handler is given the members it names, flat (rpc/whole-host.ts `RpcMembers`)', () => {
     expect(declaring.filter((f) => /\bmgr\b/.test(read(f)))).toEqual([])
-  })
-})
-
-describe('how each method reaches a linked machine, written down', () => {
-  it('docs/generated/routes.md is what the declarations say (run `pnpm docs:routes` after changing a route)', () => {
-    expect(readFileSync(fileURLToPath(new URL('../../../docs/generated/routes.md', import.meta.url)), 'utf8')).toBe(renderRoutesDoc(ROUTES))
-  })
-
-  it('names what a route adds to its kind, and only that', () => {
-    const doc = renderRoutesDoc(
-      new Map([
-        ['a.hub', HUB],
-        ['a.app', app((r) => r)],
-        ['a.view', view(['projectId', 'instanceId'])],
-        ['a.plain', project()],
-        ['a.fixed', project(undefined, (p) => p)],
-        ['a.away', { kind: 'noRemote', key: 'sessionId', refuse: () => null }],
-        ['a.usage', { kind: 'machine', sharesAccount: true }],
-      ]),
-    )
-    const line = (m: string) => doc.split('\n').find((l) => l.startsWith(`- \`${m}\``))
-    expect(line('a.hub')).toBe('- `a.hub`')
-    expect(line('a.plain')).toBe('- `a.plain`')
-    expect(line('a.app')).toBe('- `a.app`: by `machine` when there is no project; answer rewritten')
-    expect(line('a.fixed')).toBe('- `a.fixed`: parameters rewritten')
-    expect(line('a.view')).toBe('- `a.view`: by `projectId`, `instanceId`')
-    expect(line('a.away')).toBe('- `a.away`: by `sessionId`; answered here for a remote one')
-    expect(line('a.usage')).toBe("- `a.usage`: a tool on the hub's account reads its limits on the hub")
-    expect(doc).not.toContain('## chain')
-    expect(doc).toContain('## hub')
   })
 })
 

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { copied, pressCopy, watchCopies } from './fixtures/clipboard.js'
 import { setup, newSession } from './fixtures/control.js'
 
-test('File tree: lazy loading + toggling ignored entries (C-2)', async ({ page }) => {
+test('File tree: lazy loading + toggling ignored entries', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -68,7 +68,7 @@ test('hiding ignored files is remembered — it is a way of looking, not a per-v
   expect(snap?.showIgnored).toBe(false)
 })
 
-test('Code viewer: opening a file, search, and large files (C-3, FR-6)', async ({ page }) => {
+test('Code viewer: opening a file, search, and large files', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -269,7 +269,7 @@ test('Viewer: the row background still covers the visible width even after scrol
   expect(Math.abs(seen.gutterLeft)).toBeLessThanOrEqual(1)
 })
 
-test('Viewer: a binary file just gets a notice (C-3 abnormal path)', async ({ page }) => {
+test('Viewer: a binary file just gets a notice', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const m = (window as any).__mock

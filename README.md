@@ -61,8 +61,7 @@ puts it back and leaves your conversations alone.
 > dangerous. It checks for a `com.apple.quarantine` tag, and whatever fetched the file
 > is what puts the tag there. Browsers do. npm doesn't. So the same build, downloaded,
 > greets you with "Apple could not verify it is free of malware", and installed through
-> npm it just opens. We measured that rather than assuming it —
-> [beta release checklist §2](docs/plans/beta-release-checklist.md) has the numbers.
+> npm it just opens. We measured that rather than assuming it.
 
 ### On Windows
 
@@ -106,5 +105,4 @@ sends over the network: [code signing policy](docs/code-signing-policy.md).
 
 ## Documentation
 
-[docs/product-spec.md](docs/product-spec.md) is the spec everything else answers to, and
-[AGENTS.md](AGENTS.md) maps the rest: which design document to read before changing what.
+[AGENTS.md](AGENTS.md) maps the rules: which document to read before changing what.

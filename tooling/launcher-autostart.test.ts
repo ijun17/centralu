@@ -72,7 +72,7 @@ describe('--autostart arguments', () => {
   })
 })
 
-describe('what a machine starts its host at boot with (plan §10.4)', () => {
+describe('what a machine starts its host at boot with', () => {
   it('a systemd user unit on Linux, a scheduled task on Windows and inside WSL, nothing elsewhere', () => {
     const yes = () => true
     const no = () => false

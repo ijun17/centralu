@@ -172,7 +172,7 @@ test('a user-folder app is removed from the list after asking once — cancellin
   await expect(row).toHaveCount(0)
 })
 
-test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
+test.describe('pinned views', () => {
   let fx: FixtureHost
   test.beforeAll(async () => {
     fx = await startFixtureHost({
@@ -442,7 +442,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   const restarts = (page: Page) => page.evaluate(() => (window as any).__mock.restarts as { appId: string; projectId: string | null }[])
   const instanceOf = (page: Page) => page.evaluate(() => (window as any).__store.getState().pinnedViews[0]?.instanceId as string | null)
 
-  test('B-6: a skeleton shows while an app is launching, keeps covering it while the view is loading, and clears once it initializes', async ({ page }) => {
+  test('a skeleton shows while an app is launching, keeps covering it while the view is loading, and clears once it initializes', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { name: 'Slider', status: 'stopped' })])
     await page.evaluate(() => {
@@ -470,7 +470,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(pinned.getByTestId('pinned-skeleton')).toHaveCount(0)
   })
 
-  test('B-6: an app that repeatedly failed to launch shows the reason and Restart, and clicking it launches again then opens the view', async ({ page }) => {
+  test('an app that repeatedly failed to launch shows the reason and Restart, and clicking it launches again then opens the view', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { status: 'failed', error: 'exited before it was ready (code 3)\nfixture: cannot open the thing it needs' })])
     await page.getByTestId(`app-row-${pid}/slider`).click()
@@ -486,7 +486,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await opened(page)).toEqual([{ appId: 'slider', projectId: pid }])
   })
 
-  test('B-6: when a running app dies, the reason and Restart appear over the view, and clicking it sends teardown then reopens as a new instance', async ({ page }) => {
+  test('when a running app dies, the reason and Restart appear over the view, and clicking it sends teardown then reopens as a new instance', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { status: 'running' })])
     await page.getByTestId(`app-row-${pid}/slider`).click()
@@ -511,7 +511,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await instanceOf(page)).not.toBe(first)
   })
 
-  test('B-6: if the view fails to open, the reason the host gave and Restart appear', async ({ page }) => {
+  test('if the view fails to open, the reason the host gave and Restart appear', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid)])
     await page.evaluate(() => {
@@ -536,7 +536,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
   })
 
-  test('B-7: the run panel shows recent runs with time, tool, caller, outcome, and duration, marks failures, and re-reads when a call finishes', async ({ page }) => {
+  test('the run panel shows recent runs with time, tool, caller, outcome, and duration, marks failures, and re-reads when a call finishes', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid)])
     await startSession(page, 'alpha')
@@ -591,7 +591,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(viewOf(page, `${pid}/slider`).locator('li[data-k="connected"]')).toHaveCount(1)
   })
 
-  test('D-6: the run panel shows a chain — the row for a called app and the row for its request are indented, and clicking the agent request jumps to that session', async ({ page }) => {
+  test('the run panel shows a chain — the row for a called app and the row for its request are indented, and clicking the agent request jumps to that session', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid), app('helper', pid)])
     await startSession(page, 'alpha')
@@ -647,7 +647,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     })).toEqual(['focus', agentSession])
   })
 
-  test('D-5: the run panel shows the usage of the agent this app asked for — the last day and 30 days, plus tokens per row', async ({ page }) => {
+  test('the run panel shows the usage of the agent this app asked for — the last day and 30 days, plus tokens per row', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid)])
     const t0 = Date.UTC(2026, 8, 25, 3, 4, 5)
@@ -695,7 +695,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     return JSON.parse(((await li.textContent()) ?? '').slice(k.length + 1))
   }
 
-  test('B-4: a pinned view\'s ui/message asks which session to send to, sends nothing before one is picked, and the view receives a refusal if it is cancelled', async ({ page }) => {
+  test('a pinned view\'s ui/message asks which session to send to, sends nothing before one is picked, and the view receives a refusal if it is cancelled', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { name: 'Slider' })])
     await startSession(page, 'alpha')

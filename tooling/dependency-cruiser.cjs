@@ -131,7 +131,7 @@ module.exports = {
     },
     {
       name: 'host-app-runtime-physics-only',
-      comment: 'All the external app runtime can take from the core is the named physical modules (M4 A).',
+      comment: 'All the external app runtime can take from the core is the named physical modules.',
       severity: 'error',
       from: { path: APP_RUNTIME },
       to: {
@@ -141,7 +141,7 @@ module.exports = {
     },
     {
       name: 'host-core-blind-to-apps',
-      comment: 'Nothing outside apps reaches the external app runtime (#81, M4 A).',
+      comment: 'Nothing outside apps reaches the external app runtime (#81).',
       severity: 'error',
       from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
       to: { path: APP_RUNTIME },

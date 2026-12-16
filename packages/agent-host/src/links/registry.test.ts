@@ -10,7 +10,7 @@ afterEach(async () => {
 
 const files = { 'package.json': '{"name":"centralu","version":"9.9.9"}', 'bin/centralu.mjs': 'console.log(1)\n' }
 
-describe('verifiedPackage (#82, plan §10.3)', () => {
+describe('verifiedPackage (#82)', () => {
   it('answers the tarball and integrity of a version whose signature checks out', async () => {
     reg = await fakeRegistry([{ name: 'centralu', version: '9.9.9', files }])
     const p = await verifiedPackage('centralu', '9.9.9', { registry: reg.url })

@@ -262,7 +262,7 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     expect(JSON.stringify(platform.workspaceSnapshot)).not.toContain('Half a reply')
   })
 
-  it('sends as the person’s answer to the mail, never as a turn of the session; words on mail with choices pick none (design §5.2)', async () => {
+  it('sends as the person’s answer to the mail, never as a turn of the session; words on mail with choices pick none', async () => {
     const platform = attached()
     const answer = vi.spyOn(platform.mail, 'answer')
     const send = vi.spyOn(platform.agents, 'send')

@@ -42,7 +42,7 @@ function personWrites(w: World, id: string, text: string): void {
   w.store.messages.appendMessages([{ sessionId: id, seq: w.store.messages.nextSeq(id), role: 'user', kind: 'text', payload: { text, byPerson: true }, ts: w.clock.t }])
 }
 
-describe('the ask an answer ends (§2.2 rule 1)', () => {
+describe('the ask an answer ends', () => {
   it('is the first ask the caller was sent up the chain: an answer said under the answer to its question ends its task (scenario 2)', () => {
     const w = world()
     const task = ask(w, A, B, 'Fix the flaky inbox test.')
@@ -115,7 +115,7 @@ describe('the ask an answer ends (§2.2 rule 1)', () => {
   })
 })
 
-describe("what ends with an answer: the answerer's own questions under it (§2.2 rule 3)", () => {
+describe("what ends with an answer: the answerer's own questions under it", () => {
   it('withdraws them, and the result names them', async () => {
     const w = world({ texts: MAIL_TEXTS })
     const task = ask(w, A, B, 'Fix it.')
@@ -147,7 +147,7 @@ describe("what ends with an answer: the answerer's own questions under it (§2.2
   })
 })
 
-describe('the pause (§3.2)', () => {
+describe('the pause', () => {
   it("never pauses both sides of a question: the requester who forgets its worker's question is reminded of it (scenario 7)", async () => {
     const w = world()
     const task = ask(w, A, B, 'Fix it.')
@@ -209,7 +209,7 @@ describe('the pause (§3.2)', () => {
   })
 })
 
-describe('the rest clock (§3.1)', () => {
+describe('the rest clock', () => {
   const works = async (w: World, id: string, ms: number) => {
     w.states.set(id, { kind: 'busy', why: 'turn' })
     await w.advance(ms)
@@ -252,7 +252,7 @@ describe('the rest clock (§3.1)', () => {
   })
 })
 
-describe("a mail to the person, in its sender's conversation (§4)", () => {
+describe("a mail to the person, in its sender's conversation", () => {
   it('is one line with the whole body, on a send and a reply; a refused send and mail to an agent leave none', async () => {
     const w = world({ texts: MAIL_TEXTS })
     const sent = await w.tool('a', 'send', { to: 'person', kind: 'ask', text: 'Target main or dev?\n\nThe tests pass on both.' })
@@ -290,7 +290,7 @@ describe("a mail to the person, in its sender's conversation (§4)", () => {
   })
 })
 
-describe('an app takes only an answer (§2.2 rule 7)', () => {
+describe('an app takes only an answer', () => {
   it('refuses an ask or a note to an app, with the call that asks the person', async () => {
     const w = world({ texts: MAIL_TEXTS })
     const app = 'app:hub-aaaaaaaa/p1/board'

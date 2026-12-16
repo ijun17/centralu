@@ -2,7 +2,7 @@
 
 The rules for every word Centralu puts in front of an agent: its system prompt, its tools' descriptions, `help`, the
 results of its calls and the text Centralu inserts into its conversation. What the tools are and who gets what is in
-[agent-host/tool-profiles.md](agent-host/tool-profiles.md). Every word of a tool definition or of the system prompt
+the code (`ROLES`, `packages/agent-host/src/tools/roles.ts`). Every word of a tool definition or of the system prompt
 rides in every request, so each one has to prevent a mistake.
 
 ## Five layers
@@ -61,8 +61,7 @@ that a message's sender is not the person (one word before the sender's name, `a
 - **No value the code knows is asked for**: a reply's recipient comes from the mail it answers, the sender is filled in,
   `create_sub` is always in the caller's project, so it has no `project` to give.
 - **A mistake is made loud, not impossible**: `kind` has no default, so the agent always decides it; an answer where
-  none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it
-  ([plans/mail-kinds.md](plans/mail-kinds.md) §0).
+  none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it.
 - **An unknown name runs nothing**: a project, session, app or command not found is answered with the names like it.
 - **Wrong arguments** are answered with each refused argument and why (`issuesText`), then that action's `help`.
   Nothing runs.

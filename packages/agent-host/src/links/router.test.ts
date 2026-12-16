@@ -7,7 +7,7 @@ import { FakeMachine, rig } from './router.test-helpers.js'
 
 const session = (id: string, extra: Record<string, unknown> = {}) => ({ id, projectId: 'p1', kind: 'worker', name: id, live: true, ...extra })
 
-describe('the hub router (docs/plans/remote-hub.md §5)', () => {
+describe('the hub router', () => {
   it('rewrites every answer the way the qualifier does: a field it cannot read passes as it is (#850)', () => {
     const q = new Qualifier('m1', 1)
     const fields = ['terminals', 'runs', 'run', 'restarted', 'busy', 'cache', 'sessions', 'session', 'project', 'app', 'builder', 'sessionId', 'file']
@@ -209,7 +209,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     expect(m1.calls).toEqual([])
   })
 
-  describe('app views of a linked machine (plan §11)', () => {
+  describe('app views of a linked machine (security.md §6.10)', () => {
     it('opens a remote project app’s pinned view there and hands the window its instance qualified', async () => {
       const { router, local, m1 } = rig()
       m1.answers['apps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
@@ -279,7 +279,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
     })
 
-    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, Restart (plan §11.9)', async () => {
+    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, Restart', async () => {
       const { router, local, m2 } = rig()
       const named = { appId: 'notes', projectId: null, machine: 'm2' }
       const calls: [string, Record<string, unknown>][] = [
@@ -301,7 +301,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(m2.calls).toHaveLength(calls.length)
     })
 
-    it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id (plan §11.10)', async () => {
+    it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
       const { router, local, m1, m2 } = rig()
       await router.handle('apps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
       expect(m2.calls).toEqual([{ method: 'apps.remove', params: { appId: 'notes', projectId: null } }])
@@ -429,7 +429,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     })
   })
 
-  it("asks a linked machine for its own usage history and qualifies the sessions and projects its rows name (§6.2)", async () => {
+  it("asks a linked machine for its own usage history and qualifies the sessions and projects its rows name", async () => {
     const { router, m1 } = rig()
     const row = (key: string) => ({ period: '2026-10-12T00:00:00.000Z', key, name: key, requests: 1, inputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, cacheCreation5mTokens: 0, cacheCreation1hTokens: 0, outputTokens: 0, rebuilds: 0, rebuildCauses: {} })
     const params = { from: '2026-10-12T00:00:00.000Z', to: '2026-10-13T00:00:00.000Z', groupBy: 'day', machine: 'm1' }

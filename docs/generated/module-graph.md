@@ -242,7 +242,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | base/agents | 6 |
 | window | base/kernel | 8 |
 | window | base/lifecycle | 9 |
-| window | base/link | 8 |
+| window | base/link | 7 |
 | window | base/os | 1 |
 | window | base/store | 1 |
 | window | base/transport | 11 |

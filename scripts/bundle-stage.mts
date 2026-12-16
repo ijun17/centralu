@@ -143,7 +143,7 @@ async function stageLocal(bundle: string, targetDir: string): Promise<void> {
   stageBundle(bundle, { shell, contentDir })
   checkStaged(bundle, { keys: [{ name: 'throwaway', keyId: key.keyId, publicKey: key.publicKey }], platform, manifest })
   console.log(`staged shell ${shell.version} (unpinned) and content signed with a throwaway key into ${bundle}`)
-  console.log('  this build starts its keeper directly; the reason is in keeper.log (docs/plans/thin-shell.md §10.2)')
+  console.log('  this build starts its keeper directly; the reason is in keeper.log')
 }
 
 if (isMain(import.meta.url)) {

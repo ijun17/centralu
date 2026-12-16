@@ -472,7 +472,7 @@ describe('linked machines (#82)', () => {
     expect(useStore.getState().machines['box']).toMatchObject({ status: 'unreachable', error: 'ssh could not reach me@box: timed out' })
   })
 
-  it('an update from here replaces the row with the host’s answer, and a failure is a toast in the host’s words (plan §10.5)', async () => {
+  it('an update from here replaces the row with the host’s answer, and a failure is a toast in the host’s words', async () => {
     const mock = new MockPlatform()
     const versions = { hub: { version: '2.0.0', protocolVersion: 1, dev: false }, remote: { version: '1.0.0', protocolVersion: 1, dev: false }, older: 'remote' as const, compatible: true, sameChannel: true, accepted: false }
     mock.machinesList = [box({ status: 'versions_differ', versions, install: { managed: true, current: { version: '1.0.0', node: '24' }, previous: null } })]

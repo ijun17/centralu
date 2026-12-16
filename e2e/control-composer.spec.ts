@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, emitEvent, dropFile, QUESTIONS } from './fixtures/control.js'
 
-test('Attachments: attaching a file shows it in the list and rides along with the send (D, FR-13)', async ({
+test('Attachments: attaching a file shows it in the list and rides along with the send', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

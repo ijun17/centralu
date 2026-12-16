@@ -56,7 +56,7 @@ function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<
   return found
 }
 
-describe('an enum on an event has a fallback (#2734, protocol.md §4)', () => {
+describe('an enum on an event has a fallback (#2734, compatibility.md "The wire")', () => {
   it('every enum on every event takes eventEnum, but those dropped on purpose and those held', () => {
     expect([...enumsWithoutFallback(NormalizedEvent, '', new Set())].sort()).toEqual([...DROPPED, ...HELD].sort())
   })

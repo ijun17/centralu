@@ -7,7 +7,7 @@ A **theme** is a set of values for the screen's tokens (`packages/ui/src/styles/
 - Settings → Appearance → Theme is one list of every theme, the presets and then the person's own files; picking one is the whole choice. It sets the side (`themeMode`) and that side's theme (`themeDark` or `themeLight` in `UiPreferences`); the other side keeps its last theme.
 - The app never follows the OS: Dark is the default, and nothing switches it behind the person's back.
 - An id that names nothing falls back to that side's preset.
-- No theme colors the signal for decoration: `ink-signal` is reserved for what waits on the person (product-spec FR-12).
+- No theme colors the signal for decoration: `ink-signal` is reserved for what waits on the person.
 
 ## Theme files
 
@@ -62,4 +62,4 @@ Every preset is checked (`packages/ui/src/app/theme.test.ts`). For a custom them
 
 ## Apps
 
-App views get the theme, the fonts and the line height too, and every change reaches an open view without a reload ([apps/view-theme-layout-drag.md](apps/view-theme-layout-drag.md#the-theme-in-a-view-312)).
+App views get the theme, the fonts and the line height too, and every change reaches an open view without a reload.

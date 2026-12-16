@@ -62,7 +62,7 @@ describe('preflight (plan S7)', () => {
   })
 })
 
-describe('the install scripts per shell (plan §10.2)', () => {
+describe('the install scripts per shell', () => {
   const decode = (cmd: RemoteCommand) =>
     typeof cmd === 'string' ? Buffer.from(cmd.split('-EncodedCommand ')[1]!, 'base64').toString('utf16le') : Buffer.from(cmd.stdin, 'base64').toString('utf8')
   const params = { version: '0.1.0-beta.14', node: NODE_V, platform: 'win32-x64' as const, hub: 'h', packages: [{ name: 'centralu', tarball: 'https://registry.npmjs.org/centralu/-/centralu-0.1.0-beta.14.tgz', integrity: `sha512-${'A'.repeat(86)}==` }] }
@@ -218,7 +218,7 @@ describe('remote-install.mjs: unpacking under a folder named outside the ANSI co
   }, 30_000 * SLOW)
 })
 
-describe('remote-install.mjs: the pointer files (plan §10.1, S11)', () => {
+describe('remote-install.mjs: the pointer files (compatibility.md "Stored shapes")', () => {
   let dir: string
   let mod: InstallModule
   beforeAll(async () => {
@@ -365,7 +365,7 @@ describe('remote-install.mjs: replacing a version folder and naming pointers', (
   })
 })
 
-describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh into a real sh (plan §10.2)', () => {
+describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh into a real sh', () => {
   let root: string
   let home: string
   let reg: FakeRegistry

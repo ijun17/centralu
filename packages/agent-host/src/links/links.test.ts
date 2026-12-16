@@ -577,7 +577,7 @@ describe('a hub linked to another host (#82)', () => {
     expect(u.events().some((e: any) => e.type === 'machine_resync' && e.machineId === 'remote-box')).toBe(true)
   })
 
-  it('keeps grid panels of a machine’s apps while the hub knows it, refuses a stranger’s, and drops them with the machine (plan §11.8)', async () => {
+  it('keeps grid panels of a machine’s apps while the hub knows it, refuses a stranger’s, and drops them with the machine', async () => {
     const remote = await remoteHost(0, seeded([['w1', 'worker', true]]).store)
     const hub = await hubHost(() => lineFor(remote.port), new Store(), false)
     const u = await ui(hub.port)
@@ -652,7 +652,7 @@ describe('a hub linked to another host (#82)', () => {
     expect(links.add({ name: 'Desk', sshTarget: 'desk' }).id).toBe('desk-2')
   })
 
-  describe('a remote host the link finds not running (remote-hub.md §10.9, decision 7)', () => {
+  describe('a remote host the link finds not running', () => {
     async function linkTo(start: () => Promise<HostStart>, exec?: (command: unknown) => Promise<{ code: number; stdout: string; stderr: string }>, over: Partial<ConnectionLine> = {}) {
       const remote = await remoteHost()
       let running = false
@@ -1039,7 +1039,7 @@ describe('a hub linked to another host (#82)', () => {
   })
 })
 
-describe('machines.install (#82, plan §10.2)', () => {
+describe('machines.install (#82)', () => {
   it('installs the hub’s version through the machine’s own shell, step by step, and refuses where it cannot', async () => {
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
@@ -1341,7 +1341,7 @@ function fakeSwitcher(h: { runs: string[]; stop: () => Promise<void>; start: () 
   }
 }
 
-describe('machines.update through the link (#82, plan §10.5)', () => {
+describe('machines.update through the link (#82)', () => {
   const NODE = '24.21.0'
   const classify = (cmd: string): string => {
     if (cmd.includes('serve --stop')) return 'stop'
@@ -1448,7 +1448,7 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     expect(hub.links.list()[0]!.switchNote).toBe(`Remote box was updated to Centralu ${RELEASE} while this computer was away`)
   })
 
-  it('refuses a rollback back across the mail switch with S17, and runs nothing there (docs/plans/mailbox.md D28)', async () => {
+  it('refuses a rollback back across the mail switch with S17, and runs nothing there', async () => {
     const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false })
     expect(hub.links.installRefusal('m1', 'rollback')).toBe('There is no earlier version installed on Remote box to go back to')
     expect(hub.links.installRefusal('m1', 'uninstall')).toBe('Nothing this computer installed is on Remote box')
@@ -1907,7 +1907,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
   })
 })
 
-describe('machines.autostart (#82, plan §10.4, owner decision 4)', () => {
+describe('machines.autostart (#82)', () => {
   async function setup(o: { how?: 'systemd' | 'task' | null; refuse?: string; gate?: Promise<void> } = {}) {
     const remote = await remoteHost()
     const how = o.how === undefined ? 'systemd' : o.how
@@ -2517,7 +2517,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(read.text.split('\n')[0]).toBe(`"say hello" (${next}), archived:`)
   })
 
-  it('refuses it in W24\'s words when the person starred it on its machine, and nothing moves', async () => {
+  it('refuses it, saying what to do instead, when the person starred it on its machine, and nothing moves', async () => {
     const { remote, start, agent, records } = await rig()
     const r = await start()
     if (!r.ok) throw new Error(r.error)

@@ -93,7 +93,7 @@ describe("a root add-on's project has no project screen (#2880)", () => {
   })
 })
 
-describe('project trust (M4)', () => {
+describe('project trust', () => {
   it('a newly registered project is asked once — "later" sends nothing, "trust" sends it and records it on screen', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

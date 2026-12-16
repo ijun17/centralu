@@ -164,7 +164,7 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
   await expect(right(page).getByTestId('mail-reply')).toHaveValue('')
 })
 
-test('typing in a reply box redraws the box, never the mail’s pane (docs/state-management.md)', async ({ page }) => {
+test('typing in a reply box redraws the box, never the mail’s pane (docs/architecture.md §1.1)', async ({ page }) => {
   await page.addInitScript(() => {
     const NAMES = ['MailView', 'ReplyBox']
     const w = window as never as { __renders: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }

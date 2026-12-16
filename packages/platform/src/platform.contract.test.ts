@@ -289,7 +289,7 @@ describe.each([
     expect(events.some((e) => e.sessionId === s.id)).toBe(true)
   })
 
-  it('the first message becomes the session name (FR-18)', async () => {
+  it('the first message becomes the session name', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.send(s.id, 'refactor auth please')

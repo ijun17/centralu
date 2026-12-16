@@ -120,7 +120,7 @@ const teardownsOf = (page: Page, instanceId: string) =>
     instanceId,
   )
 
-test.describe('C-4: when an app relaunches with new code, its open views refresh too', () => {
+test.describe('when an app relaunches with new code, its open views refresh too', () => {
   const DOC = 'reloader ui://reloader/main'
   const version = (page: Page, pid: string, v: string, status: AppInfo['status'] = 'running') => {
     docs[DOC] = { html: fixtureViewHtml({ marker: v }) }
@@ -211,7 +211,7 @@ test.describe('C-4: when an app relaunches with new code, its open views refresh
   })
 })
 
-test.describe('B-4: a pinned view\'s ui/message', () => {
+test.describe('a pinned view\'s ui/message', () => {
   test('shows in the picked session as a message sent by the app — going through the same path as an inline view, wrapped by the host as the app\'s words', async ({ page }) => {
     const pid = await addProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { name: 'Slider', status: 'running' })])

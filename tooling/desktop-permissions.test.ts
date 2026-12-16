@@ -106,7 +106,7 @@ describe('app command permissions (#143)', () => {
   })
 })
 
-describe('window permission boundary (S-2)', () => {
+describe('window permission boundary', () => {
   it('no capability has remote — if one did, an app screen frame from that origin would gain the permission', () => {
     const caps = capabilities()
     expect(caps.length).toBeGreaterThan(0)

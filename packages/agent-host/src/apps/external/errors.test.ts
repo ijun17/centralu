@@ -166,7 +166,7 @@ describe('keeps recent errors per app', () => {
   })
 })
 
-describe('the list\'s lastErrorAt (C-6)', () => {
+describe('the list\'s lastErrorAt', () => {
   it('even a read-only tool throwing updates the list\'s last-error time and wakes list listeners — it does not emit "changed"', async () => {
     app('reader', tools(`centralu.tool(server, 'get', { description: 'Read', annotations: { readOnlyHint: true } }, async () => {
     throw new Error('cannot read')

@@ -6,15 +6,14 @@ The tables of the host's store (`store.db`) at schema version 85, as a new store
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
-What the tables mean, and which concept each one stores, is in [the domain model](../domain-model.md).
-How a migration may change them is in [agent-host/store-migrations.md](../agent-host/store-migrations.md) and above `migrationSteps` in
-`packages/agent-host/src/dev-services/store/migrations/index.ts`.
+What the tables mean is in [the domain model](../domain-model.md).
+How a migration may change them is in [compatibility.md](../compatibility.md#the-store).
 
 "Added in" is the first step that gives a new store the table or column: `schema.sql`, the migration runner
 (its own bookkeeping, before any step), or the migration step `v<N>`. A column that a step added to older stores
 and schema.sql now creates for new ones reads `schema.sql`.
-Only foreign keys the schema declares are drawn; references kept by convention (such as
-`approval_rules.session_id`) are described in the domain model.
+Only foreign keys the schema declares are drawn, not references kept by convention (such as
+`approval_rules.session_id`).
 
 ## Diagram
 

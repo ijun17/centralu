@@ -6,7 +6,7 @@ const party = (over: Partial<MailParty>): MailParty => ({ address: 'x', kind: 's
 const session = party({ kind: 'session', name: 'worker' })
 const person = party({ kind: 'person', address: 'person' })
 
-describe('a mail’s marks (design §8)', () => {
+describe('a mail’s marks', () => {
   it('says whose reply it waits on while its mark is up, Answered once a reply took it off, and nothing for a mail that needs none or was marked done', () => {
     expect(mailStateLabel({ needsReply: true, answered: false, to: person })).toBe('Waiting on you')
     expect(mailStateLabel({ needsReply: true, answered: false, to: session })).toBe('Needs a reply')

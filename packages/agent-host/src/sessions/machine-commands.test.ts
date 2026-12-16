@@ -421,7 +421,7 @@ describe('remove_machine', () => {
     expect(ops.ops.list()).toEqual([])
   })
 
-  it("answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
+  it("answers at once that it asked the person, in its command's words, and tells the outcome as Centralu's notice in its mail once they answer", async () => {
     wireHostMail(mgr, store)
     const orc = await mgr.assistantSlot.assistant()
     const notices = () => store.mailbox.messages.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')

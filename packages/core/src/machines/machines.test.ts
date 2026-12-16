@@ -126,7 +126,7 @@ describe('a link error in plain words (#82)', () => {
   })
 })
 
-describe('the version prompt (#82, plan §4)', () => {
+describe('the version prompt (#82)', () => {
   it('an older remote: the exact command to run there, and connect anyway', () => {
     const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({}) }))
     expect(p).toMatchObject({ compatible: true, older: 'remote', target: '0.1.0-beta.12', remoteCommand: 'npm i -g centralu@0.1.0-beta.12' })
@@ -211,7 +211,7 @@ describe('the version prompt (#82, plan §4)', () => {
   })
 })
 
-describe('a remote host this computer started (remote-hub.md §10.9, decision 7)', () => {
+describe('a remote host this computer started', () => {
   it('shows no problem while it is being started, and says why when it could not be', () => {
     expect(machineProblem(machine({ status: 'starting' }))).toBeNull()
     expect(MACHINE_STATUS_LABEL.starting).toBe('starting')
@@ -231,7 +231,7 @@ describe('a remote host this computer started (remote-hub.md §10.9, decision 7)
   })
 })
 
-describe('the update prompt and the install rows (plan §10.5)', () => {
+describe('the update prompt and the install rows', () => {
   it('names what stops there, from the remote’s own count, and says unknown as anything running', () => {
     expect(updateStops('Box', { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 })).toBe(
       'Updating stops Centralu on Box while it switches, and with it 2 working sessions, 1 session waiting on an approval and 1 terminal. Sessions resume on the new version; a turn in progress is lost.',
@@ -265,7 +265,7 @@ describe('the update prompt and the install rows (plan §10.5)', () => {
   })
 })
 
-describe('the start-at-boot switch (plan §10.4, owner decision 4)', () => {
+describe('the start-at-boot switch', () => {
   it('is offered only where the machine said what it would start it with', () => {
     expect(autostartRow(machine({ autostart: null }))).toBeNull()
     expect(autostartRow(machine({ autostart: { on: false, how: null, linger: null } }))).toBeNull()

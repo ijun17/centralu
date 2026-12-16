@@ -151,12 +151,12 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     ])
   })
 
-  it("lists a machine's session with its star and the last activity its mirror row keeps, so find orders it as this computer's (W24)", async () => {
+  it("lists a machine's session with its star and the last activity its mirror row keeps, so find orders it as this computer's", async () => {
     const { impl } = remote()
     expect((await impl.sidebar()).sessions).toMatchObject([{ id: 'm1.c', starred: true, lastActive: 42 }])
   })
 
-  it('reads a session archived there, which left the mirror, as the machine answers it, marked as of a project not known to be trusted (design §3)', async () => {
+  it('reads a session archived there, which left the mirror, as the machine answers it, marked as of a project not known to be trusted', async () => {
     const { impl } = remote()
     expect(await impl.read('caller', 'm1.archived', {})).toEqual({ ok: true, state: 'idle', lines: LINES, untrusted: true })
   })

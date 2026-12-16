@@ -61,7 +61,7 @@ and your account with it. Centralu does not add anything to that traffic or read
 
 **Apps.** An app's server runs with your rights and may use the network as any program you run can. Its window gets
 no network access unless its manifest declares the addresses
-([security-boundaries/](security-boundaries/README.md)).
+([security.md](security.md) §6).
 
 **The window** loads nothing from the internet: fonts and images are bundled, and its content policy lets it reach
 only the local host. A link opens in your browser only when you click it.

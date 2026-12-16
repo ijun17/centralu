@@ -154,8 +154,8 @@ describe('sessions create_sub and create', () => {
   })
 })
 
-describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
-  it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person (W24)', async () => {
+describe('a starred session', () => {
+  it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person', async () => {
     const starred = { archive: async () => ({ state: 'starred' as const }) }
     const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(mine).toMatchObject({
@@ -169,7 +169,7 @@ describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
     })
   })
 
-  it('a session never stops or archives itself: it does not resolve its own id (design §6)', async () => {
+  it('a session never stops or archives itself: it does not resolve its own id', async () => {
     const r = await run(ASSISTANT, { action: 'stop', args: { sessionId: shortId(ASSISTANT) } })
     expect(r).toMatchObject({ isError: true, text: 'Not stopped: no session you can see has the id "a0000000".' })
     expect(r.calls).toEqual([])

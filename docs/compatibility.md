@@ -87,9 +87,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.
 8. **The step number comes from your brief**, or ask the Assistant, which assigns them: the next integer after the
    last. Guard: pre-pr `store-step`; `store-min-reader.test.ts` checks the steps run from 2 with no gap.
-9. A step that changes the schema regenerates [generated/schema.md](generated/schema.md) (`pnpm docs:schema`), and a
-   new table gets its line in a "Where it is stored" list of [domain-model.md](domain-model.md), in the same pull
-   request. Guard: `schema-doc.test.ts`.
+9. A step that changes the schema regenerates [generated/schema.md](generated/schema.md) (`pnpm docs:schema`) in the
+   same pull request. Guard: `schema-doc.test.ts`.
 
 ## Stored shapes
 

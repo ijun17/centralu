@@ -34,7 +34,7 @@ describe('a turn its process took with it (#839)', () => {
   it.each([
     ['a restart', (w: CrossWorld, id: string) => w.mgr.processes.restartSession(id)],
     ['a tool switch', (w: CrossWorld, id: string) => w.mgr.processes.switchTool(id, 'codex')],
-  ])('%s leaves the task the child owed open, and its starter is told (W19)', async (_, swap) => {
+  ])('%s leaves the task the child owed open, and its starter is told', async (_, swap) => {
     const s = await parent()
     const child = await startedChild(s)
     expect(w.mgr.table.listSessions().find((x) => x.id === child)?.state).toBe('working')

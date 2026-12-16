@@ -217,7 +217,7 @@ describe('Store (dev sqlite)', () => {
   })
 })
 
-describe('migrations (E-0)', () => {
+describe('migrations', () => {
   it('opening a v1 database adds new columns and FTS, and existing messages become searchable', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-migrate-'))
     const file = join(dir, 'old.db')
@@ -1384,7 +1384,7 @@ describe('v33/v35 migration — the trust column, and only projects that existed
   })
 })
 
-describe('the person\'s answers to an app\'s capability requests (M4 D-4)', () => {
+describe('the person\'s answers to an app\'s capability requests', () => {
   const allow = (capability: string, at: number) => ({ capability, text: `do ${capability}`, decision: 'allow' as const, stamp: 'stamp-1', decidedAt: at })
 
   it('one row per app and capability — answering again overwrites, forgetting deletes, and a user-folder app is also one row', () => {
@@ -1412,7 +1412,7 @@ describe('the person\'s answers to an app\'s capability requests (M4 D-4)', () =
   })
 })
 
-describe('the run log chain (M4 D-6)', () => {
+describe('the run log chain', () => {
   const t0 = 1_760_000_000_000
   let seq = 0
   const put = (s: Store, id: string, appId: string, parentRunId: string | null, over: Record<string, unknown> = {}) =>
@@ -1465,7 +1465,7 @@ describe('the run log chain (M4 D-6)', () => {
   })
 })
 
-describe('how much of an app\'s requested agents were used (M4 D-5)', () => {
+describe('how much of an app\'s requested agents were used', () => {
   const t0 = 1_760_000_000_000
   const row = (id: string, over: Record<string, unknown>) => ({
     id, projectId: 'p1', appId: 'notes', kind: 'broker', tool: 'run_agent', callerKind: 'app', callerSessionId: null, parentRunId: 'r0',

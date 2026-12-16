@@ -50,7 +50,7 @@ describe('find and help', () => {
     expect((await run({}, 'find', { words: 'zzz' })).text).toContain(`The areas: ${AREAS.join(', ')}.`)
   })
 
-  it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
+  it('answers a find with wrong arguments with its usage, as every action is answered', async () => {
     const r = await run({}, 'find', { words: 5 })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^Wrong arguments for centralu find: words: Invalid input\. Nothing ran\.\n\n## find\n/)
@@ -179,7 +179,7 @@ describe('update_centralu', () => {
   })
 })
 
-describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
+describe('usage_history', () => {
   it('asks the host for the last days by what was asked, within 1 to 90 days, and answers in words', async () => {
     const history = usageHistory()
     expect((await history.run({})).text).toContain('Usage over the last 7 days on this computer, by session')

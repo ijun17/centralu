@@ -132,7 +132,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
   })
 
-  it('a parent archived without answering its child on a machine: the question is handled, and the child is told why (W19)', async () => {
+  it('a parent archived without answering its child on a machine: the question is handled, and the child is told why', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'shall I merge?', kind: 'ask' }))
     await hub.mgr.archive.trash.trashSession(H1)
@@ -143,7 +143,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'done')
   })
 
-  it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it (W19)', async () => {
+  it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it', async () => {
     const { machine, hub } = await rig()
     await machine.mgr.inputs.send(C1, 'a long job')
     await eventually(() => machine.mgr.table.sessionInfo(C1)?.state === 'working')
@@ -185,7 +185,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   })
 })
 
-describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () => {
+describe('mail kinds across a link (#2689)', () => {
   it('a note under an ask across ends nothing on either side, and says the ask still waits', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
@@ -268,7 +268,7 @@ describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () 
   })
 })
 
-describe('mail kinds with a peer that does not read them (#2689, linked-mail.md §13)', () => {
+describe('mail kinds with a peer that does not read them (#2689)', () => {
   it("an older machine's reply to a note said under a task answers the note's sender with a note, and leaves the task waiting", async () => {
     const { machine, hub } = await rig()
     ;(hub.links.get('m1') as unknown as { kindsBack: boolean }).kindsBack = false

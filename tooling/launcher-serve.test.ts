@@ -1362,7 +1362,7 @@ describe('centralu serve --window: the desktop window uses the folder’s serve 
 })
 
 
-describe('the install field and the managed launcher (remote-hub.md §10.1)', () => {
+describe('the install field and the managed launcher (compatibility.md "Stored shapes")', () => {
   it('reads current and previous as two plain words, and nothing that could leave the install', () => {
     expect(parsePointer('0.1.0-beta.13 24.21.0\n')).toEqual({ version: '0.1.0-beta.13', node: '24.21.0' })
     expect(parsePointer('0.1.0 24.21.0\r\n')).toEqual({ version: '0.1.0', node: '24.21.0' })

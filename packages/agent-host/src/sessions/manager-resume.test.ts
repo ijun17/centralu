@@ -834,7 +834,7 @@ describe('catching up on a conversation continued outside', () => {
   })
 })
 
-describe('catches up a session even when its cwd differs from the project path (M4 P-6)', () => {
+describe('catches up a session even when its cwd differs from the project path', () => {
   it("a session born in a folder outside the project catches up from that folder's history", async () => {
     const a = new CwdFiledAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])

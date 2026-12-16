@@ -6,7 +6,7 @@ import { SESSION_TEXTS } from '../tools/session-texts.js'
 const row = (seq: number, payload: Record<string, unknown>): StoredMessage => ({ sessionId: 's1', seq, role: 'user', kind: 'text', payload, ts: Date.UTC(2026, 9, 21, 9, 30) })
 
 describe('a user line in a sessions read says who wrote it', () => {
-  it('a script’s first message carries the script’s label, and is not the person’s (§8.1)', () => {
+  it('a script’s first message carries the script’s label, and is not the person’s', () => {
     const lines = sessionLines([row(1, { text: 'Triage the build', fromScript: { credential: 'ci runner' } }), row(2, { text: 'my own words' })])
     expect(lines[0]!.fields).toMatchObject({ role: 'user', fromScript: 'ci runner', text: 'Triage the build' })
     expect(lines[1]!.fields).not.toHaveProperty('fromScript')

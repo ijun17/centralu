@@ -61,7 +61,7 @@ function mailOn(w: CrossWorld) {
   }
 }
 
-describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6.4)', () => {
+describe('cards in work another session gave (#676)', () => {
   let w: CrossWorld
   let mail: ReturnType<typeof mailOn>
   beforeEach(async () => {

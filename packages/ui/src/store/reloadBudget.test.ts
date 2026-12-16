@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reloadBudget } from './reloadBudget.js'
 
-describe('how often a view may reopen on its own (M4 C-4)', () => {
+describe('how often a view may reopen on its own', () => {
   it('allows the limit within the window, then refuses until the window has passed', () => {
     const budget = reloadBudget(3, 60_000)
     expect([0, 1, 2, 3].map((t) => budget.allow('v', t))).toEqual([true, true, true, false])

@@ -33,7 +33,7 @@ function world() {
   return { sessionEvents, sent, events, leave: () => (leaving = true), personTypes: () => (atRest = false), gate, finishResume, handles }
 }
 
-describe('mail for a session that is being woken (§4.2, §7.1)', () => {
+describe('mail for a session that is being woken', () => {
   const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
 
   it('is not sent into a turn the person started while the session was waking: it waits for that turn’s end', async () => {

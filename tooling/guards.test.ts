@@ -46,9 +46,9 @@ describe('the repository-wide guards', () => {
   it('runs the bundle\'s size and contents with the style guards, and counts a declaration only when one that was there changes (#1524)', () => {
     const styles = GUARDS.find((g) => g.test === 'tooling/styles.test.ts')!
     const source = readFileSync(join(ROOT, styles.test), 'utf8')
-    expect(source).toContain("describe('bundle regression (decision C-3: no editor engine in the viewer)'")
+    expect(source).toContain("describe('bundle regression (no editor engine in the viewer)'")
     expect(source).toContain("it('the app\\'s total JS, lazy chunks included")
-    expect(new RegExp(styles.tests).test("bundle regression (decision C-3: no editor engine in the viewer) the app's total JS, lazy chunks included")).toBe(true)
+    expect(new RegExp(styles.tests).test("bundle regression (no editor engine in the viewer) the app's total JS, lazy chunks included")).toBe(true)
     const STYLES = ['tooling/styles.test.ts']
     expect(changedGuards([change('tooling/bundle-budget.mjs', 'a', 'b')])).toEqual(STYLES)
     expect(changedGuards([change('tooling/bundle-growth/new.json', null, '{}')])).toEqual([])
@@ -71,10 +71,10 @@ describe('the repository-wide guards', () => {
     expect(docs(doc, doc.replace(heading, '## 2. Layers'))).toEqual(DOC_REFS)
     expect(docs(doc, doc.replace(lead, 'Dependency rules:'))).toEqual(DOC_REFS)
     expect(docs(doc, null)).toEqual(DOC_REFS)
-    const spec = readFileSync(join(ROOT, 'docs', 'product-spec.md'), 'utf8').replace(/\r\n/g, '\n')
-    const item = '\n3. **Stay light**'
-    expect(spec).toContain(item)
-    expect(docs(spec, spec.replace(item, '\n**Stay light**'), 'docs/product-spec.md')).toEqual(DOC_REFS)
+    const rules = readFileSync(join(ROOT, 'docs', 'security.md'), 'utf8').replace(/\r\n/g, '\n')
+    const item = "\n2. **A process of the person's user is not the person.**"
+    expect(rules).toContain(item)
+    expect(docs(rules, rules.replace(item, "\n**A process of the person's user is not the person.**"), 'docs/security.md')).toEqual(DOC_REFS)
     expect(docs(null, '# Architecture\n', 'docs/architecture/README.md')).toEqual(DOC_REFS)
   })
 })

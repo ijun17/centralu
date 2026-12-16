@@ -273,7 +273,7 @@ test("Settings: changing the text size does not change the grid's column count",
   expect(await colsOf()).toBe(2)
 })
 
-test('Settings: viewing and deleting approval rules (E-4)', async ({ page }) => {
+test('Settings: viewing and deleting approval rules', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     ;(window as any).__mock.rulesList = [
@@ -339,7 +339,7 @@ test('Settings: an approval rule row shows which project or session it belongs t
   await expect(page.getByTestId('rule-owner-3')).toHaveText('task')
 })
 
-test('Settings: turning off a notification policy is persisted (E-5)', async ({ page }) => {
+test('Settings: turning off a notification policy is persisted', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))

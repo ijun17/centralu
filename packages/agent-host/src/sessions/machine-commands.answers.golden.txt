@@ -166,7 +166,7 @@ Now:
 < Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.
 
-## remove_machine > answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)
+## remove_machine > answers at once that it asked the person, in its command's words, and tells the outcome as Centralu's notice in its mail once they answer
 > centralu {"action":"remove_machine","args":{"machine":"Laptop"}}
 < Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.

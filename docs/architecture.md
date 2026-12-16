@@ -92,7 +92,7 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   stale or on a new import or cycle between two modules.
 - **Each RPC method is declared once, by the module that owns it** (`declare()`, `agent-host/src/rpc/declare.ts`): its
   rights, its route and its handler, which takes only the part of the host it reaches. Guard: `guard/rpc-declarations`,
-  `rpc.test.ts`; [generated/method-rights.md](generated/method-rights.md) and [generated/routes.md](generated/routes.md).
+  `rpc.test.ts`; [generated/method-rights.md](generated/method-rights.md).
 
 ## 3. Rules across the host
 
@@ -102,7 +102,7 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   on a tool's, a profile's or a session kind's name. UNGUARDED.
 - **A capability is declared from a recording of a real run.** An adapter's flags and the frames its tests replay come
   from real runs; a value copied into a fake without a recording is not evidence
-  ([agent-host/adapters/adding-a-tool.md](agent-host/adapters/adding-a-tool.md) step 3). A flag or measured field not
+  ([CONTRIBUTING.md](../CONTRIBUTING.md#adapters)). A flag or measured field not
   measured is absent or false, and an adapter that cannot see something sends nothing rather than guess. Guard: the
   adapters' replay tests, `tooling/mock-capability-parity.test.ts`; the measurement itself UNGUARDED.
 - **A change to an adapter's launch policy** (sandbox, environment, flags) bumps its `launchSettingsFingerprint`
@@ -128,8 +128,7 @@ from an allowed origin, and `Origin: null` is refused. git, files and the store 
 ### 4.1 The keeper
 
 - In the packaged macOS app the host is held by the keeper, `centralu-keeper`: its own executable, linking no Tauri,
-  started detached from the window. Every case per platform is decided once, in `start_plan`
-  ([agent-host/lifecycle/start.md](agent-host/lifecycle/start.md)).
+  started detached from the window. Every case per platform is decided once, in `start_plan`.
 - The host is tied to its keeper (`--watch-parent`): there is never a host nobody owns.
 - A host runs from a per-build copy, `<data>/hosts/<commit>/`, never from the bundle. The cleanup never removes a copy
   a host runs from or a launch has claimed.
@@ -137,8 +136,7 @@ from an allowed origin, and `Origin: null` is refused. git, files and the store 
   exits after `DEFAULT_IDLE` with no window and no activity, as the host reports it; the keeper parses nothing else.
 - The window's executable refuses `--keeper` unless a debug window asked.
 
-The socket and its trust rule: [agent-host/lifecycle/keeper.md](agent-host/lifecycle/keeper.md),
-[security-boundaries/keeper.md](security-boundaries/keeper.md).
+The socket's trust rule: [security.md](security.md) §4.1, §4.3.
 
 ### 4.2 The front door
 
@@ -146,14 +144,13 @@ The socket and its trust rule: [agent-host/lifecycle/keeper.md](agent-host/lifec
   current host, and parses no protocol. It owns the token and hands it to every host; the host still checks it.
 - While no host is ready, a new connection is held, not refused.
 - Every path that opens a view subscribes before its call and waits for a reconnect before retrying a dropped answer. A
-  keyed open never runs the app's home tool twice: recovery reports the outcome as uncertain instead
-  ([agent-host/lifecycle/front-door.md](agent-host/lifecycle/front-door.md)).
+  keyed open never runs the app's home tool twice: recovery reports the outcome as uncertain instead.
 
 ### 4.3 The host owns its agents, terminals and commands
 
 The host starts its long-lived children itself, on every machine, and every ending stops them. Leaving has one mode: a
 stop, plain or for an update. A stop for an update lists the turns, terminals and Run commands it ends, and the next host
-continues and reopens them ([agent-host/lifecycle/children.md](agent-host/lifecycle/children.md)).
+continues and reopens them.
 
 ### 4.4 A keeper runs one build
 
@@ -170,4 +167,4 @@ before it binds anything.
   `TYPING_QUIET_MS`.
 - A window restarts a keeper of another build by itself only when automatic updates are on, the keeper is idle and can
   stop for an update, and the window is newer. Never from a window that already runs the installed version; once per
-  window; a failure is never retried in a loop ([agent-host/lifecycle/updates.md](agent-host/lifecycle/updates.md)).
+  window; a failure is never retried in a loop.

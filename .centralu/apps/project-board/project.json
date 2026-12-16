@@ -46,7 +46,6 @@
           "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "os:tighten"], ["pnpm", "exec", "vitest", "run", "tooling/os-layer.test.ts"]]
         },
         { "files": ["docs/generated/method-rights.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:rights"]] },
-        { "files": ["docs/generated/routes.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:routes"]] },
         { "files": ["docs/generated/module-graph.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:modules"]] },
         { "files": ["docs/design-system/catalog.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:design"]] },
         { "files": ["docs/reuse-index.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "quality", "--reuse-index"]] },

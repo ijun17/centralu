@@ -61,7 +61,7 @@ describe('the app guide speaks only of tools that exist', () => {
 })
 
 describe('the guide', () => {
-  it('is how an app is built, then every section (design §3 guide)', () => {
+  it('is how an app is built, then every section', () => {
     const plain = guide()
     expect(plain.startsWith(BUILD_RULES)).toBe(true)
     for (const heading of ['# Centralu overview', '## Tools the Assistant calls']) expect(plain).toContain(heading)

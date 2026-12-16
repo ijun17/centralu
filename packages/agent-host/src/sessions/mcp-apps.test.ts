@@ -87,7 +87,7 @@ async function askAssistant() {
   return { ...made, permissionPreset: 'ask' as const }
 }
 
-describe('an approved MCP server becomes a root app in the default projects folder (A-7, #2885)', () => {
+describe('an approved MCP server becomes a root app in the default projects folder (#2885)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
     const orc = await askAssistant()
@@ -179,7 +179,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
   })
 })
 
-describe('migrates an approved server from the legacy registry (A-7)', () => {
+describe('migrates an approved server from the legacy registry', () => {
   it('migrates once at startup, and running again yields the same result — only migrated entries are cleared from the legacy key, entries that could not be migrated stay', async () => {
     const legacy = [
       { name: 'echoer', ...SERVER },
@@ -227,7 +227,7 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
   })
 })
 
-describe('removal (apps.remove, A-7)', () => {
+describe('removal (apps.remove)', () => {
   it('an approved server is removed with its project: the Assistant reaches it no more, and its name can be proposed again (#2885)', async () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')

@@ -14,7 +14,7 @@ const noHandSplit = guard('no-hand-split', { hand: "`.{{method}}('/')` takes a p
   },
 }))
 
-const uiNoOs = guard('ui-no-os', { os: '{{what}} asks which OS this is: an OS difference belongs in the @cc/platform port or on the Rust side (docs/platform-abstraction.md)' }, (_context, add) => ({
+const uiNoOs = guard('ui-no-os', { os: '{{what}} asks which OS this is: an OS difference belongs in the @cc/platform port or on the Rust side (docs/architecture.md §2)' }, (_context, add) => ({
   MemberExpression(node) {
     const property = nameOf(node)
     const owner = nameOf(node.object)
@@ -75,8 +75,8 @@ const STARTERS = new Set(['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 
 const hiddenChildren = guard(
   'hidden-children',
   {
-    start: '`{{name}}(…)` starts a process without `windowsHide: true` in its own options: a console program the host starts opens a window of its own on Windows (ST13, #983)',
-    unnamed: "child_process is reached other than by importing its functions by name, so its calls cannot be checked: import { spawn } from 'node:child_process' (ST13, #983)",
+    start: '`{{name}}(…)` starts a process without `windowsHide: true` in its own options: a console program the host starts opens a window of its own on Windows (#983)',
+    unnamed: "child_process is reached other than by importing its functions by name, so its calls cannot be checked: import { spawn } from 'node:child_process' (#983)",
   },
   (context, add) => {
     const source = context.sourceCode

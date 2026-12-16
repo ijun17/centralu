@@ -92,7 +92,7 @@ describe('mail send', () => {
 })
 
 describe('mail to an archived session', () => {
-  it('is refused in W24\'s words, with how to read it, wherever the mailbox finds it archived', async () => {
+  it('is refused, saying how to read it and what to do instead, wherever the mailbox finds it archived', async () => {
     const box = mailbox([])
     box.reply = () => Promise.reject(new MailRefused({ why: 'cannot_write', to: addressOf('5e0c91aa-0000-4000-8000-000000000000'), reason: 'gone' }))
     const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', kind: 'answer', text: 'done' } })

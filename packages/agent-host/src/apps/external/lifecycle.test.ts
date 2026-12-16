@@ -116,7 +116,7 @@ describe('starts only the first time it is needed', () => {
   })
 })
 
-describe('the spec generation is remembered per app (S-4)', () => {
+describe('the spec generation is remembered per app', () => {
   it('only the first startup asks with server/discover — a later start after going idle connects directly with the remembered generation', async () => {
     plant('notes')
     make({ idleMs: 150 })
@@ -252,7 +252,7 @@ describe('an idle app stops', () => {
   })
 })
 
-describe('the shutdown rule (S-5)', () => {
+describe('the shutdown rule', () => {
   it('closing stdin and fd 3 together lets even an app holding fd 3 open end on its own within the grace period', async () => {
     plant('holder', 'hold-fd3')
     const graceMs = 4_000 * SLOW

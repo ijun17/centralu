@@ -86,7 +86,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(linked.infos(H1).map((a) => a.name)).toEqual(['Bo ard'])
   })
 
-  it('is not offered, and is refused there, once the person turns it off on the machine from the hub window (§13.7)', async () => {
+  it('is not offered, and is refused there, once the person turns it off on the machine from the hub window', async () => {
     const { machine, hub, access, live } = await world()
     await access.refreshLinked(H1)
     expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true })

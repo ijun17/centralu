@@ -154,8 +154,6 @@ const SECTION = String.raw`§\s?(\d+(?:\.\d+)*)`
 const GAP = '(?:`|\\]\\([^)]*\\))?,?\\s+(?:(?:\\/\\/[\\/!]?|\\*|#)\\s+)?'
 const NUMBERED = new RegExp(String.raw`(?<![\w./-])${DOC}${GAP}(${SECTION}(?:\s*(?:,|/|and|or|&|–|—|-|to)\s*${SECTION})*)`, 'g')
 const QUOTED = new RegExp(String.raw`(?<![\w./-])${DOC}\.md${GAP}["“«]([^"”»\n]{3,80})["”»]`, 'g')
-const ID = String.raw`[A-Z]{2}\d+[a-z]?`
-const RULE = new RegExp(String.raw`(?<![\w./-])${DOC}${GAP}(${ID}(?:\s*(?:,|and|or|&)\s*${ID})*)(?![\w-])`, 'g')
 const PLAIN = /(?<![\w./-])((?:[\w.-]+\/)*[A-Za-z][\w-]*)\.md(?![\w-])/g
 const LINK = /\]\(([^)\s#]*?\.md)?(?:#([^)\s]+))?\)/g
 
@@ -185,12 +183,6 @@ export function danglingRefs(written: string, index: DocIndex, file?: string): s
     if (!doc) continue
     const wanted = clean(title)
     if (!doc.titles.some((t) => t.startsWith(wanted))) found.push(`${lineOf(m.index)}: ${name}.md has no heading "${title}"`)
-  }
-  for (const m of /[A-Z]{2}\d/.test(text) ? text.matchAll(RULE) : []) {
-    const [, name = '', md = '', ids = ''] = m
-    const doc = docOf(m.index, name, md)
-    if (!doc) continue
-    for (const [id] of ids.matchAll(new RegExp(ID, 'g'))) if (!doc.titles.some((t) => t.startsWith(`${id.toLowerCase()}.`))) found.push(`${lineOf(m.index)}: ${name}${md} has no rule ${id}`)
   }
   for (const m of text.includes('.md') ? text.matchAll(PLAIN) : []) {
     const doc = lookup(m[1] ?? '', index, file)

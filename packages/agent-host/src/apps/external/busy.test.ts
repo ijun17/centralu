@@ -198,7 +198,7 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
   })
 })
 
-describe('an app turned off on this computer (#1938, docs/plans/remote-hub.md §13.7)', () => {
+describe('an app turned off on this computer (#1938)', () => {
   it('stops at once though busy, is refused every call and never starts; turned on, it starts when next needed', async () => {
     plant('queue')
     const r = runtime()

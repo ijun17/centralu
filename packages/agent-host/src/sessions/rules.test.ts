@@ -48,7 +48,7 @@ async function setup() {
   return { store, mgr, f, project, session, ask, command, emitted }
 }
 
-describe('approval rules persist (C-2)', () => {
+describe('approval rules persist', () => {
   it('saves the rule when given always + the card’s own key', async () => {
     const { mgr, session, ask, command } = await setup()
     ask('req-1', command('npm test'))

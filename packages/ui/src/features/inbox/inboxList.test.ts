@@ -10,7 +10,7 @@ const session = (id: string, waitingSince: number | null): InboxItem =>
 const mail = (id: string): MailItem =>
   ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
 
-describe('the inbox list (design §8, #2213)', () => {
+describe('the inbox list (#2213)', () => {
   it('puts each mail that waits on the person’s reply first, as the host orders them, then the sessions in their order (#2229)', () => {
     const rows = arrangeInbox([session('s-new', 900), session('s-old', 100)], { waiting: [mail('m-new'), mail('m-old')] })
     expect(rows.map(rowKeyOf)).toEqual(['mail:m-new', 'mail:m-old', 's-new', 's-old'])

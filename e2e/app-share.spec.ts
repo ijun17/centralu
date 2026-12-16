@@ -137,7 +137,7 @@ test.describe('secret fields (E)', () => {
   })
 })
 
-test.describe('an app an earlier build imported (E-3)', () => {
+test.describe('an app an earlier build imported', () => {
   test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
     await openMock(page)
     const reason = 'This app was imported and is not enabled yet. Review what it runs, then enable it'
@@ -157,7 +157,7 @@ test.describe('an app an earlier build imported (E-3)', () => {
   })
 })
 
-test.describe('versions (E-1)', () => {
+test.describe('versions', () => {
   const snap = (id: string, at: number, reason: string, current = false) => ({ id, at, files: 4, bytes: 2048, reason, current })
 
   test('user-folder app: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {

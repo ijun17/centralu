@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
-test('3-lane layout: the evidence panel sits alongside the conversation and collapses with ⌘B (B-0)', async ({
+test('3-lane layout: the evidence panel sits alongside the conversation and collapses with ⌘B', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

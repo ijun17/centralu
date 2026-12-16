@@ -29,7 +29,7 @@ const WAKES: Record<string, string> = {
   'many folded into "and N more"': oldWake(Array.from({ length: 40 }, (_, n) => item(50 + n, { inline: `message ${n} `.repeat(20) })), 40),
 }
 
-describe('a mail wake read back from the tool’s record (§9.2)', () => {
+describe('a mail wake read back from the tool’s record', () => {
   for (const [name, wake] of Object.entries(WAKES)) {
     it(`leaves nothing of ${name}`, () => {
       expect(wake).toContain('NOT USER INPUT')

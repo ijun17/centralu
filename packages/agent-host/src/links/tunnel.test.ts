@@ -506,7 +506,7 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     await expect(tunnel({ FAKE_SSH_HAS: cmd }, { shell: 'posix', command: cmd }).open()).resolves.toMatchObject({ token: 'tok' })
   })
 
-  describe('starting a remote host it finds not running (remote-hub.md §10.9, decision 7)', () => {
+  describe('starting a remote host it finds not running', () => {
     const stateFile = () => join(dir, 'host-running')
     const runs = () => (logged() as { shell?: string; run?: string }[]).filter((x) => x.run)
 
@@ -625,7 +625,7 @@ describe('the remote command per shell (#82)', () => {
     expect(env.trim()).toBe('/tmp/cc try')
   })
 
-  it.skipIf(process.platform === 'win32')('runs the managed launcher before centralu on PATH and before the launcher serve keeps (plan §10.1)', () => {
+  it.skipIf(process.platform === 'win32')('runs the managed launcher before centralu on PATH and before the launcher serve keeps (compatibility.md "Stored shapes")', () => {
     const home = mkdtempSync(join(tmpdir(), 'cc-lookup-'))
     try {
       const put = (file: string, word: string) => {

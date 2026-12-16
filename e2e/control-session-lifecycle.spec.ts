@@ -18,7 +18,7 @@ test('The app remembers the last tool used — the next session starts from ther
   expect(params.tool).toBe('codex')
 })
 
-test('The first prompt becomes the session name (T5-6, FR-18)', async ({ page }) => {
+test('The first prompt becomes the session name', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'auth module refactor')
   await expect(page.getByTestId('session-name')).toContainText('auth module refactor')
@@ -43,7 +43,7 @@ test('A failed send is not swallowed silently (regression: waiting on a session 
   await expect(page.getByTestId('msg-user').filter({ hasText: 'go on' })).toHaveCount(0)
 })
 
-test('A dormant session automatically resumes when spoken to (C-1, FR-10)', async ({ page }) => {
+test('A dormant session automatically resumes when spoken to', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
@@ -88,7 +88,7 @@ test('When resuming truly is not possible, the reason is announced (no silent fa
   await expect(page.getByTestId('msg-user').filter({ hasText: 'keep going' })).toHaveCount(0)
 })
 
-test('Returns to the session that was being viewed (C-3 workspace snapshot)', async ({ page }) => {
+test('Returns to the session that was being viewed (workspace snapshot)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'first')
   await newSession(page, 'alpha', 'second')
@@ -137,14 +137,14 @@ test('Creating a session: only the tool is picked — model and permission are s
   expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
 })
 
-test('The create-session dialog warns about concurrent sessions (FR-2)', async ({ page }) => {
+test('The create-session dialog warns about concurrent sessions', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'the task that started first')
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('concurrent-warning')).toContainText('lose')
 })
 
-test('Command palette ⌘K: searches sessions and conversation content together (E-2, FR-21)', async ({
+test('Command palette ⌘K: searches sessions and conversation content together', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

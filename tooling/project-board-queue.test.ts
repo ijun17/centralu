@@ -1068,7 +1068,6 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm os:tighten',
       'pnpm exec vitest run tooling/os-layer.test.ts',
       'pnpm docs:rights',
-      'pnpm docs:routes',
       'pnpm docs:modules',
       'pnpm docs:design',
       'pnpm quality --reuse-index',
@@ -1118,7 +1117,7 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       const by = /Generated (?:from .*? )?by `pnpm ([^`]+)`/.exec(head)
       return by ? [{ file, command: `pnpm ${by[1]}` }] : []
     })
-    expect(generated.length).toBeGreaterThanOrEqual(6)
+    expect(generated.length).toBeGreaterThanOrEqual(5)
     for (const { file, command } of generated) {
       const plan = conflictPlan([file], LISTS)
       expect(plan.handoff, file).toBe(false)

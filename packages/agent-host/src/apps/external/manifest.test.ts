@@ -114,7 +114,7 @@ describe('manifest', () => {
     expect(extra.warnings).toEqual(['unknown field, ignored: view.span.wide'])
   })
 
-  it('uses.agent is either true or a list of tool names (D-1)', () => {
+  it('uses.agent is either true or a list of tool names', () => {
     expect(parse({ uses: { agent: true } }).ok).toBe(true)
     expect(parse({ uses: { agent: ['claude', 'codex'] } }).ok).toBe(true)
     const bad = parse({ uses: { agent: ['Claude Code'] } })
@@ -122,7 +122,7 @@ describe('manifest', () => {
     if (!bad.ok) expect(bad.error).toContain('not the shape of an agent tool name')
   })
 
-  it('uses.host is a closed list — an unknown name only warns (asking for it is refused), a malformed name is an error (D-3)', () => {
+  it('uses.host is a closed list — an unknown name only warns (asking for it is refused), a malformed name is an error', () => {
     const known = parse({ uses: { host: ['sessions.list', 'git.status'] } })
     expect(known).toMatchObject({ ok: true, warnings: [] })
     const unknown = parse({ uses: { host: ['git.stat'] } })

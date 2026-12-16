@@ -7,7 +7,7 @@ const STATES: SessionState[] = ['idle', 'working', 'waiting_approval', 'waiting_
 const ev = (e: Partial<NormalizedEvent> & { type: NormalizedEvent['type'] }) =>
   ({ sessionId: 's1', ...e }) as NormalizedEvent
 
-describe('matches the FR-12 spec', () => {
+describe('what waits on the person', () => {
   it('the inbox holds three kinds: approval, error and awaiting response', () => {
     const waiting = STATES
       .filter(isWaiting)

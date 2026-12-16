@@ -190,7 +190,7 @@ test('Inbox: a command too long for the list’s row is answered on its card in 
   expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(front)
 })
 
-test('Inbox: y and n answer the cursor’s approval on its card in the pane when its row has no room for the buttons (FR-17, #543)', async ({ page }) => {
+test('Inbox: y and n answer the cursor’s approval on its card in the pane when its row has no room for the buttons (#543)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Cleaner')
   await newSession(page, 'alpha', 'In front')
@@ -247,7 +247,7 @@ test('Inbox: narrow, a number key on a mail row covers the list with that mail a
   await release(page)
 })
 
-test('Inbox: Done on a mail takes it off Waiting on you without a reply, and a failed Done says why (design §8)', async ({ page }) => {
+test('Inbox: Done on a mail takes it off Waiting on you without a reply, and a failed Done says why', async ({ page }) => {
   await setup(page)
   const id = await seed(page, { from: PARSER, body: 'main or release?' })
   await page.getByTestId('counter').click()
@@ -367,7 +367,7 @@ test('Inbox: D on a mail opens it and takes nothing off: a mail is answered or s
   await expect(page.getByTestId('count-waiting')).toHaveText('1')
 })
 
-test('Inbox: a mail read but not answered stays listed, and each mail that waits is a row of its own (#2233, design §8)', async ({ page }) => {
+test('Inbox: a mail read but not answered stays listed, and each mail that waits is a row of its own (#2233)', async ({ page }) => {
   await setup(page)
   await page.setViewportSize({ width: 800, height: 720 })
   const first = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })

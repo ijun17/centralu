@@ -108,7 +108,7 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect(servedDefinitions('assistant').map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
   })
 
-  it('keeps the user-folder apps attached as before: an MCP server the person approved for the Assistant is one (A-7)', () => {
+  it('keeps the user-folder apps attached as before: an MCP server the person approved for the Assistant is one', () => {
     const user: FakeApp = { appId: 'browser', projectId: null, status: 'stopped', name: 'Browser', description: 'An approved MCP server' }
     expect(world(10, [user]).hub.attach(ORCH).current().map((a) => a.server)).toEqual(['app-browser'])
   })

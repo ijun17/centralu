@@ -30,7 +30,7 @@ describe('delivery', () => {
     expect(w.row(m.id, B)).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
   })
 
-  it('gives several in one input as the W9 list, and leaves them unread', async () => {
+  it('gives several in one input as one list, and leaves them unread', async () => {
     const w = world()
     w.states.set('b', { kind: 'busy', why: 'turn' })
     const [one, two] = [send(w, 'First.'), send(w, 'Second.', true)]
@@ -122,7 +122,7 @@ describe('the unanswered reminder', () => {
   }
   const reminders = (w: ReturnType<typeof world>) => w.to('b').filter((d) => d.input.line === 'A reminder from Centralu')
 
-  it('reminds 5 minutes after the reader came to rest, again 20 minutes after, then marks it handled and tells its sender (W18)', async () => {
+  it('reminds 5 minutes after the reader came to rest, again 20 minutes after, then marks it handled and tells its sender', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     await rests(w)
@@ -185,7 +185,7 @@ describe('the unanswered reminder', () => {
   })
 })
 
-describe('a reader that stops owing replies (W19)', () => {
+describe('a reader that stops owing replies', () => {
   it("tells each sender on the person's Stop, and leaves the mail owed, the one not delivered yet too", async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
@@ -249,7 +249,7 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, C).map((n) => n.body)).toEqual([`stopped ${theirs.id} by b: parent`])
   })
 
-  it('withdraws the mail an archived sender with no heir waits a reply to, and tells each reader once (design §12)', async () => {
+  it('withdraws the mail an archived sender with no heir waits a reply to, and tells each reader once', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true, A, B)
     w.hooks.sessionGone('a', { deleted: false, heir: false })

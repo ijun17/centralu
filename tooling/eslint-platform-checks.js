@@ -117,7 +117,7 @@ export const osImports = {
     type: 'problem',
     docs: { description: 'touches the OS only in the OS layer' },
     messages: {
-      touch: "'{{module}}' is used only in the OS layer (tooling/os-layer.js); ask the layer for what this needs (docs/plans/os-layer.md)",
+      touch: "'{{module}}' is used only in the OS layer (tooling/os-layer.js); ask the layer for what this needs (docs/architecture.md §2)",
       door: "'{{module}}' is used only in this app's door ({{door}}): start the program through it",
       noDoor: "'{{module}}' is used only in an app's door, and this app has none: add one to tooling/os-layer.js REPO_APP_DOORS",
     },

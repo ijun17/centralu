@@ -3,7 +3,7 @@ import { setup, newSession, emitEvent } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { openFolds } from './fixtures/folds.js'
 
-test('Creating a session renders the conversation stream (T5-3)', async ({ page }) => {
+test('Creating a session renders the conversation stream', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'Hello')
   await expect(page.getByTestId('msg-user')).toContainText('Hello')
@@ -58,7 +58,7 @@ test('Two replies with no human message between them render as two chunks — li
   ])
 })
 
-test('Tool card: closed, it is its title row; opened, it shows the whole output (T5-3)', async ({ page }) => {
+test('Tool card: closed, it is its title row; opened, it shows the whole output', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'x')
   await emitEvent(page, 0, {

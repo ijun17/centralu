@@ -16,9 +16,9 @@ const without = (id: string): Rules => ({ ...RULES, rules: RULES.rules.filter((r
 const tierOf = (paths: string[], rules = RULES): Result => classify(paths, rules)
 
 const CASES: { name: string; paths: string[]; tier: string; rule: string | null; because?: string[] }[] = [
-  { name: 'documents only', paths: ['docs/apps/README.md', 'README.md', 'docs/generated/schema.md'], tier: 'auto', rule: 'docs' },
-  { name: 'a document in a docs/security-boundaries/ folder', paths: ['docs/security-boundaries/keeper.md'], tier: 'deep', rule: 'security-doc' },
-  { name: 'docs with a security-boundaries document among them', paths: ['docs/apps/README.md', 'docs/security-boundaries/keeper.md'], tier: 'deep', rule: 'security-doc', because: ['docs/security-boundaries/keeper.md'] },
+  { name: 'documents only', paths: ['docs/README.md', 'README.md', 'docs/generated/schema.md'], tier: 'auto', rule: 'docs' },
+  { name: 'a security rule document', paths: ['docs/security.md'], tier: 'deep', rule: 'security-doc' },
+  { name: 'docs with a security document among them', paths: ['docs/README.md', 'docs/security-known-gaps.md'], tier: 'deep', rule: 'security-doc', because: ['docs/security-known-gaps.md'] },
   {
     name: 'fixture data only',
     paths: ['packages/agent-host/src/adapters/surface-fixtures/claude-2.1.302-help.txt', 'packages/agent-host/src/dev-services/store-fixtures/v1.sql', 'packages/agent-host/src/dev-services/store-migrations.golden.json'],
@@ -35,7 +35,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'global CSS, which can hide a card', paths: ['packages/ui/src/styles/index.css'], tier: 'light', rule: null },
   {
     name: 'code, scripts and styles where auto files sit (a test vitest would run, a script, CSS), which no auto rule lists',
-    paths: ['packages/ui/src/assets/evil.test.ts', 'packages/ui/src/assets/evil.ts', 'packages/ui/src/assets/x.css', 'docs/spikes/x.mjs', 'docs/run.sh', 'docs/run.ps1', 'docs/page.html'],
+    paths: ['packages/ui/src/assets/evil.test.ts', 'packages/ui/src/assets/evil.ts', 'packages/ui/src/assets/x.css', 'docs/images/x.mjs', 'docs/run.sh', 'docs/run.ps1', 'docs/page.html'],
     tier: 'light',
     rule: null,
   },
@@ -96,14 +96,14 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'the tier rules', paths: ['.centralu/tiers.json'], tier: 'deep', rule: 'tier-rules' },
   {
     name: 'a mixed change: docs, a test, ordinary logic',
-    paths: ['docs/apps/README.md', 'packages/ui/src/app/labelClock.test.ts', 'packages/ui/src/app/labelClock.ts', 'packages/ui/src/styles/index.css'],
+    paths: ['docs/README.md', 'packages/ui/src/app/labelClock.test.ts', 'packages/ui/src/app/labelClock.ts', 'packages/ui/src/styles/index.css'],
     tier: 'light',
     rule: 'docs',
     because: ['packages/ui/src/app/labelClock.test.ts', 'packages/ui/src/app/labelClock.ts', 'packages/ui/src/styles/index.css'],
   },
   {
     name: 'a mixed change reaching the protocol',
-    paths: ['docs/apps/README.md', 'packages/agent-host/src/rpc.ts', 'packages/protocol/src/brand.ts', 'packages/agent-host/src/rpc.test.ts'],
+    paths: ['docs/README.md', 'packages/agent-host/src/rpc.ts', 'packages/protocol/src/brand.ts', 'packages/agent-host/src/rpc.test.ts'],
     tier: 'deep',
     rule: 'protocol',
     because: ['packages/protocol/src/brand.ts'],
@@ -135,10 +135,10 @@ describe('the repository\'s tier rules', () => {
     const auto = RULES.rules.filter((r) => r.tier === 'auto').map((r) => r.id)
     const exts = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'sh', 'ps1', 'bat', 'cmd', 'vbs', 'py', 'rs', 'exe', 'dll', 'so', 'jar', 'css', 'scss', 'html', 'mdx', 'snap', 'BAT', 'Ps1', 'CSS', 'Exe']
     const missed = ['com', 'scr', 'cpl', 'vbe', 'jse', 'ws', 'psd1', 'ps1xml', 'reg', 'lnk', 'url', 'inf', 'msix', 'appx', 'command', 'applescript', 'scpt', 'desktop', 'class', 'pyc', 'ipynb', 'gradle', 'toml', 'swift.in', 'unknownkind']
-    const places = ['docs/x', 'docs/spikes/x', 'README', 'packages/ui/src/assets/x', 'packages/ui/src/assets/fonts/x', 'packages/x/fixtures/x', 'packages/x/y-fixtures/x', 'packaging/npm/centralu/x']
+    const places = ['docs/x', 'docs/images/x', 'README', 'packages/ui/src/assets/x', 'packages/ui/src/assets/fonts/x', 'packages/x/fixtures/x', 'packages/x/y-fixtures/x', 'packaging/npm/centralu/x']
     const files = [
       ...places.flatMap((p) => [...exts, ...missed].map((e) => `${p}.${e}`)),
-      ...['docs', 'docs/spikes', 'packages/ui/src/assets', 'packages/x/fixtures'].flatMap((d) => ['Makefile', 'Dockerfile', 'run'].map((n) => `${d}/${n}`)),
+      ...['docs', 'docs/images', 'packages/ui/src/assets', 'packages/x/fixtures'].flatMap((d) => ['Makefile', 'Dockerfile', 'run'].map((n) => `${d}/${n}`)),
     ]
     expect(tierOf(files).files.filter((f) => f.tier === 'auto').map((f) => f.path)).toEqual([])
     const harmless = ['docs/a.md', 'docs/A.MD', 'docs/img/x.png', 'docs/notes.txt', 'docs/d.svg', 'packages/ui/src/assets/x.svg', 'packages/ui/src/assets/fonts/x.woff2', 'packages/ui/src/assets/fonts/OFL.txt', 'packages/x/fixtures/a.json', 'packages/x/y-fixtures/b.sql', 'packages/x/fixtures/c.YAML']
@@ -191,7 +191,7 @@ describe('the repository\'s tier rules', () => {
   })
 
   it('names in one line what put the change at its tier, and how many files fell elsewhere', () => {
-    const r = tierOf(['docs/apps/README.md', 'packages/agent-host/src/rpc.ts', 'packages/protocol/src/brand.ts', 'packages/protocol/src/entities.ts'])
+    const r = tierOf(['docs/README.md', 'packages/agent-host/src/rpc.ts', 'packages/protocol/src/brand.ts', 'packages/protocol/src/entities.ts'])
     expect(tierLine(r, RULES)).toBe('Tier: deep, from `packages/protocol/src/brand.ts` (protocol), `packages/protocol/src/entities.ts` (protocol); the other files: 1 auto, 1 light.')
     expect(tierLine(tierOf(['a.ts', 'b.ts', 'c.ts']), RULES, 2)).toBe('Tier: light, from `a.ts` (no rule matches: light), `b.ts` (no rule matches: light) and 1 more.')
     expect(tierLine(tierOf(['AGENTS.md']), RULES)).toBe('Tier: light, from `AGENTS.md` (no rule matches: light).')

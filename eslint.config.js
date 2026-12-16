@@ -180,7 +180,7 @@ export default tseslint.config(
     },
   },
   {
-    name: 'ui tests run on the mock platform (docs/platform-abstraction.md §6)',
+    name: 'ui tests run on the mock platform (docs/architecture.md §1)',
     files: ['packages/ui/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
@@ -251,13 +251,12 @@ export default tseslint.config(
       '.github/scripts/**/*.mjs',
       '.centralu/apps/*/*.mjs',
       '.centralu/apps/*/bin/*.mjs',
-      'docs/spikes/**/*.mjs',
     ],
     languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } },
   },
   { files: ['**/*.mjs'], rules: { 'no-empty': 'off', '@typescript-eslint/no-unused-expressions': 'off' } },
   {
-    name: 'the host shares only protocol and common, and logs to stderr: stdout carries only the start handshake (HO1), and an app started from Finder has no stdout at all',
+    name: 'the host shares only protocol and common, and logs to stderr: stdout carries only the start handshake, and an app started from Finder has no stdout at all',
     files: ['packages/agent-host/**/*.ts'],
     rules: {
       'no-restricted-imports': [

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, emitEvent } from './fixtures/control.js'
 
-test('Context gauge and limit display (FR-14, FR-9)', async ({ page }) => {
+test('Context gauge and limit display', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'x')
 

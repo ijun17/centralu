@@ -449,7 +449,7 @@ describe('the ledger, case by case', () => {
   })
 })
 
-describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => {
+describe('a tool whose Stop ends its process (agy)', () => {
   it('queues what is sent mid-turn, drops it on a Stop, and starts a new process on the conversation the first one named in init for the next input', async () => {
     const w = world('agy')
     await w.session.ready

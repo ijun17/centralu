@@ -43,7 +43,7 @@ const written = (await c1.call('sessions.list', {})).find((s) => s.id === sessio
 check(!!written?.externalId, 'thread id saved once the first turn has run', written?.externalId ?? 'none')
 
 const named = (await c1.call('sessions.list', {})).find((s) => s.id === session.id)
-check(!!named?.name && named.name !== '새 세션', 'FR-18 automatic session name', named?.name?.slice(0, 40))
+check(!!named?.name && named.name !== '새 세션', 'automatic session name', named?.name?.slice(0, 40))
 const titleEvent = c1.events.find((e) => e.type === 'session_title')
 log(titleEvent ? `· Codex title event also received: ${titleEvent.title}` : '· No Codex title event arrived (short session)')
 const ctx = c1.events.find((e) => e.type === 'context_update' || e.type === 'usage_update')

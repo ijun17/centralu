@@ -360,7 +360,7 @@ describe('find and read', () => {
     expect(await whole(withdrawn)).not.toContain('Choices (answer with choice')
   })
 
-  it('an answer read whole names the ask it ends by its id and first line, with no call under it (W8)', async () => {
+  it('an answer read whole names the ask it ends by its id and first line, with no call under it', async () => {
     const w = world()
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?\nThe fix is ready.', kind: 'ask' })).text)
     await w.tool(B, 'reply', { mailId: q, kind: 'answer', text: 'main' })

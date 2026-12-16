@@ -35,7 +35,7 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
 - **Publishing is irreversible**: npm blocks unpublish after 24 hours. The release script rehearses by default and
   nothing publishes automatically.
 - The Linux packages carry the bundled host a second time, unpacked as `host/` beside the AppImage, so `centralu serve`
-  runs it without mounting the AppImage ([agent-host/remote/serve.md](agent-host/remote/serve.md)).
+  runs it without mounting the AppImage.
 
 ## What CI does
 
@@ -271,8 +271,8 @@ the platforms `packaging/remote-runtime.json` pins a Node for. macOS has none, s
 ## The content manifest
 
 The darwin job stages the bundle's host and `centralu-keeper` into `apps/desktop/src-tauri/target/release/content/` and
-writes a signed `content-manifest.json` there (`scripts/content-manifest.mts`, formats in
-[security-boundaries/signed-content.md](security-boundaries/signed-content.md)), copied into the bundle as
+writes a signed `content-manifest.json` there (`scripts/content-manifest.mts`; the rule: [security.md](security.md)
+§7.7), copied into the bundle as
 `Contents/Resources/content/`.
 
 - A rehearsal signs with a key generated in memory. A publish runs with `--require-content-key`, signs with
@@ -325,8 +325,8 @@ dirty-tree code signed with the release key: the manifest's commit, dirty flag a
 and the signature proves the listed hashes, not a reviewed checkout. The workflow's check that it runs on main is
 advisory; what keeps the key to main is the environment's deployment policy, a repository setting. The environment has
 one required reviewer, allows self-review and lets administrators bypass it. A local signature is not machine-bound: it
-verifies on any `darwin-arm64` machine trusting the key whose highest-seen version is lower. The trust boundary is in
-[signed-content.md](security-boundaries/signed-content.md#local-content-signing-610).
+verifies on any `darwin-arm64` machine trusting the key whose highest-seen version is lower. The accepted risk is
+[security-known-gaps.md](security-known-gaps.md) §4.3.
 
 To rehearse the workflow without the real key, from the manifest the local dry run printed (preserve its exact bytes):
 
@@ -357,7 +357,7 @@ Another major is a decision, not a bump: `NODE_MAJOR` in the script refuses it.
 
 ## The macOS shell
 
-The shell (`apps/desktop/src-tauri/shell`, [plans/thin-shell.md](plans/thin-shell.md) §3) is not built per release.
+The shell (`apps/desktop/src-tauri/shell`, [security.md](security.md) §7.8) is not built per release.
 macOS identifies it by its cdhash, so its bytes are built **once per shell version** and pinned in
 `packaging/shell/shell.lock`; every new shell version asks every person for their permissions again.
 
@@ -371,10 +371,9 @@ Publishing a shell version:
 
 1. The source says the version: `SHELL_VERSION` in `shell/src/lib.rs` and `CentraluShellVersion` (and `CFBundleVersion`)
    in `shell/Info.plist`, merged on `main`. `tooling/shell-bundle.test.ts` keeps them equal.
-2. Run the spike's probe against a local build of the shell
-   ([spikes/2026-10-thin-shell-tcc.md](spikes/2026-10-thin-shell-tcc.md)): a keeper it starts is judged as the shell,
-   grants hold after the shell exits, and the shell is not listed as "not responding" while it waits. It goes through
-   LaunchServices and real permission prompts, so it is done by hand.
+2. Check a local build of the shell: a keeper it starts is judged as the shell, grants hold after the shell exits, and
+   the shell is not listed as "not responding" while it waits. It goes through LaunchServices and real permission
+   prompts, so it is done by hand.
 3. Actions → **shell release** → Run workflow on `main` with that version. `guard` refuses a version already in
    `shell.lock` or already released; `build` builds, signs ad hoc, checks and zips reproducibly, and prints the zip's
    sha256, the cdhash and the `shell.lock` entry; `publish` creates the prerelease `shell-v<N>` (never marked latest).

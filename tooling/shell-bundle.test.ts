@@ -77,7 +77,7 @@ describe("the shell's identity", () => {
     expect(plistValue('CFBundleShortVersionString')?.[2]).toBe(String(v))
   })
 
-  it('is app.centralu.agent, shown as "Centralu", with no Dock icon (§9 decision 1)', () => {
+  it('is app.centralu.agent, shown as "Centralu", with no Dock icon', () => {
     expect(BUNDLE_ID).toBe('app.centralu.agent')
     expect(plistValue('CFBundleIdentifier')?.[2]).toBe(BUNDLE_ID)
     expect(read(`${SHELL}/src/lib.rs`)).toContain(`pub const BUNDLE_ID: &str = "${BUNDLE_ID}";`)

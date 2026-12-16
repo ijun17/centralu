@@ -509,7 +509,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
 describe('what a commit needs, from the files it changes (.github/scripts/ci-changes.mjs)', () => {
   const none = { bundle: false, host: false, host_tests: false, remote_node: false, code: false }
   it.each([
-    ['documents only', ['docs/agent-host/README.md', 'README.md', '.github/PULL_REQUEST_TEMPLATE.md'], none],
+    ['documents only', ['docs/architecture.md', 'README.md', '.github/PULL_REQUEST_TEMPLATE.md'], none],
     ['host tests only', ['packages/agent-host/src/store.test.ts', 'packages/agent-host/src/fake-exe.test-helpers.ts'], { ...none, host_tests: true, remote_node: true, code: true }],
     ['UI scenarios only', ['e2e/control-loop.spec.ts', 'e2e/fixtures/control.ts'], { ...none, code: true }],
     ['tooling tests', ['tooling/launcher-serve.test.ts', 'vitest.config.ts'], { ...none, host_tests: true, remote_node: true, code: true }],
@@ -1030,7 +1030,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
   for (const r of roots) visit(r, 'what the job runs')
 
   it('finds what is known to be read, so a walk that finds nothing cannot pass for coverage', () => {
-    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/routes.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
+    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/method-rights.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
       expect(reached.has(f), f).toBe(true)
     }
     expect(reached.size).toBeGreaterThan(1000)

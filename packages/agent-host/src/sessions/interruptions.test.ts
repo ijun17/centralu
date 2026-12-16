@@ -184,7 +184,7 @@ describe('a turn the network stopped (#698)', () => {
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.interruption).toBeNull()
   })
 
-  it('an error the network did not cause leaves no interruption, and the reply it owes ends with W19 to its parent, saying it failed', async () => {
+  it('an error the network did not cause leaves no interruption, and the reply it owes ends with a notice to its parent, saying it failed', async () => {
     const a = host()
     wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)

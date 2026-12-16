@@ -24,7 +24,7 @@ describe('the registry', () => {
   })
 })
 
-describe('an app waiting on review (M4 E-3, #1172)', () => {
+describe('an app waiting on review (#1172)', () => {
   it('reads as never enabled only for an import not enabled yet; changed after enabling, or held with no import mark, it needs review', () => {
     const reason = 'This app changed what it runs or what it uses since you enabled it. Review it and enable it again'
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: null } }))).toMatchObject({ label: 'Not enabled', runnable: false })
@@ -33,7 +33,7 @@ describe('an app waiting on review (M4 E-3, #1172)', () => {
   })
 })
 
-describe('apps of a linked machine (#82, remote-hub.md §11)', () => {
+describe('apps of a linked machine (#82)', () => {
   it('open like this computer’s: their status is read the same way, a project app’s and a user-folder app’s', () => {
     expect(appStatus(info('board', { projectId: 'm1.p1', machine: 'm1', status: 'running' }))).toMatchObject({ label: 'Running', runnable: true })
     expect(appStatus(info('notes', { projectId: null, machine: 'm1', status: 'stopped' }))).toMatchObject({ label: 'Stopped', runnable: true })
@@ -105,7 +105,7 @@ describe('the rule for reading status', () => {
   })
 })
 
-describe('an open view of an app that can no longer run comes down (B-2)', () => {
+describe('an open view of an app that can no longer run comes down', () => {
   it('for an untrusted project, a broken manifest, an import waiting on review, and an app turned off (#1938); not for one that failed or crashed', () => {
     expect(viewMustClose(info('a', { status: 'stopped', off: true }))).toBe(true)
     expect(viewMustClose(info('a', { status: 'untrusted', trusted: false }))).toBe(true)

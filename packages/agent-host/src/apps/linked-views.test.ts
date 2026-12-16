@@ -109,7 +109,7 @@ function pageConfig(body: string): Record<string, string> {
 const BOARD: AppRef = { projectId: 'p1', appId: 'board' }
 const HUB_BOARD: AppRef = { projectId: 'm1.p1', appId: 'board' }
 
-describe('the hub serves a linked machine’s app views (plan §11)', () => {
+describe('the hub serves a linked machine’s app views (security.md §6.10)', () => {
   it('from its own door, with the machine’s document under the hub’s own CSP, and nothing of the machine’s address', async () => {
     const remote = machine({
       'p1/board ui://board/main': {

@@ -1,7 +1,7 @@
 # What the limited credential may call
 
 Generated from the RPC declarations (`packages/agent-host/src/rpc/`) by `pnpm docs:rights`; do not edit by hand.
-The rule behind each class is in [security-boundaries/credentials.md](../security-boundaries/credentials.md), "Who holds full power" (#1405).
+The rules behind the classes are in [security.md](../security.md) §3.1, §3.2 and §4.2 (#1405).
 The token (a window, or a hub linked to this host) calls every method.
 
 ## everyday

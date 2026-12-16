@@ -527,7 +527,7 @@ describe('RPC round trip', () => {
     expect(gone).toEqual([...of('from-a'), ...of('from-b')])
   })
 
-  it('says with which rights a call came in, what the program called itself in its hello, and whether it is the window (#1405, §8.1)', async () => {
+  it('says with which rights a call came in, what the program called itself in its hello, and whether it is the window (#1405)', async () => {
     const seen: { rights?: string; label?: string | null; window?: true }[] = []
     const { port } = await start(async (_m: string, _p: unknown, ctx?: { rights?: string; label?: string | null; window?: true }) => {
       seen.push({ rights: ctx?.rights, label: ctx?.label, ...(ctx?.window ? { window: ctx.window } : {}) })
@@ -822,7 +822,7 @@ describe("the Codex bridge's credential (#382)", () => {
   })
 })
 
-describe('reconnect restoration (docs/protocol.md §1)', () => {
+describe('reconnect restoration', () => {
   it('receives events that happened while disconnected, via afterSeq', async () => {
     const { server: srv, port } = await start()
 
@@ -868,7 +868,7 @@ describe('reconnect restoration (docs/protocol.md §1)', () => {
   })
 })
 
-describe('HTTP door (M4 P-2)', () => {
+describe('HTTP door', () => {
   const SECRET = 'S'.repeat(20) + 'ecret-for-the-http-gate-01'
 
   type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }
@@ -1258,7 +1258,7 @@ describe('bounded outbound work (#82)', () => {
   })
 })
 
-describe('listening (HO13)', () => {
+describe('listening', () => {
   it('binds the loopback address only', async () => {
     const { server: srv } = await start()
     const addr = (srv as unknown as { http: { address(): { address: string } } }).http.address()
@@ -1318,7 +1318,7 @@ describe('deterministic shutdown (#82)', () => {
     expect(outcome).toBe('closed')
   })
 
-  it('a socket that connected but never said hello does not hold close() open (HO9)', async () => {
+  it('a socket that connected but never said hello does not hold close() open', async () => {
     const { server: srv, port } = await start(undefined, { handshakeTimeoutMs: 60_000, closeGraceMs: 100 })
     const c = connect(port)
     await c.open()
