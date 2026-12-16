@@ -1,6 +1,24 @@
+use std::process::Command;
+
 const RUNTIME_VARS: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
-pub fn env_changes(vars: &[(String, String)]) -> Vec<(String, Option<String>)> {
+pub fn inherited_env() -> Vec<(String, String)> {
+    std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect()
+}
+
+pub fn without_appimage_env(cmd: &mut Command, inherited: &[(String, String)]) {
+    if !crate::os::SHEDS_APPIMAGE_ENV {
+        return;
+    }
+    for (k, v) in env_changes(inherited) {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+}
+
+fn env_changes(vars: &[(String, String)]) -> Vec<(String, Option<String>)> {
     let get = |name: &str| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
     let (Some(appdir), Some(_)) = (get("APPDIR"), get("APPIMAGE")) else { return Vec::new() };
     let mount = appdir.trim_end_matches('/');
