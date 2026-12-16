@@ -1,0 +1,60 @@
+# Known security gaps
+
+Risks the owner accepted, one per item, each with the date and the issue or pull request where it was decided. The
+rules they qualify are in [security.md](security.md). An item leaves this list in the pull request that closes it;
+an item is added only with the owner's decision.
+
+## 1. Apps
+
+1. **App servers run unconfined.** A trusted app's server runs as the person, with their files, network and
+   processes; trust is the only gate. 2026-09-25, the M4 apps plan (PR #191).
+2. **Apps an earlier build imported run as the person's own.** One imported and never enabled now runs unasked.
+   2026-12-07, PR #2709.
+3. **A trusted app's declared `uses` runs with no card.** An app that declares an agent starts agents when it decides,
+   and a `uses` changed by a pull applies unasked. 2026-11-13, #2237; under every preset, 2026-12-06, #2633.
+4. **An app's agent can run under `auto` with no session behind it.** A call from a view the person opened, with no
+   session's call open into the app, starts an `auto` agent unasked. 2026-11-05, #1988.
+5. **`app check` runs a session's own app code with no card.** 2026-10-11, #382.
+6. **A report's script runs in the full view.** One that loops can freeze the window until it is reloaded.
+   2026-12-15, #2919.
+7. **The limited credential reads every linked machine's reports.** 2026-12-15, #2919.
+8. **A machine linked again under the same name gets the old view origins and their storage.** 2026-10-11, PR #500.
+
+## 2. Agents and the Assistant
+
+1. **ACP tools read the Assistant's folder.** OpenCode imports the plugins there and Antigravity reads its instruction
+   files, and other sessions can write to that folder. 2026-12-09, #2712.
+2. **The Assistant runs under `auto` by default.** It reads mail from every session, and under `auto` no approval
+   stands between a planted instruction and a command. 2026-11-05, #1988; restated 2026-12-12, #2813.
+3. **The Assistant's judgement is the only gate on a session's request.** Mail between sessions is warned about past
+   a rate, not limited. 2026-11-21, #2411.
+4. **Sessions read every session but an Assistant's.** Coordinators', app sessions' and those with no project
+   included, here and on linked machines. 2026-11-03, #1941.
+5. **Antigravity can read its own sign-in token** where the token is a file (Windows, Linux, a Mac without a usable
+   Keychain). 2026-10-28, #59.
+6. **Antigravity writes one encoder under `~/.gemini`,** outside the home Centralu gives it. 2026-10-27, #59.
+7. **An image anywhere on disk that an agent's reply names is shown in the window.** 2026-10-07, PR #442.
+
+## 3. Credentials and linked machines
+
+1. **Any program of the user on a remote host can pair with `--pair`.** It gets a full credential of its own, which
+   the hub's machine row lists with Revoke; it is not prevented. 2026-10-21, #1405.
+2. **A reader of a remote host's `serve.json` can take the hub's full credential.** It answers the hub's proof from the
+   stored verifier while the host is down. Held until key pairing lands: 2026-10-29, #1711 (open).
+3. **A socket holding the limited credential gets the event stream.** It reads every conversation as it happens, to
+   be revisited once the Assistant's tooling no longer needs it. 2026-10-21, #1405.
+4. **The hub-auto switch turns on with no card.** An `auto` agent on the hub can turn a machine's switch on and then
+   start `auto` sessions there. 2026-11-05, #1988.
+5. **A child on a linked machine starts with no card.** 2026-12-12, #2813.
+6. **Any program of the user can run `centralu serve --window` for a full credential.** The window runs it on Windows,
+   where the owner accepted it (2026-10-21, #1405); the launcher checks neither the OS nor its parent, so macOS and
+   Linux have the same exposure, not accepted (#1417, open).
+
+## 4. Development and releases
+
+1. **`pnpm dev:live` puts the limited credential in a page any local account can fetch.** It is for single-user
+   machines, and says so. 2026-10-21, #1405 (the script: #739).
+2. **A dev tab the person trusted sends as the person for up to 24 hours.** Any local program can raise the same card;
+   only the person comparing its code with the tab's stops it. 2026-11-29, #2469.
+3. **Local content signing has no second reviewer.** The owner dispatches and approves the signing job, and the
+   signature gives a locally built tree release trust on any machine that trusts the key. 2026-10-13, #610.

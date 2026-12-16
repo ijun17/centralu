@@ -29,7 +29,7 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A framed text button: `Button`: `primary` (the action a dialog is for), `secondary`, `quiet` (grey until hovered), `subtle` (faint, inside the conversation), `danger`, `ghost` (no frame), `choice` (a row of a list a question offers: outlined, `surface-selected` under the pointer and for the one picked); `xs` / `sm` / `md` / `lg` (`lg` is a list's row); `busy` with `busyText`; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer): one size, a fill under the pointer as every capsule, and its key (`keyHint`) before the label
+A framed text button: `Button`: `primary` only for the action a dialog is for, `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Drawn by: design-system.md §11, design-system.md §10, design-system.md §1. A 
 
 `packages/ui/src/components/EmptyState.tsx`
 
-A list or a pane with nothing to show: `EmptyState` (`EmptyState.tsx`): `pane` for an empty pane (the title, a fainter hint, the action that fills it), `line` for a quiet line inside a list; the words say there is none and how to get some ([ux-writing.md](../ux-writing.md) §1.6)
+A list or a pane with nothing to show: `EmptyState`: `pane` for an empty pane (the title, a fainter hint, the action that fills it), `line` for a quiet line inside a list; the words say there is none and how to get some ([ux-writing.md](../ux-writing.md) §1.6)
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Drawn by: design-system.md §11, design-system.md §4.
 
 `packages/ui/src/components/ListRow.tsx`
 
-A row of a list the person moves through with keys (the Inbox's): `ListRow` (`ListRow.tsx`): the row is one button; the row the keys are on is filled (`surface-hover` at 50%) and the others take a lighter fill under the pointer (25%); a size container, so what it holds can wrap under 32rem (§6). `trailing` holds the row's own actions beside its button, `below` what stands under it; `current` marks the page the person is on (Settings' categories) with `surface-selected`. The sidebar's tree rows are drawn their own way
+A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, and `current` marks the page the person is on. The sidebar's tree rows are drawn their own way
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -104,7 +104,7 @@ Drawn by: design-system.md §11, design-system.md §6.
 
 `packages/ui/src/components/Menu.tsx`
 
-A menu of actions: `Menu`, `MenuItem`, `MenuDivider` (`Menu.tsx`): a `Popover` with the menu role, `w-48` for a row's. ↑ and ↓ move between its items, Tab from its button goes to the first and Shift+Tab back; focus stays on the button when it opens. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why
+A menu of actions: `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -129,7 +129,7 @@ Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails 
 
 `packages/ui/src/components/Pill.tsx`
 
-A capsule: `Pill`: `size="bar"` (the top bar's 28px), `"label"` (a waiting card's kind) or `"line"` (a line of the conversation between two rules; the one size whose words wrap); edges `quiet`, `live`, `solid`, `dashed`
+A capsule: `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap)
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -155,7 +155,7 @@ Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A c
 
 `packages/ui/src/components/Popover.tsx`
 
-A layer hung off a button or a right-click: `Popover` (`Popover.tsx`): drawn into the body, so no panel's overflow or opacity cuts it; placed inside the window by `useAnchoredPlacement`, on the other side of the button when that has more room; closed by `useDismiss`; it comes from the side it opens on (`cc-drop` below, `cc-hang` above, its shadow cast away from the button) and leaves the same way. `PopoverSurface` is its look alone. A layer placed in the window rather than hung off a button (a toast, a notice over the composer) is not one
+A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -179,7 +179,7 @@ Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails 
 
 `packages/ui/src/components/Segmented.tsx`
 
-One of several, shown at once: `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog (the handoff's tools): the row breaks between whole options, never inside one; the handoff row carries no "(current)" suffix, the current tool is the one picked on opening, unless the session cannot respond (#78), when the other tool is (*owner, 2026-11-23*, #2473)
+One of several, shown at once: `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)"
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -203,7 +203,7 @@ Drawn by: design-system.md §11, design-system.md §10.
 
 `packages/ui/src/components/Surface.tsx`
 
-A card that rests on the floor (a form, a settings card, a note in the conversation): `Surface` (`Surface.tsx`): corner `lg`, a `line` edge on `surface-raised`; `as` picks the element; `dim` lets the floor show through while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one
+A card that rests on the floor (a form, a settings card, a note in the conversation): `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -251,7 +251,7 @@ Drawn by: design-system.md §11, design-system.md §10. A copy of its look fails
 
 `packages/ui/src/components/WaitingCard.tsx`
 
-A card that waits on the person (an approval, a question, a program's request): `WaitingCard` and `WaitingFooter` (`WaitingCard.tsx`), drawn as §8 says
+A card that waits on the person (an approval, a question, a program's request): `WaitingCard` and `WaitingFooter`, drawn as §8 says
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -272,7 +272,7 @@ Drawn by: design-system.md §8, design-system.md §11.
 
 `packages/ui/src/features/inbox/InboxPanel.tsx`
 
-The Inbox's panel, its list and the pane beside it: `InboxPanel` (`features/inbox/InboxPanel.tsx`), with `InboxHeader` and `InboxPane`: `layout` `wide` (the list 320px, the pane the rest of 880px), `narrow` (the list alone, 560px) or `covered` (the pane over the list); the pane stands over a box of its own, so the list, not the conversation, sizes the panel, from 420px up to 600px (§6)
+The Inbox's panel, its list and the pane beside it: `InboxPanel`, with `InboxHeader` and `InboxPane`: `layout` `wide`, `narrow` or `covered` (the pane over the list); the list, not the conversation, sizes the panel (§6)
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -290,7 +290,7 @@ Drawn by: design-system.md §6, design-system.md §8, design-system.md §11.
 
 `packages/ui/src/features/session/SessionView.tsx`
 
-A conversation, on its own screen, or a piece of one inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces through the session feature's own components only, never the stream, its rows or the composer (the dependency rule `inbox-draws-conversations-through-session-components`): `LastAnswer` (a session's last answer bubble, as its conversation draws it), `CompactHeader` (the session's name, its project and Open session, with nothing that moves the window or changes the session, and a back chevron where it covers the list it was opened from) and `ReplyBox` (a mail's reply box, `replyMode`): the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
+A conversation, on its own screen, or a piece of one inside another: `SessionPane`: the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces only through the session feature's own components (`LastAnswer`, `CompactHeader`, `ReplyBox`), never the stream, its rows or the composer (dependency rule `inbox-draws-conversations-through-session-components`). A reply in `ReplyBox` goes to the mail, never to the session as a turn
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
