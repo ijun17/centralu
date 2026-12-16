@@ -1413,6 +1413,11 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
     for (const id of ['keeper', 'keeper-linux']) expect(job(id).steps.some((s) => s.run === tests), id).toBe(true)
   })
 
+  it("runs the window crate's unit tests on macOS and on Linux too, where its unix and macOS code is compiled (#2961)", () => {
+    const tests = 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib'
+    for (const id of ['keeper', 'keeper-linux']) expect(job(id).steps.some((s) => s.run === tests), id).toBe(true)
+  })
+
   it('asks for at most five macOS runners at once, all GitHub gives this account: a sixth job would wait for one', () => {
     const count = (j: WorkflowJob) => {
       const matrix = j.strategy?.matrix ?? {}
