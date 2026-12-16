@@ -14,10 +14,10 @@ pub fn data_dir_with(dev: bool) -> PathBuf {
     PathBuf::from(home).join(if dev { DATA_FOLDER_DEV } else { DATA_FOLDER })
 }
 
-const DATA_FOLDER: &str = ".centralu";
-const DATA_FOLDER_DEV: &str = ".centralu-dev";
-pub(crate) const LEGACY_DATA_FOLDER: &str = ".control-center";
-pub(crate) const LEGACY_DATA_FOLDER_DEV: &str = ".control-center-dev";
+pub(crate) const DATA_FOLDER: &str = ".centralu";
+pub(crate) const DATA_FOLDER_DEV: &str = ".centralu-dev";
+pub const LEGACY_DATA_FOLDER: &str = ".control-center";
+pub const LEGACY_DATA_FOLDER_DEV: &str = ".control-center-dev";
 
 #[cfg(test)]
 mod tests {

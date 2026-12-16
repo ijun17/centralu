@@ -35,7 +35,6 @@ jobs:
           import { createHash } from 'node:crypto'
           import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
           import { readReleaseBase, validateLocalManifest } from './scripts/local-manifest.mjs'
-          // Advisory check; enforce ref access with environment deployment branch rules.
           if (process.env.DRY_RUN !== 'true' && process.env.GITHUB_REF !== 'refs/heads/main') throw new Error('real signing runs only from main')
           const bytes = Buffer.from(process.env.INPUT_MANIFEST, 'utf8')
           const m = validateLocalManifest(bytes, readReleaseBase())

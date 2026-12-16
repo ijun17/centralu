@@ -168,9 +168,13 @@ fn move_the_legacy_folder_then_create_the_data_folder(data: &Path) -> std::io::R
 }
 
 pub(super) fn bind_for_this_user_only_with_no_moment_open_to_others(sock: &Path) -> std::io::Result<UnixListener> {
-    let listener = os::with_umask(0o077, || UnixListener::bind(sock))?;
+    let listener = bind_born_closed_to_others(sock)?;
     let _ = fs::set_permissions(sock, fs::Permissions::from_mode(0o600));
     Ok(listener)
+}
+
+pub(super) fn bind_born_closed_to_others(sock: &Path) -> std::io::Result<UnixListener> {
+    os::with_umask(0o077, || UnixListener::bind(sock))
 }
 
 fn remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(data: &Path) {

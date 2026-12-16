@@ -716,6 +716,14 @@ fn the_control_socket_is_bound_for_this_user_only() {
 }
 
 #[test]
+fn the_control_socket_is_born_closed_to_others_before_any_chmod() {
+    let data = crate::keeper::test_support::temp_dir("sock-born");
+    let sock = data.0.join("keeper.sock");
+    let _listener = super::start::bind_born_closed_to_others(&sock).unwrap();
+    assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o077, 0, "others could reach the socket before its chmod");
+}
+
+#[test]
 fn the_state_file_a_person_reads_never_holds_the_token() {
     let data = crate::keeper::test_support::temp_dir("state-file");
     let k = keeper_with_a_host(&data.0);

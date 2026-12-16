@@ -41,7 +41,7 @@ pub use crate::data_folder::{data_dir, data_dir_with};
 
 pub fn migrate_legacy(home: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
     let from = home.join(if dev { crate::data_folder::LEGACY_DATA_FOLDER_DEV } else { crate::data_folder::LEGACY_DATA_FOLDER });
-    let to = home.join(if dev { ".centralu-dev" } else { ".centralu" });
+    let to = home.join(if dev { crate::data_folder::DATA_FOLDER_DEV } else { crate::data_folder::DATA_FOLDER });
     if !from.exists() || to.exists() {
         return None;
     }
@@ -53,7 +53,7 @@ pub fn prepare_default_dir(data: &Path, dev: bool) -> Option<(PathBuf, PathBuf)>
         return None;
     }
     let home = PathBuf::from(std::env::var("HOME").ok()?);
-    if data != home.join(if dev { ".centralu-dev" } else { ".centralu" }) {
+    if data != home.join(if dev { crate::data_folder::DATA_FOLDER_DEV } else { crate::data_folder::DATA_FOLDER }) {
         return None;
     }
     migrate_legacy(&home, dev)

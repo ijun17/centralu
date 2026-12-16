@@ -50,6 +50,27 @@ describe('no comments in Rust, CSS, shell or YAML', () => {
     expect(texts('a.sh', sh)).toEqual(['# whole line', '# trailing'])
   })
 
+  it('reads a shell substitution inside double quotes, every heredoc form and arithmetic as the shell does', () => {
+    const sh = [
+      'echo "$(grep "^ #" f)" # one',
+      'x="$(cmd "a #b")" y=`echo "#"` z=$((1 << 2)) # two',
+      'cat <<\\EOF',
+      '# body',
+      'EOF',
+      "cat <<'END-X'",
+      '# body',
+      'END-X',
+      'echo done # three',
+    ].join('\n')
+    expect(texts('a.sh', sh)).toEqual(['# one', '# two', '# three'])
+    const yml = ['steps:', '  - run: |', '      cat <<EOF', '      # body', '      EOF', '      echo x # four'].join('\n')
+    expect(texts('a.yml', yml)).toEqual(['# four'])
+  })
+
+  it('keeps two Rust tokens apart where an inline block comment stood between them', () => {
+    expect(stripComments('a.rs', 'let x = a/* c */b;\nlet y = (/* d */1);\n')).toBe('let x = a b;\nlet y = (1);\n')
+  })
+
   it('finds YAML comments, the shell comments inside a run block, and none in quoted scalars or other block scalars', () => {
     const yml = [
       '# top',

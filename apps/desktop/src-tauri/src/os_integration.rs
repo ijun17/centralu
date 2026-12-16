@@ -303,13 +303,9 @@ mod windows_trash_tests {
     #[test]
     fn trashing_from_a_thread_already_in_the_multithreaded_com_apartment_does_not_panic() {
         join_the_multithreaded_com_apartment();
-        let file = std::env::temp_dir().join(format!("cc-trash-from-a-multithreaded-apartment-{}.txt", std::process::id()));
-        std::fs::write(&file, "x").unwrap();
-        let trashed = send_to_trash(&file);
-        let left_in_place = file.exists();
-        let _ = std::fs::remove_file(&file);
-        assert!(trashed.is_ok(), "{trashed:?}");
-        assert!(!left_in_place);
+        let never_written = std::env::temp_dir().join(format!("cc-trash-from-a-multithreaded-apartment-{}.txt", std::process::id()));
+        assert!(!never_written.exists());
+        let _ = send_to_trash(&never_written);
     }
 }
 

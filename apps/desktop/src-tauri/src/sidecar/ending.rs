@@ -132,7 +132,7 @@ unsafe extern "system" fn subclass_proc(
     data: usize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
     if let Some(what) = end_session_message(msg, wparam, lparam) {
-        hand_over_before_the_process_may_end(the_notifier_leaked_for_the_life_of_the_process(data), msg, what);
+        hand_over_before_the_process_may_end(unsafe { the_notifier_leaked_for_the_life_of_the_process(data) }, msg, what);
     }
     pass_on_to_the_next_procedure_never_refusing_the_end(hwnd, msg, wparam, lparam)
 }
@@ -143,7 +143,7 @@ fn leak_for_the_life_of_the_process(tell: Notifier) -> usize {
 }
 
 #[cfg(windows)]
-fn the_notifier_leaked_for_the_life_of_the_process(data: usize) -> &'static Notifier {
+unsafe fn the_notifier_leaked_for_the_life_of_the_process(data: usize) -> &'static Notifier {
     unsafe { &*(data as *const Notifier) }
 }
 

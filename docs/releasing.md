@@ -748,7 +748,9 @@ node --input-type=module -e 'import {readFileSync} from "node:fs"; console.log(J
 
 `dry_run` defaults to true, skips the environment and its secrets, signs with an in-memory
 throwaway key, and verifies the signature inside that process. Its artifact is deliberately
-untrusted and cannot be installed by `local-update`. CI steps can also be rehearsed locally:
+untrusted and cannot be installed by `local-update`. A real signing refuses a ref other than main, but
+that check is advisory: what keeps the key to main is the signing environment's deployment branch rule
+on GitHub. CI steps can also be rehearsed locally:
 `node --experimental-strip-types scripts/content-manifest.mts sign-local /temporary/content-manifest.json --dry-run`.
 
 ## The Node remotes run (#82)

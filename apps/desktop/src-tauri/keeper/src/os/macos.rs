@@ -17,7 +17,7 @@ extern "C" fn on_term(_sig: libc::c_int, info: *mut libc::siginfo_t, _ctx: *mut 
     leaving_errno_as_the_interrupted_code_had_it(|| {
         let (from, fd) = unsafe { ((*info).si_pid, STOP_PIPE.load(std::sync::atomic::Ordering::Relaxed)) };
         if super::is_system_stop(from) && fd >= 0 {
-            hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd);
+            unsafe { hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd) };
         } else {
             die_by_term()
         }
@@ -30,11 +30,11 @@ fn leaving_errno_as_the_interrupted_code_had_it(handle: impl FnOnce()) {
     unsafe { *libc::__error() = errno };
 }
 
-fn hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd: libc::c_int) {
+unsafe fn hand_over_to_the_stop_thread_since_a_handler_may_not_lock_or_allocate(fd: libc::c_int) {
     unsafe { libc::write(fd, b"1".as_ptr().cast(), 1) };
 }
 
-fn never_block_the_handler_on_a_full_pipe(write: libc::c_int) {
+unsafe fn never_block_the_handler_on_a_full_pipe(write: libc::c_int) {
     unsafe { libc::fcntl(write, libc::F_SETFL, libc::fcntl(write, libc::F_GETFL) | libc::O_NONBLOCK) };
 }
 
@@ -47,7 +47,7 @@ pub fn on_system_stop(told: impl Fn() + Send + 'static) {
     for fd in [read, write] {
         let _ = super::set_cloexec(fd);
     }
-    never_block_the_handler_on_a_full_pipe(write);
+    unsafe { never_block_the_handler_on_a_full_pipe(write) };
     STOP_PIPE.store(write, std::sync::atomic::Ordering::Relaxed);
     std::thread::spawn(move || {
         let mut byte = [0u8; 1];

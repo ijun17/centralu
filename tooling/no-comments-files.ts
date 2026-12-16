@@ -110,8 +110,42 @@ export function cssSpans(t: string): Span[] {
 }
 
 const WORD_BREAK = /[\s;|&()<>]/
+const HEREDOC = /^<<(-?)[ \t]*(?:\\([^\s;|&<>()]+)|'([^'\n]+)'|"([^"\n]+)"|([^\s;|&<>()'"]+))/
 
-export function shellSpans(t: string, base = 0, shebang = true): Span[] {
+function shellSubstitution(t: string, at: number, close: string): number {
+  let depth = 1
+  let j = at
+  while (j < t.length) {
+    const c = t[j] ?? ''
+    if (c === '\\') j += 2
+    else if (c === "'") j = quoted(t, j, "'", false)
+    else if (c === '"') j = shellDouble(t, j)
+    else if (c === '`') j = quoted(t, j, '`', true)
+    else if (close === ')' && c === '(') {
+      depth++
+      j++
+    } else if (t.startsWith(close, j)) {
+      depth--
+      j += close.length
+      if (depth === 0) return j
+    } else j++
+  }
+  return t.length
+}
+
+function shellDouble(t: string, at: number): number {
+  let j = at + 1
+  while (j < t.length && t[j] !== '"') {
+    if (t[j] === '\\') j += 2
+    else if (t.startsWith('$((', j)) j = shellSubstitution(t, j + 3, '))')
+    else if (t.startsWith('$(', j)) j = shellSubstitution(t, j + 2, ')')
+    else if (t[j] === '`') j = quoted(t, j, '`', true)
+    else j++
+  }
+  return Math.min(j + 1, t.length)
+}
+
+export function shellSpans(t: string, base = 0, shebang = true, indent = 0): Span[] {
   const spans: Span[] = []
   const heredocs: { delim: string; tabs: boolean }[] = []
   let i = shebang && t.startsWith('#!') ? endOfLine(t, 0) : 0
@@ -126,7 +160,7 @@ export function shellSpans(t: string, base = 0, shebang = true): Span[] {
         for (;;) {
           if (i >= t.length) break
           const e = endOfLine(t, i)
-          const line = t.slice(i, e).replace(/\r$/, '')
+          const line = t.slice(i, e).replace(/\r$/, '').replace(new RegExp(`^ {0,${indent}}`), '')
           i = Math.min(e + 1, t.length)
           if ((doc.tabs ? line.replace(/^\t+/, '') : line) === doc.delim) break
         }
@@ -139,19 +173,25 @@ export function shellSpans(t: string, base = 0, shebang = true): Span[] {
       i = quoted(t, i, "'", false)
       wordStart = false
     } else if (c === '"') {
-      i = quoted(t, i, '"', true)
+      i = shellDouble(t, i)
+      wordStart = false
+    } else if (c === '`') {
+      i = quoted(t, i, '`', true)
       wordStart = false
     } else if (c === '$' && t[i + 1] === "'") {
       i = quoted(t, i + 1, "'", true)
+      wordStart = false
+    } else if (t.startsWith('$((', i)) {
+      i = shellSubstitution(t, i + 3, '))')
       wordStart = false
     } else if (c === '#' && wordStart) {
       const e = endOfLine(t, i)
       spans.push({ from: base + i, to: base + e })
       i = e
     } else if (c === '<' && t[i + 1] === '<' && t[i + 2] !== '<') {
-      const m = /^<<(-?)\s*(['"]?)([A-Za-z_][\w]*)\2/.exec(t.slice(i, i + 80))
+      const m = HEREDOC.exec(t.slice(i, i + 200))
       if (m) {
-        heredocs.push({ delim: m[3] ?? '', tabs: m[1] === '-' })
+        heredocs.push({ delim: m[2] ?? m[3] ?? m[4] ?? m[5] ?? '', tabs: m[1] === '-' })
         i += m[0].length
       } else i += 2
       wordStart = true
@@ -186,7 +226,11 @@ export function yamlSpans(t: string): Span[] {
     if (node.type === 'comment' && typeof node.offset === 'number' && typeof node.source === 'string') spans.push({ from: node.offset, to: node.offset + node.source.length })
     if (sourceOf(node.key) === 'run' && isToken(node.value) && node.value.type === 'block-scalar') {
       const body = blockBody(t, node.value)
-      if (body) spans.push(...shellSpans(t.slice(body.from, body.to), body.from, false))
+      if (body) {
+        const text = t.slice(body.from, body.to)
+        const indent = Math.min(...text.split('\n').filter((l) => l.trim() !== '').map((l) => /^ */.exec(l)?.[0].length ?? 0))
+        spans.push(...shellSpans(text, body.from, false, Number.isFinite(indent) ? indent : 0))
+      }
     }
     for (const [k, v] of Object.entries(node)) if (k !== 'source' && typeof v === 'object') walk(v)
   }
@@ -212,19 +256,21 @@ export function commentSpans(path: string, text: string): Span[] {
 const blankBetween = (t: string, from: number, to: number) => /^[ \t\r]*$/.test(t.slice(from, to))
 const startOfLine = (t: string, at: number) => t.lastIndexOf('\n', at - 1) + 1
 
-function removalOf(t: string, s: Span): Span & { line: boolean } {
+type Removal = Span & { line: boolean; insert?: string }
+
+function removalOf(t: string, s: Span): Removal {
   const lineFrom = startOfLine(t, s.from)
   const lineTo = endOfLine(t, s.to)
   if (blankBetween(t, lineFrom, s.from) && blankBetween(t, s.to, lineTo)) return { from: lineFrom, to: Math.min(lineTo + 1, t.length), line: true }
   let from = s.from
   while (from > lineFrom && /[ \t]/.test(t[from - 1] ?? '')) from--
-  return { from, to: s.to, line: false }
+  return IDENT.test(t[from - 1] ?? '') && IDENT.test(t[s.to] ?? '') ? { from, to: s.to, line: false, insert: ' ' } : { from, to: s.to, line: false }
 }
 
 const isBlankLineAt = (t: string, at: number) => at < t.length && blankBetween(t, at, endOfLine(t, at))
 
 export function stripComments(path: string, text: string): string {
-  const removals: (Span & { line: boolean })[] = []
+  const removals: Removal[] = []
   for (const r of commentSpans(path, text).map((s) => removalOf(text, s))) {
     const last = removals.at(-1)
     if (last && r.from <= last.to && (last.line || !r.line)) last.to = Math.max(last.to, r.to)
@@ -236,7 +282,7 @@ export function stripComments(path: string, text: string): string {
     if (before && isBlankLineAt(text, r.to) && !removals.some((o) => o !== r && o.from === r.to)) r.to = Math.min(endOfLine(text, r.to) + 1, text.length)
   }
   let out = text
-  for (const r of [...removals].reverse()) out = out.slice(0, r.from) + out.slice(r.to)
+  for (const r of [...removals].reverse()) out = out.slice(0, r.from) + (r.insert ?? '') + out.slice(r.to)
   return isBlankLineAt(text, 0) ? out : out.replace(/^(?:[ \t\r]*\n)+/, '')
 }
 

@@ -84,7 +84,10 @@ fn lower_soft_descriptor_limit_async_signal_safely(original: u64) {
     }
 }
 
+static ONE_UMASK_CHANGE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn with_umask<T>(mask: libc::mode_t, f: impl FnOnce() -> T) -> T {
+    let _one_at_a_time = ONE_UMASK_CHANGE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let old = unsafe { libc::umask(mask) };
     let out = f();
     unsafe { libc::umask(old) };
