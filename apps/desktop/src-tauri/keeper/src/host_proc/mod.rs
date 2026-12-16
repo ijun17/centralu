@@ -96,6 +96,10 @@ pub const HOST_SHUTDOWN_BOUND: Duration = Duration::from_secs(10);
 
 pub const STOP_GRACE: Duration = os::STOP_GRACE;
 
+pub const GROUP_KILL_GRACE: Duration = os::GROUP_KILL_GRACE;
+
+pub const HOST_STOP_AFTER_ASKING: Duration = STOP_GRACE.saturating_add(GROUP_KILL_GRACE);
+
 pub const STOP_FOR_UPDATE_LINE: &str = r#"{"op":"stop","forUpdate":true}"#;
 pub const STOP_LINE: &str = r#"{"op":"stop"}"#;
 pub const STOP_WAIT: Duration = Duration::from_secs(6);
@@ -426,17 +430,25 @@ pub fn wait_until(wait: Duration, mut done: impl FnMut() -> bool) -> bool {
     false
 }
 
-fn stop_pid_gracefully(pid: u32, stdin: Option<Box<dyn Send>>, gone: impl FnMut() -> bool) {
-    let _stdin_until_the_end = if os::CLOSE_STDIN_TO_STOP {
+fn stop_pid_gracefully(pid: u32, stdin: Option<Box<dyn Send>>, mut gone: impl FnMut() -> bool) {
+    let stdin_until_the_group = if os::CLOSE_STDIN_TO_STOP {
         drop(stdin);
         None
     } else {
         stdin
     };
     kill_pid(pid);
-    let ended = wait_until(STOP_GRACE, gone);
+    let ended = wait_until(STOP_GRACE, &mut gone);
     if !ended || os::group_signal_after_exit_is_safe(pid) {
         kill_group(pid);
+        drop(stdin_until_the_group);
+        let emptied = || {
+            gone();
+            !os::group_left(pid)
+        };
+        if os::group_left(pid) && !wait_until(GROUP_KILL_GRACE, emptied) {
+            kill_group_now(pid);
+        }
     }
 }
 

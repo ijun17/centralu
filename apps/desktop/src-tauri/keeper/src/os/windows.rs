@@ -68,6 +68,8 @@ pub const RELAUNCH_WITHOUT_KEEPER: bool = false;
 
 pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(crate::host_proc::HOST_SHUTDOWN_BOUND.as_secs() + 2);
 
+pub const GROUP_KILL_GRACE: std::time::Duration = std::time::Duration::ZERO;
+
 pub const CLOSE_STDIN_TO_STOP: bool = true;
 
 pub fn group_signal_after_exit_is_safe(_pid: u32) -> bool {
@@ -92,6 +94,10 @@ pub fn kill_group(pid: u32) {
 
 pub fn kill_group_now(pid: u32) {
     kill_group(pid);
+}
+
+pub fn group_left(_pgid: u32) -> bool {
+    false
 }
 
 fn taskkill_tree(pid: u32) -> Command {
