@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs'
 import { guard, keyOf, nameOf, plain, stringNodes, unwrap } from './eslint-guard-kit.js'
 import { noComments } from './eslint-no-comments.js'
 import { variableOf } from './eslint-const-init.js'
+import { declaredRpcMethods } from './rpc-methods.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
 import { nameConfigs, nameRules } from './eslint-guard-names.js'
@@ -426,7 +426,7 @@ const assistantKind = guard('assistant-kind', { hand: "a session's kind is compa
 })
 
 const RIGHTS_CLASSES = new Set(['everyday', 'asks', 'window', 'link', 'bridge'])
-const RPC_METHODS = new Set([...readFileSync(new URL('../docs/generated/method-rights.md', import.meta.url), 'utf8').matchAll(/^- `([\w.]+)`/gm)].map((m) => m[1]))
+const RPC_METHODS = declaredRpcMethods()
 const isFunction = (node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression'
 const keyText = (property) => (property.computed ? plain(unwrap(property.key)) : keyOf(property))
 
