@@ -115,4 +115,35 @@ mod tests {
         let not = direct_launcher(&start(None))().expect("a launch");
         assert!(!not.env.iter().any(|(k, _)| k == "CC_REFUSED_SERVE"), "{not:?}");
     }
+
+    #[test]
+    fn a_dev_host_is_told_it_is_one_so_it_never_opens_the_release_data_folder() {
+        use centralu_keeper_core::start_plan::{Build, Env, Facts, Os, Shell};
+        let dir = std::env::temp_dir().join(format!("cc-launch-dev-{}", std::process::id()));
+        for (build, bundled_host, serve_usable) in [
+            (Build::Debug, false, false),
+            (Build::Debug, true, false),
+            (Build::Release, false, false),
+            (Build::Release, true, false),
+            (Build::Release, true, true),
+        ] {
+            let facts = Facts { os: Os::Windows, build, env: Env::default(), bundled_host, keeper_answering: false, shell: Shell::Untried, serve_usable };
+            let plan = start_plan::plan(&facts);
+            assert_eq!(plan.dev, !(build == Build::Release && bundled_host), "{facts:?}");
+            let start = Start {
+                plan,
+                facts,
+                bundled: (!plan.dev).then(|| dir.clone()),
+                serve: (plan.host == Some(Host::Serve)).then(|| dir.join("centralu.cmd")),
+                fallback: Arc::new(ServeFallback::default()),
+                resources: None,
+                refused_serve: None,
+            };
+            let launcher = direct_launcher(&start);
+            for launch in [launcher().expect("a launch"), launcher().expect("a launch")] {
+                let told_dev = launch.env.contains(&("CC_DEV".to_string(), "1".to_string()));
+                assert_eq!(told_dev, plan.dev, "{build:?}, bundled host {bundled_host}, serve {serve_usable}: {launch:?}");
+            }
+        }
+    }
 }
