@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+mod appimage;
 mod node;
 pub mod store_work;
 
@@ -95,6 +96,10 @@ pub const STABLE_UPTIME: Duration = Duration::from_secs(30);
 pub const HOST_SHUTDOWN_BOUND: Duration = Duration::from_secs(10);
 
 pub const STOP_GRACE: Duration = os::STOP_GRACE;
+
+pub const GROUP_KILL_GRACE: Duration = os::GROUP_KILL_GRACE;
+
+pub const HOST_STOP_AFTER_ASKING: Duration = STOP_GRACE.saturating_add(GROUP_KILL_GRACE);
 
 pub const STOP_FOR_UPDATE_LINE: &str = r#"{"op":"stop","forUpdate":true}"#;
 pub const STOP_LINE: &str = r#"{"op":"stop"}"#;
@@ -381,12 +386,20 @@ pub fn parse_ready(v: &serde_json::Value) -> Option<HostInfo> {
     })
 }
 
-pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
+fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command {
     let mut cmd = Command::new(&launch.program);
     cmd.args(&launch.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    if os::SHEDS_APPIMAGE_ENV {
+        for (k, v) in appimage::env_changes(inherited) {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            };
+        }
+    }
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }
@@ -394,7 +407,12 @@ pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
     os::own_group(&mut cmd);
     os::original_descriptor_limit(&mut cmd);
     hide_console(&mut cmd);
+    cmd
+}
 
+pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
+    let inherited: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+    let mut cmd = host_command(launch, &inherited);
     let mut child = cmd.spawn().map_err(|e| format!("failed to run {}: {e}", launch.program))?;
     if let Some(token) = &launch.token {
         let written = child.stdin.as_mut().map(|s| s.write_all(&token.line()).and_then(|()| s.flush()));
@@ -426,17 +444,25 @@ pub fn wait_until(wait: Duration, mut done: impl FnMut() -> bool) -> bool {
     false
 }
 
-fn stop_pid_gracefully(pid: u32, stdin: Option<Box<dyn Send>>, gone: impl FnMut() -> bool) {
-    let _stdin_until_the_end = if os::CLOSE_STDIN_TO_STOP {
+fn stop_pid_gracefully(pid: u32, stdin: Option<Box<dyn Send>>, mut gone: impl FnMut() -> bool) {
+    let stdin_until_the_group = if os::CLOSE_STDIN_TO_STOP {
         drop(stdin);
         None
     } else {
         stdin
     };
     kill_pid(pid);
-    let ended = wait_until(STOP_GRACE, gone);
+    let ended = wait_until(STOP_GRACE, &mut gone);
     if !ended || os::group_signal_after_exit_is_safe(pid) {
         kill_group(pid);
+        drop(stdin_until_the_group);
+        let emptied = || {
+            gone();
+            !os::group_left(pid)
+        };
+        if os::group_left(pid) && !wait_until(GROUP_KILL_GRACE, emptied) {
+            kill_group_now(pid);
+        }
     }
 }
 

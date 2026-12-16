@@ -97,8 +97,8 @@ mod tests {
 
     #[test]
     fn a_launched_keeper_is_waited_for_past_the_stop_of_the_keeper_on_its_way_out() {
-        use crate::host_proc::{STOP_FOR_UPDATE_WAIT, STOP_GRACE, STOP_WAIT};
-        let outgoing_keepers_stop = STOP_FOR_UPDATE_WAIT + STOP_GRACE + STOP_WAIT;
+        use crate::host_proc::{HOST_STOP_AFTER_ASKING, STOP_FOR_UPDATE_WAIT, STOP_WAIT};
+        let outgoing_keepers_stop = STOP_FOR_UPDATE_WAIT + HOST_STOP_AFTER_ASKING + STOP_WAIT;
         assert!(KEEPER_ANSWERS_WITHIN > outgoing_keepers_stop, "{KEEPER_ANSWERS_WITHIN:?} <= {outgoing_keepers_stop:?}");
     }
 

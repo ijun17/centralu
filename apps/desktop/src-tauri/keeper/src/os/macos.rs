@@ -4,6 +4,8 @@ use std::os::unix::net::UnixStream;
 
 pub const RELAUNCH_WITHOUT_KEEPER: bool = true;
 
+pub const SHEDS_APPIMAGE_ENV: bool = false;
+
 static STOP_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 fn die_by_term() {

@@ -33,10 +33,14 @@ pub(crate) fn open_in_ide(path: String, line: Option<u32>) -> Result<(), String>
         None => path.clone(),
     };
     let code = ide::find_code()?;
-    let mut cmd = std::process::Command::new(&code);
-    cmd.arg("-g").arg(&target);
+    open_with_code(&code, &target).map(|_| ()).map_err(|e| format!("{}: {e}", code.display()))
+}
+
+fn open_with_code(code: &Path, target: &str) -> std::io::Result<u32> {
+    let mut cmd = std::process::Command::new(code);
+    cmd.arg("-g").arg(target);
     host_proc::hide_console(&mut cmd);
-    cmd.spawn().map(|_| ()).map_err(|e| format!("{}: {e}", code.display()))
+    spawn_and_reap(&mut cmd)
 }
 
 #[tauri::command]
@@ -206,7 +210,7 @@ fn play_sound(kind: &str) {
         _ => "Submarine",
     };
     let path = format!("/System/Library/Sounds/{name}.aiff");
-    if let Err(e) = spawn_and_reap("/usr/bin/afplay", &[&path]) {
+    if let Err(e) = spawn_and_reap(std::process::Command::new("/usr/bin/afplay").arg(&path)) {
         eprintln!("[alert] failed to play sound ({path}): {e}");
     }
 }
@@ -219,11 +223,11 @@ fn play_sound(kind: &str) {
         "all_done" => "complete",
         _ => "message",
     };
-    if spawn_and_reap("canberra-gtk-play", &["-i", event]).is_ok() {
+    if spawn_and_reap(std::process::Command::new("canberra-gtk-play").args(["-i", event])).is_ok() {
         return;
     }
     let file = format!("/usr/share/sounds/freedesktop/stereo/{event}.oga");
-    if std::path::Path::new(&file).exists() && spawn_and_reap("paplay", &[&file]).is_ok() {
+    if std::path::Path::new(&file).exists() && spawn_and_reap(std::process::Command::new("paplay").arg(&file)).is_ok() {
         return;
     }
     warn_once(
@@ -259,9 +263,8 @@ fn play_alias_from_a_name_winmm_copies_before_returning(alias: &str) -> bool {
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn play_sound(_kind: &str) {}
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn spawn_and_reap(program: &str, args: &[&str]) -> std::io::Result<u32> {
-    let mut child = std::process::Command::new(program).args(args).spawn()?;
+fn spawn_and_reap(cmd: &mut std::process::Command) -> std::io::Result<u32> {
+    let mut child = cmd.spawn()?;
     let pid = child.id();
     std::thread::spawn(move || {
         let _ = child.wait();
@@ -322,7 +325,8 @@ mod macos_trash_tests {
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod reaping_tests {
-    use super::spawn_and_reap;
+    use super::{open_with_code, spawn_and_reap};
+    use std::path::Path;
     use std::time::Duration;
 
     fn exists_even_as_a_zombie(pid: u32) -> bool {
@@ -331,9 +335,16 @@ mod reaping_tests {
 
     #[test]
     fn a_played_sound_leaves_no_zombie_behind() {
-        let pid = spawn_and_reap("/bin/sh", &["-c", "exit 0"]).expect("sh starts");
+        let pid = spawn_and_reap(std::process::Command::new("/bin/sh").args(["-c", "exit 0"])).expect("sh starts");
         let reaped = crate::host_proc::wait_until(Duration::from_secs(10), || !exists_even_as_a_zombie(pid));
         assert!(reaped, "the child {pid} was never reaped");
+    }
+
+    #[test]
+    fn opening_a_file_in_the_editor_leaves_no_zombie_behind() {
+        let pid = open_with_code(Path::new("/usr/bin/true"), "/nowhere/file.rs:3").expect("the editor starts");
+        let reaped = crate::host_proc::wait_until(Duration::from_secs(10), || !exists_even_as_a_zombie(pid));
+        assert!(reaped, "the editor {pid} was never reaped");
     }
 }
 

@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
-pub use super::this_unix::{code_signature_display, exe_of_pid, on_system_stop, peer_pid, peer_uid, process_started, RELAUNCH_WITHOUT_KEEPER};
+pub use super::this_unix::{code_signature_display, exe_of_pid, on_system_stop, peer_pid, peer_uid, process_started, RELAUNCH_WITHOUT_KEEPER, SHEDS_APPIMAGE_ENV};
 
 pub fn set_cloexec(fd: std::os::fd::RawFd) -> io::Result<()> {
     unsafe {
@@ -111,6 +111,8 @@ fn same_user(peer: io::Result<u32>, me: u32) -> Result<(), String> {
 
 pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
+pub const GROUP_KILL_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+
 pub const CLOSE_STDIN_TO_STOP: bool = false;
 
 pub const RUNS_SH_SCRIPTS: bool = true;
@@ -121,7 +123,7 @@ pub fn stop_earlier_keeper(dev: bool) -> Option<String> {
     use crate::keeper::client::{stop_and_wait, Stopped};
     let data = crate::keeper::data_dir_with(dev);
     let sock = crate::keeper::socket_path(&data);
-    let wait = crate::host_proc::STOP_WAIT + crate::host_proc::STOP_GRACE + std::time::Duration::from_secs(5);
+    let wait = crate::host_proc::STOP_WAIT + crate::host_proc::HOST_STOP_AFTER_ASKING + std::time::Duration::from_secs(5);
     let at = sock.display();
     match stop_and_wait(&sock, &data.join("keeper.lock"), wait) {
         Stopped::NoneAnswered => None,
@@ -213,6 +215,11 @@ pub fn kill_group(pid: u32) {
 
 pub fn kill_group_now(pid: u32) {
     let _ = signal_group(pid, libc::SIGKILL);
+}
+
+pub fn group_left(pgid: u32) -> bool {
+    let Some(target) = signal_target(pgid) else { return false };
+    target != unsafe { libc::getpgrp() } && unsafe { libc::kill(-target, 0) } == 0
 }
 
 pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {

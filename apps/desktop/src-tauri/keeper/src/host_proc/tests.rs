@@ -145,6 +145,33 @@ fn the_members_a_reaped_host_left_behind_still_get_term() {
     assert!(member_gone, "the member of a reaped host's group was left running");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_group_member_that_ignores_term_is_gone_after_the_host_stop() {
+    let (mut host, member) = group_with_a_member("(trap '' TERM; exec sleep 60) & m=$!; echo $m; wait");
+    stop_child(&mut host);
+    let member_gone = gone_within(member, Duration::from_secs(5));
+    if !member_gone {
+        unsafe { libc::kill(member as i32, libc::SIGKILL) };
+    }
+    assert!(member_gone, "a member of the host's group that ignores TERM outlived the stop");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_group_that_empties_on_term_is_stopped_without_the_kill_grace() {
+    let (mut host, sleeper) = group_with_a_member("exec sleep 60 & m=$!; echo $m; wait");
+    let started = Instant::now();
+    stop_child(&mut host);
+    let took = started.elapsed();
+    let sleeper_gone = gone_within(sleeper, Duration::from_secs(5));
+    if !sleeper_gone {
+        unsafe { libc::kill(sleeper as i32, libc::SIGKILL) };
+    }
+    assert!(sleeper_gone);
+    assert!(took < GROUP_KILL_GRACE, "an emptied group was still waited for: {took:?}");
+}
+
 #[test]
 fn the_workspace_root_is_the_repository_root() {
     assert!(Path::new(&workspace_root()).join("pnpm-workspace.yaml").is_file(), "{}", workspace_root());
@@ -788,7 +815,9 @@ fn the_waits_for_a_host_cover_its_own_shutdown_bound() {
     #[cfg(windows)]
     assert!(STOP_GRACE > HOST_SHUTDOWN_BOUND, "a Windows host is given its whole shutdown: {STOP_GRACE:?}");
     assert!(STOP_FOR_UPDATE_WAIT > HOST_SHUTDOWN_BOUND, "{STOP_FOR_UPDATE_WAIT:?}");
-    assert!(STOP_WAIT + STOP_GRACE < Duration::from_secs(30), "{:?}", STOP_WAIT + STOP_GRACE);
+    assert!(STOP_WAIT + HOST_STOP_AFTER_ASKING < Duration::from_secs(30), "{:?}", STOP_WAIT + HOST_STOP_AFTER_ASKING);
+    #[cfg(unix)]
+    assert!(HOST_STOP_AFTER_ASKING < STOP_WAIT, "{HOST_STOP_AFTER_ASKING:?}");
 }
 
 #[test]
