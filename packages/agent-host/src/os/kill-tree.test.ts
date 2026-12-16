@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS } from './stop-bounds.js'
-import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
+import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, stopGroup, stopTree,stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle as settleOn, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -117,6 +117,22 @@ describe('survivorTargets', () => {
     const odd = rows('  100   50  100\n  200  100    1\n  300  100    0\n')
     const now = rows('  200    1    1\n  300    1    0\n')
     expect(survivorTargets(now, odd, 900)).toEqual([])
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('stopGroup', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('fires nothing at the group the host itself is in, so a sweep can never end the host', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const ownGroup = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim())
+    expect(ownGroup).toBeGreaterThan(1)
+    const fired = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    stopGroup(ownGroup, 60_000)
+    expect(fired).not.toHaveBeenCalled()
   })
 })
 

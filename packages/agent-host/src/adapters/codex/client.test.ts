@@ -240,4 +240,22 @@ describe('closing a codex app-server', () => {
     await client.dispose()
     expect(proc.kill).not.toHaveBeenCalled()
   })
+
+  it('ends its input first and sends no signal to a codex that leaves on that end, so codex can unlock its thread', async () => {
+    const { proc, emitter } = fakeProcess()
+    const happened: string[] = []
+    emitter.stdin.on('finish', () => {
+      happened.push('input ended')
+      emitter.exitCode = 0
+      emitter.emit('exit', 0, null)
+    })
+    proc.kill.mockImplementation((signal?: NodeJS.Signals) => {
+      happened.push(`signal ${signal ?? 'SIGTERM'}`)
+      return true
+    })
+    const client = new CodexClient(quiet, { spawn: () => proc })
+
+    await client.dispose()
+    expect(happened).toEqual(['input ended'])
+  })
 })

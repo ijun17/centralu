@@ -262,3 +262,26 @@ describe('the stderr an agent CLI leaves for a failure message', () => {
     expect(p.stderrTail()).toBe('실패: 한글\n')
   })
 })
+
+describe('the exit of an agent CLI', () => {
+  it('is reported after the last line it wrote is read, even when that line is read after the process ended', async () => {
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', "process.stdout.write('the last line\\n')"], env: process.env })
+    const pid = ownCli(p)
+    started.push(pid)
+    const heard: string[] = []
+    let reading = false
+    p.stdout.setEncoding('utf8')
+    const read = () => {
+      for (let chunk: unknown = p.stdout.read(); typeof chunk === 'string'; chunk = p.stdout.read()) heard.push(chunk.trim())
+    }
+    p.stdout.on('readable', () => {
+      if (reading) read()
+    })
+    const exited = exitOf(p).then(() => heard.push('exit'))
+    await vi.waitFor(() => expect(p.exitCode).toBe(0), { timeout: 10_000 * SLOW, interval: 10 })
+    reading = true
+    read()
+    await exited
+    expect(heard).toEqual(['the last line', 'exit'])
+  })
+})

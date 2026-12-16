@@ -39,6 +39,7 @@ const fs = require('node:fs')
 const net = require('node:net')
 const args = process.argv.slice(2)
 fs.appendFileSync(process.env.FAKE_SSH_LOG, JSON.stringify(args) + '\n')
+if (process.env.FAKE_SSH_GROUP) fs.appendFileSync(process.env.FAKE_SSH_LOG, JSON.stringify({ group: Number(require('node:child_process').execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim()) }) + '\n')
 // What a real remote shell would run: PowerShell's -EncodedCommand decoded, and a WSL script inside it
 function decode(cmd) {
   const enc = 'powershell -NoProfile -NonInteractive -EncodedCommand '
@@ -58,6 +59,7 @@ const L = args.indexOf('-L')
 if (L !== -1) {
   if (process.env.FAKE_SSH_FORWARD_FAIL) { process.stderr.write('bind [127.0.0.1]:1: Address already in use\n'); process.exit(255) }
   const [bind, lport, rhost, rport] = args[L + 1].split(':')
+  if (process.env.FAKE_SSH_BIND_TAKEN === lport) { process.stderr.write('bind [127.0.0.1]:' + lport + ': Address already in use\n'); process.exit(255) }
   // Remote and local are one machine here: a forward to its own port would connect to itself without
   // end and use up the machine's ephemeral ports. A real remote has nothing listening there yet
   const server = net.createServer((c) => { if (rport === lport) return c.destroy(); const r = net.connect(Number(rport), rhost); c.pipe(r); r.pipe(c); c.on('error', () => r.destroy()); r.on('error', () => c.destroy()) })
@@ -244,6 +246,33 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     const free = await freePort()
     const ep2 = await tunnel({ FAKE_SSH_LINE: line({ port: free }) }).open()
     expect(ep2.localPort).toBe(free)
+  })
+
+  it('tries once more, on a port the system picks, when the same number is taken between the check and the forward', async () => {
+    const port = await freePort()
+    const ep = await tunnel({ FAKE_SSH_LINE: line({ port }), FAKE_SSH_BIND_TAKEN: String(port) }).open()
+    expect(ep.localPort).not.toBe(port)
+    const binds = logged()
+      .filter((x): x is string[] => Array.isArray(x) && x.includes('-L'))
+      .map((a) => a[a.indexOf('-L') + 1])
+    expect(binds).toEqual([`127.0.0.1:${port}:127.0.0.1:${port}`, `127.0.0.1:${ep.localPort}:127.0.0.1:${port}`])
+  })
+
+  it('starts no ssh that could outlive the host: no shared connection, master or socket on any ssh it runs', async () => {
+    await tunnel({}).open()
+    const runs = logged().filter((x): x is string[] => Array.isArray(x))
+    expect(runs).toHaveLength(2)
+    const options = runs.flatMap((a) => a.slice(0, a.indexOf('--')))
+    expect(options.filter((o) => /control/i.test(o) || o === '-M' || o === '-S')).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')("runs every ssh in the host's own process group, so the host's group stop ends them even mid-open", async () => {
+    await tunnel({ FAKE_SSH_GROUP: '1' }).open()
+    const ownGroup = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim())
+    const groups = logged()
+      .filter((x): x is { group: number } => typeof x === 'object' && x !== null && 'group' in x && typeof x.group === 'number')
+      .map((x) => x.group)
+    expect(groups).toEqual([ownGroup, ownGroup])
   })
 
   it('falls back, on the remote, to the launcher serve keeps when centralu is not on the ssh shell’s PATH', async () => {
