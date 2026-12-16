@@ -30,7 +30,7 @@ use crate::os;
 pub use self::start::{parse_args, run, Options};
 pub(super) use self::host::{launcher, sink};
 #[cfg(test)]
-use self::start::{bind_for_this_user_only_with_no_moment_open_to_others, missing_option, own_build, EXIT_NO_TAKE_OVER, EXIT_USAGE};
+use self::start::{a_socket_path_this_system_can_bind, bind_for_this_user_only_with_no_moment_open_to_others, missing_option, own_build, EXIT_NO_SOCKET, EXIT_NO_TAKE_OVER, EXIT_USAGE};
 pub(super) use self::windows::WINDOW_WRITE_TIMEOUT;
 #[cfg(test)]
 use self::windows::add_test_window;

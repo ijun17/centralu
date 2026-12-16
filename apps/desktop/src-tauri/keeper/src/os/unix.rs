@@ -115,6 +115,8 @@ pub const CLOSE_STDIN_TO_STOP: bool = false;
 
 pub const RUNS_SH_SCRIPTS: bool = true;
 
+pub const SOCKET_PATH_MAX_BYTES: usize = std::mem::size_of::<libc::sockaddr_un>() - std::mem::offset_of!(libc::sockaddr_un, sun_path) - 1;
+
 pub fn stop_earlier_keeper(dev: bool) -> Option<String> {
     use crate::keeper::client::{stop_and_wait, Stopped};
     let data = crate::keeper::data_dir_with(dev);

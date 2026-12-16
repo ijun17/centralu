@@ -46,6 +46,8 @@ pub(in crate::keeper) const EXIT_USAGE: i32 = 2;
 
 pub(in crate::keeper) const EXIT_NO_TAKE_OVER: i32 = 7;
 
+pub(in crate::keeper) const EXIT_NO_SOCKET: i32 = 5;
+
 pub fn run(args: &[String]) -> i32 {
     let opts = parse_args(args);
     if opts.take_over_fd.is_some() {
@@ -61,11 +63,17 @@ pub fn run(args: &[String]) -> i32 {
         log(&format!("not starting: {why}"));
         return EXIT_USAGE;
     }
+    let sock = match a_socket_path_this_system_can_bind(&data) {
+        Ok(sock) => sock,
+        Err(why) => {
+            log(&format!("not starting: {why}"));
+            return EXIT_NO_SOCKET;
+        }
+    };
     if let Err(e) = move_the_legacy_folder_then_create_the_data_folder(&data) {
         log(&format!("cannot create the data folder {}: {e}", data.display()));
         return 1;
     }
-    let sock = socket_path(&data);
 
     let lock = match OpenOptions::new().create(true).read(true).write(true).mode(0o600).open(data.join("keeper.lock")) {
         Ok(f) => f,
@@ -102,7 +110,7 @@ pub fn run(args: &[String]) -> i32 {
         Ok(l) => l,
         Err(e) => {
             log(&format!("cannot listen on {}: {e}", sock.display()));
-            return 5;
+            return EXIT_NO_SOCKET;
         }
     };
 
@@ -158,6 +166,20 @@ fn record_lock_holder(mut lock: &File) {
     let _ = lock.set_len(0);
     let _ = lock.seek(std::io::SeekFrom::Start(0));
     let _ = writeln!(lock, "{}", std::process::id());
+}
+
+pub(super) fn a_socket_path_this_system_can_bind(data: &Path) -> Result<PathBuf, String> {
+    let sock = socket_path(data);
+    let bytes = sock.as_os_str().len();
+    if bytes <= os::SOCKET_PATH_MAX_BYTES {
+        return Ok(sock);
+    }
+    Err(format!(
+        "the data folder {} is too deep for the keeper's socket: {} is {bytes} bytes and this system takes at most {}; choose a data folder with a shorter path",
+        data.display(),
+        sock.display(),
+        os::SOCKET_PATH_MAX_BYTES
+    ))
 }
 
 fn move_the_legacy_folder_then_create_the_data_folder(data: &Path) -> std::io::Result<()> {
