@@ -127,6 +127,25 @@ mod tests {
             assert!(is_news(Some(&before), &HostStatus::Starting, &changed), "{changed:?}");
         }
     }
+
+    #[test]
+    fn after_one_shell_fallback_every_later_start_of_this_window_goes_direct() {
+        use centralu_keeper_core::start_plan::{Build, Os};
+        let dir = centralu_keeper_core::keeper::test_support::temp_dir("shell-off");
+        let resources = dir.0.join("resources");
+        std::fs::create_dir_all(resources.join("shell")).unwrap();
+        std::fs::write(resources.join("shell").join(crate::shell::install::DESCRIPTOR), "not a shell description").unwrap();
+        let facts = Facts { os: Os::MacOs, build: Build::Release, env: Env::default(), bundled_host: true, keeper_answering: false, shell: Shell::Untried, serve_usable: false };
+        let mut link = KeeperLink::new(facts, Some(dir.0.join("host")), Some(resources), "0.0.0".into());
+        link.data = dir.0.join("data");
+        link.sock = crate::keeper::socket_path(&link.data);
+        assert_eq!(link.plan(false), StartMode::ThroughShell { allow_unpinned: false });
+        assert!(!link.through_shell(false), "a damaged shell started a keeper");
+        assert_eq!(link.build().shell.and_then(|r| r.reason).as_deref(), Some("install"), "the build bar does not say why");
+        for start in 1..=3 {
+            assert_eq!(link.plan(false), StartMode::KeeperBeside, "start {start} after the fallback");
+        }
+    }
 }
 
 fn is_news(before: Option<&(HostStatus, HostBuild)>, status: &HostStatus, after: &HostBuild) -> bool {
@@ -685,6 +704,38 @@ mod update_stop_tests {
             assert!(!link.shutting_down(), "the window stopped attaching, so no keeper of its build would start");
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn quitting_under_a_keeper_only_detaches_asking_the_keeper_nothing_and_waiting_for_nothing() {
+        let dir = scratch("detach");
+        let sock = dir.join("keeper.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        let answering = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut window_end = BufReader::new(stream.try_clone().unwrap());
+            let mut attach = String::new();
+            window_end.read_line(&mut attach).unwrap();
+            (&stream).write_all(b"{\"ok\":true}\n").unwrap();
+            (listener, stream, window_end)
+        });
+        let (_, attached) = client::attach(&sock, None, |_| {}, || {}).unwrap();
+        let (listener, _stream, mut window_end) = answering.join().unwrap();
+        let link = Arc::new(link_to(&sock));
+        link.state.lock().unwrap().attached = Some(attached);
+        let sup = Supervisor::default();
+        *sup.inner.lock().unwrap() = Choice::Keeper;
+        *sup.keeper.lock().unwrap() = Some(link.clone());
+        let asked_at = Instant::now();
+        sup.shutdown();
+        assert!(asked_at.elapsed() < Duration::from_millis(500), "the quit waited on the keeper");
+        let mut after = String::new();
+        assert!(matches!(window_end.read_line(&mut after), Ok(0)), "the window is still attached: {after:?}");
+        listener.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock), "the quit asked the keeper something");
+        assert!(link.shutting_down(), "the window would attach again behind the quit");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1406,11 +1406,13 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
     for (const id of ['keeper', 'keeper-linux']) expect(job(id).env?.KEEPER_TARGET_DIR, id).toBe('${{ github.workspace }}/apps/desktop/src-tauri/target')
   })
 
-  it("runs the keeper crate's unit tests on macOS and on Linux, whose kernels answer differently about a swapped executable and a process group", () => {
-    const tests = 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib'
+  it("runs both crates' unit tests on macOS and on Linux, where the kernels differ and the window's unix code compiles (#2961), whatever the steps before did", () => {
+    const crates = ['cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib', 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib']
     expect(job('keeper')['runs-on']).toMatch(/^macos-/)
     expect(job('keeper-linux')['runs-on']).toMatch(/^ubuntu-/)
-    for (const id of ['keeper', 'keeper-linux']) expect(job(id).steps.some((s) => s.run === tests), id).toBe(true)
+    for (const id of ['keeper', 'keeper-linux']) {
+      for (const tests of crates) expect(job(id).steps.find((s) => s.run === tests)?.if, `${id}: ${tests}`).toBe("${{ !cancelled() && steps.build.outcome == 'success' }}")
+    }
   })
 
   it('asks for at most five macOS runners at once, all GitHub gives this account: a sixth job would wait for one', () => {
