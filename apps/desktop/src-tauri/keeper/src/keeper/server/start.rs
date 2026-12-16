@@ -1,17 +1,11 @@
-//! Starting a keeper: its options, the lock on the data folder, its sockets and its first host.
-
 use super::*;
 
-/// Command-line options. The app passes all of them; a person starting a keeper by hand can
-/// leave them out (it then runs the host from source, as a debug build would).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Options {
     pub data_dir: Option<PathBuf>,
     pub host_source: Option<PathBuf>,
     pub bundle_path: Option<String>,
     pub app_version: Option<String>,
-    /// Started by a keeper of an earlier build to take over from it (#280 step 4). This build takes no keeper over (#1895
-    /// step 4, PR 4): it exits at once (`EXIT_NO_TAKE_OVER`), and that keeper rolls back and serves on.
     pub take_over_fd: Option<i32>,
 }
 
@@ -25,12 +19,9 @@ pub fn parse_args(args: &[String]) -> Options {
             "--bundle-path" => o.bundle_path = it.next().cloned(),
             "--app-version" => o.app_version = it.next().cloned(),
             "--take-over-fd" => o.take_over_fd = it.next().and_then(|s| s.parse().ok()),
-            // Ignored, like anything unknown. `--keeper` among them: shell v1, whose bytes are
-            // pinned, passes it.
             _ => {}
         }
     }
-    // The integration test points a keeper at the repository's freshly bundled host this way.
     if let Ok(p) = std::env::var("CC_KEEPER_HOST_SOURCE") {
         if !p.trim().is_empty() {
             o.host_source = Some(PathBuf::from(p));
@@ -39,7 +30,6 @@ pub fn parse_args(args: &[String]) -> Options {
     o
 }
 
-/// The build this keeper's executable is from, as the options name it (`--host-source`, `--app-version`).
 pub(in crate::keeper) fn own_build(o: &Options) -> BuildSource {
     match &o.host_source {
         Some(dir) => BuildSource::from_host_dir(dir, o.bundle_path.clone(), o.app_version.clone()),
@@ -47,32 +37,21 @@ pub(in crate::keeper) fn own_build(o: &Options) -> BuildSource {
     }
 }
 
-/// Why these options cannot start a keeper, or None. A built host (`--host-source`) needs the app's
-/// version (`--app-version`): git holds none, so nothing compiled in can stand for it (#1501), and the
-/// content folder and the build record are named after it. Every starter passes it: the window and the shell
-/// (`exe::Start`).
 pub(in crate::keeper) fn missing_option(o: &Options) -> Option<&'static str> {
     (o.host_source.is_some() && o.app_version.as_deref().is_none_or(|v| v.trim().is_empty()))
         .then_some("--host-source without --app-version: the app's version is not compiled in, so a keeper running a built host must be told it")
 }
 
-/// The exit code of a keeper started with options it cannot run with (`missing_option`), told apart
-/// from 1 (could not start) and 3 (another keeper holds the folder)
 pub(in crate::keeper) const EXIT_USAGE: i32 = 2;
 
-/// The exit code of a keeper an earlier build's keeper started to take over from it: the code that keeper's handoff reads
-/// as "the new keeper gave the handoff up" (its `EXIT_ABORTED`), after which it rolls back and serves on
 pub(in crate::keeper) const EXIT_NO_TAKE_OVER: i32 = 7;
 
-/// The keeper's entry point. Returns the process exit code.
 pub fn run(args: &[String]) -> i32 {
     let opts = parse_args(args);
-    // Started to take an earlier build's keeper over: nothing here can, and that keeper still holds everything
     if opts.take_over_fd.is_some() {
         log("started to take over from another keeper, which this build no longer does (#1895 step 4); leaving everything to it");
         return EXIT_NO_TAKE_OVER;
     }
-    // Before anything opens a descriptor
     let raised = os::raise_descriptor_limit();
     let data = opts.data_dir.clone().unwrap_or_else(super::data_dir);
     if let Some((from, to)) = raised {
@@ -82,18 +61,12 @@ pub fn run(args: &[String]) -> i32 {
         log(&format!("not starting: {why}"));
         return EXIT_USAGE;
     }
-    // Before anything creates the folder: the host leaves a legacy folder alone once the new one
-    // exists, so creating it first would strand the person's data (data-dir.ts).
-    if let Some((from, to)) = super::prepare_default_dir(&data, std::env::var("CC_DEV").as_deref() == Ok("1")) {
-        log(&format!("data folder moved: {} -> {}", from.display(), to.display()));
-    }
-    if let Err(e) = fs::create_dir_all(&data) {
+    if let Err(e) = move_the_legacy_folder_then_create_the_data_folder(&data) {
         log(&format!("cannot create the data folder {}: {e}", data.display()));
         return 1;
     }
     let sock = socket_path(&data);
 
-    // One keeper per data folder.
     let lock = match OpenOptions::new().create(true).read(true).write(true).mode(0o600).open(data.join("keeper.lock")) {
         Ok(f) => f,
         Err(e) => {
@@ -111,14 +84,11 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         }
-        // Someone holds it. If it answers, it is the keeper: defer to it and start no host.
         if let Ok(v) = client::request(&sock, &json!({ "op": "status" }), Duration::from_secs(2)) {
             let pid = v.pointer("/view/keeper/pid").and_then(Value::as_u64).unwrap_or(0);
             log(&format!("another keeper (pid {pid}) already holds {}; leaving the host to it", data.display()));
             return EXIT_ALREADY_RUNNING;
         }
-        // Held but silent: a keeper on its way out (it removes its socket first) or on its way
-        // in (it binds right after locking). Either way the answer is seconds away.
         if Instant::now() >= deadline {
             log("keeper.lock is held by a keeper that does not answer; giving up after 15s");
             return 4;
@@ -127,25 +97,19 @@ pub fn run(args: &[String]) -> i32 {
     }
     record_lock_holder(&lock);
 
-    // A socket left by a keeper that died is ours to replace: we hold the lock.
     let _ = fs::remove_file(&sock);
-    let listener = match os::with_umask(0o077, || UnixListener::bind(&sock)) {
+    let listener = match bind_for_this_user_only_with_no_moment_open_to_others(&sock) {
         Ok(l) => l,
         Err(e) => {
-            // The usual cause is a path over the 104-byte limit for unix sockets.
             log(&format!("cannot listen on {}: {e}", sock.display()));
             return 5;
         }
     };
-    let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
 
-    // A child socket a keeper of beta.48 or older left when it died: no host may take it for a live service (agent-host
-    // `lifecycle/keeper-held.ts`). The host spawns its own children, and an update stops them and continues their turns
-    let _ = fs::remove_file(data.join("children.sock"));
+    remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(&data);
 
     let desired = own_build(&opts);
     let settings = source::load_settings(&data);
-    // The front door: one port and one token for this keeper's whole life (front_door.rs)
     let door = match front_door::new_token().and_then(|t| FrontDoor::open(0, t)) {
         Ok(d) => d,
         Err(e) => {
@@ -184,17 +148,35 @@ pub fn run(args: &[String]) -> i32 {
     serve(keeper)
 }
 
-/// Says in the log where this keeper runs from.
 fn log_origin(origin: &content::Origin) {
     if let content::Origin::Content { dir, .. } = origin {
         log(&format!("running from verified content {}", dir.display()));
     }
 }
 
-/// Writes our pid into the lock file — a description of the holder for someone reading it,
-/// not the lock itself (the flock is). From the start of the file.
 fn record_lock_holder(mut lock: &File) {
     let _ = lock.set_len(0);
     let _ = lock.seek(std::io::SeekFrom::Start(0));
     let _ = writeln!(lock, "{}", std::process::id());
+}
+
+fn move_the_legacy_folder_then_create_the_data_folder(data: &Path) -> std::io::Result<()> {
+    if let Some((from, to)) = super::prepare_default_dir(data, std::env::var("CC_DEV").as_deref() == Ok("1")) {
+        log(&format!("data folder moved: {} -> {}", from.display(), to.display()));
+    }
+    fs::create_dir_all(data)
+}
+
+pub(super) fn bind_for_this_user_only_with_no_moment_open_to_others(sock: &Path) -> std::io::Result<UnixListener> {
+    let listener = bind_born_closed_to_others(sock)?;
+    let _ = fs::set_permissions(sock, fs::Permissions::from_mode(0o600));
+    Ok(listener)
+}
+
+pub(super) fn bind_born_closed_to_others(sock: &Path) -> std::io::Result<UnixListener> {
+    os::with_umask(0o077, || UnixListener::bind(sock))
+}
+
+fn remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(data: &Path) {
+    let _ = fs::remove_file(data.join("children.sock"));
 }

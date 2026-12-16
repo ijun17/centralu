@@ -51,7 +51,7 @@ describe('the weekly test-times refresh opens no pull request itself (#1983)', (
 
 describe('CI bundles carry the release their commit was cut from (#1501)', () => {
   it('fetches the tags and stamps the resolved version before building, on every platform', () => {
-    expect(steps[0]).toMatch(/^uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n(?: {10}#[^\n]*\n)* {10}fetch-depth: 0\n {10}filter: blob:none\n/)
+    expect(steps[0]).toMatch(/^uses: actions\/checkout@[0-9a-f]{40}\n {8}with:\n {10}fetch-depth: 0\n {10}filter: blob:none\n/)
     const stamp = steps.findIndex((s) => s.startsWith('name: Stamp the version'))
     const build = steps.findIndex((s) => s.startsWith('name: Build bundle'))
     expect(stamp).toBeGreaterThan(-1)
@@ -373,14 +373,14 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           '        id: image',
           '        run: echo "name=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"',
           '',
-          '      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           '        with:',
           '          path: ~/.cache/ms-playwright',
           `          key: playwright-\${{ runner.os }}-\${{ steps.playwright.outputs.version }}-${browser}`,
           '',
           '      - name: Restore the apt packages of an earlier run',
           '        id: debs',
-          '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           '        with:',
           '          path: ${{ runner.temp }}/apt-debs',
           `          key: ${debsKey(browser)}`,
@@ -408,7 +408,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           "        if: steps.debs.outputs.cache-hit != 'true'",
           '        run: bash .github/scripts/apt-deb-cache.sh save "$RUNNER_TEMP/apt-debs"',
           '',
-          '      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+          '      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
           "        if: steps.debs.outputs.cache-hit != 'true' && steps.kept.outputs.count != '0'",
           '        with:',
           '          path: ${{ runner.temp }}/apt-debs',
@@ -1182,7 +1182,7 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
 })
 
 type Step = { name?: string; uses?: string; run?: string; if?: string; id?: string; with?: Record<string, string>; env?: Record<string, string>; 'timeout-minutes'?: number; 'continue-on-error'?: boolean }
-type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown> }; name?: string }
+type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; name?: string; 'runs-on'?: string; env?: Record<string, string> }
 const fullWorkflow = parseDocument(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, WorkflowJob> }
 
 describe('every Linux job that installs system packages does it through the apt-packages action (#1603)', () => {
@@ -1281,6 +1281,11 @@ describe('every Linux job that installs system packages does it through the apt-
       expect(listKey('libfoo-dev build-essential file')).not.toBe(a)
     })
 
+    it('hands the package list to apt-install.sh unquoted, so each package is an argument of its own and not one name with spaces in it', () => {
+      const install = action.runs.steps.find((s) => s.name === 'Install the packages')!
+      expect(install.run).toMatch(/apt-install\.sh" \$PACKAGES$/)
+    })
+
     it("carries no limit or continue-on-error of its own: the caller's step has the limit, and each try of the script", () => {
       for (const s of action.runs.steps) {
         expect(s, s.name).not.toHaveProperty('timeout-minutes')
@@ -1355,5 +1360,117 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect(one.filter((t) => two.includes(t))).toEqual([])
     const secs = (l: string[]) => l.reduce((n, t) => n + durations[t]!, 0)
     expect(Math.abs(secs(one) - secs(two))).toBeLessThanOrEqual(20)
+  })
+})
+
+describe('the bundles start on the oldest systems they promise, and one failing hides no other', () => {
+  const bundle = fullWorkflow.jobs.bundle!
+  const rows = bundle.strategy!.matrix.include as { target: string; runner: string }[]
+  const release = parseDocument(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, WorkflowJob> }
+  const runnerOf = (list: { target: string; runner: string }[], target: string) => list.find((r) => r.target === target)?.runner
+
+  it('builds and publishes Linux on ubuntu-22.04, the oldest image with webkit2gtk-4.1: the binary and the pty.node compiled beside it are bound to its glibc', () => {
+    const published = release.jobs.platform!.strategy!.matrix.include as { target: string; runner: string }[]
+    for (const list of [rows, published]) {
+      expect(runnerOf(list, 'linux-x64')).toBe('ubuntu-22.04')
+      expect(runnerOf(list, 'linux-arm64')).toBe('ubuntu-22.04-arm')
+    }
+  })
+
+  it('lets every platform finish when one fails, so a broken Linux bundle does not hide a working macOS one', () => {
+    expect(bundle.strategy!['fail-fast']).toBe(false)
+  })
+
+  it('stages the portable Windows folder from the host bundle:host just wrote, not the copy under target/release that a build script the cache skipped leaves old', () => {
+    const stage = bundle.steps.find((s) => s.name === 'Stage the portable Windows folder')!
+    expect(stage.run).toContain('Copy-Item -Recurse "$tauri/resources/host" "$out/resources/host"')
+    expect(stage.run).not.toMatch(/target\/release\/resources/)
+  })
+})
+
+describe("the jobs that start the app, a host or a keeper keep away from the person's data and the runners' limits", () => {
+  const job = (id: string) => fullWorkflow.jobs[id]!
+
+  it("points CC_DATA_DIR at the runner's temp folder before anything is set up, in a step because a job's env cannot read the runner context", () => {
+    for (const id of ['e2e', 'e2e-chromium', 'ux-tasks', 'keeper', 'keeper-linux']) {
+      const steps = job(id).steps
+      const point = steps.findIndex((s) => s.name === 'Point CC_DATA_DIR at a temporary folder')
+      expect(steps[point]?.run, id).toBe('echo "CC_DATA_DIR=$RUNNER_TEMP/centralu-data" >> "$GITHUB_ENV"')
+      expect(point, id).toBeLessThan(steps.findIndex((s) => s.uses === './.github/actions/setup'))
+    }
+    const remote = job('host-tests-remote-node').steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
+    expect(remote.env!.CC_DATA_DIR).toBe('${{ runner.temp }}/centralu-data')
+  })
+
+  it("builds the keeper into the crate's own target folder, the only place under the workspace that rust-cache keeps", () => {
+    for (const id of ['keeper', 'keeper-linux']) expect(job(id).env?.KEEPER_TARGET_DIR, id).toBe('${{ github.workspace }}/apps/desktop/src-tauri/target')
+  })
+
+  it("runs the keeper crate's unit tests on macOS and on Linux, whose kernels answer differently about a swapped executable and a process group", () => {
+    const tests = 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib'
+    expect(job('keeper')['runs-on']).toMatch(/^macos-/)
+    expect(job('keeper-linux')['runs-on']).toMatch(/^ubuntu-/)
+    for (const id of ['keeper', 'keeper-linux']) expect(job(id).steps.some((s) => s.run === tests), id).toBe(true)
+  })
+
+  it('asks for at most five macOS runners at once, all GitHub gives this account: a sixth job would wait for one', () => {
+    const count = (j: WorkflowJob) => {
+      const matrix = j.strategy?.matrix ?? {}
+      const runsOn = j['runs-on'] ?? ''
+      if (runsOn === '${{ matrix.runner }}') {
+        const listed = (matrix.include as { runner: string }[] | undefined)?.map((r) => r.runner) ?? (matrix.runner as string[])
+        return listed.filter((r) => r.startsWith('macos-')).length
+      }
+      if (!runsOn.startsWith('macos-')) return 0
+      return Object.entries(matrix).filter(([k]) => k !== 'include' && k !== 'exclude').reduce((n, [, v]) => n * (Array.isArray(v) ? v.length : 1), 1)
+    }
+    const mac = Object.values(fullWorkflow.jobs).reduce((n, j) => n + count(j), 0)
+    expect(mac).toBeGreaterThan(0)
+    expect(mac).toBeLessThanOrEqual(5)
+  })
+
+  it("uploads main's bundle size record even when verify failed and keeps it 90 days, so a quiet spell on main leaves the next runs one to compare with", () => {
+    const keep = job('verify').steps.find((s) => s.with?.name === 'bundle-size')! as Step & { with: Record<string, unknown> }
+    expect(keep.if).toBe('${{ !cancelled() }}')
+    expect(keep.with['retention-days']).toBe(90)
+    expect(keep.with.overwrite).toBe(true)
+  })
+
+  it("runs a shard's second part when its first failed, each part's blob report in a folder of its own, since a run empties the folder it starts in", () => {
+    const shard = readFileSync(new URL('../.github/scripts/e2e-shard.sh', import.meta.url), 'utf8')
+    expect(shard).toContain('PLAYWRIGHT_BLOB_OUTPUT_DIR="blob-report/$part"')
+    expect(shard).toMatch(/--trace=retain-on-failure \|\| status=\$\?\ndone\nexit "\$status"/)
+  })
+})
+
+describe('a workflow that holds a secret or a write token runs no code it was handed', () => {
+  const read = (path: string) => parseDocument(readFileSync(new URL(path, import.meta.url), 'utf8')).toJS() as { on?: Record<string, unknown>; permissions?: unknown; jobs?: Record<string, WorkflowJob>; runs?: { steps: Step[] } }
+  const workflows = readdirSync(new URL('../.github/workflows/', import.meta.url)).filter((f) => /[.]ya?ml$/.test(f)).map((f) => [`workflows/${f}`, read(`../.github/workflows/${f}`)] as const)
+  const actions = readdirSync(new URL('../.github/actions/', import.meta.url)).map((d) => [`actions/${d}`, read(`../.github/actions/${d}/action.yml`)] as const)
+  const workflowOf = (name: string) => workflows.find(([f]) => f === `workflows/${name}`)![1]
+
+  it('pastes no input or event text into a script, where the expression is put before the shell parses it: a value with a quote would run', () => {
+    const steps = [...workflows, ...actions].flatMap(([file, doc]) => [...Object.values(doc.jobs ?? {}).flatMap((j) => j.steps ?? []), ...(doc.runs?.steps ?? [])].map((s) => [file, s.run ?? ''] as const))
+    expect(steps.length).toBeGreaterThan(50)
+    expect(steps.filter(([, run]) => /\$\{\{\s*(?:inputs\.|github\.event\.|github\.head_ref)/.test(run)).map(([file, run]) => `${file}: ${run}`)).toEqual([])
+  })
+
+  it("posts to Discord for a fork's pull request with secrets, so it checks out the base branch's scripts alone, keeps no token and installs nothing", () => {
+    const notify = workflowOf('discord-notify.yml')
+    expect(Object.keys(notify.on!)).toContain('pull_request_target')
+    expect(Object.keys(notify.on!)).not.toContain('pull_request')
+    expect(notify.permissions).toEqual({})
+    const steps = notify.jobs!.notify!.steps
+    const checkout = steps.find((s) => s.uses?.startsWith('actions/checkout@'))!
+    expect(checkout.with).toEqual({ ref: '${{ github.event.repository.default_branch }}', 'sparse-checkout': '.github/scripts', 'persist-credentials': false })
+    expect(steps.map((s) => s.run ?? '').join('\n')).not.toMatch(/\b(?:pnpm|npm|yarn|npx)\b/)
+  })
+
+  it('pushes the weekly test times from a job that installs nothing and runs no repository code, after a job that installs and keeps no token', () => {
+    const jobs = workflowOf('test-durations.yml').jobs!
+    expect(jobs.refresh!.steps.find((s) => s.uses?.startsWith('actions/checkout@'))!.with).toMatchObject({ 'persist-credentials': false })
+    const open = jobs.open!.steps
+    expect(open.map((s) => s.uses?.split('@')[0]).filter(Boolean)).toEqual(['actions/checkout', 'actions/download-artifact'])
+    expect(open.map((s) => s.run ?? '').join('\n')).not.toMatch(/\b(?:pnpm|npm|npx|node|tsx)\b|bash \./)
   })
 })

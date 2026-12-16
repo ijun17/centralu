@@ -680,11 +680,12 @@ running, possibly the very session doing the work.
   a triple-slash reference and `/* @vite-ignore */`, and its fix takes them out
   (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The app template a new app
   starts from (`packages/agent-host/app-template/`) keeps its comments: it is the person's file to
-  edit, and they teach whoever edits it. Rust, CSS, shell, workflow YAML and the scripts inside HTML
-  follow in #2866's second stage.
-- **A promise of later work is an issue, never a sentence in code** (#2488). Until the other kinds
-  of file carry no comments, `guard/promises` (tooling/promises.ts) reads theirs: a `TODO`, "a later
-  release removes …" or "not supported yet" names `#N` or says "dropped: <why>".
+  edit, and they teach whoever edits it. Rust, CSS, shell scripts and YAML carry none either:
+  `tooling/no-comments-files.ts` refuses them but a shebang, and
+  `pnpm exec tsx tooling/no-comments-files.ts --fix <files>` takes them out. An Action's version
+  is the `version` beside its SHA in `tooling/action-pins.json`, which `tooling/actions-pinned.test.ts` holds
+  every `uses:` to.
+- **A promise of later work is an issue, never a sentence in code** (#2488).
 - Tests are titled with the behaviour they describe. When one breaks, the title alone
   should tell you what fell over.
 - Documents are written in English — see [Language](#language).

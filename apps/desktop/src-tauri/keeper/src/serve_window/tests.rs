@@ -3,7 +3,6 @@ use crate::host_proc::{resolve_node, HostLaunch, Launcher, Supervisor};
 use crate::start_plan::{plan, Build, Env, Facts, Host, Os, Shell};
 use std::sync::Mutex;
 
-/// What `serve --connection` prints, after whatever a login shell said first
 fn line(takes: &str, protocol: u32) -> String {
     format!("some motd\r\n{{\"v\":1,\"port\":17176,\"token\":\"t\",\"version\":\"0.1.0\",\"protocolVersion\":{protocol},\"dataDir\":\"C:/d\",\"hostRunning\":true{takes}}}\r\n")
 }
@@ -14,7 +13,6 @@ fn reads_the_protocol_and_whether_it_takes_window_from_the_last_connection_line(
         parse_connection_line(&line(r#","takes":["from","window"]"#, 1)),
         Some(ServeLine { protocol_version: 1, takes_window: true, version: Some("0.1.0".into()) })
     );
-    // A serve from before --window: `takes` without it, or no `takes` at all (beta.28)
     assert_eq!(parse_connection_line(&line(r#","takes":["from"]"#, 1)).map(|l| l.takes_window), Some(false));
     assert_eq!(parse_connection_line(&line("", 1)).map(|l| l.takes_window), Some(false));
     assert_eq!(parse_connection_line("CENTRALU-NOT-FOUND\n"), None);
@@ -37,7 +35,6 @@ fn uses_only_a_serve_that_takes_window_and_speaks_the_windows_protocol() {
     }
 }
 
-/// A packaged Windows window with serve installed in its data folder, the serve's answer read as the window reads it
 fn windows_plan(serve_said: Option<&str>, window_protocol: u32) -> Option<Host> {
     let window = WindowBundle { protocol: window_protocol, min_peer: Some("0.1.0-beta.57".into()) };
     let choice = choose(serve_said.and_then(parse_connection_line).as_ref(), Some(&window));
@@ -53,8 +50,6 @@ fn windows_plan(serve_said: Option<&str>, window_protocol: u32) -> Option<Host> 
     plan(&f).host
 }
 
-/// A serve that cannot serve the window (an older one, one on another protocol, one that did not answer) leaves the
-/// window its bundled host, as a window without serve has
 #[test]
 fn an_older_serve_a_serve_on_another_protocol_and_one_that_did_not_answer_leave_the_window_its_bundled_host() {
     assert_eq!(windows_plan(Some(&line(r#","takes":["from","window"]"#, 1)), 1), Some(Host::Serve));
@@ -63,8 +58,6 @@ fn an_older_serve_a_serve_on_another_protocol_and_one_that_did_not_answer_leave_
     assert_eq!(windows_plan(None, 1), Some(Host::Bundle), "no answer");
 }
 
-/// #2532: a serve older than the oldest peer the window's build works with lacks the Assistant's new names the window
-/// calls, so the window runs its own host; a local build counts as its base, a build from source is not judged
 #[test]
 fn a_serve_older_than_the_windows_oldest_peer_leaves_the_window_its_bundled_host() {
     let serve = |version: &str| format!("{{\"v\":1,\"port\":1,\"version\":\"{version}\",\"protocolVersion\":1,\"takes\":[\"window\"]}}");
@@ -100,17 +93,14 @@ fn reads_the_windows_protocol_from_its_bundled_hosts_bundle_info() {
 fn falls_back_for_good_after_a_serve_attempt_that_never_got_ready_and_not_after_one_that_did() {
     let f = ServeFallback::default();
     assert_eq!(f.next(), Pick::Serve);
-    // It got ready, then its host went: the next attempt tries serve again
     f.ready();
     assert_eq!(f.next(), Pick::Serve);
-    // This one ended before its ready line
     assert_eq!(f.next(), Pick::Bundle);
     assert!(f.fell_back());
     f.ready();
     assert_eq!(f.next(), Pick::Bundle, "for the rest of the window's life");
 }
 
-/// A launcher the window would start: `.cmd` on Windows, a shell script elsewhere, printing `out` after `wait_s`
 fn fake_launcher(name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("cc-serve-ask-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -146,8 +136,6 @@ fn asks_the_launcher_for_its_connection_line_and_gives_up_on_one_that_hangs() {
     assert!(t0.elapsed() < Duration::from_secs(10), "it waited {:?}", t0.elapsed());
 }
 
-/// End to end: `serve --window` ends before its ready line (here, a serve that refuses the
-/// option), and the window's next attempt is its bundled host, which comes up
 #[test]
 fn a_serve_window_that_ends_before_its_ready_line_leaves_a_working_bundled_host() {
     struct Seen(Mutex<Vec<HostStatus>>);
@@ -163,9 +151,7 @@ fn a_serve_window_that_ends_before_its_ready_line_leaves_a_working_bundled_host(
         let node = node.clone();
         Arc::new(move || {
             let script = match fallback.next() {
-                // What a serve from before --window answers
                 Pick::Serve => "process.stderr.write('unknown option for serve: --window\\n'); process.exit(2)",
-                // The bundled host: its ready line, then it runs until its stdin ends
                 Pick::Bundle => "console.log(JSON.stringify({ ready: true, port: 4242, token: 't' })); process.stdin.on('end', () => process.exit(0)); process.stdin.resume()",
             };
             Ok(HostLaunch { program: node.clone(), args: vec!["-e".into(), script.into()], env: Vec::new(), token: None })
@@ -185,22 +171,18 @@ fn a_serve_window_that_ends_before_its_ready_line_leaves_a_working_bundled_host(
     assert!(seen.0.lock().unwrap().iter().any(|s| matches!(s, HostStatus::Ready(_))));
 }
 
-/// What `serve --stop` prints (`answerLine`), after whatever a login shell said first
 fn stop_line(ok: bool, was_running: bool, message: &str) -> String {
     format!("some motd\r\n{{\"v\":1,\"stop\":{{\"ok\":{ok},\"wasRunning\":{was_running},\"message\":{}}}}}\r\n", serde_json::to_string(message).unwrap())
 }
 
-/// The answer for a folder held by another Centralu host, which serve leaves alone
 const HELD_BY_OTHER: &str = r#"{"v":1,"stop":{"ok":true,"wasRunning":false,"heldByOther":true,"message":"centralu serve is not running for C:/d. It belongs to another Centralu host (pid 7), started by the app; not stopping it"}}"#;
 
 #[test]
 fn reads_serve_stops_answer_as_stopped_unless_it_says_the_host_is_still_there() {
     assert_eq!(parse_stop_line(&stop_line(true, true, "")), Ok(StopAnswer::Stopped));
-    // Nothing ran when it looked: not a stop, since one may be starting
     assert_eq!(parse_stop_line(&stop_line(true, false, "no centralu serve has run for C:/d")), Ok(StopAnswer::NotRunning));
     assert_eq!(parse_stop_line(&stop_line(false, true, "the host is busy")), Err("the host is busy".to_string()));
     assert!(parse_stop_line(&stop_line(false, true, "")).is_err());
-    // Held by another Centralu host: nothing was stopped, and the dialog says whose it is
     assert!(parse_stop_line(HELD_BY_OTHER).unwrap_err().contains("belongs to another Centralu host (pid 7)"));
     assert!(parse_stop_line("CENTRALU-NOT-FOUND\n").is_err());
     assert!(parse_stop_line("").is_err());
@@ -214,12 +196,10 @@ fn stops_the_serve_host_through_the_launcher_and_reports_what_it_could_not_stop(
     assert_eq!(stop_serve(&refused, Duration::from_secs(20)), Err("the lock names pid 7, which centralu serve did not start".to_string()));
     let hung = fake_launcher("stop-hung", "{}", 30);
     assert_eq!(stop_serve(&hung, Duration::from_millis(800)), Err("centralu serve --stop gave no answer in time".to_string()));
-    // A launcher that is not there never ran: it is said so, not that it gave no answer
     let gone = std::env::temp_dir().join(format!("cc-serve-stop-gone-{}", std::process::id())).join("centralu");
     assert!(stop_serve(&gone, Duration::from_secs(5)).unwrap_err().starts_with("centralu serve --stop could not be started"));
 }
 
-/// A launcher that records its arguments and `CENTRALU_STOP_BY` in `args.txt` beside it and answers `answer`: `.cmd` on Windows, a shell script elsewhere
 fn recording_launcher(name: &str, answer: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("cc-serve-stop-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -242,7 +222,6 @@ fn recording_launcher(name: &str, answer: &str) -> (std::path::PathBuf, std::pat
     (launcher, marker)
 }
 
-/// A host whose attempt of this window has begun (`next`) and, when `ready`, said so
 fn host_in(launcher: std::path::PathBuf, ready: bool) -> (ServeHost, Arc<ServeFallback>) {
     let fallback = Arc::new(ServeFallback::default());
     assert_eq!(fallback.next(), Pick::Serve);
@@ -252,20 +231,17 @@ fn host_in(launcher: std::path::PathBuf, ready: bool) -> (ServeHost, Arc<ServeFa
     (ServeHost::new(launcher, fallback.clone()), fallback)
 }
 
-/// #1466: "Quit completely" in a window on the serve host stops that host with `serve --stop`, and says why when it cannot
 #[test]
 fn quit_completely_on_the_serve_host_runs_serve_stop_as_a_quit_and_says_why_it_could_not() {
     let (launcher, marker) = recording_launcher("ok", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
     let (host, _) = host_in(launcher, true);
     assert_eq!(host.stop(), Ok(()));
-    // `CENTRALU_STOP_BY=quit`: the mark a linked hub words as "by quitting Centralu there"
     assert_eq!(std::fs::read_to_string(&marker).unwrap().trim(), "serve --stop quit");
 
     let (launcher, _) = recording_launcher("refused", r#"{"v":1,"stop":{"ok":false,"wasRunning":true,"message":"the host is busy"}}"#);
     let (host, _) = host_in(launcher, true);
     assert_eq!(host.stop(), Err("the host is busy".to_string()), "the dialog stays open and says why");
 
-    // The folder is held by another Centralu host: nothing was stopped, so the window does not quit as if it had
     let (launcher, _) = recording_launcher("held", HELD_BY_OTHER);
     let (host, _) = host_in(launcher, true);
     assert!(host.stop().unwrap_err().contains("belongs to another Centralu host"));
@@ -275,14 +251,12 @@ fn quit_completely_on_the_serve_host_runs_serve_stop_as_a_quit_and_says_why_it_c
 fn a_window_that_fell_back_to_its_own_host_stops_nothing_through_serve() {
     let (launcher, marker) = recording_launcher("fallback", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
     let (host, fallback) = host_in(launcher, false);
-    fallback.next(); // the serve attempt ended before its ready line
+    fallback.next();
     assert!(!host.active());
     assert_eq!(host.stop(), Ok(()));
     assert!(!marker.exists(), "the bundled host the window runs is stopped by quitting");
 }
 
-/// #1964: a stop 0.7 s after `serve --window` began, before its host comes up at 1.7 s, waits for that host and
-/// stops it, rather than answer "not running" and leave it running after the window quits
 #[test]
 fn a_stop_while_the_serve_host_is_starting_waits_for_it_and_stops_it() {
     let (host, fallback) = host_in(std::path::PathBuf::from("unused"), false);
@@ -314,7 +288,6 @@ fn a_not_running_answer_given_as_an_attempt_began_is_asked_again() {
             let mut n = asked.lock().unwrap();
             *n += 1;
             if *n == 1 {
-                // The window's supervisor began an attempt while serve --stop looked, and the host was not there yet
                 fallback.next();
                 let ready = fallback.clone();
                 std::thread::spawn(move || {
@@ -329,7 +302,6 @@ fn a_not_running_answer_given_as_an_attempt_began_is_asked_again() {
         Duration::from_secs(20),
     );
     assert_eq!(r, Ok(()));
-    // Not running with nothing starting is a stop that needs none
     let (host, _) = host_in(std::path::PathBuf::from("unused"), true);
     assert_eq!(host.stop_with(|| Ok(StopAnswer::NotRunning), Duration::from_secs(20)), Ok(()));
 }
@@ -343,7 +315,6 @@ fn a_stop_gives_up_with_a_message_when_the_host_never_finishes_starting() {
     assert!(t0.elapsed() < Duration::from_secs(10));
 }
 
-/// What the supervisor reports and stops is what the slot holds (`Supervisor::build`, `stop_agents`)
 #[test]
 fn the_slot_reports_serve_while_the_window_runs_on_it_and_stops_it() {
     let slot = ServeSlot::default();
@@ -356,7 +327,7 @@ fn the_slot_reports_serve_while_the_window_runs_on_it_and_stops_it() {
     assert_eq!(slot.stop(), Ok(()));
     assert_eq!(std::fs::read_to_string(&marker).unwrap().trim(), "serve --stop quit");
     fallback.next();
-    fallback.next(); // the serve attempt ended before its ready line: the bundled host
+    fallback.next();
     assert!(!slot.serving());
     slot.remember(None);
     assert!(!slot.serving());

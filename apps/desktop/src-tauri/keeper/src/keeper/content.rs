@@ -1,16 +1,3 @@
-//! Verified content, from the keeper's side (docs/plans/thin-shell.md §4, §5).
-//!
-//! A macOS release starts its keeper through the shell, which verifies the window's signed content,
-//! copies it into `<data>/content/<version>/` and starts `centralu-keeper` from that copy. Such a
-//! keeper and everything it starts are judged by macOS as the shell, so they must only ever run code
-//! the project signed: its hosts run from that copy as they are (`version_dir_of`, `source::Copies`).
-//! A Linux window starts its host directly (#1895 step 4 PR 7).
-//!
-//! What this holds (a keeper runs one build for its life, #1895 step 4, PR 4): where a keeper runs
-//! from (`Origin`), the cleanup of `<data>/content/`, and the verifier's checks under the shell's rules,
-//! which the window runs again after the shell refused its content to say which file or check failed
-//! (`diagnose`).
-
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -19,12 +6,8 @@ use content_verify::{read_verified_manifest, remove_content, Error, Expect, Faul
 
 use super::exe::KEEPER_EXE;
 
-/// `<data>/content/`: one folder per app version, each a verified, read-only copy. The shell's
-/// `run::CONTENT_DIR`; the shell's tests check the two agree.
 pub const CONTENT_DIR: &str = "content";
-/// `<data>/content/highest-started`: the downgrade floor (the shell's `run::FLOOR_FILE`).
 pub const FLOOR_FILE: &str = "highest-started";
-/// Where in the content the host is (the shell's `run::HOST_DIR`).
 pub const HOST_DIR: &str = "host";
 
 pub fn content_root(data: &Path) -> PathBuf {
@@ -35,23 +18,17 @@ pub fn floor_path(data: &Path) -> PathBuf {
     content_root(data).join(FLOOR_FILE)
 }
 
-/// `<data>/content/<version>/`. `Version::parse` admits only digits, letters, dots and dashes, never
-/// a path, and every caller has a version that parsed.
 pub fn version_dir(data: &Path, version: &str) -> PathBuf {
     content_root(data).join(version)
 }
 
-/// Where the running keeper's own executable is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// `<data>/content/<version>/centralu-keeper`: started by the shell.
     Content { dir: PathBuf, version: String },
-    /// Anything else: the window's bundle, a debug build, a test's build folder.
     Direct,
 }
 
 impl Origin {
-    /// This keeper's content folder, never removed while it runs (`source::Copies`).
     pub fn dir(&self) -> Option<&Path> {
         match self {
             Origin::Content { dir, .. } => Some(dir),
@@ -60,9 +37,6 @@ impl Origin {
     }
 }
 
-/// Where the keeper at `exe` runs from, for the data folder `data`. Both are resolved first, so a
-/// data folder reached through a symlink (`/tmp` on macOS) still matches. The folder returned is
-/// spelled from `data` as given, as every other path the keeper makes is.
 pub fn origin_of(exe: &Path, data: &Path) -> Origin {
     let resolve = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let exe = resolve(exe);
@@ -77,7 +51,6 @@ pub fn origin_of(exe: &Path, data: &Path) -> Origin {
     Origin::Content { dir: version_dir(data, version), version: version.to_string() }
 }
 
-/// The running keeper's own origin.
 pub fn own_origin(data: &Path) -> Origin {
     match std::env::current_exe() {
         Ok(exe) => origin_of(&exe, data),
@@ -85,9 +58,6 @@ pub fn own_origin(data: &Path) -> Origin {
     }
 }
 
-/// `<data>/content/<version>/` when `host_dir` is that folder's `host/` (as given, or resolved).
-/// Host folders there are verified and read-only: hosts run from them as they are, never from a copy
-/// in `<data>/hosts/` (thin-shell.md §5).
 pub fn version_dir_of(data: &Path, host_dir: &Path) -> Option<PathBuf> {
     let within = |root: &Path, dir: &Path| -> Option<String> {
         let mut parts = dir.strip_prefix(root).ok()?.components();
@@ -104,19 +74,12 @@ pub fn version_dir_of(data: &Path, host_dir: &Path) -> Option<PathBuf> {
     Some(version_dir(data, &version))
 }
 
-/// Why content would be refused. The ids are the shell's where the meaning is the same
-/// (`content`, `downgrade`), so the window can say them the same way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     pub reason: &'static str,
     pub message: String,
-    /// Which check of the verifier refused (`check_id`), for the window to word; None when no check did (a copy
-    /// that failed, a build that names no content).
     pub check: Option<&'static str>,
-    /// The listed file the refusal is about, when it is about one.
     pub file: Option<String>,
-    /// For a file whose hash differs: the hash the signed manifest lists and the one the file has, lowercase hex. The
-    /// window may show these (it checks they are hex); `message` is free text for the log only.
     pub hashes: Option<(String, String)>,
 }
 
@@ -125,27 +88,18 @@ impl Refusal {
         Refusal { reason, message: message.into(), check: None, file: None, hashes: None }
     }
 
-    /// Says which check of the verifier this refusal is: its id and the file it is about.
     pub fn because(mut self, e: &Error) -> Refusal {
         self.check = Some(check_id(e));
         self.file = file_of(e).map(String::from);
         self
     }
 
-    /// Names a check that is not a verifier error (`downgrade` is one, but its words are the keeper's own).
     pub fn with_check(mut self, check: &'static str) -> Refusal {
         self.check = Some(check);
         self
     }
 }
 
-/**
- * Which check of the verifier refused, as a stable id the window words in its own dialog
- * (`refusal` in the app). Written here, over the crate's `Error`, because the shell pins that crate's
- * bytes: it cannot gain a method for this without a new shell version. The match has no wildcard, so
- * a new refusal in the verifier fails to compile here until it is given an id. An id never changes
- * meaning; the window reads an id it does not know as "not what the project signed".
- */
 pub fn check_id(e: &Error) -> &'static str {
     match e {
         Error::Missing(_) => "missing-file",
@@ -171,7 +125,6 @@ pub fn check_id(e: &Error) -> &'static str {
     }
 }
 
-/// The listed file a refusal is about, when it is about one.
 pub fn file_of(e: &Error) -> Option<&str> {
     match e {
         Error::BadPath { path, .. } | Error::SizeMismatch { path, .. } => Some(path),
@@ -188,7 +141,6 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// What the check needs from the world, so tests can bring their own keys and platform.
 pub struct Verifier<'a> {
     pub keys: &'a [TrustedKey],
     pub platform: String,
@@ -200,16 +152,10 @@ impl Verifier<'_> {
         Expect { platform: self.platform.clone(), shell_version: None }
     }
 
-    /**
-     * Reads the content at `src` and checks everything that does not need its files: the signature
-     * over the manifest, the platform, that it holds a keeper and a host, and that its version is not
-     * below the floor. Nothing is written. Returns the manifest and its exact bytes.
-     */
     pub fn check(&self, data: &Path, src: &Path) -> Result<(Manifest, Vec<u8>), Refusal> {
         if !fs::metadata(src).map(|m| m.is_dir()).unwrap_or(false) {
             return Err(Refusal::new("no-content", format!("the new build carries no signed content at {}", src.display())));
         }
-        // Never content from under `<data>/content/`: that is the shell's copy, checked against, never a source.
         let resolve = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         if src.starts_with(content_root(data)) || resolve(src).starts_with(content_root(&resolve(data))) {
             return Err(Refusal::new("content", format!("{} is inside the folder the keeper copies into", src.display())));
@@ -223,7 +169,6 @@ impl Verifier<'_> {
             return Err(Refusal::new("content", format!("the new build's content has no {HOST_DIR}/main.mjs")));
         }
         let floor = floor_path(data);
-        // As the shell: an unreadable floor is said and ignored, not a reason to refuse every update.
         let highest = read_highest_seen(&floor).unwrap_or_else(|e| {
             (self.log)(&format!("ignoring an unreadable {}: {e}", floor.display()));
             None
@@ -240,11 +185,7 @@ impl Verifier<'_> {
     }
 
 }
-/// The verifier's error as a refusal, worded for the window. The shell's `run::refusal`, without the
-/// shell version.
 impl Verifier<'_> {
-    /// The verifier's error as a refusal: worded for the window, naming the check and the file, and for a
-    /// file that does not match its hash, saying which hash the signed manifest lists and which the file has.
     fn refusal(&self, e: Error, src: &Path) -> Refusal {
         let mut r = refusal_text(&e, src).because(&e);
         if let Error::HashMismatch(path) = &e {
@@ -256,8 +197,6 @@ impl Verifier<'_> {
         r
     }
 
-    /// (the hash the signed manifest lists, the file's hash) for `path` in the content at `src`: read again, since the
-    /// verifier's error names the file and not the hashes (the pinned shell's crate cannot be changed to carry them).
     fn hash_detail(&self, src: &Path, path: &str) -> Option<(String, String)> {
         let (manifest, _) = read_verified_manifest(src, self.keys, &self.expect()).ok()?;
         let entry = manifest.files.iter().find(|f| f.path == path)?;
@@ -266,8 +205,6 @@ impl Verifier<'_> {
     }
 }
 
-/// The first component of the listed path `rel` under `root` that is a symlink (the folders on the way as well as the file),
-/// as it is written in `rel`; None when none is. Checked one prefix at a time, as the verifier walks a path.
 fn through_symlink(root: &Path, rel: &str) -> Option<String> {
     let mut so_far = String::new();
     for part in rel.split('/') {
@@ -282,12 +219,6 @@ fn through_symlink(root: &Path, rel: &str) -> Option<String> {
     None
 }
 
-/**
- * The SHA-256 of a listed file `rel` under `root`, in lowercase hex, read as the verifier reads one: no component of the
- * path a symlink (`through_symlink`, the last one also by `O_NOFOLLOW`), not blocking on a FIFO, only a regular file
- * (checked on the opened descriptor), and no further than one byte past `size`. `Ok(None)` when it is longer than that (it
- * cannot be the listed file, and is not read to its end).
- */
 fn hash_listed(root: &Path, rel: &str, size: u64) -> std::io::Result<Option<String>> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
@@ -316,13 +247,6 @@ fn hash_listed(root: &Path, rel: &str, size: u64) -> std::io::Result<Option<Stri
     Ok(Some(content_verify::hex(&hasher.finalize())))
 }
 
-/**
- * Why the content at `src` would be refused, found by reading it again: the shell's checks (`Verifier::check`),
- * then every listed file's size and hash. For the window to say after the shell refused its own content
- * (the shell's status carries one sentence and no hashes, and its crate cannot change without a new shell version).
- * Reads and hashes; starts, copies and changes nothing. None when nothing is wrong with it now (the refusal was
- * the copy's, or the content changed since).
- */
 pub fn diagnose_with(v: &Verifier, data: &Path, src: &Path) -> Option<Refusal> {
     let (manifest, _) = match v.check(data, src) {
         Ok(c) => c,
@@ -366,7 +290,6 @@ pub fn diagnose_with(v: &Verifier, data: &Path, src: &Path) -> Option<Refusal> {
     None
 }
 
-/// `diagnose_with` under the built-in keys and this platform, as the shell checks.
 pub fn diagnose(data: &Path, src: &Path) -> Option<Refusal> {
     let keys = super::keys::trusted_keys().ok()?;
     let log = |_: &str| ();
@@ -383,13 +306,6 @@ fn refusal_text(e: &Error, src: &Path) -> Refusal {
     }
 }
 
-/**
- * Which entries of `<data>/content/` to remove: every version folder not in `keep`, and every
- * `.<version>.partial-*` folder a copy that died left behind (`stale` says which partial folders are
- * old enough to be leftovers; one being written right now belongs to a copy in progress, the shell's
- * or a Linux window's). Anything else there (`highest-started`, its temporary files, a stray file) is left
- * alone.
- */
 pub fn stale_content(entries: &[(String, bool)], keep: &[String], stale: &dyn Fn(&str) -> bool) -> Vec<String> {
     entries
         .iter()
@@ -405,7 +321,6 @@ pub fn stale_content(entries: &[(String, bool)], keep: &[String], stale: &dyn Fn
         .collect()
 }
 
-/// Removes what `stale_content` names. Returns what was removed, as `content/<name>`.
 pub(super) fn clean(data: &Path, keep: &[PathBuf], stale: &dyn Fn(&Path) -> bool) -> Vec<String> {
     let root = content_root(data);
     let Ok(entries) = fs::read_dir(&root) else { return Vec::new() };
@@ -413,7 +328,6 @@ pub(super) fn clean(data: &Path, keep: &[PathBuf], stale: &dyn Fn(&Path) -> bool
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_str()?.to_string();
-            // Not followed: a symlink named like a version is not a copy this keeper made.
             Some((name, e.file_type().map(|t| t.is_dir()).unwrap_or(false)))
         })
         .collect();

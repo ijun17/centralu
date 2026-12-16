@@ -1,6 +1,3 @@
-//! One start: verify, copy (or verify the copy already there), refuse a downgrade, start the keeper
-//! from the copy, wait for it to answer.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -13,12 +10,8 @@ use content_verify::{read_verified_manifest, Error, Expect, Fault, Manifest, Pla
 use crate::args::Args;
 use crate::{Reason, Refusal, READY_TIMEOUT, SHELL_VERSION};
 
-/// `<data>/content/`: one folder per app version, each a verified, read-only copy.
 pub const CONTENT_DIR: &str = "content";
-/// `<data>/content/highest-started`: the newest app version this data folder has started, the floor a
-/// downgrade is measured against. Raised by every start, set by a rollback.
 pub const FLOOR_FILE: &str = "highest-started";
-/// Where in the content the host is, as the window's bundle lays it out.
 pub const HOST_DIR: &str = "host";
 
 pub fn content_root(data: &Path) -> PathBuf {
@@ -29,13 +22,11 @@ pub fn floor_path(data: &Path) -> PathBuf {
     content_root(data).join(FLOOR_FILE)
 }
 
-/// What the start depends on, so tests can give it their own keys and keeper.
 pub struct Env {
     pub keys: Vec<TrustedKey>,
     pub platform: String,
     pub shell_version: u64,
     pub ready_timeout: Duration,
-    /// Whether a keeper answers on this socket.
     pub alive: Box<dyn Fn(&Path) -> bool>,
 }
 
@@ -51,14 +42,11 @@ impl Env {
     }
 }
 
-/// A start that left a keeper answering.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
-    /// The version started, or none when a keeper already answered and nothing was started.
     pub app_version: Option<String>,
     pub content_dir: Option<PathBuf>,
     pub keeper_pid: Option<u32>,
-    /// A keeper was already answering (before this start, or it won the race to the lock).
     pub already_running: bool,
 }
 
@@ -73,22 +61,14 @@ impl Started {
     }
 }
 
-/// Appends one line to `<data>/keeper.log`, where the keeper and the host write too.
 pub fn log(data: &Path, msg: &str) {
     keeper::log_line(data, "shell", msg);
 }
 
 pub fn run(a: &Args, env: &Env) -> Result<Started, Refusal> {
-    // The window owns the data folder: it creates it, moves a pre-rename one first
-    // (keeper::prepare_default_dir) and reads this start's status from it. A shell that created it
-    // would have to know those rules too, in bytes that cannot change without a new shell version;
-    // a shell that is asked to use a folder that is not there refuses instead.
     if !fs::metadata(&a.data_dir).map(|m| m.is_dir()).unwrap_or(false) {
         return Err(Refusal::new(Reason::Usage, format!("the data folder {} does not exist", a.data_dir.display())));
     }
-    // Never start from, or replace, what is already under `<data>/content/`: a copy found not to
-    // verify is removed before copying again (`place`), and that must not be the source itself.
-    // As given (`args` refuses `..`) and resolved, so a symlink cannot hide it either.
     let resolved = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     if a.content.starts_with(content_root(&a.data_dir)) || resolved(&a.content).starts_with(content_root(&resolved(&a.data_dir))) {
         return Err(Refusal::new(
@@ -118,8 +98,6 @@ pub fn run(a: &Args, env: &Env) -> Result<Started, Refusal> {
 
     let rollback = if a.rollback { Rollback::Allow } else { Rollback::Refuse };
     let floor = floor_path(&a.data_dir);
-    // An unreadable floor is not a reason to refuse every start: only this user can write it, and
-    // they could as well delete it. It is said in the log and replaced by the next start.
     let mut unreadable_floor = false;
     let highest = read_highest_seen(&floor).unwrap_or_else(|e| {
         log(&a.data_dir, &format!("ignoring an unreadable {}: {e}", floor.display()));
@@ -152,7 +130,6 @@ pub fn run(a: &Args, env: &Env) -> Result<Started, Refusal> {
         .map_err(|e| Refusal::new(Reason::KeeperStart, format!("could not start the keeper {}: {e}", exe.display())))?;
     let keeper_pid = child.id();
     let already_running = wait_ready(&mut child, &sock, &a.data_dir, env)?;
-    // `Allow` writes the version whatever is there; an unreadable floor is overwritten the same way.
     let record = if unreadable_floor { Rollback::Allow } else { rollback };
     if let Err(e) = record_started(&floor, &manifest.app_version, record) {
         log(&a.data_dir, &format!("could not record {} as started: {e}", manifest.app_version));
@@ -165,7 +142,6 @@ pub fn run(a: &Args, env: &Env) -> Result<Started, Refusal> {
     })
 }
 
-/// The content must hold a keeper to start and a host for it to run.
 fn check_runnable(m: &Manifest) -> Result<(), Refusal> {
     let has = |path: &str, exe: bool| m.files.iter().any(|f| f.path == path && (!exe || f.executable));
     if !has(keeper::exe::KEEPER_EXE, true) {
@@ -177,9 +153,6 @@ fn check_runnable(m: &Manifest) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `<data>/content/<version>/`, verified: the copy already there when it verifies and was made from
-/// the same signed manifest, else a new copy (`content_verify::place`). Never runs anything from
-/// `a.content`.
 fn place(a: &Args, env: &Env, expect: &Expect, manifest: &Manifest, manifest_bytes: &[u8]) -> Result<PathBuf, Refusal> {
     let root = content_root(&a.data_dir);
     let placement = Placement { root: &root, src: &a.content, manifest, manifest_bytes, keys: &env.keys, expect, in_use: false };
@@ -190,7 +163,6 @@ fn place(a: &Args, env: &Env, expect: &Expect, manifest: &Manifest, manifest_byt
     })
     .map_err(|e| match e {
         PlaceError::CreateRoot(root, e) => Refusal::new(Reason::Copy, format!("cannot create {}: {e}", root.display())),
-        // Not asked for (`in_use: false`); the folder was left alone
         PlaceError::InUse(dest, why) => Refusal::new(Reason::Copy, format!("{} {why}", dest.display())),
         PlaceError::Remove(dest, e) => Refusal::new(Reason::Copy, format!("cannot remove {}: {e}", dest.display())),
         PlaceError::SourceChanged => {
@@ -202,9 +174,7 @@ fn place(a: &Args, env: &Env, expect: &Expect, manifest: &Manifest, manifest_byt
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
-    /// Reading the window's content.
     Source,
-    /// Copying it into the data folder.
     Copy,
 }
 
@@ -222,9 +192,6 @@ fn refusal(e: Error, source: &Path, stage: Stage) -> Refusal {
     }
 }
 
-/// Waits until a keeper answers on `sock`. True when the one answering is another keeper (ours
-/// found the folder held, exit 3). Stops the keeper it started if it never answers, so the window's
-/// own start (its fallback) is not kept waiting on the lock.
 fn wait_ready(child: &mut Child, sock: &Path, data: &Path, env: &Env) -> Result<bool, Refusal> {
     let deadline = Instant::now() + env.ready_timeout;
     loop {

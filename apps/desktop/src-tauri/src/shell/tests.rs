@@ -1,5 +1,3 @@
-//! The start decision end to end, with real folders and a fake LaunchServices.
-
 use super::*;
 use serde_json::json;
 use std::cell::RefCell;
@@ -7,7 +5,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use centralu_keeper_core::keeper::test_support::temp_path as temp;
 
-/// The window's `Contents/Resources` carrying shell `version` (with `exe` as its executable).
 fn resources(version: u64, exe: &str, pinned: bool) -> PathBuf {
     let r = temp("res");
     let app = r.join("shell").join(install::SHELL_APP);
@@ -21,7 +18,6 @@ fn resources(version: u64, exe: &str, pinned: bool) -> PathBuf {
     r
 }
 
-/// LaunchServices that "runs" the shell by answering with `answer` (`None`: never reports).
 struct Fake {
     alive: bool,
     answer: Option<Value>,
@@ -88,13 +84,11 @@ fn an_upgrade_removes_the_old_shell_only_after_the_new_one_started_a_keeper() {
     start_keeper(&resources(1, "one", true), &data, None, false, &Fake::new(started())).unwrap();
     let dir = install::shell_dir(&data);
 
-    // The new shell refuses: the old one stays aside, the new one stays installed.
     let r = start_keeper(&resources(2, "two", true), &data, None, false, &Fake::new(refused("content"))).unwrap();
     assert!(!r.started);
     assert!(dir.join(".Centralu.app.old").exists());
     assert_eq!(install::bundle_version(&dir.join("Centralu.app")), Some(2));
 
-    // It starts one: the old one goes.
     let r = start_keeper(&resources(2, "two", true), &data, None, false, &Fake::new(started())).unwrap();
     assert!(r.started);
     assert!(!dir.join(".Centralu.app.old").exists());
@@ -137,8 +131,6 @@ fn a_local_build_does_not_install_or_open_its_unpinned_shell_and_only_logs_why()
     assert!(!install::shell_dir(&data).exists(), "nothing installed");
     assert!(fs::read_to_string(data.join("keeper.log")).unwrap().contains("(unpinned)"));
 
-    // Asked for by hand: installed and opened, and the production shell's refusal of throwaway-signed
-    // content stays quiet.
     let r = start_keeper(&res, &data, None, true, &w).unwrap();
     assert_eq!((r.started, r.reason.as_deref(), r.notify), (false, Some("content"), false));
     assert_eq!(w.opened.borrow().len(), 1);
@@ -155,14 +147,12 @@ fn a_build_without_a_shell_starts_directly_and_quietly() {
 fn a_shell_that_cannot_be_installed_falls_back_unless_one_is_installed_already() {
     let data = temp("data");
     let res = resources(2, "two", true);
-    // The carried bytes no longer match what the release recorded.
     fs::write(res.join("shell/Centralu.app/Contents/MacOS/centralu-shell"), "damaged").unwrap();
     let w = Fake::new(started());
     let r = start_keeper(&res, &data, None, false, &w).unwrap();
     assert_eq!((r.started, r.reason.as_deref(), r.notify), (false, Some("install"), true));
     assert!(w.opened.borrow().is_empty());
 
-    // With shell 1 installed, it is opened instead.
     start_keeper(&resources(1, "one", true), &data, None, false, &Fake::new(started())).unwrap();
     let r = start_keeper(&res, &data, None, false, &w).unwrap();
     assert_eq!((r.started, r.shell_version), (true, Some(1)));

@@ -1,28 +1,17 @@
-//! The shell's command line. The window passes it through LaunchServices (`open -n -g -a <shell>
-//! --args ...`), which starts the shell with `/` as its working folder and launchd's environment, so
-//! everything the shell needs is an argument and every path is absolute.
-
 use std::path::{Path, PathBuf};
 
 use crate::{Reason, Refusal};
 
 pub const USAGE: &str = "usage: centralu-shell --content <dir> --data-dir <dir> [--bundle-path <path>] [--nonce <id>] [--rollback]";
 
-/// The longest nonce accepted; the window sends 32 hex characters.
 const MAX_NONCE: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Args {
-    /// The signed content the window carries (`Contents/Resources/content` in its bundle).
     pub content: PathBuf,
-    /// The data folder (`~/.centralu`). Never taken from the environment: a shell opened through
-    /// LaunchServices has launchd's, not the window's.
     pub data_dir: PathBuf,
-    /// The window's bundle, recorded as where the build came from.
     pub bundle_path: Option<String>,
-    /// Matches this start's status file to the window that asked for it.
     pub nonce: Option<String>,
-    /// The window asked for this version on purpose, even if a newer one has run.
     pub rollback: bool,
 }
 
@@ -35,7 +24,6 @@ pub fn parse(argv: &[String]) -> Result<Args, Refusal> {
     let mut rollback = false;
     let mut it = argv.iter().skip(1);
     while let Some(a) = it.next() {
-        // LaunchServices on macOS before 10.9 added a process serial number; ignore one if it comes.
         if a.starts_with("-psn_") {
             continue;
         }
@@ -82,7 +70,6 @@ fn absolute(flag: &str, v: String) -> Result<PathBuf, Refusal> {
     if !p.is_absolute() {
         return Err(Refusal::new(Reason::Usage, format!("{flag} must be an absolute path, not {}", p.display())));
     }
-    // So what a path names can be compared by its components (`run::run`), never by resolving it.
     if p.components().any(|c| c == std::path::Component::ParentDir) {
         return Err(Refusal::new(Reason::Usage, format!("{flag} must not contain `..`, as {} does", p.display())));
     }
@@ -94,13 +81,10 @@ fn hint(argv: &[String], flag: &str) -> Option<String> {
     argv.get(i + 1).cloned()
 }
 
-/// The data folder of a command line that did not parse, so the refusal can still be written where
-/// the window looks for it.
 pub fn data_dir_hint(argv: &[String]) -> Option<PathBuf> {
     hint(argv, "--data-dir").map(PathBuf::from).filter(|p| p.is_absolute() && Path::new(p).is_dir())
 }
 
-/// The nonce of a command line that did not parse, if it is one `parse` would accept.
 pub fn nonce_hint(argv: &[String]) -> Option<String> {
     hint(argv, "--nonce").filter(|v| v.len() <= MAX_NONCE && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
 }

@@ -1,29 +1,8 @@
-//! Copying verified content into place (Unix).
-//!
-//! The order is what makes this safe, so it is spelled out:
-//!
-//! 1. The manifest and the signature are read from the source folder without following a symlink,
-//!    and the signature is checked before anything in the manifest is believed.
-//! 2. Each listed file is opened by walking its path one component at a time with `openat` and
-//!    `O_NOFOLLOW`, so no component can be a symlink, and `fstat` on that descriptor must say
-//!    regular file. The bytes are read **once**, from that descriptor, and each chunk is hashed and
-//!    written to the copy in the same step. There is no check of one file followed by use of
-//!    another: what was hashed is exactly what was copied.
-//! 3. The copy goes into a fresh folder beside the destination (created `0700`, so no other user can
-//!    write into it), is read back and hashed again, and everything in it is made read-only. Its
-//!    top folder is then renamed onto the destination with a rename that refuses to replace
-//!    anything, and made read-only last, through a descriptor opened before the rename (macOS will
-//!    not rename a folder its owner cannot write; see `place`). A refusal at any point removes the
-//!    copy; the destination either does not exist or holds all of it.
-//!
-//! What this does not protect against: another process of the same user, which can change the copy
-//! after this returns as it can change anything else of that user's (thin-shell.md §4).
-
 use std::collections::BTreeSet;
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -39,17 +18,12 @@ use crate::{
 
 const CHUNK: usize = 256 * 1024;
 
-/// Verify the content in `source_dir` against `keys` and `expect`, and copy what it lists to
-/// `dest_dir`, which must not exist yet. The manifest and its signature are copied too, so the
-/// copy can be verified again later. Returns the manifest that was verified.
 pub fn verify_and_copy(
     source_dir: &Path,
     dest_dir: &Path,
     keys: &[TrustedKey],
     expect: &Expect,
 ) -> Result<Manifest> {
-    // The source folder itself may be reached through a symlink (`/tmp` and `/var` are symlinks on
-    // macOS); only what is below it is held to the no-symlink rule.
     let root = open_dir(source_dir)?;
     let manifest_bytes = read_small(&root, MANIFEST_NAME, MAX_MANIFEST_BYTES)?;
     let signature_bytes = read_small(&root, SIGNATURE_NAME, MAX_SIGNATURE_BYTES)?;
@@ -69,15 +43,11 @@ pub fn verify_and_copy(
     )
     .and_then(|()| place(&partial, dest_dir, &manifest, &|_| ()));
     if result.is_err() {
-        // Gone already if the rename happened; `place` cleans up after itself from there.
         let _ = remove_content(&partial);
     }
     result.map(|()| manifest)
 }
 
-/// Read the manifest in `dir` and check its signature and what `expect` asks, without looking at
-/// any listed file. Returns the manifest and its exact bytes. The shell uses this to learn the
-/// version (and so the destination, and whether it is a downgrade) before copying anything.
 pub fn read_verified_manifest(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Result<(Manifest, Vec<u8>)> {
     let root = open_dir(dir)?;
     let manifest_bytes = read_small(&root, MANIFEST_NAME, MAX_MANIFEST_BYTES)?;
@@ -86,17 +56,6 @@ pub fn read_verified_manifest(dir: &Path, keys: &[TrustedKey], expect: &Expect) 
     Ok((manifest, manifest_bytes))
 }
 
-/**
- * Verify, where it is, a copy `verify_and_copy` made earlier: the signature over its manifest,
- * every listed file (reached without a symlink, a regular file, its size and hash, read-only, and
- * executable exactly when listed so), and nothing in the folder the manifest does not list: no
- * other file, folder or symlink at any depth. Returns the manifest and its exact bytes.
- *
- * For a start that finds the version's folder already there (the shell starting the same release
- * again). It is as strong as copying again against a change made before it ran, and as weak after
- * it: another process of the same user can change the folder once this returns, as it can the
- * folder a fresh copy goes into (module docs).
- */
 pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Result<(Manifest, Vec<u8>)> {
     use std::os::unix::fs::MetadataExt;
     let (manifest, bytes) = read_verified_manifest(dir, keys, expect)?;
@@ -115,7 +74,6 @@ pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Resu
             return Err(Error::HashMismatch(entry.path.clone()));
         }
     }
-    // Everything on disk must be listed, or be a folder on the way to something listed.
     let mut allowed: BTreeSet<String> = [MANIFEST_NAME, SIGNATURE_NAME].map(String::from).into();
     for entry in &manifest.files {
         let mut acc = String::new();
@@ -150,9 +108,6 @@ pub fn verify_in_place(dir: &Path, keys: &[TrustedKey], expect: &Expect) -> Resu
     Ok((manifest, bytes))
 }
 
-/// Remove a content folder this crate wrote. Its folders are read-only, so a plain recursive
-/// remove fails on them; this gives the owner write permission back first. Symlinks are not
-/// followed.
 pub fn remove_content(dir: &Path) -> io::Result<()> {
     fn writable(p: &Path) -> io::Result<()> {
         if fs::symlink_metadata(p)?.is_dir() {
@@ -167,8 +122,6 @@ pub fn remove_content(dir: &Path) -> io::Result<()> {
     fs::remove_dir_all(dir)
 }
 
-/// `before_read_back` runs between writing the copy and reading it back; only the tests give it
-/// anything to do.
 fn fill(
     root: &OwnedFd,
     manifest: &Manifest,
@@ -216,8 +169,6 @@ fn fill(
     }
 
     before_read_back(partial);
-    // Read every copy back. The bytes were hashed on the way in; this catches the copy being
-    // changed or lost between the write and here.
     let copy_root = open_dir(partial)?;
     for entry in &manifest.files {
         let mut f = open_beneath(&copy_root, &entry.path)?;
@@ -227,7 +178,6 @@ fn fill(
         }
     }
 
-    // Deepest first, so a parent is not made read-only before its children are done.
     let mut ordered: Vec<&String> = dirs.iter().collect();
     ordered.sort_by_key(|d| std::cmp::Reverse(d.matches('/').count()));
     for d in ordered {
@@ -238,32 +188,18 @@ fn fill(
         fs::set_permissions(&p, Permissions::from_mode(0o555))
             .map_err(|e| Error::io(format!("chmod {d}"), e))?;
     }
-    // Not the top folder: it stays 0700 until `place` has renamed it (see there).
     File::open(partial)
         .and_then(|f| f.sync_all())
         .map_err(|e| Error::io("sync the copy", e))
 }
 
-/// Rename the filled `partial` onto `dest`, then make its top folder read-only.
-///
-/// In that order because macOS refuses to rename a folder its owner cannot write: always on
-/// macOS 14 (EACCES on CI, #445), and on macOS 27 when the new name is in another parent (moving
-/// a folder rewrites its `..`). So the top folder is still `0700` when it is renamed. The
-/// descriptor opened before the rename follows the folder, so the `fchmod` after it changes the
-/// folder that was filled and not whatever is at `dest` by then. In between, only the owner could
-/// have written into it, and only at the top (every folder below is read-only already); the
-/// listing after the `fchmod` refuses the copy if anything was added there.
-///
-/// `between` runs after the rename and before the `fchmod`; only the tests give it work.
 fn place(partial: &Path, dest: &Path, manifest: &Manifest, between: &dyn Fn(&Path)) -> Result<()> {
-    let top = open_dir(partial)?;
+    let top = File::from(open_dir(partial)?);
     rename_no_replace(partial, dest)?;
     between(dest);
     let finish = || -> Result<()> {
-        // SAFETY: `top` is an open descriptor this function owns.
-        if unsafe { libc::fchmod(top.as_raw_fd(), 0o555) } != 0 {
-            return Err(Error::io("chmod the copy", io::Error::last_os_error()));
-        }
+        top.set_permissions(Permissions::from_mode(0o555))
+            .map_err(|e| Error::io("chmod the copy", e))?;
         let mut expected: BTreeSet<String> =
             [MANIFEST_NAME, SIGNATURE_NAME].map(String::from).into();
         for f in &manifest.files {
@@ -281,20 +217,16 @@ fn place(partial: &Path, dest: &Path, manifest: &Manifest, between: &dyn Fn(&Pat
         }
         Ok(())
     };
-    finish().inspect_err(|_| {
-        // Remove what was renamed into place, but only if `dest` is still that folder.
-        let ours = top
-            .try_clone()
-            .ok()
-            .and_then(|fd| File::from(fd).metadata().ok())
-            .zip(fs::symlink_metadata(dest).ok());
-        if let Some((a, b)) = ours {
-            use std::os::unix::fs::MetadataExt;
-            if a.dev() == b.dev() && a.ino() == b.ino() {
-                let _ = remove_content(dest);
-            }
+    finish().inspect_err(|_| remove_if_still_the_same_folder(&top, dest))
+}
+
+fn remove_if_still_the_same_folder(folder: &File, path: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    if let (Ok(a), Ok(b)) = (folder.metadata(), fs::symlink_metadata(path)) {
+        if a.dev() == b.dev() && a.ino() == b.ino() {
+            let _ = remove_content(path);
         }
-    })
+    }
 }
 
 fn copy_one(root: &OwnedFd, entry: &FileEntry, dest: &Path) -> Result<()> {
@@ -312,8 +244,6 @@ fn copy_one(root: &OwnedFd, entry: &FileEntry, dest: &Path) -> Result<()> {
             Err(e) => return Err(Error::read_io(format!("read {}", entry.path), e)),
         };
         total += n as u64;
-        // Stop at the first byte past the listed size: a file that grows (or never ends) is not
-        // read to its end.
         if total > entry.size {
             return Err(Error::SizeMismatch {
                 path: entry.path.clone(),
@@ -379,51 +309,42 @@ fn cstr(s: &[u8], what: &str) -> Result<CString> {
 }
 
 fn open_dir(path: &Path) -> Result<OwnedFd> {
-    let c = cstr(path.as_os_str().as_bytes(), &path.display().to_string())?;
-    // SAFETY: `c` is a valid NUL-terminated string; the returned descriptor is owned below.
-    let fd = unsafe {
-        libc::open(
-            c.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
-        )
-    };
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC)
+        .open(path)
+        .map(OwnedFd::from)
+        .map_err(|e| Error::read_io(format!("open {}", path.display()), e))
+}
+
+fn openat_owned(dir: BorrowedFd, name: &CStr, flags: libc::c_int) -> io::Result<OwnedFd> {
+    let fd = unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), flags) };
     if fd < 0 {
-        return Err(Error::read_io(
-            format!("open {}", path.display()),
-            io::Error::last_os_error(),
-        ));
+        return Err(io::Error::last_os_error());
     }
-    // SAFETY: `fd` was just returned by open and is owned by nobody else.
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-/// Open `rel` below `root` without following a symlink at any component, and only if it is a
-/// regular file. Every component is resolved from the descriptor of the one before, so nothing can
-/// swap a component for a symlink between a check and the open.
+fn file_type_at_without_following(dir: BorrowedFd, name: &CStr) -> Option<libc::mode_t> {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let r = unsafe { libc::fstatat(dir.as_raw_fd(), name.as_ptr(), st.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+    (r == 0).then(|| unsafe { st.assume_init() }.st_mode & libc::S_IFMT)
+}
+
 fn open_beneath(root: &OwnedFd, rel: &str) -> Result<File> {
     let parts: Vec<&str> = rel.split('/').collect();
     let mut owned: Option<OwnedFd> = None;
     for (i, part) in parts.iter().enumerate() {
-        let dirfd = owned.as_ref().unwrap_or(root).as_raw_fd();
+        let dir = owned.as_ref().unwrap_or(root).as_fd();
         let last = i == parts.len() - 1;
         let c = cstr(part.as_bytes(), rel)?;
-        // O_NONBLOCK: opening a FIFO for reading would otherwise wait for a writer forever. On a
-        // folder component O_DIRECTORY already refuses a FIFO before opening it (ENOTDIR, macOS
-        // 27); O_NONBLOCK there too costs nothing on a system that checks later. It changes
-        // nothing for a regular file or a folder.
         let flags = libc::O_RDONLY
             | libc::O_NOFOLLOW
             | libc::O_CLOEXEC
             | libc::O_NONBLOCK
             | if last { 0 } else { libc::O_DIRECTORY };
-        // SAFETY: `dirfd` is an open directory descriptor and `c` a valid C string.
-        let fd = unsafe { libc::openat(dirfd, c.as_ptr(), flags) };
-        if fd < 0 {
-            let err = io::Error::last_os_error();
-            return Err(classify(dirfd, &c, rel, err));
-        }
-        // SAFETY: `fd` was just returned by openat and is owned by nobody else.
-        owned = Some(unsafe { OwnedFd::from_raw_fd(fd) });
+        let next = openat_owned(dir, &c, flags).map_err(|err| classify(dir, &c, rel, err))?;
+        owned = Some(next);
     }
     let file = File::from(owned.expect("a checked path has at least one component"));
     let meta = file
@@ -435,20 +356,12 @@ fn open_beneath(root: &OwnedFd, rel: &str) -> Result<File> {
     Ok(file)
 }
 
-/// Turn a failed `openat` into the refusal it stands for. Only the message depends on this: the
-/// open has already failed.
-fn classify(dirfd: libc::c_int, name: &CString, rel: &str, err: io::Error) -> Error {
-    // SAFETY: zeroed `stat` is a valid out-parameter; `dirfd` and `name` are valid.
-    let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    let r = unsafe { libc::fstatat(dirfd, name.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) };
-    if r == 0 {
-        match st.st_mode & libc::S_IFMT {
-            libc::S_IFLNK => return Error::Symlink(rel.to_string()),
-            libc::S_IFDIR => {}
-            _ => return Error::NotRegularFile(rel.to_string()),
-        }
+fn classify(dir: BorrowedFd, name: &CStr, rel: &str, err: io::Error) -> Error {
+    match file_type_at_without_following(dir, name) {
+        Some(libc::S_IFLNK) => Error::Symlink(rel.to_string()),
+        Some(libc::S_IFDIR) | None => Error::read_io(format!("open {rel}"), err),
+        Some(_) => Error::NotRegularFile(rel.to_string()),
     }
-    Error::read_io(format!("open {rel}"), err)
 }
 
 fn read_small(root: &OwnedFd, name: &'static str, max: u64) -> Result<Vec<u8>> {
@@ -487,7 +400,6 @@ fn read_small(root: &OwnedFd, name: &'static str, max: u64) -> Result<Vec<u8>> {
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A new, empty, owner-only folder beside `dest`, named so it is hidden and recognisable.
 fn make_partial_dir(dest: &Path) -> Result<PathBuf> {
     let parent = dest
         .parent()
@@ -519,31 +431,10 @@ fn make_partial_dir(dest: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Rename `from` onto `to`, failing if `to` exists, also when it appeared after the check in
-/// `verify_and_copy`. A plain `rename` would replace an empty folder there.
 fn rename_no_replace(from: &Path, to: &Path) -> Result<()> {
     let a = cstr(from.as_os_str().as_bytes(), &from.display().to_string())?;
     let b = cstr(to.as_os_str().as_bytes(), &to.display().to_string())?;
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    // SAFETY: both are valid C strings.
-    let r = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_EXCL) };
-    #[cfg(target_os = "linux")]
-    // SAFETY: both are valid C strings; AT_FDCWD resolves them like rename(2).
-    let r = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            a.as_ptr(),
-            libc::AT_FDCWD,
-            b.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
-    // Elsewhere there is no exclusive rename; the check in `verify_and_copy` is all there is.
-    // SAFETY: both are valid C strings.
-    let r = unsafe { libc::rename(a.as_ptr(), b.as_ptr()) };
-    if r != 0 {
-        let err = io::Error::last_os_error();
+    if let Err(err) = exclusive_rename(&a, &b) {
         if err.kind() == io::ErrorKind::AlreadyExists || err.raw_os_error() == Some(libc::ENOTEMPTY)
         {
             return Err(Error::DestinationExists(to.to_path_buf()));
@@ -559,6 +450,34 @@ fn rename_no_replace(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+fn renamed(r: libc::c_int) -> io::Result<()> {
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn exclusive_rename(from: &CStr, to: &CStr) -> io::Result<()> {
+    renamed(unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) })
+}
+
+#[cfg(target_os = "linux")]
+fn exclusive_rename(from: &CStr, to: &CStr) -> io::Result<()> {
+    renamed(unsafe {
+        libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::RENAME_NOREPLACE)
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
+use rename_that_replaces_a_destination_appearing_after_the_existence_check as exclusive_rename;
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
+fn rename_that_replaces_a_destination_appearing_after_the_existence_check(from: &CStr, to: &CStr) -> io::Result<()> {
+    renamed(unsafe { libc::rename(from.as_ptr(), to.as_ptr()) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,8 +490,81 @@ mod tests {
         p
     }
 
-    /// Nothing in the public API can change the copy between the write and the read-back, so the
-    /// read-back is tested here, with the hook doing what another writer would.
+    fn one_file_source(tag: &str) -> (PathBuf, Manifest, OwnedFd) {
+        let t = temp(tag);
+        fs::create_dir(t.join("src")).unwrap();
+        fs::write(t.join("src/a"), b"a").unwrap();
+        let manifest = Manifest {
+            app_version: "1.0.0".into(),
+            platform: "p".into(),
+            min_shell_version: 1,
+            files: vec![FileEntry { path: "a".into(), size: 1, sha256: Sha256::digest(b"a").into(), executable: false }],
+            key_id: String::new(),
+        };
+        let root = open_dir(&t.join("src")).unwrap();
+        (t, manifest, root)
+    }
+
+    fn filled(tag: &str) -> (PathBuf, Manifest, PathBuf) {
+        let (t, manifest, root) = one_file_source(tag);
+        let partial = t.join(".dest.partial");
+        DirBuilder::new().mode(0o700).create(&partial).unwrap();
+        fill(&root, &manifest, &partial, b"{}", b"{}", &|_| ()).unwrap();
+        (t, manifest, partial)
+    }
+
+    fn mode(p: &Path) -> u32 {
+        fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn the_top_folder_is_made_read_only_through_the_descriptor_opened_before_the_rename() {
+        let (t, manifest, partial) = filled("swapped");
+        let (dest, moved) = (t.join("dest"), t.join("moved"));
+        place(&partial, &dest, &manifest, &|d: &Path| {
+            fs::rename(d, &moved).unwrap();
+            DirBuilder::new().mode(0o700).create(d).unwrap();
+        })
+        .unwrap();
+        assert_eq!(mode(&moved), 0o555, "the folder that was filled stayed writable");
+        assert_eq!(mode(&dest), 0o700, "the folder swapped in at the destination was changed");
+        remove_content(&t).unwrap();
+    }
+
+    #[test]
+    fn a_refused_copy_is_removed_only_while_the_destination_is_still_that_copy() {
+        let (t, manifest, partial) = filled("not-ours");
+        let (dest, moved) = (t.join("dest"), t.join("moved"));
+        let result = place(&partial, &dest, &manifest, &|d: &Path| {
+            fs::rename(d, &moved).unwrap();
+            fs::create_dir(d).unwrap();
+            fs::write(d.join("planted"), b"x").unwrap();
+        });
+        assert!(matches!(result, Err(Error::CopyMismatch(ref n)) if n == "planted"), "{result:?}");
+        assert!(dest.join("planted").exists(), "a folder that is not the copy was removed");
+        remove_content(&t).unwrap();
+    }
+
+    #[test]
+    fn the_staging_folder_is_hidden_beside_the_destination_and_private_to_its_owner() {
+        let t = temp("staging");
+        let staging = make_partial_dir(&t.join("dest")).unwrap();
+        assert_eq!(staging.parent(), Some(t.as_path()));
+        assert!(staging.file_name().unwrap().to_string_lossy().starts_with(".dest.partial-"), "{}", staging.display());
+        assert_eq!(mode(&staging), 0o700);
+        remove_content(&t).unwrap();
+    }
+
+    #[test]
+    fn a_copy_lost_before_its_read_back_is_worded_as_a_read_as_every_installed_shell_words_it() {
+        let (t, manifest, root) = one_file_source("lost");
+        let partial = t.join("partial");
+        DirBuilder::new().mode(0o700).create(&partial).unwrap();
+        let result = fill(&root, &manifest, &partial, b"{}", b"{}", &|p: &Path| fs::remove_file(p.join("a")).unwrap());
+        assert!(matches!(result, Err(ref e) if e.reads_the_source()), "{result:?}");
+        remove_content(&t).unwrap();
+    }
+
     #[test]
     fn the_read_back_catches_a_copy_changed_after_it_was_written() {
         let t = temp("readback");
@@ -610,10 +602,6 @@ mod tests {
         remove_content(&t).unwrap();
     }
 
-    /// The rename and the read-only top folder, for every shape of copy, with the destination
-    /// beside the staging folder (as `verify_and_copy` places it) and in another folder. macOS
-    /// refuses to rename a folder its owner cannot write (always on macOS 14, across parents on
-    /// macOS 27), so a copy made read-only before the rename fails here.
     #[test]
     fn a_filled_copy_is_placed_and_then_made_read_only_in_any_parent() {
         let shapes: [&[(&str, &[u8])]; 3] = [
@@ -672,8 +660,6 @@ mod tests {
         }
     }
 
-    /// The top folder is writable by its owner between the rename and the `fchmod`; anything
-    /// added there in that moment is refused, and the copy is removed.
     #[test]
     fn something_added_to_the_top_folder_before_it_is_read_only_is_refused() {
         let t = temp("added");
@@ -709,8 +695,6 @@ mod tests {
         remove_content(&t).unwrap();
     }
 
-    /// The exclusive rename on its own, without the existence check before it: a folder that
-    /// appears at the destination after that check is not replaced.
     #[test]
     fn the_rename_refuses_a_destination_that_appeared_after_the_check() {
         let t = temp("rename");

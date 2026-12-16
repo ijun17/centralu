@@ -1,7 +1,3 @@
-//! Finding the Node that runs the bundled host: the rule, the cache and the candidate lists of
-//! every OS. Which list, which first look and which hint apply here is decided by
-//! `start_plan::Os::current`; the lists themselves are plain data, so their tests run on any OS.
-
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -9,9 +5,6 @@ use super::hide_console;
 use crate::os;
 use crate::start_plan::Os;
 
-/// Told to someone who has no Node at all, so it has to name a command they can actually
-/// run on this OS: `brew` on Linux points at a package manager that is not there, and this
-/// message's whole job is to unblock a stuck user.
 pub(super) fn install_node_hint(os: Os) -> &'static str {
     match os {
         Os::MacOs => "`brew install node`",
@@ -28,7 +21,6 @@ pub(super) fn upgrade_node_hint(os: Os) -> &'static str {
     }
 }
 
-/// The first place `pick_node` asks, named in the "looked in" list.
 pub(super) fn first_look(os: Os) -> &'static str {
     match os {
         Os::Windows => "PATH",
@@ -36,7 +28,6 @@ pub(super) fn first_look(os: Os) -> &'static str {
     }
 }
 
-/// The first look itself: the login shell on unix; on Windows, PATH as Explorer handed it over.
 fn probe_first() -> Option<String> {
     match Os::current() {
         Os::Windows => {
@@ -47,8 +38,6 @@ fn probe_first() -> Option<String> {
     }
 }
 
-/// The fallback for when the first look finds nothing: where installers and version managers put
-/// Node.
 fn fallback_node_paths() -> Vec<String> {
     match Os::current() {
         Os::Windows => windows_node_paths(|name| std::env::var(name).ok().filter(|v| !v.is_empty()), nvm_windows_versions),
@@ -56,7 +45,6 @@ fn fallback_node_paths() -> Vec<String> {
     }
 }
 
-/// nvm-windows' version folders (`v22.3.1`), newest first, compared as numbers.
 fn nvm_windows_versions(home: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(home) else { return Vec::new() };
     let mut versions: Vec<(Vec<u32>, String)> = entries
@@ -71,11 +59,6 @@ fn nvm_windows_versions(home: &str) -> Vec<String> {
     versions.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The guidance shown to the person verbatim when Node cannot be found.
-///
-/// **A silent failure is the worst outcome.** Running `"node"` bare when it cannot be found
-/// leaves only `No such file or directory` on screen, which does not tell apart Node truly
-/// being missing, Node being present but not found, and the version being too low.
 pub(super) fn node_missing_message(looked: &[String]) -> String {
     format!(
         "Could not find Node.js. Centralu requires {}.\n\
@@ -88,27 +71,13 @@ pub(super) fn node_missing_message(looked: &[String]) -> String {
     )
 }
 
-/// The npm package's own manifest, read at compile time: its `engines.node` is the one place the
-/// floor lives (#699). The launcher and the hub read the same value, and a change to the file
-/// rebuilds this crate.
 const LAUNCHER_PACKAGE: &str = include_str!("../../../../../../packaging/npm/centralu/package.json");
 
-/// The oldest Node the host runs on, `[major, minor, patch]`, from `engines.node` (`>=22.14.0`).
-///
-/// The bundled database module declares Node-API 10, which Node has from 22.14.0; under 22.12.0 it
-/// loads and then crashes on its first use, before the host logs a line (#699). The host bundle's
-/// esbuild target is node22 as well, so below 22 even the syntax breaks.
-///
-/// Read once. An `engines.node` that is not a plain floor is an `Err` with a sentence naming it, never
-/// a panic: this runs on the supervisor's watcher thread, where a panic would leave the window on
-/// "Starting" with no reason. `the_floor_is_the_npm_packages_engines_and_nothing_else` fails in CI
-/// before such a package.json can ship.
 pub(super) fn min_node() -> Result<[u32; 3], String> {
     static FLOOR: std::sync::OnceLock<Result<[u32; 3], String>> = std::sync::OnceLock::new();
     FLOOR.get_or_init(|| read_floor(LAUNCHER_PACKAGE)).clone()
 }
 
-/// `min_node` for a given manifest text
 pub(super) fn read_floor(manifest: &str) -> Result<[u32; 3], String> {
     let bad = |what: String| format!("Centralu cannot tell which Node it needs: {what}; reinstall Centralu.");
     let manifest: serde_json::Value = serde_json::from_str(manifest).map_err(|e| bad(format!("its package.json is not JSON ({e})")))?;
@@ -116,7 +85,6 @@ pub(super) fn read_floor(manifest: &str) -> Result<[u32; 3], String> {
     floor_of(range).ok_or_else(|| bad(format!("engines.node is {range:?}, not a plain floor like \">=22.14.0\"")))
 }
 
-/// `>=22.14.0` or `>=22.14` → `[22, 14, 0]`; None for any other shape of range
 pub(super) fn floor_of(range: &str) -> Option<[u32; 3]> {
     let rest = range.trim().strip_prefix(">=")?.trim();
     let parts: Vec<u32> = rest.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
@@ -127,18 +95,10 @@ pub(super) fn floor_of(range: &str) -> Option<[u32; 3]> {
     }
 }
 
-/// The floor as the person reads it: `22.14.0`
 pub(super) fn floor_text(floor: [u32; 3]) -> String {
     floor.map(|n| n.to_string()).join(".")
 }
 
-/**
- * Whether a version (`v22.12.0`, as `node --version` prints it) is older than `floor`, by the rule of the
- * hub's and the launcher's `belowFloor` (`agent-host/src/links/node-floor.ts`, `packaging/npm/centralu/bin/
- * node-floor.mjs`), which `tooling/fixtures/node-floor.json` pins for all three: a version that does not
- * start with three numbers gives no basis to refuse and is let through (`v22`, `v22.x.1`), build metadata
- * is ignored, and a prerelease of the floor is below it (`v22.14.0-rc.1`), as SemVer orders them.
- */
 pub(super) fn below_floor(found: &str, floor: [u32; 3]) -> bool {
     let v = found.trim();
     let v = v.strip_prefix(['v', 'V']).unwrap_or(v);
@@ -155,7 +115,6 @@ pub(super) fn below_floor(found: &str, floor: [u32; 3]) -> bool {
     };
     let mut parts = core.split('.');
     for x in floor {
-        // A part that is not a number (`0abc`) ends the comparison as "not older", as the hub's does
         let Some(y) = parts.next().map(|p| if digits(p) { p.parse::<u64>().ok() } else { None }).unwrap_or(Some(0)) else {
             return false;
         };
@@ -166,30 +125,12 @@ pub(super) fn below_floor(found: &str, floor: [u32; 3]) -> bool {
     pre.is_some()
 }
 
-/// Finding Node takes around one second because it launches the whole login shell. Since the
-/// restart loop calls this every time, a successful find is cached. **A failed find is never
-/// cached** (#184) — someone who installs Node after opening the app and presses Retry must
-/// not be shown the old "not found" again.
 static NODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Finds the **absolute path** to the Node the release build will use to run the host.
-///
-/// **Why a fixed path does not work (measured):** a `.app` launched from the GUI does not
-/// inherit the login shell's PATH, and only gets
-/// `/usr/bin:/bin:/usr/sbin:/sbin`. Node installed via nvm, mise or volta lives under the home
-/// directory, so a fixed list of the two Homebrew locations and `/usr/bin` means **the app does
-/// not start even on a Mac where Node is perfectly well installed.** So this asks the login
-/// shell, as the claude and codex CLI lookups do (`packages/agent-host/src/env-path.ts`).
-///
-/// **Windows** has no login shell to ask, and does not need one: a program started from Explorer
-/// inherits the user's PATH from the registry, which is where the Node installer, nvm-windows,
-/// Volta and Scoop put themselves. So PATH is searched first, then the places those installers use.
 pub fn resolve_node() -> Result<String, String> {
     remember_found(&NODE, || pick_node(probe_first(), fallback_node_paths()))
 }
 
-/// The first `<dir>\<name>` that exists, over the absolute entries of PATH only: a relative entry
-/// would be resolved against whatever the working directory happens to be.
 pub(super) fn first_on_path(
     dirs: impl IntoIterator<Item = std::path::PathBuf>,
     name: &str,
@@ -202,7 +143,6 @@ pub(super) fn first_on_path(
         .map(|p| p.to_string_lossy().to_string())
 }
 
-/// Only caches a successful find. If it was not found, asks again next time.
 pub(super) fn remember_found(
     cache: &std::sync::OnceLock<String>,
     probe: impl FnOnce() -> Result<String, String>,
@@ -214,14 +154,6 @@ pub(super) fn remember_found(
     Ok(cache.get_or_init(|| found).clone())
 }
 
-/// The selection rule pulled out on its own, so it can be tested with neither a shell nor a
-/// real filesystem.
-///
-/// Order: whatever the login shell knows about (the exact node the person already uses in a
-/// terminal), then the common install locations. **Does not stop just because it is old** — a
-/// Mac with nvm defaulting to v18 while Homebrew has v22 is common. But it carries forward the
-/// fact that it hit an old one, and shows that as the reason if nothing newer turns up
-/// ("needs an upgrade" is closer to what the person actually has to do than "not found").
 pub(super) fn pick_node(from_shell: Option<String>, fallbacks: Vec<String>) -> Result<String, String> {
     let mut looked = vec![first_look(Os::current()).to_string()];
     let mut ordered: Vec<String> = from_shell.into_iter().collect();
@@ -246,25 +178,17 @@ pub(super) fn pick_node(from_shell: Option<String>, fallbacks: Vec<String>) -> R
     Err(too_old.unwrap_or_else(|| node_missing_message(&looked)))
 }
 
-/// Where Windows installers put `node.exe`, read from the environment variables they set.
-///
-/// Built with `\` by hand rather than `Path::join`, so the list is the same string on every OS
-/// and its test runs anywhere. `versions` lists nvm-windows' installed versions, newest first.
 pub(super) fn windows_node_paths(env: impl Fn(&str) -> Option<String>, versions: impl Fn(&str) -> Vec<String>) -> Vec<String> {
     let mut paths = Vec::new();
-    // The official installer (Chocolatey and winget wrap it), machine-wide.
     for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
         if let Some(dir) = env(var) {
             paths.push(format!("{dir}\\nodejs\\node.exe"));
         }
     }
     if let Some(local) = env("LOCALAPPDATA") {
-        // A per-user install of the same.
         paths.push(format!("{local}\\Programs\\nodejs\\node.exe"));
-        // Volta's per-user shims.
         paths.push(format!("{local}\\Volta\\bin\\node.exe"));
     }
-    // nvm-windows: the active version is a symlink at NVM_SYMLINK; every version sits in NVM_HOME.
     if let Some(link) = env("NVM_SYMLINK") {
         paths.push(format!("{link}\\node.exe"));
     }
@@ -276,7 +200,6 @@ pub(super) fn windows_node_paths(env: impl Fn(&str) -> Option<String>, versions:
         paths.push(format!("{profile}\\scoop\\apps\\nodejs\\current\\node.exe"));
         paths.push(format!("{profile}\\scoop\\apps\\nodejs-lts\\current\\node.exe"));
     }
-    // ProgramFiles and ProgramW6432 are usually the same folder; Windows paths ignore case.
     let mut seen = std::collections::HashSet::new();
     paths.retain(|p| seen.insert(p.to_ascii_lowercase()));
     paths
@@ -294,16 +217,11 @@ pub(super) fn node_paths_under(home: &str) -> Vec<String> {
         paths.push(format!("{home}/.local/share/mise/shims/node"));
         paths.push(format!("{home}/.asdf/shims/node"));
         paths.push(format!("{home}/.local/bin/node"));
-        // nvm keeps a separate directory per version — pick the highest one.
         paths.extend(nvm_versions(&format!("{home}/.nvm/versions/node")));
     }
     paths
 }
 
-/// `~/.nvm/versions/node/*/bin/node`, in descending version order.
-///
-/// The names look like `v22.3.1`, so a lexical sort would wrongly put v9 ahead of v22.
-/// Compared as numbers instead.
 pub(super) fn nvm_versions(root: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -320,9 +238,7 @@ pub(super) fn nvm_versions(root: &str) -> Vec<String> {
     versions.into_iter().map(|(_, p)| p).collect()
 }
 
-/// `v22.3.1` → `[22, 3, 1]`. An empty vector if it does not parse as numbers.
 pub(super) fn version_parts(raw: &str) -> Vec<u32> {
-    // `v22.14.0-rc.1` is 22.14.0: only the numbers before a prerelease or build tag count
     let trimmed = raw.trim().trim_start_matches('v').split(['-', '+']).next().unwrap_or("");
     let parts: Vec<u32> = trimmed.split('.').filter_map(|p| p.parse().ok()).collect();
     if parts.is_empty() {
@@ -332,11 +248,6 @@ pub(super) fn version_parts(raw: &str) -> Vec<u32> {
     }
 }
 
-/// Checks whether the Node that was found is actually a usable version.
-///
-/// **A too-low version and a missing one call for different actions from the person** — an
-/// upgrade, not an install. So the messages are kept separate. If the version cannot be read,
-/// it is let through (there is no basis for blocking it).
 pub(super) fn check_node_version(path: &str) -> Result<String, String> {
     let mut cmd = Command::new(path);
     cmd.arg("--version").stdin(Stdio::null());

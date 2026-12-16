@@ -8,27 +8,20 @@ use serde::Deserialize;
 use crate::version::Version;
 use crate::{Error, Result, TrustedKey, MANIFEST_NAME, SIGNATURE_NAME};
 
-/// The only manifest and signature format this verifier reads.
 pub const MANIFEST_FORMAT: u64 = 1;
 
-/// What the caller requires of the content besides a valid signature.
 #[derive(Clone, Debug)]
 pub struct Expect {
-    /// `darwin-arm64` and so on; [`current_platform`] for the running build.
     pub platform: String,
-    /// The asking shell's version, checked against `minShellVersion`. `None` for a caller that is
-    /// not a shell (the keeper on a handoff): the window decides about the shell.
     pub shell_version: Option<u64>,
 }
 
-/// A verified manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     pub app_version: String,
     pub platform: String,
     pub min_shell_version: u64,
     pub files: Vec<FileEntry>,
-    /// Id of the key that signed it.
     pub key_id: String,
 }
 
@@ -71,7 +64,6 @@ struct RawFile {
     executable: bool,
 }
 
-/// The platform name the release uses for this build (Node's `process.platform-process.arch`).
 pub fn current_platform() -> String {
     let os = match std::env::consts::OS {
         "macos" => "darwin",
@@ -86,9 +78,6 @@ pub fn current_platform() -> String {
     format!("{os}-{arch}")
 }
 
-/// Check `signature` over the exact bytes of `manifest` against `keys`, then parse the manifest and
-/// check everything about it that does not need the files. Nothing in the manifest is parsed before
-/// its signature has verified.
 pub fn verify_manifest(
     manifest: &[u8],
     signature: &[u8],
@@ -120,8 +109,6 @@ pub fn verify_manifest(
         .verify_strict(manifest, &Signature::from_bytes(&raw))
         .map_err(|_| Error::BadSignature)?;
 
-    // Signed by a trusted key from here on, so a failure below is a release bug, not an attack;
-    // it is still a refusal.
     let format: FormatOnly =
         serde_json::from_slice(manifest).map_err(|e| Error::ManifestMalformed(e.to_string()))?;
     if format.format != MANIFEST_FORMAT {
@@ -159,7 +146,6 @@ pub fn verify_manifest(
             executable: f.executable,
         });
     }
-    // A path that is also the folder of another ("a" and "a/b") cannot be both.
     for f in &files {
         let lower = f.path.to_ascii_lowercase();
         let mut prefix = lower.as_str();
@@ -182,7 +168,6 @@ pub fn verify_manifest(
     })
 }
 
-/// The rules in the crate docs. The same as `pathProblem` in scripts/content-manifest.mts.
 pub(crate) fn check_path(path: &str) -> Result<()> {
     let bad = |reason| {
         Err(Error::BadPath {

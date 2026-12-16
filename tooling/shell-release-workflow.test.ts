@@ -39,6 +39,10 @@ describe('the shell release workflow', () => {
     expect(job('publish').join('\n')).not.toMatch(/cargo|shell-bundle\.mts build|codesign/)
   })
 
+  it('keeps no token in the checkout of a job that builds or checks, so none of the code it runs can reach one', () => {
+    for (const name of ['guard', 'build']) expect(job(name).join('\n'), name).toMatch(/uses: actions\/checkout@\S+.*\n\s+with:\n\s+persist-credentials: false\n/)
+  })
+
   it('builds on an Apple silicon runner, from a fresh target folder with no cache', () => {
     const build = job('build').join('\n')
     expect(build).toMatch(/runs-on: macos-1[5-9]$/m)

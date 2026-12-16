@@ -1,10 +1,3 @@
-//! Verify a content folder and copy it, by hand:
-//!
-//!   cargo run --example verify -- <content dir> <new dest dir> <platform> [<public key, base64>]
-//!
-//! Without a key, the built-in keys (packaging/shell/keys.json) are used, which is what a shell
-//! does. A key given here is for content signed by a dry run's throwaway key.
-
 use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD;

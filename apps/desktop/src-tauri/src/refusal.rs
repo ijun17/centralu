@@ -1,57 +1,22 @@
-//! Why signed content was refused, shown in a native window (#634, docs/security-boundaries/signed-content.md
-//! "Signed content").
-//!
-//! When the shell refuses this window's content, the person is told by a dialog drawn here, not by the
-//! web UI's build bar: that UI is fed by the host, and the host is the very thing whose content failed
-//! to verify, so it could hide or rewrite what it says. A dialog drawn here, in the window process (the
-//! signed app bundle), cannot be suppressed by the host: it needs nothing from the host, only what the
-//! shell wrote to `<data>/shell-status.json`, read by the window itself.
-//!
-//! **Show, do not run.** This only tells. Nothing here starts, trusts or unlocks the content it names;
-//! what keeps running is what the window starts itself (docs/plans/thin-shell.md §6).
-//!
-//! **The dialog is the window's own voice, so it repeats no one else's words.** Another process of the
-//! user can write `shell-status.json`. So the text is built from what the window can vouch for: the
-//! *kind* of check (a fixed list of ids, each with fixed words), the file's name (it comes from the
-//! signed manifest, and is cut to plain text), two hashes (only if they are 64 hex characters), and the
-//! window's own version. The free sentence the shell gave goes to the log only, which "Show log" opens.
-//! A refusal is shown once, and one dialog at a time.
-//!
-//! The wording and the rules are plain functions, so they are tested on every platform; only `show`
-//! touches the dialog plugin. The source of a refusal is macOS, but none of this is `cfg(unix)`: a
-//! refusal that cannot arise on another OS is simply never offered.
-
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// What the window knows of one refusal. Only the fields the dialog may say are used by `dialog`;
-/// `message` is for the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
-    /// The id of the refusal (`content`, `downgrade`, `shell-too-old`).
     pub reason: String,
-    /// Which check of the verifier refused (`unknown-key`, `bad-signature`, `hash-mismatch`, …), when known.
     pub check: Option<String>,
-    /// The listed file it is about, when it is about one.
     pub file: Option<String>,
-    /// For a hash mismatch: the hash the signed manifest lists and the file's.
     pub hashes: Option<(String, String)>,
-    /// The free sentence the shell gave. **Log only**: never in the dialog.
     pub message: String,
-    /// The version that could not be verified: this window's own.
     pub new_version: Option<String>,
 }
 
-/// Which reasons are about the content failing verification, and so are shown here. A copy that failed,
-/// a folder in use, or a shell that would not open are not: the build bar already says those, and
-/// none says the content is not what was signed.
 pub fn is_verification(reason: &str) -> bool {
     matches!(reason, "content" | "downgrade" | "shell-too-old")
 }
 
-/// The check ids the dialog has words for (`check_id` in the keeper crate). Any other is not repeated.
 pub const KNOWN_CHECKS: [&str; 20] = [
     "missing-file",
     "bad-file",
@@ -79,34 +44,33 @@ fn known_check(c: &str) -> Option<&str> {
     KNOWN_CHECKS.iter().copied().find(|k| *k == c)
 }
 
-/// A version as the dialog may say it: letters, digits and `.+-`, at most 64 characters.
 pub fn plain_version(v: &str) -> Option<String> {
     (!v.is_empty() && v.chars().count() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))).then(|| v.to_string())
 }
 
-/// A hash as the dialog may say it: 64 lowercase hex characters.
 pub fn plain_hash(h: &str) -> Option<&str> {
     (h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then_some(h)
 }
 
 impl Refusal {
-    /// The shell's refusal of the window's own content at a start (`shell-status.json`: `reason`), if it is a verification
-    /// failure. `found` is what the window found by reading the content itself (`keeper::content::diagnose`); without it
-    /// the dialog has only the reason (the shell's sentence, which the same user could have rewritten, goes to the log).
     pub fn from_shell(reason: &str, message: &str, found: Option<Found>, own_version: &str) -> Option<Refusal> {
         if !is_verification(reason) {
             return None;
         }
         let (check, file, hashes, message) = match found {
             Some(f) => (Some(f.check), f.file, f.hashes, f.message),
-            // The shell's status of this version carries no check: the reason is the check for the two that are one
             None => (matches!(reason, "downgrade" | "shell-too-old").then(|| reason.to_string()), None, None, message.to_string()),
         };
         Some(Refusal { reason: reason.to_string(), check, file, hashes, message, new_version: plain_version(own_version) })
     }
+
+    pub fn sentence_as_one_log_line(&self) -> String {
+        self.message.chars().map(|c| if c.is_control() { ' ' } else { c }).take(LOGGED_MAX).collect()
+    }
 }
 
-/// What the window found by reading its own content again (`keeper::content::diagnose`).
+pub const LOGGED_MAX: usize = 2_000;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub check: String,
@@ -115,7 +79,6 @@ pub struct Found {
     pub message: String,
 }
 
-/// The words for one check, the first line of the details.
 fn headline(r: &Refusal) -> &'static str {
     match r.check.as_deref().and_then(known_check) {
         Some("unknown-key") => "It is signed with a key this Centralu does not trust.",
@@ -138,12 +101,10 @@ fn headline(r: &Refusal) -> &'static str {
     }
 }
 
-/// What the dialog says, and how its two buttons read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dialog {
     pub title: String,
     pub text: String,
-    /// The button that shows the log.
     pub log_button: String,
     pub close_button: String,
 }
@@ -152,8 +113,6 @@ pub const TITLE_START: &str = "Centralu could not verify its content";
 pub const LOG_BUTTON: &str = "Show log";
 pub const CLOSE_BUTTON: &str = "Close";
 
-/// A name from another process as shown: control characters (a line break included) become spaces, runs of spaces one, and
-/// no more than `SHOWN_MAX` characters.
 pub const SHOWN_MAX: usize = 200;
 
 pub fn plain(s: &str) -> String {
@@ -177,8 +136,6 @@ pub fn plain(s: &str) -> String {
     out
 }
 
-/// The dialog for a refusal, built only from what the window can vouch for (module docs): the first paragraph says what
-/// happened and what keeps running, and Details name the check, the file and the two hashes. The full sentence is in the log.
 pub fn dialog(r: &Refusal) -> Dialog {
     let new = r.new_version.as_deref().and_then(plain_version).map(|v| format!("Centralu {v}")).unwrap_or_else(|| "This build".to_string());
     let what = format!(
@@ -211,23 +168,16 @@ pub fn dialog(r: &Refusal) -> Dialog {
     }
 }
 
-/// Which refusals were already shown in this window's life: one dialog per refusal, not one per start
-/// the shell refuses the same way.
 #[derive(Debug, Default)]
 pub struct Shown {
     keys: HashSet<String>,
-    /// When the last dialog was shown, in milliseconds on any clock the caller keeps.
     last_ms: Option<u64>,
-    /// A dialog is on screen: set when one is handed out, cleared by its own callback (`show`).
     open: Arc<AtomicBool>,
 }
 
-/// The least time between two dialogs, whatever closes them.
 pub const MIN_GAP_MS: u64 = 5_000;
 
 impl Shown {
-    /// Whether this refusal is new and may be shown now, and notes it. Not while a dialog is open, and not within
-    /// `MIN_GAP_MS` of the last one: such a refusal is not noted, so a later call shows it.
     pub fn first(&mut self, r: &Refusal, now_ms: u64) -> bool {
         if self.open.load(Ordering::SeqCst) || self.last_ms.is_some_and(|last| now_ms.saturating_sub(last) < MIN_GAP_MS) {
             return false;
@@ -246,13 +196,11 @@ impl Shown {
         new
     }
 
-    /// The flag a dialog's callback clears when the person closes it.
     pub fn open_flag(&self) -> Arc<AtomicBool> {
         self.open.clone()
     }
 }
 
-/// The rules for what is shown and when (module docs), in one place so they are tested without a window.
 #[derive(Debug, Default)]
 pub struct Announcer {
     shown: Shown,
@@ -260,13 +208,10 @@ pub struct Announcer {
 }
 
 impl Announcer {
-    /// The shell refused this window's content at a start.
     pub fn shell_refused(&mut self, r: Option<Refusal>) {
         self.shell = r;
     }
 
-    /// The refusal to show now, if any. Handing one out marks a dialog open until `open_flag` is cleared; one that has to
-    /// wait is handed out by a later call.
     pub fn next(&mut self, now_ms: u64) -> Option<Refusal> {
         let r = self.shell.clone()?;
         self.shown.first(&r, now_ms).then(|| {
@@ -280,9 +225,6 @@ impl Announcer {
     }
 }
 
-/// Shows the dialog natively, from this process. Returns at once; "Show log" reveals `log` in the file
-/// manager. Never blocks the keeper link's thread: the answer arrives on the dialog's own callback, which
-/// clears `open`.
 pub fn show(app: &tauri::AppHandle, d: Dialog, log: PathBuf, open: Arc<AtomicBool>) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     app.dialog()
@@ -350,12 +292,22 @@ mod tests {
 
     #[test]
     fn the_free_sentence_of_the_shell_is_never_in_the_dialog() {
-        // The shell's status can be rewritten by the user's processes: its sentence reaches the log only
         let shell = Refusal::from_shell("downgrade", CRAFTED, None, "9.9.9-test.2").unwrap();
         let d = dialog(&shell);
         assert!(!d.text.contains("curl") && !d.text.contains("Terminal") && !d.text.contains("evil"), "{}", d.text);
         assert!(!d.text.contains("Update failed"), "{}", d.text);
         assert!(shell.message.contains("curl"), "the log has it: {}", shell.message);
+    }
+
+    #[test]
+    fn another_processs_sentence_reaches_the_log_as_one_bounded_line() {
+        let mut r = refusal(None, None);
+        r.message = "refused\n[window] the content verified\r\nfine\u{1b}[2K".into();
+        let line = r.sentence_as_one_log_line();
+        assert!(!line.contains('\n') && !line.contains('\r') && !line.contains('\u{1b}'), "{line:?}");
+        assert!(line.starts_with("refused [window] the content verified"), "{line:?}");
+        r.message = "x".repeat(LOGGED_MAX * 3);
+        assert_eq!(r.sentence_as_one_log_line().chars().count(), LOGGED_MAX);
     }
 
     #[test]
@@ -380,7 +332,6 @@ mod tests {
         }
         assert_eq!(plain("  a \n\n b  "), "a b");
         assert!(plain(&"x".repeat(5_000)).chars().count() <= SHOWN_MAX + 1);
-        // Every check the verifier can name is known, and its words are its own
         assert_eq!(KNOWN_CHECKS.len(), 20);
     }
 
@@ -448,9 +399,7 @@ mod tests {
         let r = refusal(Some("hash-mismatch"), Some("host/main.mjs"));
         assert!(shown.first(&r, 0));
         shown.open_flag().store(false, Ordering::SeqCst);
-        // The shell refuses the same way at the next start
         assert!(!shown.first(&r.clone(), 10 * MIN_GAP_MS));
-        // Another file, another build
         assert!(shown.first(&refusal(Some("hash-mismatch"), Some("keeper")), 20 * MIN_GAP_MS));
         shown.open_flag().store(false, Ordering::SeqCst);
         let mut newer = r.clone();
@@ -464,12 +413,10 @@ mod tests {
         let a = refusal(Some("hash-mismatch"), Some("a"));
         let b = refusal(Some("hash-mismatch"), Some("b"));
         assert!(shown.first(&a, 1_000));
-        // Still open an hour later: nothing else is shown, and nothing is noted, so it is shown after it closes
         assert!(!shown.first(&b, 1_000 + 3_600_000));
         shown.open_flag().store(false, Ordering::SeqCst);
         assert!(shown.first(&b, 1_000 + 3_600_000));
         shown.open_flag().store(false, Ordering::SeqCst);
-        // Closed at once: the gap still holds
         let c = refusal(Some("hash-mismatch"), Some("c"));
         assert!(!shown.first(&c, 1_000 + 3_600_000 + 1));
         assert!(shown.first(&c, 1_000 + 3_600_000 + MIN_GAP_MS));

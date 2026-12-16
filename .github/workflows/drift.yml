@@ -1,123 +1,60 @@
-# Detects vendor surface drift on a schedule, before a user's machine does (#46).
-#
-# The app depends on two surfaces it does not own: the Claude Agent SDK (npm) and the
-# Codex app-server protocol (codex CLI). Both move without asking. This job installs the
-# LATEST published version of each — deliberately not the lockfile pins, which are
-# already exercised by `pnpm verify` on every push — and re-checks the two contracts:
-#
-#   claude-sdk      scripts/claude-sdk-drift.mjs — module exports, Query methods,
-#                   option keys and response fields the adapter reads, against the
-#                   shipped .d.ts (plus sdk.mjs for the one probed, untyped option).
-#   codex-contract  packages/agent-host/scripts/codex-bindings.mjs --check-contract —
-#                   regenerates the app-server bindings from the installed codex and
-#                   diffs protocol-contract.json (the methods we use) against them: a break.
-#   codex-types     the same script, --check-types: whether adapters/codex/generated/ (the
-#                   types the adapter is compiled against, #1339) is still what Codex makes.
-#                   Red means regenerate and see what the build says, not that a name is gone.
-#   surface         scripts/surface-drift.mts --file-issue — the other direction (#270):
-#                   what the latest tools offer that their adapters have not reviewed,
-#                   and which limitations an adapter declares may be gone.
-#
-# A red run means a vendor moved under us; the run itself is the notification. Nothing
-# here bumps a pin, opens a PR, or fixes anything — detect and report only, per the
-# decision on #46. The one write is the surface job's issue: what became possible is
-# not a breakage, so it is said in an issue (#270's decision) instead of a red run. Scope is names, stated honestly: of the two drift bugs that
-# motivated this, 3ae2029 (contextWindow → modelContextWindow: a name we read left the
-# surface) is the class these checks catch; 970b674 (total vs last: both names real,
-# wrong one chosen) is semantic and invisible to any name diff — that class is covered
-# by the adapter's runtime plausibility guards, not by CI.
-#
-# Who hears about a red run: GitHub's docs — "Notifications for scheduled workflows are
-# sent to the user who last modified the cron syntax in the workflow file." Whether
-# that arrives as email depends on that user's own Actions notification settings
-# (a per-user preference, not something this repo can guarantee), so after touching
-# the cron line, check yours. Two more documented behaviors worth knowing:
-#   - "In a public repository, scheduled workflows are automatically disabled when no
-#     repository activity has occurred in 60 days." Two quiet months and this job
-#     stops running — silently, which is exactly the failure mode it exists to prevent.
-#   - Scheduled runs can be delayed or even dropped under load, and "high load times
-#     include the start of every hour" — hence the odd minute below.
 name: drift
 
 on:
   schedule:
-    # Monday 21:23 UTC = Tuesday 06:23 KST — the red email is waiting at the start of
-    # the workday, not landing in the middle of one. Off the hour on purpose (see above).
     - cron: '23 21 * * 1'
-  # For "did the vendor just break us?" moments, and because a schedule is the one
-  # trigger that cannot be rehearsed any other way.
   workflow_dispatch:
 
-# Two jobs, not one with two steps: a Codex drift must not hide a Claude drift, and
-# the job names in the failure email should say which vendor moved before anyone clicks.
 jobs:
   claude-sdk:
-    # Pinned like build.yml, for this workflow's own reason: its only output is
-    # red/green, and `ubuntu-latest` moving overnight would add a second suspect.
-    # When this goes red, the vendor must be the only thing that changed.
     runs-on: ubuntu-24.04
-    # A hung npm registry should fail the run, not occupy a runner for six hours.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          # The floor `engines` declares, same as build.yml.
           node-version: 22
 
-      # No `pnpm install`, deliberately. The check runs on node builtins alone and
-      # installs @anthropic-ai/claude-agent-sdk@latest into a temp dir itself — the
-      # workspace's node_modules holds the *pinned* SDK, the one thing this job must
-      # not accidentally measure.
       - run: pnpm drift:claude
 
-  # Two jobs, so that the failure email says which: a name the adapter uses is gone (codex-contract), or the types
-  # it is compiled against changed and want regenerating (codex-types)
   codex-contract:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
           cache: pnpm
 
-      # The script runs under tsx and starts codex through the host's bounded runner (os/exec.ts), so it needs the workspace
       - run: pnpm install --frozen-lockfile
 
       - name: Install latest Codex CLI
-        # Global, so `codex` lands on PATH where codex-bindings.mjs finds it, and
-        # nowhere near the repo's lockfile. `--version` puts the codex version in the
-        # log next to the result — a red run should read "gone as of X.Y.Z" at a glance
-        # (the check script prints it too, but only after generation succeeds).
         run: |
           npm install -g @openai/codex@latest
           codex --version
 
-      # Writes nothing
       - run: pnpm codex:bindings --check-contract
 
   codex-types:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
           cache: pnpm
 
-      # The script runs under tsx and starts codex through the host's bounded runner (os/exec.ts), so it needs the workspace
       - run: pnpm install --frozen-lockfile
 
       - name: Install latest Codex CLI
@@ -125,60 +62,40 @@ jobs:
           npm install -g @openai/codex@latest
           codex --version
 
-      # Writes nothing; compares generated/ with what this Codex makes
       - run: pnpm codex:bindings --check-types
 
-  # The other direction (#270): not "is a name we use gone?" but "does the tool now offer something the adapter has
-  # not reviewed, or no longer need a limitation it works around?". Every adapter fills in the contract's `surface`, and
-  # this job reads it for each, so a new adapter is watched without editing this file. Findings are news, not a break:
-  # they go into one issue per tool (left alone while the week finds the same things), and the job stays green. It goes
-  # red when a surface cannot be read, the issue cannot be filed, a name OpenCode's usage read depends on is gone, or the ACP SDK's schema has lost one the ACP adapter uses.
   surface:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Filing the issue is the job's output; nothing else here writes.
     permissions:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
           cache: pnpm
 
-      # Unlike the jobs above, this one loads the adapters (the registry is how it finds them), so it needs the
-      # workspace. The pinned SDK that installs is never what it measures: the script installs each adapter's npm
-      # packages at @latest into a temp folder of its own.
       - run: pnpm install --frozen-lockfile
 
       - name: Install the latest CLIs
-        # What runs on a person's machine is their installed CLI, not the SDK, so the CLIs are read too: their
-        # --version and --help, and Codex's generated protocol. No session, no turn, no login.
         run: |
           npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest opencode-ai@latest @xai-official/grok@latest
           claude --version
           codex --version
           opencode --version
-          # Grok Build's postinstall puts its native program in ~/.grok/bin, which the adapter starts (adapters/grok/install.ts)
           grok --version
 
-      # Antigravity is installed by Centralu's own managed install (about 700 MB), which this runner does not have, so its surface
-      # cannot be read here; skipping it says so in the log, so a red job means something again (#2480)
       - run: pnpm drift:surface --file-issue --skip "antigravity:unwatched by drift until it can be installed on the runner (#2480)"
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # Unlike the surface, a break: OpenCode's provider limits read its sign-ins file by these names
-      # (adapters/opencode/usage-contract.ts), read in the binary the step above installed. Run whatever the surface step
-      # did, so one red step cannot hide the other
       - if: ${{ !cancelled() }}
         run: pnpm drift:opencode-usage
 
-      # Also a break, not news: the ACP SDK's published schema must still carry every method and update kind the ACP adapter uses
-      # (adapters/acp/schema-contract.ts). Installs the SDK at @latest into a temp folder
       - if: ${{ !cancelled() }}
         run: pnpm drift:acp-schema

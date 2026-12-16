@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -123,6 +123,16 @@ describe.skipIf(!hasCoreutils)('apt-install.sh: a stuck mirror costs a retry, no
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('::warning::the mirror setting could not be written')
     expect(installs(log)).toHaveLength(2)
+  })
+
+  it('writes the apt setting last, so a write that fails before it leaves apt on its own sources', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apt-fallback-'))
+    folders.push(dir)
+    mkdirSync(join(dir, 'etc', 'fallback-mirror.list'), { recursive: true })
+    const r = spawnSync('bash', [fallbackScript], { env: { ...process.env, SUDO: '', APT_ETC: posix(join(dir, 'etc')), ARCH: 'amd64', CODENAME: 'noble' }, encoding: 'utf8' })
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('::warning::the mirror setting could not be written')
+    expect(existsSync(join(dir, 'etc', 'apt.conf.d', '99fallback-mirror'))).toBe(false)
   })
 
   it('fails the step with the same error line when the fallback mirror fails too, and tries the same mirrors again on an architecture it has no fallback for', async () => {

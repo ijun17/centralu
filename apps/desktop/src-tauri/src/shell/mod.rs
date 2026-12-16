@@ -1,20 +1,3 @@
-//! The window's side of the macOS shell (docs/plans/thin-shell.md §6, §6.1, §10.2): install or upgrade
-//! `<data>/shell/Centralu.app` from the shell the window carries (`install`), open it through
-//! LaunchServices to start the keeper, and read how that went (`start`). When it does not start a
-//! keeper the window starts one directly, and says why (`Report`).
-//!
-//! Used by a macOS release build only (`start_plan::StartMode::ThroughShell`, docs/agent-host/lifecycle/start.md).
-//! Debug builds, Linux and Windows never open it.
-//!
-//! **A shell the window carries unpinned** (a local `pnpm app` build or a release rehearsal, whose
-//! shell was built on the spot rather than taken from `shell.lock`) is neither installed nor opened:
-//! the keeper starts directly and the reason goes to `keeper.log` only. Its content is signed with a
-//! throwaway key, which the shell refuses anyway, and opening it would cost a launch, could ask for
-//! access to the folder the build sits in (a build under `~/Desktop` asks in the shell's name), and
-//! would leave unpinned bytes where people's permissions are meant to attach. `CC_SHELL_UNPINNED=1`
-//! (read with the other start variables in `start_plan::Env`) opens it anyway, for checking the
-//! path by hand against a temporary `CC_DATA_DIR`.
-
 pub mod install;
 pub mod start;
 
@@ -27,20 +10,15 @@ use serde_json::Value;
 use install::{Carried, Installed, Plan};
 use start::{Fallback, Outcome, Request, World};
 
-/// How this window's keeper start went, for the UI (`HostBuild.shell`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
-    /// A keeper was started through the shell.
     pub started: bool,
-    /// Why not: the shell's refusal reason or the window's own (`start::Fallback`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// Shown in the window: a release (pinned shell) shows a fallback, a local build only logs it.
     pub notify: bool,
-    /// The installed shell's version, when one was opened.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell_version: Option<u64>,
 }
@@ -51,18 +29,12 @@ impl Report {
     }
 }
 
-/// What to open, decided before anything is opened.
 pub struct Prepared {
     pub request: Request,
     pub notify: bool,
     pub shell_version: u64,
 }
 
-/**
- * Reads the carried shell and installs or upgrades `<data>/shell/Centralu.app` from it (`install`).
- * Errs with the reason to start directly, and whether to show it. `resources` is the window's
- * `Contents/Resources`.
- */
 pub fn prepare(
     resources: &Path,
     data: &Path,
@@ -111,7 +83,6 @@ pub fn prepare(
                 carried.version
             }
             Err(e) => match &before {
-                // The installed shell is still there and still a shell: open it.
                 Installed::Shell { version, .. } => {
                     log(&format!("could not install shell {}: {e}; opening the installed shell {version}", carried.version));
                     *version
@@ -133,7 +104,6 @@ pub fn prepare(
     })
 }
 
-/// The whole start through the shell. `None` when a keeper already answered and nothing was done.
 pub fn start_keeper(
     resources: &Path,
     data: &Path,
@@ -157,7 +127,6 @@ pub fn start_keeper(
         Outcome::KeeperAnswering => None,
         Outcome::Started { reported } => {
             log(if reported { "the shell started the keeper" } else { "a keeper answers; the shell's report did not arrive" });
-            // Whichever start installed it: a shell that has started a keeper is the one to keep.
             if install::finish(&install::shell_dir(data)) {
                 log("removed the shell the upgrade had moved aside");
             }
@@ -170,13 +139,11 @@ pub fn start_keeper(
     }
 }
 
-/// A `[window]` line in `<data>/keeper.log`, where the shell, the keeper and the host write too.
 pub fn log(data: &Path, msg: &str) {
     eprintln!("[window] {msg}");
     crate::keeper::log_line(data, "window", msg);
 }
 
-/// The world as it is: the keeper's socket, `/usr/bin/open`, the status file.
 pub struct Real {
     pub sock: PathBuf,
     pub status: PathBuf,
@@ -188,7 +155,6 @@ impl Real {
     }
 }
 
-/// `open` asks LaunchServices and returns; this bounds a LaunchServices that never answers.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 
 impl World for Real {
@@ -213,7 +179,6 @@ impl World for Real {
                 Ok(Some(s)) => break s,
                 Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
                 Ok(None) => {
-                    // Our own child, started just above.
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(format!("{} did not return within {}s", program.display(), OPEN_TIMEOUT.as_secs()));

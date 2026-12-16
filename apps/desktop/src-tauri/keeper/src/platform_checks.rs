@@ -1,59 +1,28 @@
-//! Which OS this is is asked in the OS layer only (docs/plans/runtime-unification.md §3.3, step 1).
-//!
-//! The Rust side of `local/platform-checks` (#460, `tooling/platform-checks.test.ts`). In the
-//! runtime's Rust (the keeper crate's `src/` and the window's `src/`), an OS predicate in
-//! `cfg(…)`, `cfg!(…)` or the condition of `cfg_attr(…)` (`unix`, `windows`, `target_os`,
-//! `target_family`, `target_vendor`, `target_env`) and reading `std::env::consts::OS` or `FAMILY`
-//! fail this test outside:
-//!
-//!   - `MAY_ASK`: the OS layer (`keeper/src/os/`) and `start_plan`, whose `Os::current` is the one
-//!     place that asks which OS this is for a decision;
-//!   - `WINDOW_INTEGRATION`: the window's own OS integration, which is not runtime and stays where it
-//!     is (§3.3: menus, traffic lights, trash, `code`);
-//!   - `NOT_YET`: the sites outside the OS layer still to move, with their count. That list
-//!     may only shrink: a file listed here may not gain a check, and a file that loses one must lower
-//!     its count in the same change (the test fails on a stale count, so the list stays exact). Each
-//!     step of the plan that moves a module into `os/` removes its rows; step 12 leaves it empty.
-//!
-//! Tests are not checked (they skip cases by OS), and neither is the shell crate, which is
-//! macOS-only by definition. Comments and literals do not count.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Scanned, relative to `apps/desktop/src-tauri`.
 const SCANNED: &[&str] = &["keeper/src", "src"];
 
-/// Where it may be asked. A trailing `/` names a folder and everything under it.
 const MAY_ASK: &[&str] = &["keeper/src/os/", "keeper/src/start_plan.rs"];
 
-/// The window's OS integration, not the runtime: finding VS Code's `code`, the badge, sounds, the
-/// trash and the file manager, and the Quit menu item.
 const WINDOW_INTEGRATION: &[&str] = &["src/ide.rs", "src/os_integration.rs", "src/quit.rs", "src/sidecar/ending.rs"];
 
-/// Today's sites outside the OS layer, with how many each has. Only shrinks.
 const NOT_YET: &[(&str, usize)] = &[
-    // The keeper is unix-only until step 9 gives the OS layer a Windows half: the keeper's module and
-    // its executable.
     ("keeper/src/lib.rs", 1),
     ("src/bin/centralu-keeper.rs", 2),
-    // The window's start and quit (step 7). Its own OS integration (the badge, the trash, app links,
-    // the Quit menu item) is in `WINDOW_INTEGRATION`'s files, so what is left here is runtime.
     ("src/lib.rs", 13),
     ("src/sidecar/mod.rs", 25),
 ];
 
 const OS_WORDS: &[&str] = &["unix", "windows", "target_os", "target_family", "target_vendor", "target_env"];
 
-/// One OS check: its 1-based line and the check as written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Site {
     line: usize,
     text: String,
 }
 
-/// What a file asks, and the out-of-line test modules it declares (`#[cfg(test)] mod tests;`).
 #[derive(Debug, Default)]
 struct Scan {
     sites: Vec<Site>,
@@ -64,8 +33,6 @@ fn is_ident(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// The source with comments and the contents of string and character literals blanked out. One
-/// output char per input char, newlines kept, so positions and lines still match.
 fn code_only(src: &str) -> Vec<char> {
     let s: Vec<char> = src.chars().collect();
     let mut out = s.clone();
@@ -110,7 +77,6 @@ fn code_only(src: &str) -> Vec<char> {
             }
             at(j) == Some('"')
         } {
-            // A raw string: r"…", r#"…"#, br#"…"#.
             let mut j = if c == 'b' { i + 2 } else { i + 1 };
             let mut hashes = 0;
             while at(j) == Some('#') {
@@ -138,7 +104,6 @@ fn code_only(src: &str) -> Vec<char> {
             blank(&mut out, i + 1, j);
             i = j + 1;
         } else if c == '\'' {
-            // A character literal ('x', '\n', '\'', '\u{1F600}') or a lifetime ('a).
             if at(i + 1) == Some('\\') {
                 let mut j = i + 3;
                 while j < s.len() && s[j] != '\'' {
@@ -159,7 +124,6 @@ fn code_only(src: &str) -> Vec<char> {
     out
 }
 
-/// The index just past the bracket that closes the one at `open`.
 fn closing(code: &[char], open: usize) -> Option<usize> {
     let (o, c) = match code[open] {
         '(' => ('(', ')'),
@@ -197,7 +161,6 @@ fn starts_with(code: &[char], i: usize, what: &str) -> bool {
     code.len() >= i + w.len() && code[i..i + w.len()] == w[..]
 }
 
-/// Blanks `#[cfg(test)]` modules written inline and returns the names of those declared out of line.
 fn drop_test_modules(code: &mut [char]) -> Vec<String> {
     let mut declared = Vec::new();
     let mut i = 0;
@@ -208,7 +171,6 @@ fn drop_test_modules(code: &mut [char]) -> Vec<String> {
         }
         let start = i;
         let mut j = i;
-        // This attribute and any after it.
         while j < code.len() && code[j] == '#' {
             let open = skip_ws(code, j + 1);
             match closing(code, open) {
@@ -277,8 +239,6 @@ fn scan(src: &str) -> Scan {
                 if j < code.len() && code[j] == '(' {
                     closing(&code, j).map(|end| {
                         let inner: String = code[j + 1..end - 1].iter().collect();
-                        // For cfg_attr, only the condition: `cfg_attr(not(debug_assertions),
-                        // windows_subsystem = "windows")` does not ask which OS this is.
                         let predicate = if word == "cfg_attr" {
                             let mut depth = 0;
                             let cut = inner
@@ -335,7 +295,6 @@ fn rel(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/")
 }
 
-/// Where a file's child modules live: beside a crate root or a `mod.rs`, in a folder named for it otherwise.
 fn module_dir(file: &Path) -> PathBuf {
     let parent = file.parent().unwrap();
     let name = file.file_name().unwrap().to_string_lossy();
@@ -358,7 +317,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every runtime file with at least one OS check, relative to src-tauri, with its sites.
 fn sites_in_the_runtime() -> BTreeMap<String, Vec<Site>> {
     let root = src_tauri();
     let mut files = Vec::new();

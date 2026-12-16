@@ -247,7 +247,7 @@ function job(name: string): string {
 
 it('is what the workflow runs, with the history, the version input, and a name that says which version a rehearsal is', () => {
   const guard = job('guard')
-  expect(guard).toMatch(/actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}fetch-depth: 0/)
+  expect(guard).toMatch(/actions\/checkout@[0-9a-f]{40}\n {8}with:\n {10}fetch-depth: 0/)
   expect(guard).toMatch(
     /- id: plan\n {8}env:\n {10}INPUT_DRY_RUN: \$\{\{ inputs\.dry_run \}\}\n {10}INPUT_ALSO_LATEST: \$\{\{ inputs\.also_latest \}\}\n {10}INPUT_VERSION: \$\{\{ inputs\.version \}\}\n {10}DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n {8}run: node scripts\/release-guard\.mjs/,
   )

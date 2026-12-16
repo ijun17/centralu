@@ -1,21 +1,3 @@
-//! The app's side of the agent host.
-//!
-//! Tauri's role here is not a communication relay but **process supervision**
-//! (docs/architecture.md §4). It gets the host's port and token to the UI and brings the host
-//! back if it dies. The communication itself is done by the UI directly over WS — the reason dev
-//! and prod share the same path.
-//!
-//! Two ways to get there (#280, option C step 1); which one is `start_plan::plan`'s answer, and
-//! docs/agent-host/lifecycle/start.md lists it per platform:
-//!   - **Keeper**: the app finds or launches the keeper — the `centralu-keeper` executable next to
-//!     its own (#440), detached into its own session — and attaches to it over its control socket.
-//!     A macOS release first asks the shell to start it (`crate::shell`, thin-shell plan §6): the
-//!     shell holds macOS permissions across updates, and when it does not start a keeper the window
-//!     starts one itself, and says why. The keeper holds the host, so quitting, crashing or
-//!     replacing the app does not end the host unless background mode is off, in which case the
-//!     keeper stops it the moment the last window detaches.
-//!   - **Direct**: the app is the host's parent.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -37,11 +19,9 @@ mod relaunch;
 
 use launch::direct_launcher;
 
-/// What the UI is told about the builds involved (`host_build`, and the `host-build` event).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostBuild {
-    /// `keeper`, `direct`, or `serve`: direct, on the data folder's `centralu serve` host, which outlives the window.
     pub mode: &'static str,
     #[cfg(unix)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,54 +29,36 @@ pub struct HostBuild {
     #[cfg(unix)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<crate::keeper::source::BuildSource>,
-    /// False when the running host is from a different build than this window: the UI offers a
-    /// restart into this build. None when it cannot be told (direct mode, or not attached yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub same_build: Option<bool>,
-    /// The build of the keeper itself (#280 step 4). Absent for a keeper older than step 4.
     #[cfg(unix)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keeper: Option<crate::keeper::source::BuildSource>,
-    /// False when the keeper is from another build than this window: the UI offers a restart into
-    /// this build. None when it cannot be told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keeper_same_build: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<bool>,
-    /// The keeper stops for an update (#1895 step 3), so a restart into this build continues the turns it
-    /// cuts; an earlier keeper gets a plain stop (`KeeperLink::restart_keeper`). Absent before a view.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stops_for_update: Option<bool>,
-    /// A session working or waiting, a terminal or a command running: what a restart could cost.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<bool>,
-    /// How the last keeper start this window made went through the macOS shell (thin-shell plan §6):
-    /// absent when it never tried (a keeper already answered, debug builds, Linux).
     #[cfg(unix)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<crate::shell::Report>,
 }
 
-/// Whether "Apply now" can relaunch this window into the update just installed (#352), and why
-/// not when it cannot.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelaunchInfo {
     pub ready: bool,
-    /// Why not, in words the update line can show.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// The version now in this window's bundle on disk, when it can be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// The bundle the relaunch starts from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundle_path: Option<String>,
-    /// Applying the update stops the host and the next one continues what it ended (#1895): this window before the relaunch
-    /// where it starts the host, the keeper (which then exits) otherwise. False where the window cannot tell
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub restarts_host: bool,
-    /// The keeper reports whether the host is busy, so "Automatic updates" can wait for idle and apply by itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub idle_reported: bool,
 }
@@ -105,9 +67,7 @@ pub struct RelaunchInfo {
 pub struct Supervisor {
     inner: Arc<Mutex<Choice>>,
     direct: host_proc::Supervisor,
-    /// The serve host this window runs on, when it does (`Host::Serve`): what "Quit completely" stops
     serve: ServeSlot,
-    /// The data folder the host works in, once the start chose it: where `store_work` reads host.lock
     data: Arc<Mutex<Option<PathBuf>>>,
     #[cfg(unix)]
     keeper: Arc<Mutex<Option<Arc<link::KeeperLink>>>>,
@@ -124,7 +84,6 @@ enum Choice {
 
 struct TauriSink(AppHandle);
 
-/// The direct path's sink: the window's, telling the serve fallback when an attempt is ready (#1223)
 fn direct_sink(start: &Start, app: AppHandle) -> Arc<dyn StatusSink> {
     Arc::new(FallbackSink { inner: TauriSink(app), fallback: start.fallback.clone() })
 }
@@ -139,25 +98,15 @@ fn emit(app: &AppHandle, status: &HostStatus) {
     let _ = app.emit("host-status", status);
 }
 
-/// How this window starts its host: the start plan's answer, and what it needs from the window's
-/// resource folder (`Contents/Resources` in the macOS bundle, where the shell and the signed content
-/// are carried too).
 struct Start {
     plan: Plan,
-    #[cfg_attr(not(unix), allow(dead_code))] // only a keeper asks the plan again
+    #[cfg_attr(not(unix), allow(dead_code))]
     facts: Facts,
-    /// The bundled host's folder (F-0), when the plan runs it. A debug build never does, though one
-    /// may be there: `tauri dev`'s resource folder is target/debug/, where a release build leaves a
-    /// bundled host behind (`Plan::dev`).
     bundled: Option<PathBuf>,
-    /// The data folder's `centralu` launcher, when the plan runs the serve host through it (#1223, `Host::Serve`).
     serve: Option<PathBuf>,
-    /// The way back to the bundled host when `serve --window` ends before its ready line (#1223)
     fallback: Arc<ServeFallback>,
     #[cfg_attr(not(unix), allow(dead_code))]
     resources: Option<PathBuf>,
-    /// The version of the data folder's serve this window found too old (`ServeChoice::TooOld`), told to the bundled
-    /// host so its lock refusal says to update that serve (#2532)
     refused_serve: Option<String>,
 }
 
@@ -167,10 +116,6 @@ fn start_plan(app: &AppHandle) -> Start {
     let serve = centralu_keeper_core::os::serve_launcher();
     let mut facts = Facts::window(Env::current(), found.is_some(), serve.is_some());
     let mut refused_serve = None;
-    /*
-     * Only a serve that says it takes --window and speaks this window's protocol is used (#1223): the hub
-     * installed it, of whatever version. Asked only where the plan would choose it, so no other window pays for it.
-     */
     if start_plan::plan(&facts).host == Some(Host::Serve) {
         let choice = match (&serve, &found) {
             (Some(launcher), Some(host_dir)) => {
@@ -226,23 +171,19 @@ impl Supervisor {
         }
     }
 
-    /// What the host this window waits for does to its store before it can answer (#2334, `host_proc::store_work`)
     pub fn store_work(&self) -> Option<host_proc::store_work::StoreWork> {
         let data = self.data.lock().ok()?.clone()?;
         host_proc::store_work::read(&data)
     }
 
-    /// Starts supervising. The app still comes up even if this fails (the UI shows the status).
     pub fn start(&self, app: AppHandle) {
         let start = start_plan(&app);
         self.remember_serve(&start);
         if let Ok(mut d) = self.data.lock() {
-            // The folder the host takes: the keeper hands it this one, and a host the window starts finds it the same way
             *d = Some(centralu_keeper_core::data_folder::data_dir_with(start.plan.dev || std::env::var("CC_DEV").as_deref() == Ok("1")));
         }
         #[cfg(unix)]
         {
-            // What "Apply now" compares the bundle on disk with (#1895); the bundled host only, not one `centralu serve` runs
             relaunch::remember(start.bundled.clone().filter(|_| start.plan.host == Some(Host::Bundle)), &app.package_info().version.to_string());
             if start.plan.mode.keeper() {
                 if let Ok(mut c) = self.inner.lock() {
@@ -262,7 +203,6 @@ impl Supervisor {
         self.direct.start(direct_sink(&start, app), direct_launcher(&start));
     }
 
-    /// Retry from the failure screen (#184).
     pub fn restart(&self, app: AppHandle) -> bool {
         match self.choice() {
             #[cfg(unix)]
@@ -275,12 +215,6 @@ impl Supervisor {
         }
     }
 
-    /// Called when the app quits.
-    ///
-    /// Direct: stops the host. Keeper: only detaches. The keeper applies background
-    /// mode itself — with it off it stops the host now; with it on, the host keeps running.
-    /// Either way the app does not wait: the keeper gives the host its grace period after the
-    /// app is gone.
     pub fn shutdown(&self) {
         match self.choice() {
             #[cfg(unix)]
@@ -309,7 +243,7 @@ impl Supervisor {
         }
     }
 
-    #[cfg_attr(not(unix), allow(unused_variables))] // `on` is for the keeper, which is unix-only
+    #[cfg_attr(not(unix), allow(unused_variables))]
     pub fn set_background(&self, on: bool) -> Result<bool, String> {
         match self.choice() {
             #[cfg(unix)]
@@ -318,10 +252,6 @@ impl Supervisor {
         }
     }
 
-    /// Whether "Apply now" can relaunch this window into the update just installed (#352). With a
-    /// keeper that stops the host for it and exits (`link::with_keeper`). Where this window starts the host
-    /// itself (`os::RELAUNCH_WITHOUT_KEEPER`), the relaunch stops the host for an update first and the next one continues what
-    /// it ended (#1895). Elsewhere a relaunch would only be the quit the update is meant to avoid.
     pub fn relaunch_info(&self) -> RelaunchInfo {
         match self.choice() {
             #[cfg(unix)]
@@ -331,14 +261,10 @@ impl Supervisor {
             }),
             #[cfg(unix)]
             Choice::Direct if centralu_keeper_core::os::RELAUNCH_WITHOUT_KEEPER => relaunch::direct_info(),
-            // Where nothing relaunches into the new build (a quit and open is the update): no reason
             _ => RelaunchInfo::default(),
         }
     }
 
-    /// Where this window is the host's parent: stops the host for an update, as `host.stop { forUpdate }` stops a
-    /// `centralu serve` host, and starts no other (#1895). The host the relaunched window starts continues the turns it
-    /// ended and opens its terminals and Run commands again. False with a keeper, which `before_relaunch` asks.
     pub fn stop_host_for_update(&self) -> bool {
         if self.choice() != Choice::Direct {
             return false;
@@ -347,12 +273,6 @@ impl Supervisor {
         true
     }
 
-    /**
-     * What "Apply now" does before the relaunch (#352, #1895): Ok once the relaunch may go on, else why not, as the update line
-     * shows it. Where this window starts its host itself, it stops it for an update. A keeper is asked to do that and exit; a
-     * refusal stops nothing and keeps the window, whatever background mode says, and gives the keeper's own reason. A keeper of
-     * an earlier build than #1895 step 3 cannot (`relaunch_info` does not offer it): the build bar's restart comes first.
-     */
     pub fn before_relaunch(&self) -> Result<(), String> {
         if self.stop_host_for_update() {
             return Ok(());
@@ -370,10 +290,6 @@ impl Supervisor {
         }
     }
 
-    /// "Quit completely": tells the keeper to stop the host, everything it holds (agents,
-    /// terminals, running commands) and itself, whatever background mode says. In direct mode
-    /// quitting already does that, except on the serve host, which the window leaves running for a linked hub: that one
-    /// is stopped the way a person stops it, `serve --stop` (#1466).
     pub fn stop_agents(&self) -> Result<(), String> {
         match self.choice() {
             #[cfg(unix)]
@@ -382,8 +298,6 @@ impl Supervisor {
         }
     }
 
-    /// The build bar's restart into this build (#387, #1895 step 4 PR 3): stops the keeper, for an update
-    /// when it can (`KeeperLink::restart_keeper`), and this window stays and starts a keeper of its own build.
     pub fn restart_keeper(&self) -> Result<(), String> {
         match self.choice() {
             #[cfg(unix)]
@@ -392,7 +306,6 @@ impl Supervisor {
         }
     }
 
-    /// The keeper link, or the error every request through it gives before the window is attached.
     #[cfg(unix)]
     fn link(&self) -> Result<Arc<link::KeeperLink>, String> {
         self.keeper.lock().ok().and_then(|k| k.clone()).ok_or_else(|| "not attached to a keeper".to_string())
@@ -408,13 +321,11 @@ mod tests {
 
     #[test]
     fn the_direct_path_stays_the_default_for_debug_builds() {
-        // `pnpm app:dev` must run the host as the app's own child.
         if cfg!(debug_assertions) && std::env::var("CC_USE_KEEPER").is_err() && std::env::var("CC_HOST_CMD").is_err() {
             assert!(!start_plan::plan(&Facts::window(Env::current(), true, false)).mode.keeper());
         }
     }
 
-    /// A launcher that records its arguments in `args.txt` beside it and answers `serve --stop` as stopped: `.cmd` on Windows, a shell script elsewhere
     fn stopping_launcher() -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("cc-supervisor-stop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -438,7 +349,6 @@ mod tests {
         (launcher, marker)
     }
 
-    /// #1466: for a window on the serve host, `build` reports that host and "Quit completely" stops it
     #[test]
     fn a_window_on_the_serve_host_reports_it_and_quit_completely_stops_it() {
         let (launcher, marker) = stopping_launcher();

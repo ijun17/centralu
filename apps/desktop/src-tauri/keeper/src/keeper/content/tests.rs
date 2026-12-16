@@ -1,7 +1,3 @@
-//! The keeper's decisions about verified content, without a keeper: where it runs from, what the
-//! verifier refuses (for the window to say why the shell refused), and what the cleanup removes. Content is signed here with a key
-//! made for the test.
-
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -46,7 +42,6 @@ impl Drop for Temp {
     }
 }
 
-/// Content in `dir`: `files` (path, bytes, executable), with a manifest for `version` signed by `k`.
 fn write_content(dir: &Path, version: &str, files: &[(&str, Vec<u8>, bool)], k: &SigningKey) {
     let _ = remove_content(dir);
     fs::create_dir_all(dir).unwrap();
@@ -81,7 +76,6 @@ fn files(version: &str) -> Vec<(&'static str, Vec<u8>, bool)> {
     ]
 }
 
-/// A data folder and a signing key, with `content` laid out as the window's bundle carries it.
 struct Case {
     t: Temp,
     k: SigningKey,
@@ -100,7 +94,6 @@ impl Case {
     fn data(&self) -> PathBuf {
         self.t.join("data")
     }
-    /// `<bundle>/Contents/Resources/content` for `version`, signed by this case's key.
     fn bundle(&self, name: &str, version: &str) -> PathBuf {
         let src = self.t.join(&format!("{name}.app/Contents/Resources/content"));
         write_content(&src, version, &files(version), &self.k);
@@ -113,15 +106,12 @@ impl Case {
     fn check(&self, src: &Path) -> Result<(Manifest, Vec<u8>), Refusal> {
         self.verify(|v| v.check(&self.data(), src))
     }
-    /// `<data>/content/<version>/`, signed by this case's key, as the shell places it.
     fn put(&self, version: &str) -> PathBuf {
         let dir = version_dir(&self.data(), version);
         write_content(&dir, version, &files(version), &self.k);
         dir
     }
 }
-
-// ---- where the keeper runs from
 
 #[test]
 fn a_keeper_in_a_verified_copy_runs_from_content_and_any_other_runs_directly() {
@@ -133,7 +123,6 @@ fn a_keeper_in_a_verified_copy_runs_from_content_and_any_other_runs_directly() {
     assert_eq!(origin_of(&dir.join(KEEPER_EXE), &data), Origin::Content { dir: dir.clone(), version: "0.2.0".into() });
     assert_eq!(origin_of(&dir.join(KEEPER_EXE), &data).dir(), Some(dir.as_path()));
 
-    // The window's bundle, a build folder, the window's own executable in-process
     for exe in [
         c.t.join("A.app/Contents/MacOS/centralu-keeper"),
         c.t.join("target/debug/centralu-keeper"),
@@ -141,7 +130,6 @@ fn a_keeper_in_a_verified_copy_runs_from_content_and_any_other_runs_directly() {
     ] {
         assert_eq!(origin_of(&exe, &data), Origin::Direct, "{}", exe.display());
     }
-    // Not a version folder, deeper than one, another data folder's content
     let odd = content_root(&data).join("not-a-version");
     fs::create_dir_all(&odd).unwrap();
     assert_eq!(origin_of(&odd.join(KEEPER_EXE), &data), Origin::Direct);
@@ -149,8 +137,6 @@ fn a_keeper_in_a_verified_copy_runs_from_content_and_any_other_runs_directly() {
     assert_eq!(origin_of(&dir.join(KEEPER_EXE), &c.t.join("other-data")), Origin::Direct);
 }
 
-/// `/tmp` is a symlink on macOS: the keeper's own path comes back resolved while the data folder
-/// it was given may not be, and the other way round.
 #[test]
 fn the_origin_holds_through_a_symlinked_data_folder() {
     let c = Case::new("origin-link");
@@ -180,8 +166,6 @@ fn a_host_in_verified_content_is_found_by_its_version_folder() {
     assert_eq!(version_dir_of(&data, Path::new("/Applications/Centralu.app/Contents/Resources/resources/host")), None);
 }
 
-// ---- what the verifier refuses
-
 #[test]
 fn a_bundle_with_no_content_is_refused() {
     let c = Case::new("none");
@@ -196,7 +180,6 @@ fn content_signed_with_a_key_this_build_does_not_trust_is_refused() {
     let r = c.check(&src).unwrap_err();
     assert_eq!(r.reason, "content");
     assert!(r.message.contains("not what the project signed") && r.message.contains("unknown key"), "{}", r.message);
-    // The window words the check, not the sentence
     assert_eq!((r.check, r.file), (Some("unknown-key"), None));
     assert!(!version_dir(&c.data(), "0.2.1").exists());
 }
@@ -227,8 +210,6 @@ fn content_with_no_keeper_or_no_host_is_refused() {
     assert!(c.check(&src).unwrap_err().message.contains("no host/main.mjs"));
 }
 
-/// The shell's rule: a lower version than one that already ran here starts only on purpose, and a
-/// handoff is never on purpose (the rollback goes through the shell).
 #[test]
 fn an_older_version_than_the_floor_is_refused_and_the_same_or_newer_is_not() {
     let c = Case::new("floor");
@@ -258,8 +239,6 @@ fn content_from_inside_the_content_folder_is_refused() {
     assert_eq!(c.check(&dest).unwrap_err().reason, "content");
 }
 
-// ---- what the cleanup removes
-
 #[test]
 fn the_cleanup_names_unused_versions_and_old_partial_copies_and_nothing_else() {
     let entries: Vec<(String, bool)> = [
@@ -282,20 +261,13 @@ fn the_cleanup_names_unused_versions_and_old_partial_copies_and_nothing_else() {
     assert_eq!(stale, [".0.2.2.partial-12-ab-0", "0.2.0", "0.3.0-beta.2"]);
 }
 
-/// Sets a path's modification time `secs` into the past.
 fn age(path: &Path, secs: i64) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     let t = libc::timeval { tv_sec: (now - secs) as libc::time_t, tv_usec: 0 };
     let c = std::ffi::CString::new(path.to_string_lossy().as_bytes()).unwrap();
-    // SAFETY: a valid C string and two valid timevals.
     assert_eq!(unsafe { libc::utimes(c.as_ptr(), [t, t].as_ptr()) }, 0);
 }
 
-/**
- * The claims of `source::Copies` over `content/`: a host from verified content runs where it is (no
- * copy in `hosts/`), and the cleanup removes every version no claim holds, that is not the keeper's
- * own and that no host in use runs from, plus leftover partial copies; never the floor.
- */
 #[test]
 fn the_cleanup_keeps_the_keepers_own_the_running_hosts_and_the_claimed_versions() {
     let c = Case::new("clean");
@@ -311,7 +283,6 @@ fn the_cleanup_keeps_the_keepers_own_the_running_hosts_and_the_claimed_versions(
     fs::create_dir_all(&fresh).unwrap();
     age(&dead, 3600);
 
-    // The keeper runs from 0.2.1, its host from 0.2.0, a launch holds 0.3.0
     let copies = Copies::new(&data, Some(dirs["0.2.1"].clone()));
     let host = BuildSource { commit: "c".into(), host_dir: Some(dirs["0.3.0"].join("host").to_string_lossy().into()), ..Default::default() };
     let held = copies.claim(&host).unwrap();
@@ -327,7 +298,6 @@ fn the_cleanup_keeps_the_keepers_own_the_running_hosts_and_the_claimed_versions(
     assert!(fresh.is_dir(), "a copy being written now is not a leftover");
     assert!(floor_path(&data).is_file(), "the floor stays");
 
-    // Given up, and with no host on it any more, a version goes like any other
     drop(held);
     let mut removed = copies.clean(|| vec![dirs["0.2.1"].join("host")]);
     removed.sort();
@@ -335,26 +305,20 @@ fn the_cleanup_keeps_the_keepers_own_the_running_hosts_and_the_claimed_versions(
     assert!(dirs["0.2.1"].is_dir(), "the keeper's own folder is never removed");
 }
 
-// ---- why the window's own content would be refused
-
-/// After the shell refuses, the window reads the content again to say which file or check failed.
 #[test]
 fn the_window_can_find_why_its_own_content_would_be_refused_without_running_or_copying_it() {
     let c = Case::new("diagnose");
     let diagnose = |src: &Path| c.verify(|v| diagnose_with(v, &c.data(), src));
 
-    // Whole and signed: nothing to say
     let good = c.bundle("Good", "0.2.0");
     assert_eq!(diagnose(&good), None);
 
-    // A file changed after signing: which file, and what is wrong with it
     let changed = c.bundle("Changed", "0.2.1");
     fs::write(changed.join("host/main.mjs"), "// not what was signed\n").unwrap();
     let r = diagnose(&changed).expect("a file that does not match");
     assert_eq!((r.reason, r.check, r.file.as_deref()), ("content", Some("size-mismatch"), Some("host/main.mjs")));
     assert!(r.message.contains("bytes, the manifest says"), "{}", r.message);
 
-    // Same size, other bytes: the hash says it, with both hashes
     let same_size = c.bundle("Same", "0.2.2");
     let mut other = fs::read(same_size.join("host/main.mjs")).unwrap();
     other[0] ^= 1;
@@ -363,30 +327,25 @@ fn the_window_can_find_why_its_own_content_would_be_refused_without_running_or_c
     assert_eq!((r.check, r.file.as_deref()), (Some("hash-mismatch"), Some("host/main.mjs")));
     assert!(r.message.contains(&content_verify::sha256_file(&same_size.join("host/main.mjs")).unwrap()), "{}", r.message);
     assert!(r.message.contains("the signed manifest lists "), "{}", r.message);
-    // The two hashes travel as fields, for the window to show only if they are hex
     let (listed, has) = r.hashes.clone().expect("both hashes");
     assert_eq!(has, content_verify::sha256_file(&same_size.join("host/main.mjs")).unwrap());
     assert_ne!(listed, has);
     assert!(listed.len() == 64 && listed.bytes().all(|b| b.is_ascii_hexdigit()));
 
-    // A listed file that is gone
     let gone = c.bundle("Gone", "0.2.3");
     fs::remove_file(gone.join("host/main.mjs")).unwrap();
     let r = diagnose(&gone).expect("a file that is gone");
     assert_eq!((r.check, r.file.as_deref()), (Some("file-unreadable"), Some("host/main.mjs")));
 
-    // A listed file that is a symlink, or longer than listed, is not read through or to its end
     let link = c.bundle("Link", "0.2.5");
     fs::remove_file(link.join("host/main.mjs")).unwrap();
     std::os::unix::fs::symlink("/dev/zero", link.join("host/main.mjs")).unwrap();
     let r = diagnose(&link).expect("a symlink where a file is listed");
     assert_eq!((r.check, r.file.as_deref()), (Some("symlink"), Some("host/main.mjs")));
-    // A folder on the way to a listed file that is a symlink is not followed either: the same file elsewhere is not read
     let via = c.bundle("Via", "0.2.7");
     fs::rename(via.join("host"), c.t.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(c.t.join("elsewhere"), via.join("host")).unwrap();
     let r = diagnose(&via).expect("a folder on the way that is a symlink");
-    // The first listed file under the linked folder
     assert_eq!(r.check, Some("symlink"));
     assert!(r.file.as_deref().is_some_and(|f| f.starts_with("host/")), "{:?}", r.file);
     assert!(r.message.contains("goes through a symlink at \"host\""), "{}", r.message);
@@ -398,7 +357,6 @@ fn the_window_can_find_why_its_own_content_would_be_refused_without_running_or_c
     let r = diagnose(&long).expect("a longer file");
     assert_eq!((r.check, r.file.as_deref()), (Some("size-mismatch"), Some("host/main.mjs")));
 
-    // The signature, the platform and the floor are the shell's checks, answered first
     let unknown = c.t.join("U.app/Contents/Resources/content");
     write_content(&unknown, "0.2.4", &files("0.2.4"), &key());
     assert_eq!(diagnose(&unknown).map(|r| r.check), Some(Some("unknown-key")));
@@ -409,12 +367,9 @@ fn the_window_can_find_why_its_own_content_would_be_refused_without_running_or_c
     fs::write(floor_path(&c.data()), "0.3.0\n").unwrap();
     assert_eq!(diagnose(&good).map(|r| r.check), Some(Some("downgrade")));
 
-    // Nothing was copied or started by looking
     assert!(!version_dir(&c.data(), "0.2.0").exists() && !version_dir(&c.data(), "0.2.1").exists());
 }
 
-/// The ids are the window's vocabulary: one per refusal of the verifier, none twice, and a file named
-/// for the ones that are about a file.
 #[test]
 fn every_refusal_of_the_verifier_has_its_own_id_and_the_ones_about_a_file_name_it() {
     let cases: Vec<(Error, &str, Option<&str>)> = vec![
@@ -446,4 +401,31 @@ fn every_refusal_of_the_verifier_has_its_own_id_and_the_ones_about_a_file_name_i
         ids.insert(*id);
     }
     assert_eq!(ids.len(), cases.len(), "an id is used twice");
+}
+
+#[test]
+fn a_symlink_named_like_a_version_in_the_content_folder_is_not_a_copy_to_clean() {
+    let c = Case::new("clean-link");
+    let elsewhere = c.t.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::create_dir_all(content_root(&c.data())).unwrap();
+    let link = version_dir(&c.data(), "0.1.0");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    assert_eq!(clean(&c.data(), &[], &|_| true), Vec::<String>::new());
+    assert!(fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()), "the link was taken for a copy and removed");
+    assert!(elsewhere.is_dir());
+}
+
+#[test]
+fn hashing_a_listed_file_swapped_for_a_fifo_returns_rather_than_waits_for_a_writer() {
+    let t = Temp::new("fifo");
+    let fifo = std::ffi::CString::new(t.join("pipe").to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    let root = t.0.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(hash_listed(&root, "pipe", 10).is_err());
+    });
+    let refused = rx.recv_timeout(std::time::Duration::from_secs(5));
+    assert_eq!(refused, Ok(true), "the hash waited on a FIFO for a writer that never comes");
 }

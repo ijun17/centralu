@@ -27,8 +27,6 @@ fn reads_the_options_the_app_passes() {
     }
 }
 
-/// #1501: the app's version is not compiled in, so a keeper running a built host must be told it,
-/// and describes itself (`KeeperInfo`) with what it was told
 #[test]
 fn a_built_host_needs_the_app_version_and_the_keeper_reports_it() {
     let argv = |extra: &[&str]| -> Vec<String> {
@@ -46,15 +44,12 @@ fn a_built_host_needs_the_app_version_and_the_keeper_reports_it() {
     let info = KeeperInfo::of_this_process(&dir, own_build(&o));
     assert_eq!(info.version, "0.2.0-beta.4");
     assert_eq!(info.build.and_then(|b| b.version).as_deref(), Some("0.2.0-beta.4"));
-    // Started by hand on the source host: nothing to be told, and it says the placeholder
     let mut by_hand = parse_args(&argv(&[]));
     by_hand.host_source = None;
     assert_eq!(missing_option(&by_hand), None);
     assert_eq!(KeeperInfo::of_this_process(&dir, own_build(&by_hand)).version, crate::keeper::DEV_VERSION);
 }
 
-/// #1501: `run` itself refuses a built host without `--app-version`, before it touches the data
-/// folder. The folder here sits under a file, so a keeper that went on would fail creating it, with 1.
 #[test]
 fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
     let base = std::env::temp_dir().join(format!("ckr-usage-{}", std::process::id()));
@@ -69,14 +64,10 @@ fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
     };
     assert_eq!(run(&args(&[])), EXIT_USAGE);
     assert_eq!(run(&args(&["--app-version", "  "])), EXIT_USAGE);
-    // Told the version, it goes on, and here fails on the folder instead
     assert_eq!(run(&args(&["--app-version", "0.2.0-beta.4"])), 1);
     let _ = fs::remove_file(&base);
 }
 
-/// #1895 step 4, PR 4: a keeper an earlier build's keeper starts to take over from it exits at once, touching nothing: that
-/// keeper reads the exit as the handoff given up, rolls back and serves on. The data folder sits under a file, so a keeper
-/// that went on would fail creating it, with 1.
 #[test]
 fn a_keeper_started_to_take_another_over_exits_at_once() {
     let base = std::env::temp_dir().join(format!("ckr-takeover-{}", std::process::id()));
@@ -87,7 +78,6 @@ fn a_keeper_started_to_take_another_over_exits_at_once() {
     let _ = fs::remove_file(&base);
 }
 
-/// What the cleanup must leave: the running host's folder and the next launch's.
 #[test]
 fn the_folders_in_use_are_the_running_and_the_next() {
     let b = |dir: &str| BuildSource { commit: dir.into(), host_dir: Some(format!("/d/content/{dir}/host")), ..Default::default() };
@@ -96,7 +86,6 @@ fn the_folders_in_use_are_the_running_and_the_next() {
     assert_eq!(dirs, ["/d/hosts/abc", "/d/content/0.2.0/host", "/d/content/0.2.0/host"]);
 }
 
-/// A keeper with nothing running, for tests of what it does with its windows.
 fn test_keeper(data: &Path) -> Arc<Keeper> {
     let sock = data.join("keeper.sock");
     let _ = fs::remove_file(&sock);
@@ -109,7 +98,6 @@ fn test_keeper(data: &Path) -> Arc<Keeper> {
         sup: Supervisor::new(),
         door: FrontDoor::open(0, "t".into()).unwrap(),
         copies: source::Copies::new(data, None),
-        // Background on: a window leaving does not stop the test's process.
         state: Mutex::new(State::new(BuildSource::dev(), Settings { background: true, ..Default::default() })),
         idle: Duration::from_secs(3600),
         started: Instant::now(),
@@ -117,7 +105,6 @@ fn test_keeper(data: &Path) -> Arc<Keeper> {
     })
 }
 
-/// Pushes status until the window's writer gives up on it (it never reads), at most 10 s.
 fn push_until_closed(k: &Arc<Keeper>) {
     let end = Instant::now() + Duration::from_secs(10);
     while Instant::now() < end {
@@ -132,12 +119,6 @@ fn push_until_closed(k: &Arc<Keeper>) {
     }
 }
 
-/**
- * #840 item 5: the keeper closes the connection of a window it cannot push its status to (it
- * stopped reading), which is the detach, and the window attaches again. Left open, the
- * connection would still count as attached (background mode off would never stop the keeper for
- * it) and the window, if it came back, would wait for status that never comes.
- */
 #[test]
 fn a_window_whose_status_push_fails_is_closed_and_detached() {
     let data = PathBuf::from(format!("/tmp/cck-push-{}", std::process::id()));
@@ -147,8 +128,6 @@ fn a_window_whose_status_push_fails_is_closed_and_detached() {
     let (window, keeper_end) = UnixStream::pair().unwrap();
     add_test_window(&k, keeper_end);
     assert_eq!(k.state.lock().unwrap().attached, 1);
-    // The window stops reading and never closes its own end: pushes fill its socket until one
-    // times out.
     push_until_closed(&k);
     let end = Instant::now() + Duration::from_secs(3);
     while k.state.lock().unwrap().attached > 0 && Instant::now() < end {
@@ -160,14 +139,6 @@ fn a_window_whose_status_push_fails_is_closed_and_detached() {
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #840 item 5: with background mode off (the default), the window the keeper closed may
- * be its last, and its detach must not stop the keeper at once, host, agents and terminals with
- * it: a window that was only stalled would come back to a new keeper with nothing. It is waited
- * for (`REATTACH_GRACE`), and the next attach spends that.
- *
- * Run in a process of its own: without the grace the keeper's stop ends the process.
- */
 #[test]
 fn a_closed_window_is_waited_for_with_background_mode_off() {
     if super::super::accept::few_descriptors::rerun("keeper::server::tests::a_closed_window_is_waited_for_with_background_mode_off").is_some() {
@@ -194,18 +165,11 @@ fn a_closed_window_is_waited_for_with_background_mode_off() {
     let (again, keeper_end) = UnixStream::pair().unwrap();
     add_test_window(&k, keeper_end);
     assert!(k.state.lock().unwrap().reattach_until.is_none(), "a window back spends the grace");
-    // Its leaving would be an ordinary last detach, which stops this process: it stays.
     std::mem::forget(again);
     drop(window);
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #840 item 5: a window that stops reading holds up no push. A blocking write under the state
- * lock would make every change (and every request and the host's status, which wait for that
- * lock) wait out the write timeout once its socket is full. Another window still gets its status
- * meanwhile.
- */
 #[test]
 fn a_window_that_stops_reading_holds_up_no_push() {
     use std::io::{BufRead, BufReader};
@@ -246,7 +210,6 @@ fn a_window_that_stops_reading_holds_up_no_push() {
     assert!(reached > 0, "the window that reads got no status");
 }
 
-/// #538: the front door's token reaches a host on its stdin, never in its environment.
 #[test]
 fn a_host_gets_the_token_on_stdin() {
     let mut l = HostLaunch { program: "node".into(), args: vec![], env: vec![], token: None };
@@ -256,7 +219,6 @@ fn a_host_gets_the_token_on_stdin() {
     assert!(!l.env.iter().any(|(_, v)| v.contains("door-token")), "not in the environment");
 }
 
-/// #1405: every op the dispatcher answers is in `OPS`, so the token test below sends it.
 #[test]
 fn ops_are_listed() {
     let src = include_str!("mod.rs");
@@ -264,7 +226,6 @@ fn ops_are_listed() {
     let body = &body[..body.find("\n}\n").unwrap()];
     let mut answered: Vec<String> = Vec::new();
     for line in body.lines().map(str::trim_start) {
-        // `"op" =>`, `"a" | "b" if … =>`
         if !line.starts_with('"') || !line.contains("=>") {
             continue;
         }
@@ -281,23 +242,17 @@ fn ops_are_listed() {
     assert_eq!(answered, listed, "an op the dispatcher answers is missing from OPS, or OPS names one it no longer answers");
 }
 
-/// The front door's token as the keeper makes it (32 hex characters).
 const DOOR_TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
-/// A keeper whose host is up behind the door.
 fn keeper_with_a_host(data: &Path) -> Arc<Keeper> {
     let k = test_keeper(data);
     k.state.lock().unwrap().status = HostStatus::Ready(HostInfo { port: 4321, token: DOOR_TOKEN.into() });
     k
 }
 
-/// One request over `keeper.sock` from this process: the lines that come back, read until `want` of them have, the
-/// keeper closes the connection, or 10 s pass (a bound for a stalled keeper, not a wait the test depends on).
 fn ask(sock: &Path, req: &Value, want: usize) -> Vec<String> {
     use std::io::BufRead;
     let mut s = UnixStream::connect(sock).unwrap();
-    // Before the request: the keeper may answer and close at once, and macOS refuses `SO_RCVTIMEO` (EINVAL) on a socket
-    // its peer has closed, so a timeout set after the write fails on a fast machine
     s.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
     let mut r = BufReader::new(s.try_clone().unwrap());
     s.write_all(&json_line(req)).unwrap();
@@ -308,7 +263,6 @@ fn ask(sock: &Path, req: &Value, want: usize) -> Vec<String> {
         match r.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) if line.ends_with('\n') => lines.push(std::mem::take(&mut line)),
-            // A timeout, or a line not whole yet: what was read stays in `line`, and the loop reads on
             _ => continue,
         }
     }
@@ -318,13 +272,6 @@ fn ask(sock: &Path, req: &Value, want: usize) -> Vec<String> {
     lines
 }
 
-/**
- * #1405, the test the design asks for: a process that is not a Centralu window (this test binary)
- * sends every op `keeper.sock` answers and reads every line that comes back, the pushed status of
- * an attach included, and none of them carries the front door's token. `status` and `attach` carry
- * the limited credential in its place; `switch` and `upgrade` answer `gone` (#1895 step 4, PR 4). `stop` (it ends this
- * process) and `restart` (it starts a host) are not sent: neither answer carries a view.
- */
 #[test]
 fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
     let data = PathBuf::from(format!("/tmp/cck-token-{}", std::process::id()));
@@ -345,7 +292,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
             "upgrade" => json!({ "op": "upgrade", "exe": "/tmp/centralu-keeper", "source": { "commit": "abc" } }),
             other => json!({ "op": other }),
         };
-        // An attach stays open: push statuses to it until its two lines are read
         let pushing = Arc::new(AtomicBool::new(op == "attach"));
         if op == "attach" {
             let (k2, pushing) = (k.clone(), pushing.clone());
@@ -358,7 +304,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
                 }
             });
         }
-        // Every other op is answered with one line and the connection closed: read to the end
         let lines = ask(&sock, &req, if op == "attach" { 2 } else { usize::MAX });
         pushing.store(false, Ordering::SeqCst);
         assert!(!lines.is_empty(), "{op} answered nothing");
@@ -384,7 +329,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
     let _ = fs::remove_dir_all(&data);
 }
 
-/// A window's view carries the token, and a push goes to each window in its own credential.
 #[test]
 fn a_window_gets_the_token_and_every_other_client_the_limited_credential() {
     let data = PathBuf::from(format!("/tmp/cck-rights-{}", std::process::id()));
@@ -401,8 +345,6 @@ fn a_window_gets_the_token_and_every_other_client_the_limited_credential() {
         assert_eq!(k.view(&st, true).rights.as_deref(), Some("full"));
         assert_eq!(token(&k.view(&st, false)), limited::limited_token(DOOR_TOKEN));
     }
-    // Two windows adopted from this process (neither is a window by its executable); one marked a
-    // window as `Window::start` marks the app's own
     let (w1, k1) = UnixStream::pair().unwrap();
     let (w2, k2) = UnixStream::pair().unwrap();
     add_test_window(&k, k1);
@@ -426,20 +368,11 @@ fn a_window_gets_the_token_and_every_other_client_the_limited_credential() {
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #1405, the other side: a process whose executable is the window's, by the exact path this keeper accepts (here the
- * window of the build it names, `bundle_path`), gets the front door's token; the same executable copied as `centralu`
- * anywhere else does not. This test binary, copied and run again to make the request, is both processes; the kernel
- * names its executable, as it names the window's. (A keeper with a team would also want the copy signed by it; no
- * keeper in a test has one.)
- */
 #[test]
 fn only_the_accepted_window_executable_gets_the_token() {
     const NAME: &str = "keeper::server::tests::only_the_accepted_window_executable_gets_the_token";
-    // The copy, run again: it is the client
     if let Ok(sock) = std::env::var("CCK_TEST_CLIENT_SOCK") {
         let lines = ask(Path::new(&sock), &json!({ "op": "status" }), 1);
-        // The harness writes its own words before this on the same line: the reader finds the marker anywhere
         println!("REPLY {}", lines.first().map(|l| l.trim()).unwrap_or(""));
         return;
     }
@@ -457,7 +390,6 @@ fn only_the_accepted_window_executable_gets_the_token() {
     for copy in [&window, &renamed] {
         fs::copy(std::env::current_exe().unwrap(), copy).unwrap();
     }
-    // The build this keeper names is the window's: where no bundle is, its executable itself (`window_exe_of`)
     k.state.lock().unwrap().desired.bundle_path = Some(window.to_string_lossy().to_string());
     let status_of = |exe: &Path| -> Value {
         let out = std::process::Command::new(exe)
@@ -476,28 +408,17 @@ fn only_the_accepted_window_executable_gets_the_token() {
     let v = status_of(&window);
     assert_eq!(v["view"]["status"]["token"], json!(DOOR_TOKEN), "{v}");
     assert_eq!(v["view"]["rights"], json!("full"));
-    // The same bytes, named `centralu`, at a path nothing accepts: a renamed `node` is this case
     let v = status_of(&renamed);
     assert_eq!(v["view"]["status"]["token"], json!(limited::limited_token(DOOR_TOKEN)), "{v}");
     assert_eq!(v["view"]["rights"], json!("limited"));
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #2117: installing an update replaces the app bundle under the running window, as `centralu install` does
- * (`packaging/npm/centralu/bin/swap.mjs`): the new bundle is copied beside it as `<app>.new`, the old one renamed aside to
- * `<app>.old-<time>`, the new one renamed in, the old one deleted. macOS then names no path for the window's pid (the real
- * apply's ENOENT); a file replaced in place instead keeps naming the old path, which now names the new file. The window that
- * attached before the install can still stop the keeper for the update; a process started from the same file that never
- * attached cannot, whatever its path reads. This test binary, as the bundle's window executable, run twice, is both
- * processes: one attaches, then the bundle is swapped, then each connects and the keeper judges it as it judges the op.
- */
 #[test]
 fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() {
     use std::io::BufRead;
     use std::process::{Command, Stdio};
     const NAME: &str = "keeper::server::tests::a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update";
-    // The copy, run again: it attaches when asked, waits for a line, then connects to the judging socket and waits there
     if let Ok(judge) = std::env::var("CCK_TEST_JUDGE_SOCK") {
         let _attached = std::env::var("CCK_TEST_ATTACH_SOCK").ok().map(|sock| {
             let mut s = UnixStream::connect(sock).unwrap();
@@ -548,13 +469,11 @@ fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() 
             line.clear();
             assert!(out.read_line(&mut line).unwrap() > 0, "the copy ended before it was ready");
         }
-        // Its output stays open until it ends, so the copy's harness never writes to a closed pipe
         (child, out)
     };
     let (mut window_proc, _window_out) = start(true);
     let (mut stranger, _stranger_out) = start(false);
     assert_eq!(k.attached_windows().len(), 1, "the copy at the accepted path attached as a window");
-    // The update, as swap.mjs makes it: the new bundle beside, the old one aside, the new one in, the old one deleted
     let staging = data.join("Centralu.app.new");
     let aside = data.join("Centralu.app.old-1");
     bundle_with_window(&staging);
@@ -567,7 +486,6 @@ fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() 
         assert_eq!(crate::os::peer_pid(&s).unwrap(), child.id());
         (k.judge_window_for_update(&s), k.may_tell_system_ending(&s))
     };
-    // The window may also still tell the host the system is ending (#2119), which the path rule alone refuses
     assert_eq!(judged(&mut window_proc), (Ok(()), true), "the attached window after its executable was replaced");
     let (stranger_judged, stranger_ending) = judged(&mut stranger);
     assert!(stranger_judged.as_ref().is_err_and(|e| e.contains("no Centralu window attached")), "{stranger_judged:?}");
@@ -579,13 +497,6 @@ fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() 
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #2119: a window whose attach ends after an install (it missed a write, `WINDOW_WRITE_TIMEOUT`) attaches again with a
- * path that reads as no window's: macOS names none, Linux the deleted aside. The keeper took that process by its path
- * before, so it is a window again, with the token, and can still stop the keeper for the update. This test binary, as
- * the bundle's window executable, attaches, the bundle is swapped as swap.mjs does, and it drops its attach and attaches
- * again from the same process.
- */
 #[test]
 fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update() {
     use std::io::BufRead;
@@ -599,8 +510,6 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
         let rights = serde_json::from_str::<Value>(&answer).unwrap()["view"]["rights"].as_str().unwrap_or("").to_string();
         (s, rights)
     };
-    // The copy, run again: attaches, waits for a line, attaches again (the first attach dropped), says its rights, waits
-    // for a line, then connects to the judging socket and waits there
     if let Ok(judge) = std::env::var("CCK_TEST_REATTACH_JUDGE_SOCK") {
         let sock = std::env::var("CCK_TEST_REATTACH_SOCK").unwrap();
         let (first, _) = attach(&sock);
@@ -641,9 +550,7 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    // Its output stays open until it ends, so the copy's harness never writes to a closed pipe
     let mut out = BufReader::new(child.stdout.take().unwrap());
-    // What the copy said from `what` on (the harness may have begun the line with the test's name)
     let mut wait_for = |what: &str| -> String {
         let mut line = String::new();
         while !line.contains(what) {
@@ -654,7 +561,6 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
     };
     wait_for("READY");
     assert_eq!(k.attached_windows().len(), 1, "the copy at the accepted path attached as a window");
-    // The update, as swap.mjs makes it: the new bundle beside, the old one aside, the new one in, the old one deleted
     let staging = data.join("Centralu.app.new");
     let aside = data.join("Centralu.app.old-1");
     bundle_with_window(&staging);
@@ -663,7 +569,6 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
     fs::remove_dir_all(&aside).unwrap();
     writeln!(child.stdin.as_mut().unwrap()).unwrap();
     assert_eq!(wait_for("RIGHTS"), "RIGHTS full", "the window that attached again has the token");
-    // The first attach's end is counted before the stop is judged, so only the second attach can be what takes it
     let end = Instant::now() + Duration::from_secs(10);
     while k.state.lock().unwrap().subscribers.len() != 1 {
         assert!(Instant::now() < end, "the first attach's end was never seen");
@@ -678,9 +583,6 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
     let _ = fs::remove_dir_all(&data);
 }
 
-/// #1895 step 3: "Apply now" stops only a host that said it takes the keeper's stop lines (an earlier build's would be
-/// stopped as a quit), and never a keeper already on its way out, or for a process that is not a window. Each
-/// refusal says its own reason, which the window shows after "Not relaunched:"
 #[test]
 fn a_stop_for_update_needs_a_window_a_host_that_takes_it_and_a_keeper_at_rest() {
     let mut st = State::new(BuildSource::dev(), Settings::default());
@@ -697,7 +599,6 @@ fn a_stop_for_update_needs_a_window_a_host_that_takes_it_and_a_keeper_at_rest() 
     }
 }
 
-/// Stops a test's fake host however the test ends, a failed assertion included
 struct StopsTheHost(Arc<Keeper>);
 impl Drop for StopsTheHost {
     fn drop(&mut self) {
@@ -705,7 +606,6 @@ impl Drop for StopsTheHost {
     }
 }
 
-/// A fake host under the keeper's supervisor: `script` runs after it says it is ready, with `$F` a file it may write to
 fn keeper_with_a_fake_host(data: &Path, script: &str) -> (Arc<Keeper>, PathBuf, u32) {
     struct Quiet;
     impl host_proc::StatusSink for Quiet {
@@ -732,12 +632,9 @@ fn keeper_with_a_fake_host(data: &Path, script: &str) -> (Arc<Keeper>, PathBuf, 
     (k, file, pid)
 }
 
-/// The keeper's side of `stop {forUpdate}`, run on a thread as the dispatcher runs it: whether it stopped, the answer the
-/// window read (a window's when `window`), whether the host was still alive when that answer arrived, and how long the answer took
 fn stop_for_update_of(k: &Arc<Keeper>, host: u32, window: bool, wait: Duration) -> (bool, Value, bool, Duration) {
     use std::io::BufRead;
     let (mut keeper_end, window_end) = UnixStream::pair().unwrap();
-    // Before the keeper's end can answer and close: macOS refuses the timeout on a socket its peer closed (see `ask`)
     window_end.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let started = Instant::now();
     let stopping = {
@@ -750,17 +647,11 @@ fn stop_for_update_of(k: &Arc<Keeper>, host: u32, window: bool, wait: Duration) 
     (stopping.join().unwrap(), serde_json::from_str(&line).unwrap(), host_alive, took)
 }
 
-/**
- * #1895 step 3, the op itself: the keeper answers a window's stop for an update only once the host is gone, so the window
- * relaunches after it and not before; the host heard the line for an update, nothing starts it again, and the keeper's
- * socket is gone (the dispatcher then exits the process, as the `true` says).
- */
 #[test]
 fn a_stop_for_update_answers_once_the_host_is_gone_and_then_ends_the_keeper() {
     let data = PathBuf::from(format!("/tmp/cck-sfu-{}", std::process::id()));
     let _ = fs::remove_dir_all(&data);
     fs::create_dir_all(&data).unwrap();
-    // Takes its time once told, as a host listing its turns does
     let (k, told, host) = keeper_with_a_fake_host(
         &data,
         r#"while read l; do case "$l" in *'"op":"stop"'*'"forUpdate":true'*) echo update >> "$F"; sleep 0.5; exit 0;; esac; done"#,
@@ -775,11 +666,6 @@ fn a_stop_for_update_answers_once_the_host_is_gone_and_then_ends_the_keeper() {
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * The same with a host that never reads the line (hung, or too busy): once the wait is up it is stopped the usual way,
- * with TERM, which a real host takes as a quit (it lists nothing to continue), and the answer still comes only after it
- * is gone. Nothing starts it again.
- */
 #[test]
 fn a_host_that_ignores_the_stop_for_an_update_is_terminated_once_the_wait_is_up() {
     let data = PathBuf::from(format!("/tmp/cck-sfu-deaf-{}", std::process::id()));
@@ -796,11 +682,6 @@ fn a_host_that_ignores_the_stop_for_an_update_is_terminated_once_the_wait_is_up(
     let _ = fs::remove_dir_all(&data);
 }
 
-/**
- * #1895 step 3: a stop for an update from a process that is not a window (an agent's Bash, any tool of this user)
- * would end the keeper and have every cut turn continued with "Centralu was updated". Over the real socket, from this test
- * binary (not a window): refused, and nothing stops.
- */
 #[test]
 fn a_stop_for_an_update_from_a_process_that_is_not_a_window_is_refused() {
     let data = PathBuf::from(format!("/tmp/cck-sfu-nowin-{}", std::process::id()));
@@ -818,4 +699,83 @@ fn a_stop_for_an_update_from_a_process_that_is_not_a_window_is_refused() {
     assert!(crate::os::pid_alive(host) && sock.exists() && !k.state.lock().unwrap().stopping, "something stopped");
     assert_eq!(fs::read_to_string(&told).unwrap_or_default(), "");
     let _ = fs::remove_dir_all(&data);
+}
+
+fn serving(k: &Arc<Keeper>) -> PathBuf {
+    let k2 = k.clone();
+    thread::spawn(move || accept_loop(&k2));
+    k.sock.clone()
+}
+
+#[test]
+fn the_control_socket_is_bound_for_this_user_only() {
+    let data = crate::keeper::test_support::temp_dir("sock-mode");
+    let sock = data.0.join("keeper.sock");
+    let _listener = bind_for_this_user_only_with_no_moment_open_to_others(&sock).unwrap();
+    assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn the_control_socket_is_born_closed_to_others_before_any_chmod() {
+    let data = crate::keeper::test_support::temp_dir("sock-born");
+    let sock = data.0.join("keeper.sock");
+    let _listener = super::start::bind_born_closed_to_others(&sock).unwrap();
+    assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o077, 0, "others could reach the socket before its chmod");
+}
+
+#[test]
+fn the_state_file_a_person_reads_never_holds_the_token() {
+    let data = crate::keeper::test_support::temp_dir("state-file");
+    let k = keeper_with_a_host(&data.0);
+    k.write_state_file();
+    let written = fs::read_to_string(data.0.join("keeper.json")).unwrap();
+    assert!(written.contains("\"frontDoor\""), "{written}");
+    assert!(!written.contains(DOOR_TOKEN), "the token was written down: {written}");
+    assert!(!written.contains(&limited::limited_token(DOOR_TOKEN)), "the limited credential was written down: {written}");
+}
+
+#[test]
+fn an_earlier_build_asking_what_the_keeper_holds_is_told_nothing() {
+    let data = crate::keeper::test_support::temp_dir("children");
+    let k = test_keeper(&data.0);
+    let lines = ask(&serving(&k), &json!({ "op": "children" }), 1);
+    let answer: Option<Value> = lines.first().and_then(|l| serde_json::from_str(l).ok());
+    assert_eq!(answer, Some(json!({ "ok": true, "children": [] })), "{lines:?}");
+}
+
+#[test]
+fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
+    use std::io::BufRead;
+    let data = crate::keeper::test_support::temp_dir("quiet-window");
+    let k = test_keeper(&data.0);
+    let mut window = UnixStream::connect(serving(&k)).unwrap();
+    window.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    window.write_all(&json_line(&json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }))).unwrap();
+    let mut answer = String::new();
+    BufReader::new(window.try_clone().unwrap()).read_line(&mut answer).unwrap();
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+    thread::sleep(REQUEST_READ_TIMEOUT + Duration::from_secs(1));
+    assert_eq!(k.state.lock().unwrap().attached, 1, "a window that said nothing for a while was taken for gone");
+    drop(window);
+}
+
+#[test]
+fn windows_are_shown_the_front_door_never_the_hosts_own_port() {
+    let data = crate::keeper::test_support::temp_dir("door-shown");
+    let k = test_keeper(&data.0);
+    sink(&k).status(&HostStatus::Ready(HostInfo { port: 4321, token: k.door.token().into() }));
+    assert_eq!(k.door.target(), Some(4321), "the door does not lead to the host");
+    let shown = k.state.lock().unwrap().status.clone();
+    assert_eq!(shown, HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().into() }));
+}
+
+#[test]
+fn a_host_of_beta_48_or_earlier_that_says_only_keeps_agents_is_stopped_as_a_quit() {
+    let data = crate::keeper::test_support::temp_dir("swap-line");
+    let k = test_keeper(&data.0);
+    let sink = sink(&k);
+    assert!(sink.json_line(&json!({ "swap": { "stopsForUpdate": true } })));
+    assert!(k.state.lock().unwrap().host_stops_for_update);
+    assert!(sink.json_line(&json!({ "swap": { "keepsAgents": true } })));
+    assert!(!k.state.lock().unwrap().host_stops_for_update, "a host that never said it takes the stop for an update is sent one");
 }

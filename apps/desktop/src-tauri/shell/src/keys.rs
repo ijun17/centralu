@@ -1,16 +1,10 @@
-//! The public keys the shell trusts: `packaging/shell/keys.json`, compiled in through
-//! `content_verify::embedded_keys`, and nothing else in a build anyone installs.
-
 use content_verify::{embedded_keys, TrustedKey};
 
-// The test key exists only in debug builds made for the integration test. A release build with the
-// feature on does not compile, so no release shell can trust a key outside keys.json by mistake.
 #[cfg(all(feature = "test-key", not(debug_assertions)))]
 compile_error!(
     "the test-key feature is for debug test builds only: a release shell trusts packaging/shell/keys.json and nothing else"
 );
 
-/// The keys this build verifies content with.
 pub fn trusted_keys() -> content_verify::Result<Vec<TrustedKey>> {
     #[allow(unused_mut)]
     let mut keys = embedded_keys()?;
@@ -19,22 +13,18 @@ pub fn trusted_keys() -> content_verify::Result<Vec<TrustedKey>> {
     Ok(keys)
 }
 
-/// Whether this build trusts a key beyond keys.json (said in the status file and the log, so a test
-/// build can never pass for a real one).
 pub const TEST_BUILD: bool = cfg!(feature = "test-key");
 
 #[cfg(feature = "test-key")]
 fn test_key() -> content_verify::Result<TrustedKey> {
-    use base64_lite::decode;
+    use base64_without_a_release_dependency::decode;
     let raw = decode(env!("CENTRALU_SHELL_TEST_KEY").trim())
         .ok_or_else(|| content_verify::Error::SignatureMalformed("CENTRALU_SHELL_TEST_KEY is not base64".into()))?;
     TrustedKey::from_raw("test", &raw)
 }
 
-/// Standard base64 for one 44-character key, so the test build needs no crate the release build
-/// does not link.
 #[cfg(feature = "test-key")]
-mod base64_lite {
+mod base64_without_a_release_dependency {
     pub fn decode(s: &str) -> Option<Vec<u8>> {
         let val = |c: u8| -> Option<u32> {
             Some(match c {
@@ -67,7 +57,6 @@ mod base64_lite {
 mod tests {
     use super::*;
 
-    /// The shell people install trusts exactly the keys in packaging/shell/keys.json.
     #[cfg(not(feature = "test-key"))]
     #[test]
     fn a_build_without_the_test_feature_trusts_exactly_keys_json() {
