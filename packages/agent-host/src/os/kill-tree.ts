@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { powershell, systemTool, traitsFor } from '../os.js'
 import { errnoCode } from './errors.js'
@@ -285,9 +286,18 @@ export const leftoverOs = (run: typeof runFile, table: () => TableReader | undef
 export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return true
   } catch (e) {
     return errnoCode(e) === 'EPERM'
+  }
+  return process.platform !== 'linux' || !endedButNotReaped(pid)
+}
+
+function endedButNotReaped(pid: number): boolean {
+  try {
+    const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.[0]
+    return state === 'Z' || state === 'X'
+  } catch {
+    return false
   }
 }
 

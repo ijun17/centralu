@@ -1,18 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { eventually } from '../../../tooling/test-timing.js'
+import { pidAlive } from './os/kill-tree.js'
 
 export const fileHolding = <T>(file: string, parse: (text: string) => T, ms = 10_000): Promise<T> => eventually(() => parse(readFileSync(file, 'utf8')), ms)
 
 export const pidIn = (file: string, ms?: number): Promise<number> => fileHolding(file, (text) => (/^\d+\s*$/.test(text) ? Number(text) : 0), ms)
 
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
+export const alive = (pid: number): boolean => pidAlive(pid)
 
 export function ownProcesses(isAlive: (pid: number) => boolean = alive) {
   const seenEnd = new Set<number>()
