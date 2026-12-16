@@ -519,7 +519,7 @@ describe('the ACP session against a scripted agent', () => {
     })
   })
 
-  describe('whether Centralu may compact the session (#1451, §5.6)', () => {
+  describe('whether Centralu may compact the session (#1451)', () => {
     const commands = (...names: string[]) => ({ sessionUpdate: 'available_commands_update', availableCommands: names.map((name) => ({ name, description: name })) })
 
     async function advertising(names: string[], withProfile: AcpProfile = profile) {

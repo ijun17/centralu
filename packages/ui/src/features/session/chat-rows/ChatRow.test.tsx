@@ -67,7 +67,7 @@ describe('ChatRow: what the person sent', () => {
     expect(html).not.toContain('border-dashed')
   })
 
-  it('names the script that wrote a first message, in a deeper bubble: it is not the person’s (§8.1)', () => {
+  it('names the script that wrote a first message, in a deeper bubble: it is not the person’s', () => {
     const { html, text } = row({ kind: 'user', seq: 1, text: 'Triage the build', fromScript: { credential: 'ci runner' } })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-from-script'])
     expect(text).toBe('script ci runner Triage the build')

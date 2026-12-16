@@ -142,7 +142,7 @@ describe('the one mailbox port', () => {
     expect(wrote).toEqual([`local reply ${id}`, `remote reply ${id}`])
   })
 
-  it("answers one's own mail where its recipient lives (design §5.1)", async () => {
+  it("answers one's own mail where its recipient lives", async () => {
     const { w, port, wrote, farB } = ports()
     const id = w.mail.send(A, { to: B, text: 'q', needsReply: true }).id
     await port.reply('a', { mailId: id, kind: 'note', text: 'more' })

@@ -131,7 +131,7 @@ const SKIPPED_TIER_LINE = 'Tier: deep (pnpm pre-pr was not run, so the paths wer
 
 const PR_SECTIONS = { why: 'Why', whatChanged: 'What changed', verified: 'Verified', situationsChecked: 'Situations checked', usability: 'Usability', notExercised: 'Not exercised', plannedNotBuilt: 'Planned, not built' }
 
-export const PLANNED_HELP = 'Each item the issue or plan behind this change planned and this change does not build, one per line, with the issue that carries it (#N) or "dropped: <why>"; "None" when it builds all of it. Required when the template has the heading'
+export const PLANNED_HELP = 'Each item the issue behind this change planned and this change does not build, one per line, with the issue that carries it (#N) or "dropped: <why>"; "None" when it builds all of it. Required when the template has the heading'
 
 export const closesInput = z
   .union([itemRef, z.array(itemRef).max(20), z.object({ none: z.string().max(2000) })])

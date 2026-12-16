@@ -109,7 +109,7 @@ describe('session lifecycle', () => {
     expect(events.some((e) => e.type === 'message_delta' && e.text === 'echo:hi')).toBe(true)
   })
 
-  it('the first message becomes the session name (FR-18)', async () => {
+  it('the first message becomes the session name', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: s.id, text: 'refactor the auth module' })
@@ -151,7 +151,7 @@ describe('session lifecycle', () => {
     await expect(rpc('agents.send', { sessionId: 'nope', text: 'x' })).rejects.toMatchObject({ code: 'session_not_found' })
   })
 
-  it('detects concurrent sessions (the basis for the FR-2 warning)', async () => {
+  it('detects concurrent sessions (the basis for the warning in the create-session dialog)', async () => {
     const p = await addProject()
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })

@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { setup, newSession, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
-test('A long conversation renders only what is visible (D-1 virtual scroll)', async ({ page }) => {
+test('A long conversation renders only what is visible (virtual scroll)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')
 
@@ -25,7 +25,7 @@ test('A long conversation renders only what is visible (D-1 virtual scroll)', as
   expect(rendered).toBeLessThan(60)
 })
 
-test('Auto-scroll does not interrupt while scrolled up reading (D-1)', async ({ page }) => {
+test('Auto-scroll does not interrupt while scrolled up reading', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')
   await page.evaluate(() => {
@@ -70,7 +70,7 @@ test('Auto-scroll does not interrupt while scrolled up reading (D-1)', async ({ 
   expect(await stream.evaluate((el) => el.scrollTop)).toBe(before)
 })
 
-test('a session read above its bottom keeps every row while focused and is cut to its window once left (D-2 windowing)', async ({ page }) => {
+test('a session read above its bottom keeps every row while focused and is cut to its window once left (windowing)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long session')
   await newSession(page, 'alpha', 'another session')

@@ -145,7 +145,7 @@ describe('the typography settings start from the stylesheet', () => {
   })
 })
 
-describe('bundle regression (decision C-3: no editor engine in the viewer)', () => {
+describe('bundle regression (no editor engine in the viewer)', () => {
   it('neither the JS nor the CSS chunks carry CodeMirror or Shiki', () => {
     expect(js).not.toMatch(/cm-editor|shiki/i)
     expect(css).not.toMatch(/cm-editor|shiki/i)

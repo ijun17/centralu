@@ -9,7 +9,7 @@ const feed = (events: object[], start: ChatItem[] = []): ChatItem[] =>
 const row = (seq: number, kind: StoredMessage['kind'], payload: object, role: StoredMessage['role'] = 'system'): StoredMessage =>
   ({ sessionId: 's', seq, role, kind, payload, ts: seq }) as StoredMessage
 
-describe('a script’s first message (§8.1)', () => {
+describe('a script’s first message', () => {
   it('is a message of its own kind live and stored, and the host’s copy of a pending send takes the bubble with that label (#2469)', () => {
     const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'Triage the build', pending: true }]
     const live = feed([{ type: 'user_message', seq: 9, text: 'Triage the build', fromScript: { credential: 'ci runner' } }], pending)
@@ -19,7 +19,7 @@ describe('a script’s first message (§8.1)', () => {
   })
 })
 
-describe('another sender’s message with the words of a pending send (FR-11)', () => {
+describe('another sender’s message with the words of a pending send', () => {
   it('from another session or an app is a row of its own: the bubble, its attachments and its undo stay the person’s', () => {
     const shot = { kind: 'image', path: '/a/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3 }
     const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'go', pending: true, attachments: [shot] as never }]

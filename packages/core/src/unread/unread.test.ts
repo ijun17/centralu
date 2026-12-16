@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FOCUS_READ_MS, isUnread, shouldMarkRead, unreadCount } from './unread.js'
 
-describe('deciding unread (FR-16)', () => {
+describe('deciding unread', () => {
   it('unread when lastSeq > lastReadSeq', () => {
     expect(isUnread({ lastSeq: 5, lastReadSeq: 3 })).toBe(true)
     expect(isUnread({ lastSeq: 3, lastReadSeq: 3 })).toBe(false)

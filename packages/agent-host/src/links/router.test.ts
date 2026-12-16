@@ -429,7 +429,7 @@ describe('the hub router', () => {
     })
   })
 
-  it("asks a linked machine for its own usage history and qualifies the sessions and projects its rows name (§6.2)", async () => {
+  it("asks a linked machine for its own usage history and qualifies the sessions and projects its rows name", async () => {
     const { router, m1 } = rig()
     const row = (key: string) => ({ period: '2026-10-12T00:00:00.000Z', key, name: key, requests: 1, inputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, cacheCreation5mTokens: 0, cacheCreation1hTokens: 0, outputTokens: 0, rebuilds: 0, rebuildCauses: {} })
     const params = { from: '2026-10-12T00:00:00.000Z', to: '2026-10-13T00:00:00.000Z', groupBy: 'day', machine: 'm1' }

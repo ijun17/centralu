@@ -66,7 +66,7 @@ function watchHubCalls(machine: World['machine'], holdFrom: number) {
 const boardRuns = (host: { apps: { rt: { runs(q: { projectId: string; appId: string }): { tool: string; status: string; callerSessionId: string | null }[] } } | null }, projectId: string) =>
   host.apps!.rt.runs({ projectId, appId: 'board' })
 
-describe("a started agent uses its parent project's apps on the hub (#1938, §13.5)", () => {
+describe("a started agent uses its parent project's apps on the hub (#1938)", () => {
   it("is given the hub's app under the name its checkout's copy had, from its first count, and it runs on the hub under the agent's id there", async () => {
     const { machine, hub, attach } = await world()
     const live = attach(W1)
@@ -221,7 +221,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     expect(boardRuns(hub, 'p-hub')).toEqual([])
   })
 
-  it("an ordinary session runs the checkout's copy until it is off on this computer; the started agent uses the hub's either way (§13.7)", async () => {
+  it("an ordinary session runs the checkout's copy until it is off on this computer; the started agent uses the hub's either way", async () => {
     const { machine, hub, attach } = await world()
     expect(text(await attach(W3).call('app-board', 'peek', {}))).toBe('peeked')
     expect(boardRuns(machine, 'p-remote')).toMatchObject([{ tool: 'peek', status: 'ok', callerSessionId: W3 }])

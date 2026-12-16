@@ -90,7 +90,7 @@ describe('a starred session is not archived until its star is off', () => {
     await rpc('agents.deleteSession', { sessionId: s.id })
     expect(store.trash.isTrashed(s.id)).toBe(true)
   })
-  it("refuses the Assistant's sessions archive in W24's words, before anything moves", async () => {
+  it("refuses the Assistant's sessions archive, saying to unstar it first, before anything moves", async () => {
     const s = await create(true)
     const r = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })

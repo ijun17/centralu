@@ -148,7 +148,7 @@ describe('remote-through-link-port', () => {
   })
 })
 
-describe('the app rules (#81, M4 A), keyed to where the files go', () => {
+describe('the app rules (#81), keyed to where the files go', () => {
   const APP_RULES = ['host-app-guest-pass', 'host-app-runtime-physics-only', 'host-core-blind-to-apps']
   async function refusedBy(from: string, to: string): Promise<string[]> {
     const spec = posix.relative(posix.dirname(from), to).replace(/\.ts$/, '')

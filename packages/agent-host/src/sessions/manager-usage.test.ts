@@ -409,7 +409,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(five.sessions).toMatchObject([{ sessionId: s.id, name: 'New session' }])
   })
 
-  it('keeps the counted requests per hour and answers usage.history with them; a purge takes that session rows (§6.2)', async () => {
+  it('keeps the counted requests per hour and answers usage.history with them; a purge takes that session rows', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const emit = (e: NormalizedEvent) => (adapter.handleOf(s.id)! as unknown as { emit: (e: NormalizedEvent) => void }).emit(e)
@@ -437,7 +437,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect((await history('session')).rows).toEqual([])
   })
 
-  it('emptying the trash takes the usage rows too, also what was counted a moment before (§6.2)', async () => {
+  it('emptying the trash takes the usage rows too, also what was counted a moment before', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const tokens = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0 }

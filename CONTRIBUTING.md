@@ -456,8 +456,8 @@ not run; it prints each step's time as it goes. In that order:
 
   It reads the shipped source (`packages/*/src`, `apps/desktop/src`), not tests, fixtures or generated code.
 - `quality-baseline`: `quality-baseline.json` only goes down, and a hub only sheds imports. Lower a number your change lowers in
-  the same pull request; `quality` stays on for the rest. The thresholds are constants in `scripts/quality.mjs`; a raise exempts
-  `quality-baseline` with the reason in **Verified**; `pnpm quality --baseline` / `--tighten` / `--reuse-index` do the rest;
+  the same pull request. The thresholds are constants in `scripts/quality.mjs`; a raise exempts `quality-baseline` with the
+  reason in **Verified**, and `quality` stays on for the rest; `pnpm quality --baseline` / `--tighten` / `--reuse-index` do the rest.
 - `revert`: each new or changed test file, run with every other change of the pull request reverted to its
   base: a new test that passes there protects nothing, and is reported. The run stops at the first such test (one more
   may finish with it). A test the base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.
@@ -649,9 +649,7 @@ running, possibly the very session doing the work.
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
   `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
   past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
-- **Never install a release from a test.** Every host a test starts carries `TEST_HOST_ENV` (`updates.test-helpers.ts`), and
-  every host a script starts `SCRIPT_HOST_ENV` (`scripts/host-client.mjs`): `CC_UPDATES_OFFLINE=1`, an update service that
-  installs nothing (#2301).
+- **Never install a release from a test.** Hosts a test or script starts carry `TEST_HOST_ENV` / `SCRIPT_HOST_ENV` (updates off).
 - **Tests leave nothing in the temporary folder.** Each test file runs with a temporary folder of its own as its
   `tmpdir()`, removed when the file ends, and the run fails, naming what is left, if one cannot be removed
   (`tooling/vitest-data-dir.ts`, #1957). Make folders under `tmpdir()` and leave them to that; remove one inside a test only

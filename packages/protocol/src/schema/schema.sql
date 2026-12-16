@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS messages (
   PRIMARY KEY (session_id, seq)
 );
 
--- "Always allow" rules (FR-3). Uses session_id when scope=session, project_id when scope=project
+-- "Always allow" rules. Uses session_id when scope=session, project_id when scope=project
 CREATE TABLE IF NOT EXISTS approval_rules (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   scope      TEXT NOT NULL,

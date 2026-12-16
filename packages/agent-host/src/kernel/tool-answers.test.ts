@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { appToolsText, issuesText, plainQuoted } from './tool-answers.js'
 
-describe("an app's tools as app find lists them (W24)", () => {
+describe("an app's tools as app find lists them", () => {
   it('writes each tool with its arguments, the optional ones marked, and the first line of its description', () => {
     const tools = [
       { name: 'help', description: 'which tool for which task', inputSchema: { type: 'object' as const } },

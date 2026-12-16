@@ -91,7 +91,7 @@ const SCRIPTS: Record<string, readonly Step[]> = {
   'a word more on the person’s own reply': [{ answer: 'Second?', text: 'yes' }, { answer: 'mine', text: 'and one more thing' }],
 }
 
-describe('the mock mailbox and the host answer the same script the same way (#2233, design §8)', () => {
+describe('the mock mailbox and the host answer the same script the same way (#2233)', () => {
   it.each(Object.keys(SCRIPTS))('%s', async (name) => {
     const host = await play(hostDriver(), SCRIPTS[name]!)
     expect(await play(mockDriver(), SCRIPTS[name]!)).toEqual(host)

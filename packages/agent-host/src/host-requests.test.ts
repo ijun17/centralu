@@ -108,7 +108,7 @@ describe('a host request (#1405)', () => {
     expect(h.requests.list()).toEqual([])
   })
 
-  it('runs the call it allowed as a limited credential’s, which is what a script’s session is told from a window’s by (§8.1)', async () => {
+  it('runs the call it allowed as a limited credential’s, which is what a script’s session is told from a window’s by', async () => {
     const h = harness()
     const asked = h.requests.ask('agents.deleteSession', { sessionId: 's1' }, { client: 'ci runner' }, new AbortController().signal)
     h.requests.answer((await h.nextCard()).requestId, 'allow')

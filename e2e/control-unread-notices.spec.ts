@@ -12,7 +12,7 @@ const doneNotices = (page: Page) =>
       .map((n) => n.sessionId),
   )
 
-test('Unread indicator and marking as read (T5-6, FR-16)', async ({ page }) => {
+test('Unread indicator and marking as read', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
   await newSession(page, 'alpha', 'A task')
   await newSession(page, 'beta', 'B task')

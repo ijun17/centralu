@@ -203,7 +203,7 @@ describe('cards are cleared on recovery (back to idle or working)', () => {
   })
 })
 
-describe('session name (FR-18)', () => {
+describe('session name', () => {
   it('an automatic name is updated by session_title', () => {
     const s = applyEvent(s0(), ev({ type: 'session_title', title: 'auth refactor' }), NOW)
     expect(s.name).toBe('auth refactor')
@@ -270,7 +270,7 @@ describe('limits, context and errors', () => {
     expect(s.limit).toBeNull()
   })
 
-  it('keeps the context gauge values (FR-14)', () => {
+  it('keeps the context gauge values', () => {
     const s = applyEvent(s0(), ev({ type: 'context_update', used: 84000, window: 200000, exactness: 'exact' }), NOW)
     expect(s.context).toEqual({ used: 84000, window: 200000, exactness: 'exact' })
   })

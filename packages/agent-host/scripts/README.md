@@ -30,7 +30,7 @@ pnpm smoke:context       # does the context gauge produce a sensible value
 pnpm smoke:models        # do both tools give a model list
 pnpm smoke:terminal      # exercises the terminal with a real PTY
 pnpm smoke:orphan        # behavior when the session disappears on the tool's side
-pnpm perf:idle           # idle performance (host process only, against the §7.1 target)
+pnpm perf:idle           # idle performance (host process only, against the target of under 1% idle CPU)
 pnpm measure:tools       # what Centralu's MCP tools cost (#513): dry by default, --live for real models
 pnpm remote-dev <machine> --ref <commit> --repo <path there>  # a dev build of the host on a linked machine (#1036)
 ```

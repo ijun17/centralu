@@ -191,7 +191,7 @@ describe('calling', () => {
   })
 })
 
-describe('joining a call to its card id (B-1)', () => {
+describe('joining a call to its card id', () => {
   const heard = () => {
     const calls: { tool: string; callId: Promise<string | null> }[] = []
     hub.onCall((c) => calls.push({ tool: c.tool, callId: c.callId }))

@@ -58,7 +58,7 @@ async function started(task: string, extra: Record<string, unknown> = {}): Promi
   return { ...(r.structured as Started), caller }
 }
 
-describe('run_agent — a session under the app, whose work is mail from it (design §7)', () => {
+describe('run_agent — a session under the app, whose work is mail from it', () => {
   it('starts the session at once under auto and answers with its id and the mail; the session reads the task as the app\'s mail that needs its reply', async () => {
     plant('project', 'notes', { agent: true })
     rt.refresh()
@@ -121,7 +121,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(store.mailbox.messages.feedOf(`app:${MAIL_HOST}/${projectId}/notes`, { limit: 50 }).every((m) => m.sender !== 'centralu')).toBe(true)
   })
 
-  it("the app's other mail needs no reply and does not say it started the session (notify, design §12)", async () => {
+  it("the app's other mail needs no reply and does not say it started the session (notify)", async () => {
     const s = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
     const id = mgr.mail.view.appMail({ projectId, appId: 'notes' }, s.id, { text: 'Merge queue: merged #77.', needsReply: false })
     const sent = await until(() => claude.handles.get(s.id)?.sent ?? [], (x) => x.length > 0)
@@ -238,7 +238,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(agentSessions()).toEqual([])
   })
 
-  it('the app archives a session it started, as sessions archive does; never one it did not start, nor one the person starred (design §7)', async () => {
+  it('the app archives a session it started, as sessions archive does; never one it did not start, nor one the person starred', async () => {
     plant('project', 'notes', { agent: true })
     rt.refresh()
     const archive = async (sessionId: string) => {

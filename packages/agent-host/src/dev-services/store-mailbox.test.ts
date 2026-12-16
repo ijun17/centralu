@@ -302,7 +302,7 @@ describe('handoff and trash', () => {
   })
 })
 
-describe('retention (§6.4)', () => {
+describe('retention', () => {
   it('sweep keeps what waits and drops the settled after 30 days', () => {
     const { box, send } = world()
     const at = NOW - 40 * DAY_MS
@@ -424,7 +424,7 @@ describe('what a store must not trust', () => {
   })
 })
 
-describe('what the message service reads (M2)', () => {
+describe('what the message service reads', () => {
   it('unreadFor lists what a recipient may read and has not, delivered or not and withdrawn or not, and leaves out what is held out or read', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
@@ -493,7 +493,7 @@ describe('a question’s choices have a column of their own (v70, #1630)', () =>
     expect(box.messages.message(send({ sender: A }, B))?.choices).toBeNull()
   })
 
-  it('read as many as the sender gave (design §5.2 caps none), as none when what is stored is not a list of strings, and a key of that name in facts is not a choice', () => {
+  it('read as many as the sender gave, with no cap, as none when what is stored is not a list of strings, and a key of that name in facts is not a choice', () => {
     const { box, send, db } = world()
     const id = send({ sender: A, needsReply: true }, 'person')
     db.prepare(`UPDATE mail SET choices = ? WHERE id = ?`).run('["only one"]', id)

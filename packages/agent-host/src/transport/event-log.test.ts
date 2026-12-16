@@ -4,7 +4,7 @@ import { EventLog } from './event-log.js'
 
 const ev = (text: string): NormalizedEvent => ({ type: 'message_delta', sessionId: 's1', role: 'assistant', text })
 
-describe('EventLog: reconnect restoration (T3-1 done criteria)', () => {
+describe('EventLog: reconnect restoration', () => {
   it('assigns seq as a monotonic increase starting from 1', () => {
     const log = new EventLog()
     expect(log.append(ev('a')).seq).toBe(1)

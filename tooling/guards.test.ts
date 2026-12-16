@@ -46,9 +46,9 @@ describe('the repository-wide guards', () => {
   it('runs the bundle\'s size and contents with the style guards, and counts a declaration only when one that was there changes (#1524)', () => {
     const styles = GUARDS.find((g) => g.test === 'tooling/styles.test.ts')!
     const source = readFileSync(join(ROOT, styles.test), 'utf8')
-    expect(source).toContain("describe('bundle regression (decision C-3: no editor engine in the viewer)'")
+    expect(source).toContain("describe('bundle regression (no editor engine in the viewer)'")
     expect(source).toContain("it('the app\\'s total JS, lazy chunks included")
-    expect(new RegExp(styles.tests).test("bundle regression (decision C-3: no editor engine in the viewer) the app's total JS, lazy chunks included")).toBe(true)
+    expect(new RegExp(styles.tests).test("bundle regression (no editor engine in the viewer) the app's total JS, lazy chunks included")).toBe(true)
     const STYLES = ['tooling/styles.test.ts']
     expect(changedGuards([change('tooling/bundle-budget.mjs', 'a', 'b')])).toEqual(STYLES)
     expect(changedGuards([change('tooling/bundle-growth/new.json', null, '{}')])).toEqual([])

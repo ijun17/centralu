@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { scriptLabel } from './script-label.js'
 
-describe('a script’s label (§8.1)', () => {
+describe('a script’s label', () => {
   it('is what the program called itself, plain', () => {
     expect(scriptLabel('ci runner')).toBe('ci runner')
     expect(scriptLabel('nightly.sh v2')).toBe('nightly.sh v2')

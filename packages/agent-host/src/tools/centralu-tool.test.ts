@@ -50,7 +50,7 @@ describe('find and help', () => {
     expect((await run({}, 'find', { words: 'zzz' })).text).toContain(`The areas: ${AREAS.join(', ')}.`)
   })
 
-  it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
+  it('answers a find with wrong arguments with its usage, as every action is answered', async () => {
     const r = await run({}, 'find', { words: 5 })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^Wrong arguments for centralu find: words: Invalid input\. Nothing ran\.\n\n## find\n/)

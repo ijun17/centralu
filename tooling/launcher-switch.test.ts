@@ -72,7 +72,7 @@ describe('whether a switcher is alive', () => {
   })
 })
 
-describe('no host starts beside a switch (§10.5a)', () => {
+describe('no host starts beside a switch', () => {
   it('refuses between the stop and the start of a live switcher, and not once it is starting the host itself', async () => {
     const d = placed('2.0.0', '1.0.0')
     for (const step of ['stop', 'backup', 'switch', 'restore_store', 'roll_back']) {

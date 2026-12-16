@@ -3,7 +3,7 @@ import { copied, pressCopy, watchCopies } from './fixtures/clipboard.js'
 import { setup, newSession } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 
-test('Git: the diff gets the wide area; the list, staging and commit live in the sidebar (B-2, B-6 — left column removed 2026-09-07)', async ({
+test('Git: the diff gets the wide area; the list, staging and commit live in the sidebar (left column removed 2026-09-07)', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -84,7 +84,7 @@ test('Git panel: a copied diff comes out exactly as that diff (#36)', async ({ p
   await expect(page.getByTestId('diff-view')).toContainText('--- a/src/a.ts')
 })
 
-test('Git panel: checking out with a dirty working tree is not blocked — the result is shown first (B-4)', async ({
+test('Git panel: checking out with a dirty working tree is not blocked — the result is shown first', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -108,7 +108,7 @@ test('Git panel: checking out with a dirty working tree is not blocked — the r
   await expect(page.getByTestId('toast')).toContainText('Switched')
 })
 
-test('The Git tab is disabled when the project is not a git repository (B-1 abnormal path)', async ({
+test('The Git tab is disabled when the project is not a git repository', async ({
   page,
 }) => {
   await setup(page)
@@ -129,7 +129,7 @@ test('The Git tab is disabled when the project is not a git repository (B-1 abno
   await expect(page.getByTestId('evidence-not-repo')).toBeVisible()
 })
 
-test('A permission denial is explained separately from "not a repository" (F-1, reflecting what was actually measured)', async ({
+test('A permission denial is explained separately from "not a repository" (reflecting what was actually measured)', async ({
   page,
 }) => {
   await setup(page)

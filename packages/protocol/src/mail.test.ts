@@ -34,8 +34,8 @@ describe('mail kinds between linked machines (#2689)', () => {
 const party = { address: 'session:h/s1', kind: 'session' }
 const message = (over: Record<string, unknown>) => ({ id: 'm1', sender: party, to: party, body: 'Which?', createdAt: 1, ...over })
 
-describe('a mail’s choices (#1630, design §5.2)', () => {
-  it('reads as many strings as the sender gave (design §5.2 caps none), and shows the mail without them when a shape this build cannot read comes, keeping the rest', () => {
+describe('a mail’s choices (#1630)', () => {
+  it('reads as many strings as the sender gave, with no cap, and shows the mail without them when a shape this build cannot read comes, keeping the rest', () => {
     expect(MailItem.parse(message({ choices: ['main', 'dev'] })).choices).toEqual(['main', 'dev'])
     expect(MailItem.parse(message({ choices: ['1', '2', '3', '4', '5', '6', '7'] })).choices).toHaveLength(7)
     expect(MailItem.parse(message({ choices: ['only'] })).choices).toEqual(['only'])

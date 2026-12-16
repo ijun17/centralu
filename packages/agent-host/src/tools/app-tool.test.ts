@@ -13,7 +13,7 @@ describe('app check', () => {
     expect(r).toEqual({ isError: true, text: 'Not restarted: "notes" is not in your folder and you did not make it. You can check only apps you can edit.\nInstead: ask a session in its project.' })
   })
 
-  it('reports the problems of a restarted app and the step after them, as W24 writes it', async () => {
+  it('reports the problems of a restarted app and the step after them', async () => {
     const findings = [
       { level: 'problem' as const, where: 'tool add__note', message: '"__" is not allowed in a tool name' },
       { level: 'problem' as const, where: 'screen ui://home', message: 'did not load: timed out' },

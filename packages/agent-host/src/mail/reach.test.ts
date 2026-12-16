@@ -7,7 +7,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-describe('trust (§7.2)', () => {
+describe('trust', () => {
   it('untrusted: no project is trusted, a known project reads its flag, an unknown id is untrusted', () => {
     const { reach, projects } = world()
     expect(reach.untrusted(null)).toBe(false)
@@ -21,7 +21,7 @@ describe('trust (§7.2)', () => {
   })
 })
 
-describe('who may write to whom (§7.1)', () => {
+describe('who may write to whom', () => {
   it('lets a session write to a session here, the person and the Assistant, and the person and Centralu write to a session', () => {
     const { reach } = world()
     expect(reach.mayWrite(A, B)).toBeNull()
@@ -51,7 +51,7 @@ describe('who may write to whom (§7.1)', () => {
     expect(reach.mayWrite('nonsense', A)).toBe('bad_address')
   })
 
-  it('an app writes to a session here, as the broker decides which (design §7, §12), and takes no mail itself; it is named by its name', async () => {
+  it('an app writes to a session here, as the broker decides which, and takes no mail itself; it is named by its name', async () => {
     const { mailReach } = await import('./reach.js')
     const app = 'app:hub-aaaaaaaa/p1/board'
     const userApp = 'app:hub-aaaaaaaa/user/notes'

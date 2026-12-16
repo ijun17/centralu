@@ -116,7 +116,7 @@ async function hubDial(port: number, hub: { privateKey: KeyObject; text: string 
 
 const accepted = async (p: Awaited<ReturnType<typeof peer>>) => (await p.next('hello_ok')) !== null && p.code() === null
 
-describe('the host signs a key prove and takes a key hello (§4.3)', () => {
+describe('the host signs a key prove and takes a key hello', () => {
   it('signs with the key derived from the one it was started with, over its own address, and lets the hub in as full', async () => {
     const hub = hubKeys()
     const { port, calls } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
@@ -166,7 +166,7 @@ describe('the host signs a key prove and takes a key hello (§4.3)', () => {
   })
 })
 
-describe('what a key hello is refused for (§4.3, §9)', () => {
+describe('what a key hello is refused for', () => {
   it('refuses a transcript naming another address than the one this host signs', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
@@ -408,7 +408,7 @@ describe('a key hello is told to the hubs (#1712, #1711)', () => {
   })
 })
 
-describe('a socket in by key (§4.4)', () => {
+describe('a socket in by key', () => {
   it('is closed once no entry with its id and its public key is listed: the key changed under the same id, or the entry went', async () => {
     const hub = hubKeys()
     const { port, write } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] }, { credentialSweepMs: 20 })
@@ -436,7 +436,7 @@ describe('a socket in by key (§4.4)', () => {
   })
 })
 
-describe('the address a host behind a front door signs (§4.3)', () => {
+describe('the address a host behind a front door signs', () => {
   it("signs the door's port from CC_FRONT_DOOR, so a transcript of the socket's inner port does not verify", async () => {
     const hub = hubKeys()
     const door = 4100
@@ -501,7 +501,7 @@ describe('a squatter on the port gets nothing it can use at the real host', () =
   })
 })
 
-describe('the hand-over call takes limited rights (§4.4)', () => {
+describe('the hand-over call takes limited rights', () => {
   it('lets the limited credential say host.handover, and takes an older launcher’s hand-over credential as limited, never full', async () => {
     expect(limitedRefusal(METHOD_RIGHTS, 'host.handover', { handover: null })).toBeNull()
     const handover = 'h'.repeat(43)

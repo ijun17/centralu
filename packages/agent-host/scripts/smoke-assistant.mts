@@ -87,5 +87,5 @@ console.log(`  report comes back once the work finishes ${reported ? '✅' : '�
 await client.stop()
 removeTemp(data)
 const ok = usedList && usedSend && workerGotWork
-console.log(ok ? '\n✅ FR-11 passed — the Assistant directed work to another session' : '\n❌ check failed')
+console.log(ok ? '\n✅ passed — the Assistant directed work to another session' : '\n❌ check failed')
 process.exit(ok ? 0 : 1)

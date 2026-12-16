@@ -21,7 +21,7 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
 const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU).map((m) => m.body)
 
 describe('MAIL_TEXTS', () => {
-  it('W7: one mail whole, its kind in its head, its body quoted, and how an ask is answered', async () => {
+  it('one mail read whole: its kind in its head, its body quoted, and how an ask is answered', async () => {
     const w = world()
     const m = send(w, 'Fix the flaky inbox test.', true)
     await w.advance(0)
@@ -35,7 +35,7 @@ describe('MAIL_TEXTS', () => {
     expect(w.to('b')[1]!.input.text).toBe(`[Centralu] Note from agent "alpha" (a), in reply to ${m.id} "Fix the flaky inbox test.". Id: ${note.id}\n> Take your time.`)
   })
 
-  it('W8: an answer names the ask it ends and what its reader still owes the answerer', async () => {
+  it('an answer names the ask it ends and what its reader still owes the answerer', async () => {
     const w = world()
     const task = send(w, 'Fix the flaky inbox test.', true, B, A)
     await w.advance(0)
@@ -52,7 +52,7 @@ describe('MAIL_TEXTS', () => {
     )
   })
 
-  it('W9: several mails in one input, each with its kind, what it needs, its choices, and the ask an answer ends', async () => {
+  it('several mails in one input: each with its kind, what it needs, its choices, and the ask an answer ends', async () => {
     const w = world()
     const asked = send(w, 'Ready?', true, B, A)
     await w.advance(0)
@@ -76,7 +76,7 @@ describe('MAIL_TEXTS', () => {
     ])
   })
 
-  it('W9: an ask settled while it waited says why it needs no answer in the list of several', async () => {
+  it('an ask settled while it waited says why it needs no answer in the list of several', async () => {
     const w = world()
     send(w, 'Start.', false)
     await w.advance(0)
@@ -97,7 +97,7 @@ describe('MAIL_TEXTS', () => {
     )
   })
 
-  it('W17 and W18: the reminder names each ask and its answer call; after two, the sender is told', async () => {
+  it('the reminder names each ask and its answer call; after two, the sender is told', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     await w.advance(0)
@@ -115,7 +115,7 @@ describe('MAIL_TEXTS', () => {
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) did not answer your ${m.id} "Which branch?" after two reminders, so Centralu marked it handled.`])
   })
 
-  it('W19: the sender is told its reader was stopped and still owes the reply, or why it stopped without answering', async () => {
+  it('the sender is told its reader was stopped and still owes the reply, or why it stopped without answering', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     await w.advance(0)
@@ -128,7 +128,7 @@ describe('MAIL_TEXTS', () => {
     expect(notices(v, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${n.id} "Which branch?", so Centralu marked it handled.`])
   })
 
-  it('W19 quotes the unanswered mail by its first line, cut at 100 characters', async () => {
+  it('the stop notice quotes the unanswered mail by its first line, cut at 100 characters', async () => {
     const w = world()
     const m = send(w, `${'x'.repeat(150)}\nthe second line`, true)
     await w.advance(0)
@@ -136,7 +136,7 @@ describe('MAIL_TEXTS', () => {
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${m.id} "${'x'.repeat(100)}…", so Centralu marked it handled.`])
   })
 
-  it("W19's reasons: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
+  it("the sender is told why its reader stopped: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
     const w = world()
     send(w, 'Which branch?', true)
     w.hooks.sessionGone('b', { deleted: false, heir: true })
@@ -153,14 +153,14 @@ describe('MAIL_TEXTS', () => {
     expect(notices(v, C)).toEqual([expect.stringContaining('was stopped (its parent stopped it) before answering your')])
   })
 
-  it('the withdrawn mail of an archived sender with no heir (design §12)', () => {
+  it('the withdrawn mail of an archived sender with no heir', () => {
     const w = world()
     const m = send(w, 'Which branch?', true, A, B)
     w.hooks.sessionGone('a', { deleted: false, heir: false })
     expect(notices(w, B)).toEqual([`[Centralu] Notice: "alpha" (a) was archived, so Centralu withdrew its ${m.id} "Which branch?".`])
   })
 
-  it('W16: marked handled without a reply', () => {
+  it('the sender is told its mail was marked handled without a reply', () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     w.mailbox.handled(B, m.id)

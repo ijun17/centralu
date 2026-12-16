@@ -231,7 +231,7 @@ describe('the helper', () => {
   })
 })
 
-describe('centralu.agent (D-1)', () => {
+describe('centralu.agent', () => {
   const asker = (id: string, uses: unknown) => {
     const dir = scaffold(id)
     const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8'))
@@ -361,7 +361,7 @@ describe('centralu.agent (D-1)', () => {
   })
 })
 
-describe('the shutdown promise (S-5)', () => {
+describe('the shutdown promise', () => {
   it('even an app that has used the broker once ends when stdin closes — even if the host never closes fd 3', async () => {
     const dir = scaffold('closer')
     writeFileSync(

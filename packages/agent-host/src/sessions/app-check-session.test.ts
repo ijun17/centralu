@@ -94,7 +94,7 @@ function projectApp(id: string): void {
   rt.refresh()
 }
 
-describe('a session tries out the apps it edits (C-3)', () => {
+describe('a session tries out the apps it edits', () => {
   const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 
   it("a project's session: the project's apps attach, and it has every session's tools, its apps reached through `app`", async () => {

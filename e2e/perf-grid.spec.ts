@@ -147,7 +147,7 @@ test('grid, 9 panels, all streaming', async ({ page }) => {
   show('Grid 9 panels · 9 streaming', await streamAndMeasure(page, ids, 120))
 })
 
-test('grid, 9 panels, only 1 streaming (the steady-state load from §5.4)', async ({ page }) => {
+test('grid, 9 panels, only 1 streaming (the steady-state load)', async ({ page }) => {
   const ids = await boot(page, 9)
   await page.evaluate((l: string[]) => (window as never as { __store: any }).__store.getState().setGridPanels(l.map((sessionId: string) => ({ kind: 'session', sessionId }))), ids)
   await page.getByTestId('grid-button').click()

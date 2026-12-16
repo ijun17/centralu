@@ -132,7 +132,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
   })
 
-  it('a parent archived without answering its child on a machine: the question is handled, and the child is told why (W19)', async () => {
+  it('a parent archived without answering its child on a machine: the question is handled, and the child is told why', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'shall I merge?', kind: 'ask' }))
     await hub.mgr.archive.trash.trashSession(H1)
@@ -143,7 +143,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'done')
   })
 
-  it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it (W19)', async () => {
+  it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it', async () => {
     const { machine, hub } = await rig()
     await machine.mgr.inputs.send(C1, 'a long job')
     await eventually(() => machine.mgr.table.sessionInfo(C1)?.state === 'working')

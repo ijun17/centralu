@@ -527,7 +527,7 @@ describe('RPC round trip', () => {
     expect(gone).toEqual([...of('from-a'), ...of('from-b')])
   })
 
-  it('says with which rights a call came in, what the program called itself in its hello, and whether it is the window (#1405, §8.1)', async () => {
+  it('says with which rights a call came in, what the program called itself in its hello, and whether it is the window (#1405)', async () => {
     const seen: { rights?: string; label?: string | null; window?: true }[] = []
     const { port } = await start(async (_m: string, _p: unknown, ctx?: { rights?: string; label?: string | null; window?: true }) => {
       seen.push({ rights: ctx?.rights, label: ctx?.label, ...(ctx?.window ? { window: ctx.window } : {}) })
@@ -868,7 +868,7 @@ describe('reconnect restoration', () => {
   })
 })
 
-describe('HTTP door (M4 P-2)', () => {
+describe('HTTP door', () => {
   const SECRET = 'S'.repeat(20) + 'ecret-for-the-http-gate-01'
 
   type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }

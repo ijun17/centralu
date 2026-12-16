@@ -2517,7 +2517,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(read.text.split('\n')[0]).toBe(`"say hello" (${next}), archived:`)
   })
 
-  it('refuses it in W24\'s words when the person starred it on its machine, and nothing moves', async () => {
+  it('refuses it, saying what to do instead, when the person starred it on its machine, and nothing moves', async () => {
     const { remote, start, agent, records } = await rig()
     const r = await start()
     if (!r.ok) throw new Error(r.error)

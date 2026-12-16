@@ -264,7 +264,7 @@ describe('a place a start makes on a machine', () => {
 })
 
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
-  it("gives the start's task as it was written, as mail across the link from the caller that needs its reply (design §5, §12: no frame)", async () => {
+  it("gives the start's task as it was written, as mail across the link from the caller that needs its reply (no frame)", async () => {
     const ra = agents()
     expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in p on Box, in a new worktree, as your child. The task went to it as hub.m_1`) })
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT' }])

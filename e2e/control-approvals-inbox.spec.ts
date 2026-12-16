@@ -6,7 +6,7 @@ async function finishTurnUnread(page: Page, sessionIdx: number) {
   await emitEvent(page, sessionIdx, { type: 'turn_complete' })
 }
 
-test('Approval: pressing y on the card approves it (T5-4)', async ({ page }) => {
+test('Approval: pressing y on the card approves it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'x')
   await injectApproval(page, 0, { kind: 'command', command: 'npm run build', cwd: '/tmp/alpha' })
@@ -18,7 +18,7 @@ test('Approval: pressing y on the card approves it (T5-4)', async ({ page }) => 
   await expect(page.getByTestId('approval-card')).toBeHidden()
 })
 
-test('Approval: "always allow" states its scope (T5-4)', async ({ page }) => {
+test('Approval: "always allow" states its scope', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'x')
   await injectApproval(page, 0, { kind: 'command', command: 'npm test --watch', cwd: '/tmp/alpha' })
@@ -80,7 +80,7 @@ test('The global counter counts everything waiting as one, and brightness signal
   await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'approval')
 })
 
-test('Control loop: clearing five waiting items using only the keyboard (T5-5 core scenario)', async ({
+test('Control loop: clearing five waiting items using only the keyboard', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
@@ -149,7 +149,7 @@ test('Inbox: a newer wait arriving above the cursor does not move the cursor to 
   await expect(page.getByTestId('inbox-list')).toContainText('Third task')
 })
 
-test('The "jump to next waiting" shortcut goes from a session that waits for nothing to the one that waits (T5-5, FR-17; the order among several is in core inbox.test.ts)', async ({ page }) => {
+test('The "jump to next waiting" shortcut goes from a session that waits for nothing to the one that waits (the order among several is in core inbox.test.ts)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'Awaiting-reply session')
   await newSession(page, 'alpha', 'Awaiting-approval session')

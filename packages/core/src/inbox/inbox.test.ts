@@ -9,7 +9,7 @@ const s = (id: string, state: SessionState, opts: Partial<InboxCandidate> = {}):
   waitingSince: NOW - 60_000, lastSeq: 2, lastReadSeq: 1, ...opts,
 })
 
-describe('inbox order (FR-15)', () => {
+describe('inbox order', () => {
   it('newest first, whatever the state (#2213)', () => {
     const inbox = buildInbox(
       [
@@ -75,7 +75,7 @@ describe('inbox order (FR-15)', () => {
   })
 })
 
-describe('global counters (FR-12: never summed)', () => {
+describe('global counters (never summed)', () => {
   it('counts approvals, errors and awaiting response separately', () => {
     const c = countWaiting([
       s('1', 'waiting_approval'), s('2', 'waiting_approval'), s('3', 'waiting_input'),
@@ -95,7 +95,7 @@ describe('global counters (FR-12: never summed)', () => {
   })
 })
 
-describe('go to the next waiting item (FR-17)', () => {
+describe('go to the next waiting item', () => {
   const inbox = buildInbox([s('a', 'waiting_approval', { waitingSince: NOW - 1000 }), s('b', 'error', { waitingSince: NOW - 2000 }), s('c', 'waiting_input', { waitingSince: NOW - 3000 })], NOW)
 
   it('the first item when there is no current one', () => {
@@ -207,7 +207,7 @@ describe('apps a trusted project gains (#1141)', () => {
   })
 })
 
-describe('the two groups (owner, 2026-12-07, FR-15)', () => {
+describe('the two groups (owner, 2026-12-07)', () => {
   it('an approval and a question wait on the answer; a proposal, a finished or stopped turn, an error and an app arrival are to check', () => {
     expect(waitsOnAnswer(s('a', 'waiting_approval'))).toBe(true)
     expect(waitsOnAnswer(s('q', 'waiting_approval', { asking: true }))).toBe(true)

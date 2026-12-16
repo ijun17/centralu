@@ -206,7 +206,7 @@ test('teardown is sent before taking a view down, and its answer is awaited — 
   expect(waited).toBeLessThan(5000)
 })
 
-test('S-2 (browser part): an app frame cannot reach the parent, the top window, storage, popups, or the host network', async ({ page, context, browserName }) => {
+test('In the browser, an app frame cannot reach the parent, the top window, storage, popups, or the host network', async ({ page, context, browserName }) => {
   const leaked: string[] = []
   await context.route('https://example.test/**', (r) => {
     leaked.push(r.request().url())

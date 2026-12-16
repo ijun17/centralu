@@ -68,7 +68,7 @@ async function cli(dataDir: string, args: string[], extra: NodeJS.ProcessEnv = {
 
 const fileOf = (d: string) => JSON.parse(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')) as Record<string, any>
 
-describe('the launcher holds the host’s key rules (§4.1, §4.3)', () => {
+describe('the launcher holds the host’s key rules', () => {
   it('refuses exactly what the host refuses: every small-order encoding, y ≥ p, a wrong length or alphabet, a spare bit', () => {
     const P = 2n ** 255n - 19n
     const enc = (y: bigint, sign: boolean) => {
@@ -131,7 +131,7 @@ describe('the launcher holds the host’s key rules (§4.1, §4.3)', () => {
   })
 })
 
-describe('serve --connection --pair-key (§4.2)', () => {
+describe('serve --connection --pair-key', () => {
   it('takes a label and a public key the host takes, with --connection only, and --key-paired with it only', () => {
     const k = hubKey()
     expect(parseServeArgs(['--connection', '--pair-key', 'hub:a-0123abcd', k])).toEqual({ mode: 'connection', port: null, pairKey: { label: 'hub:a-0123abcd', publicKey: k }, keyPaired: false })

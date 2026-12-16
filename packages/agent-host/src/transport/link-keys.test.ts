@@ -104,7 +104,7 @@ function rawVerifyTakesSmallOrder(): boolean {
 }
 const HAZARD_NOTE = RAW_VERIFY_TAKES_SMALL_ORDER
   ? 'this Node has it'
-  : `skipped: Node ${process.version} refuses a small-order key in crypto.verify itself, as Node 24.22.1 does; Node 22 and 25 have the hazard (doc §4.1)`
+  : `skipped: Node ${process.version} refuses a small-order key in crypto.verify itself, as Node 24.22.1 does; Node 22 and 25 have the hazard`
 
 const VECTOR = {
   hostKeyText: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8',
@@ -180,7 +180,7 @@ describe('the pinned test vector', () => {
   })
 })
 
-describe('public keys (§4.1)', () => {
+describe('public keys', () => {
   it('derives the small-order points from the curve, and the module refuses each with either sign bit', () => {
     const encodings = smallOrderEncodings()
     expect(encodings).toHaveLength(10)
@@ -251,14 +251,14 @@ describe('public keys (§4.1)', () => {
   })
 })
 
-describe('the wire lengths (§4.3, "The bytes"), defined once in @cc/protocol', () => {
+describe('the wire lengths, defined once in @cc/protocol', () => {
   it('are 24, 32 and 64 bytes, as 32, 43 and 86 characters', () => {
     expect([LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES]).toEqual([24, 32, 64])
     expect([LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES].map((n) => Buffer.alloc(n).toString('base64url').length)).toEqual([32, 43, 86])
   })
 })
 
-describe('strict base64url decoding (§4.3)', () => {
+describe('strict base64url decoding', () => {
   it('takes exactly the canonical encoding of the given length, for nonces, keys and signatures', () => {
     const r = seeded(11)
     for (const bytes of [24, 32, 64]) {
@@ -299,7 +299,7 @@ describe('strict base64url decoding (§4.3)', () => {
   })
 })
 
-describe('the transcript binds every field (§4.3)', () => {
+describe('the transcript binds every field', () => {
   const hub = linkPrivateKeyOfSeed(VECTOR.hubSeed)
   const t = () => linkTranscript(vectorInput())!
 
@@ -443,7 +443,7 @@ describe('the transcript binds every field (§4.3)', () => {
   })
 })
 
-describe('the address each side signs (§4.3)', () => {
+describe('the address each side signs', () => {
   it('is 127.0.0.1 and the port, decimal, 1 to 65535', () => {
     expect(linkAddress(4100)).toBe('127.0.0.1:4100')
     expect(linkAddress(1)).toBe('127.0.0.1:1')
@@ -482,7 +482,7 @@ describe('the address each side signs (§4.3)', () => {
   })
 })
 
-describe("the key hello's token marker (§4.3 step 4)", () => {
+describe("the key hello's token marker", () => {
   it('is the fixed string the design names', () => {
     expect(LINK_AUTH_MARKER).toBe('centralu link auth v1')
   })

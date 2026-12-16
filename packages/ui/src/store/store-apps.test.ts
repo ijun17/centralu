@@ -7,7 +7,7 @@ import { appInfo, resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-describe('an external app\'s change signal (M4 B-5)', () => {
+describe('an external app\'s change signal', () => {
   it('a broadcast only bumps that (project, app)\'s counter', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
@@ -21,7 +21,7 @@ describe('an external app\'s change signal (M4 B-5)', () => {
     expect(appKeyOf('p2', 'notes')).not.toBe(appKeyOf('p1', 'notes'))
   })
 
-  it('a run signal (M4 D-6) only bumps the runs panel\'s counter — the counter the view listens to stays untouched', async () => {
+  it('a run signal only bumps the runs panel\'s counter — the counter the view listens to stays untouched', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
@@ -49,7 +49,7 @@ describe('an external app\'s change signal (M4 B-5)', () => {
   })
 })
 
-describe('the external app list (M4 A-8)', () => {
+describe('the external app list', () => {
   it('reads on the first attach, and re-reads every time a broadcast arrives', async () => {
     const mock = new MockPlatform()
     mock.externalAppList = [appInfo('notes')]
@@ -161,7 +161,7 @@ describe('apps on the grid (#288)', () => {
   })
 })
 
-describe('a pinned view (M4 B-2)', () => {
+describe('a pinned view', () => {
   const live = async () => {
     const mock = new MockPlatform()
     mock.sessions.set('pin-s1', sessionInfo('pin-s1'))
@@ -302,7 +302,7 @@ describe('a pinned view (M4 B-2)', () => {
     expect(pinned()).toEqual([])
   })
 
-  it('Restart releases the old instance, and reopens only **after** the host finishes restarting (B-6)', async () => {
+  it('Restart releases the old instance, and reopens only **after** the host finishes restarting', async () => {
     const mock = await live()
     useStore.getState().openApp('p1', 'slider')
     await useStore.getState().startPinnedView('p1/slider')
@@ -350,7 +350,7 @@ describe('a pinned view (M4 B-2)', () => {
   })
 })
 
-describe('reopening to follow new code (M4 C-4)', () => {
+describe('reopening to follow new code', () => {
   const pinned = () => useStore.getState().pinnedViews
 
   it('records the fingerprint if it is unknown at open time, and once it later changes, tears down and reopens the same slot', async () => {

@@ -485,7 +485,7 @@ describe('starting another agent in the same project', () => {
     expect(handleOf(c)!.sent[0]).toContain('(a question first: kind "ask"). Back what you say with evidence.')
   })
 
-  it('a stop leaves the mail its busy child had queued owed and waiting: the stop does not wake the child, the sender is told it still owes the reply, and new mail wakes it with what waited (W19)', async () => {
+  it('a stop leaves the mail its busy child had queued owed and waiting: the stop does not wake the child, the sender is told it still owes the reply, and new mail wakes it with what waited', async () => {
     const { delivery } = mailOn()
     delivery.start()
     const s = await session()
@@ -814,7 +814,7 @@ describe('starting another agent in the same project', () => {
       return r
     }
 
-    it('answers W20 with the child once its worktree is made and set up and it runs, with no notice after', async () => {
+    it('answers with the started child once its worktree is made and set up and it runs, with no notice after', async () => {
       repo()
       const s = await session()
       const r = await startTool(s, { task: 'build the lexer', worktree: true })

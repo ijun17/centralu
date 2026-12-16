@@ -190,7 +190,7 @@ describe('streaming and tool calls', () => {
     expect(started('sessions', { action: 'start', args: '{"task":"Summarize the notes","tool":"codex"}' })).toMatchObject({ summary: { title: 'Summarize the notes (codex)', centralu: { label: 'Started a session' } } })
   })
 
-  it('thread/compacted → the compaction marker (FR-14), for a CLI that still sends it', () => {
+  it('thread/compacted → the compaction marker, for a CLI that still sends it', () => {
     expect(n('thread/compacted', {})).toEqual([{ type: 'compaction', sessionId: S, failed: false }])
   })
 

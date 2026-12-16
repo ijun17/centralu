@@ -3,7 +3,7 @@ import { setup } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-test('Registering a project shows it in the sidebar (T5-2)', async ({ page }) => {
+test('Registering a project shows it in the sidebar', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await expect(page.getByTestId('project-alpha')).toBeVisible()
   await page.getByTestId('project-header-alpha').hover()
@@ -107,7 +107,7 @@ test('First-run escape hatch: does not force a conversation — picking a folder
   await expect(page.getByTestId('prompt-input')).toBeVisible()
 })
 
-test('Intro screen: the card doubles as the tool-detection display — "not installed" and "not logged in" get different remedies (E-1)', async ({
+test('Intro screen: the card doubles as the tool-detection display — "not installed" and "not logged in" get different remedies', async ({
   page,
 }) => {
   await openMock(page)
