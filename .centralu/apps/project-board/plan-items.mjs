@@ -1,6 +1,4 @@
-import { headingKey, itemState } from './rules.mjs'
-
-export const PLANS = 'docs/plans'
+import { itemState } from './rules.mjs'
 
 const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/
 const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/
@@ -55,45 +53,4 @@ export function planItems(markdown, source = 'the body') {
     else last = null
   }
   return items.map(({ ticked, ...i }) => ({ ...i, state: itemState(i.text, ticked) }))
-}
-
-const NAMED = new RegExp(String.raw`(?:^|[^\w.-])(?:[\w.-]+/)*${PLANS.split('/').at(-1)}/([\w.-]+\.md)(?:#([\w-]+)|\s*§\s*(\d+(?:\.\d+)*)|\s+"([^"\n]+)")?`, 'g')
-
-export function citedPlans(text) {
-  const cited = new Map()
-  const named = new Set()
-  for (const m of String(text ?? '').matchAll(NAMED)) {
-    if (!m[2] && !m[3] && !m[4]) named.add(m[1])
-    else {
-      const section = m[2] ? `#${m[2]}` : m[3] ? `§${m[3]}` : `"${m[4]}"`
-      cited.set(`${m[1]} ${section}`, { file: m[1], section })
-    }
-  }
-  const sections = [...cited.values()]
-  return { sections, bare: [...named].filter((f) => !sections.some((c) => c.file === f)) }
-}
-
-const anchorOf = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')
-const NUMBER = /^§?(\d+(?:\.\d+)*)\.?(?:[\s)]|$)/
-
-export function planSection(markdown, section) {
-  const lines = String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n')
-  const named = (title) => {
-    if (section.startsWith('§')) return NUMBER.exec(title)?.[1] === section.slice(1)
-    if (section.startsWith('#')) return anchorOf(title) === section.slice(1).toLowerCase()
-    const want = headingKey(section.slice(1, -1))
-    return headingKey(title) === want || headingKey(title.replace(NUMBER, '')) === want
-  }
-  let fence = null
-  let level = 0
-  let start = -1
-  for (const [i, line] of lines.entries()) {
-    const next = fenceAfter(fence, line)
-    const h = fence || next ? null : HEADING.exec(line)
-    fence = next
-    if (!h) continue
-    if (start >= 0 && h[1].length <= level) return lines.slice(start, i).join('\n')
-    if (start < 0 && named(h[2])) [start, level] = [i, h[1].length]
-  }
-  return start >= 0 ? lines.slice(start).join('\n') : null
 }

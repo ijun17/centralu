@@ -16,7 +16,7 @@ import {
   publicTextProblems,
   subjectProblems,
 } from '../.centralu/apps/project-board/rules.mjs'
-import { citedPlans, planItems, planSection } from '../.centralu/apps/project-board/plan-items.mjs'
+import { planItems } from '../.centralu/apps/project-board/plan-items.mjs'
 import { SLOW } from './test-timing.js'
 import { REPO_ROOT, TEMPLATE, CONVENTIONS, ref, root, pr, useBoardApp, runtime, call, ghCalls, writes, patchState, filesNamed } from './project-board-contribute.test-helpers.js'
 
@@ -249,30 +249,7 @@ describe('the items an issue plans, and where each went', () => {
     expect(planItems('## Fix: make the build reproducible\n\n1. Pin the clock')).toHaveLength(1)
   })
 
-  it('reads the plan sections an issue cites, in the forms guard/doc-refs reads, and names the plans it cites with no section', () => {
-    const body = 'Steps in docs/plans/acp-adapter.md §13, see [the plan](../docs/plans/assistant-rename.md#3-steps) and plans/mailbox.md "Words". A bare docs/plans/thin-shell.md is not read.'
-    expect(citedPlans(body)).toEqual({
-      sections: [
-        { file: 'acp-adapter.md', section: '§13' },
-        { file: 'assistant-rename.md', section: '#3-steps' },
-        { file: 'mailbox.md', section: '"Words"' },
-      ],
-      bare: ['thin-shell.md'],
-    })
-    expect(citedPlans('docs/plans/acp-adapter.md §13, and later docs/plans/acp-adapter.md').bare).toEqual([])
-    const plan = ['# Plan', '## 3. Steps', 'intro', '### 3.1 Detail', '1. one', '## 13. The pull requests', '1. **PR 1** (#2400)', '2. The rest', '## 14. Open questions', '1. A question'].join('\n')
-    const pulls = '## 13. The pull requests\n1. **PR 1** (#2400)\n2. The rest'
-    expect(planSection(plan, '§13')).toBe(pulls)
-    expect(planSection(plan, '#13-the-pull-requests')).toBe(pulls)
-    expect(planSection(plan, '"The pull requests"')).toBe(pulls)
-    expect(planSection(plan, '§3')).toBe('## 3. Steps\nintro\n### 3.1 Detail\n1. one')
-    expect(planSection(plan, '§3.1')).toBe('### 3.1 Detail\n1. one')
-    expect(planSection(plan, '§1')).toBeNull()
-    expect(planSection(plan, '§15')).toBeNull()
-    expect(planSection('## 1.2 Detail\n1. a\n## 1. Why\n1. b', '§1')).toBe('## 1. Why\n1. b')
-  })
-
-  it("reads in a plan's section only its boxes and the numbered lines and rows under a heading of work, not its rules or facts", () => {
+  it('reads only the boxes and the numbered lines and rows under a heading of work, not rules or facts', () => {
     const section = [
       '## 3. The shell',
       '1. Receive the content location.',
@@ -285,7 +262,7 @@ describe('the items an issue plans, and where each went', () => {
       '|---|---|',
       '| 5. Contract | not started |',
     ].join('\n')
-    expect(planItems(section, 'docs/plans/thin-shell.md §3').map((i: { text: string; state: string | null }) => [i.text, i.state])).toEqual([
+    expect(planItems(section).map((i: { text: string; state: string | null }) => [i.text, i.state])).toEqual([
       ['a box', null],
       ['1. PR 1 (#2400)', 'carried'],
       ['2. The rest', null],
@@ -467,7 +444,7 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
   const UMBRELLA = '## Proposal\n\n1. Close rule (#2495)\n2. Doc guard, later\n3. Templates\n\nIts steps: docs/plans/acp-adapter.md §2'
   const PLAN = '# X\n\n## 1. Why\n\n1. not cited, not read\n\n## 2. Steps\n\n- [x] step one\n- [ ] step two\n'
 
-  it('closes an issue only once every item it and its cited plan section plan went somewhere, and records where each went', async () => {
+  it('closes an issue only once every item its body plans went somewhere, records where each went, and reads no plan the body cites', async () => {
     patchState((s) => {
       s.issues = { '2488': { body: UMBRELLA } }
       s.files['docs/plans/acp-adapter.md'] = PLAN
@@ -478,45 +455,37 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(refused.text).toBe(
       [
         'Not closed: one rule fails; nothing was sent to GitHub.',
-        '#2488 plans 3 items not built, carried or dropped. For each, in #2488: tick it, name the issue or pull request that carries it (#N), or add "dropped: <why>" to it; or give items: { "<n>": "#N" or "dropped: <why>" }, which the closing comment records.',
+        '#2488 plans 2 items not built, carried or dropped. For each, in #2488: tick it, name the issue or pull request that carries it (#N), or add "dropped: <why>" to it; or give items: { "<n>": "#N" or "dropped: <why>" }, which the closing comment records.',
         'Items left:',
         'item 2: "2. Doc guard, later" (the body, "Proposal")',
         'item 3: "3. Templates" (the body, "Proposal")',
-        'item 5: "step two" (docs/plans/acp-adapter.md §2, "2. Steps")',
       ].join('\n'),
     )
-    expect(ghCalls().some((c) => c.args.includes('repos/ijun17/centralu/contents/docs/plans/acp-adapter.md?ref=main'))).toBe(true)
-    const wrong = await call('close_issue', { item: 2488, comment: 'Done.', items: { 2: 'later', 9: '#1', 3: '#2495', 5: 'dropped: one covers it' } })
+    expect(ghCalls().some((c) => c.args.some((arg) => arg.includes('/contents/')))).toBe(false)
+    const wrong = await call('close_issue', { item: 2488, comment: 'Done.', items: { 2: 'later', 9: '#1', 3: '#2495' } })
     expect(wrong.data.problems).toEqual([
       'items.2 ("later") names no issue or pull request (#N) and does not say "dropped: <why>".',
-      'items names "9", and #2488 has items 1 to 5.',
+      'items names "9", and #2488 has items 1 to 3.',
       '#2488 plans 1 item not built, carried or dropped. For each, in #2488: tick it, name the issue or pull request that carries it (#N), or add "dropped: <why>" to it; or give items: { "<n>": "#N" or "dropped: <why>" }, which the closing comment records.',
     ])
     expect(writes()).toEqual([])
-    const closed = await call('close_issue', { item: 2488, comment: 'Items 1 and 3 landed in #2495.', items: { 2: '#2490', 3: '#2495', 5: 'dropped: one covers it' } })
+    const closed = await call('close_issue', { item: 2488, comment: 'Items 1 and 3 landed in #2495.', items: { 2: '#2490', 3: '#2495' } })
     expect(closed.isError, closed.text).toBe(false)
-    expect(closed.text).toBe('Closed #2488 as completed, with where each of its 5 planned items went: https://github.com/ijun17/centralu/issues/2488#issuecomment-1')
+    expect(closed.text).toBe('Closed #2488 as completed, with where each of its 3 planned items went: https://github.com/ijun17/centralu/issues/2488#issuecomment-1')
     expect(writes().map((w) => [w.args[3], JSON.parse(w.stdin!)])).toEqual([
       [
         'repos/ijun17/centralu/issues/2488/comments',
         {
-          body: 'Items 1 and 3 landed in #2495.\n\nPlanned items (5):\n- Item 1, "1. Close rule (#2495)": as the item says\n- Item 2, "2. Doc guard, later": #2490\n- Item 3, "3. Templates": #2495\n- Item 4, "step one": done (ticked)\n- Item 5, "step two": dropped: one covers it',
+          body: 'Items 1 and 3 landed in #2495.\n\nPlanned items (3):\n- Item 1, "1. Close rule (#2495)": as the item says\n- Item 2, "2. Doc guard, later": #2490\n- Item 3, "3. Templates": #2495',
         },
       ],
       ['repos/ijun17/centralu/issues/2488', { state: 'closed', state_reason: 'completed' }],
     ])
     expect((await call('close_issue', { item: 2488, comment: 'Again.' })).text).toBe('Not closed: #2488 is closed already; nothing was sent to GitHub.')
-    patchState((s) => (s.issues!['2489'] = { body: '- [ ] a box\n\nIts steps: docs/plans/acp-adapter.md §13' }))
-    const unread = await call('close_issue', { item: 2489, comment: 'Done.', items: { '01': '#5' } })
-    expect(unread.data.problems).toEqual([
-      'docs/plans/acp-adapter.md §13, which the issue cites, is not on main (no heading of that section): correct the citation in #2489, or take it out if the plan is not its plan.',
-      'items names "01", and #2489 has items 1 to 1.',
-      '#2489 plans 1 item not built, carried or dropped. For each, in #2489: tick it, name the issue or pull request that carries it (#N), or add "dropped: <why>" to it; or give items: { "<n>": "#N" or "dropped: <why>" }, which the closing comment records.',
-    ])
     expect(writes()).toHaveLength(2)
   })
 
-  it('asks a reason for each item left when closing as not planned too, warns of a plan named without a section, and refuses a pull request, an issue nobody can see and a comment not in English', async () => {
+  it('asks a reason for each item left when closing as not planned too, and refuses a pull request, an issue nobody can see and a comment not in English', async () => {
     patchState((s) => (s.issues = { '7': { body: '- [ ] a box' }, '8': { url: 'https://github.com/ijun17/centralu/pull/8' }, '9': { body: 'No plan here; the background is docs/plans/thin-shell.md.' } }))
     runtime()
     const switched = await call('close_issue', { item: 7, comment: 'Superseded by #10.', reason: 'not planned' })
@@ -529,13 +498,7 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect((await call('close_issue', { item: 404, comment: 'Done.' })).text).toMatch(/^Not closed: ijun17\/centralu#404 is not an issue or pull request this GitHub login can see/)
     expect((await call('close_issue', { item: 9, comment: '끝났습니다.' })).data.problems.join()).toMatch(/not in English/)
     expect(writes()).toHaveLength(2)
-    expect((await call('close_issue', { item: 9, comment: 'Done in #11.' })).text).toBe(
-      [
-        'Closed #9 as completed: https://github.com/ijun17/centralu/issues/9#issuecomment-1',
-        'Warnings:',
-        'docs/plans/thin-shell.md, which the issue names without a section, was not read: cite the section that lists its work (thin-shell.md §n) to have it checked.',
-      ].join('\n'),
-    )
+    expect((await call('close_issue', { item: 9, comment: 'Done in #11.' })).text).toBe('Closed #9 as completed: https://github.com/ijun17/centralu/issues/9#issuecomment-1')
     expect(JSON.parse(writes()[2]!.stdin!)).toEqual({ body: 'Done in #11.' })
   })
 
