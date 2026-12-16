@@ -206,12 +206,12 @@ What Centralu itself holds in memory, the person's agents aside, is part of what
 the window's processes (WebKit's content, GPU and network processes, or Chromium's renderers, GPU, browser and
 utility processes) and the host. Not counted: the agent CLIs a session runs and what they start, and the processes of
 apps the person installed. `pnpm perf:memory` sums the counted processes' footprint (what Activity Monitor shows; private
-bytes on Windows) at every step and fails the run when a step is over its budget, reading the numbers from this table:
-
-| Budget | MB | Held at |
-|---|---:|---|
-| settled | 400 | every step with sessions open and none streaming, and each step's `-settled` sample once its streams stop |
-| streaming | 700 | samples taken while sessions stream (`stream-*`, `background-*`, `revisit-*`, `appview-*`) |
+bytes on Windows) at every step and fails the run when a step's median over its runs is over its budget. The budgets,
+the one step list, the run count and the viewport they are judged at are `MEMORY_BUDGET` in `e2e/memory-budget.ts`; a run
+with other steps, runs or viewport, with `--no-blur`, or with an option that changes what is measured (`--quick`,
+`--profile`, `--store`, `--dpr` and the others `MEASURED_OPTIONS` lists) prints its numbers and is not judged, since the order of the
+steps alone moves a step by tens of MB (#2792). Settled samples are taken blurred, so no caret or animation keeps
+WebKit's GPU repaint pool (about 100 MB) at that moment; streaming samples keep it, as the person pays for it (#2894).
 
 The settled budget is the owner's (2026-12-12). Streaming has a ceiling of its own because a repaint keeps the GPU
 process's backing stores for as long as anything on screen moves, about 130 MB more on WebKit. It is set just above

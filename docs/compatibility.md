@@ -1,0 +1,146 @@
+# Compatibility between builds
+
+Two builds of Centralu meet often: a window attached to a host of another build, a hub and the machines linked to it,
+and a person who goes back a release over the same store. Every change keeps working with the other build on either
+side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
+
+## The wire
+
+- A message is checked by its zod schema once, where it arrives, and never again inside.
+- A shape on the wire is declared once, in `@cc/protocol`. The host and the platform `import type` it; a type that only
+  looks alike gets a name of its own. Guard: `guard/protocol-type-copies`.
+- **Additions only.** A new event type, method or optional field keeps `PROTOCOL_VERSION`. A receiver ignores an event
+  type or a field it does not know. Guard: the golden fixtures in `packages/protocol/src/protocol.test.ts` (every event
+  type has one, and every past fixture still parses).
+- **An enum on an event takes `eventEnum`, with its fallback word, before anyone widens it.** An event is parsed whole,
+  so one word this build cannot read drops the whole event. The fallback is the nearest honest word, a word that changes
+  nothing, or absent for an optional field. Guard: `event-enums.test.ts`, whose list of enums without one only shrinks.
+- **A field added to a host payload is optional or has a default, and the client applies it.** Every reader of an
+  optional field handles its absence. The client reads every RPC result through its method's result schema once, where
+  it arrives (`parseRpcResult`, tolerant). A required field with no default needs a version increment. Guard:
+  `e2e/older-host.spec.ts`, which removes every defaulted field from every result, event and handshake.
+- Removing a field or changing its meaning raises `PROTOCOL_VERSION`, and the handshake refuses the other build. Avoid
+  it: add a new field and keep the old one for a release.
+- A whole method or event type can go without a version increment. First read its callers in every release tag from
+  `MIN_SUPPORTED_VERSION` on (`git grep <name> <tag>`), and again when the change merges; each must handle the
+  unknown-method error. The pull request says what an older peer sees; a retired event moves from the golden fixtures
+  to the retired list beside them (`protocol.test.ts`).
+- **A removed name is never reused** for something else.
+- Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
+  needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:
+  `links/tunnel.test.ts`, `tooling/launcher-serve.test.ts`.
+
+### Approval cards
+
+- A card this build cannot read (a kind it does not know, or a known kind with a word it does not have) reads as an
+  `other` card with `about: 'unknown_card'`, which offers allow and deny only. Guard: `protocol.test.ts` ("a newer host's
+  approval card", "golden: every approval card kind").
+- A new card kind or event detail that released windows must show rides on `other` with an `about`, and the whole
+  question in `raw`: a released window parses events strictly and drops what it cannot read. A kind of its own is only
+  for a card the fallback can stand in for in an older window. Guard: partly, the golden fixtures and
+  `e2e/older-host.spec.ts`; choosing `other` is UNGUARDED.
+
+### Errors
+
+- `ProtocolError.code` is a closed set (`ProtocolErrorCode`, `packages/protocol/src/entities/errors.ts`). The screen
+  branches on the code and only shows `message`, which is a sentence a person can read as it is. Never branch on the
+  text. UNGUARDED.
+- A coded error is built with `rpcError` (host) or `mockError` (mock). Guard: `guard/no-hand-coded-error`.
+- `refused` is never retryable; `data.reason` is a short word and `message` the sentence. An older window reads a code
+  it does not have as `internal` with the same message.
+- An adapter's raw errors (SDK exceptions, exit codes) become this shape inside the host.
+
+### Paths
+
+- A project-relative path is POSIX (`/`) on the wire, on every host and OS. A native path (a project's folder) is the
+  OS's own spelling, never taken apart and never normalized.
+- The conversion happens at the host's edge only. `wireSegments`, `wireBaseName` and `wireJoin` (`@cc/protocol`) are
+  the only place the separator is written; `osPathBaseName` is for native paths. Guard: `guard/no-hand-split`,
+  `guard/ui-no-os`, `paths.test.ts`.
+
+## The store
+
+The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the steps are in
+`packages/agent-host/src/dev-services/store/migrations/`.
+
+1. **Expand.** A step may add tables, nullable or defaulted columns and indexes, or rewrite data into a form the
+   previous build still reads. It declares `breaksOlderReaders: false`. Guard: `store-min-reader.test.ts` pins the
+   list of breaking steps, so a new one is added there on purpose.
+2. **Contract, one release later.** A step that drops or renames a table, column or index, or leaves data an older
+   build cannot read or would lose, lands one release after the code stopped reading and writing it, and declares
+   `breaksOlderReaders: true`. Dropping something an older `schema.sql` creates counts. Its issue is filed when the
+   expand step merges, and that pull request names it under **Planned, not built**. Guard: the same pinned list.
+3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
+   every build that writes the old form alone may read the new form first. UNGUARDED.
+4. **`minReader`.** A breaking step raises `min_reader_version` to its own version, or to the lower version it names
+   when the builds from that version on already write everything it relies on. A host whose newest step is below the
+   record refuses to start and changes nothing. Guard: `store-min-reader.test.ts`, `store-older-builds.test.ts`.
+5. **A step that deletes a person's data is breaking**, even when every older build would still read what is left:
+   `breaksOlderReaders: true` is what makes the copy before it ("Getting the copy back"). A step that must delete
+   without breaking adds its own trigger to `MigrationStep` in the pull request that adds it. Guard: only the pinned
+   list.
+6. **One unit.** A step's statements, its `min_reader_version` raise and its `user_version` bump commit in one
+   transaction. A `VACUUM` is queued for after the commit (`vacuumAfterStep`). A step that rewrites or re-indexes every
+   message, or vacuums, is marked `heavy: true`. Guard: `store-migrations.test.ts`.
+7. **A step a host swap once left for later runs after the newer steps.** An open that finds it in
+   `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
+   when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.
+8. **The step number comes from your brief**, or ask the Assistant, which assigns them: the next integer after the
+   last. Guard: pre-pr `store-step`; `store-min-reader.test.ts` checks the steps run from 2 with no gap.
+9. A step that changes the schema regenerates [generated/schema.md](generated/schema.md) (`pnpm docs:schema`), and a
+   new table gets its line in a "Where it is stored" list of [domain-model.md](domain-model.md), in the same pull
+   request. Guard: `schema-doc.test.ts`.
+
+## Stored shapes
+
+For every shape stored or exchanged between builds (JSON rows and columns, files in the data folder, lines between
+processes):
+
+1. **A field added:** an older reader ignores it and, where it writes the record back, keeps it.
+2. **A field removed or not yet written:** a newer reader uses the default.
+3. **A value this build cannot read** takes its default alone; the rest of the record still reads. A permission that
+   cannot be read is a refusal, never a grant.
+4. **A broken file or row** gets a clear message that names it: never a crash, never a setting reset without a word.
+
+- Read stored JSON with the helpers in `packages/agent-host/src/kernel/json.ts`, and write a list back with
+  `SettingsRecords.list`, which keeps the elements this build cannot read. Guard: `json.test.ts`,
+  `store-unreadable-rows.test.ts`.
+- **A new settings field goes at the top level of its record**, never inside a nested object: an older build writes a
+  nested object back with only the fields it knows. Guard: `ui-preferences.test.ts`.
+- A per-session `app_settings` key is `<name>:<sessionId>`, so the session's purge deletes it. Guard:
+  `store-purge-settings.test.ts`.
+- **A linked machine's install lives in `<data>/remote/`**, one folder per version, beside the store it serves. The
+  launcher (`<data>/remote/bin/`, never `<data>/bin/`, which an npm install rewrites) never changes: it runs the version
+  `current` names. `current` is replaced only by a rename, after the old one became `previous`, the rollback target;
+  one installer runs at a time (`install.lock`). Guard: `machines/install.test.ts`, `links/tunnel.test.ts`.
+
+## App manifests
+
+- `manifestVersion` must be `1`; any other value is refused with "update Centralu". An unknown manifest field is a
+  warning, so an older Centralu reads what it knows. A change of meaning goes through `manifestVersion`, never through
+  a new field. Guard: `manifest.test.ts` checks the behavior; the policy is UNGUARDED.
+- An unknown value of a closed word (`view.origin`, `_meta.ui.visibility`) is refused or fails closed, never read as
+  the default. Guard: `manifest.test.ts` for `view.origin`; the rest UNGUARDED.
+
+## Getting the copy back
+
+Before the first breaking step of an open, the host copies the store beside it as `store.before-<step>.db` and keeps
+it 14 days. It is the only copy a person has. Putting it back throws away everything done since the update, so only
+the person does it, by hand. Guard: `store-copy.test.ts`, `store-copy-notice.test.ts`.
+
+Take the copy with the lowest number above the store version of the build you go back to (that build says it when it
+refuses a store: "this Centralu knows store versions up to …"). A wrong pick loses nothing: the other copies stay. Never
+use a `store.before-<step>.db.partial` file: it is not whole.
+
+1. Turn off Settings, Updates, "Automatic updates" on this computer, and on the computer it is linked from if it is
+   a linked machine. Otherwise the older build updates itself and runs the step again.
+2. Quit Centralu with "Quit completely", and run `centralu serve --stop` if `centralu serve` runs on this computer.
+3. Install the Centralu you had before the update.
+4. In the data folder (`~/.centralu`, or the folder `CC_DATA_DIR` names), move `store.db`, `store.db-wal` and
+   `store.db-shm` somewhere else, and keep them until the old build has started. All three must go: SQLite applies a
+   WAL it finds beside `store.db`.
+5. Rename the copy you chose to `store.db`. Leave any other copy where it is.
+6. Start Centralu. Turn "Automatic updates" back on only when you want the newer version again.
+
+The copy holds nothing from after the update. Files outside the store (attachments, apps' data, worktrees) are not
+copied and stay as they are.

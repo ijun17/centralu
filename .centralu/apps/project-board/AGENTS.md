@@ -1127,15 +1127,11 @@ and refuses with every reason at once, sending nothing.
   lines and the numbered rows of a table whose first column is `#`, Step, Unit, PR, Item or Phase. Elsewhere numbered lines are
   facts, causes, observations, a bug's steps or a plan's rules: counted everywhere, the last 200 issues closed as completed would
   have refused 45 of their fixes (9 under this rule, each a to-do or proposal a later pull request could have left half done).
-  They are read in the body, then in each plan section the body cites (`docs/plans/<name>.md §n`, `…#anchor` or `… "Heading"`,
-  one section per citation; `PLANS` in plan-items.mjs), read from the default branch. A plan named without a section is not read
-  (an issue may name a plan in passing, and every step of mailbox.md would then hold it open), and the answer warns of it. `§n`
-  names a heading by its number, compared whole (`§1` is not `1.2`); a numbered list item is no section here. An item went
-  somewhere when it is ticked, names an issue or pull request (`#N`, `owner/repo#N`, an address; not a file's anchor such as
-  `plans/x.md#13`) or says `dropped: <why>`, or when `items` gives it one of the last two by the number the refusal lists. Refused,
+  They are read in the issue's body only: an issue carries its own planned items, and a document it cites is not read (#2867).
+  An item went somewhere when it is ticked, names an issue or pull request (`#N`, `owner/repo#N`, an address; not a file's anchor such as
+  `x.md#13`) or says `dropped: <why>`, or when `items` gives it one of the last two by the number the refusal lists. Refused,
   with nothing sent, while one went nowhere, also when closing as not planned (an item is dropped with its own reason, or switching
-  the reason would get past the rule), while a cited section does not read (the issue's citation is corrected first, else its plan
-  would close unchecked), on an empty or non-English comment, on a pull request, or on a closed issue. The comment, posted before
+  the reason would get past the rule), on an empty or non-English comment, on a pull request, or on a closed issue. The comment, posted before
   the close, lists every item and where it went, so a closed issue always carries its record; a close that fails after it leaves
   the issue open, and closing again posts the record a second time. The check is textual: it does not ask whether a `#N` is open,
   on the same subject or not the issue itself. Declares no risk: it always asks.
@@ -1145,8 +1141,8 @@ and refuses with every reason at once, sending nothing.
   write `None: part of #N` and close the issue with `close_issue` later. The queue, not `open_pr`: it reads the description and the
   issue when the change is queued (both can be edited after `open_pr`), and every landing of this board is queued. Not checked: a
   description or an issue edited after it was queued, an issue linked by hand in GitHub's Development panel (GitHub closes it on
-  merge too, and the description does not name it), and a merge by hand. An issue or a cited plan section that cannot be read, and
-  a plan named without a section, are warnings there, not refusals; an outage fails the call as any read does.
+  merge too, and the description does not name it), and a merge by hand. An issue that cannot be read is a warning there, not a
+  refusal; an outage fails the call as any read does.
 - **`open_pr`** fills the template's `## ` headings from `why`, `whatChanged`, `verified`,
   `situationsChecked`, `usability`, `notExercised` or `sections` (any heading by name, any spelling), drops a
   heading left out (the template says so) and refuses a name the template does not have. **Planned, not built** (`plannedNotBuilt`,
@@ -1347,7 +1343,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `markdown.mjs` — GitHub Markdown to safe HTML for the reader, and the decision summary parser (pure).
 - `statuses.mjs` — the Status moves that follow the work, and the sweep's plan (#2899).
 - `rules.mjs` — the rules for public text, commit messages and the pull request template (pure).
-- `plan-items.mjs`, `close-tools.mjs` — the items an issue and the plan sections it cites plan (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
+- `plan-items.mjs`, `close-tools.mjs` — the items an issue's body plans (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
 - `answers.mjs` — the owner's saved answers: save, delete, mark recorded (pure; decision-tools.mjs keeps them in the data folder).
 - `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`), and the runs that came of it on another commit (`strayRuns`, `cancelStray`) (#2201).
 - `read-back.mjs` — `readBack`: what GitHub shows after a write whose answer was lost.

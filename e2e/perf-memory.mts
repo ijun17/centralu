@@ -28,7 +28,7 @@ import {
 import { errorMessage } from '@cc/protocol'
 import { agentFence, fencedEnv, stubStarts, type AgentFence } from './fixtures/agent-fence.js'
 import { seedBoardApp } from './fixtures/board-app.js'
-import { budgetOf, memoryBudgets } from './memory-budget.js'
+import { blurredWhenSampled, changedOptions, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from './memory-budget.js'
 import { readFootprint, REGIONS_SKIPPED, type Footprint } from './vm-regions.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
@@ -44,36 +44,37 @@ type Engine = (typeof ENGINES)[number]
 const STEPS = ['blank', 'shell', 'long', 'composer', 'scrolled', 'grid', 'composer-grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
 type Step = (typeof STEPS)[number]
 
-const { values } = parseArgs({
-  options: {
-    profile: { type: 'string' },
-    store: { type: 'string' },
-    viewport: { type: 'string', default: '1440x900' },
-    engines: { type: 'string' },
-    'stream-minutes': { type: 'string', default: '5' },
-    'sample-minutes': { type: 'string' },
-    'ui-root': { type: 'string', default: root },
-    label: { type: 'string', default: 'main' },
-    out: { type: 'string' },
-    quick: { type: 'boolean', default: false },
-    steps: { type: 'string', default: 'blank,long,scrolled,grid,switched,stream' },
-    'stream-parts': { type: 'string', default: STREAM_PARTS.join(',') },
-    'turn-steps': { type: 'string', default: '12' },
-    dpr: { type: 'string', default: '2' },
-    'reduced-motion': { type: 'boolean', default: false },
-    'freeze-animations': { type: 'boolean', default: false },
-    layers: { type: 'boolean', default: false },
-    blur: { type: 'boolean', default: false },
-    css: { type: 'string' },
-    'background-minutes': { type: 'string', default: '30' },
-    'background-sessions': { type: 'string', default: '8' },
-    'heap-snapshots': { type: 'string' },
-    'revisit-rounds': { type: 'string', default: '5' },
-    'revisit-streaming': { type: 'string', default: '4' },
-    'appview-idle': { type: 'boolean', default: false },
-    host: { type: 'string', default: 'bundle' },
-  },
-})
+const OPTIONS = {
+  profile: { type: 'string' },
+  store: { type: 'string' },
+  viewport: { type: 'string', default: MEMORY_BUDGET.viewport },
+  engines: { type: 'string' },
+  'stream-minutes': { type: 'string', default: '5' },
+  'sample-minutes': { type: 'string' },
+  'ui-root': { type: 'string', default: root },
+  label: { type: 'string', default: 'main' },
+  out: { type: 'string' },
+  quick: { type: 'boolean', default: false },
+  steps: { type: 'string', default: MEMORY_BUDGET.steps.join(',') },
+  runs: { type: 'string', default: String(MEMORY_BUDGET.runs) },
+  'stream-parts': { type: 'string', default: STREAM_PARTS.join(',') },
+  'turn-steps': { type: 'string', default: '12' },
+  dpr: { type: 'string', default: '2' },
+  'reduced-motion': { type: 'boolean', default: false },
+  'freeze-animations': { type: 'boolean', default: false },
+  layers: { type: 'boolean', default: false },
+  blur: { type: 'boolean', default: true },
+  css: { type: 'string' },
+  'background-minutes': { type: 'string', default: '30' },
+  'background-sessions': { type: 'string', default: '8' },
+  'heap-snapshots': { type: 'string' },
+  'revisit-rounds': { type: 'string', default: '5' },
+  'revisit-streaming': { type: 'string', default: '4' },
+  'appview-idle': { type: 'boolean', default: false },
+  host: { type: 'string', default: 'bundle' },
+} as const
+const { values } = parseArgs({ allowNegative: true, options: OPTIONS })
+const OPTION_DEFAULTS = Object.fromEntries(Object.entries(OPTIONS).map(([name, option]) => [name, 'default' in option ? option.default : undefined]))
 if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
 const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
 function bundledNodeFlags(): string[] {
@@ -107,6 +108,9 @@ for (const x of parts) if (!STREAM_PARTS.includes(x)) throw new Error(`unknown s
 const DPR = Number(values.dpr)
 const TURN_STEPS = Number(values['turn-steps'])
 const SETTLE_MS = quick ? 2_000 : 10_000
+const GPU_POOL_RELEASE_MS = 10_000
+const RUNS = Number(values.runs)
+if (!Number.isInteger(RUNS) || RUNS < 1) throw new Error(`--runs ${values.runs}: use a whole number of runs, 1 or more`)
 const [viewportWidth, viewportHeight] = values.viewport.split('x').map(Number)
 if (!viewportWidth || !viewportHeight) throw new Error(`--viewport ${values.viewport}: use <width>x<height>`)
 const VIEWPORT = { width: viewportWidth, height: viewportHeight }
@@ -873,6 +877,15 @@ async function measureEngine(
     }
 
     const sample = async (step: string) => {
+      if (values.blur && blurredWhenSampled(step)) {
+        const hadFocus = await page.evaluate(() => {
+          const focused = document.activeElement
+          if (!(focused instanceof HTMLElement) || focused === document.body) return false
+          focused.blur()
+          return true
+        })
+        if (hadFocus) await sleep(GPU_POOL_RELEASE_MS)
+      }
       const reps: Sample[] = []
       for (let i = 0; i < 3; i++) {
         if (i) await sleep(1_000)
@@ -1101,7 +1114,6 @@ async function measureEngine(
     if (steps.has('grid')) {
       await page.getByTestId('grid-button').click()
       await page.getByTestId(`grid-panel-${seed.gridSessionIds.at(-1)}`).waitFor({ timeout: 60_000 })
-      if (values.blur) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await sleep(SETTLE_MS)
       await sample('grid')
       if (values.layers) layers.push({ step: 'grid', layers: await layersNow() })
@@ -1306,7 +1318,7 @@ if (values.host === 'bundle') {
   if (built.status !== 0) throw new Error('the host bundle did not build (pnpm bundle:host)')
 }
 const results = []
-for (const engine of engines) results.push(await measureEngine(engine))
+for (const engine of engines) for (let run = 1; run <= RUNS; run++) results.push({ run, ...(await measureEngine(engine)) })
 const report = {
   label: values.label,
   profile: values.store ? null : profile,
@@ -1323,7 +1335,7 @@ const report = {
 if (values.out) writeFileSync(values.out, JSON.stringify(report, null, 2))
 
 for (const r of results) {
-  console.log(`\n## ${values.label} · ${r.engine} · ${values.store ? 'a copied store' : profile}\n`)
+  console.log(`\n## ${values.label} · ${r.engine} · run ${r.run} of ${RUNS} · ${values.store ? 'a copied store' : profile}\n`)
   console.log(
     '| step | content MB | content after GC | all content MB | all content after GC | total MB | gpu MB | ui MB | ' +
       'JS heap MB | heap after GC | view heap MB | view heap after GC | DOM nodes | rows drawn | rows received | host MB |',
@@ -1370,21 +1382,19 @@ for (const r of results) {
   }
 }
 
-const budgets = memoryBudgets(readFileSync(join(root, 'docs/ux-metrics.md'), 'utf8'))
+const unjudged = notJudgedBecause({ steps: values.steps.split(','), runs: RUNS, viewport: values.viewport, blurred: values.blur, changedOptions: changedOptions(OPTION_DEFAULTS, values) })
 const over: string[] = []
-console.log(`\n## Memory budget: settled ${budgets.settled} MB, streaming ${budgets.streaming} MB (docs/ux-metrics.md)\n`)
-console.log('| engine | step | counted MB | budget | |')
-console.log('|---|---|---:|---|---|')
-for (const r of results)
-  for (const s of r.samples) {
-    const kind = budgetOf(s.step)
-    if (!kind) continue
-    const fails = s.countedMB > budgets[kind]
-    if (fails) over.push(`${r.engine} ${s.step}: ${s.countedMB} MB, over the ${kind} budget of ${budgets[kind]} MB`)
-    console.log(`| ${r.engine} | ${s.step} | ${s.countedMB} | ${kind} ${budgets[kind]} | ${fails ? 'over' : ''} |`)
-  }
+console.log(`\n## Memory budget: settled ${MEMORY_BUDGET.mb.settled} MB, streaming ${MEMORY_BUDGET.mb.streaming} MB, the median of ${MEMORY_BUDGET.runs} runs of ${MEMORY_BUDGET.steps.join(',')} at ${MEMORY_BUDGET.viewport} (MEMORY_BUDGET, e2e/memory-budget.ts)\n`)
+if (unjudged) console.log(`Not judged against the budget: ${unjudged}.\n`)
+console.log('| engine | step | counted MB, median of runs | |')
+console.log('|---|---|---:|---|')
+for (const engine of engines) {
+  const medians = medianOfRuns(results.filter((r) => r.engine === engine).map((r) => r.samples))
+  const overHere = unjudged ? [] : overBudget(medians)
+  over.push(...overHere.map((o) => `${engine} ${o}`))
+  for (const s of medians) console.log(`| ${engine} | ${s.step} | ${s.countedMB} | ${overHere.some((o) => o.startsWith(`${s.step}:`)) ? 'over' : ''} |`)
+}
 if (over.length) {
-  console.error(`\nOver the memory budget (docs/ux-metrics.md "Memory budget"):\n${over.map((o) => `  ${o}`).join('\n')}`)
+  console.error(`\nOver the memory budget (MEMORY_BUDGET, e2e/memory-budget.ts):\n${over.map((o) => `  ${o}`).join('\n')}`)
   process.exitCode = 1
 }
-

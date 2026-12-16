@@ -42,7 +42,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
    folder with `await centralu.readJson(file, fallback)` / `await centralu.writeJson(file, value)`
    (or any file under `centralu.dataDir`). **Never write files into this folder** — a project app's
    folder is committed to git and shared with the team. The screen may not use browser storage
-   (it runs in an isolated frame).
+   (it runs in an isolated frame), unless the manifest sets `"view": { "origin": "app" }`: only for
+   a screen that cannot work without it.
 8. **The screen re-reads, it does not remember.** When anyone calls one of this app's tools that
    is not `readOnlyHint: true`, Centralu sends open screens `centralu/notifications/changed` (the
    screen that made the call does not get it: it already has the answer); the template's screen
@@ -101,6 +102,26 @@ it is done call `await centralu.notify(address, 'what happened')`: anywhere, a t
 session receives it as mail from your app that needs no reply. It resolves false (said on stderr)
 when Centralu did not take it: the session is gone.
 The address is null when a view called, or the manifest does not declare it.
+
+## Asking, results, secrets and long calls
+
+- **A write can say how risky it is**, or every call to it asks the person. In the tool's `_meta`:
+  `"centralu/risk": "local"` (it writes only this app's own data and can be undone; only next to
+  `annotations: { destructiveHint: false }`) never asks; `"routine"` (an ordinary write its project
+  would do anyway, never a merge or a release) does not ask in the app's own project. A `routine` tool
+  asks by argument with `"centralu/askWhen": { "push": true }` (asks when an argument holds that
+  value; `"*"`: is set at all) or `"centralu/askUnless"` (asks unless one does). `check` warns about a
+  declaration Centralu ignores.
+- **Results**: keep `content` and `structuredContent` saying the same thing, and put any sentence the
+  model must read inside `structuredContent`: Claude Code shows the model only that part.
+- **Secrets**: list their names in the manifest's `secrets`; the person enters the values, and the app
+  gets them as environment variables. `CENTRALU_*` and `CC_*` are reserved.
+- **A screen's network**: none, unless the resource's contents entry carries `_meta.ui.csp`
+  (`uiResource` adds none: register the resource yourself to declare one). This machine's addresses
+  are dropped even when declared.
+- **Long calls**: a call through Codex answers "still running" with a run id after 240 s; the call
+  goes on, and the agent follows it with `run_status`, which Centralu adds to every app (a tool of
+  yours with that name is hidden).
 
 ## Dragging an item out of the screen
 

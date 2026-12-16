@@ -23,6 +23,7 @@ export const GUARDS: readonly Guard[] = [
     reads: [OS_ALLOWLIST, 'tooling/os-layer.js', 'tooling/os-tests.ts', 'tooling/eslint-platform-checks.js'],
   },
   { test: 'tooling/brand.test.ts', tests: 'the old name is not left anywhere', reads: [] },
+  { test: 'tooling/rpc-methods.test.ts', tests: 'names every declared RPC method', reads: ['tooling/rpc-methods.js'] },
   { test: 'tooling/no-comments-files.test.ts', tests: 'finds no comment in the repository', reads: ['tooling/no-comments-files.ts'] },
   {
     test: 'tooling/build-workflow.test.ts',
