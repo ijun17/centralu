@@ -7,10 +7,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { makeZip, type ZipSpec } from '../../apps/external/zip.test-helpers.js'
-import { agyAppFinder, agyAppPaths, agyPlatformKey, decodedLength, installAgy, isInstalled, realInstallIo, type InstallIo } from './agent-files.js'
+import { agyAppFinder, agyAppPaths, agyPlatformKey, decodedLength, installAgy, isInstalled, ownerGone, realInstallIo, type InstallIo } from './agent-files.js'
 import { InstallFailure } from './failure.js'
 import { AGY_INSTALL_SPACE_BYTES, AGY_RELEASE, type AgyArchive } from './release.js'
 import { tempData } from './agent-files.test-helpers.js'
+import { withZombie } from '../../process.test-helpers.js'
 
 const writtenTo = new Map<string, number>()
 vi.mock('node:fs', async (importOriginal) => {
@@ -78,6 +79,11 @@ async function install(zip: Buffer, archive: AgyArchive, served: Served, opts: {
 }
 
 const reasonOf = (e: unknown) => (e instanceof InstallFailure ? e.reason : e)
+
+describe('a folder an earlier host left', () => {
+  it.skipIf(process.platform !== 'linux')('counts as left behind once its owner ended, though not yet reaped (#2971)', () =>
+    withZombie((ended) => expect(ownerGone(`${ended}-0-xyz`)).toBe(true)))
+})
 
 describe('where the person own Antigravity lives', () => {
   it('names each system app folder and the agy command, with the separators of that system', () => {

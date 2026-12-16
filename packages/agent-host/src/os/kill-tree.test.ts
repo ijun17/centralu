@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,22 +7,16 @@ import { STOP_LIST_MS } from './stop-bounds.js'
 import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle as settleOn, treePids } from '../dev-services/process-tree.test-helpers.js'
-import { eventually, SLOW } from '../../../../tooling/test-timing.js'
-import { alive } from '../process.test-helpers.js'
+import { SLOW } from '../../../../tooling/test-timing.js'
+import { alive, withZombie } from '../process.test-helpers.js'
 
 describe('pidAlive', () => {
-  it.skipIf(process.platform !== 'linux')('counts a process that ended but is not yet reaped as gone, though kill(pid, 0) still finds it', async () => {
-    const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] })
-    try {
-      const ended = Number((await new Promise<string>((resolve) => parent.stdout.once('data', (d: Buffer) => resolve(d.toString())))).trim())
-      await eventually(() => readFileSync(`/proc/${ended}/stat`, 'utf8').split(') ').at(-1)?.[0] === 'Z')
+  it.skipIf(process.platform !== 'linux')('counts a process that ended but is not yet reaped as gone, though kill(pid, 0) still finds it', () =>
+    withZombie((ended, parent) => {
       expect(() => process.kill(ended, 0)).not.toThrow()
       expect(pidAlive(ended)).toBe(false)
-      expect(pidAlive(parent.pid!)).toBe(true)
-    } finally {
-      parent.kill('SIGKILL')
-    }
-  })
+      expect(pidAlive(parent)).toBe(true)
+    }))
 })
 
 describe('killTargets', () => {

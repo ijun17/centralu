@@ -125,17 +125,7 @@ function sweepStaleTemps(path: string): void {
     const file = join(dir, name)
     try {
       const old = now - statSync(file).mtimeMs > STALE_TEMP_MS
-      if (old || (pid !== undefined && !alive(Number(pid)))) realOs().files.rmSync(file, { force: true })
+      if (old || (pid !== undefined && !realOs().processes.alive(Number(pid)))) realOs().files.rmSync(file, { force: true })
     } catch {}
-  }
-}
-
-function alive(pid: number): boolean {
-  if (pid === process.pid) return true
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return errnoCode(e) === 'EPERM'
   }
 }

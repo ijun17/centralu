@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { eventually } from '../../../tooling/test-timing.js'
 import { pidAlive } from './os/kill-tree.js'
@@ -7,6 +8,17 @@ export const fileHolding = <T>(file: string, parse: (text: string) => T, ms = 10
 export const pidIn = (file: string, ms?: number): Promise<number> => fileHolding(file, (text) => (/^\d+\s*$/.test(text) ? Number(text) : 0), ms)
 
 export const alive = (pid: number): boolean => pidAlive(pid)
+
+export async function withZombie<T>(use: (ended: number, parent: number) => T | Promise<T>): Promise<T> {
+  const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  try {
+    const ended = Number((await new Promise<string>((resolve) => parent.stdout.once('data', (d: Buffer) => resolve(d.toString())))).trim())
+    await eventually(() => readFileSync(`/proc/${ended}/stat`, 'utf8').split(') ').at(-1)?.[0] === 'Z')
+    return await use(ended, parent.pid ?? 0)
+  } finally {
+    parent.kill('SIGKILL')
+  }
+}
 
 export function ownProcesses(isAlive: (pid: number) => boolean = alive) {
   const seenEnd = new Set<number>()
