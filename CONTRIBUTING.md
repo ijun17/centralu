@@ -52,9 +52,9 @@ So you do not have to guess how this repository works:
   | `good first issue`, `help wanted`, `question`, `duplicate`, `invalid`, `wontfix` | GitHub's usual meanings |
 
 - **Decisions** are recorded where people will look for them: on the issue, as a comment that
-  starts with **"Decision (owner, YYYY-MM-DD)"**, and, when the design moves, in the decision
-  table of the design document it belongs to (see Documentation below). Larger designs get a
-  plan in `docs/plans/` first. There is no separate decision-record folder.
+  starts with **"Decision (owner, YYYY-MM-DD)"**; a decision that sets a rule goes into its rule
+  document or a test in the same PR. A larger design is settled on its issue before code. There is
+  no separate decision-record folder.
 - **Release readiness** is tracked on the 1.0 checklist (#364); known intermittent CI failures
   are collected on #368.
 
@@ -134,7 +134,7 @@ things, but deleting for good, trusting, installing and answering the app's own 
 app window's. Such a click raises a card in the app's window, or is refused. A loopback port is
 not per user: on a machine with other users, any of them can read the credential from the page
 and every conversation with it, so use this on a single-user machine only. See
-[security boundaries](docs/security-boundaries/local-data-and-transport.md#local-transport).
+[security rules](docs/security.md#local-transport).
 
 For the real app rather than the browser:
 
@@ -234,8 +234,7 @@ a lower becomes the top, mark it ready (`gh pr ready <n>`): that starts its CI. 
 `rebase_stack` says when the pull request it restacked is such a draft.
 
 CI's full tier also runs the keeper's end-to-end scripts on macOS, the parts that need no model and
-no network (`scripts/keeper-*integration.mjs`, the `keeper e2e` job;
-[docs/agent-host/lifecycle/keeper.md](docs/agent-host/lifecycle/keeper.md)).
+no network (`scripts/keeper-*integration.mjs`, the `keeper e2e` job).
 
 CI's full tier runs the whole Playwright suite **in both engines the desktop app is**: WebKit (WKWebView on
 macOS, WebKitGTK on Linux) and Chromium (WebView2 on Windows), each split across parallel shards
@@ -281,10 +280,8 @@ carries the local runner instructions; Centralu's child frame stays independent 
 (`e2e/ux/*.task.ts`) and prices each in keyboard and mouse operations with the Keystroke-Level
 Model; CI's `ux tasks` job fails when a task goes over its budget. A new feature a person does
 often gets a task, by the keyboard and by the mouse where both exist; a change that makes a task
-cost more raises its budget in the same pull request and says why. How to write one and read the
-numbers: [docs/ux-metrics.md](docs/ux-metrics.md).
-The principles behind those numbers (judge the path a person can see, not its shortcut) and what
-a pull request's **Usability** field holds: [docs/usability.md](docs/usability.md).
+cost more raises its budget in the same pull request and says why. How to write one, read the
+numbers and what a pull request's **Usability** field holds: [docs/usability.md](docs/usability.md).
 
 **The app's JS is compared with main's, and held under a ceiling** (#1181). `tooling/styles.test.ts`
 builds the release bundle, and CI's `verify` job compares it with the size main's newest push run
@@ -380,13 +377,20 @@ read (#79). Every test ran each read alone, so the pair was never seen. Hold one
 gate in the mock, as the `#79` tests in `store-history.test.ts` do), run the other operation, then
 release it, and assert that nothing is missing or repeated.
 
+**A test takes `memoryOs({as})` as its OS** unless it is about the OS: a real process or OS only for a shim, a signal, a
+process tree or a handle Windows holds.
+
+**A fixture that starts processes starts them inside `try`/`finally`** (#281).
+
+**Linux's `sh` is dash:** a fixture that needs job control runs `bash` (#301).
+
 If you touched Rust:
 
 ```bash
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 ```
 
-The macOS shell that holds permissions (`apps/desktop/src-tauri/shell`, [plans/thin-shell.md](docs/plans/thin-shell.md))
+The macOS shell that holds permissions (`apps/desktop/src-tauri/shell`)
 is not a default member of that workspace, so the line above skips it. If you touched it, or the
 verifier or the keeper start it uses:
 
@@ -398,6 +402,21 @@ pnpm exec tsx scripts/shell-integration.mts   # the real binary against signed t
 **Some defects only reproduce in the packaged app.** If you changed anything to do with
 PATH, bundling or native modules, run `pnpm app` and check the real `.app` — dev mode
 inherits PATH from your terminal, so it will never reproduce that class of bug.
+
+### Adapters
+
+- **Adapter tests replay recordings of real runs.** A new tool lands with recordings of a plain turn, a tool call with an
+  approval, a refused or failed turn, an interrupted turn, a long answer, a compaction (if it has one), a resumed session,
+  and each answer the adapter branches on that a real run can send. A change that depends on what the tool sends adds or
+  cites the recording that shows it; a value copied into a fake is not evidence (#2031).
+- **A new recording needs three places:** its adapter's `<tool>/replay.test.ts`, an entry in `REPLAYS` or a reason in
+  `NOT_PLAYED`, and a reader of its frames in `HELD` (`e2e/fixtures/replay-scenarios.ts`).
+- **On a CLI bump**, run `pnpm frames:canary <tool>` and re-record what it names. Before an SDK or CLI upgrade, run
+  `pnpm codex:bindings --check`, `pnpm drift:claude`, `pnpm drift:acp-schema` and `pnpm drift:opencode-usage`, and the
+  live probes `packages/agent-host/scripts/probe-resume-cache.mts` and `probe-cross-session.mts`; only the weekly
+  `pnpm drift:surface` runs by itself.
+- **A vendor name the adapter starts to depend on joins its drift contract in the same PR**, and a message type newly
+  wired or ignored moves onto the known list in the same PR: the drift checks catch only names the adapter stopped using.
 
 ## Before opening a pull request
 
@@ -431,13 +450,14 @@ not run; it prints each step's time as it goes. In that order:
   a test (a quoted string of 24 characters or more on a removed line, no longer in that file), run at the head: a test in another
   folder that asserts on a tool definition's old sentence otherwise fails only in CI (#2495).
 - `quality`: the code-quality ratchet on the source files your branch touches (#2626). It fails when:
-  - a file's complexity crosses 60, or rises in a file already over 60;
-  - your branch adds a copied block, or a function or a sentence like one in another file;
-  - your branch adds a helper with the name of one another file already defines.
+  - a file's complexity (fta) crosses 60, or rises by more than 2 in a file already over 60;
+  - your branch adds a copied block (jscpd) the base did not have, or a function or a sentence like one in another file;
+  - your branch adds a helper with the name of one another file already defines: search [docs/reuse-index.md](docs/reuse-index.md) first.
 
-- `quality-baseline`: `quality-baseline.json` only goes down. Lower a number your change lowers in the same pull request, and
-  exempt `quality-baseline` with the reason to raise one; `quality` stays on for the rest. The rules, the numbers and how to
-  read a finding are in [docs/quality-ratchet.md](docs/quality-ratchet.md);
+  It reads the shipped source (`packages/*/src`, `apps/desktop/src`), not tests, fixtures or generated code.
+- `quality-baseline`: `quality-baseline.json` only goes down, and a hub only sheds imports. Lower a number your change lowers in
+  the same pull request; `quality` stays on for the rest. The thresholds are constants in `scripts/quality.mjs`; a raise exempts
+  `quality-baseline` with the reason in **Verified**; `pnpm quality --baseline` / `--tighten` / `--reuse-index` do the rest;
 - `revert`: each new or changed test file, run with every other change of the pull request reverted to its
   base: a new test that passes there protects nothing, and is reported. The run stops at the first such test (one more
   may finish with it). A test the base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.
@@ -505,12 +525,11 @@ Then ask these against your change. Put anything you could not check in **Not ex
 - **Does an adapter change rest on what the tool really sends?** A fix tested on a fake's value passed
   every test and did nothing on the real Codex, which answers another status
   ([#2031](https://github.com/ijun17/centralu/pull/2031)). Add or cite a recording of a real run
-  ([agent-host/adapters/adding-a-tool.md](docs/agent-host/adapters/adding-a-tool.md) step 3).
+  ([Adapters](#adapters)).
 - **Is every planned item built, carried or dropped?** Umbrella issues closed by hand left about 40
-  planned items with no owner (#2488). **Planned, not built** names each item of the issue or plan this change
-  does not build, with the issue that carries it or `dropped: <why>` (`None` when it builds all of it); the
-  last pull request of a plan says there `Plan items left: none`, or `Plan items left: #N, #M`. A contract step due
-  a release later ([store-migrations.md](docs/agent-host/store-migrations.md#migration-steps-expand-then-contract-292))
+  planned items with no owner (#2488). **Planned, not built** names each item of the issue this change
+  does not build, with the issue that carries it or `dropped: <why>` (`None` when it builds all of it). A contract step due
+  a release later ([compatibility.md](docs/compatibility.md#the-store))
   gets its issue when the expand step merges, named in that pull request's **Planned, not built**. Close an
   issue with the board's `close_issue`: it refuses while an item went nowhere, and `queue_merge` refuses a
   Closes of such an issue.
@@ -542,7 +561,7 @@ change with no behaviour (documents, a pure refactor) writes n/a.
 
 - **Two builds on one store.** An older build opens the store a newer one wrote: the person goes
   back a release, or a linked machine's update is rolled back (`Store.migrate()`,
-  [docs/agent-host/store-migrations.md](docs/agent-host/store-migrations.md)). What does each of them do with what the other wrote?
+  [docs/compatibility.md](docs/compatibility.md#the-store)). What does each of them do with what the other wrote?
 - **Link loss and reconnect.** The window, a remote or a child loses its connection in the middle
   of this and comes back. What is resent, what is lost, what is done twice?
 - **An older build reading what this one writes.** A field, a message or a file this change adds,
@@ -572,9 +591,9 @@ read, or a skipped `pnpm pre-pr` make it deep.
 
 | Tier | What falls in it | Review, inside the author's loop |
 |---|---|---|
-| auto | only harmless kinds, listed by extension: documents and images under `docs/**` (`.md`, `.txt`, images; not `security-boundaries/`), fixture data (`.json`, `.txt`, `.sql`, `.csv`, `.yaml`, …), UI icons, images and fonts; any other file there (code, a script, a binary, a Makefile, anything unknown) is light | none beyond the checks; it lands without a pull request of yours, through the board's `integrate` ([how](#what-has-to-pass-before-you-send-it)) |
+| auto | only harmless kinds, listed by extension: documents and images under `docs/**` (`.md`, `.txt`, images; not `security*.md`), fixture data (`.json`, `.txt`, `.sql`, `.csv`, `.yaml`, …), UI icons, images and fonts; any other file there (code, a script, a binary, a Makefile, anything unknown) is light | none beyond the checks; it lands without a pull request of yours, through the board's `integrate` ([how](#what-has-to-pass-before-you-send-it)) |
 | light | everything no rule names, and anything in an auto folder of a kind its rule does not list: ordinary code and its tests, UI scenarios, CSS, copy inside `.tsx` | one review by another model in the author's session: a sub-agent reads the diff against the self-check above |
-| deep | the store and migrations, `docs/security-boundaries/`, trust and permission code and its tests, links, keeper and `centralu serve`, releases, `packages/protocol`, `tooling/**` guards, what CI runs the UI scenarios with, dependencies, `.github/**` and the board's merge gates | a separate review session that runs real-environment cases (packaged app, remote, Windows, a swap) |
+| deep | the store and migrations, `docs/security.md`, `docs/security-known-gaps.md`, trust and permission code and its tests, links, keeper and `centralu serve`, releases, `packages/protocol`, `tooling/**` guards, what CI runs the UI scenarios with, dependencies, `.github/**` and the board's merge gates | a separate review session that runs real-environment cases (packaged app, remote, Windows, a swap) |
 | person | never by path: the label `tier:person`, set by hand for product direction or trust policy | the owner decides on the board |
 
 The author runs that review before saying done and fixes what it finds; nobody relays review
@@ -630,6 +649,9 @@ running, possibly the very session doing the work.
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
   `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
   past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
+- **Never install a release from a test.** Every host a test starts carries `TEST_HOST_ENV` (`updates.test-helpers.ts`), and
+  every host a script starts `SCRIPT_HOST_ENV` (`scripts/host-client.mjs`): `CC_UPDATES_OFFLINE=1`, an update service that
+  installs nothing (#2301).
 - **Tests leave nothing in the temporary folder.** Each test file runs with a temporary folder of its own as its
   `tmpdir()`, removed when the file ends, and the run fails, naming what is left, if one cannot be removed
   (`tooling/vitest-data-dir.ts`, #1957). Make folders under `tmpdir()` and leave them to that; remove one inside a test only
@@ -672,7 +694,7 @@ running, possibly the very session doing the work.
 - **Raising a tool-definition budget is the owner's decision, not headroom.** Every word of a
   tool definition or server instructions rides in every request; a `*_BUDGET_CHARS` ceiling goes
   up only after the owner agrees on the issue, with the measured numbers
-  ([docs/tool-cost.md](docs/tool-cost.md)).
+  ([docs/agent-interface.md](docs/agent-interface.md)).
 - **Code carries no comments** (owner's decision on #2866, 2026-12-13). A reason the code cannot
   show is a name, or a test that fails without the handling and whose title says why: an outside
   fact (an OS, a vendor) is a test that replays what the platform does. `guard/no-comments`
@@ -705,20 +727,13 @@ means next to it.
 
 ### Documentation
 
-`docs/` is design documentation. [AGENTS.md](AGENTS.md) is the map: which document to read
-before changing what. [docs/README.md](docs/README.md) has the writing conventions and the records.
+`docs/` holds rules and procedures that code and tests cannot express; a fact the code holds
+lives only in code, and a generated doc only where a person needs the overview.
+[AGENTS.md](AGENTS.md) is the map: which document to read before changing what.
+[docs/README.md](docs/README.md) has the writing conventions.
 
-- Change the design, fix the document **in the same PR as the code.** If the document
-  and the code disagree, the document is the one that is wrong.
-- Every "decision" table carries its reasoning. A decision with no reasoning behind it is
-  a decision to revisit.
-- Where a design document conflicts with the spec (`docs/product-spec.md`) on a
-  requirement, the spec wins. On how something is built, the design document wins.
-- **One glossary.** The project's vocabulary and how its concepts relate live in
-  [docs/domain-model.md](docs/domain-model.md).
-  Do not add a second one (a `CONTEXT.md`, a glossary file, a folder of decision records):
-  tools that expect one should be pointed at this file in your own local configuration.
-  Decisions go in the decision tables of the design documents, with their reasoning.
+- Change a rule **in the same PR as the code.**
+- **One glossary:** [docs/domain-model.md](docs/domain-model.md); do not add a second.
 
 ## Contributor Licence Agreement (CLA)
 

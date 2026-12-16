@@ -7,7 +7,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 ### 1.1 Projects and sessions
 
 - **Project**: a folder registered with Centralu, git or not (`ProjectInfo`; not workspace, repo).
-- **Trusted project**: a project the person said yes to, so its apps run and its repository settings apply ([apps/trust-lifecycle-calls.md](apps/trust-lifecycle-calls.md#trust)).
+- **Trusted project**: a project the person said yes to, so its apps run and its repository settings apply ([security.md](security.md) §1.3).
 - **Session**: one conversation with one agent tool, with its own state, model, permission preset and, when live, process (`SessionInfo`; not chat, thread, agent).
 - **Agent tool**: the CLI a session runs, such as Claude Code or Codex (`ToolName`; not model, provider).
 - **Project default tool**: the tool a new session in the project starts on when none is named, moved only by the person's pick in their own window (`projects.default_tool`).
@@ -30,7 +30,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Asleep**: not live because the host ended an idle session's process or nothing has woken it since a restart (not dormant, suspended, hibernated).
 - **Session archive**: where a finished or put-away session is kept until the person deletes it for good (not trash, recycle bin, bin).
 - **Imported session**: a session continued from a conversation the tool started outside Centralu (`SessionInfo.importedFrom`).
-- **Handoff**: a fresh successor session taking over from a predecessor through a note ([agent-host/assistant/handoff.md](agent-host/assistant/handoff.md)).
+- **Handoff**: a fresh successor session taking over from a predecessor through a note.
 - **Switch tool**: keeping the session and swapping the agent tool under it, which starts a new thread (`agents.switchTool`).
 - **Goal**: an objective set on a session and judged by the tool, live only (`SessionGoal`).
 - **Background task**: work the agent left running inside its own process, such as a subagent or a shell, live only (`BackgroundTask`).
@@ -52,7 +52,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 
 ### 1.3 Apps
 
-- **App**: a small MCP server with optional views, identified by project and id: a person uses its views, agents call its tools ([apps/](apps/README.md); not plugin, extension, mod).
+- **App**: a small MCP server with optional views, identified by project and id: a person uses its views, agents call its tools (not plugin, extension, mod).
 - **Manifest**: `centralu.app.json`, the file that makes a folder an app.
 - **Root app**: a project whose own folder has the manifest at its root, so the project is the app (not app project).
 - **Project app**: an app in `<project>/.centralu/apps/<id>/`, which runs only in a trusted project.
@@ -104,73 +104,6 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Commands**: the slash commands a tool offers, or a project's saved commands, run as **command runs**.
 - **Sidecar**: only a host the Tauri shell started directly; under a keeper the host is the keeper's child.
 - **`@cc`, `CC_*`**: the package scope and environment prefix, from the project's earlier name.
-
-## 2. Stored tables
-
-Every table of the store, by concept; `schema-doc.test.ts` fails while one is missing. Columns: [generated/schema.md](generated/schema.md).
-
-### 2.1 Projects and sessions
-
-Where it is stored:
-
-- `projects`
-- `sessions`
-- `command_cache`
-
-### 2.2 The conversation and decisions
-
-Where it is stored:
-
-- `messages`
-- `messages_fts`
-- `subagent_messages`
-- `approval_rules`
-- `project_consents`
-- `agent_start_requests`
-- `usage_readings`
-- `usage_buckets`
-- `report_links`
-- `usage_local_totals`
-
-### 2.3 Apps
-
-Where it is stored:
-
-- `app_runs`
-- `app_run_records`
-- `app_run_messages`
-- `app_run_subagent_messages`
-- `app_run_failures`
-- `app_permissions`
-- `app_settings`
-
-### 2.4 Layout, history and usage
-
-Where it is stored:
-
-- `grid_layout`
-- `workspace`
-- `commit_sessions`
-
-### 2.5 The mailbox
-
-What mail is: [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Mail".
-
-Where it is stored:
-
-- `mail`
-- `mail_recipients`
-- `mail_turns`
-- `mail_numbers`
-- `mail_watches`
-
-### 2.6 Machines
-
-Where it is stored:
-
-- `linked_machines`
-- `machine_headers`
-- `machine_ask_consents`
 
 ## 3. Session state
 

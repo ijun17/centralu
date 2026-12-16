@@ -39,14 +39,14 @@ pnpm remote-dev <machine> --ref <commit> --repo <path there>  # a dev build of t
 
 The smokes that start a host share `host-client.mjs`: `startHost` and `connect`, or `openHost` for both, give the handshake, `hello`, RPC calls and the event log. It is plain JavaScript because the `.mjs` smokes run under bare `node`; `host-client.d.mts` types it for the `.mts` ones. The keeper integration scripts have their own, `hostClient` in `scripts/keeper-test-processes.mjs`.
 
-`remote-dev.mts` builds the host on a linked machine from one commit of a working copy there and swaps to it
-(docs/plans/remote-hub.md §10.11); Settings → Machines' "Roll back" returns to the release. It spends nothing.
+`remote-dev.mts` builds the host on a linked machine from one commit of a working copy there and swaps to it;
+Settings → Machines' "Roll back" returns to the release. It spends nothing.
 
 `measure-tools.mts` is the one to run before and after a change to how tools are exposed: dry it
 spends nothing (the real Claude CLI talks to a fake API), `--live` measures tokens, cache rebuilds,
 tool selection and result growth, and `--compare a.json b.json` sets two runs side by side. How to
 read it:
-[docs/tool-cost.md](../../../docs/tool-cost.md).
+[docs/agent-interface.md](../../../docs/agent-interface.md#measuring).
 
 ## Probes — kept as the basis for a decision
 
@@ -65,8 +65,8 @@ its job; the git history keeps it (`git log --diff-filter=D -- <path>` finds the
 | `probe-codex-file-approval.mts` | what `item/fileChange/requestApproval` carries (only `itemId`, no change) and that the `fileChange` item with the diff starts 1ms before it (#169) → `adapters/codex/index.ts` remembers each item's changes by id for the card |
 | `probe-background-tasks.mts` | `--mode interrupt\|stop`: what a Claude turn's interrupt and `stopTask` do to a background subagent and a backgrounded shell (#290) → interrupt stops the subagent (`task_notification` stopped) and leaves the shell running; `adapters/claude/background-tracker.ts` marks each task with `stopsWithTurn`, and the session's Stop says which stop and which continue |
 | `probe-codex-mcp-instructions.mts` | whether a Codex model sees an MCP server's `initialize` `instructions` (no) or the thread's `developerInstructions` (yes), whether `thread/resume` takes new developer instructions (no), and that a thread cannot be resumed before its first turn (#524, #525) → the tool instructions ride in the thread's developer instructions at start (`joinedAgentText`, `adapters/contract/agent-text.ts`), and `adapters/codex/index.ts` names a started thread only at its first turn |
-| `probe-acp-mcp-instructions.mts` | whether an ACP tool (OpenCode, Antigravity) shows the model an MCP server's `initialize` `instructions`, before and after calling its tool, and whether the server started at all (#2479) → OpenCode does and is sent them by the stdio bridge (docs/agent-host/tool-profiles.md "One system prompt"). Run it on an OpenCode update: OpenCode's `instructionChannel: 'server'` rests on it |
-| `probe-codex-background.mts` | `--mode interrupt\|stop`: what `turn/interrupt` on the parent, and on the child's own turn, does to a Codex child agent (#290) → the parent's interrupt leaves the child running; interrupting the child's turn stops it, which is the per-task stop `adapters/codex/index.ts` offers. `--inventory shell\|goal` (#2027): what a session holds once its turn ended: a command Codex keeps running past the turn (does its item stay `inProgress`, end later, die with the app-server), and turns an active goal starts by itself → whether a sleep can end running work (docs/plans/sleep-every-tool.md §4) |
+| `probe-acp-mcp-instructions.mts` | whether an ACP tool (OpenCode, Antigravity) shows the model an MCP server's `initialize` `instructions`, before and after calling its tool, and whether the server started at all (#2479) → OpenCode does and is sent them by the stdio bridge (docs/agent-interface.md "One system prompt"). Run it on an OpenCode update: OpenCode's `instructionChannel: 'server'` rests on it |
+| `probe-codex-background.mts` | `--mode interrupt\|stop`: what `turn/interrupt` on the parent, and on the child's own turn, does to a Codex child agent (#290) → the parent's interrupt leaves the child running; interrupting the child's turn stops it, which is the per-task stop `adapters/codex/index.ts` offers. `--inventory shell\|goal` (#2027): what a session holds once its turn ended: a command Codex keeps running past the turn (does its item stay `inProgress`, end later, die with the app-server), and turns an active goal starts by itself → whether a sleep can end running work |
 | `probe-resume-cache.mts` | whether a Claude session the host put to sleep reads the prompt cache when a message wakes it (#568), through a real host with `CC_SLEEP_AFTER_MS` → `capabilities.sleep` on the Claude adapter rests on it. Run it on a Claude Code update, beside `pnpm drift:claude`; it exits 1 under 90% read |
 
 ## Fixtures

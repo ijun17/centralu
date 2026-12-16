@@ -52,9 +52,8 @@
 ## Planned, not built
 
 <!--
-  Each item the issue or plan behind this change planned that this change does not build, one per line:
+  Each item the issue behind this change planned that this change does not build, one per line:
   the issue that carries it (#N), or "dropped: <why>". "None" when it builds all of it.
-  The last pull request of a plan writes "Plan items left: none", or "Plan items left: #N, #M".
   A contract step due a release later gets its issue now, named here (CONTRIBUTING.md#before-opening-a-pull-request).
 -->
 

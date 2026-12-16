@@ -34,21 +34,19 @@ the latest release or `main` before reporting.
 
 ## Scope
 
-[docs/security-boundaries/](docs/security-boundaries/README.md) describes what Centralu promises to
-keep apart, and the limits it states openly. A way around one of those promises is in scope. For
-example:
+[docs/security.md](docs/security.md) describes what Centralu promises to keep apart, and
+[docs/security-known-gaps.md](docs/security-known-gaps.md) the limits it states openly. A way around
+one of those promises is in scope. For example:
 
 - an app view that reaches the desktop app's commands, another app's view, or the host
 - a repository you have not trusted whose files decide approvals or start an app
-- an imported app, a zip or an app link that writes outside its folder, runs before you confirm
-  it, or runs something other than what the review showed
 - an app that uses an agent, another app or host data without the declaration and your answer
 - an app's secret reaching anything but that app
 - text from an app or another agent that is taken as your own instruction
 
 Out of scope:
 
-- what that document already lists as a limit, such as a trusted app's server running with your
+- what docs/security-known-gaps.md already lists, such as a trusted app's server running with your
   user's permissions
 - vulnerabilities in Claude Code, Codex or other tools Centralu runs; report those to their makers
 - problems that need an attacker who already controls your user account
