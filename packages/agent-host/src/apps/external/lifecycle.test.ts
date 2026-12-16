@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -23,7 +23,7 @@ let rt: ExternalApps
 let own = ownProcesses()
 const alive = (pid: number) => own.alive(pid)
 
-type Rec = { t: string; pid: number; at: number; method?: string; grandchild?: number; env?: Record<string, string | null> }
+type Rec = { t: string; pid: number; at: number; cwd?: string; method?: string; grandchild?: number; env?: Record<string, string | null> }
 const records = (id: string): Rec[] => {
   const f = join(appLogs, `${id}.jsonl`)
   if (!existsSync(f)) return []
@@ -174,6 +174,23 @@ describe('an app being removed', () => {
     expect(listed()).toBe('failed')
     await removal
     expect(listed()).toBeUndefined()
+  })
+
+  it('a running one is stopped before its folder moves to app-trash, since Windows will not move the folder a process works in', async () => {
+    const dir = plantApp(join(dataRoot, 'apps'), 'scratch', {
+      server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, 'scratch.jsonl'), '--mode', 'ignore-eof'] },
+    })
+    make()
+    const user = { projectId: null, appId: 'scratch' }
+    await rt.tools(user)
+    const [start] = starts('scratch')
+    const grandchild = await until(() => records('scratch').find((r) => r.t === 'grandchild')?.grandchild ?? 0, (pid) => pid > 0)
+    expect(start?.cwd).toBe(dir)
+
+    await rt.removeUserApp(user)
+    expect([start!.pid, grandchild].filter(alive)).toEqual([])
+    expect(existsSync(dir)).toBe(false)
+    expect(readdirSync(join(dataRoot, 'app-trash'))).toEqual([expect.stringMatching(/^scratch-\d+$/)])
   })
 })
 
@@ -394,6 +411,14 @@ describe('what an app receives', () => {
     })
     expect(statSync(dataDir).isDirectory()).toBe(true)
     if (process.platform !== 'win32') expect(statSync(join(dataRoot, SECRETS_FILE)).mode & 0o777).toBe(0o600)
+  })
+
+  it('keeps SystemRoot in its environment, without which Node does not start on Windows', async () => {
+    plant('notes')
+    const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
+    make({}, { ...process.env, SystemRoot: systemRoot })
+    await rt.tools(ref('notes'))
+    expect(starts('notes')[0]?.env).toMatchObject({ SystemRoot: systemRoot })
   })
 
   it('stderr goes to the app\'s own log, with secret values masked by name', async () => {

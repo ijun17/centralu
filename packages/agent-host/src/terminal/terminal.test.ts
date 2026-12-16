@@ -10,6 +10,7 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { releaseEnded, spawnPty } from './pty-slot.js'
 import { ownProcesses, pidIn } from '../process.test-helpers.js'
 import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
+import { KILL_GRACE_MS } from '../os/kill-tree.js'
 
 useWarmProcessTable()
 
@@ -225,6 +226,37 @@ describe('multiple terminals', () => {
     svc.close(only.id)
     expect(svc.list(cwd)).toEqual([])
   })
+})
+
+describe('a shell that is a real process', () => {
+  const READY = "process.stdout.write('ready\\n'); setInterval(() => {}, 1000)"
+
+  async function realShell(script: string): Promise<{ svc: TerminalService; terminalId: string; kill: ReturnType<typeof vi.fn>; ended: Promise<void> }> {
+    const shell = spawn(process.execPath, ['-e', `${script}; ${READY}`], { stdio: ['ignore', 'pipe', 'ignore'], detached: process.platform !== 'win32', windowsHide: true })
+    onTestFinished(() => void shell.kill('SIGKILL'))
+    const ended = new Promise<void>((resolve) => shell.once('exit', () => resolve()))
+    await new Promise<void>((resolve) => shell.stdout.once('data', () => resolve()))
+    const kill = vi.fn()
+    const mod: PtyModule = { spawn: () => ({ pid: shell.pid, onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill }) }
+    const svc = new TerminalService(() => {}, mod)
+    const { id } = svc.create(tmp(), 80, 24)
+    return { svc, terminalId: id, kill, ended }
+  }
+
+  it.runIf(process.platform === 'win32')('on Windows, closing one leaves its shell to the stop of its tree, and sends the pty nothing of its own', async () => {
+    const { svc, terminalId, kill, ended } = await realShell('')
+    svc.close(terminalId)
+    expect(kill).not.toHaveBeenCalled()
+    await ended
+    expect(kill).not.toHaveBeenCalled()
+  }, 30_000 * SLOW)
+
+  it('quitting (disposeAll) ends a shell that ignores the hang-up and TERM before a grace period could pass', async () => {
+    const { svc, ended } = await realShell("process.on('SIGHUP', () => {}); process.on('SIGTERM', () => {})")
+    svc.disposeAll()
+    const endedInTime = await Promise.race([ended.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), KILL_GRACE_MS))])
+    expect(endedInTime).toBe(true)
+  }, 30_000 * SLOW)
 })
 
 describe('when a shell ends or fails to launch', () => {

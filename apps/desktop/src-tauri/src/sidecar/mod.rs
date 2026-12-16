@@ -108,6 +108,7 @@ struct Start {
     #[cfg_attr(not(unix), allow(dead_code))]
     resources: Option<PathBuf>,
     refused_serve: Option<String>,
+    host_cmd: Option<(String, Vec<String>)>,
 }
 
 fn start_plan(app: &AppHandle) -> Start {
@@ -139,6 +140,7 @@ fn start_plan(app: &AppHandle) -> Start {
         facts,
         resources,
         refused_serve,
+        host_cmd: host_proc::host_cmd_override(),
     }
 }
 

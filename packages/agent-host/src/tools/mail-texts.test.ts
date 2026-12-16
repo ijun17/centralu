@@ -128,6 +128,14 @@ describe('MAIL_TEXTS', () => {
     expect(notices(v, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${n.id} "Which branch?", so Centralu marked it handled.`])
   })
 
+  it('W19 quotes the unanswered mail by its first line, cut at 100 characters', async () => {
+    const w = world()
+    const m = send(w, `${'x'.repeat(150)}\nthe second line`, true)
+    await w.advance(0)
+    w.hooks.stopped?.('b', 'limit')
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${m.id} "${'x'.repeat(100)}…", so Centralu marked it handled.`])
+  })
+
   it("W19's reasons: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
     const w = world()
     send(w, 'Which branch?', true)

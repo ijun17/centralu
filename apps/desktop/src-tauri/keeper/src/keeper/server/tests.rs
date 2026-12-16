@@ -79,6 +79,34 @@ fn a_keeper_started_to_take_another_over_exits_at_once() {
 }
 
 #[test]
+fn a_data_folder_too_deep_for_the_keepers_socket_is_refused_by_name_before_anything_is_created() {
+    let base = PathBuf::from(format!("/tmp/ckr-deep-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    let folder_whose_socket_is = |bytes: usize| {
+        let folder = base.join("d".repeat(bytes + 1 - socket_path(&base.join("d")).as_os_str().len()));
+        assert_eq!(socket_path(&folder).as_os_str().len(), bytes);
+        folder
+    };
+    let deepest = folder_whose_socket_is(os::SOCKET_PATH_MAX_BYTES);
+    assert_eq!(a_socket_path_this_system_can_bind(&deepest), Ok(socket_path(&deepest)));
+    fs::create_dir_all(&deepest).unwrap();
+    UnixListener::bind(socket_path(&deepest)).expect("the longest path the check lets through binds");
+
+    let too_deep = folder_whose_socket_is(os::SOCKET_PATH_MAX_BYTES + 1);
+    let why = a_socket_path_this_system_can_bind(&too_deep).unwrap_err();
+    assert!(why.contains(&too_deep.display().to_string()), "{why}");
+    fs::create_dir_all(&too_deep).unwrap();
+    assert!(UnixListener::bind(socket_path(&too_deep)).is_err(), "the system binds a path the check refuses");
+    fs::remove_dir_all(&too_deep).unwrap();
+
+    let args: Vec<String> = ["centralu-keeper", "--data-dir", too_deep.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
+    assert_eq!(run(&args), EXIT_NO_SOCKET);
+    assert!(!too_deep.exists(), "the keeper made the data folder before finding its socket could not be bound there");
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
 fn the_folders_in_use_are_the_running_and_the_next() {
     let b = |dir: &str| BuildSource { commit: dir.into(), host_dir: Some(format!("/d/content/{dir}/host")), ..Default::default() };
     let st = State { source: Some(BuildSource { copy_dir: Some("/d/hosts/abc".into()), ..b("0.2.0") }), ..State::new(b("0.2.0"), Settings::default()) };
