@@ -4,6 +4,7 @@ use centralu_keeper_core::serve_window::Pick;
 pub(super) fn direct_launcher(start: &Start) -> Launcher {
     let (host, dev, bundled, serve, fallback) = (start.plan.host, start.plan.dev, start.bundled.clone(), start.serve.clone(), start.fallback.clone());
     let refused_serve = start.refused_serve.clone();
+    let host_cmd = start.host_cmd.clone();
     let linux = start.facts.os == start_plan::Os::Linux;
     if linux && start.facts.env.use_keeper {
         eprintln!("[window] CC_USE_KEEPER=1 is ignored: {}", start.plan.reason.text());
@@ -27,7 +28,7 @@ pub(super) fn direct_launcher(start: &Start) -> Launcher {
                 _ => return Ok(serve_launch(launcher)),
             }
         }
-        let mut launch: HostLaunch = match (host, host_proc::host_cmd_override(), &bundled) {
+        let mut launch: HostLaunch = match (host, host_cmd.clone(), &bundled) {
             (Some(Host::Command), Some((program, args)), _) => HostLaunch { program, args, env: Vec::new(), token: None },
             (Some(Host::Bundle), _, Some(dir)) => host_proc::bundled_launch(&dir.join("main.mjs"), &[])?,
             _ => {
@@ -85,6 +86,7 @@ mod tests {
             fallback: Arc::new(ServeFallback::default()),
             resources: None,
             refused_serve: None,
+            host_cmd: None,
         };
         let launcher = direct_launcher(&start);
         let first = launcher().expect("a launch");
@@ -109,6 +111,7 @@ mod tests {
             fallback: Arc::new(ServeFallback::default()),
             resources: None,
             refused_serve,
+            host_cmd: None,
         };
         let told = direct_launcher(&start(Some("0.1.0-beta.56".into())))().expect("a launch");
         assert!(told.env.contains(&("CC_REFUSED_SERVE".to_string(), "0.1.0-beta.56".to_string())), "{told:?}");
@@ -118,16 +121,19 @@ mod tests {
 
     #[test]
     fn a_dev_host_is_told_it_is_one_so_it_never_opens_the_release_data_folder() {
-        use centralu_keeper_core::start_plan::{Build, Env, Facts, Os, Shell};
+        use centralu_keeper_core::start_plan::{Build, Env, Facts, Os, Shell, Var};
         let dir = std::env::temp_dir().join(format!("cc-launch-dev-{}", std::process::id()));
-        for (build, bundled_host, serve_usable) in [
-            (Build::Debug, false, false),
-            (Build::Debug, true, false),
-            (Build::Release, false, false),
-            (Build::Release, true, false),
-            (Build::Release, true, true),
+        for (build, bundled_host, serve_usable, command) in [
+            (Build::Debug, false, false, false),
+            (Build::Debug, true, false, false),
+            (Build::Debug, false, false, true),
+            (Build::Release, false, false, false),
+            (Build::Release, true, false, false),
+            (Build::Release, true, true, false),
+            (Build::Release, true, false, true),
         ] {
-            let facts = Facts { os: Os::Windows, build, env: Env::default(), bundled_host, keeper_answering: false, shell: Shell::Untried, serve_usable };
+            let env = Env { host_cmd: if command { Var::Set } else { Var::Unset }, ..Env::default() };
+            let facts = Facts { os: Os::Windows, build, env, bundled_host, keeper_answering: false, shell: Shell::Untried, serve_usable };
             let plan = start_plan::plan(&facts);
             assert_eq!(plan.dev, !(build == Build::Release && bundled_host), "{facts:?}");
             let start = Start {
@@ -138,11 +144,13 @@ mod tests {
                 fallback: Arc::new(ServeFallback::default()),
                 resources: None,
                 refused_serve: None,
+                host_cmd: command.then(|| ("node".to_string(), vec!["host.mjs".to_string()])),
             };
+            assert_eq!(start.plan.host == Some(Host::Command), command, "{build:?}");
             let launcher = direct_launcher(&start);
             for launch in [launcher().expect("a launch"), launcher().expect("a launch")] {
                 let told_dev = launch.env.contains(&("CC_DEV".to_string(), "1".to_string()));
-                assert_eq!(told_dev, plan.dev, "{build:?}, bundled host {bundled_host}, serve {serve_usable}: {launch:?}");
+                assert_eq!(told_dev, plan.dev, "{build:?}, bundled host {bundled_host}, serve {serve_usable}, command {command}: {launch:?}");
             }
         }
     }

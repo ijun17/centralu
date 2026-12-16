@@ -1,6 +1,6 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnGrouped, sweepLeftovers, tracked } from './grouped-child.js'
 
 const fakeChild = (pid: number | undefined) => Object.assign(new EventEmitter(), { pid }) as unknown as ChildProcess
@@ -18,6 +18,10 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 describe('how a child is started', () => {
+  beforeEach(() => {
+    started.options.length = 0
+  })
+
   it('on Windows it stays in the host console with its window hidden, so neither it nor what it starts flashes a console', () => {
     spawnGrouped('node', ['-e', ''], { stdio: 'ignore' }, 'win32')
     expect(started.options).toEqual([expect.objectContaining({ detached: false, windowsHide: true })])

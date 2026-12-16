@@ -91,19 +91,20 @@ describe('which builds can still read the store (#292)', () => {
   })
 
   it.each([
-    ['written by a newer Centralu', (file: string) => raw(file, (db) => {
+    ['one written by a newer Centralu', (file: string) => raw(file, (db) => {
       db.pragma(`user_version = ${KNOWN + 3}`)
       setFloor(db, KNOWN + 2)
     })],
-    ['that is not a database', (file: string) => writeFileSync(file, 'this is not a database, and it is longer than a SQLite header'.repeat(4))],
-  ])('a store refused because it is %s lets go of its file, which can then be moved and deleted', (_label, spoil) => {
+    ['a file that is not a database', (file: string) => writeFileSync(file, 'this is not a database, and it is longer than a SQLite header'.repeat(4))],
+  ])('a refused store, %s, lets go of its file, which can then be moved and deleted', (_label, spoil) => {
     const file = currentStore()
     spoil(file)
 
     expect(() => new Store(file).close()).toThrow()
     renameSync(file, `${file}.aside`)
+    expect(existsSync(file)).toBe(false)
     rmSync(`${file}.aside`)
-    expect(existsSync(file) || existsSync(`${file}.aside`)).toBe(false)
+    expect(existsSync(`${file}.aside`)).toBe(false)
   })
 
   it.each([
