@@ -5,7 +5,7 @@ import { SessionInfo } from './commands.js'
 import { parseRpcResult } from './rpc-results.js'
 import { currentSession, missingDefaults, withoutDefaultedFields } from './test-helpers.js'
 
-describe('a client reads an older host (protocol.md §4, #280)', () => {
+describe('a client reads an older host (compatibility.md "The wire", #280)', () => {
   it('a session list without the fields added since gets their defaults, backgroundTasks included', () => {
     const old = withoutDefaultedFields(SessionInfo, currentSession('s1')) as Record<string, unknown>
     expect(old).not.toHaveProperty('backgroundTasks')

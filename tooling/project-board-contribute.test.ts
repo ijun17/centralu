@@ -441,7 +441,7 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(dry.data.body).not.toContain('Planned, not built')
   })
 
-  const UMBRELLA = '## Proposal\n\n1. Close rule (#2495)\n2. Doc guard, later\n3. Templates\n\nIts steps: docs/plans/acp-adapter.md §2'
+  const UMBRELLA = '## Proposal\n\n1. Close rule (#2495)\n2. Doc guard, later\n3. Templates\n\nIts steps: docs/plans/acp-adapter.md, section 2'
   const PLAN = '# X\n\n## 1. Why\n\n1. not cited, not read\n\n## 2. Steps\n\n- [x] step one\n- [ ] step two\n'
 
   it('closes an issue only once every item its body plans went somewhere, records where each went, and reads no plan the body cites', async () => {

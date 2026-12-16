@@ -303,7 +303,7 @@ describe('guard/repo-programs', () => {
   })
 })
 
-describe('guard/host-stdout (HO1)', () => {
+describe('guard/host-stdout', () => {
   const file = 'packages/agent-host/src/apps/x.ts'
   it.each([
     ["process.stdout.write('x')"],

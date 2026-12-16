@@ -85,7 +85,7 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     return path
   }
 
-  it('a tool only the login shell knows is found from a bare PATH (PA1)', () => {
+  it('a tool only the login shell knows is found from a bare PATH', () => {
     const tools = join(dir, 'only-the-shell-knows')
     mkdirSync(tools, { recursive: true })
     const tool = join(tools, 'cc-probe-tool')
@@ -106,21 +106,21 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     }
   })
 
-  it('a shell that never answers is cut off at the bound and the fallback is used (PA2)', () => {
+  it('a shell that never answers is cut off at the bound and the fallback is used', () => {
     const hangs = shell('hangs', 'exec sleep 30')
     const began = Date.now()
     expect(probeLoginShell('darwin', { SHELL: hangs }, 300)).toEqual([])
     expect(Date.now() - began).toBeLessThan(3000)
   })
 
-  it('a shell that ignores SIGTERM is still cut off at the bound: the probe is killed, not asked (PA2)', () => {
+  it('a shell that ignores SIGTERM is still cut off at the bound: the probe is killed, not asked', () => {
     const ignores = shell('ignores-term', "trap '' TERM\ni=0\nwhile [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done")
     const began = Date.now()
     expect(probeLoginShell('darwin', { SHELL: ignores }, 300)).toEqual([])
     expect(Date.now() - began).toBeLessThan(3000)
   })
 
-  it('a shell stopped by its terminal (SIGTTOU, SIGSTOP) is cut off too (PA2)', () => {
+  it('a shell stopped by its terminal (SIGTTOU, SIGSTOP) is cut off too', () => {
     const stops = shell('stops', 'kill -STOP $$\necho "__CC_PATH__:/never"')
     const began = Date.now()
     expect(probeLoginShell('linux', { SHELL: stops }, 300)).toEqual([])
@@ -149,7 +149,7 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     expect(probeLoginShell('linux', { SHELL: crlf })).toEqual(['/a', '/b'])
   })
 
-  it('Windows runs no probe at all, even with a SHELL that could run (PA6)', () => {
+  it('Windows runs no probe at all, even with a SHELL that could run', () => {
     const marker = join(dir, 'probe-ran')
     const records = shell('records', `touch "${marker}"\necho "__CC_PATH__:/somewhere"`)
     expect(probeLoginShell('win32', { SHELL: records })).toEqual([])

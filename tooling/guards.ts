@@ -66,7 +66,6 @@ export const GUARDS: readonly Guard[] = [
     tests: 'holds no module of the design gallery|the gallery entries',
     reads: ['tooling/window-build.test-helpers.ts', 'apps/web/src/design/entries.ts', 'apps/web/src/design/entry.ts', 'apps/web/src/design/catalog.ts'],
   },
-  { test: 'tooling/feature-maps.test.ts', tests: 'name no repository path', reads: ['tooling/feature-maps.ts'] },
   { test: 'tooling/project-board-contribute.test.ts', tests: 'the private word list in the data folder', reads: [] },
   { test: 'tooling/project-board-reader.test.ts', tests: 'on this computer only', reads: [] },
   { test: 'tooling/mock-capability-parity.test.ts', tests: 'the mock tools say what the real adapters say', reads: ['packages/platform/src/mock/tools.ts'] },

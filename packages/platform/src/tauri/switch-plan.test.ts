@@ -173,7 +173,7 @@ describe('the build bar otherwise (#280)', () => {
   })
 })
 
-describe('a keeper started without the permission shell (docs/plans/thin-shell.md §6)', () => {
+describe('a keeper started without the permission shell', () => {
   const app = { commit: 'new' }
   const onThisBuild = { mode: 'keeper' as const, app, sameBuild: true, keeperSameBuild: true }
   const refused = (over: Partial<ShellStart> = {}): ShellStart => ({

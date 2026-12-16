@@ -33,7 +33,7 @@ describe('an app waiting on review (M4 E-3, #1172)', () => {
   })
 })
 
-describe('apps of a linked machine (#82, remote-hub.md §11)', () => {
+describe('apps of a linked machine (#82)', () => {
   it('open like this computer’s: their status is read the same way, a project app’s and a user-folder app’s', () => {
     expect(appStatus(info('board', { projectId: 'm1.p1', machine: 'm1', status: 'running' }))).toMatchObject({ label: 'Running', runnable: true })
     expect(appStatus(info('notes', { projectId: null, machine: 'm1', status: 'stopped' }))).toMatchObject({ label: 'Stopped', runnable: true })

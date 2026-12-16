@@ -204,7 +204,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
   it.each([
     ['recorded as offering no apps', 'runs', JSON.stringify({ id: 'HUB', name: 'Hub mac', apps: false })],
     ['recorded by a build from before `apps`', 'is withheld', JSON.stringify({ id: 'HUB', name: 'Hub mac' })],
-  ] as const)('after a restart, its hub away and %s: the copy %s, as stored-shapes.md says', async (_, then, record) => {
+  ] as const)('after a restart, its hub away and %s: the copy %s', async (_, then, record) => {
     const { machine, hub, attach } = await world()
     machine.apps!.linked.forget(W1)
     machine.store.settings.setAppSetting(`started_from_hub_by:${W1}`, record.replace('HUB', hub.id))

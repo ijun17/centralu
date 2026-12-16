@@ -29,7 +29,7 @@ export function checkPinShape(pin) {
   const where = 'packaging/remote-runtime.json'
   if (!n || typeof n !== 'object') throw new Error(`${where} has no "node"`)
   if (typeof n.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(n.version)) throw new Error(`${where}: "node.version" is not an exact version: ${JSON.stringify(n.version)}`)
-  if (Number(n.version.split('.')[0]) !== NODE_MAJOR) throw new Error(`${where}: Node ${n.version} is not ${NODE_MAJOR}.x, the major the owner chose (remote-hub.md §10.9)`)
+  if (Number(n.version.split('.')[0]) !== NODE_MAJOR) throw new Error(`${where}: Node ${n.version} is not ${NODE_MAJOR}.x, the major the owner chose`)
   if (!HEX40.test(n.signedBy ?? '')) throw new Error(`${where}: "node.signedBy" is not a key fingerprint (40 uppercase hex digits)`)
   if (!SHA1.test(n.releaseKeys ?? '')) throw new Error(`${where}: "node.releaseKeys" is not a commit of nodejs/release-keys`)
   const ids = Object.keys(n.archives ?? {}).sort()

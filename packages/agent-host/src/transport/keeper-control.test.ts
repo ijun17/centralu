@@ -60,7 +60,7 @@ describe('the control channel on the host’s stdin (#280 step 3, #1895)', () =>
     expect(seen).toEqual(['ending false', 'ending true'])
   })
 
-  it('a line that grows past 64 KiB without a newline is dropped, even one that would parse, and the next line is read (HO12)', async () => {
+  it('a line that grows past 64 KiB without a newline is dropped, even one that would parse, and the next line is read', async () => {
     const input = new PassThrough()
     const ch = new ControlChannel(input)
     const seen: string[] = []

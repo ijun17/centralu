@@ -256,7 +256,7 @@ setTimeout(() => process.exit(0), ${holdMs})
   })
 })
 
-describe('ownership survives garbage collection (LK2)', () => {
+describe('ownership survives garbage collection', () => {
   const lockModule = fileURLToPath(new URL('./instance-lock.ts', import.meta.url))
   const root = fileURLToPath(new URL('../../../../', import.meta.url))
 
@@ -277,7 +277,7 @@ process.exit(0)
   }, 30_000 * SLOW)
 })
 
-describe('reading another process (LK3)', () => {
+describe('reading another process', () => {
   it.skipIf(process.platform === 'win32')('ps runs in the C locale whatever the host was started with', () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-ps-'))
     dirs.push(d)

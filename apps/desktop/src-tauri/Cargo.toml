@@ -1,4 +1,4 @@
-# The app, the keeper's own crate (`keeper/`, #440) and the shell (`shell/`, thin-shell plan §3)
+# The app, the keeper's own crate (`keeper/`, #440) and the shell (`shell/`)
 # build as one workspace: one Cargo.lock, one target folder. The version here stays the placeholder
 # 0.0.0-dev for good (tooling/brand.test.ts): the app's version is stamped into tauri.conf.json at
 # release (#1501), read at run time (`package_info()`) and given to the keeper as --app-version.
@@ -9,7 +9,7 @@ members = ["keeper", "shell"]
 # keeper's tests. Not the shell: a plain `cargo build` here (which is what `tauri build` runs, on
 # every platform) would build it in every app build for nothing. The shell is built once per shell
 # version and pinned (packaging/shell/), never per app build; its tests run with `-p centralu-shell`
-# (the `keeper e2e` job, docs/plans/thin-shell.md §3).
+# (the `keeper e2e` job).
 default-members = [".", "keeper"]
 
 [workspace.package]
@@ -34,7 +34,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "centralu"
 path = "src/main.rs"
 
-# The keeper as its own executable (#440, thin-shell plan §5). It links `centralu-keeper-core`
+# The keeper as its own executable (#440). It links `centralu-keeper-core`
 # and nothing of Tauri, so it carries no webview and could be started from outside the bundle.
 # Tauri bundles every binary of this package next to the main one (`Contents/MacOS/` on macOS,
 # `usr/bin/` in the AppImage and the .deb), which is where the window looks for it.
@@ -92,8 +92,8 @@ trash = { version = "5", default-features = false, features = ["chrono", "coinit
 # platform crates; this declares that we call it directly.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-# Hashing the shell bundle the window installs into `<data>/shell/` (src/shell/install.rs, thin-shell
-# plan §6.1). **Not a new dependency**: the same sha2 0.10 the verifier (content-verify) uses, already
+# Hashing the shell bundle the window installs into `<data>/shell/` (src/shell/install.rs).
+# **Not a new dependency**: the same sha2 0.10 the verifier (content-verify) uses, already
 # in Cargo.lock.
 sha2 = "0.10"
 

@@ -4,7 +4,7 @@ import { rollbackRemote, uninstallRemote } from './update.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
 
-describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh (plan §10.5): rollback and uninstall', () => {
+describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh: rollback and uninstall', () => {
   const { data, remote, events, running, control, update, installedAndRunning, registry } = updateOverFakeSsh()
 
   it('rolls back one step, run by the version that runs now: previous becomes current, and there is no previous left to go back to', async () => {

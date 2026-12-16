@@ -6,7 +6,7 @@ const PROCESS_MODULES = new Set(['process', 'node:process'])
 const nameOf = (n) => (n?.type === 'Identifier' ? n.name : n?.type === 'Literal' ? String(n.value) : null)
 const isOne = (n) => n?.type === 'Literal' && n.value === 1
 
-const hostStdout = guard('host-stdout', { stdout: "The host's stdout carries the handshake only: write it through hostStdout (lifecycle/start.ts, HO1)" }, (_context, add) => {
+const hostStdout = guard('host-stdout', { stdout: "The host's stdout carries the handshake only: write it through hostStdout (lifecycle/start.ts)" }, (_context, add) => {
   const processNames = new Set(['process'])
   const isProcess = (n) =>
     processNames.has(nameOf(n)) || (n?.type === 'MemberExpression' && ['globalThis', 'global'].includes(nameOf(n.object)) && nameOf(n.property) === 'process')

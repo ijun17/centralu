@@ -12,7 +12,7 @@ describe("a hub's offer (#2268)", () => {
   })
 })
 
-describe('mail kinds between linked machines (#2689, docs/plans/mail-kinds.md §5)', () => {
+describe('mail kinds between linked machines (#2689)', () => {
   const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac', label: 'hub-mac' }, mail: true, you: 'm1' }
   const sent = { sessionId: 's1', to: 'h1', text: 'main' }
   const ok = { ok: true, messageId: 'm1', to: 'h1', address: 'session:h/h1' }

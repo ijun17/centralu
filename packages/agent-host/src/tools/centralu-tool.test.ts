@@ -179,7 +179,7 @@ describe('update_centralu', () => {
   })
 })
 
-describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
+describe('usage_history', () => {
   it('asks the host for the last days by what was asked, within 1 to 90 days, and answers in words', async () => {
     const history = usageHistory()
     expect((await history.run({})).text).toContain('Usage over the last 7 days on this computer, by session')

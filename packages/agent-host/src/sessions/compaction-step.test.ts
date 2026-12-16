@@ -32,7 +32,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     return { caller, child, h }
   }
 
-  it('takes no mail into the compact turn: the mail goes once that turn ends (docs/plans/mailbox.md §10.6.2)', async () => {
+  it('takes no mail into the compact turn: the mail goes once that turn ends', async () => {
     const { caller, child, h } = await compacting()
     {
       h.acceptsAtOnce = true

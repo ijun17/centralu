@@ -133,7 +133,7 @@ describe('trust', () => {
   })
 })
 
-describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub.md §13.7)', () => {
+describe('an app off on this computer (apps.setOff, #1938)', () => {
   it("is taken from its own project's sessions and from one that attached it, refused by name, and given back when on", async () => {
     const own = await create(beta, 'claude')
     const ownOpts = claude.last()

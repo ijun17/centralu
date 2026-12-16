@@ -3,23 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { readSchema, renderSchemaDoc } from './schema-doc.js'
 
-const docs = (p: string) => readFileSync(fileURLToPath(new URL(`../../../../docs/${p}`, import.meta.url)), 'utf8')
-
-function storedTables(doc: string, heading: string): Set<string> {
-  const lists = [...doc.matchAll(new RegExp(`^${heading}:\\n\\n((?:- .*\\n(?:  .*\\n)*)+)`, 'gm'))].map((m) => m[1]!)
-  return new Set(lists.flatMap((l) => [...l.matchAll(/^- `([a-z_]+)`/gm)].map((m) => m[1]!)))
-}
-
-describe('the domain model documents', () => {
-  const schema = readSchema()
-  const tables = schema.tables.map((t) => t.name)
-
+describe('the store schema document', () => {
   it('docs/generated/schema.md is what the migrations produce (run `pnpm docs:schema` after changing the schema)', () => {
-    expect(docs('generated/schema.md')).toBe(renderSchemaDoc(schema))
-  })
-
-  it('gives every stored table a concept in docs/domain-model.md', () => {
-    const en = storedTables(docs('domain-model.md'), 'Where it is stored')
-    expect(tables.filter((t) => !en.has(t)), 'tables no "Where it is stored" list in docs/domain-model.md names').toEqual([])
+    expect(readFileSync(fileURLToPath(new URL('../../../../docs/generated/schema.md', import.meta.url)), 'utf8')).toBe(renderSchemaDoc(readSchema()))
   })
 })

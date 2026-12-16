@@ -133,7 +133,7 @@ jobs:
           {
             echo "The macOS shell, version $VERSION, built once from $GITHUB_SHA by run $GITHUB_RUN_ID."
             echo
-            echo "Not an app to download: Centralu installs it into its data folder (docs/plans/thin-shell.md)."
+            echo "Not an app to download: Centralu installs it into its data folder."
             echo
             echo "sha256: \`$sha\`"
           } > notes.md

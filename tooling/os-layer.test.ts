@@ -175,7 +175,7 @@ describe('the allowlist', () => {
       const renames = renamesSince(ROOT, base)
       expect(renames, `the renames since ${base}`).not.toBeNull()
       const added = grown(main, allowlist, renames ?? [], splitFilesAt(base))
-      expect(added, `${layer.OS_ALLOWLIST} lists more than main's (${added.join(', ')}): put the new code behind the OS layer instead (docs/plans/os-layer.md)`).toEqual([])
+      expect(added, `${layer.OS_ALLOWLIST} lists more than main's (${added.join(', ')}): put the new code behind the OS layer instead`).toEqual([])
     },
     60_000 * SLOW,
   )

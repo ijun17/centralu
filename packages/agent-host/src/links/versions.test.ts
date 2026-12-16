@@ -4,7 +4,7 @@ import { acceptanceKey, compareVersions, mayConnect } from './versions.js'
 
 const side = (version: string, protocolVersion = 1, dev = false) => ({ version, protocolVersion, dev })
 
-describe('the version check before a link connects (docs/plans/remote-hub.md §4)', () => {
+describe('the version check before a link connects', () => {
   it('connects when both sides run the same version', () => {
     const v = compareVersions(side('0.1.0-beta.71'), side('0.1.0-beta.71'), false)
     expect(v).toMatchObject({ older: null, compatible: true })

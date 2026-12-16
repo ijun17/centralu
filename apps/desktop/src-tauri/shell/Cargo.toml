@@ -1,6 +1,6 @@
 [package]
 name = "centralu-shell"
-description = "The fixed shell that holds macOS permissions: verifies content, copies it, starts the keeper, exits (docs/plans/thin-shell.md §3)"
+description = "The fixed shell that holds macOS permissions: verifies content, copies it, starts the keeper, exits"
 # Not the app's version: the shell has its own, an integer (`SHELL_VERSION` in src/lib.rs, the
 # `CentraluShellVersion` in Info.plist, packaging/shell/shell.lock), and is built once per shell
 # version. This number only follows it so a reader is not misled into thinking the shell moves with
@@ -18,7 +18,7 @@ name = "centralu-shell"
 path = "src/main.rs"
 
 # What the shell links is code that cannot be patched without asking every person for their
-# permissions again (thin-shell.md §3), so nothing here is new to the workspace: the verifier, the
+# permissions again, so nothing here is new to the workspace: the verifier, the
 # keeper's start (the same `keeper::exe::Start` the window uses, so the shell starts exactly what the
 # window would), and the JSON the two already use.
 [dependencies]

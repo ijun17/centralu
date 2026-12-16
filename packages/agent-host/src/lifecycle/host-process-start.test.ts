@@ -15,7 +15,7 @@ afterEach(endHosts)
 
 describe('the host process, started for real', () => {
   const token = 'token-handed-on-stdin-0123456789'
-  it.skipIf(!posix)("the first child the host spawns sees none of the launcher's variables, the token least of all (ST16)", async () => {
+  it.skipIf(!posix)("the first child the host spawns sees none of the launcher's variables, the token least of all", async () => {
     const s = setup()
     const host = startHost(s, [], {
       CC_HOST_TOKEN: 'launcher-token-not-for-children',
@@ -58,7 +58,7 @@ describe('the host process, started for real', () => {
     expect(await host.exited).toBe(1)
   }, 60_000 * SLOW)
 
-  it.runIf(!posix)("Windows: an agent CLI the host runs, from an npm .cmd shim, sees none of the launcher's variables (ST16)", async () => {
+  it.runIf(!posix)("Windows: an agent CLI the host runs, from an npm .cmd shim, sees none of the launcher's variables", async () => {
     const s = setup()
     const token = 'launcher-token-not-for-children'
     const bin = fakeCliOnPath(s.dir, 'claude')
@@ -164,7 +164,7 @@ describe('the host process, started for real', () => {
     expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
-  it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner (HO3)', () => {
+  it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)
     expect(owner.ok).toBe(true)
@@ -186,7 +186,7 @@ describe('the host process, started for real', () => {
     }
   }, 60_000 * SLOW)
 
-  it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (HO2, #292)', () => {
+  it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {
     const s = setup()
     const db = new Database(s.db)
     db.exec('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
@@ -303,7 +303,7 @@ describe('the host process, started for real', () => {
     expect(s.log()).toContain('asked to stop (the window, for an update)')
   }, 60_000 * SLOW)
 
-  it('without --watch-parent the end of stdin means nothing, and a signal still shuts it down (HO7)', async () => {
+  it('without --watch-parent the end of stdin means nothing, and a signal still shuts it down', async () => {
     const s = setup()
     const host = startHost(s, [])
     await host.ready
@@ -316,7 +316,7 @@ describe('the host process, started for real', () => {
     expect(s.log()).toContain('[agent-host] shutting down (pid')
   }, 60_000 * SLOW)
 
-  it('with --watch-parent the end of stdin is the parent gone, and the host shuts down (HO7)', async () => {
+  it('with --watch-parent the end of stdin is the parent gone, and the host shuts down', async () => {
     const s = setup()
     const host = startHost(s, ['--watch-parent'])
     await host.ready

@@ -71,10 +71,10 @@ describe('the repository-wide guards', () => {
     expect(docs(doc, doc.replace(heading, '## 2. Layers'))).toEqual(DOC_REFS)
     expect(docs(doc, doc.replace(lead, 'Dependency rules:'))).toEqual(DOC_REFS)
     expect(docs(doc, null)).toEqual(DOC_REFS)
-    const spec = readFileSync(join(ROOT, 'docs', 'product-spec.md'), 'utf8').replace(/\r\n/g, '\n')
-    const item = '\n3. **Stay light**'
-    expect(spec).toContain(item)
-    expect(docs(spec, spec.replace(item, '\n**Stay light**'), 'docs/product-spec.md')).toEqual(DOC_REFS)
+    const rules = readFileSync(join(ROOT, 'docs', 'security.md'), 'utf8').replace(/\r\n/g, '\n')
+    const item = "\n2. **A process of the person's user is not the person.**"
+    expect(rules).toContain(item)
+    expect(docs(rules, rules.replace(item, "\n**A process of the person's user is not the person.**"), 'docs/security.md')).toEqual(DOC_REFS)
     expect(docs(null, '# Architecture\n', 'docs/architecture/README.md')).toEqual(DOC_REFS)
   })
 })

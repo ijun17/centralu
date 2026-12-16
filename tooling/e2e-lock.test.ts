@@ -478,7 +478,7 @@ describe('who takes it', () => {
     expect(scripts.ux).toContain('playwright test --config e2e/ux/playwright.config.ts')
     expect(scripts.perf).toContain('playwright test perf- --config e2e/playwright.config.ts --workers=1')
     expect(scripts['perf:memory']).toContain('node --import tsx e2e/perf-memory.mts')
-    for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'docs/ux-metrics.md', 'e2e/perf-memory.mts', 'docs/spikes/2026-10-memory-heavy-store.md']) expect(readFileSync(join(ROOT, doc), 'utf8'), doc).not.toMatch(/until mkdir|rmdir \/tmp\/centralu-e2e/)
+    for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'e2e/perf-memory.mts']) expect(readFileSync(join(ROOT, doc), 'utf8'), doc).not.toMatch(/until mkdir|rmdir \/tmp\/centralu-e2e/)
   })
   it('is explained where every session reads it: the runners’ own lock and WSL against native Windows', () => {
     const agents = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8')

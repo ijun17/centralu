@@ -154,7 +154,7 @@ describe('sessions create_sub and create', () => {
   })
 })
 
-describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
+describe('a starred session', () => {
   it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person (W24)', async () => {
     const starred = { archive: async () => ({ state: 'starred' as const }) }
     const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])

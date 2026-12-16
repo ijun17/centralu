@@ -34,7 +34,6 @@ export const MECHANICAL_FILES = [
   'tooling/lint-allowlist/packages-agent-host.txt',
   'tooling/os-allowlist.txt',
   'docs/generated/method-rights.md',
-  'docs/generated/routes.md',
   'docs/generated/module-graph.md',
   'docs/design-system/catalog.md',
   'docs/reuse-index.md',

@@ -1,4 +1,4 @@
-# Checked files that touch the OS outside the OS layer (#1599, docs/plans/os-layer.md): one path per line, sorted.
+# Checked files that touch the OS outside the OS layer (#1599): one path per line, sorted.
 # It may only shrink: tooling/os-layer.test.ts refuses a line main does not have, but a file git sees renamed or cut in pieces.
 packages/agent-host/src/adapters/acp/replay.test.ts
 packages/agent-host/src/adapters/acp/session.test.ts

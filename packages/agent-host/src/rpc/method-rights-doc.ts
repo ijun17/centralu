@@ -1,8 +1,6 @@
 import type { Rights } from '../transport/method-rights.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 
-export const generatedFrom = (script: string) => `Generated from the RPC declarations (\`packages/agent-host/src/rpc/\`) by \`pnpm ${script}\`; do not edit by hand.`
-
 const CLASSES: readonly { name: Exclude<Rights, object>; says: string }[] = [
   { name: 'everyday', says: 'runs' },
   { name: 'asks', says: "waits for the person's card in the window and runs once allowed; refused at once when no window that shows the card is attached" },
@@ -16,8 +14,8 @@ export function renderMethodRightsDoc(): string {
   const out: string[] = [
     '# What the limited credential may call',
     '',
-    generatedFrom('docs:rights'),
-    'The rule behind each class is in [security-boundaries/credentials.md](../security-boundaries/credentials.md), "Who holds full power" (#1405).',
+    'Generated from the RPC declarations (`packages/agent-host/src/rpc/`) by `pnpm docs:rights`; do not edit by hand.',
+    'The rules behind the classes are in [security.md](../security.md) §3.1, §3.2 and §4.2 (#1405).',
     'The token (a window, or a hub linked to this host) calls every method.',
     '',
   ]

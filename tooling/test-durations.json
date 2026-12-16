@@ -2021,7 +2021,6 @@
     "tooling/e2e-webkit-twins.test.ts": 0,
     "tooling/engines.test.ts": 0,
     "tooling/fake-gh.test.ts": 0.9,
-    "tooling/feature-maps.test.ts": 0,
     "tooling/first-paint.test.ts": 0,
     "tooling/fixtures/leak/leak-probe.test.ts": 0,
     "tooling/fixtures/listed/inner.test.ts": 0,

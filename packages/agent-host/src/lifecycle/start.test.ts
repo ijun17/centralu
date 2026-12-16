@@ -6,17 +6,17 @@ import { START_ORDER, StartSequence, refuse, type StartStep } from './start.js'
 const at = (s: StartStep) => START_ORDER.indexOf(s)
 
 describe('the start order', () => {
-  it("the launcher's variables leave the environment first, before anything can be spawned (ST16)", () => {
+  it("the launcher's variables leave the environment first, before anything can be spawned", () => {
     expect(START_ORDER[0]).toBe('launch variables')
   })
 
-  it('the log is on before the PATH probe, the lock and the store (HO3)', () => {
+  it('the log is on before the PATH probe, the lock and the store', () => {
     expect(at('log')).toBeLessThan(at('path'))
     expect(at('log')).toBeLessThan(at('lock'))
     expect(at('log')).toBeLessThan(at('store'))
   })
 
-  it('signals are held right after the lock, before anything that takes time (HO6)', () => {
+  it('signals are held right after the lock, before anything that takes time', () => {
     expect(at('hold signals')).toBe(at('lock') + 1)
   })
 
@@ -62,7 +62,7 @@ describe('the start sequence', () => {
   })
 })
 
-describe('a final refusal (HO2)', () => {
+describe('a final refusal', () => {
   it('is said on stderr and on stdout, then exit 1', () => {
     const said: string[] = []
     refuse('Another Centralu is already using this data', {
@@ -86,7 +86,7 @@ describe('a final refusal (HO2)', () => {
   })
 })
 
-describe('frames before the server exists (HO11)', () => {
+describe('frames before the server exists', () => {
   it('are dropped, not thrown, and the ones after it opens are sent', () => {
     const gate = new Gate<string>()
     const sent: string[] = []
@@ -97,7 +97,7 @@ describe('frames before the server exists (HO11)', () => {
   })
 })
 
-describe("the launcher's variables (ST16)", () => {
+describe("the launcher's variables", () => {
   it('are read once and taken out of the environment', () => {
     const env: Record<string, string | undefined> = {
       CC_KEEPER: '1',

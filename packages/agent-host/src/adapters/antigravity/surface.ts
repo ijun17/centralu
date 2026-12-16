@@ -29,7 +29,7 @@ function readAgySurface(inputs: SurfaceInputs): ToolSurface {
   }
 }
 
-const SPIKE = 'antigravity-acp 1.4.3 on macOS arm64, 2026-10-27 (the spike behind docs/plans/antigravity-adapter.md)'
+const SPIKE = 'antigravity-acp 1.4.3 on macOS arm64, 2026-10-27'
 
 const BASELINE: SurfaceBaseline = {
   recorded: '2026-10-27',

@@ -1030,7 +1030,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
   for (const r of roots) visit(r, 'what the job runs')
 
   it('finds what is known to be read, so a walk that finds nothing cannot pass for coverage', () => {
-    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/routes.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
+    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/method-rights.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
       expect(reached.has(f), f).toBe(true)
     }
     expect(reached.size).toBeGreaterThan(1000)

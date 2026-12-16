@@ -272,7 +272,7 @@ describe('the link client (#82)', () => {
     expect(wrong.c.connected || other.c.connected).toBe(false)
   })
 
-  it('without a handler, never answers a request from the remote: the reverse direction is off (plan §3.2)', async () => {
+  it('without a handler, never answers a request from the remote: the reverse direction is off', async () => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     const fromHub: unknown[] = []

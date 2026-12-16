@@ -88,7 +88,7 @@ function parts() {
   return { did, p, releaseSessions, never }
 }
 
-describe('the stop plan (HO8)', () => {
+describe('the stop plan', () => {
   it('terminals and commands end before anything is awaited, even when the links never stop', () => {
     const f = parts()
     f.p.links = { stop: () => (f.did.push('links'), f.never) }
@@ -189,7 +189,7 @@ describe('the git calls still running (#982)', () => {
   })
 })
 
-describe('leaving, once (HO8)', () => {
+describe('leaving, once', () => {
   function shutdown(plan: () => Step[], beforeLeave?: () => Promise<void> | undefined) {
     const logged: string[] = []
     const exits: number[] = []

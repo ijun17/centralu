@@ -7,7 +7,7 @@ import { readSwitchStatus } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { NODE_V, SERVE_MJS, updateOverFakeSsh } from './update.test-helpers.js'
 
-describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh (plan §10.5) when its switcher is stopped or crossed', () => {
+describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh when its switcher is stopped or crossed', () => {
   const { data, remote, events, running, asked, control, tell, update, startThere, installedAndRunning, switchNow, goneAfterHandover, killSwitcher } = updateOverFakeSsh()
 
   it('a switcher killed before the switch is finished by the next start: nothing was switched, the old version runs', async () => {

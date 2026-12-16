@@ -15,7 +15,7 @@ export const EXCEPTIONS = {
   'repo-programs': {
     'packages/agent-host/src/dev-services/git-write.ts': {
       count: 1,
-      reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security-boundaries/project-trust.md lists',
+      reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security.md §8.3 states',
     },
     'packages/agent-host/src/projects/project-clone.ts': {
       count: 1,

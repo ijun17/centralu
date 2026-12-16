@@ -20,7 +20,7 @@ describe('stopRemoteHost', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh (plan §10.5)', () => {
+describe.skipIf(process.platform === 'win32')('update, rollback and uninstall over a fake ssh into a real sh', () => {
   const { data, remote, events, running, asked, control, update, installedAndRunning, switchNow, goneAfterHandover } = updateOverFakeSsh()
 
   it('installs beside, hands the switch to the machine, which stops the old host, switches, starts and checks the new one, then prunes', async () => {

@@ -35,7 +35,7 @@ describe('grid panel keys', () => {
   })
 })
 
-describe('a linked machine’s apps on the grid (#82, remote-hub.md §11.8)', () => {
+describe('a linked machine’s apps on the grid (#82)', () => {
   it('a machine’s user-folder app is keyed by its machine, apart from this computer’s app of the same id, and reads back', () => {
     const theirs = appGridPanel(null, 'notes', 'm1')
     expect(theirs).toEqual({ kind: 'app', projectId: null, appId: 'notes', machine: 'm1' })
