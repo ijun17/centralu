@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blurredWhenSampled, budgetOf, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from '../e2e/memory-budget.js'
 
-const budgetRun = { steps: MEMORY_BUDGET.steps, runs: MEMORY_BUDGET.runs, viewport: MEMORY_BUDGET.viewport, blurred: true }
+const budgetRun = { steps: MEMORY_BUDGET.steps, runs: MEMORY_BUDGET.runs, viewport: MEMORY_BUDGET.viewport, blurred: true, changedOptions: [] }
 
 describe('the memory budget', () => {
   it('holds settled steps to 400 MB and streaming ones to 700 MB, the median of three runs of one fixed step list (#2792)', () => {
@@ -11,8 +11,10 @@ describe('the memory budget', () => {
     expect(MEMORY_BUDGET.viewport).toBe('1440x900')
   })
 
-  it('judges only a run of the budget step list, run count and viewport with settled samples blurred, since the order of steps moves the numbers (#2792, #2894)', () => {
+  it('judges only a run of the budget step list, run count and viewport with settled samples blurred and every measured option at its default, since the order of steps moves the numbers (#2792, #2894)', () => {
     expect(notJudgedBecause(budgetRun)).toBeNull()
+    expect(notJudgedBecause({ ...budgetRun, steps: ['stream', 'blank', 'long', 'scrolled', 'grid', 'switched'] })).toBeNull()
+    expect(notJudgedBecause({ ...budgetRun, changedOptions: ['quick', 'profile'] })).toContain('it set --quick, --profile')
     expect(notJudgedBecause({ ...budgetRun, steps: ['long', 'grid'] })).toContain('its steps are long,grid')
     expect(notJudgedBecause({ ...budgetRun, runs: 1 })).toContain('it made 1 run(s), not 3')
     expect(notJudgedBecause({ ...budgetRun, viewport: '1280x840' })).toContain('its viewport is 1280x840')
@@ -37,6 +39,7 @@ describe('the memory budget', () => {
       { step: 'stream-60s', countedMB: 690 },
     ])
     expect(overBudget(medians)).toEqual(['grid: 401 MB, over the settled budget of 400 MB'])
+    expect(medianOfRuns([run(300, 600), run(500, 700)])).toContainEqual({ step: 'grid', countedMB: 400 })
   })
 
   it('holds a step to the streaming budget only while sessions stream, and the empty page to none', () => {

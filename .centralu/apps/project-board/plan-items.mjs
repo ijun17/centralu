@@ -18,7 +18,7 @@ function fenceAfter(fence, line) {
   return fence ? null : f[1]
 }
 
-export function planItems(markdown, source = 'the body') {
+export function planItems(markdown) {
   const items = []
   let heading = ''
   let fence = null
@@ -47,7 +47,7 @@ export function planItems(markdown, source = 'the body') {
     const numbered = !task && work ? NUMBERED.exec(line) : null
     const row = !task && !numbered && work && workTable && /^\d/.test(firstCell(line)) ? line : null
     if (task || numbered || row) {
-      last = { text: (task?.[2] ?? numbered?.[0] ?? row).trim(), ticked: task ? task[1] !== ' ' : false, where: heading ? `${source}, "${heading}"` : source }
+      last = { text: (task?.[2] ?? numbered?.[0] ?? row).trim(), ticked: task ? task[1] !== ' ' : false, where: heading ? `the body, "${heading}"` : 'the body' }
       items.push(last)
     } else if (last && /^\s+\S/.test(line) && !/^\s*[-*+]\s/.test(line)) last.text += ` ${line.trim()}`
     else last = null

@@ -44,37 +44,40 @@ type Engine = (typeof ENGINES)[number]
 const STEPS = ['blank', 'shell', 'long', 'composer', 'scrolled', 'grid', 'composer-grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
 type Step = (typeof STEPS)[number]
 
-const { values } = parseArgs({
-  allowNegative: true,
-  options: {
-    profile: { type: 'string' },
-    store: { type: 'string' },
-    viewport: { type: 'string', default: MEMORY_BUDGET.viewport },
-    engines: { type: 'string' },
-    'stream-minutes': { type: 'string', default: '5' },
-    'sample-minutes': { type: 'string' },
-    'ui-root': { type: 'string', default: root },
-    label: { type: 'string', default: 'main' },
-    out: { type: 'string' },
-    quick: { type: 'boolean', default: false },
-    steps: { type: 'string', default: MEMORY_BUDGET.steps.join(',') },
-    runs: { type: 'string', default: String(MEMORY_BUDGET.runs) },
-    'stream-parts': { type: 'string', default: STREAM_PARTS.join(',') },
-    'turn-steps': { type: 'string', default: '12' },
-    dpr: { type: 'string', default: '2' },
-    'reduced-motion': { type: 'boolean', default: false },
-    'freeze-animations': { type: 'boolean', default: false },
-    layers: { type: 'boolean', default: false },
-    blur: { type: 'boolean', default: true },
-    css: { type: 'string' },
-    'background-minutes': { type: 'string', default: '30' },
-    'background-sessions': { type: 'string', default: '8' },
-    'heap-snapshots': { type: 'string' },
-    'revisit-rounds': { type: 'string', default: '5' },
-    'revisit-streaming': { type: 'string', default: '4' },
-    'appview-idle': { type: 'boolean', default: false },
-    host: { type: 'string', default: 'bundle' },
-  },
+const OPTIONS = {
+  profile: { type: 'string' },
+  store: { type: 'string' },
+  viewport: { type: 'string', default: MEMORY_BUDGET.viewport },
+  engines: { type: 'string' },
+  'stream-minutes': { type: 'string', default: '5' },
+  'sample-minutes': { type: 'string' },
+  'ui-root': { type: 'string', default: root },
+  label: { type: 'string', default: 'main' },
+  out: { type: 'string' },
+  quick: { type: 'boolean', default: false },
+  steps: { type: 'string', default: MEMORY_BUDGET.steps.join(',') },
+  runs: { type: 'string', default: String(MEMORY_BUDGET.runs) },
+  'stream-parts': { type: 'string', default: STREAM_PARTS.join(',') },
+  'turn-steps': { type: 'string', default: '12' },
+  dpr: { type: 'string', default: '2' },
+  'reduced-motion': { type: 'boolean', default: false },
+  'freeze-animations': { type: 'boolean', default: false },
+  layers: { type: 'boolean', default: false },
+  blur: { type: 'boolean', default: true },
+  css: { type: 'string' },
+  'background-minutes': { type: 'string', default: '30' },
+  'background-sessions': { type: 'string', default: '8' },
+  'heap-snapshots': { type: 'string' },
+  'revisit-rounds': { type: 'string', default: '5' },
+  'revisit-streaming': { type: 'string', default: '4' },
+  'appview-idle': { type: 'boolean', default: false },
+  host: { type: 'string', default: 'bundle' },
+} as const
+const { values } = parseArgs({ allowNegative: true, options: OPTIONS })
+const MEASURED_OPTIONS = ['profile', 'store', 'quick', 'stream-minutes', 'stream-parts', 'turn-steps', 'dpr', 'reduced-motion', 'freeze-animations', 'css', 'host'] as const
+const changedOptions = MEASURED_OPTIONS.filter((name) => {
+  const option = OPTIONS[name]
+  return values[name] !== ('default' in option ? option.default : undefined)
 })
 if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
 const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
@@ -1383,7 +1386,7 @@ for (const r of results) {
   }
 }
 
-const unjudged = notJudgedBecause({ steps: values.steps.split(','), runs: RUNS, viewport: values.viewport, blurred: values.blur })
+const unjudged = notJudgedBecause({ steps: values.steps.split(','), runs: RUNS, viewport: values.viewport, blurred: values.blur, changedOptions })
 const over: string[] = []
 console.log(`\n## Memory budget: settled ${MEMORY_BUDGET.mb.settled} MB, streaming ${MEMORY_BUDGET.mb.streaming} MB, the median of ${MEMORY_BUDGET.runs} runs of ${MEMORY_BUDGET.steps.join(',')} at ${MEMORY_BUDGET.viewport} (MEMORY_BUDGET, e2e/memory-budget.ts)\n`)
 if (unjudged) console.log(`Not judged against the budget: ${unjudged}.\n`)

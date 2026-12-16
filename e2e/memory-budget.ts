@@ -7,7 +7,13 @@ export const MEMORY_BUDGET = {
   viewport: '1440x900',
 } as const
 
-export type RunShape = { steps: readonly string[]; runs: number; viewport: string; blurred: boolean }
+export type RunShape = {
+  steps: readonly string[]
+  runs: number
+  viewport: string
+  blurred: boolean
+  changedOptions: readonly string[]
+}
 export type Counted = { step: string; countedMB: number }
 
 export function budgetOf(step: string): BudgetKind | null {
@@ -22,10 +28,17 @@ export function blurredWhenSampled(step: string): boolean {
 
 export function notJudgedBecause(run: RunShape): string | null {
   const why = [
-    run.steps.join(',') === MEMORY_BUDGET.steps.join(',') ? null : `its steps are ${run.steps.join(',')}, not ${MEMORY_BUDGET.steps.join(',')}`,
+    [...run.steps].sort().join(',') === [...MEMORY_BUDGET.steps].sort().join(',')
+      ? null
+      : `its steps are ${run.steps.join(',')}, not ${MEMORY_BUDGET.steps.join(',')}`,
     run.runs === MEMORY_BUDGET.runs ? null : `it made ${run.runs} run(s), not ${MEMORY_BUDGET.runs}`,
-    run.viewport === MEMORY_BUDGET.viewport ? null : `its viewport is ${run.viewport}, not ${MEMORY_BUDGET.viewport}`,
+    run.viewport === MEMORY_BUDGET.viewport
+      ? null
+      : `its viewport is ${run.viewport}, not ${MEMORY_BUDGET.viewport}`,
     run.blurred ? null : 'its settled samples kept the focus (--no-blur)',
+    run.changedOptions.length === 0
+      ? null
+      : `it set ${run.changedOptions.map((o) => `--${o}`).join(', ')}, which change what is measured`,
   ].filter((w) => w !== null)
   return why.length > 0 ? why.join('; ') : null
 }
@@ -33,14 +46,21 @@ export function notJudgedBecause(run: RunShape): string | null {
 export function medianOfRuns(runs: readonly (readonly Counted[])[]): Counted[] {
   const steps = [...new Set(runs.flatMap((r) => r.map((s) => s.step)))]
   return steps.map((step) => {
-    const values = runs.flatMap((r) => r.filter((s) => s.step === step).map((s) => s.countedMB)).sort((a, b) => a - b)
-    return { step, countedMB: values[Math.floor(values.length / 2)] ?? 0 }
+    const values = runs
+      .flatMap((r) => r.filter((s) => s.step === step).map((s) => s.countedMB))
+      .sort((a, b) => a - b)
+    const middle = Math.floor(values.length / 2)
+    const median =
+      values.length % 2 === 1 ? values[middle] : ((values[middle - 1] ?? 0) + (values[middle] ?? 0)) / 2
+    return { step, countedMB: median ?? 0 }
   })
 }
 
 export function overBudget(samples: readonly Counted[]): string[] {
   return samples.flatMap((s) => {
     const kind = budgetOf(s.step)
-    return kind !== null && s.countedMB > MEMORY_BUDGET.mb[kind] ? [`${s.step}: ${s.countedMB} MB, over the ${kind} budget of ${MEMORY_BUDGET.mb[kind]} MB`] : []
+    return kind !== null && s.countedMB > MEMORY_BUDGET.mb[kind]
+      ? [`${s.step}: ${s.countedMB} MB, over the ${kind} budget of ${MEMORY_BUDGET.mb[kind]} MB`]
+      : []
   })
 }

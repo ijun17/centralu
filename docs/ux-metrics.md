@@ -208,7 +208,8 @@ utility processes) and the host. Not counted: the agent CLIs a session runs and 
 apps the person installed. `pnpm perf:memory` sums the counted processes' footprint (what Activity Monitor shows; private
 bytes on Windows) at every step and fails the run when a step's median over its runs is over its budget. The budgets,
 the one step list, the run count and the viewport they are judged at are `MEMORY_BUDGET` in `e2e/memory-budget.ts`; a run
-with other steps, runs or viewport, or with `--no-blur`, prints its numbers and is not judged, since the order of the
+with other steps, runs or viewport, with `--no-blur`, or with an option that changes what is measured (`--quick`,
+`--profile`, `--store`, `--dpr` and the others `changedOptions` in `e2e/perf-memory.mts` lists) prints its numbers and is not judged, since the order of the
 steps alone moves a step by tens of MB (#2792). Settled samples are taken blurred, so no caret or animation keeps
 WebKit's GPU repaint pool (about 100 MB) at that moment; streaming samples keep it, as the person pays for it (#2894).
 
