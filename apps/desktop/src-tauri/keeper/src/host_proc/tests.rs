@@ -157,6 +157,21 @@ fn a_group_member_that_ignores_term_is_gone_after_the_host_stop() {
     assert!(member_gone, "a member of the host's group that ignores TERM outlived the stop");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_group_that_empties_on_term_is_stopped_without_the_kill_grace() {
+    let (mut host, sleeper) = group_with_a_member("exec sleep 60 & m=$!; echo $m; wait");
+    let started = Instant::now();
+    stop_child(&mut host);
+    let took = started.elapsed();
+    let sleeper_gone = gone_within(sleeper, Duration::from_secs(5));
+    if !sleeper_gone {
+        unsafe { libc::kill(sleeper as i32, libc::SIGKILL) };
+    }
+    assert!(sleeper_gone);
+    assert!(took < GROUP_KILL_GRACE, "an emptied group was still waited for: {took:?}");
+}
+
 #[test]
 fn the_workspace_root_is_the_repository_root() {
     assert!(Path::new(&workspace_root()).join("pnpm-workspace.yaml").is_file(), "{}", workspace_root());
