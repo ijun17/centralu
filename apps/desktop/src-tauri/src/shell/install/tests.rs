@@ -220,3 +220,51 @@ fn a_leftover_whose_folders_cannot_be_made_writable_is_still_removed_when_it_can
     assert!(fs::symlink_metadata(&copy).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(target_os = "macos")]
+mod extended_attributes {
+    use super::*;
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    const QUARANTINE: &str = "com.apple.quarantine";
+    const OURS: &str = "app.centralu.carried";
+
+    fn c_path(p: &Path) -> CString {
+        CString::new(p.as_os_str().as_bytes()).unwrap()
+    }
+
+    fn mark(p: &Path, name: &str) {
+        let (path, name, value) = (c_path(p), CString::new(name).unwrap(), b"0081;00000000;Centralu;");
+        let rc = unsafe { libc::setxattr(path.as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0, libc::XATTR_NOFOLLOW) };
+        assert_eq!(rc, 0, "{}: {}", p.display(), io::Error::last_os_error());
+    }
+
+    fn marks(p: &Path) -> Vec<String> {
+        let path = c_path(p);
+        let mut names = vec![0u8; 64 * 1024];
+        let n = unsafe { libc::listxattr(path.as_ptr(), names.as_mut_ptr().cast(), names.len(), libc::XATTR_NOFOLLOW) };
+        assert!(n >= 0, "{}: {}", p.display(), io::Error::last_os_error());
+        names.truncate(n as usize);
+        names.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect()
+    }
+
+    #[test]
+    fn a_quarantine_mark_on_the_carried_shell_does_not_follow_it_into_the_installed_copy() {
+        let c = carried(1, "one", true);
+        let carried_files = [c.app.clone(), c.app.join("Contents/MacOS"), c.app.join("Contents/MacOS/centralu-shell"), c.app.join("Contents/Info.plist")];
+        for p in &carried_files {
+            mark(p, QUARANTINE);
+            mark(p, OURS);
+            assert!(marks(p).iter().any(|m| m == QUARANTINE) && marks(p).iter().any(|m| m == OURS), "{}: {:?}", p.display(), marks(p));
+        }
+        let data = temp("data");
+        let dir = shell_dir(&data);
+        install(&c, &dir).unwrap();
+        let app = dir.join(SHELL_APP);
+        for p in [app.clone(), app.join("Contents/MacOS"), app.join("Contents/MacOS/centralu-shell"), app.join("Contents/Info.plist")] {
+            let found = marks(&p);
+            assert!(!found.iter().any(|m| m == QUARANTINE || m == OURS), "{} carries {found:?}", p.display());
+        }
+    }
+}
