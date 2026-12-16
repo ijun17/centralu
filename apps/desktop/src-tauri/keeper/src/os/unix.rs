@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
-pub use super::this_unix::{code_signature_display, exe_of_pid, on_system_stop, peer_pid, peer_uid, process_started, RELAUNCH_WITHOUT_KEEPER};
+pub use super::this_unix::{code_signature_display, exe_of_pid, on_system_stop, peer_pid, peer_uid, process_started, RELAUNCH_WITHOUT_KEEPER, SHEDS_APPIMAGE_ENV};
 
 pub fn set_cloexec(fd: std::os::fd::RawFd) -> io::Result<()> {
     unsafe {

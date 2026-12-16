@@ -3,6 +3,8 @@ use std::os::unix::net::UnixStream;
 
 pub const RELAUNCH_WITHOUT_KEEPER: bool = false;
 
+pub const SHEDS_APPIMAGE_ENV: bool = false;
+
 pub fn on_system_stop(_told: impl Fn() + Send + 'static) {}
 
 pub fn is_zombie(_pid: u32) -> bool {

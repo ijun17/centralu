@@ -66,6 +66,8 @@ pub fn process_start_text(_pid: u32) -> Option<String> {
 
 pub const RELAUNCH_WITHOUT_KEEPER: bool = false;
 
+pub const SHEDS_APPIMAGE_ENV: bool = false;
+
 pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(crate::host_proc::HOST_SHUTDOWN_BOUND.as_secs() + 2);
 
 pub const GROUP_KILL_GRACE: std::time::Duration = std::time::Duration::ZERO;

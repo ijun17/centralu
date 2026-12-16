@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+mod appimage;
 mod node;
 pub mod store_work;
 
@@ -385,12 +386,20 @@ pub fn parse_ready(v: &serde_json::Value) -> Option<HostInfo> {
     })
 }
 
-pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
+fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command {
     let mut cmd = Command::new(&launch.program);
     cmd.args(&launch.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    if os::SHEDS_APPIMAGE_ENV {
+        for (k, v) in appimage::env_changes(inherited) {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            };
+        }
+    }
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }
@@ -398,7 +407,12 @@ pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
     os::own_group(&mut cmd);
     os::original_descriptor_limit(&mut cmd);
     hide_console(&mut cmd);
+    cmd
+}
 
+pub fn spawn_host(launch: &HostLaunch) -> Result<Child, String> {
+    let inherited: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+    let mut cmd = host_command(launch, &inherited);
     let mut child = cmd.spawn().map_err(|e| format!("failed to run {}: {e}", launch.program))?;
     if let Some(token) = &launch.token {
         let written = child.stdin.as_mut().map(|s| s.write_all(&token.line()).and_then(|()| s.flush()));
