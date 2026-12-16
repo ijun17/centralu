@@ -209,7 +209,7 @@ apps the person installed. `pnpm perf:memory` sums the counted processes' footpr
 bytes on Windows) at every step and fails the run when a step's median over its runs is over its budget. The budgets,
 the one step list, the run count and the viewport they are judged at are `MEMORY_BUDGET` in `e2e/memory-budget.ts`; a run
 with other steps, runs or viewport, with `--no-blur`, or with an option that changes what is measured (`--quick`,
-`--profile`, `--store`, `--dpr` and the others `changedOptions` in `e2e/perf-memory.mts` lists) prints its numbers and is not judged, since the order of the
+`--profile`, `--store`, `--dpr` and the others `MEASURED_OPTIONS` lists) prints its numbers and is not judged, since the order of the
 steps alone moves a step by tens of MB (#2792). Settled samples are taken blurred, so no caret or animation keeps
 WebKit's GPU repaint pool (about 100 MB) at that moment; streaming samples keep it, as the person pays for it (#2894).
 

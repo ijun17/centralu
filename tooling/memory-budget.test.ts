@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blurredWhenSampled, budgetOf, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from '../e2e/memory-budget.js'
+import { blurredWhenSampled, budgetOf, changedOptions, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from '../e2e/memory-budget.js'
 
 const budgetRun = { steps: MEMORY_BUDGET.steps, runs: MEMORY_BUDGET.runs, viewport: MEMORY_BUDGET.viewport, blurred: true, changedOptions: [] }
 
@@ -15,6 +15,9 @@ describe('the memory budget', () => {
     expect(notJudgedBecause(budgetRun)).toBeNull()
     expect(notJudgedBecause({ ...budgetRun, steps: ['stream', 'blank', 'long', 'scrolled', 'grid', 'switched'] })).toBeNull()
     expect(notJudgedBecause({ ...budgetRun, changedOptions: ['quick', 'profile'] })).toContain('it set --quick, --profile')
+    const defaults = { quick: false, dpr: '2', layers: false, profile: undefined, label: 'main', out: undefined }
+    expect(changedOptions(defaults, { ...defaults, label: 'mine', out: 'report.json' })).toEqual([])
+    expect(changedOptions(defaults, { ...defaults, quick: true, layers: true, profile: 'heavy' })).toEqual(['profile', 'quick', 'layers'])
     expect(notJudgedBecause({ ...budgetRun, steps: ['long', 'grid'] })).toContain('its steps are long,grid')
     expect(notJudgedBecause({ ...budgetRun, runs: 1 })).toContain('it made 1 run(s), not 3')
     expect(notJudgedBecause({ ...budgetRun, viewport: '1280x840' })).toContain('its viewport is 1280x840')

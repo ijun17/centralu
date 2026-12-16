@@ -16,6 +16,28 @@ export type RunShape = {
 }
 export type Counted = { step: string; countedMB: number }
 
+export const MEASURED_OPTIONS = [
+  'profile',
+  'store',
+  'quick',
+  'stream-minutes',
+  'stream-parts',
+  'turn-steps',
+  'dpr',
+  'reduced-motion',
+  'freeze-animations',
+  'css',
+  'host',
+  'layers',
+] as const
+
+export function changedOptions(
+  defaults: Readonly<Record<string, unknown>>,
+  values: Readonly<Record<string, unknown>>,
+): string[] {
+  return MEASURED_OPTIONS.filter((name) => values[name] !== defaults[name])
+}
+
 export function budgetOf(step: string): BudgetKind | null {
   if (step === 'blank') return null
   if (step.endsWith('-settled')) return 'settled'

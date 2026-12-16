@@ -28,7 +28,7 @@ import {
 import { errorMessage } from '@cc/protocol'
 import { agentFence, fencedEnv, stubStarts, type AgentFence } from './fixtures/agent-fence.js'
 import { seedBoardApp } from './fixtures/board-app.js'
-import { blurredWhenSampled, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from './memory-budget.js'
+import { blurredWhenSampled, changedOptions, MEMORY_BUDGET, medianOfRuns, notJudgedBecause, overBudget } from './memory-budget.js'
 import { readFootprint, REGIONS_SKIPPED, type Footprint } from './vm-regions.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
@@ -74,11 +74,7 @@ const OPTIONS = {
   host: { type: 'string', default: 'bundle' },
 } as const
 const { values } = parseArgs({ allowNegative: true, options: OPTIONS })
-const MEASURED_OPTIONS = ['profile', 'store', 'quick', 'stream-minutes', 'stream-parts', 'turn-steps', 'dpr', 'reduced-motion', 'freeze-animations', 'css', 'host'] as const
-const changedOptions = MEASURED_OPTIONS.filter((name) => {
-  const option = OPTIONS[name]
-  return values[name] !== ('default' in option ? option.default : undefined)
-})
+const OPTION_DEFAULTS = Object.fromEntries(Object.entries(OPTIONS).map(([name, option]) => [name, 'default' in option ? option.default : undefined]))
 if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
 const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
 function bundledNodeFlags(): string[] {
@@ -1386,7 +1382,7 @@ for (const r of results) {
   }
 }
 
-const unjudged = notJudgedBecause({ steps: values.steps.split(','), runs: RUNS, viewport: values.viewport, blurred: values.blur, changedOptions })
+const unjudged = notJudgedBecause({ steps: values.steps.split(','), runs: RUNS, viewport: values.viewport, blurred: values.blur, changedOptions: changedOptions(OPTION_DEFAULTS, values) })
 const over: string[] = []
 console.log(`\n## Memory budget: settled ${MEMORY_BUDGET.mb.settled} MB, streaming ${MEMORY_BUDGET.mb.streaming} MB, the median of ${MEMORY_BUDGET.runs} runs of ${MEMORY_BUDGET.steps.join(',')} at ${MEMORY_BUDGET.viewport} (MEMORY_BUDGET, e2e/memory-budget.ts)\n`)
 if (unjudged) console.log(`Not judged against the budget: ${unjudged}.\n`)
