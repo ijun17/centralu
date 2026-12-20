@@ -108,13 +108,18 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   it('ends on the new version when the link drops once the old host stopped, with no command from the hub after it', async () => {
     await installedAndRunning()
     let down = false
+    let handedOver = false
     const { send } = control()
+    const dropped = () => new Error('ssh: connect to host box port 22: Connection timed out')
     const exec: HostControl['exec'] = async (cmd) => {
-      if (down) throw new Error('ssh: connect to host box port 22: Connection timed out')
-      return send(cmd)
+      if (down) throw dropped()
+      const answer = await send(cmd)
+      if (down) throw dropped()
+      if (answer.stdout.includes('{"v":1,"switch":{"ok":true')) handedOver = true
+      return answer
     }
     const { done } = update('9.9.2', { FAKE_HOLD: 'stopped' }, { exec, followMs: 3_000 })
-    await eventually(() => existsSync(data('holding')), 60_000)
+    await eventually(() => handedOver && existsSync(data('holding')), 60_000)
     down = true
     writeFileSync(data('release'), 'go')
     await expect(done).rejects.toThrow(/could not be followed to its end from this computer/)
