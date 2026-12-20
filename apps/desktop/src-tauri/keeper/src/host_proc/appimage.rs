@@ -1,6 +1,28 @@
+use std::process::Command;
+
 const RUNTIME_VARS: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
-pub fn env_changes(vars: &[(String, String)]) -> Vec<(String, Option<String>)> {
+pub fn inherited_env() -> Vec<(String, String)> {
+    std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect()
+}
+
+pub fn without_appimage_env(cmd: &mut Command, inherited: &[(String, String)]) {
+    if !crate::os::SHEDS_APPIMAGE_ENV {
+        return;
+    }
+    let set_by_the_caller: Vec<std::ffi::OsString> = cmd.get_envs().map(|(k, _)| k.to_owned()).collect();
+    for (k, v) in env_changes(inherited) {
+        if set_by_the_caller.iter().any(|s| *s == *k) {
+            continue;
+        }
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+}
+
+fn env_changes(vars: &[(String, String)]) -> Vec<(String, Option<String>)> {
     let get = |name: &str| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
     let (Some(appdir), Some(_)) = (get("APPDIR"), get("APPIMAGE")) else { return Vec::new() };
     let mount = appdir.trim_end_matches('/');
@@ -82,5 +104,19 @@ mod tests {
         assert_eq!(get("PATH"), Some(Some("/opt/node/bin")), "the launch's own value wins");
         assert_eq!(get("CC_STARTED_BY"), Some(Some("app")));
         assert_eq!(get("HOME"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_value_the_caller_set_before_the_scrub_is_kept() {
+        use std::ffi::OsStr;
+        let mut cmd = Command::new("/bin/true");
+        cmd.env("XDG_DATA_DIRS", "/opt/mine/share").env_remove("PATH");
+        without_appimage_env(&mut cmd, &inside_an_appimage());
+        let set: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
+        let get = |k: &str| set.iter().find(|(n, _)| *n == OsStr::new(k)).map(|(_, v)| v.and_then(OsStr::to_str));
+        assert_eq!(get("XDG_DATA_DIRS"), Some(Some("/opt/mine/share")));
+        assert_eq!(get("PATH"), Some(None));
+        assert_eq!(get("APPDIR"), Some(None));
     }
 }

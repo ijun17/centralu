@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SECRETS_FILE, SecretStore } from './secrets.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { withZombie } from '../../process.test-helpers.js'
 
 let dataRoot = ''
 
@@ -215,6 +216,14 @@ describe('temp files a crashed write left behind', () => {
     expect(readdirSync(dataRoot).filter((n) => n.endsWith('.tmp')).sort()).toEqual([`${file}.${process.ppid}-12345678.tmp`, `${file}.backup.tmp`].sort())
     expect(existsSync(path)).toBe(false)
   })
+
+  it.skipIf(process.platform !== 'linux')('removed when their writer ended but is not yet reaped (#2971)', () =>
+    withZombie((ended) => {
+      const left = join(dataRoot, `${SECRETS_FILE}.${ended}-0badc0de.tmp`)
+      writeFileSync(left, 'sk-left-behind', { mode: 0o600 })
+      new SecretStore(dataRoot)
+      expect(existsSync(left)).toBe(false)
+    }))
 
   it('a fresh file under the fixed name of an older build is kept: that build may be writing it during a swap', () => {
     writeFileSync(join(dataRoot, `${SECRETS_FILE}.tmp`), 'the old host, half written')

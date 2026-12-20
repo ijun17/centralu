@@ -264,6 +264,11 @@ fn play_alias_from_a_name_winmm_copies_before_returning(alias: &str) -> bool {
 fn play_sound(_kind: &str) {}
 
 fn spawn_and_reap(cmd: &mut std::process::Command) -> std::io::Result<u32> {
+    spawn_reaped(cmd, &host_proc::appimage::inherited_env())
+}
+
+fn spawn_reaped(cmd: &mut std::process::Command, inherited: &[(String, String)]) -> std::io::Result<u32> {
+    host_proc::appimage::without_appimage_env(cmd, inherited);
     let mut child = cmd.spawn()?;
     let pid = child.id();
     std::thread::spawn(move || {
@@ -345,6 +350,32 @@ mod reaping_tests {
         let pid = open_with_code(Path::new("/usr/bin/true"), "/nowhere/file.rs:3").expect("the editor starts");
         let reaped = crate::host_proc::wait_until(Duration::from_secs(10), || !exists_even_as_a_zombie(pid));
         assert!(reaped, "the editor {pid} was never reaped");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_of_a_window_started_from_an_appimage_gets_none_of_its_environment() {
+        use std::ffi::OsStr;
+        let m = "/tmp/.mount_CentraXYZ";
+        let inherited: Vec<(String, String)> = [
+            ("APPDIR", m.to_string()),
+            ("APPIMAGE", "/home/me/Apps/Centralu.AppImage".to_string()),
+            ("GTK_PATH", format!("{m}/usr/lib/gtk-3.0")),
+            ("XDG_DATA_DIRS", format!("{m}/usr/share:/usr/share")),
+            ("HOME", "/home/me".to_string()),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let mut cmd = std::process::Command::new("/usr/bin/true");
+        super::spawn_reaped(&mut cmd, &inherited).expect("the child starts");
+        let set: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
+        let get = |k: &str| set.iter().find(|(n, _)| *n == OsStr::new(k)).map(|(_, v)| v.and_then(OsStr::to_str));
+        for k in ["APPDIR", "APPIMAGE", "GTK_PATH"] {
+            assert_eq!(get(k), Some(None), "{k} reaches the window's child");
+        }
+        assert_eq!(get("XDG_DATA_DIRS"), Some(Some("/usr/share")));
+        assert_eq!(get("HOME"), None);
     }
 }
 

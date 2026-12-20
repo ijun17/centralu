@@ -12,6 +12,7 @@ import { asObj } from '../../kernel/json-value.js'
 import { processStartTime } from '../../dev-services/instance-lock.js'
 import { whichTool } from '../../env-path.js'
 import { HOST_PLATFORM, pathsOf, type Platform } from '../../os.js'
+import { pidAlive } from '../../os/kill-tree.js'
 import { readZipEntriesFrom, ZipError, zipEntryStart, type ZipEntry } from '../../kernel/zip.js'
 import { isLookupId } from '../acp/profile.js'
 import { InstallFailure } from './failure.js'
@@ -380,19 +381,10 @@ export function ownerGone(rest: string, deps: { alive?: (pid: number) => boolean
   if (pidText === undefined || key === undefined) return false
   const pid = Number(pidText)
   if (!Number.isSafeInteger(pid) || pid <= 0) return false
-  if (!(deps.alive ?? processAlive)(pid)) return true
+  if (!(deps.alive ?? pidAlive)(pid)) return true
   if (key === '0') return false
   const now = (deps.startOf ?? processStartTime)(pid)
   return now !== null && startKey(now) !== key
-}
-
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return (err instanceof Error ? Reflect.get(err, 'code') : undefined) === 'EPERM'
-  }
 }
 
 async function removeOtherVersions(home: AgyHome): Promise<void> {
