@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hungHolderAlive, hungListening } from '../links/fake-registry.test-helpers.js'
 import { parseStopLine, readSwitchStatus, stopRemoteHost, type HostControl } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
-import { NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
+import { handOverAnswered, NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
 
 describe('parseStopLine', () => {
   it('reads serve --stop’s line under anything else it printed, and nothing else', () => {
@@ -115,13 +115,17 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
       if (down) throw dropped()
       const answer = await send(cmd)
       if (down) throw dropped()
-      if (answer.stdout.includes('{"v":1,"switch":{"ok":true')) handedOver = true
+      if (handOverAnswered(answer.stdout)) handedOver = true
       return answer
     }
     const { done } = update('9.9.2', { FAKE_HOLD: 'stopped' }, { exec, followMs: 3_000 })
-    await eventually(() => handedOver && existsSync(data('holding')), 60_000)
-    down = true
-    writeFileSync(data('release'), 'go')
+    try {
+      await eventually(() => handedOver && existsSync(data('holding')), 60_000)
+    } finally {
+      down = true
+      writeFileSync(data('release'), 'go')
+      await eventually(() => !existsSync(data('release')), 30_000)
+    }
     await expect(done).rejects.toThrow(/could not be followed to its end from this computer/)
     await eventually(() => running() === '9.9.2' && switchNow().outcome === 'done', 30_000)
     expect(events()).toEqual(['stop 9.9.1 (for update)', 'start 9.9.2'])
