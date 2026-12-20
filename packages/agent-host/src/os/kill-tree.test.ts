@@ -18,15 +18,15 @@ describe('pidAlive', () => {
       expect(pidAlive(parent)).toBe(true)
     }))
 
-  it('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone, and an entry it may not read as alive', () => {
-    const failing = (code: string) => () => {
-      throw Object.assign(new Error(code), { code })
+  it('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone, and one still there whose entry cannot be read (no /proc, hidepid) as alive', () => {
+    const unreadable = () => {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
     }
-    expect(endedPerProcStat(failing('ENOENT'))).toBe(true)
-    expect(endedPerProcStat(failing('ESRCH'))).toBe(true)
-    expect(endedPerProcStat(failing('EACCES'))).toBe(false)
-    expect(endedPerProcStat(() => '4242 (sleep) Z 1 4242 4242')).toBe(true)
-    expect(endedPerProcStat(() => '4242 (a) b) S 1 4242 4242')).toBe(false)
+    expect(endedPerProcStat(unreadable, () => false)).toBe(true)
+    expect(endedPerProcStat(unreadable, () => true)).toBe(false)
+    expect(endedPerProcStat(() => '4242 (sleep) Z 1 4242 4242', () => true)).toBe(true)
+    expect(endedPerProcStat(() => '4242 (sleep) X 1 4242 4242', () => true)).toBe(true)
+    expect(endedPerProcStat(() => '4242 (a) Z) S 1 4242 4242', () => true)).toBe(false)
   })
 })
 
