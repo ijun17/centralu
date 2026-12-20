@@ -297,7 +297,7 @@ function answersSignalZero(pid: number): boolean {
   }
 }
 
-export function endedPerProcStat(stat: () => string, stillThere: () => boolean): boolean {
+function endedPerProcStat(stat: () => string, stillThere: () => boolean): boolean {
   try {
     const state = stat().split(') ').at(-1)?.[0]
     return state === 'Z' || state === 'X'

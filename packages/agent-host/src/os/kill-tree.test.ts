@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS } from './stop-bounds.js'
-import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, endedPerProcStat, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
+import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle as settleOn, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -18,15 +18,34 @@ describe('pidAlive', () => {
       expect(pidAlive(parent)).toBe(true)
     }))
 
-  it('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone, and one still there whose entry cannot be read (no /proc, hidepid) as alive', () => {
-    const unreadable = () => {
-      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+  const NO_SUCH_PROC_ENTRY = 2_000_000_000
+  const signalZero = (...answers: ('there' | 'gone')[]) => {
+    const spy = vi.spyOn(process, 'kill')
+    for (const a of answers) {
+      spy.mockImplementationOnce(() => {
+        if (a === 'gone') throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+        return true
+      })
     }
-    expect(endedPerProcStat(unreadable, () => false)).toBe(true)
-    expect(endedPerProcStat(unreadable, () => true)).toBe(false)
-    expect(endedPerProcStat(() => '4242 (sleep) Z 1 4242 4242', () => true)).toBe(true)
-    expect(endedPerProcStat(() => '4242 (sleep) X 1 4242 4242', () => true)).toBe(true)
-    expect(endedPerProcStat(() => '4242 (a) Z) S 1 4242 4242', () => true)).toBe(false)
+    return spy
+  }
+
+  it.skipIf(process.platform !== 'linux')('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone', () => {
+    const kill = signalZero('there', 'gone')
+    try {
+      expect(pidAlive(NO_SUCH_PROC_ENTRY)).toBe(false)
+    } finally {
+      kill.mockRestore()
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('counts a process whose /proc entry cannot be read but which still answers kill(pid, 0) as alive (no /proc mounted)', () => {
+    const kill = signalZero('there', 'there')
+    try {
+      expect(pidAlive(NO_SUCH_PROC_ENTRY)).toBe(true)
+    } finally {
+      kill.mockRestore()
+    }
   })
 })
 
