@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hungHolderAlive, hungListening } from '../links/fake-registry.test-helpers.js'
 import { parseStopLine, readSwitchStatus, stopRemoteHost, type HostControl } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
-import { NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
+import { handOverAnswered, NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
 
 describe('parseStopLine', () => {
   it('reads serve --stop’s line under anything else it printed, and nothing else', () => {
@@ -108,15 +108,24 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   it('ends on the new version when the link drops once the old host stopped, with no command from the hub after it', async () => {
     await installedAndRunning()
     let down = false
+    let handedOver = false
     const { send } = control()
+    const dropped = () => new Error('ssh: connect to host box port 22: Connection timed out')
     const exec: HostControl['exec'] = async (cmd) => {
-      if (down) throw new Error('ssh: connect to host box port 22: Connection timed out')
-      return send(cmd)
+      if (down) throw dropped()
+      const answer = await send(cmd)
+      if (down) throw dropped()
+      if (handOverAnswered(answer.stdout)) handedOver = true
+      return answer
     }
     const { done } = update('9.9.2', { FAKE_HOLD: 'stopped' }, { exec, followMs: 3_000 })
-    await eventually(() => existsSync(data('holding')), 60_000)
-    down = true
-    writeFileSync(data('release'), 'go')
+    try {
+      await eventually(() => handedOver && existsSync(data('holding')), 60_000)
+    } finally {
+      down = true
+      writeFileSync(data('release'), 'go')
+      await eventually(() => !existsSync(data('release')), 30_000)
+    }
     await expect(done).rejects.toThrow(/could not be followed to its end from this computer/)
     await eventually(() => running() === '9.9.2' && switchNow().outcome === 'done', 30_000)
     expect(events()).toEqual(['stop 9.9.1 (for update)', 'start 9.9.2'])

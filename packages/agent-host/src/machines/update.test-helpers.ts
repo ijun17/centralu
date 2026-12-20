@@ -12,6 +12,8 @@ import { eventually } from '../../../../tooling/test-timing.js'
 export const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packaging/npm/centralu/bin/serve.mjs')
 export const NODE_V = '24.21.0'
 
+export const handOverAnswered = (stdout: string): boolean => stdout.includes('"switch":{')
+
 export function updateOverFakeSsh() {
   let root: string
   let home: string
@@ -107,7 +109,7 @@ export function updateOverFakeSsh() {
     return async (cmd) => {
       if (gone) return new Promise<never>(() => {})
       const r = await send(cmd)
-      gone = r.stdout.includes('"switch":{')
+      gone = handOverAnswered(r.stdout)
       return r
     }
   }
