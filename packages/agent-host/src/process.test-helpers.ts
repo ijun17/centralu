@@ -14,7 +14,8 @@ export async function withZombie<T>(use: (ended: number, parent: number) => T | 
   try {
     const ended = Number((await new Promise<string>((resolve) => parent.stdout.once('data', (d: Buffer) => resolve(d.toString())))).trim())
     await eventually(() => readFileSync(`/proc/${ended}/stat`, 'utf8').split(') ').at(-1)?.[0] === 'Z')
-    return await use(ended, parent.pid ?? 0)
+    if (parent.pid === undefined) throw new Error('the shell that holds the zombie did not start')
+    return await use(ended, parent.pid)
   } finally {
     parent.kill('SIGKILL')
   }
