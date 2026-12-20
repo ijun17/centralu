@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS } from './stop-bounds.js'
-import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
+import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, endedPerProcStat, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle as settleOn, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -17,6 +17,17 @@ describe('pidAlive', () => {
       expect(pidAlive(ended)).toBe(false)
       expect(pidAlive(parent)).toBe(true)
     }))
+
+  it('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone, and an entry it may not read as alive', () => {
+    const failing = (code: string) => () => {
+      throw Object.assign(new Error(code), { code })
+    }
+    expect(endedPerProcStat(failing('ENOENT'))).toBe(true)
+    expect(endedPerProcStat(failing('ESRCH'))).toBe(true)
+    expect(endedPerProcStat(failing('EACCES'))).toBe(false)
+    expect(endedPerProcStat(() => '4242 (sleep) Z 1 4242 4242')).toBe(true)
+    expect(endedPerProcStat(() => '4242 (a) b) S 1 4242 4242')).toBe(false)
+  })
 })
 
 describe('killTargets', () => {

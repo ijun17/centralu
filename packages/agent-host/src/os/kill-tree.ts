@@ -289,15 +289,16 @@ export function pidAlive(pid: number): boolean {
   } catch (e) {
     return errnoCode(e) === 'EPERM'
   }
-  return process.platform !== 'linux' || !endedButNotReaped(pid)
+  return process.platform !== 'linux' || !endedPerProcStat(() => readFileSync(`/proc/${pid}/stat`, 'utf8'))
 }
 
-function endedButNotReaped(pid: number): boolean {
+export function endedPerProcStat(stat: () => string): boolean {
   try {
-    const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.[0]
+    const state = stat().split(') ').at(-1)?.[0]
     return state === 'Z' || state === 'X'
-  } catch {
-    return false
+  } catch (e) {
+    const code = errnoCode(e)
+    return code === 'ENOENT' || code === 'ESRCH'
   }
 }
 
