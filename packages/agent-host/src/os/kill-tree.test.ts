@@ -17,6 +17,36 @@ describe('pidAlive', () => {
       expect(pidAlive(ended)).toBe(false)
       expect(pidAlive(parent)).toBe(true)
     }))
+
+  const NO_SUCH_PROC_ENTRY = 2_000_000_000
+  const signalZero = (...answers: ('there' | 'gone')[]) => {
+    const spy = vi.spyOn(process, 'kill')
+    for (const a of answers) {
+      spy.mockImplementationOnce(() => {
+        if (a === 'gone') throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+        return true
+      })
+    }
+    return spy
+  }
+
+  it.skipIf(process.platform !== 'linux')('counts a process reaped between kill(pid, 0) and the read of its /proc entry as gone', () => {
+    const kill = signalZero('there', 'gone')
+    try {
+      expect(pidAlive(NO_SUCH_PROC_ENTRY)).toBe(false)
+    } finally {
+      kill.mockRestore()
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('counts a process whose /proc entry cannot be read but which still answers kill(pid, 0) as alive (no /proc mounted)', () => {
+    const kill = signalZero('there', 'there')
+    try {
+      expect(pidAlive(NO_SUCH_PROC_ENTRY)).toBe(true)
+    } finally {
+      kill.mockRestore()
+    }
+  })
 })
 
 describe('killTargets', () => {

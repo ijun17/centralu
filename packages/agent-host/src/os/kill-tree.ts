@@ -284,20 +284,25 @@ export const leftoverOs = (run: typeof runFile, table: () => TableReader | undef
 }
 
 export function pidAlive(pid: number): boolean {
+  if (!answersSignalZero(pid)) return false
+  return process.platform !== 'linux' || !endedPerProcStat(() => readFileSync(`/proc/${pid}/stat`, 'utf8'), () => answersSignalZero(pid))
+}
+
+function answersSignalZero(pid: number): boolean {
   try {
     process.kill(pid, 0)
+    return true
   } catch (e) {
     return errnoCode(e) === 'EPERM'
   }
-  return process.platform !== 'linux' || !endedButNotReaped(pid)
 }
 
-function endedButNotReaped(pid: number): boolean {
+function endedPerProcStat(stat: () => string, stillThere: () => boolean): boolean {
   try {
-    const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.[0]
+    const state = stat().split(') ').at(-1)?.[0]
     return state === 'Z' || state === 'X'
   } catch {
-    return false
+    return !stillThere()
   }
 }
 
