@@ -258,14 +258,15 @@ describe('the link client (#82)', () => {
     await expect(c.call('fail', {})).rejects.toMatchObject({ code: 'session_not_found', message: 'nope', retryable: false, data: { x: 1 } })
   })
 
-  it('reports a refused token and a refused protocol, and does not retry either', async () => {
+  it('reports a refused protocol and does not retry it; a stale token is not refused but redialed, since the host does not prove it holds it', async () => {
     const { port } = await host()
-    const sockets = counted()
-    const wrong = client(port, { token: 'stale', WebSocketImpl: sockets.Counted })
+    const stale = counted()
+    const wrong = client(port, { token: 'stale', WebSocketImpl: stale.Counted })
     wrong.c.connect()
-    await eventually(() => wrong.seen.refusals.length === 1)
-    expect(wrong.seen.refusals[0]).toMatchObject({ code: 4001 })
+    await eventually(() => stale.opened.n >= 2)
+    wrong.c.close()
 
+    const sockets = counted()
     const other = client(port, { protocolVersion: PROTOCOL_VERSION + 1, WebSocketImpl: sockets.Counted })
     other.c.connect()
     await eventually(() => other.seen.refusals.length === 1)
@@ -274,8 +275,8 @@ describe('the link client (#82)', () => {
       error: { code: 'version_mismatch', data: { protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' } },
     })
     await retriesPassed(2)
-    expect(sockets.opened.n).toBe(2)
-    expect(wrong.seen.refusals).toHaveLength(1)
+    expect(sockets.opened.n).toBe(1)
+    expect(wrong.seen.refusals).toEqual([])
     expect(other.seen.refusals).toHaveLength(1)
     expect(wrong.c.connected || other.c.connected).toBe(false)
   })

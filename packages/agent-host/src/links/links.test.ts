@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
 import { answerReadsWith } from '../sessions/manager.test-helpers.js'
-import WsSocket, { WebSocketServer } from 'ws'
+import { WebSocketServer } from 'ws'
 import { execFileSync } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -506,12 +506,11 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it('tells a PowerShell machine’s person to type centralu.cmd and npm.cmd, never the bare names a default execution policy blocks (#688)', async () => {
-    const remote = await remoteHost()
     const store = new Store()
     storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'powershell' }, addedAt: 1, acceptedVersions: null })
-    const hub = await hubHost(() => lineFor(remote.port, { token: 'rotated-but-serve-keeps-the-old-one' }), store, false)
-    await eventually(() => status(hub) === 'refused')
-    expect(hub.links.list()[0]!.error).toMatch(/restart `centralu\.cmd serve` there/)
+    const hub = await hubHost(() => lineFor(1, { hostRunning: false }), store, false)
+    await eventually(() => status(hub) === 'not_running')
+    expect(hub.links.list()[0]!.error).toMatch(/no `centralu\.cmd serve` is running there/)
     const dev = await hubHost(() => lineFor(1), store, false, {
       installer: { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '', registry: {} },
       tunnelFor: () => Object.assign(new DirectTunnel(() => lineFor(1)), { exec: async () => ({ code: 0, stderr: '', stdout: '' }) }),
@@ -520,35 +519,26 @@ describe('a hub linked to another host (#82)', () => {
     await expect((await ui(dev.port)).call('machines.install', { machineId: 'm1' })).rejects.toThrow(/\(npm\.cmd i -g centralu\)/)
   })
 
-  it('a refused token asks the remote again once, then reports and backs off instead of looping', async () => {
+  it('a token rotated there reads as the host not proving it holds it, and the hub backs off instead of looping (#2980)', async () => {
     const remote = await remoteHost()
-    const timeline: string[] = []
     const asks: number[] = []
-    const refusals: number[] = []
-    class Noting extends WsSocket {
-      constructor(...args: ConstructorParameters<typeof WsSocket>) {
-        super(...args)
-        this.on('close', (code) => void (code === 4001 && refusals.push(performance.now())))
-      }
-    }
+    const gaveUp: number[] = []
     const hub = await hubHost(
       () => {
-        timeline.push('ask')
         asks.push(performance.now())
         return lineFor(remote.port, { token: 'rotated-but-serve-keeps-the-old-one' })
       },
       new Store(),
       true,
       {
-        log: (l) => void (l.includes(': refused: ') && timeline.push('refused')),
-        client: { maxBackoffMs: 100, WebSocketImpl: Noting as unknown as typeof WsSocket },
+        log: (l) => void (l.includes('did not answer on the link') && gaveUp.push(performance.now())),
+        client: { maxBackoffMs: 20 },
       },
     )
-    await eventually(() => status(hub) === 'refused')
-    expect(hub.links.list()[0]!.error).toMatch(/restart `centralu serve` there/)
-    expect(timeline.indexOf('refused')).toBe(2)
-    await eventually(() => asks.length >= 5)
-    const waits = [2, 3, 4].map((k) => asks[k]! - refusals[k - 1]!)
+    await eventually(() => status(hub) === 'unreachable' && gaveUp.length > 0)
+    expect(hub.links.list()[0]!.error).toBe("Remote box's host did not answer on the link (the forward's port answered without proving it is the machine's host); asking the machine again")
+    await eventually(() => asks.length >= 4)
+    const waits = [1, 2, 3].map((k) => asks[k]! - gaveUp[k - 1]!)
     expect(waits[0]).toBeGreaterThanOrEqual(45)
     expect(waits[1]).toBeGreaterThanOrEqual(95)
     expect(waits[2]).toBeGreaterThanOrEqual(190)
@@ -2856,8 +2846,10 @@ describe('the machine commands on a real hub (#1219)', () => {
 })
 
 describe('machines.revokeCredential (#1405)', () => {
+  const HUB_SECRET = 'c'.repeat(43)
+  const hubHolds = (): FullCredential[] => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(HUB_SECRET) }]
   async function setup() {
-    const remote = await remoteHost()
+    const remote = await remoteHost(0, new Store(), { full: hubHolds })
     const runs: string[] = []
     let held = ['aaaa1111', 'bbbb2222']
     const exec = async (cmd: string) => {
@@ -2868,7 +2860,7 @@ describe('machines.revokeCredential (#1405)', () => {
       return { code: revoked ? 0 : 1, stderr: '', stdout: `${JSON.stringify({ v: 1, revoked, id })}\n` }
     }
     const others = () => ['aaaa1111', 'bbbb2222'].map((id) => ({ id, label: id === 'aaaa1111' ? 'hub:studio' : 'agent-script', created: 5, replaced: false }))
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { credential: 'cccc3333', others: others() })), { exec })
+    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', others: others() })), { exec })
     const hub = await hubHost(() => lineFor(remote.port), new Store(), true, { tunnelFor: () => tunnel })
     await eventually(() => status(hub) === 'connected')
     return { hub, u: await ui(hub.port), runs }
@@ -2912,8 +2904,8 @@ describe('machines.revokeCredential (#1405)', () => {
 
   async function serveMachine(start: ListedCredential[], o: { without?: string[] } = {}) {
     let listed = start
-    const remote = await remoteHost(0, new Store(), { credentials: () => listed, ...(o.without ? { without: o.without } : {}) })
-    const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => listed, ...(o.without ? { without: o.without } : {}) })
+    const line = () => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const hub = await hubHost(line, new Store(), true, { credentialsMs: 20 })
     await eventually(() => status(hub) === 'connected')
     return { hub, set: (next: ListedCredential[]) => (listed = next) }
@@ -2922,11 +2914,11 @@ describe('machines.revokeCredential (#1405)', () => {
   const own = cred('cccc3333', 'hub:hub-mac-0123abcd', true)
 
   it('remembers what the person withdrew from the row across a restart of the hub, so a record the host keeps does not bring it back (#1712)', async () => {
-    const remote = await remoteHost(0, new Store(), { credentials: () => [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] })
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] })
     const store = new Store()
     const exec = async () => ({ code: 0, stderr: '', stdout: `${JSON.stringify({ v: 1, revoked: true, id: 'aaaa1111' })}
 ` })
-    const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
+    const line = () => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const tunnelFor = () => Object.assign(new DirectTunnel(line), { exec })
     const first = await hubHost(line, store, true, { tunnelFor, credentialsMs: 60_000 })
     await eventually(() => first.links.list()[0]!.otherCredentials?.some((c) => c.id === 'aaaa1111') === true)
@@ -2940,12 +2932,12 @@ describe('machines.revokeCredential (#1405)', () => {
 
   it('keeps what the person withdrew until the machine’s host holds no record of it, however long no hub read it, and forgets it then (#1712)', async () => {
     let record: string[] = ['aaaa1111']
-    const remote = await remoteHost(0, new Store(), {
+    const remote = await remoteHost(0, new Store(), { full: hubHolds,
       credentials: () => ({ credentials: [own, ...record.map((id) => ({ ...cred(id, 'agent-script'), gone: true }))], usedIds: record }),
     })
     const store = new Store()
     store.settings.setAppSetting('links.revoked.m1', JSON.stringify({ aaaa1111: Date.now() - 20 * 24 * 60 * 60 * 1000 }))
-    const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
+    const line = () => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const hub = await hubHost(line, store, true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
     await new Promise((r) => setTimeout(r, 120))
@@ -2957,10 +2949,10 @@ describe('machines.revokeCredential (#1405)', () => {
   })
 
   it('keeps a withdrawal for a host that does not say its ids, 20 days on', async () => {
-    const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] }) })
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => ({ credentials: [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] }) })
     const store = new Store()
     store.settings.setAppSetting('links.revoked.m1', JSON.stringify({ aaaa1111: Date.now() - 20 * DAY_MS }))
-    const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
+    const line = () => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const hub = await hubHost(line, store, true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
     await new Promise((r) => setTimeout(r, 120))
@@ -3050,8 +3042,8 @@ describe('machines.revokeCredential (#1405)', () => {
       { id: 'abab1212', label, created: 3 },
       { id: 'efef3434', label: 'hub:studio-89abcdef', created: 4 },
     ]
-    const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: [own], usedUnderHubLabels: used }) })
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => ({ credentials: [own], usedUnderHubLabels: used }) })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
     await eventually(() => (hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
     const row = hub.links.list()[0]!
     expect(row.otherCredentials).toEqual([{ id: 'abab1212', label, created: 3, replaced: false, gone: true, hubsName: true }])
@@ -3061,8 +3053,8 @@ describe('machines.revokeCredential (#1405)', () => {
   it("lists one that reuses this hub's credential id with another secret, as gone, and the hub's own is still not listed", async () => {
     const label = 'hub:hub-mac-0123abcd'
     const other = verifierOf('another secret of that user')
-    const mine = verifierOf(TOKEN)
-    const remote = await remoteHost(0, new Store(), {
+    const mine = verifierOf(HUB_SECRET)
+    const remote = await remoteHost(0, new Store(), { full: hubHolds,
       credentials: (nonce) =>
         ({
           credentials: [{ ...own, check: credentialCheck(mine, nonce!) }],
@@ -3072,7 +3064,7 @@ describe('machines.revokeCredential (#1405)', () => {
           ],
         }),
     })
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
     await eventually(() => (hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
     const row = hub.links.list()[0]!
     expect(row.otherCredentials).toEqual([{ id: 'cccc3333', label, created: 3, replaced: false, gone: true, hubsName: true }])
@@ -3083,15 +3075,15 @@ describe('machines.revokeCredential (#1405)', () => {
   it("lists a live entry that reuses this hub's credential id with another secret, and says its own is gone when only that is left", async () => {
     const label = 'hub:hub-mac-0123abcd'
     const other = verifierOf('another secret of that user')
-    const mine = verifierOf(TOKEN)
+    const mine = verifierOf(HUB_SECRET)
     let ownStays = true
-    const remote = await remoteHost(0, new Store(), {
+    const remote = await remoteHost(0, new Store(), { full: hubHolds,
       credentials: (nonce) =>
         ({
           credentials: [...(ownStays ? [{ ...own, check: credentialCheck(mine, nonce!) }] : []), { ...cred('cccc3333', label, true), check: credentialCheck(other, nonce!) }],
         }),
     })
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
     await eventually(() => (hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
     expect(hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'cccc3333', label, created: 7, replaced: true, hubsName: true }])
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
@@ -3104,12 +3096,12 @@ describe('machines.revokeCredential (#1405)', () => {
     const publicKey = 'K'.repeat(43)
 
     it('is listed, live or used and gone, beside the hub’s own, which is still not listed', async () => {
-      const mine = verifierOf(TOKEN)
+      const mine = verifierOf(HUB_SECRET)
       let gone = false
-      const remote = await remoteHost(0, new Store(), {
+      const remote = await remoteHost(0, new Store(), { full: hubHolds,
         credentials: (nonce) => ({ credentials: [{ ...own, check: credentialCheck(mine, nonce!) }, { id: 'cccc3333', label, created: 9, replaced: false, publicKey, ...(gone ? { gone: true } : {}) }] }),
       })
-      const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
+      const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
       await expect.poll(() => hub.links.list()[0]!.otherCredentials, { timeout: 3000 * SLOW }).toEqual([{ id: 'cccc3333', label, created: 9, replaced: false, hubsName: true }])
       expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
       gone = true
@@ -3118,8 +3110,8 @@ describe('machines.revokeCredential (#1405)', () => {
     })
 
     it('is listed as used and gone when only the host’s record of its use names it, under the hub’s label', async () => {
-      const mine = verifierOf(TOKEN)
-      const remote = await remoteHost(0, new Store(), {
+      const mine = verifierOf(HUB_SECRET)
+      const remote = await remoteHost(0, new Store(), { full: hubHolds,
         credentials: (nonce) => ({
           credentials: [{ ...own, check: credentialCheck(mine, nonce!) }],
           usedUnderHubLabels: [
@@ -3128,22 +3120,22 @@ describe('machines.revokeCredential (#1405)', () => {
           ],
         }),
       })
-      const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
+      const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 20 })
       await expect.poll(() => hub.links.list()[0]!.otherCredentials, { timeout: 3000 * SLOW }).toEqual([{ id: 'cccc3333', label, created: 3, replaced: false, gone: true, hubsName: true }])
       expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
     })
   })
 
   it("keeps taking its own credential for its own across a read that cannot be read there, though the list was checked under an earlier nonce", async () => {
-    const mine = verifierOf(TOKEN)
+    const mine = verifierOf(HUB_SECRET)
     let unreadable = false
-    const remote = await remoteHost(0, new Store(), {
+    const remote = await remoteHost(0, new Store(), { full: hubHolds,
       credentials: (nonce) =>
         unreadable
           ? { credentials: null, unreadable: 'EACCES' }
           : { credentials: [{ ...own, check: credentialCheck(mine, nonce!) }, cred('dddd4444', 'window')] },
     })
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: own.label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: own.label, others: [] }), new Store(), true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
     unreadable = true
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
@@ -3153,8 +3145,8 @@ describe('machines.revokeCredential (#1405)', () => {
 
   it("says the machine's credential file cannot be read, keeps the last list, and does not take its own for gone", async () => {
     let report: Partial<CredentialsReport> = { credentials: [own, cred('dddd4444', 'window')] }
-    const remote = await remoteHost(0, new Store(), { credentials: () => report })
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: own.label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => report })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: own.label, others: [] }), new Store(), true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
     expect(hub.links.list()[0]!.credentialFileUnreadable).toBe(false)
     report = { credentials: null, unreadable: 'EACCES' }
@@ -3168,7 +3160,7 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => !hub.links.list()[0]!.credentialFileUnreadable)
   })
 
-  it('reads a link closed because the machine cannot read its credential file as that, not as its credential withdrawn', async () => {
+  it('marks a machine that cannot read its credential file as that, not as its credential withdrawn; its link then reads as the host not proving it holds the key (#2980)', async () => {
     const label = 'hub:hub-mac-0123abcd'
     const token = 'c'.repeat(43)
     const listed: FullCredential[] = [{ id: 'cccc3333', label, verifier: verifierOf(token) }]
@@ -3181,7 +3173,7 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => status(hub) === 'connected')
     unreadable = true
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
-    await eventually(() => /cannot read its credential file/.test(hub.links.list()[0]!.error ?? ''))
+    await eventually(() => /answered without proving it is the machine's host/.test(hub.links.list()[0]!.error ?? ''))
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
   })
 
@@ -3222,13 +3214,13 @@ describe('machines.revokeCredential (#1405)', () => {
 
     async function machine(listed: (nonce?: string) => ListedCredential[] | Partial<CredentialsReport>) {
       let reads = 0
-      const remote = await remoteHost(0, new Store(), {
+      const remote = await remoteHost(0, new Store(), { full: hubHolds,
         credentials: (nonce) => listed(nonce),
         onCall: (m) => {
           if (m === 'host.credentials') reads++
         },
       })
-      const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
+      const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
       await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
       return { remote, hub, reads: () => reads }
     }
@@ -3252,13 +3244,13 @@ describe('machines.revokeCredential (#1405)', () => {
 
     it('shows a use told of as held while the read fails, and as used and withdrawn once a read answered without it', async () => {
       let answers = false
-      const remote = await remoteHost(0, new Store(), {
+      const remote = await remoteHost(0, new Store(), { full: hubHolds,
         credentials: () => {
           if (!answers) throw new Error('the read fails')
           return { credentials: [own], usedIds: [] }
         },
       })
-      const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
+      const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
       await eventually(() => status(hub) === 'connected')
       remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
@@ -3291,10 +3283,10 @@ describe('machines.revokeCredential (#1405)', () => {
       let stopped = false
       const m = await machine((nonce) => {
         if (stopped) throw new Error('the host stopped')
-        return [{ ...own, check: credentialCheck(verifierOf(TOKEN), nonce!) }]
+        return [{ ...own, check: credentialCheck(verifierOf(HUB_SECRET), nonce!) }]
       })
       stopped = true
-      m.remote.server.broadcast(told('cccc3333', TOKEN, { label }))
+      m.remote.server.broadcast(told('cccc3333', HUB_SECRET, { label }))
       m.remote.server.broadcast(told('cccc3333', 'another secret', { label, nonce: 'b3RoZXJub25jZQ' }))
       await eventually(() => (m.hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
       expect(m.hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'cccc3333', label, created: 9, replaced: false, hubsName: true }])
@@ -3317,8 +3309,8 @@ describe('machines.revokeCredential (#1405)', () => {
     it('keeps what it was told when a host that started again has no record of it, and drops it when the host has', async () => {
       let ids: string[] | undefined = []
       let listed: ListedCredential[] = [own]
-      const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: listed, usedIds: ids }) })
-      const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
+      const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => ({ credentials: listed, usedIds: ids }) })
+      const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
       await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
       remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
