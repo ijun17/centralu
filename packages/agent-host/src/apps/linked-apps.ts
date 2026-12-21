@@ -266,7 +266,6 @@ export class LinkedApps {
       const r = LinkedAppCallResult.safeParse(raw)
       if (!r.success) return { notLookedUp: `${hit.peer.name} answered in a form this computer does not read.` }
       if (r.data.status === 'running') return 'running'
-      this.lost.delete(runId)
       return outcome(r.data, hit.peer.name)
     } catch {
       return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
