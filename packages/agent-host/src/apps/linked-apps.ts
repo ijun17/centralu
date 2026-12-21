@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
-import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp, displayName } from '@cc/protocol'
+import { LinkedAppCallResult, LinkedAppsResult, type ExternalAppInfo, type LinkedApp, displayName } from '@cc/protocol'
 import { NOT_REACHABLE } from '../links/machine-reach.js'
 import type { AppCallOutcome, AppRef } from './external/runtime.js'
-import { LOOKUP_MS, awayRefusal } from '../links/machine-reach.js'
+import { LOOKUP_MS, awayRefusal, runNotLookedUp } from '../links/machine-reach.js'
 import { qualify, splitQualified } from '../links/machine-ids.js'
 import type { AppsPeer } from '../links/linked-hubs.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
@@ -257,19 +257,19 @@ export class LinkedApps {
     for (const id of this.lost) if (this.lost.size > LOST_KEPT) this.lost.delete(id)
   }
 
-  async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running'> {
+  async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return failed(runId, 'That app is not offered to this session from its computer now.')
-    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, `run ${runId} cannot be looked up`))
+    if (!hit) return { notLookedUp: 'That app is not offered to this session from its computer now.' }
+    if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)
-      if (!r.success) return failed(runId, `${hit.peer.name} answered in a form this computer does not read.`)
+      if (!r.success) return { notLookedUp: `${hit.peer.name} answered in a form this computer does not read.` }
       if (r.data.status === 'running') return 'running'
       this.lost.delete(runId)
       return outcome(r.data, hit.peer.name)
-    } catch (err) {
-      return failed(runId, `${hit.peer.name}: ${oneLineText(errorMessage(err), 500)}`)
+    } catch {
+      return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
     }
   }
 

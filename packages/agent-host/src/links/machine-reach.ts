@@ -40,3 +40,6 @@ export const awayRefusal = (machine: string, so: string): string => unreachableS
 export const LINK_BACK = 'Try again once its link is back.'
 
 export const unreachableSentence = (machine: string, detail: string): string => `${machine} is ${NOT_REACHABLE}${detail}. ${LINK_BACK}`
+
+export const runNotLookedUp = (machine: string, runId: string): string =>
+  `${machine} is ${NOT_REACHABLE}, so run ${runId} cannot be looked up; it has not been reported finished. Check again once ${machine} is back.`
