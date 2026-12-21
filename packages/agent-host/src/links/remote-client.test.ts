@@ -36,6 +36,13 @@ function client(port: number, extra: Partial<ConstructorParameters<typeof Remote
   return { c, seen }
 }
 
+const proves = (ws: WebSocket, raw: unknown): boolean => {
+  const f = JSON.parse(String(raw)) as { kind?: string; nonce?: string }
+  if (f.kind !== 'prove') return false
+  ws.send(JSON.stringify({ kind: 'proof', nonce: f.nonce, mac: hostProof(TOKEN, String(f.nonce)) }))
+  return true
+}
+
 const ev = (text: string) => ({ type: 'message_delta' as const, sessionId: 's1', role: 'assistant' as const, text })
 
 function counted() {
@@ -158,7 +165,8 @@ describe('the link client (#82)', () => {
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     wss.on('connection', (ws) => {
-      ws.on('message', () => {
+      ws.on('message', (d) => {
+        if (proves(ws, d)) return
         ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0, streamEpoch: 'e' }))
         ws.close(1011)
       })
@@ -250,14 +258,15 @@ describe('the link client (#82)', () => {
     await expect(c.call('fail', {})).rejects.toMatchObject({ code: 'session_not_found', message: 'nope', retryable: false, data: { x: 1 } })
   })
 
-  it('reports a refused token and a refused protocol, and does not retry either', async () => {
+  it('reports a refused protocol and does not retry it; a stale token is not refused but redialed, since the host does not prove it holds it', async () => {
     const { port } = await host()
-    const sockets = counted()
-    const wrong = client(port, { token: 'stale', WebSocketImpl: sockets.Counted })
+    const stale = counted()
+    const wrong = client(port, { token: 'stale', WebSocketImpl: stale.Counted })
     wrong.c.connect()
-    await eventually(() => wrong.seen.refusals.length === 1)
-    expect(wrong.seen.refusals[0]).toMatchObject({ code: 4001 })
+    await eventually(() => stale.opened.n >= 2)
+    wrong.c.close()
 
+    const sockets = counted()
     const other = client(port, { protocolVersion: PROTOCOL_VERSION + 1, WebSocketImpl: sockets.Counted })
     other.c.connect()
     await eventually(() => other.seen.refusals.length === 1)
@@ -266,8 +275,8 @@ describe('the link client (#82)', () => {
       error: { code: 'version_mismatch', data: { protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' } },
     })
     await retriesPassed(2)
-    expect(sockets.opened.n).toBe(2)
-    expect(wrong.seen.refusals).toHaveLength(1)
+    expect(sockets.opened.n).toBe(1)
+    expect(wrong.seen.refusals).toEqual([])
     expect(other.seen.refusals).toHaveLength(1)
     expect(wrong.c.connected || other.c.connected).toBe(false)
   })
@@ -278,6 +287,7 @@ describe('the link client (#82)', () => {
     const fromHub: unknown[] = []
     wss.on('connection', (ws) => {
       ws.on('message', (d) => {
+        if (proves(ws, d)) return
         const f = JSON.parse(String(d)) as { kind: string }
         fromHub.push(f)
         if (f.kind === 'hello') {
@@ -405,7 +415,7 @@ describe('a host asked to prove it holds the token (#838)', () => {
 
   it('the real host proves it, and the link comes up as before', async () => {
     const { port } = await host()
-    const { c, seen } = client(port, { proveHost: true })
+    const { c, seen } = client(port)
     c.connect()
     await eventually(() => c.connected)
     expect(seen.hellos).toHaveLength(1)
@@ -418,7 +428,7 @@ describe('a host asked to prove it holds the token (#838)', () => {
       () => ({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0 }),
     ]) {
       const s = await squatter(answer)
-      const { c } = client(s.port, { proveHost: true, handshakeTimeoutMs: 300 })
+      const { c } = client(s.port, { handshakeTimeoutMs: 300 })
       c.connect()
       await eventually(() => s.conns[0]?.closed && s.got.length >= 2)
       expect(c.connected).toBe(false)
@@ -448,7 +458,7 @@ describe('a host the hub paired with proves under its credential (#1405)', () =>
       })
     })
     const port = (wss.address() as { port: number }).port
-    const { c } = client(port, { proveHost: true, credential: 'abcd1234' })
+    const { c } = client(port, { credential: 'abcd1234' })
     c.connect()
     await eventually(() => c.connected)
     expect(got[0]).toMatchObject({ kind: 'prove', credential: 'abcd1234' })
@@ -456,7 +466,7 @@ describe('a host the hub paired with proves under its credential (#1405)', () =>
     c.close()
     right = false
     got.length = 0
-    const { c: d } = client(port, { proveHost: true, credential: 'abcd1234', handshakeTimeoutMs: 300 })
+    const { c: d } = client(port, { credential: 'abcd1234', handshakeTimeoutMs: 300 })
     d.connect()
     await eventually(() => got.length >= 2)
     expect(d.connected).toBe(false)

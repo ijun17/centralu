@@ -391,7 +391,7 @@ export class LinkedMachineConnection {
   private connectClient(endpoint: Endpoint): void {
     const idle = this.socket !== null && this.socket === this.gaveUp ? this.socket : null
     this.gaveUp = null
-    if (idle && idle.provesHost === (endpoint.line.proof === true)) {
+    if (idle) {
       idle.updateEndpoint(endpoint.url, endpoint.token, endpoint.line.credential)
       return
     }
@@ -404,7 +404,6 @@ export class LinkedMachineConnection {
         ...this.deps.client,
         url: endpoint.url,
         token: endpoint.token,
-        proveHost: endpoint.line.proof === true,
         ...(endpoint.line.credential ? { credential: endpoint.line.credential } : {}),
       },
       {

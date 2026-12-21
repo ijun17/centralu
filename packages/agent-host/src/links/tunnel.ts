@@ -27,7 +27,6 @@ export type ConnectionLine = {
   install?: RemoteInstall
   autostart?: RemoteAutostart
   takes?: string[]
-  proof?: boolean
   stopped?: RemoteStop
   starting?: StoreWork
 }
@@ -92,7 +91,6 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
         hostRunning: o.hostRunning === true,
         ...(install ? { install } : {}),
         ...(autostart ? { autostart } : {}),
-        ...((o as { proof?: unknown }).proof === true ? { proof: true } : {}),
         ...stoppedOf((o as { stopped?: unknown }).stopped),
         ...startingOf((o as { starting?: unknown }).starting),
         ...takesOf((o as { takes?: unknown }).takes),

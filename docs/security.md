@@ -98,10 +98,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ### Local transport
 
 - **The host listens on loopback, behind a token, and proves itself before a hub sends one.** A browser also needs an
-  allowed `Origin`, and `Origin: null` is refused. A hub asks a linked host for the proof when its connection line says
-  `proof`, and then sends its credential only to a host that proved it holds the key. Every launcher of the current
-  protocol writes `proof`; a line without it would get the credential unproven. Guard: `transport/server.test.ts`,
-  `transport/link-proof.test.ts`.
+  allowed `Origin`, and `Origin: null` is refused. A hub always asks a linked host for the proof, and sends its
+  credential only to a host that proved it holds the key. Guard: `transport/server.test.ts`,
+  `transport/link-proof.test.ts`, `links/remote-client.test.ts`.
 - **A socket cannot hold the host's memory or a slot without end.** Before its hello it may send one small frame, in
   limited time, with a limited number waiting at once. Guard: `transport/server.test.ts`.
 - **A loopback port is not per user.** Any user of the machine can reach it, so a page given a credential is for a

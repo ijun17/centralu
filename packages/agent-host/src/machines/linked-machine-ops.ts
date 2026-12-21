@@ -356,7 +356,7 @@ export class LinkedMachine extends LinkedMachineLife {
         resolve(v)
       }
       const client = new RemoteClient(
-        { ...this.deps.client, url: e.url, token: e.token, proveHost: e.line.proof === true, handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
+        { ...this.deps.client, url: e.url, token: e.token, handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
         { hello: () => void client.call('host.activity', {}).then(read, failed).then(done), refused: () => done({ activity: null, cannot: false }) },
       )
       const timer = setTimeout(() => done({ activity: null, cannot: false }), 8_000)

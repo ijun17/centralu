@@ -29,7 +29,6 @@ export type RemoteClientOptions = {
   redials?: number
   stableMs?: number
   protocolVersion?: number
-  proveHost?: boolean
   credential?: string
 }
 
@@ -76,10 +75,6 @@ export class RemoteClient {
     return this.ready
   }
 
-  get provesHost(): boolean {
-    return this.opts.proveHost === true
-  }
-
   connect(): void {
     if (this.closed || this.ws) return
     this.clearTimers()
@@ -91,12 +86,8 @@ export class RemoteClient {
     this.handshakeTimer = setTimeout(() => this.lost(ws, 'no answer to hello'), this.opts.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS)
     ws.on('open', () => {
       if (this.ws !== ws) return
-      if (this.opts.proveHost) {
-        this.proving = proofNonce()
-        ws.send(JSON.stringify({ kind: 'prove', nonce: this.proving, ...(this.opts.credential ? { credential: this.opts.credential } : {}) }))
-        return
-      }
-      this.sendHello(ws)
+      this.proving = proofNonce()
+      ws.send(JSON.stringify({ kind: 'prove', nonce: this.proving, ...(this.opts.credential ? { credential: this.opts.credential } : {}) }))
     })
     ws.on('message', (data) => {
       if (this.ws !== ws) return
