@@ -34,6 +34,7 @@ export async function linkedRunStatus(linked: LinkedApps, sessionId: string, ref
   if (o === 'running') {
     return { content: [{ type: 'text', text: texts.runRunning(runId) }], isError: false, structuredContent: { runId, status: 'running' } }
   }
+  if ('notLookedUp' in o) return failure(o.notLookedUp)
   if (o.status === 'rejected' && !o.result) return failure(o.error ?? unknownRun(runId))
   const done = toResult(o, texts)
   return {

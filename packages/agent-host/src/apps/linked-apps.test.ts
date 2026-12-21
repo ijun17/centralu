@@ -164,6 +164,23 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await eventually(async () => text(await live.call('app-board', 'run_status', { run_id: runId })).includes('released'))
   })
 
+  it('answers run_status while the machine is away that the run cannot be looked up, never that it has finished (#2940)', async () => {
+    const { machine, hub, access, live } = await world()
+    await access.refreshLinked(H1)
+    await access.attach(H1, 'Remote box/remote-project/board')
+    const app = live.current().find((a) => a.server === 'app-board')!.name
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
+    await hub.answer('allow')
+    const runId = ((await holding).structuredContent as { runId: string }).runId
+    await machine.close()
+    await eventually(() => hub.machine().status !== 'connected')
+    const lookUp = () => live.call('app-board', 'run_status', { run_id: runId })
+    await eventually(async () => (await lookUp()).structuredContent?.status !== 'running')
+    const status = await lookUp()
+    expect(status.isError).toBe(true)
+    expect(text(status)).toBe(`Remote box is not reachable right now, so run ${runId} cannot be looked up; it has not been reported finished. Check again once Remote box is back.`)
+  })
+
   it('never starts a call whose cancel overtook it', async () => {
     const { machine, hub, access } = await world()
     await access.refreshLinked(H1)

@@ -257,19 +257,19 @@ export class LinkedApps {
     for (const id of this.lost) if (this.lost.size > LOST_KEPT) this.lost.delete(id)
   }
 
-  async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running'> {
+  async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return failed(runId, 'That app is not offered to this session from its computer now.')
-    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, `run ${runId} cannot be looked up`))
+    if (!hit) return { notLookedUp: 'That app is not offered to this session from its computer now.' }
+    if (!hit.peer.reachable) return { notLookedUp: notLookedUpAway(hit.peer.name, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)
-      if (!r.success) return failed(runId, `${hit.peer.name} answered in a form this computer does not read.`)
+      if (!r.success) return { notLookedUp: `${hit.peer.name} answered in a form this computer does not read.` }
       if (r.data.status === 'running') return 'running'
       this.lost.delete(runId)
       return outcome(r.data, hit.peer.name)
     } catch (err) {
-      return failed(runId, `${hit.peer.name}: ${oneLineText(errorMessage(err), 500)}`)
+      return { notLookedUp: hit.peer.reachable ? `${hit.peer.name}: ${oneLineText(errorMessage(err), 500)}` : notLookedUpAway(hit.peer.name, runId) }
     }
   }
 
@@ -329,6 +329,9 @@ function isContent(c: { type: string } & Record<string, unknown>): c is { type: 
       return false
   }
 }
+
+const notLookedUpAway = (host: string, runId: string): string =>
+  `${host} is ${NOT_REACHABLE}, so run ${runId} cannot be looked up; it has not been reported finished. Check again once ${host} is back.`
 
 function failed(runId: string, error: string): AppCallOutcome {
   return { runId, status: 'error', result: null, error, durationMs: 0 }
