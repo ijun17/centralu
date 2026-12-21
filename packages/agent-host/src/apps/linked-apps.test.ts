@@ -181,6 +181,28 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(text(status)).toBe(`Remote box is not reachable right now, so run ${runId} cannot be looked up; it has not been reported finished. Check again once Remote box is back.`)
   })
 
+  it('answers every run_status of a run whose call the link lost from the machine once it is back, never from the lost call (#2977)', async () => {
+    const { machine, hub, access, live } = await world()
+    await access.refreshLinked(H1)
+    await access.attach(H1, 'Remote box/remote-project/board')
+    const app = live.current().find((a) => a.server === 'app-board')!.name
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
+    await hub.answer('allow')
+    const runId = ((await holding).structuredContent as { runId: string }).runId
+    await machine.bounce(undefined, async () => {
+      await eventually(() => hub.machine().status !== 'connected')
+    })
+    await eventually(() => hub.machine().status === 'connected')
+    machine.apps!.open('board')
+    await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })[0]?.status === 'ok')
+    const lookUp = () => live.call('app-board', 'run_status', { run_id: runId })
+    await eventually(async () => text(await lookUp()).includes('released'))
+    const again = await lookUp()
+    expect(again.isError).toBe(false)
+    expect(again.structuredContent).toMatchObject({ runId, status: 'ok' })
+    expect(text(again)).toContain('released')
+  })
+
   it('answers a run_status lookup the machine drops or never answers that the run cannot be looked up, never with the link error (#2940)', async () => {
     const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }
     const linked = new LinkedApps()
