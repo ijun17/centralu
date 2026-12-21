@@ -2848,6 +2848,16 @@ describe('the machine commands on a real hub (#1219)', () => {
 describe('machines.revokeCredential (#1405)', () => {
   const HUB_SECRET = 'c'.repeat(43)
   const hubHolds = (): FullCredential[] => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(HUB_SECRET) }]
+
+  it('reads what runs there with its own connection under the link’s credential while the link client is down (#2981)', async () => {
+    const activity: HostActivity = { working: 1, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, activity: () => activity })
+    const hub = await hubHost(() => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333' }))
+    await eventually(() => status(hub) === 'connected')
+    hub.links.get('m1')!.link.client!.close()
+    expect(await (await ui(hub.port)).call('machines.activity', { machineId: 'm1' })).toEqual({ activity })
+  })
+
   async function setup() {
     const remote = await remoteHost(0, new Store(), { full: hubHolds })
     const runs: string[] = []

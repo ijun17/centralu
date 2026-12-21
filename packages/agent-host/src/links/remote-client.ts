@@ -44,6 +44,12 @@ export type RemoteClientEvents = {
 
 export const MAX_INCOMING_CALLS = 16
 
+export const linkAuth = (e: { url: string; token: string; line: { credential?: string } }): Pick<RemoteClientOptions, 'url' | 'token' | 'credential'> => ({
+  url: e.url,
+  token: e.token,
+  ...(e.line.credential ? { credential: e.line.credential } : {}),
+})
+
 const DEFAULT_CALL_TIMEOUT_MS = 200_000
 
 const linkError = (message: string, retryable: boolean, fact: { reason: 'closed' | 'unreachable' | 'dropped' }) => rpcError(message, 'internal', { retryable, data: fact })
