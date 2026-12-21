@@ -2626,7 +2626,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 describe('a link to a host that can prove it holds the token', () => {
   it('comes up with the real host', async () => {
     const remote = await remoteHost()
-    const hub = await hubHost(() => lineFor(remote.port, { proof: true }))
+    const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
   })
 
@@ -2640,7 +2640,7 @@ describe('a link to a host that can prove it holds the token', () => {
       const f = JSON.parse(String(d)) as { kind: string; nonce?: string }
       ws.send(JSON.stringify(f.kind === 'prove' ? { kind: 'proof', nonce: f.nonce, mac: 'A'.repeat(43) } : { kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0 }))
     }))
-    const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port, { proof: true }))
+    const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port))
     await eventually(() => got.length >= 2)
     expect(got.join('\n')).not.toContain(`"${TOKEN}"`)
     expect(got.every((g) => JSON.parse(g).kind === 'prove')).toBe(true)

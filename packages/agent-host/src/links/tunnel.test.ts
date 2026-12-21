@@ -849,14 +849,6 @@ describe('the remote command per shell (#82)', () => {
   )
 })
 
-describe('the proof field of the connection line', () => {
-  it('is read only when it is exactly true', () => {
-    const base = { v: 1, port: 17175, token: 't', version: '1', protocolVersion: 1, dataDir: '/d', hostRunning: true }
-    expect(parseConnectionLine(JSON.stringify({ ...base, proof: true })).proof).toBe(true)
-    for (const proof of [undefined, false, 'true', 1]) expect(parseConnectionLine(JSON.stringify({ ...base, proof })).proof).toBeUndefined()
-  })
-})
-
 describe('serve --revoke over ssh (#1405)', () => {
   it('names one credential by its id, and reads whether there was one', () => {
     expect(revokeCommand({ shell: 'posix', command: 'x' }, 'abcd1234')).toBe('x serve --revoke abcd1234')
