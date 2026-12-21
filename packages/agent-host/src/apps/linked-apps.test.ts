@@ -181,6 +181,20 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(text(status)).toBe(`Remote box is not reachable right now, so run ${runId} cannot be looked up; it has not been reported finished. Check again once Remote box is back.`)
   })
 
+  it('answers a run_status lookup the machine drops or never answers that the run cannot be looked up, never with the link error (#2940)', async () => {
+    const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }
+    const linked = new LinkedApps()
+    const call = async (method: string) => {
+      if (method === 'apps') return answer
+      throw new Error('The machine did not answer host.appCall in time')
+    }
+    linked.peers.set({ machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: true, call }], startedBy: () => null })
+    await linked.refresh(H1)
+    expect(await linked.runStatus(H1, { projectId: 'm1.p', appId: 'board' }, 'run_1')).toEqual({
+      notLookedUp: 'Remote box is not reachable right now, so run run_1 cannot be looked up; it has not been reported finished. Check again once Remote box is back.',
+    })
+  })
+
   it('never starts a call whose cancel overtook it', async () => {
     const { machine, hub, access } = await world()
     await access.refreshLinked(H1)
