@@ -44,6 +44,12 @@ export type RemoteClientEvents = {
 
 export const MAX_INCOMING_CALLS = 16
 
+export const linkAuth = (e: { url: string; token: string; line: { credential?: string } }): Pick<RemoteClientOptions, 'url' | 'token' | 'credential'> => ({
+  url: e.url,
+  token: e.token,
+  ...(e.line.credential ? { credential: e.line.credential } : {}),
+})
+
 const DEFAULT_CALL_TIMEOUT_MS = 200_000
 
 const linkError = (message: string, retryable: boolean, fact: { reason: 'closed' | 'unreachable' | 'dropped' }) => rpcError(message, 'internal', { retryable, data: fact })
@@ -143,9 +149,9 @@ export class RemoteClient {
     this.lost(ws, `closed (${code})`, code === 1006 ? 'closed (1006) with no close frame: this side noticed first, the connection was lost' : `the machine's host closed it first: ${code}${text ? ` ${text}` : ''}`)
   }
 
-  updateEndpoint(url: string, token: string, credential?: string): void {
-    const sameHost = this.opts.url === url
-    this.opts = { ...this.opts, url, token, credential }
+  updateEndpoint(auth: Pick<RemoteClientOptions, 'url' | 'token' | 'credential'>): void {
+    const sameHost = this.opts.url === auth.url
+    this.opts = { ...this.opts, url: auth.url, token: auth.token, credential: auth.credential }
     if (!sameHost) {
       this.cursor.forget()
     }

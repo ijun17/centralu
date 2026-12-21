@@ -1522,9 +1522,12 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       before1618?: boolean
       protocol?: number
       installFails?: boolean
+      credential?: true
     } = {},
   ) {
     const was = o.old ?? '0.0.1'
+    const secret = 'c'.repeat(43)
+    const paired = o.credential ? { full: () => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(secret) }] } : {}
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
@@ -1538,8 +1541,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       return step ? { ...activity, working: 0, approvals: 0, questions: 0, background: 0, ...step } : activity
     }
     const folder = memoryUpdateFolder()
-    let running = await remoteHost(0, new Store(), { version: was, updateResume: folder, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
-    let line = lineFor(running.port, { version: was, ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
+    let running = await remoteHost(0, new Store(), { version: was, updateResume: folder, ...paired, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
+    let line = lineFor(running.port, { version: was, ...(o.credential ? { token: secret, credential: 'cccc3333' } : {}), ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
     const stops: boolean[] = []
     const old = { version: was, node: NODE }
@@ -1592,7 +1595,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     const installer = { runtime: () => ({ node: { version: NODE, archives: { 'linux-x64': { file: `node-v${NODE}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     const hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 40, ...o.deps })
     const u = await ui(hub.port)
-    await eventually(() => status(hub) === 'connected' || hub.links.list()[0]!.operation !== null)
+    await eventually(() => status(hub) === 'connected' || hub.links.list()[0]!.operation !== null || hub.links.list()[0]!.versions?.compatible === false)
     const idle = () => Object.assign(activity, { working: 0, approvals: 0, questions: 0, background: 0 })
     const stepsSeen = () =>
       u
@@ -1628,6 +1631,16 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     expect(r).toMatchObject({ current: { version: RELEASE } })
     expect(r.note).toBeUndefined()
     expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
+  })
+
+  it('waits for a host too old to link, paired under a credential, reading it with its own connection under that credential (#2981)', async () => {
+    const { u, ran, idle, stepsSeen } = await waiting({ credential: true, old: '0.1.0-beta.80' })
+    const call = u.call('machines.update', { machineId: 'm1' })
+    await eventually(() => stepsSeen().includes('wait_idle'))
+    expect(ran()).not.toContain('stop')
+    idle()
+    await call
+    expect(ran()).toContain('stop')
   })
 
   it('waits when no `when` is sent, as an older window means: it never stopped turns on purpose', async () => {
@@ -2848,6 +2861,7 @@ describe('the machine commands on a real hub (#1219)', () => {
 describe('machines.revokeCredential (#1405)', () => {
   const HUB_SECRET = 'c'.repeat(43)
   const hubHolds = (): FullCredential[] => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(HUB_SECRET) }]
+
   async function setup() {
     const remote = await remoteHost(0, new Store(), { full: hubHolds })
     const runs: string[] = []

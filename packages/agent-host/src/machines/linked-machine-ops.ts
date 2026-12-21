@@ -6,7 +6,7 @@ import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from '../links/node-floor.js'
 import { installVersion, type InstallVersion } from '../links/registry.js'
-import { RemoteClient } from '../links/remote-client.js'
+import { RemoteClient, linkAuth } from '../links/remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from '../links/tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -356,7 +356,7 @@ export class LinkedMachine extends LinkedMachineLife {
         resolve(v)
       }
       const client = new RemoteClient(
-        { ...this.deps.client, url: e.url, token: e.token, handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
+        { ...this.deps.client, ...linkAuth(e), handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
         { hello: () => void client.call('host.activity', {}).then(read, failed).then(done), refused: () => done({ activity: null, cannot: false }) },
       )
       const timer = setTimeout(() => done({ activity: null, cannot: false }), 8_000)

@@ -6,7 +6,7 @@ import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
 import { PendingSessionMarks } from './pending-session-marks.js'
 import { Qualifier, type MailTerms } from './qualifier.js'
-import { RemoteClient, type RemoteHello, type RemoteRefusal } from './remote-client.js'
+import { RemoteClient, linkAuth, type RemoteHello, type RemoteRefusal } from './remote-client.js'
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
 import { isNoAnswer } from './away.js'
 import { reachOf } from './machine-reach.js'
@@ -392,7 +392,7 @@ export class LinkedMachineConnection {
     const idle = this.socket !== null && this.socket === this.gaveUp ? this.socket : null
     this.gaveUp = null
     if (idle) {
-      idle.updateEndpoint(endpoint.url, endpoint.token, endpoint.line.credential)
+      idle.updateEndpoint(linkAuth(endpoint))
       return
     }
     this.socket?.close()
@@ -402,9 +402,7 @@ export class LinkedMachineConnection {
         redials: LINK_REDIALS,
         stableMs: this.deps.stableMs ?? STABLE_MS,
         ...this.deps.client,
-        url: endpoint.url,
-        token: endpoint.token,
-        ...(endpoint.line.credential ? { credential: endpoint.line.credential } : {}),
+        ...linkAuth(endpoint),
       },
       {
         hello: (h) => void this.onHello(client, h),
