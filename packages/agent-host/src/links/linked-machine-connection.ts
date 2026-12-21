@@ -392,7 +392,7 @@ export class LinkedMachineConnection {
     const idle = this.socket !== null && this.socket === this.gaveUp ? this.socket : null
     this.gaveUp = null
     if (idle) {
-      idle.updateEndpoint(endpoint.url, endpoint.token, endpoint.line.credential)
+      idle.updateEndpoint(linkAuth(endpoint))
       return
     }
     this.socket?.close()

@@ -149,9 +149,9 @@ export class RemoteClient {
     this.lost(ws, `closed (${code})`, code === 1006 ? 'closed (1006) with no close frame: this side noticed first, the connection was lost' : `the machine's host closed it first: ${code}${text ? ` ${text}` : ''}`)
   }
 
-  updateEndpoint(url: string, token: string, credential?: string): void {
-    const sameHost = this.opts.url === url
-    this.opts = { ...this.opts, url, token, credential }
+  updateEndpoint(auth: Pick<RemoteClientOptions, 'url' | 'token' | 'credential'>): void {
+    const sameHost = this.opts.url === auth.url
+    this.opts = { ...this.opts, url: auth.url, token: auth.token, credential: auth.credential }
     if (!sameHost) {
       this.cursor.forget()
     }
