@@ -1,3 +1,5 @@
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+
 export const PATH_MIME = 'application/x-cc-path'
 
 export function setDragPath(dt: DataTransfer, path: string): void {
@@ -18,8 +20,6 @@ export function hasDragPath(dt: DataTransfer): boolean {
 export function hasDragFiles(dt: DataTransfer): boolean {
   return isOsFileDrag([...dt.types])
 }
-
-export const INTERNAL_DRAG_MIME = 'application/x-cc-internal'
 
 const INTERNAL_PREFIX = 'application/x-cc-'
 

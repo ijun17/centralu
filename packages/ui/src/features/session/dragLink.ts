@@ -1,4 +1,5 @@
-import { INTERNAL_DRAG_MIME, isFileDrag } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+import { isFileDrag } from '../files/dragPath.js'
 
 export type DroppedText = { kind: 'link'; url: string; title: string } | { kind: 'text'; text: string }
 

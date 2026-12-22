@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export const INTERNAL_DRAG_MIME = 'application/x-cc-internal'
+
 export const APP_DRAG_NOTIFICATION = 'centralu/notifications/drag'
 
 export const APP_DRAG_TEXT_MAX = 4096

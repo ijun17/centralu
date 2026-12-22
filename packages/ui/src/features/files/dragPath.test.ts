@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
 import {
   appendPath,
   hasDragFiles,
   hasDragPath,
-  INTERNAL_DRAG_MIME,
   isFileDrag,
   isInternalDrag,
   isOsFileDrag,

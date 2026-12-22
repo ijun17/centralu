@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { INTERNAL_DRAG_MIME, PATH_MIME } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+import { PATH_MIME } from '../files/dragPath.js'
 import { appReachNotice } from './appReachNotice.js'
 import { composerTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
 
