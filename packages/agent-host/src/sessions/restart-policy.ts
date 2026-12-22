@@ -167,7 +167,7 @@ export class RestartPolicy {
     return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.host.inputQueued(sessionId))
   }
 
-  private rightsChanged(sessionId: string): boolean {
+  rightsChanged(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
     const live = this.host.running.get(sessionId)
     return this.trustRestartNotice.has(sessionId) || (!!m && !!live && live.permissionPreset !== m.permissionPreset)
