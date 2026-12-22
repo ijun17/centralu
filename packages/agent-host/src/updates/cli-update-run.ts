@@ -8,7 +8,7 @@ const LOOK_AGAIN_MS = 500
 
 type RunOs = Pick<Os, 'files' | 'paths' | 'processes' | 'clock' | 'env'>
 
-export type CliUpdates = { run(tool: ToolName): UpdateRun; ended(tool: ToolName): Promise<boolean> }
+export type CliUpdates = { run(tool: ToolName): UpdateRun; output(tool: ToolName): { out: string; err: string }; ended(tool: ToolName): Promise<boolean> }
 
 export function cliUpdates(o: { folder: string; start: RunPastHost; os?: RunOs }): CliUpdates {
   const os = o.os ?? realOs()
@@ -46,5 +46,5 @@ export function cliUpdates(o: { folder: string; start: RunPastHost; os?: RunOs }
     files.rmSync(running, { force: true })
     return { code, out: files.readFileSync(file('out'), 'utf8'), err: files.readFileSync(file('err'), 'utf8') }
   }
-  return { run, ended }
+  return { run, output: (tool) => ({ out: fileOf(tool, 'out'), err: fileOf(tool, 'err') }), ended }
 }

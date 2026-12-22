@@ -157,6 +157,7 @@ export function assemble(deps: AssembleDeps) {
     installedCopy: installedCopyPath(),
     cliUpdatesFolder: realOs().paths.path.join(deps.dataRoot, 'cli-updates'),
     runPastHost: deps.terminal.runPastHost,
+    tellAssistant: (text, dedupeKey) => mgr.mail.view.hooks.peek()?.tellAssistant?.(text, dedupeKey),
     family: familyOf(),
     windows: () => door.get().server.clientCount,
     sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, hear: (listener) => mgr.hear(listener) },

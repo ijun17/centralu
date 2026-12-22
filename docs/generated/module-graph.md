@@ -40,7 +40,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | usage | 1 |
 | assembly | window | 1 |
 | base/agents | base/kernel | 58 |
-| base/agents | base/lifecycle | 21 |
+| base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 45 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
@@ -221,11 +221,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | projects | 1 |
 | terminal | updates | 2 |
 | terminal | window | 1 |
-| updates | base/agents | 4 |
-| updates | base/kernel | 9 |
-| updates | base/lifecycle | 6 |
+| updates | base/agents | 6 |
+| updates | base/kernel | 10 |
+| updates | base/lifecycle | 7 |
 | updates | base/link | 1 |
-| updates | base/os | 9 |
+| updates | base/os | 12 |
 | updates | base/store | 2 |
 | updates | base/transport | 1 |
 | updates | machines | 1 |
@@ -297,6 +297,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/worktree | mcp | 3 |
 | module-front-door | sessions/worktree | window | 2 |
 | module-front-door | terminal | window | 2 |
+| module-front-door | updates | mcp | 1 |
 | module-front-door | updates | window | 1 |
 | module-front-door | usage | mcp | 1 |
 | module-front-door | usage | window | 1 |
@@ -317,7 +318,7 @@ other's port is no cycle.
 | apps | window | 2 |
 | apps port | apps | 22 |
 | base/agents | base/kernel | 58 |
-| base/agents | base/lifecycle | 21 |
+| base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 45 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |

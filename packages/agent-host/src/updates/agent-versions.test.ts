@@ -365,6 +365,27 @@ describe('the agent version service (#297)', () => {
       svc.stop()
     })
 
+    it('hands on the reason and the version read after a failure, not after success, a switch turned off meanwhile or a host that stops', async () => {
+      const failed = vi.fn(async (_why: string, _installed: string | null) => Promise.reject(new Error('mail store closed')))
+      const svcOf = (update: () => Promise<string | null>) =>
+        new AgentVersionService({
+          tools: () => [{ tool: 'claude', installedVersion: async () => installed, update, failed }],
+          sessions, processes: sessions, notes: sessions, publish: () => {}, readAutoApply: () => true, now: () => now,
+        })
+      const run = async (why: string | null, meanwhile: (svc: AgentVersionService) => void = () => {}) => {
+        const svc: AgentVersionService = svcOf(async () => (meanwhile(svc), why))
+        svc.start()
+        await advance(0)
+        svc.stop()
+      }
+      await run(null)
+      await run('Upgrade failed', (svc) => void svc.setAutoApply(false))
+      await run('Upgrade failed', (svc) => svc.stop())
+      expect(failed).not.toHaveBeenCalled()
+      await run('Upgrade failed', () => void (installed = null))
+      expect(failed.mock.calls).toEqual([['Upgrade failed', null]])
+    })
+
     it('updates nothing with the switch off, and starts at once when it is turned on', async () => {
       autoApply = false
       const svc = updating()

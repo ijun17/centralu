@@ -19,5 +19,5 @@ export type HostUpdates = {
   readonly recordUpdateCut: typeof recordUpdateCut
   readonly stoppedAtUpdate: typeof stoppedAtUpdate
   readonly updateNote: typeof updateNote
-  host(deps: Omit<Parameters<typeof updatesHost>[0], 'asked'>): ReturnType<typeof updatesHost>
+  host(deps: Omit<Parameters<typeof updatesHost>[0], 'asked' | 'texts'>): ReturnType<typeof updatesHost>
 }

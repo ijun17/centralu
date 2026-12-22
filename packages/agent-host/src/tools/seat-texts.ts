@@ -13,6 +13,16 @@ export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
   applyAnswer: (decision) =>
     decision === 'deny' ? 'The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.' : questionWithdrawn('nothing was relaunched'),
   busyWhileAsked: 'Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.',
+  cliNotUpdated: ({ label, installed, newest, path, why, pnpmPackage, output }) =>
+    [
+      `Centralu could not update ${label} on this computer. Installed: ${installed ?? 'its version could not be read'}. Newest: ${newest}.`,
+      `The copy Centralu runs: \`${path}\`${pnpmPackage ? ', installed with pnpm' : ''}.`,
+      `Why: ${why}${/[.!?…]$/.test(why) ? '' : '.'}`,
+      ...(output ? [`The update's full output: \`${output.out}\` and \`${output.err}\`.`] : []),
+      `Please update it. It is done when \`${path} --version\` works and prints the newest version that its installer offers. If that is slightly older than ${newest}, that is fine: do not force a version. Update that copy; do not add a second one.`,
+      ...(pnpmPackage ? [`This worked in tests on Linux: \`pnpm add -g --allow-build=${pnpmPackage} ${pnpmPackage}@latest\`.`] : []),
+      'If you cannot do it, send the person a note: what you tried, what it said, and what they can do.',
+    ].join('\n'),
 }
 
 export const MAIL_SESSION_TEXTS: MailSessionTexts = {

@@ -9,9 +9,15 @@ export function grokHome(os: Pick<Os, 'env' | 'paths'>): string {
   return os.env.get('GROK_HOME') || os.paths.path.join(os.env.home, '.grok')
 }
 
-export function findGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools'>): ToolLaunch | null {
+function ownGrok(os: Pick<Os, 'env' | 'paths' | 'files'>): string | undefined {
   const bin = os.paths.path.join(grokHome(os), 'bin')
-  const own = ['grok.exe', 'grok'].map((name) => os.paths.path.join(bin, name)).find((path) => os.files.existsSync(path))
+  return ['grok.exe', 'grok'].map((name) => os.paths.path.join(bin, name)).find((path) => os.files.existsSync(path))
+}
+
+export const grokPath = (os: Pick<Os, 'env' | 'paths' | 'files' | 'tools'>): string | null => ownGrok(os) ?? os.tools.find('grok')
+
+export function findGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools'>): ToolLaunch | null {
+  const own = ownGrok(os)
   if (own) return { command: own, args: [] }
   const found = os.tools.find('grok')
   return found ? os.tools.resolve(found) : null

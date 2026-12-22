@@ -2,6 +2,7 @@ import type { SessionAppWiring, SessionCore } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import { later } from '../kernel/later.js'
+import type { CliNotUpdated } from './cli-hand-over.js'
 import type { UpdateApplyBroker } from './update-apply.js'
 import type { UpdateService } from './updates.js'
 
@@ -12,6 +13,7 @@ export type UpdatesAskedTexts = {
   appAgentCannotApply: string
   applyAnswer(decision: 'deny' | null): string
   busyWhileAsked: string
+  cliNotUpdated(notUpdated: CliNotUpdated): string
 }
 
 export type UpdatesAskedHost = Pick<SessionCore, 'meta'> & {

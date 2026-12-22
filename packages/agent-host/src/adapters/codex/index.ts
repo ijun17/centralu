@@ -1,10 +1,10 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isNewerVersion, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
+import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { toolCommand, toolLaunch } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
-import { installedCliVersion, latestOnNpm } from '../../kernel/cli-version.js'
+import { installedCliVersion, newerOnNpm } from '../../kernel/cli-version.js'
 import { updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
@@ -27,7 +27,6 @@ export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
 
 const CODEX_PACKAGE = '@openai/codex'
-const LATEST_TIMEOUT_MS = 8_000
 
 const CODEX_VERBOSITIES = ['low', 'medium', 'high'] as const satisfies readonly Verbosity[]
 type MissingVerbosity = Exclude<Verbosity, (typeof CODEX_VERBOSITIES)[number]>
@@ -74,6 +73,8 @@ export class CodexAdapter implements AgentAdapter {
     return JSON.stringify({ v: 2, cwd: settings.cwd, permission: settings.permissionPreset, sandbox: permissionOptionsFor(settings.permissionPreset).sandbox, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
+  readonly npm = { package: CODEX_PACKAGE, path: () => whichTool('codex') }
+
   installedVersion(): Promise<string | null> {
     return installedCliVersion('codex', CODEX_PACKAGE)
   }
@@ -82,9 +83,9 @@ export class CodexAdapter implements AgentAdapter {
     if (!whichTool('codex')) return null
     const installed = await this.installedVersion()
     if (!installed) return 'Centralu could not read its version'
-    const latest = await latestOnNpm(CODEX_PACKAGE, LATEST_TIMEOUT_MS)
-    if (!latest.ok) return latest.reason
-    if (!isNewerVersion(latest.version, installed)) return null
+    const newer = await newerOnNpm(CODEX_PACKAGE, installed)
+    if (!newer) return null
+    if (!newer.ok) return newer.reason
     const { command, args } = toolLaunch('codex')
     return updateItself({ launch: { command, args: [...args, 'update'] }, run, version: () => this.installedVersion() })
   }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
+import { CODEX_DESCRIPTOR } from '../adapters/codex/descriptor.js'
 import { Store } from '../dev-services/store.js'
 import { later } from '../kernel/later.js'
 import { realOs } from '../os/real.js'
@@ -14,7 +15,7 @@ afterEach(() => {
   for (const s of stores.splice(0)) s.close()
 })
 
-function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: Record<string, string>; adapters?: ReadonlyMap<ToolName, AgentAdapter>; cliUpdatesFolder?: string } = {}) {
+function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: Record<string, string>; adapters?: ReadonlyMap<ToolName, AgentAdapter>; cliUpdatesFolder?: string; tellAssistant?: (text: string, dedupeKey: string) => void } = {}) {
   const store = new Store()
   stores.push(store)
   for (const [k, v] of Object.entries(o.rows ?? {})) store.settings.setAppSetting(k, v)
@@ -30,6 +31,8 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
     installedCopy: '',
     cliUpdatesFolder: o.cliUpdatesFolder ?? '',
     runPastHost: async () => 0,
+    tellAssistant: o.tellAssistant ?? (() => {}),
+    texts: { cliNotUpdated: (n) => `${n.label} ${n.installed}, newest ${n.newest}: ${n.why}` },
     family: 'posix',
     windows: () => 0,
     sessions: {
@@ -75,12 +78,52 @@ describe('which hosts update the agent CLIs (#2985)', () => {
     ['an installed build with the switch off', { rows: { 'agents.autoApplyVersions': 'false' } }, false],
   ])('%s', async (_, o, does) => {
     const update = vi.fn(async () => null)
-    const adapter: Partial<AgentAdapter> = { tool: 'codex', update }
+    const adapter: Partial<AgentAdapter> = { tool: 'codex', descriptor: CODEX_DESCRIPTOR, update }
     const h = hostUpdates({ ...o, adapters: new Map([['codex', adapter as AgentAdapter]]) })
     h.agentVersions.start()
     await h.agentVersions.check(true)
     h.agentVersions.stop()
     expect(update).toHaveBeenCalledTimes(does ? 1 : 0)
+  })
+
+  it('hands a failed update over under the installed version, so a newer release alone does not wake the Assistant again', async () => {
+    let installed: string | null = '0.177.0'
+    let newest = '0.179.0'
+    vi.stubGlobal('fetch', async () => Response.json({ version: newest }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const told: string[][] = []
+    const adapter: Partial<AgentAdapter> = {
+      tool: 'codex',
+      descriptor: CODEX_DESCRIPTOR,
+      npm: { package: '@openai/codex', path: () => '/bin/codex' },
+      installedVersion: async () => installed,
+      update: async () => 'no permission',
+    }
+    const round = async () => {
+      const before = told.length
+      const h = hostUpdates({ adapters: new Map([['codex', adapter as AgentAdapter]]), tellAssistant: (...said) => told.push(said) })
+      h.agentVersions.start()
+      await vi.waitFor(() => expect(told.length).toBe(before + 1))
+      h.agentVersions.stop()
+    }
+    try {
+      await round()
+      newest = '0.180.0'
+      await round()
+      installed = '0.179.0'
+      await round()
+      installed = null
+      await round()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
+    expect(told).toEqual([
+      ['Codex 0.177.0, newest 0.179.0: no permission', 'cli-update:codex:0.177.0'],
+      ['Codex 0.177.0, newest 0.180.0: no permission', 'cli-update:codex:0.177.0'],
+      ['Codex 0.179.0, newest 0.180.0: no permission', 'cli-update:codex:0.179.0'],
+      ['Codex null, newest 0.180.0: no permission', 'cli-update:codex:none'],
+    ])
   })
 
   it('has a start wait while an update that a host began still runs', async () => {

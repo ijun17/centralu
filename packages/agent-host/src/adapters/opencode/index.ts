@@ -18,6 +18,7 @@ import { readChatGptLimits } from './chatgpt-limits.js'
 import { readCopilotLimits } from './copilot-limits.js'
 import { openCodeProviderLimits } from './provider-limits.js'
 import { readOpenCodeSignIns } from './sign-ins.js'
+import { whichTool } from '../../env-path.js'
 import { execText } from '../../os/exec.js'
 import { xdgDataFile } from '../../os.js'
 import { OPENCODE_AUTH_FILE } from './usage-contract.js'
@@ -83,6 +84,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: { ...own, ...presetEnv(opts.permissionPreset, env, readOpenCodeConfigs(opts.cwd, env)) } }
     },
     installedVersion: version,
+    npm: { package: 'opencode-ai', path: () => whichTool('opencode'), notWithPnpm: 'it leaves a copy installed with pnpm unable to start' },
     async update(run) {
       const l = findOpenCode()
       if (!l) return null

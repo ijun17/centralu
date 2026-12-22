@@ -4,6 +4,7 @@ import type { Store } from '../dev-services/store.js'
 import type { RunPastHost } from '../os/port.js'
 import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
+import { cliUpdate } from './cli-hand-over.js'
 import { cliUpdates } from './cli-update-run.js'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { UpdateApplyBroker } from './update-apply.js'
@@ -11,7 +12,7 @@ import { restartEnded, type Ended } from './update-ended.js'
 import { recordUpdateEnded, type UpdateResumeFolder } from './update-resume.js'
 import { copyFollowsHost, installsByDefault, updatesAgentClis, updateSwitches, type InstallFacts } from './update-switches.js'
 import { hostUpdateService, hubUpdatesMachines } from './updates.js'
-import type { UpdatesAsked } from './updates-asked.js'
+import type { UpdatesAsked, UpdatesAskedTexts } from './updates-asked.js'
 
 export type UpdatesHostDeps = {
   store: Store
@@ -24,6 +25,8 @@ export type UpdatesHostDeps = {
   installedCopy: string
   cliUpdatesFolder: string
   runPastHost: RunPastHost
+  tellAssistant: (text: string, dedupeKey: string) => void
+  texts: Pick<UpdatesAskedTexts, 'cliNotUpdated'>
   family: InstallFacts['family']
   windows: () => number
   sessions: {
@@ -70,7 +73,13 @@ export function updatesHost(deps: UpdatesHostDeps) {
       [...deps.adapters.values()].map((a) => ({
         tool: a.tool,
         installedVersion: a.installedVersion?.bind(a),
-        ...(cli && a.update ? { update: a.update.bind(a, cli.run(a.tool)) } : {}),
+        ...(cli
+          ? cliUpdate(a, {
+              run: cli.run(a.tool),
+              output: cli.output(a.tool),
+              tell: (n) => deps.tellAssistant(deps.texts.cliNotUpdated(n), `cli-update:${a.tool}:${n.installed ?? 'none'}`),
+            })
+          : {}),
       })),
     ...(cli ? { updateEnded: (tool: ToolName) => cli.ended(tool) } : {}),
     sessions: deps.sessions.table,

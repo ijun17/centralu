@@ -33,6 +33,7 @@ import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 export { personsDefaultMode }
 
 
+const CLAUDE_PACKAGE = '@anthropic-ai/claude-code'
 const PROBE_USAGE_MS = 20_000
 const PROBE_USAGE_RETRY_MS = 500
 const ACCOUNT_CACHE_MS = 60_000
@@ -192,8 +193,10 @@ export class ClaudeAdapter implements AgentAdapter {
     }
   }
 
+  readonly npm = { package: CLAUDE_PACKAGE, path: () => whichTool('claude'), notWithPnpm: 'it goes to npm and leaves the copy installed with pnpm old' }
+
   installedVersion(): Promise<string | null> {
-    return installedCliVersion('claude', '@anthropic-ai/claude-code')
+    return installedCliVersion('claude', CLAUDE_PACKAGE)
   }
 
   async update(run: UpdateRun): Promise<string | null> {

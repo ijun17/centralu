@@ -87,6 +87,10 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 
+  get npm() {
+    return this.profile.npm
+  }
+
   get descriptor() {
     return this.profile.descriptor
   }

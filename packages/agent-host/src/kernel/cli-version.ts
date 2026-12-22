@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs'
-import { parseCliVersion, REGISTRY_UNREACHABLE } from '@cc/protocol'
+import { isNewerVersion, parseCliVersion, REGISTRY_UNREACHABLE } from '@cc/protocol'
 import { whichTool } from '../env-path.js'
 import { HOST_PLATFORM, pathsOf, traitsFor } from '../os.js'
 import { launchFor, type ToolLaunch } from '../tool-launch.js'
@@ -82,4 +82,11 @@ export async function latestOnNpm(name: string, timeoutMs: number): Promise<Late
   } catch {
     return { ok: false, reason: REGISTRY_UNREACHABLE }
   }
+}
+
+const NEWER_TIMEOUT_MS = 8_000
+
+export async function newerOnNpm(name: string, installed: string | null): Promise<LatestResult | null> {
+  const latest = await latestOnNpm(name, NEWER_TIMEOUT_MS)
+  return latest.ok && installed !== null && !isNewerVersion(latest.version, installed) ? null : latest
 }

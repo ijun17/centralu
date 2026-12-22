@@ -17,7 +17,7 @@ type VersionNotes = {
   noteAgentMoveFailed(sessionId: string, to: string, why: string): void
 }
 
-type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null>; update?: () => Promise<string | null> }
+type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null>; update?: () => Promise<string | null>; failed?: (why: string, installed: string | null) => Promise<void> }
 
 export type AgentVersionDeps = {
   tools: () => VersionedTool[]
@@ -157,10 +157,10 @@ export class AgentVersionService {
   private async updateClis(): Promise<void> {
     if (this.updating) return
     try {
-      for (const { tool, update } of this.deps.tools()) {
+      for (const { tool, update, failed } of this.deps.tools()) {
         if (!update) continue
         if (this.stopped || !this.status.autoApply) return
-        const done = this.updateCli(tool, update)
+        const done = this.updateCli(tool, update, failed)
         this.updating = { tool, done }
         await done
       }
@@ -169,14 +169,16 @@ export class AgentVersionService {
     }
   }
 
-  private async updateCli(tool: ToolName, update: () => Promise<string | null>): Promise<void> {
+  private async updateCli(tool: ToolName, update: () => Promise<string | null>, failed: VersionedTool['failed']): Promise<void> {
     const why = await update().catch(errorMessage)
     if (why) console.error(`[agent-versions] ${tool} was not updated: ${why}`)
     await this.inFlight
     await this.check(true)
     const { [tool]: _before, ...others } = this.status.notUpdated
-    this.status = { ...this.status, notUpdated: this.status.autoApply && why ? { ...others, [tool]: why } : others }
+    const reason = this.status.autoApply ? why : null
+    this.status = { ...this.status, notUpdated: reason ? { ...others, [tool]: reason } : others }
     this.deps.publish(this.current())
+    if (reason && !this.stopped) failed?.(reason, this.installedNow(tool)).catch((e: unknown) => console.error(`[agent-versions] ${tool} was not handed over: ${errorMessage(e)}`))
   }
 
   setAutoApply(enabled: boolean): AgentVersions {

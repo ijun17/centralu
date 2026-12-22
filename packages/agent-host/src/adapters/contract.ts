@@ -25,6 +25,8 @@ export * from './contract/process.js'
 export * from './contract/surface.js'
 export * from './contract/tool-contract.js'
 
+export type NpmCli = { package: string; path(): string | null; notWithPnpm?: string }
+
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
 
 export function withAttachmentPaths(text: string, attachments: readonly Pick<Attachment, 'path'>[] | undefined): string {
@@ -179,6 +181,7 @@ export interface AgentAdapter {
   readonly setup?: ToolSetupControl
   installedVersion?(): Promise<string | null>
   update?(run: UpdateRun): Promise<string | null>
+  readonly npm?: NpmCli
   createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle>
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
 

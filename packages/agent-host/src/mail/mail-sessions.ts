@@ -27,6 +27,7 @@ export type MailHooks = {
   openWork?(sessionId: string): string[]
   compactCycles?(sessionId: string, count: number): void
   signInLost?(tool: string, words: { label: string; step: string; by: RefusedBy }, since: number): void
+  tellAssistant?(text: string, dedupeKey: string): void
   waiting?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
   notice?(sessionId: string, text: string): void
