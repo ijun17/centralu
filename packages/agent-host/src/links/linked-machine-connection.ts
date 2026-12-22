@@ -158,6 +158,10 @@ export class LinkedMachineConnection {
     return this.error?.replace(NEXT_STEP, '') ?? null
   }
 
+  private get serveCommand(): string {
+    return `${shimNames(this.entry.remote).centralu} serve`
+  }
+
   private inOperation(): boolean {
     return this.steps.inOperation()
   }
@@ -325,7 +329,7 @@ export class LinkedMachineConnection {
     this.forward = endpoint
     this.steps.opensWith(endpoint)
     if (!endpoint.line.hostRunning) {
-      this.setStatus('not_running', `Centralu is installed on ${this.name}, but no \`${shimNames(this.entry.remote).centralu} serve\` is running there`)
+      this.setStatus('not_running', `Centralu is installed on ${this.name}, but no \`${this.serveCommand}\` is running there`)
       return this.retryLater()
     }
     if (!this.steps.admits({ version: endpoint.line.version, protocolVersion: endpoint.line.protocolVersion, dev: false })) return
@@ -414,7 +418,7 @@ export class LinkedMachineConnection {
           this.deps.log?.(`[links] ${this.name}: the link dropped: ${detail}`)
           this.setStatus('unreachable', `The link to ${this.name} dropped (${reason}); ${KEEPS_TRYING}`)
         },
-        gaveUp: (reason) => {
+        gaveUp: (reason, cause) => {
           if (this.socket !== client) return
           if (this.holding) {
             client.close()
@@ -423,19 +427,20 @@ export class LinkedMachineConnection {
           }
           this.gaveUp = client
           if (!this.autoReconnect) void this.tunnel.close().catch(() => {})
-          this.setStatus('unreachable', `${this.name}'s host did not answer on the link (${reason}); ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
+          const what = cause === 'unproven' ? `did not prove it holds this computer's key: if its token was rotated, restart \`${this.serveCommand}\` there` : `did not answer on the link (${reason})`
+          this.setStatus('unreachable', `${this.name}'s host ${what}; ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
           this.retryLater()
         },
         refused: (r) => {
           if (this.socket !== client) return
-          const serve = `${shimNames(this.entry.remote).centralu} serve`
-          const why = r.code === 4002 ? (r.error?.message ?? 'The remote host speaks another protocol') : (this.steps.refusedHere({ ...r, code: r.code }, client) ?? `${this.name} refused the link's token`)
+          const named = r.code === 4001 ? this.steps.refusedHere({ ...r, code: r.code }, client) : null
+          const why = named ?? (r.code === 4002 ? (r.error?.message ?? 'The remote host speaks another protocol') : `${this.name} refused the link's token`)
           if (!this.refusedOnce) {
             this.refusedOnce = true
             this.setStatus('connecting', why)
             return this.retryLater(0, 'within')
           }
-          this.setStatus('refused', `${why}. If its token was rotated, restart \`${serve}\` there`)
+          this.setStatus('refused', named ?? `${why}. If its token was rotated, restart \`${this.serveCommand}\` there`)
           this.retryLater()
         },
       },

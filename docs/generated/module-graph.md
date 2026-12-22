@@ -69,7 +69,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | base/link | 36 |
 | machines | base/os | 2 |
 | machines | base/store | 1 |
-| machines | base/transport | 1 |
+| machines | base/transport | 2 |
 | machines | mail | 2 |
 | machines | preferences | 2 |
 | machines | sessions | 2 |

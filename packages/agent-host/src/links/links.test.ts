@@ -27,7 +27,7 @@ import { storeMirror, storeRegistry } from './stored.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
-import { TOKEN, cleanups, folder, lineFor as worldLine, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { TOKEN, cleanups, folder, lineFor as worldLine, nothingOwed, proofFrame, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
@@ -511,6 +511,10 @@ describe('a hub linked to another host (#82)', () => {
     const hub = await hubHost(() => lineFor(1, { hostRunning: false }), store, false)
     await eventually(() => status(hub) === 'not_running')
     expect(hub.links.list()[0]!.error).toMatch(/no `centralu\.cmd serve` is running there/)
+    const remote = await remoteHost()
+    const rotated = await hubHost(() => lineFor(remote.port, { token: 'rotated-but-serve-keeps-the-old-one' }), store, false, { client: { maxBackoffMs: 20 } })
+    await eventually(() => /did not prove/.test(rotated.links.list()[0]!.error ?? ''))
+    expect(rotated.links.list()[0]!.error).toBe("Remote box's host did not prove it holds this computer's key: if its token was rotated, restart `centralu.cmd serve` there; asking the machine again")
     const dev = await hubHost(() => lineFor(1), store, false, {
       installer: { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '', registry: {} },
       tunnelFor: () => Object.assign(new DirectTunnel(() => lineFor(1)), { exec: async () => ({ code: 0, stderr: '', stdout: '' }) }),
@@ -519,7 +523,7 @@ describe('a hub linked to another host (#82)', () => {
     await expect((await ui(dev.port)).call('machines.install', { machineId: 'm1' })).rejects.toThrow(/\(npm\.cmd i -g centralu\)/)
   })
 
-  it('a token rotated there reads as the host not proving it holds it, and the hub backs off instead of looping (#2980)', async () => {
+  it("a token rotated there reads as the host not proving it holds this computer's key, and the hub backs off instead of looping (#2980)", async () => {
     const remote = await remoteHost()
     const asks: number[] = []
     const gaveUp: number[] = []
@@ -531,12 +535,13 @@ describe('a hub linked to another host (#82)', () => {
       new Store(),
       true,
       {
-        log: (l) => void (l.includes('did not answer on the link') && gaveUp.push(performance.now())),
+        log: (l) => void (l.includes('did not prove it holds') && gaveUp.push(performance.now())),
         client: { maxBackoffMs: 20 },
       },
     )
     await eventually(() => status(hub) === 'unreachable' && gaveUp.length > 0)
-    expect(hub.links.list()[0]!.error).toBe("Remote box's host did not answer on the link (the forward's port answered without proving it is the machine's host); asking the machine again")
+    expect(status(hub)).toBe('unreachable')
+    expect(hub.links.list()[0]!.error).toBe("Remote box's host did not prove it holds this computer's key: if its token was rotated, restart `centralu serve` there; asking the machine again")
     await eventually(() => asks.length >= 4)
     const waits = [1, 2, 3].map((k) => asks[k]! - gaveUp[k - 1]!)
     expect(waits[0]).toBeGreaterThanOrEqual(45)
@@ -2633,6 +2638,46 @@ describe('a link to a host that can prove it holds the token', () => {
     await eventually(() => status(hub) === 'connected')
   })
 
+  it.each([
+    { at: 'prove', reason: 'credential file unreadable', shown: 'Remote box cannot read its credential file' },
+    { at: 'hello', reason: 'credential withdrawn', shown: "Remote box withdrew this computer's credential there" },
+  ])('a refusal at the $at saying $reason asks the machine again once, then reports it and backs off instead of looping (#2980)', async ({ at, reason, shown }) => {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+    await new Promise<void>((r) => wss.once('listening', () => r()))
+    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    const timeline: string[] = []
+    const asks: number[] = []
+    const refusals: number[] = []
+    wss.on('connection', (ws) => {
+      timeline.push('socket')
+      ws.on('message', (d: unknown) => {
+        const f = JSON.parse(String(d)) as { kind: string; nonce?: string }
+        if (f.kind !== at) return void ws.send(proofFrame(f.nonce))
+        refusals.push(performance.now())
+        ws.close(4001, reason)
+      })
+    })
+    const hub = await hubHost(
+      () => {
+        timeline.push('ask')
+        asks.push(performance.now())
+        return lineFor((wss.address() as { port: number }).port)
+      },
+      new Store(),
+      true,
+      { log: (l) => void ((l.includes(': connecting: ') || l.includes(': refused: ')) && timeline.push(l.split(': ')[1]!)), client: { maxBackoffMs: 100 } },
+    )
+    await eventually(() => status(hub) === 'refused')
+    expect(hub.links.list()[0]!.error).toBe(shown)
+    expect(timeline.slice(0, 6)).toEqual(['ask', 'socket', 'connecting', 'ask', 'socket', 'refused'])
+    await eventually(() => timeline.filter((t) => t === 'socket').length >= 5)
+    expect(asks).toHaveLength(5)
+    const waits = [2, 3, 4].map((k) => asks[k]! - refusals[k - 1]!)
+    expect(waits[0]).toBeGreaterThanOrEqual(45)
+    expect(waits[1]).toBeGreaterThanOrEqual(95)
+    expect(waits[2]).toBeGreaterThanOrEqual(190)
+  })
+
   it('never sends the token to whatever else holds the port', async () => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
@@ -3174,7 +3219,7 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => !hub.links.list()[0]!.credentialFileUnreadable)
   })
 
-  it('marks a machine that cannot read its credential file as that, not as its credential withdrawn; its link then reads as the host not proving it holds the key (#2980)', async () => {
+  it('marks a machine that cannot read its credential file as that, not as its credential withdrawn, and says so when it refuses the link again (#2980)', async () => {
     const label = 'hub:hub-mac-0123abcd'
     const token = 'c'.repeat(43)
     const listed: FullCredential[] = [{ id: 'cccc3333', label, verifier: verifierOf(token) }]
@@ -3187,7 +3232,8 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => status(hub) === 'connected')
     unreadable = true
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
-    await eventually(() => /answered without proving it is the machine's host/.test(hub.links.list()[0]!.error ?? ''))
+    await eventually(() => status(hub) === 'refused')
+    expect(hub.links.list()[0]!.error).toBe('Remote box cannot read its credential file')
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
   })
 

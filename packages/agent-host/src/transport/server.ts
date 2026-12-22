@@ -21,7 +21,7 @@ import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
 import { isLimitedToken } from './limited-token.js'
 import { conditionalRight, limitedRefusal, type MethodRights, type RightsHost } from './method-rights.js'
 import { sessionOfToken } from './session-token.js'
-import { credentialProof, hostProof } from './host-proof.js'
+import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof } from './host-proof.js'
 import { isFullCredential, isHandoverCredential, type CredentialsRead, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { LINK_AUTH_MARKER } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, linkAddressOf, verifyKeyHello, type KeyProve } from './link-proof.js'
@@ -119,7 +119,6 @@ export const REVERSE_CALL_TIMEOUT_MS = 30 * 60_000
 
 const CLOSE_GOING_AWAY = 1001
 const CLOSE_AUTH = 4001
-export const CREDENTIAL_FILE_UNREADABLE = 'credential file unreadable'
 
 function elevatedField(elevated: boolean | null | undefined): { elevated?: boolean } {
   return typeof elevated === 'boolean' ? { elevated } : {}
@@ -412,6 +411,7 @@ export class HostServer {
           return
         }
         const named = ask.credential ? read?.open.find((c) => c.id === ask.credential) : undefined
+        if (ask.credential && !named && read?.unreadable) return this.refuse(ws, CLOSE_AUTH, CREDENTIAL_FILE_UNREADABLE)
         const mac = named ? credentialProof(named.verifier, ask.nonce) : hostProof(this.opts.token, ask.nonce)
         this.sendTo(ws, JSON.stringify({ kind: 'proof', nonce: ask.nonce, mac }))
         return

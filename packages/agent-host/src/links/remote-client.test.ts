@@ -21,7 +21,7 @@ async function host(port = 0, build = { commit: 'abc1234', protocolVersion: PROT
 }
 
 function client(port: number, extra: Partial<ConstructorParameters<typeof RemoteClient>[0]> = {}) {
-  const seen = { hellos: [] as RemoteHello[], events: [] as unknown[], terms: [] as unknown[], downs: [] as string[], downDetails: [] as string[], refusals: [] as unknown[] }
+  const seen = { hellos: [] as RemoteHello[], events: [] as unknown[], terms: [] as unknown[], downs: [] as string[], downDetails: [] as string[], refusals: [] as unknown[], gaveUps: [] as string[] }
   const c = new RemoteClient(
     { url: `ws://127.0.0.1:${port}`, token: TOKEN, maxBackoffMs: 100, ...extra },
     {
@@ -30,6 +30,7 @@ function client(port: number, extra: Partial<ConstructorParameters<typeof Remote
       terminal: (f) => seen.terms.push(f),
       down: (r, d) => (seen.downs.push(r), seen.downDetails.push(d)),
       refused: (r) => seen.refusals.push(r),
+      gaveUp: (_r, cause) => seen.gaveUps.push(cause),
     },
   )
   cleanups.push(() => c.close())
@@ -258,12 +259,14 @@ describe('the link client (#82)', () => {
     await expect(c.call('fail', {})).rejects.toMatchObject({ code: 'session_not_found', message: 'nope', retryable: false, data: { x: 1 } })
   })
 
-  it('reports a refused protocol and does not retry it; a stale token is not refused but redialed, since the host does not prove it holds it', async () => {
+  it('reports a refused protocol, and a credential the host cannot read, and retries neither; a stale token, or any other close before the proof, is redialed (#2980)', async () => {
     const { port } = await host()
     const stale = counted()
-    const wrong = client(port, { token: 'stale', WebSocketImpl: stale.Counted })
+    const wrong = client(port, { token: 'stale', redials: 2, maxBackoffMs: 20, WebSocketImpl: stale.Counted })
     wrong.c.connect()
-    await eventually(() => stale.opened.n >= 2)
+    await eventually(() => wrong.seen.gaveUps.length === 1)
+    expect(wrong.seen.gaveUps).toEqual(['unproven'])
+    expect(stale.opened.n).toBe(3)
     wrong.c.close()
 
     const sockets = counted()
@@ -274,11 +277,31 @@ describe('the link client (#82)', () => {
       code: 4002,
       error: { code: 'version_mismatch', data: { protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' } },
     })
+    const locked = new HostServer({ rights: new Map(), port: 0, token: TOKEN, onRpc: async () => null, fullCredentials: () => ({ full: [], open: [], unreadable: { code: 'EACCES', since: 1 } }) })
+    const lockedPort = await locked.listen()
+    cleanups.push(() => locked.close())
+    const paired = client(lockedPort, { token: 'c'.repeat(43), credential: 'cccc3333', WebSocketImpl: sockets.Counted })
+    paired.c.connect()
+    await eventually(() => paired.seen.refusals.length === 1)
+    expect(paired.seen.refusals[0]).toMatchObject({ code: 4001, reason: 'credential file unreadable' })
     await retriesPassed(2)
-    expect(sockets.opened.n).toBe(1)
+    expect(sockets.opened.n).toBe(2)
     expect(wrong.seen.refusals).toEqual([])
     expect(other.seen.refusals).toHaveLength(1)
-    expect(wrong.c.connected || other.c.connected).toBe(false)
+    expect(paired.seen.refusals).toHaveLength(1)
+    expect(paired.seen.gaveUps).toEqual([])
+
+    const squatter = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+    await new Promise<void>((r) => squatter.once('listening', () => r()))
+    cleanups.push(() => new Promise<void>((r) => squatter.close(() => r())))
+    squatter.on('connection', (ws) => ws.on('message', () => ws.close(4001, 'credential withdrawn')))
+    const fooled = counted()
+    const unfooled = client((squatter.address() as { port: number }).port, { credential: 'cccc3333', WebSocketImpl: fooled.Counted })
+    unfooled.c.connect()
+    await eventually(() => fooled.opened.n >= 2)
+    expect(unfooled.seen.refusals).toEqual([])
+    unfooled.c.close()
+    expect(wrong.c.connected || other.c.connected || paired.c.connected).toBe(false)
   })
 
   it('without a handler, never answers a request from the remote: the reverse direction is off', async () => {
