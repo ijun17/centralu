@@ -1,0 +1,245 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NormalizedEvent, ToolName } from '@cc/protocol'
+import type { AgentAdapter } from '../adapters/contract.js'
+import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
+import type { HostMail } from '../mail/port.js'
+import type { TestHost } from '../test-host.js'
+import { eventually } from '../../../../tooling/test-timing.js'
+
+type Frame = Record<string, unknown>
+type Run = { model: string | undefined; read: { uuid: string; text: string }[]; closed: boolean; say(...frames: Frame[]): void }
+const cli = vi.hoisted((): { version: string; runs: Run[]; used: number | undefined } => ({ version: '2.1.282', runs: [], used: 150_000 }))
+
+vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
+  ...(await original<object>()),
+  query: ({ prompt, options }: { prompt: AsyncIterable<{ uuid: string; message: { content: { text: string }[] } }>; options: { model?: string; resume?: string } }) => {
+    const inbox: Frame[] = []
+    let wake = () => {}
+    const run: Run = {
+      model: options.model,
+      read: [],
+      closed: false,
+      say: (...frames) => {
+        inbox.push(...frames)
+        wake()
+      },
+    }
+    cli.runs.push(run)
+    run.say({ type: 'system', subtype: 'init', session_id: options.resume ?? `conversation-${cli.runs.length}`, claude_code_version: cli.version, capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
+    void (async () => {
+      for await (const u of prompt) run.read.push({ uuid: u.uuid, text: u.message.content.map((c) => c.text).join('') })
+    })()
+    return {
+      async *[Symbol.asyncIterator]() {
+        while (!run.closed) {
+          while (inbox.length > 0) yield inbox.shift()
+          await new Promise<void>((r) => (wake = r))
+        }
+      },
+      interrupt: async () => ({ cancelled: [], still_queued: [] }),
+      close: () => {
+        run.closed = true
+        wake()
+      },
+      supportedCommands: async () => [],
+      getContextUsage: async () => (cli.used === undefined ? undefined : { totalTokens: cli.used, maxTokens: 200_000 }),
+    }
+  },
+}))
+
+const { ClaudeAdapter } = await import('../adapters/claude/index.js')
+const { offlineClaude } = await import('../adapters/claude/claude-cli-fake.test-helpers.js')
+const { Store } = await import('../dev-services/store.js')
+const { testHost } = await import('../test-host.js')
+const { addressOf, wireHostMail } = await import('./host-mail.test-helpers.js')
+const { trustedProject } = await import('./trusted-project.test-helpers.js')
+const { AgentVersionService } = await import('../updates/updates.test-helpers.js')
+
+const HELD = /still queued/
+
+describe('a restart Centralu makes by itself while something is queued (#2986)', () => {
+  let store: InstanceType<typeof Store>
+  let host: TestHost
+  let mail: HostMail
+  let events: NormalizedEvent[]
+  let versions: InstanceType<typeof AgentVersionService>
+  let place: ReturnType<typeof temporaryFolder>
+  let id: string
+  let asked: string
+  let messages = 0
+
+  beforeEach(async () => {
+    cli.version = '2.1.282'
+    cli.runs.length = 0
+    cli.used = 150_000
+    store = new Store()
+    events = []
+    const adapter = offlineClaude(new ClaudeAdapter({ platform: 'linux', executable: () => null }))
+    host = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+    mail = wireHostMail(host, store)
+    versions = new AgentVersionService({
+      tools: () => [{ tool: 'claude', installedVersion: async () => cli.version }],
+      sessions: host.table,
+      processes: host.processes,
+      notes: host.sessionSettings,
+      publish: () => {},
+      quietMs: 0,
+    })
+    place = temporaryFolder('cc-queued-')
+    const folder = place.path
+    const project = await trustedProject(host, folder)
+    const start = async () => (await host.starts.createSession({ projectId: project.id, cwd: folder, tool: 'claude', permissionPreset: 'ask', model: 'old' })).id
+    const asker = await start()
+    id = await start()
+    asked = mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true }).id
+    await mail.delivery.process(addressOf(id))
+    await eventually(() => run().read.length === 1)
+    speaks()
+    await eventually(() => session().state === 'working' && session().context?.used === 150_000)
+  })
+  afterEach(async () => {
+    versions.stop()
+    mail.delivery.stop()
+    await host.tenure.disposeAll()
+    store.close()
+    place.remove()
+  })
+
+  const run = () => cli.runs.at(-1)!
+  const session = () => host.table.listSessions().find((s) => s.id === id)!
+  const speaks = (usage: Frame = { usage: { input_tokens: 150_000, output_tokens: 5 } }) => {
+    const input = run().read.at(-1)!
+    run().say({ type: 'assistant', parent_tool_use_id: null, user_message_uuid: input.uuid, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }], ...usage } })
+  }
+  const ends = (input = run().read.at(-1)!) =>
+    run().say({ type: 'result', subtype: 'success', is_error: false, result: '', user_message_uuids: [input.uuid], modelUsage: {}, total_cost_usd: 0 })
+  const said = () => events.filter((e) => e.sessionId === id).flatMap((e) => (e.type === 'error' ? [e.error.message] : e.type === 'notice' ? [e.text] : [])).filter((t) => HELD.test(t))
+  const owes = () => store.mailbox.replies.owedBy(addressOf(id)).map((r) => r.messageId)
+
+  const turnRuns = () => {
+    speaks()
+    ends()
+  }
+  const reads = (words: string) => eventually(() => run().read.at(-1)?.text.includes(words))
+  const compacts = () => {
+    speaks()
+    run().say({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 150_000 } })
+    ends()
+  }
+  const intact = () => {
+    expect(said()).toEqual([])
+    expect(owes()).toEqual([asked])
+    expect(session().state).not.toBe('error')
+  }
+
+  it('a held model change waits for the compaction sent at the end of the turn, and is applied before the next step', async () => {
+    expect((await host.sessionSettings.updateSettings(id, { model: 'new' })).applied).toBe('after_turn')
+    host.context.compact(id, undefined, 'go on with step 3')
+    const before = cli.runs.length
+    ends()
+    await eventually(() => run().read.at(-1)?.text.includes('/compact') || cli.runs.length > before)
+    expect(cli.runs).toHaveLength(before)
+    intact()
+    compacts()
+    await eventually(() => cli.runs.length === before + 1)
+    expect(run().model).toBe('new')
+    await reads('go on with step 3')
+    intact()
+  })
+
+  const compactionWaitsForASize = async () => {
+    ends()
+    await eventually(() => session().state === 'waiting_input')
+    cli.used = undefined
+    await host.inputs.send(id, 'one more thing')
+    await reads('one more thing')
+    speaks({})
+    await eventually(() => session().state === 'working')
+    host.context.compact(id)
+  }
+
+  it('a held model change waits for a compaction that is asked for and still waits for the size of the conversation', async () => {
+    await compactionWaitsForASize()
+    await host.sessionSettings.updateSettings(id, { model: 'new' })
+    const before = cli.runs.length
+    ends()
+    await eventually(() => session().state === 'waiting_input')
+    await new Promise(setImmediate)
+    expect(cli.runs).toHaveLength(before)
+    cli.used = 150_000
+    host.events.onEvent({ type: 'context_update', sessionId: id, used: 150_000, window: 200_000, exactness: 'exact' })
+    await reads('/compact')
+    compacts()
+    await eventually(() => cli.runs.length === before + 1)
+    expect(run().model).toBe('new')
+    intact()
+  })
+
+  it.each([
+    ['of the model', async () => (await host.sessionSettings.updateSettings(id, { model: 'new' })).applied],
+    ['of the launch settings', () => {
+      store.settings.setAppSetting(host.launches.launchSettingsKey(id), 'as it was before')
+      return host.launches.refreshLaunchSettings()
+    }],
+  ])('a change %s made at rest waits for a compaction that is asked for, and is applied when it comes to nothing', async (_what, change) => {
+    await compactionWaitsForASize()
+    ends()
+    await eventually(() => session().state === 'waiting_input')
+    const before = cli.runs.length
+    expect(await change()).not.toBe('restarted')
+    expect(cli.runs).toHaveLength(before)
+    host.events.onEvent({ type: 'context_update', sessionId: id, used: 50_000, window: 200_000, exactness: 'exact' })
+    await eventually(() => cli.runs.length === before + 1)
+    intact()
+  })
+
+  it('a held model change waits for a message the CLI still holds', async () => {
+    await host.sessionSettings.updateSettings(id, { model: 'new' })
+    const first = run().read.at(-1)!
+    await host.inputs.send(id, 'and the docs')
+    await reads('and the docs')
+    const before = cli.runs.length
+    ends(first)
+    await eventually(() => events.some((e) => e.type === 'turn_complete' && e.sessionId === id))
+    turnRuns()
+    await eventually(() => cli.runs.length === before + 1)
+    expect(run().model).toBe('new')
+    expect(events.filter((e) => e.type === 'turn_complete' && e.sessionId === id)).toHaveLength(2)
+    expect(said()).toEqual([])
+  })
+
+  it('a move to a newer CLI waits for a compaction that is asked for and not sent yet', async () => {
+    versions.setAutoApply(false)
+    await compactionWaitsForASize()
+    ends()
+    await eventually(() => session().state === 'waiting_input')
+    cli.version = '2.1.290'
+    await versions.check(true)
+    const before = cli.runs.length
+    expect((await versions.applyNow()).busy).toContain(id)
+    expect(cli.runs.slice(before).map((r) => r.model)).toEqual(['old'])
+    intact()
+  })
+
+  it('a next step the person’s Stop kept back is told to the agent in the new process', async () => {
+    await host.sessionSettings.updateSettings(id, { model: 'new' })
+    host.context.compact(id, undefined, 'go on with step 3')
+    const before = cli.runs.length
+    host.inputs.interrupt(id)
+    run().say({ type: 'result', subtype: 'error_during_execution', is_error: true, user_message_uuids: [run().read.at(-1)!.uuid], modelUsage: {} })
+    await eventually(() => cli.runs.length === before + 1)
+    await reads('go on with step 3')
+    expect(said()).toEqual([])
+  })
+
+  it('a change of permission does not wait: what Centralu had not handed over yet is said, the ask stays open and the session has not failed', async () => {
+    await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
+    host.context.compact(id)
+    const before = cli.runs.length
+    ends()
+    await eventually(() => cli.runs.length === before + 1)
+    await eventually(() => said().length === 1)
+    expect(owes()).toEqual([asked])
+    expect(session().state).not.toBe('error')
+  })
+})

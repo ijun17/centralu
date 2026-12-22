@@ -15,11 +15,15 @@ export function undeliveredError(sessionId: string, count: number, when: string)
   return { type: 'error', sessionId, error: { code: 'internal', message: undeliveredText(count, when), retryable: false } }
 }
 
-export function stopUndelivered(sessionId: string, count: number, mine: readonly string[]): NormalizedEvent | null {
+export function undeliveredNotice(sessionId: string, count: number, when: string, mine: readonly string[]): NormalizedEvent | null {
   if (count === 0) return null
-  const text = undeliveredText(count, 'were still queued when the turn stopped')
+  const text = undeliveredText(count, when)
   const back = mine.map((m) => m.replace(/^\n+/, '')).filter((m) => m !== '')
   return { type: 'notice', sessionId, level: 'warning', text, ...(back.length > 0 ? { undelivered: back } : {}) }
+}
+
+export function stopUndelivered(sessionId: string, count: number, mine: readonly string[]): NormalizedEvent | null {
+  return undeliveredNotice(sessionId, count, 'were still queued when the turn stopped', mine)
 }
 
 export class PendingCards<T> {

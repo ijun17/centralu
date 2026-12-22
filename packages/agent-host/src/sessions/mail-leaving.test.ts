@@ -12,9 +12,10 @@ function world() {
   const resumed = new Promise<void>((r) => (finishResume = r))
   const handles = new Map<string, { send(text: string): void }>()
   const host = {
-    restartPolicy: { deferredRestarts: new Map() },
+    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
     openSession: () => {},
     resuming: new Set<string>(),
+    processesClosing: new Set<string>(),
     handles,
     resumeSession: async (id: string) => {
       await resumed

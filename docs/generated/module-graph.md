@@ -150,7 +150,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/assistant | 5 |
 | sessions | sessions/cards | 9 |
 | sessions | sessions/children | 4 |
-| sessions | sessions/context | 8 |
+| sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 5 |
 | sessions | sessions/worktree | 7 |
@@ -391,7 +391,7 @@ other's port is no cycle.
 | sessions | sessions/assistant port | 2 |
 | sessions | sessions/cards port | 2 |
 | sessions | sessions/children port | 2 |
-| sessions | sessions/context port | 7 |
+| sessions | sessions/context port | 8 |
 | sessions | sessions/handoff port | 3 |
 | sessions | sessions/remote port | 4 |
 | sessions | sessions/worktree port | 2 |

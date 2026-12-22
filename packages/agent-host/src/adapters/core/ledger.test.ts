@@ -149,7 +149,7 @@ function said(events: readonly NormalizedEvent[]): string[] {
     if (e.type === 'turn_complete') return ['complete']
     if (e.type === 'session_live') return [`live:${e.reason ?? ''}`]
     if (e.type === 'error') return [e.error.code === 'adapter_crashed' ? 'crashed' : e.error.message.includes('still queued') ? 'undelivered' : `error:${e.error.retryable}`]
-    if (e.type === 'notice' && e.text.includes('still queued')) return ['stop dropped']
+    if (e.type === 'notice' && e.text.includes('still queued')) return ['handed back']
     return []
   })
 }
@@ -178,7 +178,7 @@ class Model {
       case 'stop':
         if (this.phase !== 'ready' || !this.running) break
         this.stopAsked = true
-        if (this.queue.length) this.said.push('stop dropped')
+        if (this.queue.length) this.said.push('handed back')
         for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         if (this.kind === 'agy') {
           this.procAlive = false
@@ -201,7 +201,7 @@ class Model {
       case 'dispose':
         if (this.phase === 'closed') break
         this.phase = 'closed'
-        if (this.queue.length) this.said.push('undelivered')
+        if (this.queue.length) this.said.push('handed back')
         for (const q of [...this.queue.splice(0), ...(this.running ?? [])]) this.outcome.set(q, 'fail')
         this.running = null
     }
@@ -431,7 +431,7 @@ describe('the ledger, case by case', () => {
     expect(w.events.filter((e) => e.type === 'notice')).toEqual([
       { type: 'notice', sessionId: expect.any(String), level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] },
     ])
-    expect(said(w.events)).toEqual(['working', 'stop dropped', 'waiting:interrupted'])
+    expect(said(w.events)).toEqual(['working', 'handed back', 'waiting:interrupted'])
     await w.session.dispose()
   })
 
@@ -467,7 +467,7 @@ describe('a tool whose Stop ends its process (agy)', () => {
     expect(w.wire.writes).toEqual(['one@p1', 'three@p2'])
     expect(w.wire.launches).toEqual([null, { externalId: 'conv-1' }])
     expect(w.wire.opens).toEqual([null, { externalId: 'conv-1' }])
-    expect(said(w.events)).toEqual(['working', 'stop dropped', 'waiting:interrupted', 'working'])
+    expect(said(w.events)).toEqual(['working', 'handed back', 'waiting:interrupted', 'working'])
     await w.session.dispose()
   })
 

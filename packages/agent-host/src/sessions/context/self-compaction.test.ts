@@ -53,6 +53,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
       sent.push([id, text])
     },
     queued: () => state.queued,
+    dropped: () => {},
     sendThen: async (id, text, line, label) => {
       if (state.thenGate) await state.thenGate
       if (state.failThen) throw new Error('no process')

@@ -144,13 +144,8 @@ describe('codex lazy resume — like Claude', () => {
     state.rejecters.get('thread/resume')!(new Error('request cancelled while closing the codex connection'))
     await tick()
     await tick()
-    const errors = events.filter((e) => e.type === 'error')
-    expect(errors).toEqual([
-      {
-        type: 'error',
-        sessionId: 's6',
-        error: { code: 'internal', message: expect.stringMatching(/^2 message\(s\) .* not delivered/), retryable: false },
-      },
+    expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: 's6', level: 'warning', text: expect.stringMatching(/^2 message\(s\) .* not delivered/) },
     ])
     expect(methods()).not.toContain('turn/start')
   })

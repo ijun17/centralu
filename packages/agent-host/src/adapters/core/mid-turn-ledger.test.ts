@@ -439,14 +439,14 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
     const opening = setup()
     opening.ledger.send('a')
     await opening.ledger.dispose()
-    expect(opening.events).toEqual([expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: expect.stringContaining('were sent while it was opening') }) })])
+    expect(opening.events).toEqual([expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringContaining('were sent while it was opening') })])
     expect(opening.wire.log).toEqual(['connectionEnded', 'close'])
     const blocked = await ready()
     blocked.ledger.send('/compact')
     await tick()
     blocked.ledger.send('b')
     await blocked.ledger.dispose()
-    expect(blocked.events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringContaining('were sent during compaction') } })
+    expect(blocked.events.at(-1)).toMatchObject({ type: 'notice', level: 'warning', text: expect.stringContaining('were sent during compaction') })
   })
 
   it('an opening that finishes after the close (an answer read before the process exits) leaves it closed', async () => {
