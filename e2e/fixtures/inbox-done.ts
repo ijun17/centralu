@@ -237,10 +237,12 @@ export function inboxDoneTests() {
     await fail(page, target, 'app-server exited (code 0)')
     await page.evaluate((sid) => ((window as any).__mock as Mock).emit({ type: 'interruption', sessionId: sid, interruption: { reason: 'network', at: Date.now(), detail: 'ECONNRESET' } }), target)
     await expect.poll(() => stateOf(page, target)).toBe('error')
-    await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
-    await expect(page.getByTestId('stop-note')).toBeVisible()
     const mark = page.getByTestId(`session-row-${target}`).locator('[data-look]')
     await expect(mark).toHaveAttribute('data-look', 'stopped')
+
+    await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
+    await expect(page.getByTestId('stop-note')).toBeVisible()
+    await expect(mark).toHaveAttribute('data-look', 'finished')
 
     await page.getByTestId('stop-note-done').click()
 
