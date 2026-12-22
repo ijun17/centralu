@@ -93,15 +93,15 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
                         current
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink"
+                      <Button variant="ghost" size="sm" className="ml-auto shrink-0"
+                       
+                       
                         onClick={() => void restore(s)}
                         disabled={busy}
                         data-testid="version-restore"
                       >
                         Restore
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <p className="mt-0.5 text-ink-faint">

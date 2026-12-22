@@ -19,6 +19,7 @@ import { TRUNCATED_NOTICE, wholeFileText } from './copy.js'
 import { useVirtualCopy } from './useVirtualCopy.js'
 import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from './jump.js'
 import { suffixMatches } from './resolve.js'
+import { Button } from '../../components/Button.jsx'
 
 export function CodeViewer({ projectId, sessionId = null }: { projectId: string; sessionId?: string | null }) {
   const remote = useProjectMachine(projectId) !== null
@@ -206,8 +207,8 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
         )}
         {isSvg && <ShowAs preview={svgPreview} onChange={setSvgPreview} testId="viewer-svg" />}
         {!remote && (
-          <button
-            className="ml-auto shrink-0 text-xs text-ink-faint hover:text-ink"
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
+           
             onClick={() => {
               void platform.fs
                 .resolve(projectId, path, sessionId ?? undefined)
@@ -217,17 +218,17 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
             data-testid="viewer-open-ide"
           >
             Open in IDE
-          </button>
+          </Button>
         )}
         {remoteIde && (
-          <button
-            className="ml-auto shrink-0 text-xs text-ink-faint hover:text-ink"
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
+           
             onClick={() => void remoteIde.open(path, {})}
             title={remoteIde.title}
             data-testid="viewer-open-ide"
           >
             {remoteIde.label}
-          </button>
+          </Button>
         )}
       </header>
 

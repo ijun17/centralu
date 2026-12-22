@@ -8,6 +8,7 @@ import { appTitleOf } from '../../store/names.js'
 import { isApp, useStore } from '../../store/store.js'
 import { Badge } from '../../components/Badge.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { Button } from '../../components/Button.jsx'
 
 export function RunsPanel({ appId, projectId, machine }: { appId: string; projectId: string | null; machine?: string | null }) {
   const platform = usePlatform()
@@ -25,14 +26,14 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="runs-panel" aria-label="Runs">
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
         <Badge readout>Runs</Badge>
-        <button
-          type="button"
-          className="ml-auto rounded-md px-1.5 py-0.5 text-xs text-ink-faint transition-colors hover:text-ink"
+        <Button variant="ghost" size="sm" className="ml-auto"
+         
+         
           onClick={() => void load()}
           data-testid="runs-refresh"
         >
           Refresh
-        </button>
+        </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Permissions appId={appId} projectId={projectId} machine={machine} changed={changed} />
@@ -94,14 +95,14 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
             <span className={`readout shrink-0 ${p.decision === 'deny' ? 'text-ink' : 'text-ink-faint'}`} data-testid="permission-decision">
               {p.current ? 'denied' : 'outdated'}
             </span>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1 text-2xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="xs" className="shrink-0"
+             
+             
               onClick={() => void forget(p)}
               data-testid="permission-forget"
             >
               Forget
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -230,14 +231,14 @@ function RunRow({
           </span>
         )}
         {onOpenSession && (
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1 text-2xs text-ink-faint underline-offset-2 transition-colors hover:text-ink hover:underline"
+          <Button variant="ghost" size="xs" className="shrink-0"
+           
+           
             onClick={onOpenSession}
             data-testid="run-open-session"
           >
             Open session
-          </button>
+          </Button>
         )}
         {!onOpenSession && run.kept && (
           <span className="shrink-0 text-2xs text-ink-faint" data-testid="run-kept">

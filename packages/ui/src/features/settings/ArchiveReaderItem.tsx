@@ -1,6 +1,7 @@
 import type { ChatItem } from '../../store/store.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { Markdown } from '../session/Markdown.jsx'
+import { Button } from '../../components/Button.jsx'
 
 export function ReaderItem({ item }: { item: ChatItem }) {
   switch (item.kind) {
@@ -45,9 +46,9 @@ export function ReaderMessages({ items, older, nothing }: { items: ChatItem[] | 
   return (
     <>
       {older && (
-        <button type="button" className="mt-2 text-xs text-ink-faint hover:text-ink" onClick={older} data-testid="trash-reader-older">
+        <Button variant="ghost" size="sm" className="mt-2 -ml-2" onClick={older} data-testid="trash-reader-older">
           Load earlier messages
-        </button>
+        </Button>
       )}
       <ol className="mt-2 space-y-2" data-testid="trash-reader-messages">
         {items?.length === 0 && (

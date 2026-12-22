@@ -205,9 +205,9 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
         </div>
       )}
       {listed && !manual && (
-        <button type="button" className="mt-2 text-xs text-ink-faint hover:text-ink" onClick={typeByHand} data-testid="machines-add-by-hand">
+        <Button variant="ghost" size="sm" className="mt-2 -ml-2" onClick={typeByHand} data-testid="machines-add-by-hand">
           Enter a target by hand
-        </button>
+        </Button>
       )}
       {byHand && (
         <ManualFields
@@ -226,9 +226,9 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
         />
       )}
       {listed && manual && (
-        <button type="button" className="mt-2 text-xs text-ink-faint hover:text-ink" onClick={() => setManual(false)} data-testid="machines-add-from-config">
+        <Button variant="ghost" size="sm" className="mt-2 -ml-2" onClick={() => setManual(false)} data-testid="machines-add-from-config">
           Back to the hosts in {hosts.configFile}
-        </button>
+        </Button>
       )}
       {hosts !== undefined && (
         <details className="mt-2">
@@ -256,9 +256,9 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
       )}
       <div className="mt-3 flex justify-end gap-2">
         {canCancel && (
-          <button type="button" className="rounded-md px-2 py-0.5 text-xs text-ink-faint hover:text-ink" onClick={onDone}>
+          <Button variant="ghost" size="sm" onClick={onDone}>
             Cancel
-          </button>
+          </Button>
         )}
         <Button variant="primary" size="sm" type="submit" disabled={busy || !ready} data-testid="machines-add-confirm">
           {busy ? 'Adding…' : 'Add'}

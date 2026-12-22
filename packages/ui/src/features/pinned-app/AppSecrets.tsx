@@ -85,15 +85,15 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
         </span>
         {set && !editing && (
           <>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="shrink-0"
+             
+             
               onClick={() => setEditing(true)}
               disabled={busy}
               data-testid="secret-replace"
             >
               Replace
-            </button>
+            </Button>
             <Button variant="danger" size="sm" className="shrink-0" onClick={() => void write(null)} disabled={busy} data-testid="secret-clear">
               Clear
             </Button>
@@ -122,9 +122,9 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
             data-testid="secret-input"
           />
           {editing && (
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-1 text-xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="shrink-0"
+             
+             
               onClick={() => {
                 setDraft('')
                 setEditing(false)
@@ -132,7 +132,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
               }}
             >
               Cancel
-            </button>
+            </Button>
           )}
           <Button
             type="submit"

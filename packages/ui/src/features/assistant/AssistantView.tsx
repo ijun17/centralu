@@ -7,6 +7,7 @@ import { fitComposerHeight } from '../session/composerFit.js'
 import { useSendKey } from '../session/useSendKey.js'
 import { guiCommandFor } from '../session/guiCommands.js'
 import { Surface } from '../../components/Surface.jsx'
+import { Button } from '../../components/Button.jsx'
 
 export function AssistantView() {
   const id = useStore((s) => s.assistantId)
@@ -154,8 +155,8 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
             : 'Not connected to the agent host — nothing can start until it is back.'}
         </p>
       )}
-      <button
-        className="mt-3 text-sm text-ink-faint underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
+      <Button variant="ghost" size="md" className="mt-3 -ml-3"
+       
         data-testid="assistant-pick-folder"
         disabled={picking || offline}
         onClick={async () => {
@@ -171,7 +172,7 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
         }}
       >
         …or just pick a folder to start a session
-      </button>
+      </Button>
     </div>
   )
 }

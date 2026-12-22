@@ -4,6 +4,7 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { useVirtualCopy } from '../viewer/useVirtualCopy.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { diffFileLabel, diffPlaceAt, renderableDiffRows, type DiffPlace } from './diff.js'
+import { Button } from '../../components/Button.jsx'
 
 const DIFF_TRUNCATED_MESSAGE = '…diff is too large; showing part of it. Open in your IDE to see the rest.'
 
@@ -66,23 +67,23 @@ export function DiffView({
         <span className="readout truncate text-xs text-ink-muted">{path}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {onOpenViewer && (
-            <button
-              className="text-xs text-ink-faint hover:text-ink"
+            <Button variant="ghost" size="sm"
+             
               onClick={onOpenViewer}
               data-testid="open-in-viewer"
             >
               Show all
-            </button>
+            </Button>
           )}
           {onOpenInIde && (
-            <button
-              className="text-xs text-ink-faint hover:text-ink"
+            <Button variant="ghost" size="sm"
+             
               onClick={() => void onOpenInIde({ file: place.file, line: place.line })}
               data-testid="open-in-ide"
               title={ide?.title}
             >
               {ide?.label ?? 'Open in IDE'}
-            </button>
+            </Button>
           )}
         </span>
       </header>

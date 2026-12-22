@@ -15,6 +15,7 @@ import { WorktreeProposalRow } from './delegation.jsx'
 import { Surface } from '../../../components/Surface.jsx'
 import { EmptyState } from '../../../components/EmptyState.jsx'
 import { ToolCard } from './ToolCard.jsx'
+import { Button } from '../../../components/Button.jsx'
 
 export const ChatRow = memo(function ChatRow({
   item,
@@ -228,13 +229,13 @@ export function SubagentSteps({
             </EmptyState>
           )}
           {steps?.more && !steps.loading && (
-            <button
-              className="readout self-start text-2xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="self-start -ml-2"
+             
               onClick={() => void loadMore(sessionId, callId)}
               data-testid="subagent-steps-more"
             >
               Show more steps
-            </button>
+            </Button>
           )}
         </div>
       )}

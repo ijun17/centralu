@@ -7,6 +7,7 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Markdown } from '../session/Markdown.jsx'
 import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { SettingsCard } from './SettingsLayout.jsx'
+import { Button } from '../../components/Button.jsx'
 
 type RunGroup = { key: string; name: string; projectName: string | null; runs: TrashedRun[] }
 
@@ -58,15 +59,15 @@ export function ArchiveRuns({
             <span className="readout text-2xs text-ink-faint">
               {g.runs.length} {g.runs.length === 1 ? 'run' : 'runs'}
             </span>
-            <button
-              type="button"
-              className="ml-auto rounded-md px-2 py-0.5 text-xs text-ink-faint transition-colors hover:text-danger disabled:opacity-40"
+            <Button variant="ghost" size="sm" className="ml-auto"
+             
+             
               disabled={busy}
               onClick={() => onConfirming(g.key)}
               data-testid={`trash-runs-purge-app-${g.key}`}
             >
               Delete all…
-            </button>
+            </Button>
           </div>
           {confirming === g.key && (
             <div className="px-4 pb-3">
@@ -96,19 +97,19 @@ export function ArchiveRuns({
                   {r.durationMs !== null && ` · ${formatDuration(r.durationMs)}`}
                   {r.tokens && ` · ${r.tokens.input.toLocaleString()} in / ${r.tokens.output.toLocaleString()} out tokens`}
                 </div>
-                <div className="mt-1.5 flex gap-3 text-xs">
-                  <button type="button" className="text-ink-faint hover:text-ink" onClick={() => onRead(r)} data-testid={`trash-run-read-${r.runId}`}>
+                <div className="-ml-2 mt-1 flex">
+                  <Button variant="ghost" size="sm" onClick={() => onRead(r)} data-testid={`trash-run-read-${r.runId}`}>
                     Read
-                  </button>
-                  <button
-                    type="button"
-                    className="text-ink-faint hover:text-danger disabled:opacity-40"
+                  </Button>
+                  <Button variant="ghost" size="sm"
+                   
+                   
                     disabled={busy}
                     onClick={() => onConfirming(r.runId)}
                     data-testid={`trash-run-purge-${r.runId}`}
                   >
                     Delete for good…
-                  </button>
+                  </Button>
                 </div>
                 {confirming === r.runId && (
                   <InlineConfirm
@@ -159,9 +160,9 @@ export function ArchiveRunReader({ run, onBack }: { run: TrashedRun; onBack: () 
   return (
     <section data-testid="trash-run-reader">
       <div className="flex items-baseline gap-2">
-        <button type="button" className="text-xs text-ink-faint hover:text-ink" onClick={onBack} data-testid="trash-reader-back">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={onBack} data-testid="trash-reader-back">
           ← Archive
-        </button>
+        </Button>
         <span className="min-w-0 truncate text-sm text-ink">{run.sessionName}</span>
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>

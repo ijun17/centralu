@@ -6,6 +6,7 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
+import { Button } from '../../components/Button.jsx'
 
 export function Intro() {
   const platform = usePlatform()
@@ -101,13 +102,13 @@ export function Intro() {
                 No tool is ready yet — run a command above in your terminal, then check again.
               </p>
             )}
-            <button
-              className="mt-1.5 text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+            <Button variant="ghost" size="sm" className="mt-1.5 -ml-2"
+             
               onClick={() => void detect()}
               data-testid="redetect"
             >
               Check again
-            </button>
+            </Button>
           </>
         )}
       </div>

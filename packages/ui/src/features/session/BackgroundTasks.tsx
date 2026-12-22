@@ -9,6 +9,7 @@ import { IconButton } from '../../components/IconButton.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { useStore } from '../../store/store.js'
+import { Button } from '../../components/Button.jsx'
 
 const KIND: Record<BackgroundTask['kind'], string> = {
   agent: 'agent',
@@ -134,14 +135,14 @@ function BackgroundTaskList({
           {listCount(tasks)}
         </span>
         {hasEnded && (
-          <button
-            type="button"
-            className="ml-auto rounded-md px-1.5 py-0.5 text-xs text-ink-faint transition-colors hover:bg-surface-hover/50 hover:text-ink"
+          <Button variant="ghost" size="sm" className="ml-auto"
+           
+           
             onClick={() => void clear(sessionId)}
             data-testid="background-clear"
           >
             Clear ended
-          </button>
+          </Button>
         )}
       </header>
       <ul className="flex flex-col py-1">

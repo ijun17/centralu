@@ -70,26 +70,26 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
         </span>
         {view.state === 'live' && view.updatedAt && <UpdatedCue key={view.updatedAt} at={view.updatedAt} testId="inline-view-updated" />}
         {view.state === 'live' && view.stale && (
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
+          <Button variant="ghost" size="sm" className="shrink-0"
+           
+           
             onClick={() => void reload(sessionId, callId)}
             title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
             data-testid="inline-view-stale"
           >
             Changed · Reload
-          </button>
+          </Button>
         )}
         {pinnable && !view.rejected && (
-          <button
-            type="button"
-            className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
+           
+           
             onClick={() => openApp(view.projectId, view.appId, { machine })}
             title={`Open ${title} in its own view, beside your sessions`}
             data-testid="inline-view-pin"
           >
             Pin
-          </button>
+          </Button>
         )}
       </div>
       <div className="px-2 pb-2">
@@ -191,14 +191,14 @@ function Placeholder({
         </Button>
       )}
       {canOpen && (
-        <button
-          type="button"
-          className="shrink-0 rounded-md px-2 py-0.5 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+        <Button variant="ghost" size="md" className="shrink-0"
+         
+         
           onClick={onOpen}
           data-testid="inline-view-open-app"
         >
           Open app
-        </button>
+        </Button>
       )}
     </div>
   )

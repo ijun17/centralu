@@ -122,25 +122,25 @@ export function TrashedSubagentStepsRow({
       <div className="mt-0.5 text-2xs text-ink-faint" data-testid={`trash-steps-holds-${s.sessionId}`}>
         {stepsTake(s)} · the session stays
       </div>
-      <div className="mt-1.5 flex gap-3 text-xs">
-        <button
-          type="button"
-          className="text-ink-faint hover:text-ink disabled:opacity-50"
+      <div className="-ml-2 mt-1 flex">
+        <Button variant="ghost" size="sm"
+         
+         
           disabled={busy}
           onClick={onRestore}
           data-testid={`trash-steps-restore-${s.sessionId}`}
         >
           Restore
-        </button>
-        <button
-          type="button"
-          className="text-ink-faint hover:text-danger disabled:opacity-50"
+        </Button>
+        <Button variant="ghost" size="sm"
+         
+         
           disabled={busy}
           onClick={onAskPurge}
           data-testid={`trash-steps-purge-${s.sessionId}`}
         >
           Delete for good…
-        </button>
+        </Button>
       </div>
       {error && (
         <p className="mt-1.5 text-xs leading-body text-ink" data-testid={`trash-steps-error-${s.sessionId}`}>

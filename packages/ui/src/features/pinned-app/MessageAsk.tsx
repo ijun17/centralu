@@ -4,6 +4,7 @@ import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
+import { Button } from '../../components/Button.jsx'
 
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
 
@@ -53,14 +54,14 @@ export function MessageAsk({
         </ul>
       )}
       <div className="mt-3 flex justify-end">
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 text-sm text-ink-faint transition-colors hover:text-ink"
+        <Button variant="ghost" size="md"
+         
+         
           onClick={() => onAnswer(null)}
           data-testid="pinned-message-cancel"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   )
