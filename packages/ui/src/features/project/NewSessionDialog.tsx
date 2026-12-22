@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { RelativeAge } from '../../components/RelativeAge.jsx'
-import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { useState } from 'react'
 import { errorMessage } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { formatBytes } from '../../app/format.js'
 import { isTextEntry } from '../../app/keys.js'
 import { useSessionsOf, useTools } from '../../store/selectors.js'
 import { Modal } from '../../components/Modal.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
-import { TextInput } from '../../components/TextField.jsx'
-import { EmptyState } from '../../components/EmptyState.jsx'
 import { MachineTag } from '../machines/MachineTag.jsx'
+import { PastList } from './PastList.jsx'
+import { WorktreeOptions } from './WorktreeOptions.jsx'
 import { usePastConversations } from './usePastConversations.js'
 import { useWorktreeSetup } from './useWorktreeSetup.js'
 import { useToolChoice } from './useToolChoice.js'
@@ -33,18 +30,11 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const {
-    isRepo, worktree, setWorktree, branch, setBranch, trunk, baseValue, setBase, branches, ignored, installCommand, envFiles,
-    savedSetup, setupOpen, setSetupOpen, setupCommand, setSetupCommand, copyFiles, setCopyFiles, picks, pickedBytes, saveSetup,
-  } = useWorktreeSetup(projectId)
+  const setup = useWorktreeSetup(projectId)
+  const { isRepo, worktree, setWorktree, branch, baseValue } = setup
   const { past, resume, setResume, step } = usePastConversations(projectId, tool)
-  const listRef = useRef<HTMLDivElement>(null)
   const focusSession = useStore((s) => s.focusSession)
   const askComposerFocus = useStore((s) => s.askComposerFocus)
-
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [resume?.externalId])
 
   return (
     <Modal onClose={onClose} testId="new-session-dialog" align="top">
@@ -61,7 +51,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
           setBusy(true)
           setError(null)
           try {
-            await saveSetup()
+            await setup.saveSetup()
             const created = await createSession(projectId, {
               tool,
               resumeExternalId: resume?.externalId,
@@ -119,58 +109,16 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <div
-            ref={listRef}
-            className="max-h-64 overflow-y-auto rounded-md border border-line bg-surface-raised"
-            data-testid="past-sessions"
-          >
-            <PastRow
-              selected={!resume}
-              onSelect={() => setResume(null)}
-              testId="past-new"
-              title="Start a new conversation"
-              meta=""
-            />
-            {past.status === 'loading' && (
-              <SkeletonLines lines={3} className="px-2.5 py-2" label="Looking for past conversations" testId="past-loading" />
-            )}
-            {past.status === 'unsupported' && (
-              <p
-                className="px-2.5 py-2 text-xs leading-body text-ink-faint"
-                data-testid="past-unsupported"
-              >
-                Could not load past conversations — {past.reason}
-              </p>
-            )}
-            {past.status === 'ok' && past.sessions.length === 0 && (
-              <EmptyState className="px-2.5 py-2" testId="past-empty">
-                No past conversations in this folder.
-              </EmptyState>
-            )}
-            {past.status === 'ok' &&
-              past.sessions.map((s) => (
-                <PastRow
-                  key={s.externalId}
-                  selected={resume?.externalId === s.externalId}
-                  onSelect={() => {
-                    if (s.importedAs) {
-                      focusSession(s.importedAs)
-                      askComposerFocus(s.importedAs)
-                      onClose()
-                      return
-                    }
-                    setResume(s)
-                  }}
-                  testId={`past-${s.externalId}`}
-                  title={s.title}
-                  meta={<>
-                    last <RelativeAge when={s.updatedAt} />
-                    {s.branch && ` · ${s.branch}`}
-                    {s.importedAs && ' · Already open · click to jump'}
-                  </>}
-                />
-              ))}
-          </div>
+          <PastList
+            past={past}
+            resume={resume}
+            onResume={setResume}
+            onJump={(id) => {
+              focusSession(id)
+              askComposerFocus(id)
+              onClose()
+            }}
+          />
 
           {project && !project.trusted && (
             <div className="mt-2.5 text-xs leading-body text-ink-muted" data-testid="session-untrusted">
@@ -201,154 +149,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
               </span>
             </label>
           )}
-          {isRepo && worktree && (
-            <div
-              className="mt-2 space-y-2.5 rounded-md border border-line bg-surface-raised p-2.5"
-              data-testid="worktree-options"
-            >
-              <Field label="Branch" hint="blank = centralu/<session id>">
-                <TextInput
-                  type="text"
-                  value={branch}
-                  onChange={(e) => setBranch(e.target.value)}
-                  placeholder="feature/…"
-                  data-testid="worktree-branch-input"
-                  spellCheck={false}
-                  font="mono"
-                  className="w-full"
-                />
-              </Field>
-              <Field label="From" hint="the new branch forks from here">
-                <TextInput
-                  type="text"
-                  value={baseValue}
-                  onChange={(e) => setBase(e.target.value)}
-                  list="worktree-base-options"
-                  placeholder={trunk || 'current branch'}
-                  data-testid="worktree-base-input"
-                  spellCheck={false}
-                  font="mono"
-                  className="w-full"
-                />
-                <datalist id="worktree-base-options">
-                  {(branches ?? []).map((b) => (
-                    <option key={b.name} value={b.name} />
-                  ))}
-                </datalist>
-              </Field>
-              {setupOpen ? (
-                <div className="space-y-2.5" data-testid="worktree-setup-edit">
-                  {!savedSetup && (installCommand || envFiles.length > 0) && (
-                    <div className="flex flex-wrap items-center gap-1.5" data-testid="worktree-first-suggestions">
-                      <span className="text-2xs text-ink-faint">Suggested for a new worktree:</span>
-                      {installCommand && (
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          className="font-mono"
-                          data-testid="suggest-install"
-                          onClick={() => setSetupCommand(setupCommand.trim() === installCommand ? '' : installCommand)}
-                        >
-                          {setupCommand.trim() === installCommand ? '✓ ' : ''}run {installCommand}
-                        </Button>
-                      )}
-                      {envFiles.length > 0 && (
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          className="font-mono"
-                          data-testid="suggest-env"
-                          onClick={() => {
-                            const all = envFiles.every((f) => picks.includes(f))
-                            setCopyFiles((all ? picks.filter((f) => !envFiles.includes(f)) : [...new Set([...picks, ...envFiles])]).join(', '))
-                          }}
-                        >
-                          {envFiles.every((f) => picks.includes(f)) ? '✓ ' : ''}copy {envFiles.join(', ')}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                  <Field label="Setup command" hint="runs once, in the new worktree">
-                    <TextInput
-                      type="text"
-                      value={setupCommand}
-                      onChange={(e) => setSetupCommand(e.target.value)}
-                      placeholder="pnpm install"
-                      data-testid="worktree-setup-command"
-                      spellCheck={false}
-                      font="mono"
-                      className="w-full"
-                    />
-                  </Field>
-                  <Field label="Copy from the project" hint="comma-separated">
-                    <TextInput
-                      type="text"
-                      value={copyFiles}
-                      onChange={(e) => setCopyFiles(e.target.value)}
-                      placeholder=".env.local"
-                      data-testid="worktree-copy-files"
-                      spellCheck={false}
-                      font="mono"
-                      className="w-full"
-                    />
-                    {ignored && ignored.length > 0 && (
-                      <div className="mt-1.5" data-testid="worktree-ignored-suggestions">
-                        <ul className="flex flex-wrap gap-1">
-                          {ignored.map((e) => {
-                            const picked = picks.includes(e.path)
-                            return (
-                              <li key={e.path}>
-                                <button
-                                  type="button"
-                                  data-testid={`ignored-${e.path}`}
-                                  onClick={() => {
-                                    const next = picked
-                                      ? picks.filter((f) => f !== e.path)
-                                      : [...picks, e.path]
-                                    setCopyFiles(next.join(', '))
-                                  }}
-                                  className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs transition-colors ${
-                                    picked
-                                      ? 'border-ink-muted bg-surface-hover/40 text-ink'
-                                      : 'border-line text-ink-faint hover:border-line-strong hover:text-ink-muted'
-                                  }`}
-                                >
-                                  {e.path}
-                                  {e.bytes !== null && (
-                                    <span className="ml-1 text-ink-faint">{formatBytes(e.bytes)}</span>
-                                  )}
-                                </button>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                        {picks.length > 0 && (
-                          <p className="mt-1.5 text-2xs text-ink-faint" data-testid="copy-total">
-                            {picks.length} to copy{pickedBytes > 0 ? ` · ~${formatBytes(pickedBytes)}` : ''}
-                            {pickedBytes > 1024 ** 3 && (
-                              <span className="text-ink-muted"> — every worktree pays this again</span>
-                            )}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </Field>
-                </div>
-              ) : (
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  data-testid="worktree-setup-summary"
-                  onClick={() => setSetupOpen(true)}
-                  className="block w-full truncate text-left font-mono"
-                  title="Edit worktree setup"
-                >
-                  {savedSetup?.command ? `setup: ${savedSetup.command}` : 'setup: (none)'}
-                  {savedSetup?.copyFiles.length ? ` · copies: ${savedSetup.copyFiles.join(', ')}` : ''}
-                </Button>
-              )}
-            </div>
-          )}
+          {isRepo && worktree && <WorktreeOptions setup={setup} />}
 
           {error && (
             <p
@@ -380,48 +181,5 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         </footer>
       </form>
     </Modal>
-  )
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div>
-      <p className="mb-1 text-2xs text-ink-muted">
-        {label}
-        {hint && <span className="text-ink-faint"> · {hint}</span>}
-      </p>
-      {children}
-    </div>
-  )
-}
-
-function PastRow({
-  selected,
-  onSelect,
-  title,
-  meta,
-  testId,
-}: {
-  selected: boolean
-  onSelect: () => void
-  title: string
-  meta: ReactNode
-  testId: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      data-testid={testId}
-      aria-pressed={selected}
-      className={`flex w-full flex-col gap-0.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
-        selected
-          ? 'border-l-ink-muted bg-surface-hover/40 text-ink'
-          : 'border-l-transparent text-ink-muted hover:bg-surface-hover/20 hover:text-ink'
-      }`}
-    >
-      <span className="truncate text-sm leading-tight">{title}</span>
-      {meta && <span className="readout truncate text-2xs text-ink-faint">{meta}</span>}
-    </button>
   )
 }

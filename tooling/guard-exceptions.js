@@ -183,7 +183,7 @@ export const EXCEPTIONS = {
         button: "the machine badge, a chip whose solid or dashed edge says whether the link is up",
       },
     },
-    'packages/ui/src/features/project/NewSessionDialog.tsx': {
+    'packages/ui/src/features/project/WorktreeOptions.tsx': {
       counts: { button: 1 },
       reason: {
         button: "pick-several chips of the files to copy, not one of several",
