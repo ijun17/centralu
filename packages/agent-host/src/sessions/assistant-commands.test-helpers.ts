@@ -92,12 +92,13 @@ function testsLeftOut(suite: RunnerTestFile | RunnerTestSuite): string[] {
   return suite.tasks.flatMap((t) => (t.type === 'suite' ? testsLeftOut(t) : t.mode === 'run' ? [] : [`"${t.name}"`]))
 }
 
-function shower(): (text: string) => string {
+export function shower(): (text: string) => string {
   const ids = new Map<string, string>()
+  let named = 0
   const idOf = (id: string) => {
     const key = id.toLowerCase()
     if (!ids.has(key)) {
-      const label = id.length === 8 ? `s${ids.size + 1}` : `id${ids.size + 1}`
+      const label = `${id.length === 8 ? 's' : 'id'}${++named}`
       ids.set(key, label)
       if (id.length > 8 && !ids.has(key.slice(0, 8))) ids.set(key.slice(0, 8), label)
     }

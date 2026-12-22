@@ -397,5 +397,5 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
 > centralu {"action":"list_projects","args":{}}
 < 2 projects (set_project_trust changes trust):
-- Safe (p_s3): "<tmp>/cc-trust-XXXXXX/Safe"; trusted
+- Safe (p_s2): "<tmp>/cc-trust-XXXXXX/Safe"; trusted
 - Target (p_id1): "<tmp>/cc-trust-XXXXXX/Target"; not trusted
