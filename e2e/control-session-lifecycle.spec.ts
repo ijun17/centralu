@@ -633,7 +633,7 @@ test('Deleting a project: unlocks only by typing the name, and the file checkbox
   await expect(page.getByTestId('delete-project-warning')).toContainText('/tmp/alpha')
   await expect(confirm).toHaveText('Delete and trash folder')
   await expect(page.getByTestId('delete-project-warning')).toHaveCSS('background-color', await tokenColor(page, '--color-danger-bg'))
-  await expect(confirm).toHaveCSS('color', await tokenColor(page, '--color-danger'))
+  await expect(confirm).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
 
   await confirm.click()
   await expect(page.getByTestId('delete-project-dialog')).toBeHidden()
