@@ -942,8 +942,6 @@ describe("every file the host's tests on the remote's Node read is a change to t
     'packages/agent-host/src/dev-services/store-durability.test.ts': { why: CWD },
     'packages/agent-host/src/dev-services/store-min-reader.test.ts': { why: CWD },
     'packages/agent-host/src/lifecycle/host-process.test-helpers.ts': { why: CWD },
-    'packages/agent-host/src/lifecycle/host-process-resume.test.ts': { why: CWD },
-    'packages/agent-host/src/lifecycle/host-process-start.test.ts': { why: CWD },
     'packages/agent-host/src/lifecycle/work-job.test.ts': { why: CWD },
     'packages/agent-host/src/tool-run.test.ts': { why: CWD },
     'tooling/launcher-install.test.ts': { why: CWD },
