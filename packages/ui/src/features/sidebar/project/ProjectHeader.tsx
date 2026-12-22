@@ -5,6 +5,7 @@ import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
+import { IconButton } from '../../../components/IconButton.jsx'
 import { AppIcon, DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
@@ -118,15 +119,13 @@ export function ProjectHeader({
           data-testid={`project-actions-${project.name}`}
           data-worktree-proposal={proposalHere || undefined}
         >
-          <button
-            type="button"
-            aria-label={`Actions for ${project.name}`}
+          <IconButton
+            label={`Actions for ${project.name}`}
             onClick={() => setMenuOpen((v) => !v)}
-            data-testid={`project-menu-${project.name}`}
-            className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+            testId={`project-menu-${project.name}`}
           >
             <DotsIcon size={14} />
-          </button>
+          </IconButton>
         </span>
       </header>
       <ProjectMenu

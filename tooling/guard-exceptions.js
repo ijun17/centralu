@@ -234,10 +234,6 @@ export const EXCEPTIONS = {
         textarea: "an answer of several lines beside the options, sent by the card's own button",
       },
     },
-    'packages/ui/src/features/assistant/AssistantDialogs.tsx': {
-      counts: { button: 1 },
-      reason: "the dialog's Cancel, not moved to Button yet",
-    },
     'packages/ui/src/features/evidence/GitChanges.tsx': {
       counts: { button: 1 },
       reason: "a folder or file row of the changes tree, indented by its depth",
@@ -256,10 +252,6 @@ export const EXCEPTIONS = {
         dialog: "a program's request, laid over the screen without taking the keyboard",
         popover: "the host's request cards, laid over the top of the screen, not hung off a button",
       },
-    },
-    'packages/ui/src/features/inbox/FoldedGroup.tsx': {
-      counts: { button: 1 },
-      reason: "the heading of a folded group, not moved to Disclosure yet",
     },
     'packages/ui/src/features/inbox/InboxPill.tsx': {
       counts: { button: 1, capsule: 1 },
@@ -379,8 +371,8 @@ export const EXCEPTIONS = {
       reason: "a color swatch, the system's color picker",
     },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
-      counts: { button: 2 },
-      reason: "the Assistant's tile, and its menu button, not moved to IconButton yet",
+      counts: { button: 1 },
+      reason: "the Assistant's tile",
     },
     'packages/ui/src/features/sidebar/GridButton.tsx': {
       counts: { button: 1 },
@@ -395,8 +387,8 @@ export const EXCEPTIONS = {
       reason: "an app's row in the sidebar, dragged to reorder",
     },
     'packages/ui/src/features/sidebar/project/ProjectHeader.tsx': {
-      counts: { button: 2 },
-      reason: "a project's row, dragged to reorder, and its menu button, not moved to IconButton yet",
+      counts: { button: 1 },
+      reason: "a project's row, dragged to reorder",
     },
     'packages/ui/src/features/sidebar/rows/GroupToggle.tsx': {
       counts: { button: 1 },
@@ -407,8 +399,8 @@ export const EXCEPTIONS = {
       reason: "a sub-session's row in the sidebar",
     },
     'packages/ui/src/features/sidebar/rows/SessionListRow.tsx': {
-      counts: { button: 2 },
-      reason: "a session's row in the sidebar, and its menu button, not moved to IconButton yet",
+      counts: { button: 1 },
+      reason: "a session's row in the sidebar",
     },
     'packages/ui/src/features/sidebar/rows/SessionNameInput.tsx': {
       counts: { input: 1 },

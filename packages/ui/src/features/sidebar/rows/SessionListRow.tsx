@@ -5,6 +5,7 @@ import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
+import { IconButton } from '../../../components/IconButton.jsx'
 import { Fold } from '../../../components/Fold.jsx'
 import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
@@ -165,18 +166,16 @@ function SessionListRowView({
             className={rowMenuSpot(sessionMenu?.id === s.id)}
             data-testid={`session-actions-${s.id}`}
           >
-            <button
-              type="button"
-              aria-label={`Actions for ${s.name}`}
+            <IconButton
+              label={`Actions for ${s.name}`}
               onClick={(e) => {
                 const el = e.currentTarget
                 setSessionMenu((cur) => (cur?.id === s.id ? null : { id: s.id, el }))
               }}
-              data-testid={`session-menu-${s.id}`}
-              className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+              testId={`session-menu-${s.id}`}
             >
               <DotsIcon size={14} />
-            </button>
+            </IconButton>
           </span>
           <SessionMenu
             open={sessionMenu?.id === s.id}

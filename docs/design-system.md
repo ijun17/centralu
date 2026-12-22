@@ -158,7 +158,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A conversation, on its own screen, or a piece of one inside another | `SessionPane`: the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces only through the session feature's own components (`LastAnswer`, `CompactHeader`, `ReplyBox`), never the stream, its rows or the composer (dependency rule `inbox-draws-conversations-through-session-components`). A reply in `ReplyBox` goes to the mail, never to the session as a turn |
 | The Inbox's panel, its list and the pane beside it | `InboxPanel`, with `InboxHeader` and `InboxPane`: `layout` `wide`, `narrow` or `covered` (the pane over the list); the list, not the conversation, sizes the panel (§6) |
 
-**The guard.** The lint rule `guard/hand-made-looks` fails when a screen outside `components/` writes a `<button>`, `<input>`, `<textarea>`, `<select>` or a dialog role of its own, or draws a small caps label, a capsule, a menu, a popover or a card surface by hand, naming the component to use. Its list (`tooling/guard-exceptions.js`) holds the controls whose look is their own, each with its reason, and the sites not moved yet; it can only shrink.
+**The guard.** The lint rule `guard/hand-made-looks` fails when a screen outside `components/` writes a `<button>`, `<input>`, `<textarea>`, `<select>` or a dialog role of its own, or draws a small caps label, a capsule, a menu, a popover or a card surface by hand, naming the component to use. Its list (`tooling/guard-exceptions.js`) holds the controls whose look is their own, each with its reason; it can only shrink.
 
 ## Changing this
 
