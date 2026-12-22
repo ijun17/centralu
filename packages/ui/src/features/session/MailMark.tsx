@@ -12,7 +12,11 @@ export function MailMark({ text, delivered }: { text: string; delivered?: MailDe
   const [read, setRead] = useState<Read | null>(null)
   const readDeliveredMail = useStore((s) => s.readDeliveredMail)
   const icon = <MailIcon size={12} />
-  const words = <span data-testid="notice-summary">{text}</span>
+  const words = (
+    <span className="block truncate" title={text} data-testid="notice-summary">
+      {text}
+    </span>
+  )
   if (!delivered?.length) {
     return (
       <MarkLine icon={icon} data-mark="mail">

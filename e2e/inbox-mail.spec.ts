@@ -38,6 +38,22 @@ const mailLine = (page: Page, sessionId: string, ids: string[]) =>
     [sessionId, ids] as const,
   )
 
+test('Mail: a long line about a mail stays one line in the conversation, cut with an ellipsis, the whole line in its tooltip', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'ask me')
+  const line = `To the person: "${'Should the pricing table stay above the fold on small laptop screens, or move under the quotes'}…"`
+  await page.evaluate(
+    ([s, text]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text, mail: [{ messageId: 'm-long' }] }),
+    [sid, line] as const,
+  )
+  const words = page.getByTestId('chat-stream').locator('[data-mark="mail"]').getByTestId('notice-summary')
+  await expect(words).toHaveText(line)
+  await expect(words).toHaveAttribute('title', line)
+  const fit = await words.evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight), cut: el.scrollWidth > el.clientWidth }))
+  expect(fit.height).toBeLessThan(fit.line * 1.5)
+  expect(fit.cut).toBe(true)
+})
+
 const sessionParty = (sid: string, name = 'Worker') => ({ ...PARSER, address: `session:mock/${sid}`, sessionId: sid, name })
 const right = (page: Page) => page.getByTestId('inbox-right')
 
