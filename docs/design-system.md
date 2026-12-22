@@ -57,7 +57,7 @@ A capsule is the shared `Pill`.
 
 - **The conversation is a column at most `--container-conversation` wide, centered**: the rows, the waiting cards, the notes and the composer stop at it, and the pane's header, scroller and side panels keep the full width. Wide content scrolls inside the column.
 - **The person's bubble on the right, the agent's in a full-width bubble on the left**, both `rounded-bubble` with no tail. A message from another session, an app or a script is drawn as the agent's bubble under a source line, never dashed. One definition draws every bubble, in every conversation and mail (`components/bubble.ts`).
-- **A mail in a conversation is a bubble** (`MailBubble`), at most three quarters wide. The side says the direction: sent on the left, received on the right. The color says who wrote it: only the person's own mail takes the person's color. Its head is one line inside the bubble; the body is cut at six lines; its choices stand under it and take a press only while the mail waits on the person. A mail not read yet, or no longer kept, is one line, and the call that sent a mail leaves the conversation once its bubble is there.
+- **A mail in a conversation is a bubble** (`ConversationMail`), at most three quarters wide. The side says the direction: sent on the left, received on the right. The color says who wrote it: only the person's own mail takes the person's color. Its head is one line inside the bubble; the body is cut at six lines; its choices stand under it and take a press only while the mail waits on the person. A mail not read yet, or no longer kept, is one line, and the call that sent a mail leaves the conversation once its bubble is there.
 - **Centralu's lines between messages are hairline capsules** (`MarkLine`). The icon is the line's kind, taken from the event, never from its words. A failure is a dashed box instead. A tool's notice folds, and starts folded whoever it is for: only what is said, what waits on the person and images stand open.
 - **Only what the agent said goes in the bubble.** Tool calls, reasoning, images, approvals and markers stand outside it, on the page: a card in the bubble reads as a box in a box.
 - **Times** under the person's bubble and under the last bubble of an answer, as clock time; **day dividers** where a day begins, so no time carries a date.
@@ -136,7 +136,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A resizable lane | `ResizeHandle` |
 | A grid span picker | `SpanButton` (`SpanPicker.tsx`) |
 | A command's log, a terminal | `CommandLogView`, `xterm.ts` with `terminalTheme.ts` |
-| Icons | `icons.tsx` |
+| An icon beside words or inside an `IconButton` | `ReportIcon`, `SidebarIcon`, `GridIcon` and the others in `icons.tsx` |
 | A framed text button | `Button`: `primary` only for the action a dialog is for, `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label |
 | One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |

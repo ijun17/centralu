@@ -97,12 +97,31 @@ export function BackgroundIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-export function ReportIcon({ size = 15 }: { size?: number }) {
+function LineIcon({ size, children }: { size: number; children: ReactNode }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+      {children}
+    </svg>
+  )
+}
+
+export function GridIcon({ size = 13 }: { size?: number }) {
+  return (
+    <LineIcon size={size}>
+      <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+    </LineIcon>
+  )
+}
+
+export function ReportIcon({ size = 15 }: { size?: number }) {
+  return (
+    <LineIcon size={size}>
       <rect x="2.5" y="1.5" width="11" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
       <path d="M5.5 11V8.5M8 11V5.5M10.5 11V7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
+    </LineIcon>
   )
 }
 
@@ -351,10 +370,10 @@ export function BellIcon({ size = 14 }: { size?: number }) {
 
 export function SidebarIcon({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+    <LineIcon size={size}>
       <rect x="1.8" y="2.5" width="12.4" height="11" rx="1.8" stroke="currentColor" strokeWidth="1.3" />
       <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
+    </LineIcon>
   )
 }
 

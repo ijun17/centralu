@@ -15,7 +15,7 @@ afterEach(() => {
   for (const s of stores.splice(0)) s.close()
 })
 
-function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: Record<string, string>; adapters?: ReadonlyMap<ToolName, AgentAdapter>; cliUpdatesFolder?: string; tellAssistant?: (text: string, dedupeKey: string) => void } = {}) {
+function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: Record<string, string>; adapters?: ReadonlyMap<ToolName, AgentAdapter>; dataRoot?: string; tellAssistant?: (text: string, dedupeKey: string) => void } = {}) {
   const store = new Store()
   stores.push(store)
   for (const [k, v] of Object.entries(o.rows ?? {})) store.settings.setAppSetting(k, v)
@@ -29,7 +29,7 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
     startedBy: 'app',
     keeperSource: undefined,
     installedCopy: '',
-    cliUpdatesFolder: o.cliUpdatesFolder ?? '',
+    dataRoot: o.dataRoot ?? '',
     runPastHost: async () => 0,
     tellAssistant: o.tellAssistant ?? (() => {}),
     texts: { cliNotUpdated: (n) => `${n.label} ${n.installed}, newest ${n.newest}: ${n.why}` },
@@ -128,11 +128,13 @@ describe('which hosts update the agent CLIs (#2985)', () => {
 
   it('has a start wait while an update that a host began still runs', async () => {
     const { files, paths, env } = realOs()
-    const folder = files.mkdtempSync(paths.path.join(env.temp, 'cc-cli-updates-'))
+    const dataRoot = files.mkdtempSync(paths.path.join(env.temp, 'cc-cli-updates-'))
+    const folder = paths.path.join(dataRoot, 'cli-updates')
+    files.mkdirSync(folder)
     files.writeFileSync(paths.path.join(folder, 'codex.pid'), String(process.pid))
     vi.useFakeTimers()
     try {
-      const h = hostUpdates({ cliUpdatesFolder: folder })
+      const h = hostUpdates({ dataRoot })
       const ready = vi.fn()
       const start = h.agentVersions.readyToStart('codex').then(ready)
       await vi.advanceTimersByTimeAsync(60_000)
@@ -141,7 +143,7 @@ describe('which hosts update the agent CLIs (#2985)', () => {
       await start
     } finally {
       vi.useRealTimers()
-      files.rmSync(folder, { recursive: true, force: true })
+      files.rmSync(dataRoot, { recursive: true, force: true })
     }
   })
 })

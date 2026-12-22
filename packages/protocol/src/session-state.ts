@@ -191,7 +191,7 @@ export function applySessionState(m: LiveStateFields, e: NormalizedEvent, now: n
       m.activity = e.activity
       break
     case 'error':
-      m.lastError = failureLine(e.error.message)
+      m.lastError = failureExcerpt(e.error.message)
       break
     case 'limit_reached':
       m.limit = { resumeAt: e.resumeAt, usedPercent: e.usedPercent, windowMins: e.windowMins, ...(e.credits ? { credits: true } : {}) }
@@ -265,4 +265,4 @@ export function failureSentence(message: string): string {
 
 const FAILURE_LINE_MAX = 600
 
-export const failureLine = (message: string): string => failureSentence(message).slice(0, FAILURE_LINE_MAX)
+export const failureExcerpt = (message: string): string => failureSentence(message).slice(0, FAILURE_LINE_MAX)

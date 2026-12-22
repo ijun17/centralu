@@ -2,6 +2,7 @@ import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { RunPastHost } from '../os/port.js'
+import { realOs } from '../os/real.js'
 import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
 import { cliUpdate } from './cli-hand-over.js'
@@ -23,7 +24,7 @@ export type UpdatesHostDeps = {
   startedBy: 'app' | 'keeper' | 'serve' | null
   keeperSource: string | undefined
   installedCopy: string
-  cliUpdatesFolder: string
+  dataRoot: string
   runPastHost: RunPastHost
   tellAssistant: (text: string, dedupeKey: string) => void
   texts: Pick<UpdatesAskedTexts, 'cliNotUpdated'>
@@ -67,7 +68,7 @@ export function updatesHost(deps: UpdatesHostDeps) {
   deps.asked.updateAtRest.set(updateAtRest)
   const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
   const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
-  const cli = updatesAgentClis({ build, version: APP_VERSION, env: deps.env }) ? cliUpdates({ folder: deps.cliUpdatesFolder, start: deps.runPastHost }) : null
+  const cli = updatesAgentClis({ build, version: APP_VERSION, env: deps.env }) ? cliUpdates({ folder: realOs().paths.path.join(deps.dataRoot, 'cli-updates'), start: deps.runPastHost }) : null
   const agentVersions = new AgentVersionService({
     tools: () =>
       [...deps.adapters.values()].map((a) => ({

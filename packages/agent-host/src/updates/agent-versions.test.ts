@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type AgentVersions, type SessionInfo } from '@cc/protocol'
-import { AgentVersionService, restartDecision, type VersionSessions } from './agent-versions.js'
+import { AgentVersionService, type VersionSessions } from './agent-versions.js'
+import { restartDecision } from './restart-decision.js'
 import type { SessionIdle } from '../idle.js'
 
 const IDLE: SessionIdle = { idle: true }

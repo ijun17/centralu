@@ -4,7 +4,7 @@ import type { MailDelivered } from '@cc/protocol/client'
 import { MailIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { useStore } from '../../store/store.js'
-import { MailBubble } from './MailBubble.jsx'
+import { ConversationMail } from './ConversationMail.jsx'
 
 export function MailMark({ text, delivered = [], sent = false }: { text: string; delivered?: MailDelivered[]; sent?: boolean }) {
   const peekMail = useStore((s) => s.peekMail)
@@ -17,7 +17,7 @@ export function MailMark({ text, delivered = [], sent = false }: { text: string;
   return (
     <div className="flex flex-col gap-3">
       {mails.map((m) => (
-        <MailBubble key={m.id} mail={m} sent={sent} arriving={arriving} />
+        <ConversationMail key={m.id} mail={m} sent={sent} arriving={arriving} />
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine

@@ -17,7 +17,7 @@ import { Modal } from '../../components/Modal.jsx'
 import { Button } from '../../components/Button.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useAppCatalog, type ExternalCatalogApp } from '../../store/app-catalog.js'
-import { projectLabelOf } from '../../store/names.js'
+import { INBOX_HOLDS, projectLabelOf } from '../../store/names.js'
 import { AppSecrets, missingSecrets } from '../pinned-app/AppSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
@@ -159,7 +159,7 @@ export function Settings() {
                 <SettingsGroup title="Notify me">
                   {(
                     [
-                      ['approval', 'New mail in the Inbox', 'Approvals, questions, errors and mail from your agents'],
+                      ['approval', 'New mail in the Inbox', INBOX_HOLDS],
                       ['whenFocused', 'Notify even when the app is focused', null],
                       ['sound', 'Play a sound', 'The one signal that reaches the next room'],
                     ] as [keyof NotifyPolicy, string, string | null][]

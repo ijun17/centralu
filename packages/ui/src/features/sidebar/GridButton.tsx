@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../../store/store.js'
+import { GridIcon } from '../../components/icons.jsx'
 import { catalogByKey } from '../../store/app-catalog.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from '../grid/drop.js'
 
@@ -47,16 +48,5 @@ export function GridButton() {
       <GridIcon />
       <span className="truncate font-medium tracking-tight">Grid</span>
     </button>
-  )
-}
-
-function GridIcon({ size = 13 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
-      <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
   )
 }

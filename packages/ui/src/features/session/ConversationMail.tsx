@@ -13,7 +13,7 @@ import { Markdown } from './Markdown.js'
 
 const KIND: Record<NonNullable<MailItem['kind']>, string> = { ask: 'Ask', answer: 'Answer', note: 'Note' }
 
-export function MailBubble({ mail: m, sent, arriving }: { mail: MailItem; sent: boolean; arriving: boolean }) {
+export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; sent: boolean; arriving: boolean }) {
   const byPerson = m.sender.kind === 'person'
   return (
     <div className={`flex min-w-0 flex-col ${sent ? 'items-start' : 'items-end'} ${arriving ? 'cc-fade' : ''}`} data-testid="mail-line-message" data-mail={m.id} data-sent={sent || undefined}>

@@ -1,4 +1,4 @@
-import { failureLine } from '@cc/protocol'
+import { failureExcerpt } from '@cc/protocol'
 import { systemStoppingQueries } from '../os.js'
 import { realOs } from '../os/real.js'
 
@@ -78,7 +78,7 @@ const errorCodeOf = (payload: unknown): string | undefined => errorOf(payload)?.
 
 export function lastErrorIn(rows: readonly { payload: unknown }[]): string | null {
   const last = rows.findLast((r) => errorOf(r.payload) !== undefined)
-  return (last && failureLine(errorOf(last.payload)?.message ?? '')) || null
+  return (last && failureExcerpt(errorOf(last.payload)?.message ?? '')) || null
 }
 
 export function crashedInSystemEnd(s: { state: string }, rows: readonly { ts: number; payload: unknown }[], end: SystemEnd | null | undefined): boolean {

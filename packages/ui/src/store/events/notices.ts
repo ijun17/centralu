@@ -37,7 +37,7 @@ export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet
   if (notice) alertPerson(notice, alertKind(it), event, set, get, () => row() !== undefined)
 }
 
-const eventKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string | undefined): string => {
+const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string | undefined): string => {
   if (sharedCause) return what
   return `${what}:${s.id}:${what.startsWith('card:') ? '' : (id ?? s.lastSeq)}`
 }
@@ -45,7 +45,7 @@ const eventKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string 
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
   const arrival = arrivalOf(now)
   if (!arrival || (isListedWaiting(before) && arrivalOf(before)?.what === arrival.what)) return
-  raiseRow(now.id, eventKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
+  raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
 
 export function turnEnded(e: NormalizedEvent, sessionId: string, set: StoreSet, get: () => AppState): void {

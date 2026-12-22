@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { chainRoot } from '@cc/protocol/client'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { INBOX_HOLDS } from '../../store/names.js'
 import { useStore } from '../../store/store.js'
 import { FoldedGroup } from './FoldedGroup.jsx'
 import { InboxGroup } from './InboxGroup.jsx'
@@ -79,5 +80,5 @@ export function InboxRows({
 }
 
 function Nothing() {
-  return <EmptyState form="pane" className="px-4 py-10" testId="inbox-empty" title="Nothing waiting" hint="Approvals, questions, errors and mail from your agents show up here" />
+  return <EmptyState form="pane" className="px-4 py-10" testId="inbox-empty" title="Nothing waiting" hint={`${INBOX_HOLDS} show up here`} />
 }

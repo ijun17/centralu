@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
-import { failureLine } from './session-state.js'
+import { failureExcerpt } from './session-state.js'
 import { inboxListing, turnStop } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
@@ -60,7 +60,7 @@ describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
   })
 
   it('the text of an error is one bounded line without the stderr of the tool', () => {
-    expect(failureLine('it broke. stderr: noise')).toBe('it broke.')
-    expect(failureLine('x'.repeat(5000))).toHaveLength(600)
+    expect(failureExcerpt('it broke. stderr: noise')).toBe('it broke.')
+    expect(failureExcerpt('x'.repeat(5000))).toHaveLength(600)
   })
 })

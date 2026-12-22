@@ -45,8 +45,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | error-message.ts |
 | `eventEnum` | `<const T extends readonly string[]>(values: T, fallback: T[number] \| undefined): EventEnum<T> \| OptionalEventEnum<T>` | events.ts |
-| `failureLine` | `(message: string): string` | turn-stop.ts |
-| `failureSentence` | `(message: string): string` | turn-stop.ts |
+| `failureExcerpt` | `(message: string): string` | session-state.ts |
+| `failureSentence` | `(message: string): string` | session-state.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | theme.ts |
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | theme.ts |

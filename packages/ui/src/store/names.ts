@@ -32,3 +32,5 @@ export function blockProjectIds(projects: Readonly<Record<string, Placed>>): str
 export function blockProjectOf<P extends Placed>(projects: Readonly<Record<string, P>>, block: string): P | undefined {
   return projects[block] ?? projects[Object.keys(projects).find((id) => sidebarProjectIdOf(projects, id) === block) ?? '']
 }
+
+export const INBOX_HOLDS = 'Approvals, questions, errors and mail from your agents'

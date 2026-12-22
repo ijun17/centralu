@@ -77,13 +77,15 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §4.
 
-## ReportIcon, SidebarIcon
+## ReportIcon, SidebarIcon, GridIcon
 
 `packages/ui/src/components/icons.tsx`
 
+An icon beside words or inside an `IconButton`: `ReportIcon`, `SidebarIcon`, `GridIcon` and the others in `icons.tsx`
+
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `icon` | ReportIcon, SidebarIcon |  |  |
+| `icon` | ReportIcon, SidebarIcon, GridIcon |  |  |
 | `size` | 15, 18 |  |  |
 
 Do:

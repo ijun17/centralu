@@ -1,4 +1,4 @@
-import { applyBackgroundTasks, failureLine, nextContext, toolCallLine } from '@cc/protocol/client'
+import { applyBackgroundTasks, failureExcerpt, nextContext, toolCallLine } from '@cc/protocol/client'
 import type {
   BackgroundTask,
   Interruption,
@@ -149,7 +149,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
     case 'files_touched':
       return { ...next, touchedPaths: [...new Set([...s.touchedPaths, ...event.paths])] }
     case 'error':
-      return { ...next, lastError: failureLine(event.error.message) }
+      return { ...next, lastError: failureExcerpt(event.error.message) }
     case 'turn_complete':
     case 'state_change':
       return next
