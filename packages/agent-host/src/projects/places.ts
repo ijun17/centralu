@@ -4,7 +4,7 @@ import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore } from '../sessions/port.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
+import { canonicalPath } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
@@ -79,8 +79,8 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string):
   const occupied = () =>
     [...host.meta.values()].some((s) => {
       const cwd = host.store.sessions.sessionCwd(s.id)
-      return s.projectId === id || (!!cwd && isInside(folder, canonicalPath(cwd)))
-    }) || [...host.starting.values()].some((s) => s.projectId === id || isInside(folder, canonicalPath(s.cwd)))
+      return s.projectId === id || (!!cwd && realOs().paths.inside(folder, canonicalPath(cwd)))
+    }) || [...host.starting.values()].some((s) => s.projectId === id || realOs().paths.inside(folder, canonicalPath(s.cwd)))
   if (occupied()) return 'left'
   if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
@@ -150,7 +150,7 @@ async function workIn(path: string): Promise<string | null> {
 
 const placeFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', id)
 
-const inPlaceFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string, path: string): boolean => isUuid(id) && isInside(canonicalPath(placeFolder(host, id)), canonicalPath(path))
+const inPlaceFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string, path: string): boolean => isUuid(id) && realOs().paths.inside(canonicalPath(placeFolder(host, id)), canonicalPath(path))
 
 export const isPlace = (host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, project: { id: string; path: string }): boolean =>
   host.store.projects.placeOf(project.id) !== undefined || inPlaceFolder(host, project.id, project.path)

@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { normalizeNotification } from './normalize.js'
@@ -162,12 +163,12 @@ describe('readable codex notices (#342)', () => {
     const home = homedir()
     const text =
       'Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n' +
-      `  user (${home}/.codex/config.toml): \`model_reasoning_summary_format\` is ignored.`
+      `  user (${join(home, '.codex', 'config.toml')}): \`model_reasoning_summary_format\` is ignored.`
     expect(only('configWarning', { summary: text, details: null })).toEqual({
       from: 'Codex',
       label: 'config warning',
       audience: 'you',
-      summary: 'Codex ignored 1 setting in `~/.codex/config.toml`',
+      summary: `Codex ignored 1 setting in \`${join('~', '.codex', 'config.toml')}\``,
       items: ['model_reasoning_summary_format'],
       hint: 'Codex already runs without it; removing it from the file only silences this notice.',
     })

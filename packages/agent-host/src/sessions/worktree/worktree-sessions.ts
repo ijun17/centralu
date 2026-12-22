@@ -37,7 +37,7 @@ import {
   prepareCopyTarget,
   resolveExisting,
 } from '../../dev-services/fs.js'
-import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../../dev-services/path-guard.js'
+import { canonicalKey, canonicalPath, isMissingPathError } from '../../dev-services/path-guard.js'
 import { prepareWorktreeDependencies } from './worktree-dependencies.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { durationText } from '../../timing.js'
@@ -251,7 +251,7 @@ export class WorktreeSessions {
     return sessions.some((s) => {
       if (s.id === id) return true
       const used = [s.worktree?.path, this.host.store.sessions.sessionCwd(s.id)]
-      return used.some((p) => p != null && roots.some((r) => isInside(r, p)) && isInside(real, canonicalPath(p)))
+      return used.some((p) => p != null && roots.some((r) => realOs().paths.inside(r, p)) && realOs().paths.inside(real, canonicalPath(p)))
     })
   }
 
@@ -359,7 +359,7 @@ export class WorktreeSessions {
     const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? this.host.meta.get(sessionId)?.worktree?.path
     if (!cwd) return false
     const path = canonicalPath(cwd)
-    for (const folder of this.worktreeCleanup.values()) if (isInside(folder, path)) return true
+    for (const folder of this.worktreeCleanup.values()) if (realOs().paths.inside(folder, path)) return true
     return false
   }
 }

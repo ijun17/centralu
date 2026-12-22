@@ -75,6 +75,7 @@ describe('removing a test folder (#1346)', () => {
     expect(insideOf(aliasOfTmp(), dir)).toBe(true)
     expect(insideOf(dir, real)).toBe(false)
     expect(insideOf(real, real)).toBe(false)
+    expect(insideOf(real, join(real, '..x'))).toBe(true)
     if (process.platform === 'win32') expect(insideOf('C:\\Temp', 'D:\\x')).toBe(false)
   })
 })

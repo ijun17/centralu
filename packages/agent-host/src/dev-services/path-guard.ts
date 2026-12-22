@@ -2,11 +2,12 @@ import { lstatSync, realpathSync, statSync, type BigIntStats, type Stats } from 
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, posix, resolve, sep, win32, type PlatformPath } from 'node:path'
 import { isMissing } from '../os/errors.js'
-import { isInside as rulesIsInside, pathKey, samePath } from '../os/rules.js'
+import { isInside, pathKey, samePath, type OsFamily } from '../os/rules.js'
 import { shareRoot, walkLinks, walkLinksSync, type LinkWalk } from './link-walk.js'
 
 const nativePath: PlatformPath = sep === '\\' ? win32 : posix
 const windows = sep === '\\'
+const family: OsFamily = windows ? 'windows' : 'posix'
 
 export class UnsafePathError extends Error {
   override readonly name = 'UnsafePathError'
@@ -142,10 +143,6 @@ export function pathParts(root: string, rel: string, p: PlatformPath = nativePat
   return path.split(separator).filter((part) => part.length > 0 && part !== '.')
 }
 
-export function isInside(root: string, candidate: string, p: PlatformPath = nativePath): boolean {
-  return rulesIsInside(root, candidate, p.sep === '\\' ? 'windows' : 'posix')
-}
-
 export function canonicalPath(path: string): string {
   const full = resolve(path)
   try {
@@ -157,7 +154,7 @@ export function canonicalPath(path: string): string {
 }
 
 export function canonicalKey(path: string): string {
-  return pathKey(canonicalPath(path), windows ? 'windows' : 'posix')
+  return pathKey(canonicalPath(path), family)
 }
 
 function checkedParent(rootReal: string, current: string): string {
@@ -171,9 +168,9 @@ export function assertInside(rootReal: string, real: string): void {
 }
 
 export function insideOnDisk(rootReal: string, real: string): boolean {
-  if (!isInside(rootReal, real)) return false
+  if (!isInside(rootReal, real, family)) return false
   let above = real
-  while (!samePath(above, rootReal, windows ? 'windows' : 'posix')) above = dirname(above)
+  while (!samePath(above, rootReal, family)) above = dirname(above)
   return above === rootReal || sameFolder(above, rootReal)
 }
 

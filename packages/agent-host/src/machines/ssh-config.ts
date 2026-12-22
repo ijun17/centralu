@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, sep } from 'node:path'
 import { familyOf } from '../os.js'
-import { expandHome } from '../os/rules.js'
+import { expandHome, tildePath } from '../os/rules.js'
 import { runSsh, SshRunFailure } from '../links/ssh-run.js'
 import { lastLine } from '../links/tunnel.js'
 
@@ -109,27 +109,23 @@ export function expandGlob(path: string): string[] {
   })
 }
 
-function tildePath(path: string, home: string): string {
-  return path === home ? '~' : path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path
-}
-
 export function readSshConfig(opts: { file: string; home: string }): ConfigRead {
   const hosts: ConfigHost[] = []
   const notes: string[] = []
   const seen = new Set<string>()
   const matches: string[] = []
-  const where = (file: string, line: number) => `${tildePath(file, opts.home)}:${line}`
+  const where = (file: string, line: number) => `${tildePath(file, opts.home, familyOf())}:${line}`
   const reading: string[] = []
   const read = (file: string, depth: number) => {
     if (reading.includes(file)) {
-      notes.push(`${tildePath(file, opts.home)} includes itself; it was read once`)
+      notes.push(`${tildePath(file, opts.home, familyOf())} includes itself; it was read once`)
       return
     }
     let text: string
     try {
       text = readFileSync(file, 'utf8')
     } catch (err) {
-      if (depth > 0 && (err as NodeJS.ErrnoException).code !== 'ENOENT') notes.push(`${tildePath(file, opts.home)} could not be read`)
+      if (depth > 0 && (err as NodeJS.ErrnoException).code !== 'ENOENT') notes.push(`${tildePath(file, opts.home, familyOf())} could not be read`)
       return
     }
     reading.push(file)
@@ -141,7 +137,7 @@ export function readSshConfig(opts: { file: string; home: string }): ConfigRead 
         for (const alias of split.args) {
           if (!isConcreteAlias(alias) || seen.has(alias)) continue
           seen.add(alias)
-          hosts.push({ alias, file: tildePath(file, opts.home), line: n + 1 })
+          hosts.push({ alias, file: tildePath(file, opts.home, familyOf()), line: n + 1 })
         }
       } else if (split.keyword === 'match') {
         matches.push(where(file, n + 1))
@@ -247,7 +243,7 @@ export async function listSshHosts(opts: SshHostsOptions = {}): Promise<{ config
   const failed = resolved.filter((r) => r.error)
   if (failed.length > 0 && failed.length === resolved.length) notes.push(`ssh -G could not resolve the hosts: ${failed[0]!.error}`)
   return {
-    configFile: tildePath(file, home),
+    configFile: tildePath(file, home, familyOf()),
     hosts: listed.map((h, i) => ({ ...h, hostName: resolved[i]!.hostName, user: resolved[i]!.user, port: resolved[i]!.port })),
     notes,
   }

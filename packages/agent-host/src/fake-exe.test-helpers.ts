@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { realOs } from './os/real.js'
 
 const LAUNCHER_CS = String.raw`
 using System;
@@ -160,8 +161,8 @@ export function insideOf(base: string, dir: string): boolean {
       return resolve(p)
     }
   }
-  const rel = relative(real(base), real(dir))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  const { paths } = realOs()
+  return paths.inside(real(base), real(dir)) && !paths.same(real(base), real(dir))
 }
 
 export async function removeFakeDir(dir: string, os: { platform: NodeJS.Platform; tmp: string } = { platform: process.platform, tmp: tmpdir() }): Promise<void> {

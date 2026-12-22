@@ -413,16 +413,27 @@ describe('guard/one-path-rule', () => {
     ['function expandHome() {}' + NL + 'export { expandHome }'],
     ["if (p.startsWith('~/')) p = home"],
     ['const home = /^~(?=$|[/])/.test(p)'],
+    ['export function isInside(root: string, p: string) { return p > root }'],
+    ['if (p.startsWith(root + sep)) note()'],
+    ['if (p.startsWith(root + path.sep)) note()'],
+    ['if (p.startsWith(`${root}${sep}`)) note()'],
+    ['if (p.startsWith(root.endsWith(sep) ? root : root + sep)) note()'],
+    ["if (relative(root, p).startsWith('..')) note()"],
+    ['if (!rel.startsWith(`..${sep}`)) note()'],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'one-path-rule')).length).toBeGreaterThan(0)
   })
-  it.each([["if (p.startsWith('~')) note()"], ['function pathKey(p: string) { return p }'], ["import { pathKey } from '../os/rules.js'"], ['const r = /~$/']])('does not report %s', async (code) => {
+  it.each(['scripts/x.mjs', 'packages/agent-host/scripts/x.mjs', 'e2e/fixtures/x.ts', 'packages/agent-host/src/x.test-helpers.ts', '.centralu/apps/project-board/x.mjs'])('reads %s too', async (path) => {
+    expect(await lines(path, 'if (p.startsWith(root + sep)) note()', 'one-path-rule')).toEqual([1])
+  })
+  it.each([["if (p.startsWith('~')) note()"], ['if (p.startsWith(sep)) note()'], ['if (p.startsWith(a + b)) note()'], ["if (n.startsWith('.')) note()"], ['function pathKey(p: string) { return p }'], ["import { pathKey } from '../os/rules.js'"], ['const r = /~$/']])('does not report %s', async (code) => {
     await quiet(file, 'one-path-rule', code, "p.startsWith('~/')")
   })
   it('lets os/rules.ts and tests through', async () => {
     const code = 'export function pathKey(p: string) { return p }'
     expect(await lines('packages/agent-host/src/os/rules.ts', code, 'one-path-rule')).toEqual([])
     expect(await lines('packages/agent-host/src/os/x.test.ts', code, 'one-path-rule')).toEqual([])
+    expect(await lines('scripts/relative-inside.mjs', 'rel.startsWith(`..${sep}`)', 'one-path-rule')).toEqual([])
   })
 })
 

@@ -1,10 +1,11 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { DATA_DIR, DATA_DIR_DEV } from '@cc/protocol'
 import { fakeInstall, HOST_TEST_ARCHIVE } from '../packages/agent-host/src/adapters/antigravity/agent-files.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile, type AgyProfile } from '../packages/agent-host/src/adapters/antigravity/index.js'
 import { fileURLToPath } from 'node:url'
+import { realOs } from '../packages/agent-host/src/os/real.js'
 import { execTool } from '../packages/agent-host/src/tool-run.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec } from '../packages/agent-host/src/adapters/contract.js'
 
@@ -14,7 +15,7 @@ export function signedInAgy(folder: string): (spawn: (spec: AgentSpawnSpec) => A
   const seen = real(at)
   for (const own of [DATA_DIR, DATA_DIR_DEV].map((d) => resolve(homedir(), d))) {
     const ownSeen = real(own)
-    if (seen === ownSeen || seen.startsWith(ownSeen + sep)) throw new Error(`--agy-data names the person's own data folder (${own}): give a scratch one`)
+    if (realOs().paths.inside(ownSeen, seen)) throw new Error(`--agy-data names the person's own data folder (${own}): give a scratch one`)
   }
   return (spawn) => new AntigravityAdapter(antigravityProfile({ dataDir: at }), spawn)
 }

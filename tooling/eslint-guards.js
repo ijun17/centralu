@@ -322,9 +322,15 @@ const heldFiles = guard('held-files', { held: "'{{name}}' from node:fs refuses a
   }
 })
 
-const PATH_RULES = new Set(['pathKey', 'samePath', 'expandHome'])
+const PATH_RULES = new Set(['pathKey', 'samePath', 'isInside', 'expandHome'])
 const TILDE = new Set(['~/', '~' + String.fromCharCode(92)])
-const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path rule: use pathKey, samePath, isInside or expandHome from os/rules.ts (#2160)" }, (_context, add) => {
+const PARENT = new Set(['..', '../', '..' + String.fromCharCode(92)])
+const isSep = (n) => (n?.type === 'Identifier' || n?.type === 'MemberExpression') && nameOf(n) === 'sep'
+const endsInSep = (n) =>
+  n?.type === 'BinaryExpression' ? isSep(n.right)
+  : n?.type === 'TemplateLiteral' ? n.quasis.at(-1).value.cooked === '' && isSep(n.expressions.at(-1))
+  : n?.type === 'ConditionalExpression' && (endsInSep(n.consequent) || endsInSep(n.alternate))
+const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path rule: use pathKey, samePath, isInside or expandHome from os/rules.ts, os.paths in the host, relativeInside in a plain Node script (#2160, #2953)" }, (_context, add) => {
   const exported = (node, name) => PATH_RULES.has(name) && add(node, 'copy', { what: `an exported '${name}'` })
   return {
     ExportNamedDeclaration(node) {
@@ -334,7 +340,11 @@ const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path
       for (const s of node.specifiers ?? []) if (s.exported.type === 'Identifier') exported(s, s.exported.name)
     },
     CallExpression(node) {
-      if (node.callee.type === 'MemberExpression' && nameOf(node.callee.property) === 'startsWith' && TILDE.has(plain(node.arguments[0]))) add(node, 'copy', { what: "startsWith('~/')" })
+      if (node.callee.type !== 'MemberExpression' || nameOf(node.callee.property) !== 'startsWith') return
+      const [start] = node.arguments
+      if (TILDE.has(plain(start))) add(node, 'copy', { what: "startsWith('~/')" })
+      if (PARENT.has(plain(start))) add(node, 'copy', { what: "startsWith('..')" })
+      if (endsInSep(start)) add(node, 'copy', { what: 'startsWith(folder + sep)' })
     },
     Literal(node) {
       if (node.regex?.pattern.startsWith('^~')) add(node, 'copy', { what: `/${node.regex.pattern}/` })
@@ -532,7 +542,11 @@ export const guardConfigs = [
     files: ['scripts/**/*.{ts,mts,js,mjs}', 'packages/*/scripts/**/*.{ts,mts,js,mjs}', '**/*.test.ts', '**/*.test-helpers.ts', 'tooling/**/*.{ts,mts,js,mjs}', 'e2e/**/*.ts'],
     rules: { 'guard/timed-start': ['error', { timed: false, sync: false }] },
   },
-  { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/rules.ts`], rules: { 'guard/one-path-rule': 'error' } },
+  {
+    files: [`${HOST_SRC}/**/*.{ts,mts}`, 'scripts/**/*.{mjs,mts,ts}', 'packages/*/scripts/**/*.{mjs,mts,ts}', 'e2e/**/*.{ts,mts}', '.centralu/apps/project-board/**/*.mjs'],
+    ignores: ['**/*.test.ts', `${HOST_SRC}/os/rules.ts`, 'scripts/relative-inside.mjs'],
+    rules: { 'guard/one-path-rule': 'error' },
+  },
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/real.ts`], rules: { 'guard/held-files': 'error' } },
   { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/agent-start': 'error', 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },

@@ -1,6 +1,7 @@
 import { asksAbout, UNKNOWN_PRESET, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
+import { canonicalPath } from '../dev-services/path-guard.js'
+import { realOs } from '../os/real.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCore } from './session-core.js'
 
@@ -36,7 +37,7 @@ export class SessionAccess {
     return [...this.host.meta.values()].filter((s) => {
       if (s.id === target.id) return false
       const cwd = this.host.store.sessions.sessionCwd(s.id) ?? s.worktree?.path
-      return !!cwd && isInside(folder, canonicalPath(cwd))
+      return !!cwd && realOs().paths.inside(folder, canonicalPath(cwd))
     })
   }
 

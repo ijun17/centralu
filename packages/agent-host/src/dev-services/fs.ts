@@ -6,7 +6,7 @@ import { constants } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readdir, readlink, realpath, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { folderNameError, IMAGE_PREVIEW_MAX_BYTES, wireBaseName, wireJoin, type FsEntry, type FsFile } from '@cc/protocol'
-import { assertCreatePath, assertExistingPath, assertInside, canonicalPath, isInside, MissingPathError, pathParts, insideOnDisk, UnsafePathError } from './path-guard.js'
+import { assertCreatePath, assertExistingPath, assertInside, canonicalPath, insideOnDisk, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
 import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
 import { realOs } from '../os/real.js'
@@ -35,7 +35,7 @@ function imageMime(path: string): string | undefined {
 
 export function safeJoin(root: string, rel: string): string {
   const target = join(resolve(root), ...pathParts(root, rel))
-  if (!isInside(root, target)) throw new UnsafePathError('Path is outside the project')
+  if (!realOs().paths.inside(root, target)) throw new UnsafePathError('Path is outside the project')
   return target
 }
 
@@ -63,7 +63,7 @@ export async function moveEntry(root: string, from: string, toDir: string): Prom
   await assertExistingPath(root, toDir)
   const dstState = await assertCreatePath(root, rel)
   if (src === dst) return { path: rel, moved: false }
-  if (dst.startsWith(src + sep)) fail(`Cannot move ${baseName(from)} into itself`)
+  if (!realOs().paths.same(src, dst) && insideOnDisk(src, dst)) fail(`Cannot move ${baseName(from)} into itself`)
   if (dstState.exists) fail(`${rel} already exists — nothing was moved`)
   await realOs().files.promises.rename(src, dst)
   return { path: rel, moved: true }
@@ -120,7 +120,7 @@ export async function resolveEntry(root: string, rel: string): Promise<string> {
     if (isMissing(error)) throw new MissingPathError(rel)
     throw error
   })
-  if (!isInside(parent, entry) || entry === parent) throw new UnsafePathError('Path is outside the project')
+  if (!realOs().paths.inside(parent, entry) || entry === parent) throw new UnsafePathError('Path is outside the project')
   return entry
 }
 

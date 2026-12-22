@@ -338,6 +338,11 @@ describe('moveEntry', () => {
     await expect(moveEntry(root, 'pkg', 'pkg/sub')).rejects.toThrow(/into itself/)
   })
 
+  it.runIf(process.platform === 'win32')('a folder spelled in another case is still itself', async () => {
+    mkdirSync(join(root, 'pkg/sub'), { recursive: true })
+    await expect(moveEntry(root, 'pkg', 'PKG/sub')).rejects.toThrow(/into itself/)
+  })
+
   it('rejects when the source is outside the project', async () => {
     await expect(moveEntry(root, '../outside.txt', '')).rejects.toThrow(/outside the project/)
   })
@@ -520,6 +525,12 @@ describe('a project beside a folder whose name differs only in case', () => {
     await moveEntry(project, 'mine.txt', '../Proj').catch(() => undefined)
     await expect(readTextFile(project, '../Proj/theirs.txt')).rejects.toThrow()
     expect(readdirSync(sibling)).toEqual(['theirs.txt'])
+  })
+
+  itApartByCase('Given two folders in the project that differ only in case When one is moved into the other Then it is not taken for itself', async ({ project }) => {
+    const top = join(project, '..')
+    await expect(moveEntry(top, 'Proj', 'proj/sub')).resolves.toEqual({ path: 'proj/sub/Proj', moved: true })
+    expect(existsSync(join(project, 'sub', 'Proj', 'theirs.txt'))).toBe(true)
   })
 
   itApartByCase('Given a link in the project to the sibling When anything goes through it Then it is refused and nothing is written', async ({ project, sibling }) => {

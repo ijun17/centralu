@@ -55,6 +55,8 @@ describe('a copied store', () => {
     copyStore(from, join(real, 'inside'))
     vi.stubEnv('CC_DATA_DIR', real)
     expect(() => copyStore(join(real, 'inside'), join(fresh(), 'data'))).toThrow(/real data folder/)
+    copyStore(from, join(real, '..inside'))
+    expect(() => copyStore(join(real, '..inside'), join(fresh(), 'data'))).toThrow(/real data folder/)
     if (process.platform !== 'linux') expect(() => copyStore(join(real, 'inside').toUpperCase(), join(fresh(), 'data'))).toThrow(/real data folder/)
     if (process.platform !== 'win32') {
       const linked = fresh()

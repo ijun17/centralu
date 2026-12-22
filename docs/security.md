@@ -163,9 +163,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 7. Containment
 
 1. **A file path is checked against the canonical root, and a link is resolved before it is followed.** A path that
-   leaves the root, or leads to a network share, is refused unread. These checks are not filesystem isolation.
+   leaves the root, or leads to a network share, is refused unread. Whether a path is inside a folder is decided in
+   `os/rules.ts` alone. These checks are not filesystem isolation.
    Guard: `dev-services/path-guard.test.ts`, `dev-services/path-guard-share.test.ts`,
-   `dev-services/fs-read-identity.test.ts`.
+   `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
 2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
    `sessions/message-image.test.ts`, `apps/reports/reports.test.ts`.
 3. **Nothing a repository wrote goes to an OS opener.** Local files are revealed, never opened, and the one command

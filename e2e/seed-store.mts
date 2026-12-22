@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
-import { resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { realOs } from '../packages/agent-host/src/os/real.js'
 import { PROFILES, seedHeavyStore, type StoreProfile } from './fixtures/heavy-store.js'
 
 const { values, positionals } = parseArgs({
@@ -17,7 +18,7 @@ if (!dir || !(profile in PROFILES)) {
 }
 const target = resolve(dir)
 const real = resolve(homedir(), '.centralu')
-if (target === real || target.startsWith(real + sep)) {
+if (realOs().paths.inside(real, target)) {
   console.error(`refusing to seed the real data folder (${real})`)
   process.exit(2)
 }

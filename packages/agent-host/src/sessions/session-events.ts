@@ -12,7 +12,8 @@ import type { SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
+import { canonicalPath } from '../dev-services/path-guard.js'
+import { realOs } from '../os/real.js'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MailInput } from '../mail/port.js'
@@ -483,7 +484,7 @@ export class SessionEvents {
     for (const p of e.paths) {
       const target = canonicalPath(resolve(base, p))
       const rel = relative(rootReal, target)
-      if (!rel || !isInside(rootReal, target)) continue
+      if (!rel || !realOs().paths.inside(rootReal, target)) continue
       paths.add(rel.replaceAll(sep, '/'))
     }
     return { ...e, paths: [...paths] }

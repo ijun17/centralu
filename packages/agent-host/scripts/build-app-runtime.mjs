@@ -1,8 +1,9 @@
 import { build, version as esbuildVersion } from 'esbuild'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { relativeInside } from '../../../scripts/relative-inside.mjs'
 import { PURE_CALLS } from '../../../tooling/pure-calls.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -76,8 +77,7 @@ function checkPins() {
 }
 
 function insideSrc(absPath) {
-  const rel = relative(SRC, absPath)
-  return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel)
+  return Boolean(relativeInside(SRC, absPath))
 }
 
 function packageDirOf(absPath) {

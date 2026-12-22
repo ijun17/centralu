@@ -163,6 +163,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/project-board-wait-checks.test.ts',
     'tooling/project-board-wait-policy.test.ts',
     'tooling/quality.test.ts',
+    'tooling/relative-inside.test.ts',
     'tooling/release-guard.test.ts',
     'tooling/release-registry.test.ts',
     'tooling/release-workflow.test.ts',

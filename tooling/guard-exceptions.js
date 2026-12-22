@@ -18,6 +18,12 @@ export const EXCEPTIONS = {
       reason: 'startFit, which bringUp calls for a new session and for a wake: the one place that starts an agent process (#2953)',
     },
   },
+  'one-path-rule': {
+    '.centralu/apps/project-board/queue-conflict.mjs': {
+      count: 1,
+      reason: "The board app runs from its own folder and imports nothing of the repository's: it keeps the one line relativeInside is",
+    },
+  },
   'repo-programs': {
     'packages/agent-host/src/dev-services/git-write.ts': {
       count: 1,

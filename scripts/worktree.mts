@@ -1,7 +1,8 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { canonical, git, pnpm, unlinkLinksOut } from './pre-pr-worktrees.mjs'
+import { relativeInside } from './relative-inside.mjs'
 
 const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { branch: { type: 'string' }, leftover: { type: 'boolean' } } })
 const [verb, folder, from] = positionals
@@ -54,10 +55,7 @@ if (verb === 'add') {
 }
 
 function removeLeftover(given: string): never {
-  const within = (outer: string, inner: string) => {
-    const rel = relative(outer, inner)
-    return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-  }
+  const within = (outer: string, inner: string) => relativeInside(outer, inner) !== null
   if (lstatSync(given).isSymbolicLink()) fail(`${given} is a link, not a folder; nothing was changed`)
   const folder = canonical(given)
   if (existsSync(resolve(folder, '.git'))) fail(`${folder} holds a repository or worktree of its own (.git); nothing was changed`)

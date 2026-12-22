@@ -6,7 +6,8 @@ import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { cloneEnv, gitIn, type GitIn } from './git-exec.js'
 import { git, gitHeadSha, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
-import { canonicalKey, canonicalPath, isInside } from './path-guard.js'
+import { canonicalKey, canonicalPath } from './path-guard.js'
+import { realOs } from '../os/real.js'
 
 
 export type Worktree = { path: string; branch: string; base?: string }
@@ -213,7 +214,7 @@ export async function gitWorktreeRemove(
   if (entry?.main) throw new Error(`${path} is the project's own folder, not a worktree`)
   if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repoCwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
   if (entry?.locked && !unlocked) throw new Error(`${path} is a locked worktree; unlock it first`)
-  const below = (root: string, p: string) => canonicalKey(root) !== canonicalKey(p) && isInside(canonicalPath(root), canonicalPath(p))
+  const below = (root: string, p: string) => canonicalKey(root) !== canonicalKey(p) && realOs().paths.inside(canonicalPath(root), canonicalPath(p))
   const held = list.find((w) => w !== entry && below(real, w.path))
   if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout; nothing was removed`)
   const leftover = worktreeRoot !== undefined && below(worktreeRoot, real) && relative(canonicalPath(worktreeRoot), real).split(sep).length === 2

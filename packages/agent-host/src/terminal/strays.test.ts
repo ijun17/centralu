@@ -187,6 +187,17 @@ describe('insideAny', () => {
   it('matches nothing when there are no roots', () => {
     expect(insideAny('/a/proj/x', [])).toBeNull()
   })
+
+  it('takes a root with a slash at its end, and / itself', () => {
+    expect(insideAny('/a/proj/x', ['/a/proj/'])).toBe('/a/proj/')
+    expect(insideAny('/a/proj-old', ['/a/proj/'])).toBeNull()
+    expect(insideAny('/a/proj/x', ['/'])).toBe('/')
+  })
+
+  it('an empty root holds nothing, not even the folder this process runs in', () => {
+    expect(insideAny(process.cwd().replaceAll('\\', '/'), [''])).toBeNull()
+    expect(insideAny('/a', [''])).toBeNull()
+  })
 })
 
 describe('reading output', () => {

@@ -13,7 +13,7 @@ const REMOTE_NODE_READ = [
   /^vitest\.config\.ts$/,
   /^tooling\/(aliases|vitest-data-dir|vitest-stall-setup|vitest-stall-watch|vitest-tmp-root|test-timing)\.ts$/,
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
-  /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
+  /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|relative-inside\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
   /^tooling\/(free-port|remove-tree)\.ts$/,
   /^tooling\/pure-calls\.mjs$/,
   ...HOST_TEST_INPUTS,

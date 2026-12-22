@@ -13,7 +13,7 @@ import {
   type GitFileStatus,
   type GitSummary,
 } from '../dev-services/git.js'
-import { isInside } from '../dev-services/path-guard.js'
+import { realOs } from '../os/real.js'
 import { NO_EXTERNAL_APPS, rpcError } from '../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../mail/port.js'
 
@@ -50,7 +50,7 @@ export class AppSessions {
 
   editableApp(cwd: string, word?: string): AppRef | { refused: string; notEditable?: true } {
     const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
-    const editable = all.filter((a) => isInside(cwd, a.dir))
+    const editable = all.filter((a) => realOs().paths.inside(cwd, a.dir))
     const given = word?.trim() ?? ''
     const want = given.toLowerCase()
     if (!want) {

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { ExternalAppInfo } from '@cc/protocol'
 import { MANIFEST_FILE, type ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
 import { isMissing } from '../os/errors.js'
+import { realOs } from '../os/real.js'
 import type { AdoptedRecord } from '../dev-services/store/user-app-adoption.js'
 
 export type AdoptionDeps = {
@@ -51,7 +52,7 @@ function folderMatcher(dir: string): ((kept: string) => boolean) | null {
   const real = realFolder(dir)
   if (real === null) return null
   const near = [fold(resolve(dir)), fold(real)]
-  const within = (path: string) => near.some((n) => path === n || path.startsWith(n.endsWith(sep) ? n : n + sep))
+  const within = (path: string) => near.some((n) => realOs().paths.inside(n, path))
   return (kept) => {
     const k = resolve(kept)
     if (within(fold(k)) || k.startsWith('\\\\')) return true
@@ -109,16 +110,16 @@ async function standing(dir: string, kept: string): Promise<'same' | 'inside' | 
   const fold = (path: string) => path.replace(/[A-Z]/g, (c) => c.toLowerCase())
   const k = resolve(kept)
   if (k.startsWith('\\\\')) return 'unsure'
-  const inside = (path: string, folder: string) => path.startsWith(folder.endsWith(sep) ? folder : folder + sep)
+  const { paths } = realOs()
   const spelled = fold(resolve(dir))
-  if (fold(k) === spelled) return 'same'
-  if (inside(fold(k), spelled)) return 'inside'
+  if (paths.same(fold(k), spelled)) return 'same'
+  if (paths.inside(spelled, fold(k))) return 'inside'
   const [realDir, realKept] = await Promise.all([resolvedWithin(dir), resolvedWithin(k)])
   if (realDir === null || realKept === null) return 'unsure'
   const folded = fold(realKept)
   const root = fold(realDir)
-  if (folded === root) return 'same'
-  return inside(folded, root) || inside(folded, spelled) ? 'inside' : 'other'
+  if (paths.same(folded, root)) return 'same'
+  return paths.inside(root, folded) || paths.inside(spelled, folded) ? 'inside' : 'other'
 }
 
 export class UserAppAdoption {

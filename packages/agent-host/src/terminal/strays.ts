@@ -2,11 +2,11 @@ import { isObj } from '../kernel/json-value.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { userInfo } from 'node:os'
-import { wireSegments } from '@cc/protocol'
 import { hasPs } from '../os.js'
 import { execText } from '../os/exec.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 import { environmentValues } from '../os/process-env.js'
+import { isInside } from '../os/rules.js'
 import { ancestors, descendants } from '../dev-services/proc-table.js'
 
 export const OWNER_MARK = 'CENTRALU_OWNER'
@@ -54,13 +54,7 @@ export function noTty(tty: string): boolean {
 }
 
 export function insideAny(cwd: string, roots: readonly string[]): string | null {
-  const parts = wireSegments(cwd)
-  for (const root of roots) {
-    const rp = wireSegments(root)
-    if (rp.length === 0 || parts.length < rp.length) continue
-    if (rp.every((seg, i) => parts[i] === seg)) return root
-  }
-  return null
+  return roots.find((root) => root !== '' && isInside(root, cwd, 'posix')) ?? null
 }
 
 function candidatesOf(rows: readonly PsRow[], cwdOf: ReadonlyMap<number, string>, roots: readonly string[], selfPid: number): Map<number, string> {

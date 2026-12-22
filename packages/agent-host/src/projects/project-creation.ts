@@ -12,7 +12,7 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
+import { canonicalPath } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
@@ -142,7 +142,7 @@ export class ProjectCreation {
 
   private insideUntrusted(path: string): boolean {
     const at = canonicalPath(path)
-    return this.host.store.projects.projectRoots().some((p) => !p.trusted && isInside(canonicalPath(p.path), at))
+    return this.host.store.projects.projectRoots().some((p) => !p.trusted && realOs().paths.inside(canonicalPath(p.path), at))
   }
 
   readonly home = later<() => string>("a new project's default folder")
