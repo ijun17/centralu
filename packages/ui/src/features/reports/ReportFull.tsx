@@ -52,7 +52,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor" data-testid="report-full">
       <DragRegion className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-        <Button variant="quiet" size="sm" onClick={() => useStore.getState().openReport(null)} data-testid="report-back">
+        <Button size="sm" onClick={() => useStore.getState().openReport(null)} data-testid="report-back">
           <span className="flex items-center gap-1">
             <StepIcon dir={-1} size={12} />
             All reports
@@ -68,7 +68,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
           <span className="min-w-0 flex-1 truncate">
             This report wants to open <span className="readout text-ink-muted">{link}</span>
           </span>
-          <Button variant="secondary" data-testid="report-link-open" onClick={() => openLink(link)}>
+          <Button data-testid="report-link-open" onClick={() => openLink(link)}>
             Open
           </Button>
           <button type="button" className="rounded-md px-2 py-0.5 text-ink-muted hover:bg-surface-hover" data-testid="report-link-cancel" onClick={() => setLink(null)}>

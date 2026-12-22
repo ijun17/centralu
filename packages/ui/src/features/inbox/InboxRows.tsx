@@ -68,7 +68,7 @@ export function InboxRows({
           ))}
           {mail?.older && (
             <li className="text-center">
-              <Button size="sm" variant="quiet" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
+              <Button size="sm" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
                 Earlier messages
               </Button>
             </li>

@@ -141,7 +141,7 @@ export function CompactHeader({ session, onOpenSession, onBack }: { session: Ses
           {project}
         </span>
       )}
-      <Button size="sm" variant="quiet" className="ml-auto shrink-0 whitespace-nowrap" onClick={onOpenSession} data-testid="pane-open-session">
+      <Button size="sm" className="ml-auto shrink-0 whitespace-nowrap" onClick={onOpenSession} data-testid="pane-open-session">
         Open session
       </Button>
     </div>

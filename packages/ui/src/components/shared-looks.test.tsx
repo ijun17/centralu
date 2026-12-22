@@ -21,7 +21,7 @@ describe('Button', () => {
     expect(buttonClass({ variant: 'primary' }).split(' ')).toContain('bg-surface-raised')
     expect(buttonClass({ variant: 'primary', onRaised: true }).split(' ')).toContain('bg-surface-floor')
     expect(buttonClass({ variant: 'primary', onRaised: true }).split(' ')).not.toContain('bg-surface-raised')
-    for (const variant of ['secondary', 'quiet', 'subtle', 'ghost'] as const) {
+    for (const variant of ['secondary', 'ghost'] as const) {
       expect(buttonClass({ variant }).split(' ').filter((c) => c.startsWith('bg-'))).toEqual([])
     }
   })
@@ -29,13 +29,13 @@ describe('Button', () => {
   it('wears the danger colour only as danger, and no frame as ghost', () => {
     expect(buttonClass({ variant: 'danger' }).split(' ')).toEqual(expect.arrayContaining(['bg-(--danger-fill)', 'text-white', 'enabled:hover:bg-(--danger-fill-hover)']))
     expect(buttonClass({ variant: 'danger', shape: 'pill' })).not.toContain('bg-surface-hover')
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
+    for (const variant of ['primary', 'secondary', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
     expect(buttonClass({ variant: 'ghost' }).split(' ')).not.toContain('border')
   })
 
-  it('keeps a control in a line of reading in the faint ink, and a quiet one a step brighter', () => {
-    expect(buttonClass({ variant: 'subtle' }).split(' ')).toContain('text-ink-faint')
-    expect(buttonClass({ variant: 'quiet' }).split(' ')).toContain('text-ink-muted')
+  it('has one brightness for a framed button that is not the main action, a step under it', () => {
+    expect(buttonClass().split(' ')).toEqual(expect.arrayContaining(['border-line', 'text-ink-muted', 'enabled:hover:text-ink']))
+    expect(buttonClass({ variant: 'primary' }).split(' ')).toContain('text-ink')
   })
 
   it('has one padding and one text size per size', () => {
@@ -46,7 +46,7 @@ describe('Button', () => {
   })
 
   it('reacts to hover only while it can be pressed', () => {
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost'] as const) {
+    for (const variant of ['primary', 'secondary', 'danger', 'ghost'] as const) {
       const hovers = buttonClass({ variant }).split(' ').filter((c) => c.includes('hover:'))
       expect(hovers.length).toBeGreaterThan(0)
       expect(hovers.every((c) => c.startsWith('enabled:hover:'))).toBe(true)
@@ -54,7 +54,7 @@ describe('Button', () => {
   })
 
   it('fades to half when disabled, as every shared control does', () => {
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost'] as const) {
+    for (const variant of ['primary', 'secondary', 'danger', 'ghost'] as const) {
       const fades = buttonClass({ variant }).split(' ').filter((c) => c.includes('opacity-'))
       expect(fades).toEqual(['disabled:opacity-50'])
     }
@@ -73,14 +73,12 @@ describe('Button', () => {
   })
 
   it('as a pill is the capsule: one size whatever size is asked, a fill under the pointer while it can be pressed, the half fade when disabled', () => {
-    const pill = (variant: 'quiet' | 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
-    for (const variant of ['quiet', 'secondary'] as const) {
-      expect(pill(variant)).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
-      expect(pill(variant)).not.toContain('enabled:hover:border-line-strong')
-      expect(pill(variant)).not.toContain('rounded-md')
-    }
-    expect(pill('quiet', 'lg')).toEqual(pill('quiet', 'xs'))
-    expect(pill('quiet')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
+    const pill = (variant: 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
+    expect(pill('secondary')).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
+    expect(pill('secondary')).not.toContain('enabled:hover:border-line-strong')
+    expect(pill('secondary')).not.toContain('rounded-md')
+    expect(pill('secondary', 'lg')).toEqual(pill('secondary', 'xs'))
+    expect(pill('secondary')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
     expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:hover:bg-surface-selected']))
     expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
   })

@@ -64,7 +64,6 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             {said.kind === 'stopped' && (
               <Button
-                variant="secondary"
                 size="sm"
                 className="shrink-0"
                 onClick={() => void send(sessionId, CONTINUE_WORDS)}
@@ -76,7 +75,6 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
             )}
             {pickModel && (
               <Button
-                variant="secondary"
                 size="sm"
                 className="shrink-0"
                 onClick={() => useStore.getState().requestSettingsMenu(sessionId)}
@@ -87,7 +85,6 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
             )}
             {(said.kind === 'error' || said.error) && (
               <Button
-                variant="secondary"
                 size="sm"
                 className="shrink-0"
                 onClick={() => void done(sessionId)}
@@ -121,7 +118,6 @@ export function DormantNote({ sessionId }: { sessionId: string }) {
         <span className="min-w-0 flex-1 break-words">{said ? 'Could not resume' : `Could not resume — ${error}`}</span>
         {!locked && (
           <Button
-            variant="secondary"
             size="sm"
             className="shrink-0"
             onClick={() => void wake(sessionId)}

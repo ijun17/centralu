@@ -54,7 +54,7 @@ export function WaitingMailRow({ row: { mail: m, about }, active, leaving, settl
   const buttons = !about ? null : about.pendingApproval ? (
     <RowApproval sessionId={about.id} keys={active} settled={settled} onOpen={onShow} />
   ) : about.pendingQuestions?.length ? (
-    <Button shape="pill" variant="quiet" className="mb-2 ml-3" onClick={onShow} aria-label={`Answer: ${about.name}`} data-testid={`inbox-answer-${about.id}`}>
+    <Button shape="pill" className="mb-2 ml-3" onClick={onShow} aria-label={`Answer: ${about.name}`} data-testid={`inbox-answer-${about.id}`}>
       Answer
     </Button>
   ) : (

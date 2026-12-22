@@ -86,10 +86,10 @@ export function ThemeSection() {
         hint="Customise copies the theme showing now into a file of your own."
         control={
           <>
-            <Button variant="quiet" size="sm" onClick={() => void importFile()} data-testid="settings-theme-import">
+            <Button size="sm" onClick={() => void importFile()} data-testid="settings-theme-import">
               Import…
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void duplicate()} data-testid="settings-theme-duplicate">
+            <Button size="sm" onClick={() => void duplicate()} data-testid="settings-theme-duplicate">
               Customise…
             </Button>
           </>

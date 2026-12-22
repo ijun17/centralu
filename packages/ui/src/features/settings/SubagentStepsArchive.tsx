@@ -62,7 +62,6 @@ export function SubagentStepsHeldList({
                     <span className="min-w-0 truncate text-sm text-ink">{s.name}</span>
                     <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{s.project ? s.project.name : 'No project'}</span>
                     <Button
-                      variant="quiet"
                       size="sm"
                       className="ml-auto shrink-0"
                       disabled={r.busy}

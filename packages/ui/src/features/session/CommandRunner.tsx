@@ -267,7 +267,6 @@ export function CommandRunnerOverlay({
               />
             )}
             <Button
-              variant="quiet"
               size="sm"
               data-testid="run-add"
               onClick={() => add(draft, draftName)}

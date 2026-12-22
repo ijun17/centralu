@@ -29,11 +29,11 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A framed text button: `Button`: `primary` only for the action a dialog is for, `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
+A framed text button: `Button`: one brightness for every frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `variant` | primary, secondary, quiet, subtle, danger, ghost, choice | secondary |  |
+| `variant` | primary, secondary, danger, ghost, choice | secondary |  |
 | `size` | xs, sm, md, lg | md |  |
 | `shape` | frame, pill |  | `pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer |
 | `keyHint` |  |  | A pill’s key, drawn before the label and kept while busy |

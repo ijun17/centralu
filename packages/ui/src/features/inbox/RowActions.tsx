@@ -20,11 +20,11 @@ export function RowActions({ it, at, onOpen, className }: { it: InboxItem; at: '
           {goesOn}
         </Button>
       )}
-      <Button shape="pill" variant="quiet" onClick={onOpen} aria-label={`${open}: ${it.name}`} data-testid={`${at}-open-${it.id}`}>
+      <Button shape="pill" onClick={onOpen} aria-label={`${open}: ${it.name}`} data-testid={`${at}-open-${it.id}`}>
         {open}
       </Button>
       {doneMeans(it) && (
-        <Button shape="pill" variant="quiet" onClick={() => void useStore.getState().markDone(it.id)} aria-label={`Done: ${it.name}`} data-testid={`${at}-done-${it.id}`}>
+        <Button shape="pill" onClick={() => void useStore.getState().markDone(it.id)} aria-label={`Done: ${it.name}`} data-testid={`${at}-done-${it.id}`}>
           Done
         </Button>
       )}

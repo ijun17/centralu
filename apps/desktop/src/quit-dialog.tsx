@@ -98,12 +98,12 @@ export function QuitDialog({
             Cancel <kbd className="keycap">esc</kbd>
           </Button>
           {offersKeep && (
-            <Button variant="quiet" onClick={onKeepRunning} busy={busy} busyText="Turning it on…" data-testid="confirm-quit-keep">
+            <Button onClick={onKeepRunning} busy={busy} busyText="Turning it on…" data-testid="confirm-quit-keep">
               Quit and keep running
             </Button>
           )}
           {keepsRunning && (
-            <Button variant="quiet" onClick={() => onQuit(true)} disabled={busy} title={serve ? SERVE_COMPLETELY_STOPS : COMPLETELY_STOPS} data-testid="confirm-quit-stop">
+            <Button onClick={() => onQuit(true)} disabled={busy} title={serve ? SERVE_COMPLETELY_STOPS : COMPLETELY_STOPS} data-testid="confirm-quit-stop">
               Quit completely
             </Button>
           )}

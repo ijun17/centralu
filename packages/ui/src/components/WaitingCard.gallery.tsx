@@ -9,10 +9,10 @@ const Approval = ({ command }: { command: string }) => (
   <WaitingCard subtitle="Agent is blocked, waiting">
     <pre className="mt-2 whitespace-pre-wrap break-words px-3 font-mono text-sm leading-body text-ink">{command}</pre>
     <WaitingFooter>
-      <Button shape="pill" variant="quiet" keyHint={<Kbd live>y</Kbd>} onClick={press}>
+      <Button shape="pill" keyHint={<Kbd live>y</Kbd>} onClick={press}>
         Allow
       </Button>
-      <Button shape="pill" variant="quiet" keyHint={<Kbd live>n</Kbd>} onClick={press}>
+      <Button shape="pill" keyHint={<Kbd live>n</Kbd>} onClick={press}>
         Deny
       </Button>
     </WaitingFooter>

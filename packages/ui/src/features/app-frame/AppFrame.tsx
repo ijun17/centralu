@@ -406,7 +406,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
           <span className="min-w-0 flex-1 truncate">
             This app wants to open <span className="readout text-ink-muted">{linkAsk.url}</span>
           </span>
-          <Button variant="secondary" data-testid="app-frame-link-open" onClick={() => settleLink(true)}>
+          <Button data-testid="app-frame-link-open" onClick={() => settleLink(true)}>
             Open
           </Button>
           <button

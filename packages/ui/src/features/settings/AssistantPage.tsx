@@ -123,7 +123,6 @@ export function AssistantPage() {
                 Cancel
               </button>
               <Button
-                variant="secondary"
                 size="md"
                 onClick={() => {
                   void apply(asking.name)

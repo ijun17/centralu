@@ -176,7 +176,7 @@ function MotionRow({ motion }: { motion: Motion }) {
       sample={
         <span className="flex items-center gap-3">
           <span key={plays} className={`h-6 w-12 rounded-md border border-line-strong bg-surface-raised ${motion.name}`} />
-          <Button size="xs" variant="quiet" onClick={() => setPlays((n) => n + 1)}>
+          <Button size="xs" onClick={() => setPlays((n) => n + 1)}>
             Replay
           </Button>
         </span>

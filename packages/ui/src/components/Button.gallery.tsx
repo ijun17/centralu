@@ -36,7 +36,7 @@ export default entry({
     { draw: () => <Button variant="primary">Hand off</Button>, why: '`primary` is the action a dialog is for, said as a verb (design-system.md §11, ux-writing.md §1.3)' },
     {
       draw: () => (
-        <Button shape="pill" variant="quiet" keyHint={<Kbd live>y</Kbd>}>
+        <Button shape="pill" keyHint={<Kbd live>y</Kbd>}>
           Allow
         </Button>
       ),

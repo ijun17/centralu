@@ -93,7 +93,7 @@ export function ToolSetupLine({
               <span data-testid={id('progress-text')}>
                 {fraction !== null ? `Installing ${said.label}… ${Math.round(fraction * 100)}%` : `Installing ${said.label}… ${formatBytes(v.received)}`}
               </span>,
-              <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.cancelInstall()} data-testid={id('stop-install')}>
+              <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelInstall()} data-testid={id('stop-install')}>
                 Stop
               </Button>,
             )}
@@ -131,7 +131,7 @@ export function ToolSetupLine({
           <>
             {row(
               'Waiting for the browser…',
-              <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
+              <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
                 Stop
               </Button>,
             )}
@@ -162,7 +162,7 @@ export function ToolSetupLine({
                     Verify account
                   </Button>
                 )}
-                <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('sign-in')}>
+                <Button size="sm" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('sign-in')}>
                   Sign in again
                 </Button>
               </span>,

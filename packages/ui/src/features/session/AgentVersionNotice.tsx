@@ -33,7 +33,6 @@ export function AgentVersionNotice({ session }: { session: SessionSummary }) {
         {text}
       </span>
       <Button
-        variant="quiet"
         size="xs"
         className="shrink-0"
         data-testid="agent-version-apply"

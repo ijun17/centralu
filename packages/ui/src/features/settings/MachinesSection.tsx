@@ -60,7 +60,7 @@ export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category:
       {adding ? (
         <AddMachineForm onDone={() => setAdding(false)} canCancel={list.length > 0} />
       ) : (
-        <Button variant="quiet" size="sm" onClick={() => setAdding(true)} data-testid="machines-add-open">
+        <Button size="sm" onClick={() => setAdding(true)} data-testid="machines-add-open">
           Add a machine
         </Button>
       )}
@@ -258,7 +258,7 @@ function InstalledRow({ m }: { m: MachineInfo }) {
     if (hubVersion?.dev) return null
     return (
       <div className="px-4 py-3">
-        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void change(m.id, 'install')} data-testid={`machine-install-${m.id}`}>
+        <Button size="sm" disabled={busy} onClick={() => void change(m.id, 'install')} data-testid={`machine-install-${m.id}`}>
           Install Centralu on {m.name}
         </Button>
       </div>
@@ -444,7 +444,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       {p.older === 'hub' && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
-            variant="secondary"
             size="sm"
             onClick={() => void (update?.newer ? applyUpdate() : checkUpdate(true))}
             data-testid={`machine-update-hub-${m.id}`}
@@ -459,7 +458,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       {p.updateHere && !confirming && (
         <div className="mt-2">
           <Button
-            variant="secondary"
             size="sm"
             disabled={!!m.operation}
             onClick={() => setConfirming(true)}
@@ -506,7 +504,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       )}
       {!p.held ? null : p.compatible ? (
         <Button
-          variant="quiet"
           size="sm"
           className="mt-2"
           onClick={() => void accept(m.id)}

@@ -51,7 +51,6 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
               <span className="text-2xs text-ink-faint">Suggested for a new worktree:</span>
               {installCommand && (
                 <Button
-                  variant="subtle"
                   size="xs"
                   className="font-mono"
                   data-testid="suggest-install"
@@ -62,7 +61,6 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
               )}
               {envFiles.length > 0 && (
                 <Button
-                  variant="subtle"
                   size="xs"
                   className="font-mono"
                   data-testid="suggest-env"
@@ -144,7 +142,6 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
         </div>
       ) : (
         <Button
-          variant="subtle"
           size="xs"
           data-testid="worktree-setup-summary"
           onClick={() => setSetupOpen(true)}

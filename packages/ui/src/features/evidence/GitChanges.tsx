@@ -150,7 +150,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
               Commit
             </Button>
             <Button
-              variant="quiet"
               size="sm"
               disabled={busy}
               data-testid="evidence-push"
@@ -165,7 +164,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
             </Button>
             {busy && (
               <Button
-                variant="quiet"
                 size="sm"
                 disabled={cancelling}
                 data-testid="evidence-git-cancel"
