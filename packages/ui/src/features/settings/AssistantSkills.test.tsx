@@ -10,7 +10,7 @@ vi.mock('../../app/useLoad.js', async (importOriginal) => ({
   useLoad: () => ({ data: undefined, error: null, loading: false, reload: async () => {}, ...shown }),
 }))
 
-const { AssistantSkills } = await import('./Settings.jsx')
+const { AssistantSkills } = await import('./AssistantPage.jsx')
 const platform = { agents: {} } as unknown as Platform
 const render = () =>
   renderToStaticMarkup(
