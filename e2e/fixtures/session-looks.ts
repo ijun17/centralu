@@ -168,6 +168,29 @@ export function sessionLookTests() {
     })
   }
 
+  test('a stop with a known cause loses its mark once it was read, and an error with none keeps it', async ({ page }) => {
+    await setup(page, ['/tmp/alpha'])
+    const unread = { lastSeq: 5, lastReadSeq: 0 }
+    const read = { lastSeq: 5, lastReadSeq: 5 }
+    const network = { state: 'error', interruption: { reason: 'network', at: 1 } }
+    const limit = { state: 'limited', interruption: { reason: 'limit', at: 1 } }
+    const rows: { title: string; look: Look; patch: Record<string, unknown> }[] = [
+      { title: 'Unread net', look: 'stopped', patch: { ...network, ...unread } },
+      { title: 'Read net', look: 'finished', patch: { ...network, ...read } },
+      { title: 'Unread limit', look: 'stopped', patch: { ...limit, ...unread } },
+      { title: 'Read limit', look: 'finished', patch: { ...limit, ...read } },
+      { title: 'Read error', look: 'stopped', patch: { state: 'error', ...read } },
+    ]
+    const ids: string[] = []
+    for (const _row of rows) ids.push(await newSession(page, 'alpha'))
+    for (const [i, { title, patch }] of rows.entries()) await patchSession(page, ids[i]!, { name: title, ...patch })
+    for (const [i, { title, look }] of rows.entries()) {
+      const mark = page.getByTestId(`session-row-${ids[i]}`).locator('[data-testid^="tool-mark-"][data-state]')
+      await expect(mark, title).toHaveAttribute('data-look', look)
+    }
+    await screenshots(page, 'session-marks')
+  })
+
   test('the screenshots helper shoots the screen dark, then light, and leaves the theme as it was', async ({ page }, info) => {
     await setup(page, ['/tmp/alpha'])
     await newSession(page, 'alpha')
