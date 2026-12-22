@@ -206,7 +206,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     parentProject: (id) => mgr.table.sessionInfo(mgr.remote.linkedHost.remoteAgentParent(id) ?? '')?.projectId ?? null,
   })
   const door = windowHost({
-    members: { apps: mgr.apps, archive: mgr.archive, assistantSlot: mgr.assistantSlot, cards: mgr.cards, context: mgr.context, externals: mgr.externals, handoffs: mgr.handoffs, inputs: mgr.inputs, layout: mgr.layout, processes: mgr.processes, record: mgr.record, remote: mgr.remote, sessionSettings: mgr.sessionSettings, starts: mgr.starts, table: mgr.table, toolQueries: mgr.toolQueries, toolRegistry: mgr.toolRegistry, tools: mgr.tools, turnContinue: mgr.turnContinue, worktree: mgr.worktree, appsModule: mgr.appsModule, mail: mgr.mail, projects: mgr.projects, usage: mgr.usage, preferences: mgr.preferences },
+    members: mgr,
     adapters: deps.adapters,
     services: {
       signIns: mgr.signIns,
