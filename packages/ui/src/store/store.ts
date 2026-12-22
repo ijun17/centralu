@@ -137,6 +137,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     stopping: {},
     expandedDirs: {},
     showIgnored: true,
+    markdownSource: false,
     focusedSessionId: null,
     focusedProjectId: null,
     newSessionFor: null,

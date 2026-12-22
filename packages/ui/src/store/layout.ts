@@ -58,6 +58,7 @@ type LayoutActions = Pick<
   | 'setScrollAnchor'
   | 'toggleDir'
   | 'setShowIgnored'
+  | 'setMarkdownSource'
   | 'toggleProjectFold'
   | 'setGroupsFolded'
   | 'pruneFoldedGroups'
@@ -216,6 +217,11 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   setShowIgnored(show) {
     set({ showIgnored: show })
+    get().saveWorkspace()
+  },
+
+  setMarkdownSource(source) {
+    set({ markdownSource: source })
     get().saveWorkspace()
   },
 

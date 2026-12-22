@@ -124,6 +124,21 @@ test('`path:line` lands on that line, and says which one it landed on', async ({
   await expect(page.locator('[data-landed]')).toContainText('line 300 of the file')
 })
 
+test('`path:line` into a Markdown file shows its source, scrolled to that line', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await seedFiles(page, {
+    'guide.md': Array.from({ length: 400 }, (_, i) => `line ${i + 1} of the guide`).join('\n'),
+  })
+  await newSession(page, 'alpha', 'work')
+  await agentSays(page, 'The step is at `guide.md:300`.')
+
+  await page.getByTestId('file-link').click()
+  await expect(page.getByTestId('viewer-path')).toHaveText('guide.md')
+  await expect(page.getByTestId('viewer-markdown')).toHaveCount(0)
+  await expect(page.locator('[data-landed]')).toContainText('line 300 of the guide')
+  await expect(page.locator('[data-landed]')).toBeInViewport()
+})
+
 test('a path that is not there says so, in the viewer and on top of it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await seedFiles(page, { 'src/ghost.ts': 'gone by the click' })

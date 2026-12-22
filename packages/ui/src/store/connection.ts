@@ -181,6 +181,7 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, se
   if (savedPolicy != null && get().prefs.notifyPolicy === undefined) set((s) => ({ prefs: { ...s.prefs, notifyPolicy: readNotifyPolicy(savedPolicy) } }))
   const savedIgnored = (snap as { showIgnored?: boolean }).showIgnored
   if (typeof savedIgnored === 'boolean') set({ showIgnored: savedIgnored })
+  if (typeof snap.markdownSource === 'boolean') set({ markdownSource: snap.markdownSource })
   return screenBack
 }
 
@@ -377,6 +378,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
       projectPanels: s.projectPanels,
       appSpans: s.appSpans,
       showIgnored: s.showIgnored,
+      markdownSource: s.markdownSource,
       introSeen: s.introSeen,
     } as never
     void flushWorkspace(get, set)
