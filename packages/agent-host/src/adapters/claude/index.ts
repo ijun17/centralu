@@ -290,8 +290,8 @@ export class ClaudeAdapter implements AgentAdapter {
     return toolLaunch('claude')
   }
 
-  async listModels() {
-    const q = ClaudeAdapter.lastQuery
+  async listModels(onInstalledCli?: readonly string[]) {
+    const q = onInstalledCli ? [...ClaudeAdapter.liveQueries].findLast((query) => onInstalledCli.includes(ClaudeAdapter.querySessions.get(query) ?? '')) : ClaudeAdapter.lastQuery
     if (!q) throw new Error(NO_SESSION_FOR_MODELS)
     return readClaudeModels(q)
   }

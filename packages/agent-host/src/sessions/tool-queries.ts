@@ -8,7 +8,7 @@ import {
   type UsageSnapshot,
   type ToolName,
 } from '@cc/protocol'
-import { ownLimits, type AgentAdapter, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
+import { NO_SESSION_FOR_MODELS, ownLimits, type AgentAdapter, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isSignedOut } from '../kernel/rpc-error.js'
@@ -42,6 +42,7 @@ export type ToolQueriesHost = {
   readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
   readonly store: Store
+  versionHint: (tool: ToolName) => string | null
 }
 
 export class ToolQueries {
@@ -173,45 +174,50 @@ export class ToolQueries {
     }
   }
 
-  private readonly modelCache = new Map<ToolName, { models: ModelOption[]; at: number }>()
+  private readonly modelCache = new Map<ToolName, { models: ModelOption[]; at: number; version: string | null }>()
 
-  private readonly modelEpoch = new Map<ToolName, number>()
+  private readonly modelFetches = new Map<ToolName, { asked: string; read: Promise<ModelOption[]> }>()
 
-  private readonly modelFetches = new Map<ToolName, Promise<ModelOption[]>>()
+  private readonly modelFailures = new Map<ToolName, { at: number; version: string | null }>()
 
-  private readonly modelFailures = new Map<ToolName, number>()
+  private onInstalledCli(tool: ToolName): { version: string | null; sessions?: string[] } {
+    const version = this.host.versionHint(tool)
+    if (!version) return { version }
+    const sessions = [...this.host.meta.values()].filter((s) => s.tool === tool && s.agentVersion === version && this.host.handles.has(s.id)).map((s) => s.id)
+    return { version, sessions }
+  }
+
+  private keptModels(tool: ToolName): { models: ModelOption[]; fresh: boolean } | null {
+    const hit = this.modelCache.get(tool)
+    if (!hit) return null
+    const recent = !isFromTheFuture(hit.at, Date.now()) && Date.now() - hit.at < 5 * 60_000
+    return { models: hit.models, fresh: recent && hit.version === this.host.versionHint(tool) }
+  }
 
   private fetchModels(tool: ToolName, adapter: AgentAdapter): Promise<ModelOption[]> {
+    const from = this.onInstalledCli(tool)
+    const asked = JSON.stringify(from)
     const running = this.modelFetches.get(tool)
-    if (running) return running
-    const epoch = this.modelEpoch.get(tool) ?? 0
-    const current = () => (this.modelEpoch.get(tool) ?? 0) === epoch
-    const p = withTimeout(adapter.listModels!(), MODEL_LIST_READ_MS, `${tool}'s model list`).then(
+    if (running?.asked === asked) return running.read
+    const read = withTimeout(adapter.listModels!(from.sessions), MODEL_LIST_READ_MS, `${tool}'s model list`).then(
       (models) => {
-        if (current()) {
-          this.modelCache.set(tool, { models, at: Date.now() })
+        if (from.version === this.host.versionHint(tool) || !this.modelCache.has(tool)) {
+          this.modelCache.set(tool, { models, at: Date.now(), version: from.version })
           this.modelFailures.delete(tool)
         }
         return models
       },
       (err: unknown) => {
-        if (current()) this.modelFailures.set(tool, Date.now())
+        if (errorMessage(err) !== NO_SESSION_FOR_MODELS) this.modelFailures.set(tool, { at: Date.now(), version: from.version })
         throw err
       },
     )
-    this.modelFetches.set(tool, p)
+    this.modelFetches.set(tool, { asked, read })
     const clear = () => {
-      if (this.modelFetches.get(tool) === p) this.modelFetches.delete(tool)
+      if (this.modelFetches.get(tool)?.read === read) this.modelFetches.delete(tool)
     }
-    p.then(clear, clear)
-    return p
-  }
-
-  forgetModels(tool: ToolName): void {
-    this.modelCache.delete(tool)
-    this.modelFailures.delete(tool)
-    this.modelFetches.delete(tool)
-    this.modelEpoch.set(tool, (this.modelEpoch.get(tool) ?? 0) + 1)
+    read.then(clear, clear)
+    return read
   }
 
   async listModels(tool: ToolName): Promise<{ supported: boolean; reason?: string; models: ModelOption[] }> {
@@ -220,29 +226,30 @@ export class ToolQueries {
       return { supported: false, reason: `${tool} does not support listing models`, models: [] }
     }
 
-    const hit = this.modelCache.get(tool)
-    if (hit && !isFromTheFuture(hit.at, Date.now()) && Date.now() - hit.at < 5 * 60_000) return { supported: true, models: hit.models }
+    const kept = this.keptModels(tool)
+    if (kept?.fresh) return { supported: true, models: kept.models }
 
     try {
       const models = await withTimeout(this.fetchModels(tool, adapter), 15_000)
       return { supported: true, models }
     } catch (err) {
-      return { supported: false, reason: errorMessage(err), models: hit?.models ?? [] }
+      if (kept && errorMessage(err) === NO_SESSION_FOR_MODELS) return { supported: true, models: kept.models }
+      return { supported: false, reason: errorMessage(err), models: kept?.models ?? [] }
     }
   }
 
   async modelsWithin(tool: ToolName, ms: number, fresh = false): Promise<{ models: ModelOption[]; cached: boolean } | null> {
     const adapter = this.host.adapters.get(tool)
     if (!adapter?.listModels) return null
-    const hit = this.modelCache.get(tool)
-    const stale = !hit || isFromTheFuture(hit.at, Date.now()) || Date.now() - hit.at >= 5 * 60_000
-    if (hit && !stale && !fresh) return { models: hit.models, cached: true }
-    const failedAt = this.modelFailures.get(tool)
-    const failedRecently = failedAt !== undefined && !isFromTheFuture(failedAt, Date.now()) && Date.now() - failedAt < MODEL_LIST_RETRY_MS && !this.modelFetches.has(tool)
-    if (failedRecently) return hit && !fresh ? { models: hit.models, cached: true } : null
+    const kept = this.keptModels(tool)
+    if (kept?.fresh && !fresh) return { models: kept.models, cached: true }
+    const failed = this.modelFailures.get(tool)
+    const failedRecently =
+      failed?.version === this.host.versionHint(tool) && !isFromTheFuture(failed.at, Date.now()) && Date.now() - failed.at < MODEL_LIST_RETRY_MS && !this.modelFetches.has(tool)
+    if (failedRecently) return kept && !fresh ? { models: kept.models, cached: true } : null
     const read = this.fetchModels(tool, adapter)
     read.catch(() => {})
-    if (hit && !fresh) return { models: hit.models, cached: true }
+    if (kept && !fresh) return { models: kept.models, cached: true }
     try {
       return { models: await withTimeout(read, ms), cached: false }
     } catch {

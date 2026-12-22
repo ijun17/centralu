@@ -156,7 +156,7 @@ export function assemble(deps: AssembleDeps) {
     installedCopy: installedCopyPath(),
     family: familyOf(),
     windows: () => door.get().server.clientCount,
-    sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, toolQueries: mgr.toolQueries, hear: (listener) => mgr.hear(listener) },
+    sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, hear: (listener) => mgr.hear(listener) },
     activity,
     drain: deps.drain,
   })

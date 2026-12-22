@@ -2,7 +2,6 @@ import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
-import type { ToolQueries } from '../sessions/port.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { UpdateApplyBroker } from './update-apply.js'
@@ -27,7 +26,6 @@ export type UpdatesHostDeps = {
     table: AgentVersionDeps['sessions']
     processes: AgentVersionDeps['processes']
     sessionSettings: AgentVersionDeps['notes']
-    toolQueries: Pick<ToolQueries, 'forgetModels'>
     hear(listener: (e: NormalizedEvent) => void): void
   }
   asked: Pick<UpdatesAsked, 'updates' | 'updateApply' | 'updateAtRest'>
@@ -68,7 +66,6 @@ export function updatesHost(deps: UpdatesHostDeps) {
     processes: deps.sessions.processes,
     notes: deps.sessions.sessionSettings,
     publish: (status) => push({ type: 'agent_versions', status }),
-    versionChanged: (tool) => deps.sessions.toolQueries.forgetModels(tool),
     readAutoApply: () => autoApplyAgentVersions.read(),
     writeAutoApply: (on) => autoApplyAgentVersions.write(on),
   })

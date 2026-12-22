@@ -53,6 +53,22 @@ export function agentVersionsTests(): void {
       await expect(page.getByTestId('msg-mark').last()).toContainText('Claude Code restarted on 2.1.290 (was 2.1.282). The conversation continues.')
     })
 
+    test('the model menu lists what the new CLI offers once the session runs it, without reopening the session', async ({ page }) => {
+      const id = await start(page)
+      await expect(page.getByTestId('settings-open')).toBeVisible()
+      await page.evaluate(() => {
+        const agents = (window as any).__mock.agents
+        const models = agents.models.bind(agents)
+        agents.models = async (...a: unknown[]) => {
+          const read = await models(...a)
+          return { ...read, models: [...read.models, { id: 'newer', label: 'Newer', efforts: [], defaultEffort: null, tiers: [] }] }
+        }
+      })
+      await emit(page, id, { type: 'agent_version', version: '2.1.290' })
+      await page.getByTestId('settings-open').click()
+      await expect(page.getByTestId('settings-model-newer')).toBeVisible()
+    })
+
     test('Settings lists the installed CLIs, and moving idle sessions by itself is on by default and can be turned off', async ({ page }) => {
       await start(page)
       await installed(page, { claude: '2.1.290', codex: null })

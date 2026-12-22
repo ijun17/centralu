@@ -36,7 +36,6 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string> } = {}) 
         restartSession: async () => ({ resumed: false }),
       },
       sessionSettings: { noteAgentMoved: () => {}, noteAgentMoveFailed: () => {} },
-      toolQueries: { forgetModels: () => {} },
       hear: () => {},
     },
     asked: { updates: later('updates'), updateApply: later('apply'), updateAtRest: later('at rest') },

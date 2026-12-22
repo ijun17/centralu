@@ -55,6 +55,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
+const { NO_SESSION_FOR_MODELS } = await import('../contract.js')
 
 const tick = () => new Promise((r) => setTimeout(r, 10))
 
@@ -137,6 +138,20 @@ describe('when a claude stream ends without warning', () => {
     expect(ClaudeAdapter.lastQuery).toBe(qOlder)
     await older.dispose()
     expect([...ClaudeAdapter.liveQueries]).not.toContain(qOlder)
+  })
+
+  it('reads the model list from a session on the installed CLI, not from a newer session on another, and refuses when none is', async () => {
+    const adapter = new ClaudeAdapter()
+    const onInstalled = await adapter.createSession({ sessionId: 's12a', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    Object.assign(control.queries.at(-1)!, { supportedModels: async () => [{ value: 'new-model' }] })
+    const onOld = await adapter.createSession({ sessionId: 's12b', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    Object.assign(control.queries.at(-1)!, { supportedModels: async () => [{ value: 'old-model' }] })
+
+    expect((await adapter.listModels(['s12a'])).map((m) => m.id)).toEqual(['new-model'])
+    expect((await adapter.listModels()).map((m) => m.id)).toEqual(['old-model'])
+    await expect(adapter.listModels([])).rejects.toThrow(NO_SESSION_FOR_MODELS)
+    await onInstalled.dispose()
+    await onOld.dispose()
   })
 
   it('reads usage from an older live session when the newest cannot answer, and logs which one failed (#481)', async () => {

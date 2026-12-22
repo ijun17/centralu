@@ -21,10 +21,11 @@ export function useModels(
   tool: ToolName,
   live: boolean,
   machine: string | null = null,
+  agentVersion: string | null = null,
 ): { models: ModelOption[]; reason?: string } {
   const platform = usePlatform()
 
-  const read = useLoad(() => platform.agents.models(tool, machine), [platform, tool, machine], [live])
+  const read = useLoad(() => platform.agents.models(tool, machine), [platform, tool, machine], [live, agentVersion])
   return useMemo(() => {
     if (read.error !== null) return { models: read.data?.models ?? [], reason: read.error }
     if (!read.data) return NO_MODELS
@@ -117,7 +118,8 @@ export function SessionSettings({
   const compactSetting = useStore((s) => autoCompactOf(s.prefs))
   const compactPlatform = usePlatform()
   const machine = useStore((s) => s.sessions[sessionId]?.machine ?? null)
-  const { models, reason } = useModels(tool, live, machine)
+  const agentVersion = useStore((s) => s.sessions[sessionId]?.agentVersion ?? null)
+  const { models, reason } = useModels(tool, live, machine, agentVersion)
   const caps = useCapabilities(tool, machine)
   const verbosities = caps?.verbosities ?? NO_LEVELS
   const toolLabel = useToolMeta(tool).label

@@ -197,7 +197,7 @@ export interface AgentAdapter {
 
   account?(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }>
 
-  listModels?(): Promise<ModelOption[]>
+  listModels?(onInstalledCli?: readonly string[]): Promise<ModelOption[]>
 
   settle?(): Promise<void>
 }
