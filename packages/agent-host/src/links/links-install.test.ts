@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { Links } from '../machines/machines.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { DirectTunnel, type ConnectionLine, type HostStart } from './tunnel.js'
 import { NodeTooOld } from './node-floor.js'
 import { switchStatusCommand } from '../machines/machines.test-helpers.js'
-import { storeMirror, storeRegistry } from './stored.js'
-import { cleanups, nothingOwed, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, runCleanups } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
-import { RELEASE, remoteHost, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
+import { QUICK_RETRY, RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status } from './linked-pair.test-helpers.js'
 
 const flags = vi.hoisted(() => ({ floorBroken: false }))
 vi.mock('../machines/install.js', async (importOriginal) => {
@@ -104,21 +101,13 @@ describe('a machine whose Node is below the floor (#699)', () => {
         return r
       },
     })
-    const store = new Store()
-    storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: o.remote ?? { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    const store = withMachine(new Store(), o.remote ? { remote: o.remote } : {})
     const logs: string[] = []
-    const links = new Links({
-      mailSwitch: MAIL_SWITCH,
+    const links = linksOf(store, {
       hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: o.dev === true },
-      broadcast: () => {},
-      terminal: () => {},
-      mirror: storeMirror(store),
-      ...nothingOwed(),
-      registry: storeRegistry(store),
       tunnelFor: () => tunnel,
       log: (l) => void logs.push(l),
-      retryMs: [50, 200],
-      client: { maxBackoffMs: 100 },
+      ...QUICK_RETRY,
       installer: { runtime: () => ({ node: { version: PINNED, archives: { 'linux-x64': { file: `node-v${PINNED}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } },
     })
     cleanups.push(() => links.stop())

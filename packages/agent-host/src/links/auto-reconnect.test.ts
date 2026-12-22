@@ -5,51 +5,25 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP_VERSION, MachineInfo, PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { testHost } from '../test-host.js'
-import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
-import { HostServer } from '../transport/server.js'
-import { Links } from '../machines/machines.test-helpers.js'
+import { createRpcHandler } from '../rpc.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
-import { Router, type RoutedMachine } from './router.js'
+import type { RoutedMachine } from './router.js'
 import { Qualifier } from './qualifier.js'
 import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
-import { storeMirror, storeRegistry } from './stored.js'
-import { scriptedAdapters } from './scripted-agent.test-helpers.js'
-import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { storeRegistry } from './stored.js'
+import { hubSide, machineServer, remoteHost as pairRemoteHost, withMachine } from './linked-pair.test-helpers.js'
+import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 afterEach(runCleanups)
 
-async function remoteHost(store = new Store()) {
-  const adapters = scriptedAdapters()
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-  const server: HostServer = new HostServer({
-    rights: METHOD_RIGHTS,
-    port: 0,
-    token: TOKEN,
-    onRpc: createRpcHandler(mgr, adapters, {}),
-    build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION },
-  })
-  const port = await server.listen()
-  cleanups.push(async () => {
-    await mgr.tenure.disposeAll()
-    await server.close()
-  })
-  return { mgr, store, port, server, adapters }
-}
+const remoteHost = (store = new Store()) => pairRemoteHost(0, store, { version: APP_VERSION })
 
 async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   await remote.server.close()
-  const server: HostServer = new HostServer({
-    rights: METHOD_RIGHTS,
-    port: remote.port,
-    token: TOKEN,
-    onRpc: createRpcHandler(remote.mgr, remote.adapters, {}),
-    build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION },
-  })
+  const server = machineServer(createRpcHandler(remote.mgr, remote.adapters, {}), { port: remote.port })
   await server.listen()
   cleanups.push(() => server.close())
 }
@@ -84,51 +58,23 @@ type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () =
 
 async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const store = o.store ?? new Store()
-  const adapters = scriptedAdapters()
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-  const registry = storeRegistry(store)
-  if (!registry.list().length) {
-    registry.add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-    if (o.autoReconnect === false) registry.setAutoReconnect('m1', false)
+  if (!storeRegistry(store).list().length) {
+    withMachine(store, { name: 'Laptop', sshTarget: 'laptop' })
+    if (o.autoReconnect === false) storeRegistry(store).setAutoReconnect('m1', false)
   }
+  const { mgr, link } = hubSide(store)
   const tunnels: Tunnel[] = []
   const events: NormalizedEvent[] = []
-  const deps: MachineDeps = {
-    mailSwitch: MAIL_SWITCH,
-    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
-    broadcast: (e) => {
-      events.push(e)
-      server.broadcast(e)
-      mgr.remote.linkedHost.observeLinked(e)
-    },
-    terminal: (f) => server.pushTerminal(f),
-    mirror: storeMirror(store),
-    ...nothingOwed(),
-    registry,
-    tunnelFor: () => {
-      const t = o.tunnel ? o.tunnel(line) : new ControlledTunnel(line)
-      tunnels.push(t)
-      return t
-    },
-    retryMs: [50, 200],
-    client: { maxBackoffMs: 100 },
-    ...o.deps,
+  const tunnelFor = () => {
+    const t = o.tunnel ? o.tunnel(line) : new ControlledTunnel(line)
+    tunnels.push(t)
+    return t
   }
-  const links = new Links(deps)
-  mgr.layout.links.set(links)
-  mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
-  await server.listen()
+  const { links, router } = await link({ tunnelFor, ...o.deps }, { heard: (e) => void events.push(e) })
   links.start()
-  cleanups.push(async () => {
-    await links.stop()
-    await mgr.tenure.disposeAll()
-    await server.close()
-  })
   const call = (method: string, params: unknown = {}) => router.handle(method, params) as Promise<any>
   const row = () => links.list()[0]!
-  return { links, deps, store, mgr, call, router, row, events, tunnel: () => tunnels[0] as ControlledTunnel }
+  return { links, store, mgr, call, router, row, events, tunnel: () => tunnels[0] as ControlledTunnel }
 }
 
 const WINDOW_MS = 400 * SLOW

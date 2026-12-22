@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { Links } from '../machines/machines.test-helpers.js'
-import { storeMirror, storeRegistry } from './stored.js'
-import { nothingOwed } from './links-world.test-helpers.js'
+import { linksOf, withMachine } from './linked-pair.test-helpers.js'
 import type { Tunnel } from './tunnel.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -25,20 +21,9 @@ function awayTunnel(at: number[]): Tunnel {
 describe('a linked machine that cannot be reached (#1134)', () => {
   it('is tried again from 2 s, doubling, until the attempts are 5 minutes apart', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const store = new Store()
-    const registry = storeRegistry(store)
-    registry.add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    const store = withMachine(new Store())
     const at: number[] = []
-    const links = new Links({
-      mailSwitch: MAIL_SWITCH,
-      hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
-      broadcast: () => {},
-      terminal: () => {},
-      mirror: storeMirror(store),
-      ...nothingOwed(),
-      registry,
-      tunnelFor: () => awayTunnel(at),
-    })
+    const links = linksOf(store, { tunnelFor: () => awayTunnel(at) })
     links.start()
     await vi.advanceTimersByTimeAsync((2 + 4 + 8 + 16 + 32 + 64 + 128 + 256 + 3 * 300) * 1000)
     await links.stop()

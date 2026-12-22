@@ -1,28 +1,110 @@
-import { PROTOCOL_VERSION, type HostActivity, type HostLogon, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { APP_VERSION, PROTOCOL_VERSION, type HostActivity, type HostLogon, type HubMailParams, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
-import { HostServer } from '../transport/server.js'
+import { HostServer, type HostServerOptions } from '../transport/server.js'
 import { Links } from '../machines/machines.test-helpers.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Router } from './router.js'
 import { DirectTunnel, type ConnectionLine } from './tunnel.js'
 import { type FullCredential, type ListedCredential, type CredentialsReport, type CredentialsRead } from '../lifecycle/serve-credentials.js'
-import { storeMirror, storeRegistry } from './stored.js'
+import { storeMirror, storeProjectDeletes, storeRegistry, storeSessionMarks } from './stored.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
-import { TOKEN, cleanups, folder, lineFor as worldLine, nothingOwed, seedSession } from './links-world.test-helpers.js'
+import { TOKEN, cleanups, folder, lineFor as worldLine, seedSession } from './links-world.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
-import { mailPeers, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
-import { reverseTable } from './reverse-link.test-helpers.js'
+import { mailPeers, mailReverse, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
+import { appsReverse } from '../apps/apps.test-helpers.js'
+import { ReverseCallTable } from './reverse-calls.js'
+import type { MachineRecord, ReverseCalls } from './link-deps.js'
 import { recordStartingHub } from './starting-hub.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
-import type { HubMailParams } from '@cc/protocol'
 
 export const RELEASE = '0.1.0-beta.90'
+
+type OnRpc = HostServerOptions['onRpc']
+
+export function machineServer(onRpc: OnRpc, o: { port?: number; version?: string } & Partial<HostServerOptions> = {}): HostServer {
+  const { version = APP_VERSION, port = 0, ...rest } = o
+  return new HostServer({ rights: METHOD_RIGHTS, port, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version }, ...rest })
+}
+
+export function withMachine(store: Store, over: Partial<Omit<MachineRecord, 'slot'>> = {}): Store {
+  storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null, ...over })
+  return store
+}
+
+export const QUICK_RETRY = { retryMs: [50, 200], client: { maxBackoffMs: 100 } } satisfies Partial<MachineDeps>
+
+export function linksOf(store: Store, deps: Partial<MachineDeps> & Pick<MachineDeps, 'tunnelFor'>, version = APP_VERSION): Links {
+  return new Links({
+    mailSwitch: MAIL_SWITCH,
+    hub: { version, protocolVersion: PROTOCOL_VERSION, dev: false },
+    broadcast: () => {},
+    terminal: () => {},
+    mirror: storeMirror(store),
+    projectDeletes: storeProjectDeletes(store),
+    sessionMarks: storeSessionMarks(store),
+    tellPerson: () => {},
+    registry: storeRegistry(store),
+    ...deps,
+  })
+}
+
+export function hubSide(store: Store) {
+  const adapters = scriptedAdapters()
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+  let handle: OnRpc = () => Promise.reject(new Error('This hub has no links yet'))
+  const server: HostServer = machineServer((...call) => handle(...call))
+  const link = async (
+    deps: Partial<MachineDeps> & Pick<MachineDeps, 'tunnelFor'>,
+    o: { version?: string; heard?: (e: NormalizedEvent) => void; onCall?: (method: string) => void; services?: Parameters<typeof createRpcHandler>[2] } = {},
+  ) => {
+    const links = linksOf(
+      store,
+      {
+        broadcast: (e) => {
+          o.heard?.(e)
+          server.broadcast(e)
+          mgr.remote.linkedHost.observeLinked(e)
+        },
+        terminal: (f) => server.pushTerminal(f),
+        ...QUICK_RETRY,
+        ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
+        ...deps,
+      },
+      o.version,
+    )
+    const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links, ...o.services }), machines: () => links.all() })
+    handle = without(router.handle, [], o.onCall)
+    mgr.layout.links.set(links)
+    mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
+    mgr.late.machineList.set(() => links.list())
+    mgr.machines.flow.ops.set(links)
+    const port = await server.listen()
+    let stopped = false
+    const stop = async () => {
+      if (stopped) return
+      stopped = true
+      await links.stop()
+      await mgr.tenure.disposeAll()
+      await server.close()
+    }
+    cleanups.push(stop)
+    return { links, router, port, stop }
+  }
+  return { store, adapters, mgr, server, link }
+}
+
+export function reverseTable(o: { across?: Parameters<typeof mailReverse>[1]; apps?: Parameters<typeof appsReverse>[1] }): ReverseCalls {
+  const table = new ReverseCallTable()
+  if (o.across) mailReverse(table, o.across)
+  if (o.apps) appsReverse(table, o.apps)
+  return table.answer
+}
 
 function reportOf(f: () => ListedCredential[] | null | Partial<CredentialsReport>): () => CredentialsReport {
   return () => {
@@ -60,12 +142,12 @@ export async function remoteHost(
     : null
   const mail = hubs ? withMail(mgr, store) : null
   mail?.across.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS,
+  const server: HostServer = machineServer(
+    without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall),
+    {
     port,
-    token: TOKEN,
-    onRpc: without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall),
+    version: o.version ?? RELEASE,
     ...(hubs ? { onClientGone: (client: number) => hubs.gone(client) } : {}),
-    build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: o.version ?? RELEASE },
     ...(o.elevated ? { elevated: o.elevated } : {}),
     ...(o.logon ? { logon: o.logon } : {}),
     ...(o.handover ? { handover: o.handover } : {}),
@@ -91,10 +173,10 @@ export async function remoteHost(
     if (!(claude instanceof ScriptedAdapter)) throw new Error('not scripted')
     return claude.holdAnswer(sessionId)
   }
-  return { server, mgr, store, port: p, close, release, holdAnswer, mail }
+  return { server, mgr, adapters, store, port: p, close, release, holdAnswer, mail }
 }
 
-function withMail(mgr: TestHost, store: Store): HostMail {
+export function withMail(mgr: TestHost, store: Store): HostMail {
   const mail = wireHostMail(mgr, store, {
     hostId: hubSelfId(store),
     delivery: {
@@ -120,8 +202,8 @@ export function without(handler: ReturnType<typeof createRpcHandler>, methods: r
 export type Hub = Awaited<ReturnType<typeof hubHost>>
 
 export async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<MachineDeps> = {}, o: { mail?: boolean } = {}) {
-    const adapters = scriptedAdapters()
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+  if (add && !storeRegistry(store).list().length) withMachine(store)
+  const { mgr, server, adapters, link } = hubSide(store)
   const mail = o.mail ? withMail(mgr, store) : null
   const across = mail?.across
   const reverse: Partial<MachineDeps> = across
@@ -134,40 +216,9 @@ export async function hubHost(line: () => ConnectionLine, store = new Store(), a
         onOfferAnswered: () => across.changed(),
       }
     : {}
-  const registry = storeRegistry(store)
-  if (add && !registry.list().length) registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-  const links = new Links({
-    mailSwitch: MAIL_SWITCH,
-    hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
-    broadcast: (e) => {
-      server.broadcast(e)
-      mgr.remote.linkedHost.observeLinked(e)
-    },
-    terminal: (f) => server.pushTerminal(f),
-    mirror: storeMirror(store),
-    ...nothingOwed(),
-    registry,
-    tunnelFor: () => new DirectTunnel(line),
-    retryMs: [50, 200],
-    client: { maxBackoffMs: 100 },
-    ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
-    ...reverse,
-    ...extra,
-  })
+  const { links, port } = await link({ tunnelFor: () => new DirectTunnel(line), ...reverse, ...extra }, { version: RELEASE })
   across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
-  mgr.layout.links.set(links)
-  mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  mgr.late.machineList.set(() => links.list())
-  mgr.machines.flow.ops.set(links)
-  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
-  const port = await server.listen()
   links.start()
-  cleanups.push(async () => {
-    await links.stop()
-    await mgr.tenure.disposeAll()
-    await server.close()
-  })
   return { server, mgr, links, store, port, mail, adapters }
 }
 

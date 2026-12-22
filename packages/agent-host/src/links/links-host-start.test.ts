@@ -1,15 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
-import { PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { Links } from '../machines/machines.test-helpers.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { DirectTunnel, HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart } from './tunnel.js'
-import { storeMirror, storeRegistry } from './stored.js'
-import { cleanups, nothingOwed, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, runCleanups } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
-import { RELEASE, remoteHost, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
+import { QUICK_RETRY, RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status } from './linked-pair.test-helpers.js'
 
 afterEach(runCleanups)
 
@@ -28,26 +24,17 @@ describe('a hub linked to another host (#82)', () => {
         },
         ...(exec ? { exec } : {}),
       })
-      const store = new Store()
-      const registry = storeRegistry(store)
-      registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+      const store = withMachine(new Store())
       const statuses: string[] = []
       const logs: string[] = []
-      const links = new Links({
-        mailSwitch: MAIL_SWITCH,
-        hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
+      const links = linksOf(store, {
         broadcast: (e) => {
           if (e.type === 'machine_status') statuses.push(e.machine.status)
         },
-        terminal: () => {},
-        mirror: storeMirror(store),
-        ...nothingOwed(),
-        registry,
         tunnelFor: () => tunnel,
         log: (l) => void logs.push(l),
-        retryMs: [50, 200],
-        client: { maxBackoffMs: 100 },
-      })
+        ...QUICK_RETRY,
+      }, RELEASE)
       cleanups.push(() => links.stop())
       links.start()
       return { links, statuses, logs, starts: () => starts }
@@ -95,12 +82,8 @@ describe('a hub linked to another host (#82)', () => {
           },
         },
       )
-      const store = new Store()
-      const registry = storeRegistry(store)
-      registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-      const links: Links = new Links({
-        mailSwitch: MAIL_SWITCH,
-        hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
+      const store = withMachine(new Store())
+      const links = linksOf(store, {
         broadcast: (e) => {
           if (e.type !== 'machine_status') return
           statuses.push(e.machine.status)
@@ -110,16 +93,12 @@ describe('a hub linked to another host (#82)', () => {
             void h.close()
           }
         },
-        terminal: () => {},
-        mirror: storeMirror(store),
-        ...nothingOwed(),
-        registry,
         tunnelFor: () => tunnel,
         log: (l) => void (l.includes('asking the machine again') && gaveUp.push(performance.now())),
         retryMs: [50, 1_000],
         client: { maxBackoffMs: 5 },
         ...o.extra,
-      })
+      }, RELEASE)
       cleanups.push(() => links.stop())
       links.start()
       return { links, starts, gaveUp, statuses, asks: () => asks, row: () => links.list()[0]! }
@@ -357,24 +336,15 @@ describe('a hub linked to another host (#82)', () => {
           return { how: 'detached', note: null }
         },
       })
-      const store = new Store()
-      const registry = storeRegistry(store)
-      registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+      const store = withMachine(new Store())
       const statuses: string[] = []
-      const links = new Links({
-        mailSwitch: MAIL_SWITCH,
-        hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
+      const links = linksOf(store, {
         broadcast: (e) => {
           if (e.type === 'machine_status') statuses.push(e.machine.status)
         },
-        terminal: () => {},
-        mirror: storeMirror(store),
-        ...nothingOwed(),
-        registry,
         tunnelFor: () => tunnel,
-        retryMs: [50, 200],
-        client: { maxBackoffMs: 100 },
-      })
+        ...QUICK_RETRY,
+      }, RELEASE)
       cleanups.push(() => links.stop())
       links.start()
       await eventually(() => links.list()[0]!.status === 'connected')

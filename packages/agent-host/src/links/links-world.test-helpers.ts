@@ -3,7 +3,7 @@ import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { Store } from '../dev-services/store.js'
 import type { ConnectionLine } from './tunnel.js'
 import { hostProof } from '../transport/host-proof.js'
-import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList, PendingSessionMark, PendingSessionMarkList } from './link-deps.js'
+import type { PendingProjectDelete, PendingProjectDeleteList, PendingSessionMark, PendingSessionMarkList } from './link-deps.js'
 
 export const TOKEN = 'tok'
 
@@ -24,12 +24,6 @@ export function heldProjectDeletes(): PendingProjectDeleteList {
   let held: readonly PendingProjectDelete[] = []
   return { read: () => [...held], write: (list) => void (held = list) }
 }
-
-export const nothingOwed = (): Pick<LinkDeps, 'projectDeletes' | 'sessionMarks' | 'tellPerson'> => ({
-  projectDeletes: heldProjectDeletes(),
-  sessionMarks: heldSessionMarks(),
-  tellPerson: () => {},
-})
 
 export function heldSessionMarks(): PendingSessionMarkList {
   let held: readonly PendingSessionMark[] = []

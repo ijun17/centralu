@@ -2,14 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { Links } from '../machines/machines.test-helpers.js'
 import { DirectTunnel, type Tunnel } from './tunnel.js'
-import { storeMirror, storeRegistry } from './stored.js'
-import { TOKEN, cleanups, folder, nothingOwed, proofFrame, runCleanups } from './links-world.test-helpers.js'
+import { storeRegistry } from './stored.js'
+import { TOKEN, cleanups, folder, proofFrame, runCleanups } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
-import { RELEASE, remoteHost, hubHost, ui, lineFor, status, seeded } from './linked-pair.test-helpers.js'
+import { RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status, seeded } from './linked-pair.test-helpers.js'
 
 afterEach(runCleanups)
 
@@ -380,19 +378,7 @@ describe('a hub linked to another host (#82)', () => {
       onDown() {},
       close: async () => void seen.push('close'),
     }
-    const store = new Store()
-    const registry = storeRegistry(store)
-    registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-    const links = new Links({
-      mailSwitch: MAIL_SWITCH,
-      hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
-      broadcast: () => {},
-      terminal: () => {},
-      mirror: storeMirror(store),
-      ...nothingOwed(),
-      registry,
-      tunnelFor: () => tunnel,
-    })
+    const links = linksOf(withMachine(new Store()), { tunnelFor: () => tunnel }, RELEASE)
     cleanups.push(() => links.stop())
     links.start()
     await eventually(() => seen.includes('open'))
@@ -403,18 +389,7 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", () => {
-    const store = new Store()
-    const links = new Links({
-      mailSwitch: MAIL_SWITCH,
-      hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
-      broadcast: () => {},
-      terminal: () => {},
-      mirror: storeMirror(store),
-      ...nothingOwed(),
-      registry: storeRegistry(store),
-      tunnelFor: () => new DirectTunnel(() => lineFor(1)),
-      hubSelf: () => ({ id: 'hub-0000000a', name: 'Desk' }),
-    })
+    const links = linksOf(new Store(), { tunnelFor: () => new DirectTunnel(() => lineFor(1)), hubSelf: () => ({ id: 'hub-0000000a', name: 'Desk' }) }, RELEASE)
     cleanups.push(() => links.stop())
     expect(links.add({ name: 'Desk', sshTarget: 'desk' }).id).toBe('desk-2')
   })
