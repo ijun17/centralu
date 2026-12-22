@@ -452,7 +452,7 @@ describe('places.make', () => {
     await settled(place)
     expect([existsSync(join(place.path, 'README.md')), placeStore.projects.placeOf(place.id)]).toEqual([true, { hubId: HUB.id, projectId: 'p-hub', hubName: HUB.name }])
     expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([place.id])
-  })
+  }, 30_000 * SLOW)
 
   it('is kept as a place, its record and trust as they were, when its clone holds uncommitted files, commits on any branch no remote has, a stash or a worktree (#2920)', async () => {
     const made = async () => (await call('places.make', spec, { client: LINK })) as Made

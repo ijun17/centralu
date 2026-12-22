@@ -635,7 +635,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       })
     }
 
-    const mailRoots = opts.mailAt === undefined ? [] : seedMail(store, g, m, sessions, spec.mail, opts.mailAt)
+    const mailRoots = opts.mailAt === undefined ? [] : seedMail(store, new Gen(rng(seed)), sessions, spec.mail, opts.mailAt)
 
     summary = {
       profile,
@@ -665,7 +665,8 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   return { ...summary, dbBytes: statSync(db).size }
 }
 
-function seedMail(store: Store, g: Gen, m: Material, sessions: readonly SeededSession[], count: number, at: number): string[] {
+function seedMail(store: Store, g: Gen, sessions: readonly SeededSession[], count: number, at: number): string[] {
+  const m = new Material(g)
   const host = 'hub-5eed0001'
   store.settings.setAppSetting(HUB_SELF_KEY, host)
   const ulids = new UlidMaker((n) => Uint8Array.from({ length: n }, () => g.int(0, 255)))
