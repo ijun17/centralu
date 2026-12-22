@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
 import { centraluCallOf, launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
@@ -116,7 +116,16 @@ export const ChatRow = memo(function ChatRow({
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
-      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit} />
+      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit}>
+        {launchesSubagent(item.tool) && item.callId && (
+          <SubagentSteps
+            sessionId={sessionId}
+            callId={item.callId}
+            projectRoot={projectRoot}
+            projectId={projectId}
+          />
+        )}
+      </ToolCard>
       {item.callId && !nested && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
@@ -159,12 +168,14 @@ function ToolCard({
   projectRoot,
   projectId,
   hit,
+  children,
 }: {
   item: Extract<ChatItem, { kind: 'tool' }>
   sessionId: string
   projectRoot: string | null
   projectId: string | null
   hit: boolean
+  children: ReactNode
 }) {
   const [open, setOpen] = useState(hit)
   const [wasHit, setWasHit] = useState(hit)
@@ -270,14 +281,7 @@ function ToolCard({
         </div>
       )}
 
-      {launchesSubagent(item.tool) && item.callId && (
-        <SubagentSteps
-          sessionId={sessionId}
-          callId={item.callId}
-          projectRoot={projectRoot}
-          projectId={projectId}
-        />
-      )}
+      {children}
     </div>
   )
 }
