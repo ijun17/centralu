@@ -6,7 +6,7 @@ import { constants } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readdir, readlink, realpath, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { folderNameError, IMAGE_PREVIEW_MAX_BYTES, wireBaseName, wireJoin, type FsEntry, type FsFile } from '@cc/protocol'
-import { assertCreatePath, assertExistingPath, canonicalPath, isInside, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
+import { assertCreatePath, assertExistingPath, assertInside, canonicalPath, isInside, MissingPathError, pathParts, insideOnDisk, UnsafePathError } from './path-guard.js'
 import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
 import { realOs } from '../os/real.js'
@@ -34,10 +34,8 @@ function imageMime(path: string): string | undefined {
 }
 
 export function safeJoin(root: string, rel: string): string {
-  const target = resolve(root, rel || '.')
-  if (!isInside(resolve(root), target)) {
-    throw rpcError('Path is outside the project')
-  }
+  const target = join(resolve(root), ...pathParts(root, rel))
+  if (!isInside(root, target)) throw new UnsafePathError('Path is outside the project')
   return target
 }
 
@@ -100,7 +98,7 @@ export async function resolveExisting(root: string, rel: string): Promise<string
   const rootReal = await realpath(root)
   const expected = await assertExistingPath(root, rel)
   const canonical = await realpath(abs)
-  safeJoin(rootReal, relative(rootReal, canonical))
+  assertInside(rootReal, canonical)
   const current = await lstat(canonical, { bigint: true })
   if (current.isSymbolicLink() || current.dev !== expected.dev || current.ino !== expected.ino) {
     throw new UnsafePathError('Path changed while resolving the file')
@@ -344,7 +342,7 @@ async function cloneTree(src: string, dst: string): Promise<boolean> {
 }
 
 export async function prepareCopyTarget(root: string, rel: string): Promise<string> {
-  const parts = relative(resolve(root), resolve(root, rel || '.')).split(sep).filter((part) => part.length > 0)
+  const parts = pathParts(root, rel)
   for (let i = 1; i < parts.length; i++) {
     const branch = parts.slice(0, i).join(sep)
     if (!(await assertCreatePath(root, branch)).exists) await mkdir(join(root, branch))
@@ -356,7 +354,7 @@ export async function prepareCopyTarget(root: string, rel: string): Promise<stri
 export async function dropEscapingLinks(root: string, start: string, from?: string): Promise<string[]> {
   const rootReal = await realpath(root)
   const startReal = await realpath(start)
-  if (!isInside(rootReal, startReal)) throw new UnsafePathError('Path is outside the project')
+  assertInside(rootReal, startReal)
   const fromReal = from === undefined ? null : await realpath(from).catch(() => null)
 
   const removed: string[] = []
@@ -374,7 +372,7 @@ export async function dropEscapingLinks(root: string, start: string, from?: stri
       const abs = join(dir, entry.name)
       if (entry.isSymbolicLink()) {
         const target = await linkTarget(abs)
-        if (isInside(rootReal, target)) continue
+        if (insideOnDisk(rootReal, target)) continue
         await realOs().files.promises.rm(abs, { force: true })
         const there = fromReal === null ? null : retarget(target, { from: fromReal, to: rootReal }, familyOf())
         const kind = there !== null && (await stat(there).then((s) => s.isDirectory(), () => false)) ? 'junction' : undefined
@@ -388,6 +386,10 @@ export async function dropEscapingLinks(root: string, start: string, from?: stri
 }
 
 async function linkTarget(link: string): Promise<string> {
-  return realpath(link).catch(async () => resolve(dirname(link), await readlink(link)))
+  return realpath(link).catch(async () => {
+    const written = await readlink(link)
+    if (familyOf() === 'windows') return canonicalPath(resolve(dirname(link), written))
+    return written.split(sep).reduce((at, part) => canonicalPath(join(at, part)), isAbsolute(written) ? sep : dirname(link))
+  })
 }
 

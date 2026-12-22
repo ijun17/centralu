@@ -2,7 +2,7 @@ import { lstatSync, realpathSync, statSync, type BigIntStats, type Stats } from 
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, posix, resolve, sep, win32, type PlatformPath } from 'node:path'
 import { isMissing } from '../os/errors.js'
-import { isInside as rulesIsInside, pathKey } from '../os/rules.js'
+import { isInside as rulesIsInside, pathKey, samePath } from '../os/rules.js'
 import { shareRoot, walkLinks, walkLinksSync, type LinkWalk } from './link-walk.js'
 
 const nativePath: PlatformPath = sep === '\\' ? win32 : posix
@@ -166,8 +166,20 @@ function checkedParent(rootReal: string, current: string): string {
   return parent
 }
 
-function assertInside(rootReal: string, candidate: string): void {
-  if (!isInside(rootReal, candidate)) throw new UnsafePathError('Path is outside the project')
+export function assertInside(rootReal: string, real: string): void {
+  if (!insideOnDisk(rootReal, real)) throw new UnsafePathError('Path is outside the project')
+}
+
+export function insideOnDisk(rootReal: string, real: string): boolean {
+  if (!isInside(rootReal, real)) return false
+  let above = real
+  while (!samePath(above, rootReal, windows ? 'windows' : 'posix')) above = dirname(above)
+  return above === rootReal || sameFolder(above, rootReal)
+}
+
+function sameFolder(a: string, b: string): boolean {
+  const [one, other] = [a, b].map((path) => statSync(path, { bigint: true, throwIfNoEntry: false }))
+  return one !== undefined && other !== undefined && one.dev === other.dev && one.ino === other.ino
 }
 
 function realInside(rootReal: string, real: string): string {
