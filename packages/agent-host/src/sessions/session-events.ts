@@ -104,7 +104,7 @@ export class SessionEvents {
     if (from && e.sessionId && this.host.handles.get(e.sessionId) !== from && !CLOSES_ON_SCREEN.has(e.type)) return null
     if (e.type === 'error') e = this.host.turnContinue.hold(e)
     if (e.sessionId) this.host.turnContinue.observe(e)
-    const start = e.sessionId && !this.host.meta.has(e.sessionId) ? this.host.starting.get(e.sessionId) : undefined
+    const start = e.sessionId ? this.host.starting.get(e.sessionId) : undefined
     if (start) {
       start.early.push(e)
       return null

@@ -139,6 +139,12 @@ const gitStart = guard('git-start', { git: 'git is started here by name: go thro
   },
 }))
 
+const agentStart = guard('agent-start', { start: 'an agent process is started here: go through SessionStarts.bringUp (sessions/session-start.ts), which holds the time limit and the undo (#2953)' }, (_context, add) => ({
+  CallExpression(node) {
+    if (node.callee.type === 'MemberExpression' && nameOf(node.callee) === 'createSession' && nameOf(unwrap(node.callee.object)) === 'adapter') add(node, 'start')
+  },
+}))
+
 const moduleName = (n) => (n.type === 'Identifier' ? n.name : n.value)
 const BIND = "a read takes a project's workspace (ProjectFiles.workspace), which binds its trust (#407)"
 const repoPrograms = guard('repo-programs', { set: `allowRepoPrograms is set here: ${BIND}`, bind: `boundGit is called here: ${BIND}` }, (_context, add) => ({
@@ -485,6 +491,7 @@ export const guards = {
     'ui-radius-scale': uiRadiusScale,
     'hidden-children': hiddenChildren,
     'git-start': gitStart,
+    'agent-start': agentStart,
     'repo-programs': repoPrograms,
     'timed-start': timedStart,
     'no-hand-coded-error': noHandCodedError,
@@ -527,7 +534,7 @@ export const guardConfigs = [
   },
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/rules.ts`], rules: { 'guard/one-path-rule': 'error' } },
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/real.ts`], rules: { 'guard/held-files': 'error' } },
-  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
+  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/agent-start': 'error', 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
   { files: ['packages/platform/src/mock/*.ts'], ignores: ['**/*.test.ts'], rules: { 'guard/no-hand-coded-error': 'error' } },
   {

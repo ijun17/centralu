@@ -2,7 +2,7 @@ import type { RunningConfig, SessionCore, StartInFlight } from './session-core.j
 import { unfitError } from './tool-fit.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { randomUUID } from 'node:crypto'
-import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
+import type { CreateSessionParams, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
 import type { SessionContext } from './context/port.js'
 import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
@@ -22,7 +22,7 @@ import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat } from './session-facts.js'
-import { withTimeout } from '../timing.js'
+import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
@@ -35,7 +35,7 @@ function externalMissingReason(label: string, cwd: string): string {
   )
 }
 
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> &
   {
     readonly running: Map<string, RunningConfig>
   } &
@@ -70,6 +70,31 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     readyToStart: (tool: ToolName) => Promise<void>
     readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
+
+type BringUp = {
+  adapter: AgentAdapter
+  cwd: string
+  resumeExternalId: string | null
+  imported: boolean
+  noCodeIntelligence: boolean
+  inheritsHandoff: boolean
+  cause: RebuildCause
+  stillWanted: () => void
+  record: (taken: Partial<SessionInfo>) => void
+  announce?: (handle: SessionHandle, agentVersion: string | null) => void
+}
+
+class StartUnanswered extends Error {
+  constructor(tool: ToolName, readonly processEnded: Promise<void>) {
+    super(`Starting ${tool} did not finish within ${durationText(START_LIMIT_MS)}`)
+  }
+}
+
+class WakeWithdrawn extends Error {
+  constructor(readonly why: WakeRefused) {
+    super(why.why)
+  }
+}
 
 export class SessionStarts {
   constructor(
@@ -141,7 +166,6 @@ export class SessionStarts {
 
     const cwd = worktree?.path ?? params.cwd
     start.cwd = cwd
-    const agentVersion = await this.versionToStart(params.tool)
 
     const namedByBranch = worktree && params.worktreeBranch ? worktree.branch : null
     const info: SessionInfo = {
@@ -163,50 +187,49 @@ export class SessionStarts {
       parentSessionId: worktree && params.askedBy ? params.askedBy : null,
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
-      agentVersion,
     }
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
 
     let handle: SessionHandle
-    let apps: SessionApps | undefined
-    let noCodeIntelligence = false
     start.row = info
     try {
       if (params.handoff?.fromSessionId) this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id)
-      apps = this.host.apps.appsFor(info)
-      noCodeIntelligence = codeIntelligenceOff({
+      const noCodeIntelligence = codeIntelligenceOff({
         kind: info.kind,
         appId: info.appId ?? null,
         askedBy: info.askedBy ?? null,
         ...(params.lsp !== undefined ? { lsp: params.lsp } : {}),
       })
-      const from = this.host.handleSink()
-      handle = await startFit(
+      handle = await this.bringUp(info, {
         adapter,
-        this.launchOptions(info, {
-          tool: params.tool, cwd, model: params.model, effort: params.effort,
-          verbosity: params.verbosity,
-          serviceTier: params.serviceTier,
-          permissionPreset, resumeExternalId: params.resumeExternalId,
-          noCodeIntelligence,
-          inheritsHandoff: !!params.handoff?.fromSessionId,
-          apps,
-        }),
-        from.sink,
-        this.untrusted(info.projectId),
-      )
-      from.own(handle)
-      if (this.host.lettingGo) {
-        await handle.dispose().catch(() => {})
-        throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
-      }
+        cwd,
+        resumeExternalId: params.resumeExternalId ?? null,
+        imported: !!params.resumeExternalId,
+        noCodeIntelligence,
+        inheritsHandoff: !!params.handoff?.fromSessionId,
+        cause: params.resumeExternalId ? 'new_process' : 'cold_start',
+        stillWanted: () => {
+          if (this.host.lettingGo) throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
+        },
+        record: (taken) => {
+          Object.assign(info, taken)
+          this.host.putSession(info)
+          this.host.store.sessions.upsertSession(info)
+          if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
+          if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
+          if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
+          this.host.store.sessions.setSessionCwd(id, cwd)
+        },
+      })
     } catch (err) {
       this.host.starting.delete(id)
       if (params.handoff?.fromSessionId) this.host.apps.appsHub?.sessionGone(id)
-      this.host.modelWindows.forget(id)
-      apps?.close()
-      const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : []
+      if (this.host.meta.has(id)) await this.dropUnheard(id)
+      const discard = async () => (worktree && params.projectId ? this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
+      const late = err instanceof StartUnanswered
+      if (late) void err.processEnded.then(discard).catch((e: unknown) => console.error(`[agent-host] the worktree of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`))
+      const left = late ? [] : await discard()
       const msg = errorMessage(err)
       const code: unknown = Reflect.get(Object(err), 'code')
       const quitting = startFailedOf(err).step === 'quitting'
@@ -215,15 +238,7 @@ export class SessionStarts {
       throw rpcError(`Could not start ${params.tool} session: ${msg}${left.length ? ` (${leftText(left)})` : ''}`, kept, { data: quitting ? { reason: 'quitting', ...fact } : fact })
     }
 
-    Object.assign(info, this.modules().preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
-    this.host.putSession(info)
-    this.host.store.sessions.upsertSession(info)
-    if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
-    if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
-    if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
-    this.host.store.sessions.setSessionCwd(id, cwd)
-    this.host.launches.rememberToolPrefix(id)
-    this.host.launches.rememberLaunchSettings(info, cwd)
+    this.host.starting.delete(id)
     this.host.emit({ type: 'session_created', sessionId: id, session: info })
     if (params.projectId && params.personsPick) {
       const owner = this.modules().projects.registry.projectRow(params.projectId)
@@ -232,18 +247,6 @@ export class SessionStarts {
         this.host.emit({ type: 'projects_changed' })
       }
     }
-    this.host.putHandle(id, handle)
-    this.host.launches.rememberBackgroundTasks(info)
-    this.modules().usage.ledger.note(id, params.resumeExternalId ? 'new_process' : 'cold_start')
-    this.host.running.set(id, {
-      model: info.model,
-      effort: info.effort,
-      verbosity: info.verbosity,
-      serviceTier: info.serviceTier,
-      permissionPreset: info.permissionPreset,
-    })
-    handle.applyRules?.(this.host.approvalRules.rulesFor(id, params.projectId))
-    this.host.starting.delete(id)
     for (const e of start.early) this.host.onEvent(e)
     if (worktree && setupProblems.length) {
       this.host.onEvent({
@@ -318,9 +321,62 @@ export class SessionStarts {
     return info
   }
 
-  private async versionToStart(tool: ToolName): Promise<string | null> {
-    await this.host.readyToStart(tool)
-    return this.host.versionHint(tool)
+  private async bringUp(m: SessionInfo, how: BringUp): Promise<SessionHandle> {
+    const { adapter, cwd } = how
+    const { id, tool } = m
+    let apps: SessionApps | undefined
+    let handle: SessionHandle | undefined
+    let announced = false
+    try {
+      await this.host.readyToStart(tool)
+      const agentVersion = this.host.versionHint(tool)
+      this.host.writeSession(m, { agentVersion })
+      apps = this.host.apps.appsFor(m)
+      const from = this.host.handleSink()
+      const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, permissionPreset: m.permissionPreset }
+      const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink, this.untrusted(m.projectId))
+      const endLate = () => creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
+      handle = await withTimeout(creating, START_LIMIT_MS, () => new StartUnanswered(tool, endLate()))
+      from.own(handle)
+      how.stillWanted()
+      how.record(this.modules().preferences.adoptOpenedSettings(handle, m, launched, how.imported))
+      this.host.putHandle(id, handle)
+      this.host.launches.rememberToolPrefix(id)
+      this.host.launches.rememberLaunchSettings(m, cwd)
+      this.host.restartPolicy.backgroundUnknown.delete(id)
+      this.host.launches.rememberBackgroundTasks(m)
+      this.host.running.set(id, launched)
+      handle.applyRules?.(this.host.approvalRules.rulesFor(id, m.projectId))
+      this.modules().usage.ledger.note(id, this.host.restartPolicy.restartReasons.get(id) ?? how.cause)
+      this.host.restartPolicy.restartReasons.delete(id)
+      announced = true
+      how.announce?.(handle, agentVersion)
+      return handle
+    } catch (err) {
+      if (handle) await this.takeDown(id, handle, announced)
+      apps?.close()
+      this.host.modelWindows.forget(id)
+      throw err
+    }
+  }
+
+  private async takeDown(id: string, handle: SessionHandle, announced: boolean): Promise<void> {
+    if (this.host.handles.get(id) === handle) {
+      this.host.dropHandle(id)
+      this.host.running.delete(id)
+    }
+    await handle.dispose().catch(() => {})
+    if (announced) this.host.emit({ type: 'session_live', sessionId: id, live: false })
+  }
+
+  private async dropUnheard(id: string): Promise<void> {
+    this.host.dropSession(id)
+    try {
+      this.host.store.trash.moveToTrash(id, { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
+      await this.host.store.trash.purgeSession(id)
+    } catch (e) {
+      console.error(`[agent-host] the row of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`)
+    }
   }
 
   private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
@@ -333,33 +389,24 @@ export class SessionStarts {
     return tokens === null ? {} : { autoCompactTokens: tokens }
   }
 
-  private launchOptions(
-    m: SessionInfo,
-    o: Pick<CreateSessionOpts, 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'resumeExternalId' | 'knownGoal'> & {
-      tool: ToolName
-      cwd: string
-      noCodeIntelligence: boolean
-      inheritsHandoff: boolean
-      apps: SessionApps | undefined
-    },
-  ): CreateSessionOpts {
+  private launchOptions(m: SessionInfo, launched: RunningConfig, how: BringUp, apps: SessionApps | undefined): CreateSessionOpts {
     const past = isAssistantKind(m.kind) ? this.host.assistantMemory(m.id) : ''
     return {
       sessionId: m.id,
-      cwd: o.cwd,
-      model: o.model,
-      effort: o.effort,
-      verbosity: o.verbosity,
-      serviceTier: o.serviceTier,
+      cwd: how.cwd,
+      model: launched.model ?? undefined,
+      effort: launched.effort ?? undefined,
+      verbosity: launched.verbosity ?? undefined,
+      serviceTier: launched.serviceTier ?? undefined,
       ...this.autoCompactFor(m),
-      permissionPreset: o.permissionPreset,
-      resumeExternalId: o.resumeExternalId,
-      runningCost: this.host.launches.runningCostFor(m.id, !!o.resumeExternalId),
-      ...(o.knownGoal ? { knownGoal: o.knownGoal } : {}),
+      permissionPreset: launched.permissionPreset,
+      resumeExternalId: how.resumeExternalId ?? undefined,
+      runningCost: this.host.launches.runningCostFor(m.id, !!how.resumeExternalId),
+      ...(how.resumeExternalId && m.goal ? { knownGoal: m.goal } : {}),
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),
       ...this.host.settingFilesFor(m),
-      ...(o.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
-      ...this.host.handoffNotes.handoffReadDirs(m, o.inheritsHandoff),
+      ...(how.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
+      ...this.host.handoffNotes.handoffReadDirs(m, how.inheritsHandoff),
       centraluTools: this.host.tools.calls(m),
       systemPromptAppend: this.host.tools.roleText(m, {
         skills: () => this.host.assistantSkills(),
@@ -367,7 +414,7 @@ export class SessionStarts {
       }),
       centraluBridge: bridgeOf(this.host.endpoint?.(m.id)),
       hostAccess: hostAccessOf(this.host.endpoint?.(m.id)),
-      apps: o.apps,
+      apps,
     }
   }
 
@@ -430,102 +477,40 @@ export class SessionStarts {
       return { session: m, resumed: false, reason: externalMissingReason(this.host.toolLabel(m.tool), cwd) }
     }
 
-    const agentVersion = await this.versionToStart(tool)
-    const apps = this.host.apps.appsFor(m)
-    const from = this.host.handleSink()
-    const launched = {
-      model: m.model,
-      effort: m.effort,
-      verbosity: m.verbosity,
-      serviceTier: m.serviceTier,
-      permissionPreset: m.permissionPreset,
-    }
-    this.host.writeSession(m, { agentVersion })
+    const tStartFrom = Date.now()
     try {
-      const creating = startFit(
+      await this.bringUp(m, {
         adapter,
-        this.launchOptions(m, {
-          tool,
-          cwd,
-          model: launched.model ?? undefined,
-          effort: launched.effort ?? undefined,
-          verbosity: launched.verbosity ?? undefined,
-          serviceTier: launched.serviceTier ?? undefined,
-          permissionPreset: launched.permissionPreset,
-          resumeExternalId: resumeId ?? undefined,
-          ...(resumeId && m.goal ? { knownGoal: m.goal } : {}),
-          noCodeIntelligence: this.host.launches.codeIntelligenceOffFor(sessionId),
-          inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
-          apps,
-        }),
-        from.sink,
-        this.untrusted(m.projectId),
-      )
-      const tStartFrom = Date.now()
-      const handle = await withTimeout(creating, 150_000, `Starting ${m.tool}`).catch((err) => {
-        void creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
-        apps?.close()
-        throw err
+        cwd,
+        resumeExternalId: resumeId,
+        imported: m.importedFrom != null,
+        noCodeIntelligence: this.host.launches.codeIntelligenceOffFor(sessionId),
+        inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
+        cause: 'new_process',
+        stillWanted: () => {
+          const withdrawn = this.withdrawn(m, tool)
+          if (withdrawn) throw new WakeWithdrawn(withdrawn)
+        },
+        record: (taken) => {
+          if (!Object.keys(taken).length) return
+          this.host.writeSession(m, taken)
+          this.host.store.sessions.upsertSession(m)
+          this.host.emit({ type: 'settings_changed', sessionId, model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, by: 'tool' })
+        },
+        announce: (handle, agentVersion) => {
+          this.host.emit({ type: 'session_live', sessionId, live: true })
+          if (agentVersion && m.agentVersion === agentVersion) this.host.emit({ type: 'agent_version', sessionId, version: agentVersion })
+          if (handle.externalId && handle.externalId !== m.externalId) this.host.writeSession(m, { externalId: handle.externalId })
+          if (this.host.restartPolicy.continuingTurns.has(sessionId)) {
+            this.host.store.sessions.upsertSession(m)
+            this.host.emit({ type: 'state_change', sessionId, state: m.state, reason: 'continued' })
+          } else {
+            this.host.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
+          }
+        },
       })
-      const tStart = Date.now() - tStartFrom
-      from.own(handle)
-      const leaving =
-        this.host.leaving.get(sessionId) ??
-        (!this.host.meta.has(sessionId) ? { why: 'deleted' as const }
-        : m.tool !== tool ? { why: 'switched' as const }
-        : this.host.lettingGo ? { why: 'quitting' as const }
-        : null)
-      if (leaving) {
-        await handle.dispose().catch(() => {})
-        return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(leaving) }
-      }
-      const taken = this.modules().preferences.adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
-      if (Object.keys(taken).length) {
-        this.host.writeSession(m, taken)
-        this.host.store.sessions.upsertSession(m)
-        this.host.emit({ type: 'settings_changed', sessionId, model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, by: 'tool' })
-      }
-      this.host.putHandle(sessionId, handle)
-      this.host.launches.rememberToolPrefix(sessionId)
-      this.host.launches.rememberLaunchSettings(m, cwd)
-      this.host.restartPolicy.backgroundUnknown.delete(sessionId)
-      this.host.launches.rememberBackgroundTasks(m)
-      this.host.emit({ type: 'session_live', sessionId, live: true })
-      if (agentVersion && m.agentVersion === agentVersion) this.host.emit({ type: 'agent_version', sessionId, version: agentVersion })
-      this.modules().usage.ledger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
-      this.host.restartPolicy.restartReasons.delete(sessionId)
-      this.host.running.set(sessionId, launched)
-      handle.applyRules?.(this.host.approvalRules.rulesFor(sessionId, m.projectId))
-      if (handle.externalId && handle.externalId !== m.externalId) this.host.writeSession(m, { externalId: handle.externalId })
-      if (this.host.restartPolicy.continuingTurns.has(sessionId)) {
-        this.host.store.sessions.upsertSession(m)
-        this.host.emit({ type: 'state_change', sessionId, state: m.state, reason: 'continued' })
-      } else {
-        this.host.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
-      }
-      void this.host.listCommands(sessionId).catch(() => {})
-
-      let tCatchup = 0
-      let added = 0
-      if (project) {
-        const tCatchupFrom = Date.now()
-        const catchingUp = this.host.externals.syncImportedHistory(m, adapter)
-        added = await withTimeout(catchingUp, 10_000, 'History catch-up').catch(() => {
-          void catchingUp.then((late) => {
-            if (late > 0 && this.host.meta.has(sessionId)) this.host.emit({ type: 'history_synced', sessionId, added: late })
-          }, () => {})
-          return 0
-        })
-        tCatchup = Date.now() - tCatchupFrom
-        if (added > 0) this.host.emit({ type: 'history_synced', sessionId, added })
-      }
-      console.error(
-        `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
-          `check=${tCheck}ms start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
-      )
-      return { session: m, resumed: true }
     } catch (err) {
-      this.host.modelWindows.forget(sessionId)
+      if (err instanceof WakeWithdrawn) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(err.why) }
       const toldGone = err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone'
       if (toldGone && !startedOver) {
         const again = await this.startOver(m, tool)
@@ -538,6 +523,36 @@ export class SessionStarts {
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
     }
+    const tStart = Date.now() - tStartFrom
+    void this.host.listCommands(sessionId).catch(() => {})
+
+    let tCatchup = 0
+    let added = 0
+    if (project) {
+      const tCatchupFrom = Date.now()
+      const catchingUp = this.host.externals.syncImportedHistory(m, adapter)
+      added = await withTimeout(catchingUp, 10_000, 'History catch-up').catch(() => {
+        void catchingUp.then((late) => {
+          if (late > 0 && this.host.meta.has(sessionId)) this.host.emit({ type: 'history_synced', sessionId, added: late })
+        }, () => {})
+        return 0
+      })
+      tCatchup = Date.now() - tCatchupFrom
+      if (added > 0) this.host.emit({ type: 'history_synced', sessionId, added })
+    }
+    console.error(
+      `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
+        `check=${tCheck}ms start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
+    )
+    return { session: m, resumed: true }
+  }
+
+  private withdrawn(m: Readonly<SessionInfo>, tool: ToolName): WakeRefused | null {
+    const leaving = this.host.leaving.get(m.id)
+    if (leaving) return leaving
+    if (!this.host.meta.has(m.id)) return { why: 'deleted' }
+    if (m.tool !== tool) return { why: 'switched' }
+    return this.host.lettingGo ? { why: 'quitting' } : null
   }
 }
 
@@ -548,6 +563,8 @@ function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSin
 }
 
 const GONE_CHECK_MS = 15_000
+
+const START_LIMIT_MS = 150_000
 
 function bridgeOf(e: { url: string; token: string } | null | undefined): { url: string; token: string } | undefined {
   return e ? { url: e.url, token: e.token } : undefined

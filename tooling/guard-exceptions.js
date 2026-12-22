@@ -12,6 +12,12 @@ export const EXCEPTIONS = {
       reason: "Runs on another machine, on its own Node, and imports nothing of the host: a dev build there checks the maintainer's working copy with the git on that machine's PATH (#1036, devBuild)",
     },
   },
+  'agent-start': {
+    'packages/agent-host/src/sessions/session-start.ts': {
+      count: 1,
+      reason: 'startFit, which bringUp calls for a new session and for a wake: the one place that starts an agent process (#2953)',
+    },
+  },
   'repo-programs': {
     'packages/agent-host/src/dev-services/git-write.ts': {
       count: 1,
@@ -46,6 +52,10 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/sessions/archive/session-purge.ts': {
       counts: { 'this.host.store.trash.purgeSession': 1, 'this.purgeSession': 1 },
       reason: 'emptyTrash purges one by one; purgeSession removes the rows through the store',
+    },
+    'packages/agent-host/src/sessions/session-start.ts': {
+      counts: { 'this.host.store.trash.purgeSession': 1 },
+      reason: 'A start that fails after its row was stored takes the row back: no window heard of that session, and it holds no conversation (#2953)',
     },
   },
   'subagent-purge-callers': {

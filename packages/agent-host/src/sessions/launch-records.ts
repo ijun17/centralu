@@ -8,7 +8,7 @@ import type { RestartHost } from './restart-policy.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> &
+export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   {
@@ -34,7 +34,9 @@ export class LaunchRecords {
     const key = `running_cost:${sessionId}`
     return {
       last: resumed ? this.host.store.settings.amountSetting(key) : null,
-      keep: (total) => this.host.store.settings.setAppSetting(key, String(total)),
+      keep: (total) => {
+        if (this.host.rowOf(sessionId)) this.host.store.settings.setAppSetting(key, String(total))
+      },
     }
   }
 

@@ -124,6 +124,26 @@ describe('what a session that comes up stores and says, in order', () => {
     ])
   })
 
+  it('what its process says as it comes up stays in order behind the news of the session', async () => {
+    const w = await world()
+    const said = vi.spyOn(w.store.messages, 'appendMessages')
+    const create = w.adapter.createSession.bind(w.adapter)
+    w.adapter.createSession = async (opts, emit) => {
+      const say = (n: number): void => {
+        emit({ type: 'notice', sessionId: opts.sessionId, level: 'info', text: `${n}` })
+        if (n < 40) queueMicrotask(() => say(n + 1))
+      }
+      const h = await create(opts, emit)
+      say(1)
+      return h
+    }
+    await w.start()
+    await new Promise((r) => setImmediate(r))
+    expect(w.log.indexOf('session_created')).toBeLessThan(w.log.indexOf('notice'))
+    const texts = said.mock.calls.flatMap(([rows]) => rows.map((r) => Number(Reflect.get(Object(r.payload), 'text'))))
+    expect(texts).toEqual(Array.from({ length: 40 }, (_, i) => i + 1))
+  })
+
   it('a woken one stores the settings its tool chose, then is live, then says its state', async () => {
     const w = await world()
     const id = await w.asleep({ model: 'asked' })

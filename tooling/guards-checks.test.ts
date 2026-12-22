@@ -271,6 +271,18 @@ describe('guard/git-start', () => {
   })
 })
 
+describe('guard/agent-start', () => {
+  it('reports a start of an agent process anywhere in the host but its one place, and a second one there', async () => {
+    const code = 'adapter.createSession(opts, sink)'
+    expect(await lines('packages/agent-host/src/sessions/x.ts', code, 'agent-start')).toEqual([1])
+    expect(await lines('packages/agent-host/src/sessions/x.ts', 'how.adapter.createSession(opts, sink)', 'agent-start')).toEqual([1])
+    const own = 'packages/agent-host/src/sessions/session-start.ts'
+    expect(await lines(own, code, 'agent-start')).toEqual([])
+    expect(await lines(own, code + NL + code, 'agent-start')).toEqual([1, 2])
+    await quiet('packages/agent-host/src/sessions/x.ts', 'agent-start', 'this.host.createSession(params)', code)
+  })
+})
+
 describe('guard/repo-programs', () => {
   const file = 'packages/agent-host/src/sessions/x.ts'
   it.each([

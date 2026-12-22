@@ -1,0 +1,180 @@
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import type { FakeHandle } from './manager.test-helpers.js'
+import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
+
+const root = tempRoot('cc-bring-up-')
+afterAll(() => removeTree(root))
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+async function world() {
+  const w = managerWorld()
+  const project = await trustedProject(w.rpc, root)
+  const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
+  const asleep = async () => {
+    const { id } = await start()
+    await w.mgr.tenure.disposeAll()
+    w.mgr.processes.running.clear()
+    w.events.length = 0
+    return id
+  }
+  const nextHandle = (change: (h: FakeHandle) => object) => {
+    const create = w.adapter.createSession.bind(w.adapter)
+    vi.spyOn(w.adapter, 'createSession').mockImplementationOnce(async (opts, emit) => {
+      const h = await create(opts, emit)
+      return Object.assign(h, change(h))
+    })
+  }
+  const appLink = () => {
+    const close = vi.fn()
+    vi.spyOn(w.mgr.apps, 'appsFor').mockReturnValue({ servers: () => [], close } as never)
+    return close
+  }
+  const forgotten = vi.spyOn(w.mgr.parts.modelWindows, 'forget')
+  const nothingOf = (stored: string[] = []) => {
+    expect(w.mgr.table.listSessions()).toEqual([])
+    expect([...w.mgr.table.starting.keys(), ...w.mgr.table.handles.keys(), ...w.mgr.processes.running.keys()]).toEqual([])
+    expect(w.store.sessions.listSessions().map((s) => s.id)).toEqual(stored)
+    expect(w.store.trash.listTrash()).toEqual([])
+  }
+  const wake = (id: string) => w.mgr.processes.resumeSession(id)
+  const live = (id: string) => [w.mgr.table.isLive(id), w.mgr.processes.running.has(id)]
+  return { ...w, start, asleep, nextHandle, appLink, forgotten, nothingOf, wake, live }
+}
+
+const refusesRules = () => ({
+  applyRules: () => {
+    throw new Error('the rules did not fit')
+  },
+})
+
+describe('a new session that does not come up leaves nothing', () => {
+  it('when its tool never answers, it fails after 150 seconds, and a process that comes later is stopped', async () => {
+    const w = await world()
+    const close = w.appLink()
+    vi.useFakeTimers()
+    w.adapter.hangCreate = true
+    const created = w.start()
+    const failed = expect(created).rejects.toMatchObject({
+      message: 'Could not start claude session: Starting claude did not finish within 150 seconds',
+      code: 'internal',
+      data: { step: 'start', left: [] },
+    })
+    await vi.advanceTimersByTimeAsync(149_900)
+    expect(w.mgr.table.starting.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(200)
+    await failed
+    w.nothingOf()
+    expect(close).toHaveBeenCalled()
+    w.events.length = 0
+    w.adapter.resolveLate!()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.adapter.lateHandle!.disposed).toBe(true)
+    w.adapter.lateHandle!.emitDelta('too late')
+    expect(w.events).toEqual([])
+  })
+
+  it('when its tool answers too late, its worktree goes once the process in it has ended, and no cost is kept', async () => {
+    const w = await world()
+    const worktree = { path: root, branch: 'cc/late' } as never
+    vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockResolvedValue({ worktree, setupProblems: [], base: { note: '' } as never, branchWasThere: false })
+    const discarded = vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockImplementation(async () => {
+      expect(w.adapter.lateHandle?.disposed).toBe(true)
+      return []
+    })
+    vi.useFakeTimers()
+    w.adapter.hangCreate = true
+    const failed = expect(w.start({ worktree: true })).rejects.toMatchObject({ data: { step: 'start', left: [] } })
+    await vi.advanceTimersByTimeAsync(150_100)
+    await failed
+    expect(discarded).not.toHaveBeenCalled()
+    w.adapter.lastOpts!.runningCost!.keep(1)
+    expect(w.store.settings.appSetting(`running_cost:${w.adapter.lastOpts!.sessionId}`)).toBeNull()
+    w.adapter.resolveLate!()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(discarded).toHaveBeenCalledTimes(1)
+  })
+
+  it('when the check of its tool throws', async () => {
+    const w = await world()
+    vi.spyOn(w.mgr.parts, 'readyToStart').mockRejectedValueOnce(new Error('the version could not be read'))
+    await expect(w.start()).rejects.toThrow('Could not start claude session: the version could not be read')
+    w.nothingOf()
+  })
+
+  it('when a step after its process is up throws, the process is stopped and its row goes', async () => {
+    const w = await world()
+    const close = w.appLink()
+    w.nextHandle(refusesRules)
+    w.events.length = 0
+    await expect(w.start()).rejects.toThrow('Could not start claude session: the rules did not fit')
+    expect(w.adapter.last!.disposed).toBe(true)
+    expect(close).toHaveBeenCalled()
+    expect(w.forgotten).toHaveBeenCalledWith(w.adapter.last!.sessionId)
+    w.nothingOf()
+    expect(w.events).toEqual([])
+    expect(w.store.settings.appSetting(`launch_settings:${w.adapter.last!.sessionId}`)).toBeNull()
+  })
+})
+
+describe('a session that does not wake is asleep as before', () => {
+  it('when it was withdrawn: its process is stopped, and its window and app link go', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    const close = w.appLink()
+    w.forgotten.mockClear()
+    w.nextHandle(() => {
+      w.mgr.processes.leaving.set(id, { why: 'deleted' })
+      return {}
+    })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: w.mgr.parts.sessionTexts.wakeRefused({ why: 'deleted' }) })
+    expect(w.adapter.last!.disposed).toBe(true)
+    expect(w.live(id)).toEqual([false, false])
+    expect(w.forgotten).toHaveBeenCalledWith(id)
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('when its launch options cannot be made, its app link is closed', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    const close = w.appLink()
+    vi.spyOn(w.mgr.parts.tools, 'calls').mockImplementationOnce(() => {
+      throw new Error('no tools')
+    })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'no tools' })
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('when a step after its process is up throws, the process is closed before the answer', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    let closed = false
+    w.nextHandle(() => ({
+      ...refusesRules(),
+      dispose: async () => {
+        await new Promise((r) => setImmediate(r))
+        closed = true
+      },
+    }))
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'the rules did not fit' })
+    expect([closed, ...w.live(id)]).toEqual([true, false, false])
+    expect(w.events.filter((e) => e.type === 'session_live')).toEqual([])
+    expect(await w.wake(id)).toMatchObject({ resumed: true })
+  })
+
+  it('when its state cannot be stored once it was said to be live, it is said not to be', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    vi.spyOn(w.store.sessions, 'upsertSession').mockImplementationOnce(() => {
+      throw new Error('the disk is full')
+    })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'the disk is full' })
+    expect(w.adapter.last!.disposed).toBe(true)
+    expect(w.live(id)).toEqual([false, false])
+    expect(w.events.filter((e) => e.type === 'session_live')).toMatchObject([{ live: true }, { live: false }])
+    expect(await w.wake(id)).toMatchObject({ resumed: true })
+  })
+})
