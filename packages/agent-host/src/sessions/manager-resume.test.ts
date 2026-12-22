@@ -949,6 +949,27 @@ describe('when the resume identifier does not exist yet', () => {
     expect(r.reason).toMatch(/Lost this session's resume id/)
   })
 
+  const mail = [{ messageId: 'm_1', title: 'Hello', sender: { kind: 'person' }, kind: 'note' }]
+  it.each<[string, Pick<StoredMessage, 'role' | 'kind'>, Record<string, unknown>, boolean]>([
+    ['a notice', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'warning', from: 'Centralu', text: 'Setup failed' }, true],
+    ['an error', { role: 'system', kind: 'marker' }, { type: 'error', error: { message: 'exited' } }, true],
+    ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, false],
+    ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, false],
+    ['mail the agent sent', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail }, true],
+    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, false],
+    ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, false],
+    ['a message', { role: 'user', kind: 'text' }, { text: 'hello' }, false],
+    ['a reply', { role: 'assistant', kind: 'text' }, { text: 'hi' }, false],
+    ['a tool step', { role: 'system', kind: 'tool_call' }, { type: 'tool_call' }, false],
+  ])('with no identifier and only %s in the record, starts fresh or states the loss', async (_what, row, payload, fresh) => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    store.messages.appendMessages([{ sessionId: s.id, seq: 1, ...row, payload: { ...payload, sessionId: s.id }, ts: 1 }])
+
+    expect((await m.processes.restartSession(s.id)).resumed).toBe(fresh)
+  })
+
   it('a fresh-start boundary that is not a number excuses no history since', async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }

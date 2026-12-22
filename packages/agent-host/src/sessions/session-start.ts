@@ -446,16 +446,8 @@ export class SessionStarts {
     if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
     const resumeId = m.externalId ?? m.importedFrom
 
-    if (!resumeId) {
-      const boundary = this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1
-      const newest = this.host.store.messages.loadMessages(m.id, 1)[0]
-      if (newest && newest.seq > boundary) {
-        return {
-          session: m,
-          resumed: false,
-          reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }),
-        }
-      }
+    if (!resumeId && this.host.store.messages.conversationAfter(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
+      return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }) }
     }
 
     const project = m.projectId === null ? null : this.modules().projects.registry.projectRow(m.projectId)
