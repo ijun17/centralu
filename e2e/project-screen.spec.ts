@@ -157,7 +157,7 @@ test('an archived session leaves its screen and a removed panel returns only whe
   await expect(page.getByTestId('project-hidden')).toHaveCount(0)
 })
 
-test('a session that finishes on the project screen gets the breeze and is done with — the person is watching its panel', async ({
+test('a session that finishes on the project screen gets the breeze, as the person is watching its panel, and none once the panel is gone', async ({
   page,
 }) => {
   await setup(page, ['/tmp/alpha'])
@@ -166,15 +166,14 @@ test('a session that finishes on the project screen gets the breeze and is done 
   await addSessionPanels(page, [a])
   await expect(page.getByTestId(`project-panel-session:${a}`)).toBeVisible()
 
-  const done = () =>
-    page.evaluate((id) => ((window as any).__store.getState().notices as { sessionId: string }[]).some((n) => n.sessionId === id), a)
   await page.evaluate((id) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: id }), a)
   await expect(page.getByTestId('gust')).toHaveCount(1)
-  await expect.poll(done, { timeout: 15_000 }).toBe(false)
+  await expect(page.getByTestId('gust')).toHaveCount(0, { timeout: 3000 })
 
   await page.getByTestId(`project-remove-session:${a}`).click()
+  const before = await page.evaluate(() => (window as any).__store.getState().completion.at as number)
   await page.evaluate((id) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: id }), a)
-  await expect.poll(done).toBe(true)
+  expect(await page.evaluate(() => (window as any).__store.getState().completion.at as number)).toBe(before)
 })
 
 test('changing the text size leaves the panels in the columns they stand in, never a count neither size lays out', async ({

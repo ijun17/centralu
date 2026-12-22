@@ -36,7 +36,7 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     'store.mailFeed': s.mail?.feed.length ?? 0,
     'store.inlineViews': Object.values(s.inlineViews).reduce((n, views) => n + Object.keys(views).length, 0),
     'store.drafts': Object.keys(s.drafts).length,
-    'store.notices': s.notices.length,
+    'store.raised': s.raised.length,
     'screen.grid': s.view === 'grid' ? 1 : 0,
     'screen.gridPanels': s.gridPanels.length,
     'window.width': window.innerWidth,

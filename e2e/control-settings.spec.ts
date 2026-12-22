@@ -344,10 +344,11 @@ test('Settings: turning off a notification policy is persisted', async ({ page }
   await newSession(page, 'alpha', 'task')
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
 
-  await page.getByTestId('notify-done').uncheck()
-  await expect.poll(() => page.evaluate(() => (window as any).__mock.uiPrefs.notifyPolicy?.done)).toBe(false)
+  await page.getByTestId('notify-approval').uncheck()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.uiPrefs.notifyPolicy?.approval)).toBe(false)
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.notifyPolicy)).toBeUndefined()
 
+  await expect(page.getByTestId('notify-done')).toHaveCount(0)
   await expect(page.getByTestId('notify-error')).toHaveCount(0)
   await expect(page.getByTestId('notify-allDone')).toHaveCount(0)
 

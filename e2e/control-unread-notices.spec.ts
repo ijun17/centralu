@@ -1,16 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup, newSession, injectApproval, emitEvent, watchAppearance, unstar } from './fixtures/control.js'
+import { setup, newSession, injectApproval, emitEvent, watchAppearance } from './fixtures/control.js'
 
 async function sessionIds(page: Page): Promise<string[]> {
   return page.evaluate(() => [...(window as any).__mock.sessions.values()].map((s: { id: string }) => s.id))
 }
 
-const doneNotices = (page: Page) =>
-  page.evaluate(() =>
-    ((window as any).__store.getState().notices as { sessionId: string; kind: string }[])
-      .filter((n) => n.kind === 'done')
-      .map((n) => n.sessionId),
-  )
+const finished = (page: Page, id: string) => expect.poll(() => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].state, id)).toBe('waiting_input')
 
 test('Unread indicator and marking as read', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
@@ -59,7 +54,7 @@ test('A gust blows once and disappears when the session being watched finishes',
   await expect(page.getByTestId('gust')).toHaveCount(0, { timeout: 3000 })
 })
 
-test("A gust does not blow when an off-screen session finishes — that is the notice's job", async ({
+test("A gust does not blow when an off-screen session finishes, and nothing else tells of it: only its unread row", async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -68,69 +63,16 @@ test("A gust does not blow when an off-screen session finishes — that is the n
   const [first] = (await sessionIds(page)) as [string]
 
   const blew = await watchGust(page)
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'all done' })
   await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-  await expect(page.getByTestId('inbox-peek')).toHaveText(/ finished$/)
-  await expect(page.getByTestId('notice')).toHaveCount(0)
+  await finished(page, first)
+  await expect(page.getByTestId(`session-row-${first}`)).toHaveAttribute('data-unread', 'true')
+  await expect(page.getByTestId('inbox-peek')).not.toHaveAttribute('data-open')
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
   expect(await blew()).toBe(false)
 })
 
-test('A finished notice goes away when that session starts another turn', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-
-  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
-  await expect.poll(() => doneNotices(page)).toEqual([])
-})
-
-test('A finished notice goes away when that session is deleted', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-
-  await unstar(page, first)
-  await page.getByTestId(`session-menu-${first}`).click()
-  await page.getByTestId(`delete-session-${first}`).click()
-  await page.getByTestId('confirm-delete-yes').click()
-  await expect(page.getByTestId(`session-row-${first}`)).toBeHidden()
-
-  await expect.poll(() => doneNotices(page)).toEqual([])
-})
-
-test("Another session's finished notice stays when this session starts working or is deleted", async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  await newSession(page, 'alpha', 'third')
-  const [first, second] = (await sessionIds(page)) as [string, string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await emitEvent(page, 1, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first, second])
-
-  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
-  await expect.poll(() => doneNotices(page)).toEqual([second])
-
-  await unstar(page, first)
-  await page.getByTestId(`session-menu-${first}`).click()
-  await page.getByTestId(`delete-session-${first}`).click()
-  await page.getByTestId('confirm-delete-yes').click()
-  await expect(page.getByTestId(`session-row-${first}`)).toBeHidden()
-  await expect.poll(() => doneNotices(page)).toEqual([second])
-})
-
-test('When the app is in the background, the notice persists even if the session being watched finishes', async ({
-  page,
-}) => {
+test('When the app is in the background, the session on screen finishing blows no gust, sounds nothing and notifies nothing', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
 
@@ -140,91 +82,12 @@ test('When the app is in the background, the notice persists even if the session
   await emitEvent(page, 0, { type: 'turn_complete' })
 
   const [work] = (await sessionIds(page)) as [string]
-  await expect.poll(() => doneNotices(page)).toEqual([work])
+  await finished(page, work)
   expect(await blew()).toBe(false)
 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByTestId('inbox-peek')).toHaveText(/ finished$/)
-  await expect.poll(() => doneNotices(page), { timeout: 15_000 }).toEqual([])
-})
-
-test('Finishing while away also calls out with a sound — it does not wait for everything to finish', async ({
-  page,
-}) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await emitEvent(page, 0, { type: 'turn_complete' })
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window as never as { __mock: { alerts: { kind: string }[] } }).__mock.alerts),
-    )
-    .toEqual([{ kind: 'done', sound: true }])
-})
-
-test('When it is right in front of the person, only the notice stays and no sound plays', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-
-  await expect.poll(async () => (await doneNotices(page)).length).toBe(1)
-  expect(
-    await page.evaluate(() => (window as never as { __mock: { alerts: unknown[] } }).__mock.alerts.length),
-  ).toBe(0)
-})
-
-test('The notice of a session off screen does not disappear on its own over time', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-
-  for (let i = 0; i < 2; i++) {
-    await page.evaluate((n) => (window as any).__store.getState().setToast(`time passing ${n}`), i)
-    await expect(page.getByTestId('toast')).toBeVisible()
-    await expect(page.getByTestId('toast')).toBeHidden({ timeout: 30_000 })
-    expect(await doneNotices(page)).toEqual([first])
-  }
-})
-
-test('The notice is done with once that session is being viewed and its line has folded', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-
-  await page.evaluate((id) => (window as any).__store.getState().focusSession(id), first)
-  await expect.poll(() => doneNotices(page), { timeout: 15_000 }).toEqual([])
-})
-
-test('The inbox opens a finished session, and no card stands over the page', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'all done here' })
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-  await expect(page.getByTestId('notice')).toHaveCount(0)
-  await expect(page.getByTestId('notices')).toHaveCount(0)
-
-  await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${first}`).click()
-  await page.getByTestId('pane-open-session').click()
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(first)
-  await expect.poll(() => doneNotices(page), { timeout: 15_000 }).toEqual([])
+  await expect(page.getByTestId('inbox-peek')).not.toHaveAttribute('data-open')
+  expect(await page.evaluate(() => [(window as any).__mock.alerts, (window as any).__mock.notifications])).toEqual([[], []])
 })
 
 test('A pending approval also calls out with sound and the dock badge', async ({ page }) => {
@@ -248,19 +111,6 @@ test('A pending approval also calls out with sound and the dock badge', async ({
     .toEqual([{ kind: 'approval', sound: true }])
 })
 
-test('The same session finishing multiple times still produces only one notice', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first')
-  await newSession(page, 'alpha', 'second')
-  const [first] = (await sessionIds(page)) as [string]
-
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await emitEvent(page, 0, { type: 'turn_complete' })
-
-  await expect.poll(() => doneNotices(page)).toEqual([first])
-})
-
 test('Moving to an already-finished session does not trigger a gust', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'first')
@@ -268,7 +118,7 @@ test('Moving to an already-finished session does not trigger a gust', async ({ p
 
   const blewAtFinish = await watchGust(page)
   await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect.poll(async () => (await doneNotices(page)).length).toBe(1)
+  await finished(page, (await sessionIds(page))[0]!)
   expect(await blewAtFinish()).toBe(false)
 
   const blew = await watchGust(page)

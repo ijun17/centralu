@@ -28,4 +28,4 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   autoCompact: { tool: 'set_preferences', field: 'autoCompact' },
 }
 
-export const NOTIFY_SWITCHES_RETIRED: readonly string[] = ['error', 'allDone']
+export const NOTIFY_SWITCHES_RETIRED: readonly string[] = ['error', 'done', 'allDone']

@@ -162,7 +162,7 @@ describe('a turn the network stopped (#698)', () => {
     kid.ownTurnFails(ECONNREFUSED)
     expect(info(a, child)).toMatchObject({ state: 'error', interruption: { reason: 'network', detail: ECONNREFUSED } })
     const types = events.filter((e) => e.sessionId === child).map((e) => e.type)
-    expect(types.lastIndexOf('interruption')).toBeGreaterThan(types.lastIndexOf('error'))
+    expect(types.slice(-2)).toEqual(['interruption', 'error'])
     expect(interruptions(child).at(-1)).toMatchObject({ interruption: { reason: 'network' } })
     await startNoticesRan()
     expect(taskTo(parent, child).row.settled).toBeNull()
@@ -198,6 +198,23 @@ describe('a turn the network stopped (#698)', () => {
     const [told, ...more] = noticesTo(parent)
     expect(more).toEqual([])
     expect(told!.body).toContain(`stopped (it failed: unexpected status 401 Unauthorized) without answering your ${task.id}`)
+  })
+})
+
+describe('the text of the error a turn ended with (#2985)', () => {
+  it('is in the list without the stderr, after a restart too, and is gone once the session works again', async () => {
+    const a = host()
+    const project = await trustedProject(a.mgr, root)
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    await a.mgr.inputs.send(s.id, 'go')
+    a.claude.handles.get(s.id)!.ownTurnFails('unexpected status 401 Unauthorized. stderr: noise')
+    const failed = { state: 'error', lastError: 'unexpected status 401 Unauthorized.' }
+    expect(info(a, s.id)).toMatchObject(failed)
+
+    const b = host()
+    expect(info(b, s.id)).toMatchObject(failed)
+    await b.mgr.inputs.send(s.id, 'try again')
+    expect(info(b, s.id)).toMatchObject({ state: 'working', lastError: null })
   })
 })
 

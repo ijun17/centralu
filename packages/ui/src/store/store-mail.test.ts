@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
 import { useStore } from './store.js'
-import { mailWaiting } from './mail.js'
+import { inboxCounts } from './inbox.js'
 import { resetStore } from './store.test-helpers.js'
 import { replyMode } from '../features/inbox/replyMode.js'
 
@@ -30,16 +30,16 @@ describe('the list', () => {
     const platform = attached()
     await useStore.getState().loadMail()
     expect(useStore.getState().mail).toEqual({ waiting: [], feed: [], older: false })
-    expect(mailWaiting(useStore.getState().mail)).toBe(0)
+    expect(inboxCounts(useStore.getState()).total).toBe(0)
 
     const note = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
     const asked = platform.seedMail({ from: worker, body: 'main or release?' })
     await vi.waitFor(() => expect(useStore.getState().mail?.feed.map((m) => m.id)).toEqual([asked, note]))
-    expect(mailWaiting(useStore.getState().mail)).toBe(1)
+    expect(inboxCounts(useStore.getState()).total).toBe(1)
 
     await useStore.getState().openMail(item(asked))
     await vi.waitFor(() => expect(useStore.getState().mail?.waiting[0]?.unread).toBe(false))
-    expect(mailWaiting(useStore.getState().mail)).toBe(1)
+    expect(inboxCounts(useStore.getState()).total).toBe(1)
   })
 
   it('stays what it was, quietly, when the host has no mailbox', async () => {
@@ -96,7 +96,7 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, unread: false }, answers: { id: first }, replies: [] })
     expect(await useStore.getState().answerMail(asked, 'yes')).toBe(true)
     await vi.waitFor(() => expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, replies: [{ body: 'yes', sender: { kind: 'person' } }] }))
-    await vi.waitFor(() => expect(mailWaiting(useStore.getState().mail)).toBe(0))
+    await vi.waitFor(() => expect(inboxCounts(useStore.getState()).total).toBe(0))
     useStore.getState().closeMail()
     expect(useStore.getState().mailOpen).toBeNull()
   })
@@ -298,7 +298,7 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
 describe('the OS notification for mail (#1630)', () => {
   it('a new mail the host names raises one notification and one alert, one that needs a reply as a question and never as an approval; any other change raises none', async () => {
     const platform = attached()
-    useStore.setState((s) => ({ appFocused: false, prefs: { ...s.prefs, notifyPolicy: { ...notifyPolicyOf(s.prefs), approval: false } } }))
+    useStore.setState((s) => ({ appFocused: false, prefs: { ...s.prefs, notifyPolicy: { ...notifyPolicyOf(s.prefs), done: false } } }))
     const at = { type: 'mail_changed', toPerson: true } as const
     useStore.getState().dispatchEvent({ ...at, arrived: { messageId: 'm1', from: worker, needsReply: true, preview: 'Which branch?' } })
     useStore.getState().dispatchEvent({ ...at, arrived: { messageId: 'm2', from: { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }, needsReply: false, preview: 'Done.' } })

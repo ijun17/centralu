@@ -3,7 +3,8 @@ import type { ExternalAppInfo, NormalizedEvent, StoredMessage } from '@cc/protoc
 import type { AppToolResult } from '@cc/platform/ports'
 import type { AppState, InlineView, PinnedView, StoreGet, StoreSet } from './state.js'
 import { gridAppViewKey, isApp } from './appKeys.js'
-import { appKeyOf, noteAppArrivals } from '@cc/core'
+import { APP_ARRIVAL_ID_PREFIX, appKeyOf, noteAppArrivals, type AppArrival } from '@cc/core'
+import { raiseRow } from './events/notices.js'
 import { usesLines } from './uses-lines.js'
 import { appTitleOf } from './names.js'
 import { returnsToPanel, rootAppOf } from './screens.js'
@@ -231,8 +232,9 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       get,
       (platform) => platform.apps.list(),
       (externalApps) => {
+        const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
         set({ externalApps })
-        noteArrivals(get, set)
+        for (const a of noteArrivals(get, set)) if (!listed.has(a.key)) raiseRow(`${APP_ARRIVAL_ID_PREFIX}${a.key}`, `app:${a.key}`, set, get)
         get().pruneFoldedGroups()
         followAppCode(get, set)
       },
@@ -497,7 +499,7 @@ export function forgetArrivalsOf(get: StoreGet, set: StoreSet, projectId: string
   get().saveWorkspace()
 }
 
-function noteArrivals(get: StoreGet, set: StoreSet): void {
+function noteArrivals(get: StoreGet, set: StoreSet): readonly AppArrival[] {
   const s = get()
   const trusted = new Set(Object.values(s.projects).filter((p) => p.trusted).map((p) => p.id))
   const apps = s.externalApps.flatMap((a) =>
@@ -507,7 +509,8 @@ function noteArrivals(get: StoreGet, set: StoreSet): void {
   const held = new Set(s.appArrivals.map((a) => a.key))
   const fresh = arrived.filter((a) => !held.has(a.key))
   const kept = s.appArrivals.filter((a) => trusted.has(a.projectId) && apps.some((x) => x.key === a.key))
-  if (JSON.stringify(seen) === JSON.stringify(s.appsSeen) && fresh.length === 0 && kept.length === s.appArrivals.length) return
+  if (JSON.stringify(seen) === JSON.stringify(s.appsSeen) && fresh.length === 0 && kept.length === s.appArrivals.length) return fresh
   set({ appsSeen: seen, appArrivals: [...kept, ...fresh] })
   get().saveWorkspace()
+  return fresh
 }

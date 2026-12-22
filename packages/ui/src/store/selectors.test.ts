@@ -111,14 +111,13 @@ describe('computeInbox: a question', () => {
     ({ id: 'q', projectId: 'p', name: 'api', state, waitingSince: null, lastSeq: 3, lastReadSeq: 3, pendingQuestions: [{}], interruption: null, ...over }) as unknown as SessionSummary
   const list = (s: SessionSummary) => computeInbox({ sessions: { [s.id]: s }, mcpProposals: [], skillProposals: [], appArrivals: [] } as never, 0)
 
-  it('is listed as an approval is, marked as a question the person answers', () => {
-    expect(list(q('working'))).toMatchObject([{ id: 'q', state: 'waiting_approval', asking: true }])
-    expect(list(q('waiting_approval'))).toMatchObject([{ state: 'waiting_approval', asking: true }])
+  it('is listed as an approval is', () => {
+    expect(list(q('working'))).toMatchObject([{ id: 'q', state: 'waiting_approval' }])
+    expect(list(q('waiting_approval'))).toMatchObject([{ state: 'waiting_approval' }])
   })
 
-  it('leaves an error as an error, and an approval without a question unmarked', () => {
+  it('leaves an error as an error', () => {
     expect(list(q('error'))).toMatchObject([{ state: 'error' }])
-    expect(list(q('waiting_approval', { pendingQuestions: [] }))[0]!.asking).toBe(false)
   })
 })
 

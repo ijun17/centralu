@@ -162,7 +162,10 @@ export function applySessionState(m: LiveStateFields, e: NormalizedEvent, now: n
     m.state = step.state
     m.waitingSince = step.waitingSince
     if (step.state !== 'working') m.activity = null
-    if (step.recovered) m.limit = null
+    if (step.recovered) {
+      m.limit = null
+      m.lastError = null
+    }
     if (step.cardsDead) {
       m.pendingApproval = null
       m.pendingQuestions = []
@@ -186,6 +189,9 @@ export function applySessionState(m: LiveStateFields, e: NormalizedEvent, now: n
       break
     case 'activity':
       m.activity = e.activity
+      break
+    case 'error':
+      m.lastError = failureLine(e.error.message)
       break
     case 'limit_reached':
       m.limit = { resumeAt: e.resumeAt, usedPercent: e.usedPercent, windowMins: e.windowMins, ...(e.credits ? { credits: true } : {}) }
@@ -252,3 +258,11 @@ function otherCardOpen(s: SessionStateFacts, event: NormalizedEvent): boolean {
   }
   return false
 }
+
+export function failureSentence(message: string): string {
+  return (message.split(/(?:^|[.\s])stderr:/)[0] ?? '').trim()
+}
+
+const FAILURE_LINE_MAX = 600
+
+export const failureLine = (message: string): string => failureSentence(message).slice(0, FAILURE_LINE_MAX)

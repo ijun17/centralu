@@ -1,0 +1,210 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Interruption, NormalizedEvent } from '@cc/protocol'
+import { MockPlatform } from '@cc/platform/mock'
+import { notifyPolicyOf } from '@cc/protocol/client'
+
+const claimed = vi.hoisted(() => ({ keys: [] as string[], hold: null as Promise<void> | null }))
+vi.mock('../app/notice-claim.js', () => ({
+  firstToRaise: async (key: string) => {
+    const first = !claimed.keys.includes(key)
+    claimed.keys.push(key)
+    await claimed.hold
+    return first
+  },
+}))
+
+const { useStore } = await import('./store.js')
+const { computeInbox } = await import('./inbox.js')
+const { appInfo, resetStore, sessionInfo, trustedProject } = await import('./store.test-helpers.js')
+
+beforeEach(() => {
+  resetStore()
+  claimed.keys = []
+  claimed.hold = null
+})
+
+const send = (e: object) => useStore.getState().dispatchEvent(e as NormalizedEvent)
+const lines = () => useStore.getState().raised.map((r) => r.line)
+const settled = () => new Promise((r) => setTimeout(r, 0))
+const ask = (sessionId: string, requestId: string) => send({ type: 'approval_request', sessionId, requestId, detail: { kind: 'command', command: 'make', cwd: '/' } })
+const question = (sessionId: string, requestId: string) => send({ type: 'question_request', sessionId, requestId, questions: [{ question: 'Which one?', header: '', options: [], multiSelect: false }] })
+const fails = (sessionId: string, seq: number, message = 'the API key is not valid') => send({ type: 'error', sessionId, seq, error: { code: 'internal', message, retryable: false } })
+const stops = (sessionId: string, seq: number, interruption: Omit<Interruption, 'at'>) => {
+  send({ type: 'interruption', sessionId, interruption: { at: 5, ...interruption } })
+  fails(sessionId, seq)
+}
+
+async function working(...ids: string[]): Promise<MockPlatform> {
+  const mock = new MockPlatform()
+  for (const id of ids) mock.sessions.set(id, sessionInfo(id, { state: 'working', name: `Session ${id}` }))
+  await useStore.getState().attach(mock)
+  useStore.setState({ appFocused: false })
+  return mock
+}
+
+describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
+  it('an approval, a question and an error, each once, in the row’s own words, on the desktop and in the header', async () => {
+    const mock = await working('a', 'q', 'e')
+    ask('a', 'r1')
+    question('q', 'q1')
+    fails('e', 3)
+    await vi.waitFor(() => expect(mock.alerts).toHaveLength(3))
+    expect(mock.notifications).toEqual([
+      { title: 'Question from Centralu', body: 'Session a asks for approval' },
+      { title: 'Question from Centralu', body: 'Session q asks: Which one?' },
+      { title: 'Mail from Centralu', body: 'Session e stopped with an error: the API key is not valid' },
+    ])
+    expect(mock.alerts.map((a) => a.kind)).toEqual(['approval', 'approval', 'error'])
+    expect(lines()).toEqual(mock.notifications.map((n) => n.body))
+    ask('a', 'r1')
+    send({ type: 'usage_update', sessionId: 'e', tokens: { input: 1, output: 1 } })
+    await settled()
+    expect(mock.notifications).toHaveLength(3)
+    send({ type: 'approval_resolved', sessionId: 'a', requestId: 'r1', decision: 'allow' })
+    ask('a', 'r2')
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(4))
+  })
+
+  it('a finished turn makes no row, no line, no sound and no desktop notification', async () => {
+    const mock = await working('d')
+    send({ type: 'turn_complete', sessionId: 'd', seq: 4 })
+    await settled()
+    expect(computeInbox(useStore.getState())).toEqual([])
+    expect([lines(), mock.notifications, mock.alerts]).toEqual([[], [], []])
+  })
+
+  it('a stop the session goes on from is listed silently; giving up notifies', async () => {
+    const mock = await working('n')
+    stops('n', 3, { reason: 'network', autoContinue: { tries: 0 } })
+    await settled()
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual(['n'])
+    expect([lines(), mock.notifications]).toEqual([[], []])
+    send({ type: 'interruption', sessionId: 'n', interruption: { reason: 'network', at: 5, gaveUpAfter: 5 } })
+    await vi.waitFor(() => expect(mock.notifications).toEqual([{ title: 'Mail from Centralu', body: 'Session n stopped: the network was lost. Centralu gave up after 5 tries' }]))
+  })
+
+  it('a tool retrying for long is listed silently; the error it ends with notifies', async () => {
+    const mock = await working('r')
+    send({ type: 'interruption', sessionId: 'r', interruption: { reason: 'reconnecting', at: 5 } })
+    await settled()
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual(['r'])
+    expect(mock.notifications).toEqual([])
+    send({ type: 'interruption', sessionId: 'r', interruption: null })
+    fails('r', 3)
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+  })
+
+  it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
+    const mock = await working('a', 'b', 'c', 'x', 'y')
+    for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })
+    await settled()
+    expect(computeInbox(useStore.getState())).toHaveLength(3)
+    expect(lines()).toHaveLength(3)
+    expect(mock.notifications.map((n) => n.body)).toEqual(['Session a stopped at its usage limit'])
+    fails('x', 20)
+    fails('y', 21)
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(3))
+  })
+
+  it('a limit that is said before its turn has an unread line notifies once that line arrives and the row is listed', async () => {
+    const mock = await working('l')
+    useStore.setState((s) => ({ sessions: { ...s.sessions, l: { ...s.sessions.l!, lastSeq: 1, lastReadSeq: 1 } } }))
+    send({ type: 'interruption', sessionId: 'l', interruption: { reason: 'limit', at: 5 } })
+    send({ type: 'limit_reached', sessionId: 'l' })
+    expect(computeInbox(useStore.getState())).toEqual([])
+    fails('l', 2, "You've hit your session limit")
+    await vi.waitFor(() => expect(mock.notifications.map((n) => n.body)).toEqual(['Session l stopped at its usage limit']))
+  })
+
+  it('one error is one notification for two windows that count the session apart: the key is the host’s event (#1630)', async () => {
+    const mock = await working('w')
+    useStore.setState((s) => ({ sessions: { ...s.sessions, w: { ...s.sessions.w!, lastSeq: 40 } } }))
+    useStore.getState().dispatchEvent({ type: 'error', sessionId: 'w', seq: 3, error: { code: 'internal', message: 'boom', retryable: false } }, 'e1:3')
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+    expect(claimed.keys).toEqual(['error:w:e1:3'])
+  })
+
+  it('an approval answered before its notice was raised stays silent, on the desktop and in the header', async () => {
+    const mock = await working('a')
+    let release = () => {}
+    claimed.hold = new Promise((r) => (release = r))
+    ask('a', 'r1')
+    send({ type: 'approval_resolved', sessionId: 'a', requestId: 'r1', decision: 'allow' })
+    release()
+    await settled()
+    expect([mock.notifications, mock.alerts]).toEqual([[], []])
+    expect(useStore.getState().takeRaised()).toEqual([])
+  })
+
+  it('a row on screen when the app is in front is said in the header alone, and the one switch silences the desktop', async () => {
+    const mock = await working('a', 'b')
+    useStore.setState({ appFocused: true })
+    ask('a', 'r1')
+    useStore.setState((s) => ({ appFocused: false, prefs: { ...s.prefs, notifyPolicy: { ...notifyPolicyOf(s.prefs), approval: false } } }))
+    ask('b', 'r2')
+    await settled()
+    expect(lines()).toHaveLength(2)
+    expect(mock.notifications).toEqual([])
+  })
+})
+
+describe('rows already there raise nothing (owner, 2026-12-22)', () => {
+  const waitingHost = async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('a', sessionInfo('a', { state: 'waiting_approval', pendingApproval: { requestId: 'r1', detail: { kind: 'command', command: 'make', cwd: '/' } } }))
+    mock.sessions.set('e', sessionInfo('e', { state: 'error', lastError: 'the API key is not valid' }))
+    mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
+    useStore.setState({ appFocused: false })
+    await useStore.getState().attach(mock)
+    await vi.waitFor(() => expect(computeInbox(useStore.getState())).toHaveLength(3))
+    return mock
+  }
+
+  it('on a load, which lists the error with its text', async () => {
+    const mock = await waitingHost()
+    await settled()
+    expect(computeInbox(useStore.getState()).find((i) => i.id === 'e')?.lastError).toBe('the API key is not valid')
+    expect([lines(), mock.notifications, claimed.keys]).toEqual([[], [], []])
+  })
+
+  it('on a reconnect, which raises the proposal made meanwhile', async () => {
+    const mock = await waitingHost()
+    mock.setConnectionState('disconnected')
+    mock.mcpProposalList.push({ name: 'github', command: 'npx', args: [] })
+    mock.setConnectionState('connected')
+    ask('a', 'r1')
+    await vi.waitFor(() => expect(mock.notifications).toEqual([{ title: 'Question from Centralu', body: 'The assistant wants to install the MCP server github' }]))
+  })
+
+  it('a new app raises a line when its project gains it, not when the window opens with it', async () => {
+    const mock = new MockPlatform()
+    const project = await trustedProject(mock, '/tmp/apps')
+    mock.externalAppList.push(appInfo('notes', { projectId: project.id }))
+    useStore.setState({ appFocused: false })
+    await useStore.getState().attach(mock)
+    await useStore.getState().refreshExternalApps()
+    expect(lines()).toEqual([])
+    mock.externalAppList.push(appInfo('board', { projectId: project.id }))
+    await useStore.getState().refreshExternalApps()
+    expect(lines()).toEqual([expect.stringMatching(/^App board is a new app/)])
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+
+    mock.externalAppList.push(appInfo('timer', { projectId: project.id }))
+    await useStore.getState().attach(mock)
+    await useStore.getState().refreshExternalApps()
+    expect(computeInbox(useStore.getState()).map((i) => i.name)).toContain('App timer')
+    await settled()
+    expect(mock.notifications).toHaveLength(1)
+  })
+})
+
+describe('a turn that ended on screen (#1451)', () => {
+  it('blows the gust once, and not for a turn Centralu spent compacting', async () => {
+    await working('g')
+    useStore.setState({ appFocused: true, view: 'focus', focusedSessionId: 'g', completion: null })
+    send({ type: 'turn_complete', sessionId: 'g', turn: { compaction: true } })
+    expect(useStore.getState().completion).toBeNull()
+    send({ type: 'turn_complete', sessionId: 'g' })
+    expect(useStore.getState().completion).toMatchObject({ sessionId: 'g' })
+  })
+})

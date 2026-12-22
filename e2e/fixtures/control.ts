@@ -77,6 +77,20 @@ export async function emitEvent(page: Page, sessionIdx: number, event: Record<st
   )
 }
 
+export const inboxRows = (page: Page): Locator => page.locator('[data-testid="inbox-list"] button[data-testid^="mail-waiting-"]')
+
+export async function failTurn(page: Page, sessionId: string, message = 'the API key is not valid', said = 'on it') {
+  await page.evaluate(
+    ([id, m, t]) => {
+      const mock = (window as any).__mock
+      mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      mock.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: t })
+      mock.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: m, retryable: false } })
+    },
+    [sessionId, message, said],
+  )
+}
+
 export const dropFile = (page: Page, name: string, type = 'application/pdf') =>
   page.evaluateHandle(
     ({ n, t }: { n: string; t: string }) => {

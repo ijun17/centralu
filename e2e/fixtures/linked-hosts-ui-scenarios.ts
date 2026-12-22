@@ -68,6 +68,84 @@ function appView(page: Page, key: string) {
 }
 
 export function linkedHostsUiTests(): void {
+  test('one desktop notification per row of the Inbox as it arrives, from here and from a linked machine, and none on a reload, a reconnect or a finished turn (#2985)', async ({ page }) => {
+    test.setTimeout(150_000)
+    const raised: string[] = []
+    await page.exposeFunction('__notified', (line: string) => void raised.push(line))
+    await page.addInitScript(() => {
+      class Recorded {
+        static permission = 'granted'
+        constructor(title: string, o: { body: string }) {
+          ;(window as any).__notified(`${title}: ${o.body}`)
+        }
+      }
+      Object.assign(window, { Notification: Recorded })
+    })
+    await withPair({ mail: true }, async (pair, relay) => {
+      await expect.poll(async () => (await machines(pair))[0]?.status, { timeout: 20_000 }).toBe('connected')
+      for (const port of [pair.hub.port, pair.remote.port]) await hubCall(port, 'prefs.set', { patch: { continueAfterLimit: false } })
+      const projects = (await hubCall(pair.hub.port, 'projects.list', {})) as { id: string; name: string; path: string; machine?: string }[]
+      const create = async (project: string, name: string) => {
+        const p = projects.find((x) => x.name === project)!
+        const { id } = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(p.machine ? { machine: p.machine } : {}) })) as { id: string }
+        await hubCall(pair.hub.port, 'sessions.rename', { sessionId: id, name })
+        return id
+      }
+      const say = (id: string, text: string) => hubCall(pair.hub.port, 'agents.send', { sessionId: id, text })
+      const [near, broken, mailer, quiet, near2] = [await create('hub-project', 'Near'), await create('hub-project', 'Broken'), await create('hub-project', 'Mailer'), await create('hub-project', 'Quiet'), await create('hub-project', 'Near two')]
+      const [far, far2] = [await create('remote-project', 'Far'), await create('remote-project', 'Far two')]
+      const opened = async () => {
+        await expect(page.getByTestId(`session-row-${far2}`)).toBeVisible()
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      }
+      await page.goto('/')
+      await opened()
+      const said: string[] = []
+      const next = async (line: string) => {
+        said.push(line)
+        await expect.poll(() => raised, { timeout: 15_000 }).toEqual(said)
+      }
+
+      await test.step('an approval here, and one on the machine', async () => {
+        await say(near, 'please approve this')
+        await next('Question from Centralu: Near asks for approval')
+        await say(far, 'please approve this')
+        await next('Question from Centralu: Far on Remote box asks for approval')
+      })
+
+      await test.step('a finished turn, a reload and a reconnect raise nothing', async () => {
+        await say(quiet, 'hello')
+        await expect.poll(async () => ((await hubCall(pair.hub.port, 'sessions.list', {})) as { id: string; state: string }[]).find((s) => s.id === quiet)?.state).toBe('waiting_input')
+        await page.reload()
+        await opened()
+        await expect(page.getByTestId('count-waiting')).toHaveText('2')
+        relay.drop()
+        await hubCall(pair.hub.port, 'sessions.rename', { sessionId: quiet, name: 'Quiet again' })
+        await expect(page.getByTestId(`session-row-${quiet}`)).toContainText('Quiet again', { timeout: 20_000 })
+        expect(raised).toEqual(said)
+      })
+
+      await test.step('an error, with its text, and a mail', async () => {
+        await say(broken, 'fail the turn')
+        await next('Mail from Centralu: Broken stopped with an error: scripted failure')
+        await say(mailer, 'mail the person')
+        await next('Mail from Mailer: The parser is ported.')
+      })
+
+      await test.step('three sessions stopped by one cause are three rows and one notification', async () => {
+        await say(near2, 'hit the usage limit')
+        await expect.poll(() => raised.length, { timeout: 15_000 }).toBe(said.length + 1)
+        expect(raised.at(-1)).toMatch(/^Mail from Centralu: Near two stopped at its usage limit/)
+        await say(mailer, 'hit the usage limit')
+        await say(far2, 'hit the usage limit')
+        await expect(page.getByTestId('count-waiting')).toHaveText('6')
+        await page.getByTestId('counter').click()
+        await expect(page.getByTestId(`mail-waiting-text-${far2}`)).toContainText('Far two stopped at its usage limit')
+        expect(raised).toHaveLength(said.length + 1)
+      })
+    })
+  })
+
   test('another machine’s apps open here through the hub: a project app, one with its own origin, and a user-folder app', async ({ page }) => {
     test.setTimeout(150_000)
     await withPair({ apps: true }, async (pair) => {
@@ -359,8 +437,8 @@ export function linkedHostsUiTests(): void {
         await send(page, 'please approve this')
         await expect(page.getByTestId('approval-card')).toBeVisible()
         await page.getByTestId('counter').click()
-        await expect(page.getByTestId(`inbox-machine-${id}`)).toHaveText('Remote box')
-        await page.getByTestId(`inbox-item-${id}`).click()
+        await expect(page.getByTestId(`mail-waiting-machine-${id}`)).toHaveText('Remote box')
+        await page.getByTestId(`mail-waiting-${id}`).click()
         await page.getByTestId('pane-open-session').click()
         await expect(page.getByTestId('inbox')).toBeHidden()
         await page.getByTestId('approval-card').getByTestId('approve-allow').click()

@@ -5,6 +5,7 @@ import { activateTab } from './panelLayout.js'
 import { FOLDED_GROUPS_MAX, deadFoldKeys, sameKeys } from './foldGroups.js'
 import { gridAppViewKey } from './appKeys.js'
 import { omitKey } from './patch.js'
+import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
@@ -38,7 +39,7 @@ let foldSaveSeq = 0
 type LayoutActions = Pick<
   AppState,
   | 'setAppFocused'
-  | 'dismissNotices'
+  | 'takeRaised'
   | 'togglePanel'
   | 'toggleSidebar'
   | 'closeOver'
@@ -84,13 +85,12 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     if (returning) void get().checkAgentVersions(false)
   },
 
-  dismissNotices(sessionIds) {
-    if (sessionIds.length === 0) return
-    const drop = new Set(sessionIds)
-    set((s) => {
-      const kept = s.notices.filter((n) => !drop.has(n.sessionId))
-      return kept.length === s.notices.length ? {} : { notices: kept }
-    })
+  takeRaised() {
+    const { raised } = get()
+    if (raised.length === 0) return raised
+    set({ raised: [] })
+    const listed = new Set([...computeInbox(get()).map((it) => it.id), ...(get().mail?.waiting ?? []).map((m) => m.id)])
+    return raised.filter((r) => listed.has(r.id))
   },
 
   togglePanel(open) {

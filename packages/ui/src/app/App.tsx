@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
-import { PlatformProvider, useCapability } from './PlatformProvider.jsx'
+import { PlatformProvider, useCapability, usePlatform } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
 import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
@@ -27,7 +27,6 @@ import { Intro } from '../features/onboarding/Intro.jsx'
 import { CommandPalette } from '../features/palette/CommandPalette.jsx'
 import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
-import { Notices } from '../features/notices/Notices.jsx'
 import { HostRequestCards } from '../features/host-requests/HostRequestCards.jsx'
 import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { DragRegion } from '../components/DragRegion.jsx'
@@ -175,7 +174,6 @@ function Body() {
     return (
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
-        <Notices />
         <div className="cc-fade relative flex min-h-0 min-w-0 flex-1">
           <Intro />
         </div>
@@ -187,7 +185,6 @@ function Body() {
   return (
     <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
-      <Notices />
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
         {view === 'assistant' ? (
           <AssistantView />
@@ -212,6 +209,8 @@ const EDGE_PADDING = 16
 
 function TopBar() {
   const counts = useCounts()
+  const { system } = usePlatform()
+  useEffect(() => void system.setBadge(counts.total), [system, counts.total])
   const autoApplyWaiting = useAutoApplyUpdate()
   const toggleInbox = useStore((s) => s.toggleInbox)
 

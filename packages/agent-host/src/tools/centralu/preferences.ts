@@ -48,8 +48,7 @@ const CHANGES = z
       deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
-          approval: z.boolean().optional().describe('Notify when an agent is blocked on an approval.'),
-          done: z.boolean().optional().describe('Notify when a session finishes out of sight.'),
+          approval: z.boolean().optional().describe('Notify of new mail in the Inbox: approvals, questions, errors and mail to the person.'),
           whenFocused: z.boolean().optional().describe('Notify even while the app is focused.'),
           sound: z.boolean().optional(),
         })

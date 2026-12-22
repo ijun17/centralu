@@ -6,14 +6,15 @@ vi.mock('../../app/notice-claim.js', () => claim)
 
 const { alertPerson } = await import('./notices.js')
 
-const notice = { kind: 'mail', title: 'Done', body: 'Finished' } as const
+const notice = { title: 'Mail from Planner', body: 'Finished' }
 
 function fixture() {
   const notify = vi.fn(() => Promise.resolve())
   const alert = vi.fn(() => Promise.resolve())
+  const stands = vi.fn(() => true)
   const state = { platform: { system: { notify, alert } }, prefs: {} } as unknown as AppState
   const set = vi.fn()
-  return { notify, alert, set, run: (event: string | undefined) => alertPerson(notice, event, set, () => state) }
+  return { notify, alert, stands, run: (event: string) => alertPerson(notice, 'done', event, set, () => state, stands) }
 }
 
 beforeEach(() => {
@@ -31,11 +32,15 @@ describe('alertPerson', () => {
     expect(f.alert).not.toHaveBeenCalled()
   })
 
-  it('raises in every window, without a claim, for an event with no shared name: twice rather than none', async () => {
+  it('raises nothing for a row that went while the claim was asked', async () => {
+    claim.firstToRaise.mockResolvedValue(true)
     const f = fixture()
-    f.run(undefined)
+    f.stands.mockReturnValueOnce(false)
+    f.run('card:r1')
+    await vi.waitFor(() => expect(f.stands).toHaveBeenCalled())
+    expect(f.notify).not.toHaveBeenCalled()
+    f.run('card:r2')
     await vi.waitFor(() => expect(f.notify).toHaveBeenCalledTimes(1))
-    expect(f.alert).toHaveBeenCalledTimes(1)
-    expect(claim.firstToRaise).not.toHaveBeenCalled()
+    expect(f.alert).toHaveBeenCalledWith('done', true)
   })
 })

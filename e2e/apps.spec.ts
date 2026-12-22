@@ -911,10 +911,9 @@ test.describe('pinned views', () => {
 
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])
     await page.getByTestId('counter').click()
-    const item = page.getByTestId(`inbox-item-app-arrival:${pid}/timer`)
-    await expect(item).toContainText('New app: Timer')
-    await expect(page.getByTestId(`inbox-arrival-asks-app-arrival:${pid}/timer`)).toContainText('Can run your default agent in a new session')
-    await item.click()
+    const item = page.getByTestId(`mail-waiting-app-arrival:${pid}/timer`)
+    await expect(item).toContainText('Timer is a new app. Can run your default agent in a new session')
+    await page.getByTestId(`inbox-open-app-arrival:${pid}/timer`).click()
     await expect(page.getByTestId(`pinned-app-${pid}/timer`)).toBeVisible()
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])
     expect(await page.evaluate(() => (window as any).__store.getState().appArrivals)).toEqual([])

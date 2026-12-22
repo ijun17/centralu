@@ -332,9 +332,9 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     get().pruneFoldedGroups()
     for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
 
-    void get().refreshMcpProposals()
+    void get().refreshMcpProposals(true)
     void get().refreshHostRequests()
-    void get().refreshSkillProposals()
+    void get().refreshSkillProposals(true)
 
     void get().checkUpdate(false)
     void get().checkAgentVersions(false)

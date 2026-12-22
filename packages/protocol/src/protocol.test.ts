@@ -844,6 +844,12 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
     expect(r && 'audience' in r ? r.audience : undefined).toBeUndefined()
   })
 
+  it('carries the text of the error a session stopped with, and an older host sends none (#2985)', () => {
+    expect(SessionInfo.parse({ ...currentSession('s1'), lastError: 'the API key is not valid' }).lastError).toBe('the API key is not valid')
+    expect(SessionInfo.parse({ ...currentSession('s1'), lastError: { text: 'x' } }).lastError).toBeNull()
+    expect(SessionInfo.parse(currentSession('s1')).lastError).toBeUndefined()
+  })
+
   it('reads an interruption reason a newer host invented as interrupted, and an unreadable one as none (#698)', () => {
     expect(
       parseEventLenient({

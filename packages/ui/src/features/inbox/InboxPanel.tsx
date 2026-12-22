@@ -1,11 +1,9 @@
-import { useLayoutEffect, useState, type ComponentPropsWithRef, type ReactNode, type RefObject } from 'react'
+import { memo, useLayoutEffect, useState, type ComponentPropsWithRef, type ReactNode, type RefObject } from 'react'
 import { EDGE } from '../../components/anchored.js'
 import { focusablesIn, trapTarget } from '../../components/dialogFocus.js'
 import { Kbd } from '../../components/primitives.jsx'
-import { EmptyState } from '../../components/EmptyState.jsx'
 import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
-import { SessionWait } from './SessionWait.jsx'
 
 export const INBOX_WIDE = 880
 
@@ -63,20 +61,14 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
   )
 }
 
-export function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
-  const key = shows?.kind === 'session' ? `s:${shows.id}` : shows?.kind === 'mail' ? `m:${shows.mail.id}:${shows.thread.length > 1 ? 'chain' : 'one'}` : 'none'
+export const InboxPane = memo(function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
+  if (!shows) return null
   return (
-    <div key={key} className="cc-fade flex min-h-0 flex-1 flex-col">
-      {shows?.kind === 'session' ? (
-        <SessionWait sessionId={shows.id} onOpenSession={() => onOpenSession(shows.id)} onBack={onBack} />
-      ) : shows?.kind === 'mail' ? (
-        <MailView mail={shows.mail} thread={shows.thread} onOpenSession={onOpenSession} onBack={onBack} />
-      ) : (
-        <EmptyState form="pane" className="flex-1 bg-surface-floor" testId="inbox-pane-empty" title="Opens on its own screen" hint="Press ↵ to open it" />
-      )}
+    <div key={`${shows.mail.id}:${shows.thread.length > 1 ? 'chain' : 'one'}`} className="cc-fade flex min-h-0 flex-1 flex-col">
+      <MailView shows={shows} onOpenSession={onOpenSession} onBack={onBack} />
     </div>
   )
-}
+})
 
 function Hint({ keys, word }: { keys: string[]; word: string }) {
   return (

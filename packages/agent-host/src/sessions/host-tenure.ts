@@ -3,7 +3,7 @@ import type { SessionChildren } from './children/index.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
 import { cutTurns, inTurn, turnCut } from '../idle.js'
-import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle/system-end.js'
+import { crashedInSystemEnd, cutBySystemEnd, lastErrorIn, type SystemEnd } from '../lifecycle/system-end.js'
 import type { Ended, Stopped, UpdateResumeFolder, UpdateResumeLists } from '../updates/port.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/index.js'
@@ -235,10 +235,14 @@ function resetLiveState(
   const cut = turnCut(s)
   const goesOn = s.state !== 'error' && !!lists?.cut(s.id, s.lastSeq, !cut)
   const stale = cut && !goesOn
-  const recent = end && (stale || s.state === 'error') ? store.messages.loadMessages(s.id, 20) : []
+  const recent = (end && stale) || s.state === 'error' ? store.messages.loadMessages(s.id, 20) : []
   const crashedAtEnd = !cut && crashedInSystemEnd(s, recent, end)
   const lost = stale || crashedAtEnd
   const bySystem = crashedAtEnd || (stale && cutBySystemEnd(end, recent.at(-1)?.ts))
-  const fixed = lost ? { ...s, state: 'idle' as const, waitingSince: null } : goesOn ? { ...s, state: 'working' as const, waitingSince: null } : s
+  const fixed = lost
+    ? { ...s, state: 'idle' as const, waitingSince: null }
+    : goesOn
+      ? { ...s, state: 'working' as const, waitingSince: null }
+      : { ...s, ...(s.state === 'error' ? { lastError: lastErrorIn(recent) } : {}) }
   return { fixed, lost, goesOn, bySystem }
 }

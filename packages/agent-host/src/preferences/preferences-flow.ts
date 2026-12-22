@@ -243,7 +243,7 @@ export class PreferencesFlow {
         const silences = muting && current.approval !== false
         if (turning || silences) {
           const stop = turning
-            ? 'Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, ' +
+            ? 'Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, ' +
               'so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.'
             : ''
           const sound = silences

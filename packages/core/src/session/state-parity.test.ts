@@ -22,10 +22,11 @@ const E = {
   usage: ev({ type: 'usage_update', tokens: { input: 1, output: 1 } }),
 }
 
-const facts = (s: Pick<SessionSummary, 'state' | 'waitingSince' | 'limit' | 'activity' | 'pendingApproval' | 'pendingQuestions'>) => ({
+const facts = (s: Pick<SessionSummary, 'state' | 'waitingSince' | 'limit' | 'lastError' | 'activity' | 'pendingApproval' | 'pendingQuestions'>) => ({
   state: s.state,
   waitingSince: s.waitingSince,
   limit: s.limit,
+  lastError: s.lastError ?? null,
   activity: s.activity,
   approval: s.pendingApproval?.requestId ?? null,
   questions: s.pendingQuestions.map((q) => q.requestId),
@@ -46,6 +47,15 @@ function run(events: NormalizedEvent[], start: SessionState = 'idle'): ReturnTyp
 }
 
 describe('the host keeps the state the window shows', () => {
+  it('a failure keeps its text, without the tool’s stderr and at most 600 characters, until the session works again or the error is cleared', () => {
+    const failed = (message: string) => ev({ type: 'error', error: { code: 'internal', message } })
+    expect(run([E.go, E.error]).lastError).toBe('boom')
+    expect(run([E.go, failed('Fake exited (code 1). stderr: a token')]).lastError).toBe('Fake exited (code 1).')
+    expect(run([E.go, failed('x'.repeat(5000))]).lastError).toHaveLength(600)
+    expect(run([E.go, E.error, E.go]).lastError).toBeNull()
+    expect(run([E.go, E.error, E.state('idle')]).lastError).toBeNull()
+  })
+
   it('a question blocks the session, and answering it puts it back to work', () => {
     expect(run([E.go, E.question('q1')]).state).toBe('waiting_approval')
     expect(run([E.go, E.question('q1'), E.answered('q1')]).state).toBe('working')

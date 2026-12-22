@@ -10,9 +10,9 @@ export function PartyName({ party, className = '' }: { party: MailParty; classNa
   })
   const state = partyLive(party, live)
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 ${className}`}>
+    <span className={`inline-flex min-w-0 items-center gap-1 ${className}`}>
       {state && <StateDot state={state} />}
-      {partyName(party)}
+      <span className="truncate">{partyName(party)}</span>
     </span>
   )
 }

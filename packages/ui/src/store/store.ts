@@ -18,7 +18,7 @@ import { closeLayer, EMPTY_NAV, sameScreen, visit } from './navHistory.js'
 export { canStep } from './navHistory.js'
 export { audienceShown, audienceText, lastTurnRefusedModel, mailIdsIn, messagesToChat } from './transcript.js'
 export type { ChatAttachment, ChatItem, NoticeLine } from './transcript.js'
-import { type AppState, type InlineView, type Notice, type PinnedView, type StoreSet } from './state.js'
+import { type AppState, type InlineView, type PinnedView, type RaisedRow, type StoreSet } from './state.js'
 export { EMPTY_DRAFT } from './state.js'
 import type { CommandRun } from './state/projects.js'
 export type { CommandRun } from './state/projects.js'
@@ -193,7 +193,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     toastAt: 0,
     appFocused: true,
     completion: null as { sessionId: string; at: number } | null,
-    notices: [] as Notice[],
+    raised: [] as RaisedRow[],
     viewerPath: null,
     viewerProjectId: null,
     viewerSessionId: null,

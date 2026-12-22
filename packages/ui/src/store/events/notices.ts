@@ -1,106 +1,57 @@
-import { errorMessage, inboxListing, type NormalizedEvent } from '@cc/protocol/client'
-import { badgeCount, countWaiting, notificationFor, pendingProposals, proposalCandidates, type NotifyRequest, type SessionSummary } from '@cc/core'
-import { notifyPolicyOf } from '@cc/protocol/client'
+import { errorMessage, notifyPolicyOf, type NormalizedEvent } from '@cc/protocol/client'
+import { arrivalOf, isListedWaiting, mailNotification, needsAnswer, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
+import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
-import type { AppState, Notice, StoreGet, StoreSet } from '../state.js'
+import type { AppState, StoreGet, StoreSet } from '../state.js'
+import { computeInbox } from '../inbox.js'
+import { inboxLine } from '../inboxLine.js'
 import { sessionOnScreen } from '../screens.js'
 import { machineNameOf } from '../names.js'
 
-export function syncBadge(get: () => AppState): void {
-  const st = get()
-  if (!st.platform) return
-  const waiting = [...Object.values(st.sessions), ...proposalCandidates(pendingProposals(st))]
-  void st.platform.system.setBadge(badgeCount(countWaiting(waiting)))
-}
+const CENTRALU = { kind: 'centralu', name: null, address: 'centralu' } as const
 
-export function alertPerson(notice: NotifyRequest, event: string | undefined, set: StoreSet, get: StoreGet): void {
-  void raisesHere(event).then((first) => {
-    const st = get()
-    if (!first || !st.platform) return
-    void st.platform.system.notify(notice.title, notice.body).catch((e: unknown) => set({ toast: errorMessage(e) }))
-    const kind = notice.kind === 'mail' ? 'done' : notice.kind
-    void st.platform.system.alert(kind, notifyPolicyOf(st.prefs).sound).catch((e: unknown) => set({ toast: `Could not alert: ${errorMessage(e)}` }))
+export function alertPerson(notice: NotifyRequest, kind: AlertKind, event: string, set: StoreSet, get: StoreGet, stands: () => boolean = () => true): void {
+  void firstToRaise(event).then((first) => {
+    const { platform, prefs } = get()
+    if (!first || !platform || !stands()) return
+    void platform.system.notify(notice.title, notice.body).catch((e: unknown) => set({ toast: errorMessage(e) }))
+    void platform.system.alert(kind, notifyPolicyOf(prefs).sound).catch((e: unknown) => set({ toast: `Could not alert: ${errorMessage(e)}` }))
   })
 }
 
-function raisesHere(event: string | undefined): Promise<boolean> {
-  return event === undefined ? Promise.resolve(true) : firstToRaise(event)
+const alertKind = (it: InboxItem): AlertKind => (needsAnswer(it) ? 'approval' : it.arrival ? 'done' : 'error')
+
+export function raiseLine(id: string, line: string, set: StoreSet): void {
+  set((s) => ({ raised: [...s.raised.filter((r) => r.id !== id), { id, line }] }))
 }
 
-function pushNotice(set: (fn: (s: AppState) => Partial<AppState>) => void, notice: Notice): void {
-  set((s) => {
-    const at = s.notices.findIndex((n) => n.sessionId === notice.sessionId)
-    if (at === -1) return { notices: [...s.notices, notice] }
-    const notices = [...s.notices]
-    notices[at] = notice
-    return { notices }
-  })
+export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet, same: (it: InboxItem) => boolean = () => true): void {
+  const row = () => computeInbox(get()).find((it) => it.id === id && same(it))
+  const it = row()
+  if (!it) return
+  const { appFocused, prefs, machines, sessions } = get()
+  const machine = sessions[id]?.machine
+  const line = inboxLine(it, Date.now(), machine ? `${it.name} on ${machineNameOf(machines, machine)}` : it.name)
+  raiseLine(id, line, set)
+  const notice = mailNotification({ from: CENTRALU, needsReply: needsAnswer(it), preview: line }, { appFocused, policy: notifyPolicyOf(prefs) })
+  if (notice) alertPerson(notice, alertKind(it), event, set, get, () => row() !== undefined)
 }
 
-export function noticeEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet, id?: string): void {
-  if (e.type === 'approval_request' && e.detail.kind === 'agent_start') {
-    pushNotice(set, { sessionId, kind: 'agent_start', name: get().sessions[sessionId]?.name ?? sessionId, at: Date.now() })
-  }
-  if (e.type === 'question_request') {
-    pushNotice(set, { sessionId, kind: 'question', name: get().sessions[sessionId]?.name ?? sessionId, at: Date.now() })
-  }
-  if (e.type === 'approval_resolved' && get().notices.some((n) => n.sessionId === sessionId && n.kind === 'agent_start')) {
-    get().dismissNotices([sessionId])
-  }
-
-  if (e.type === 'turn_complete' && !e.turn?.compaction) {
-    const s = get()
-    const seen =
-      s.appFocused &&
-      sessionOnScreen(s, sessionId)
-    if (seen) set({ completion: { sessionId, at: Date.now() } })
-    const forPerson = inboxListing({ state: 'waiting_input', interruption: s.sessions[sessionId]?.interruption ?? null, turnBy: e.turn?.by ?? null }) !== 'never'
-    if (forPerson) pushNotice(set, { sessionId, kind: 'done', name: s.sessions[sessionId]?.name ?? sessionId, at: Date.now() })
-    if (!seen && forPerson) {
-      const policy = notifyPolicyOf(s.prefs)
-      if (policy.done && (!s.appFocused || policy.whenFocused)) {
-        void raisesHere(id === undefined ? undefined : `done:${id}`).then((first) => {
-          if (!first) return
-          void get()
-            .platform?.system.alert('done', policy.sound)
-            .catch((err: unknown) => set({ toast: `Could not alert: ${errorMessage(err)}` }))
-        })
-      }
-    }
-
-    const projectId = s.sessions[sessionId]?.projectId
-    if (projectId) get().refreshProjectGit(projectId)
-  }
+const eventKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string | undefined): string => {
+  if (sharedCause) return what
+  return `${what}:${s.id}:${what.startsWith('card:') ? '' : (id ?? s.lastSeq)}`
 }
 
-function waitKind(e: NormalizedEvent, s: SessionSummary): Notice['kind'] {
-  if (s.state === 'error') return 'error'
-  if (e.type === 'approval_request' && e.detail.kind === 'agent_start') return 'agent_start'
-  if (e.type === 'question_request') return 'question'
-  return 'approval'
+export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
+  const arrival = arrivalOf(now)
+  if (!arrival || (isListedWaiting(before) && arrivalOf(before)?.what === arrival.what)) return
+  raiseRow(now.id, eventKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
 
-export function notifyStateChange(
-  e: NormalizedEvent,
-  sessionId: string,
-  cur: SessionSummary,
-  withSeq: SessionSummary,
-  set: StoreSet,
-  get: StoreGet,
-): void {
-  if (withSeq.state !== cur.state) {
-    const st = get()
-    if (!st.platform) return
-
-    const ctx = { appFocused: st.appFocused, policy: notifyPolicyOf(st.prefs) }
-
-    const named = withSeq.machine ? `${withSeq.name} on ${machineNameOf(st.machines, withSeq.machine)}` : withSeq.name
-    const notice = notificationFor({ id: sessionId, name: named, state: withSeq.state }, cur.state, ctx)
-    const card = e.type === 'approval_request' || e.type === 'question_request' ? e.requestId : undefined
-    if (notice) alertPerson(notice, card === undefined ? undefined : `${notice.kind}:${sessionId}:${card}`, set, get)
-    if (notice || withSeq.state === 'waiting_approval' || withSeq.state === 'error') {
-      pushNotice(set, { sessionId, kind: waitKind(e, withSeq), name: withSeq.name, at: Date.now() })
-    }
-    syncBadge(get)
-  }
+export function turnEnded(e: NormalizedEvent, sessionId: string, set: StoreSet, get: () => AppState): void {
+  if (e.type !== 'turn_complete' || e.turn?.compaction) return
+  const s = get()
+  if (s.appFocused && sessionOnScreen(s, sessionId)) set({ completion: { sessionId, at: Date.now() } })
+  const projectId = s.sessions[sessionId]?.projectId
+  if (projectId) s.refreshProjectGit(projectId)
 }

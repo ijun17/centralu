@@ -42,7 +42,7 @@ export function RowApproval({
 
   return (
     <div
-      className="flex min-w-0 items-center gap-x-1.5 pb-2 pl-[30px] pr-3"
+      className="flex min-w-0 items-center gap-x-1.5 pb-2 pl-3 pr-3"
       data-testid={id('approval')}
       data-request={pending.requestId}
       data-in-place={answerable || undefined}

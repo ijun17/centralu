@@ -1,6 +1,6 @@
 import type { MailParty } from '@cc/protocol/client'
 
-export function partyName(p: MailParty): string {
+export function partyName(p: Pick<MailParty, 'kind' | 'name' | 'address'>): string {
   switch (p.kind) {
     case 'person':
       return 'You'

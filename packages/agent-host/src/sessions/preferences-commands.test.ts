@@ -282,21 +282,21 @@ describe('set_preferences: appearance', () => {
 })
 
 describe('the notification switches (#1306)', () => {
-  it('are read with the other settings, without the "error" and "every session finished" ones the product dropped', async () => {
+  it('are read with the other settings, without the "error", "finished" and "every session finished" ones the product dropped', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
     expect(r.text).toContain('Notifications (set_preferences notifications)')
     expect(r.text).toContain(
-      '- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person',
+      '- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person',
     )
-    expect(r.text).not.toMatch(/error: |every session finished/)
+    expect(r.text).not.toMatch(/error: |finish/)
   })
 
   it("start from the window's workspace snapshot, which the host reads once", async () => {
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: false, error: true, done: true, allDone: true, whenFocused: false, sound: false } } })
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
-    expect(r.text).toContain('- Approval needed: off; a session finishes out of sight: on; even while the app is focused: off; sound: off')
+    expect(r.text).toContain('- New mail in the Inbox (approval): off; even while the app is focused: off; sound: off')
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true } } })
     expect(((await prefs()) as { notifyPolicy: { approval: boolean } }).notifyPolicy.approval).toBe(false)
   })
@@ -304,20 +304,20 @@ describe('the notification switches (#1306)', () => {
   it('change one switch at once with no card, the others staying, and every window is told', async () => {
     const orc = await mgr.assistantSlot.assistant()
     announced.length = 0
-    const r = await run(orc.id, 'set_preferences', { notifications: { done: false, whenFocused: true } })
+    const r = await run(orc.id, 'set_preferences', { notifications: { whenFocused: true } })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe('Now: notifications: approval on, a session finishes out of sight off, even while focused on, sound on.')
-    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: false, allDone: true, whenFocused: true, sound: true })
+    expect(r.text).toBe('Now: notifications: new mail in the Inbox on, even while focused on, sound on.')
+    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true })
     expect(announced.filter((t) => t === 'prefs_changed')).toEqual(['prefs_changed'])
     expect(card(orc.id)).toBeUndefined()
     await run(orc.id, 'set_preferences', { notifications: { whenFocused: false } })
-    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: false, allDone: true, whenFocused: false, sound: true })
+    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: true, allDone: true, whenFocused: false, sound: true })
   })
 
-  it('refuse the "error" and "every session finished" switches with the command help, changing nothing', async () => {
+  it('refuse the "error", "finished" and "every session finished" switches with the command help, changing nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const before = await prefs()
-    for (const args of [{ notifications: { error: false } }, { notifications: { allDone: false } }, { notifications: { error: true, done: false } }]) {
+    for (const args of [{ notifications: { error: false } }, { notifications: { allDone: false } }, { notifications: { done: false } }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
       expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences: .+\. Nothing ran\.\n\n## set_preferences\n/)
@@ -330,21 +330,20 @@ describe('the notification switches (#1306)', () => {
     it('asks before it is turned off, naming what stops notifying, and turns it off on Allow', async () => {
       const orc = await mgr.assistantSlot.assistant()
       const { question, r } = await answered(orc.id, { notifications: { approval: false } }, 'allow')
-      expect(question).toContain('Stop the "awaiting approval" notification?')
-      expect(question).toContain('no longer show a notice or play a sound when an agent waits for your approval')
+      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
+      expect(question).toContain('no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail')
       expect(question).toContain('an approval could go unnoticed while you are away')
-      expect(question).not.toMatch(/error|a session fails/)
       expect(r.isError).toBeFalsy()
       expect(((await prefs()) as { notifyPolicy: { approval: boolean } }).notifyPolicy.approval).toBe(false)
     })
 
     it('keeps notifying when the person denies, the other switches of the call still changing', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      const { r } = await answered(orc.id, { notifications: { approval: false, done: false } }, 'deny')
+      const { r } = await answered(orc.id, { notifications: { approval: false, whenFocused: true } }, 'deny')
       expect(r.isError).toBeFalsy()
-      expect(r.text).toContain('a session finishes out of sight off')
+      expect(r.text).toContain('even while focused on')
       expect(r.text).toContain('Not changed: Notifications: The person did not approve it, so it keeps notifying.')
-      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: true, done: false })
+      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: true, whenFocused: true })
     })
 
     it('asks under auto too, and "always" remembers nothing', async () => {
@@ -360,14 +359,14 @@ describe('the notification switches (#1306)', () => {
     it('asks nothing for one already off, and writes nothing the card did not name', async () => {
       const orc = await mgr.assistantSlot.assistant()
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: false } } })
-      const off = await run(orc.id, 'set_preferences', { notifications: { approval: false, done: false } })
+      const off = await run(orc.id, 'set_preferences', { notifications: { approval: false, whenFocused: false } })
       expect(off.isError).toBeFalsy()
       expect(card(orc.id)).toBeUndefined()
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: true } } })
       await answered(orc.id, { notifications: { approval: false } }, 'allow', async () => {
-        await rpc('prefs.set', { patch: { notifyPolicy: { done: true } } })
+        await rpc('prefs.set', { patch: { notifyPolicy: { whenFocused: true } } })
       })
-      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: false, done: true })
+      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: false, whenFocused: true })
     })
 
     it('asks when the switches cannot be read, as if it were on', async () => {
@@ -375,13 +374,13 @@ describe('the notification switches (#1306)', () => {
       mgr.late.window.set((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: false } } })
       const { question } = await answered(orc.id, { notifications: { approval: false } }, 'deny')
-      expect(question).toContain('Stop the "awaiting approval" notification?')
+      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
     })
 
     it('asks nothing for turning it on, or for any other switch', async () => {
       const orc = await mgr.assistantSlot.assistant()
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: false } } })
-      const on = await run(orc.id, 'set_preferences', { notifications: { approval: true, done: false, whenFocused: true } })
+      const on = await run(orc.id, 'set_preferences', { notifications: { approval: true, whenFocused: true } })
       expect(on.isError).toBeFalsy()
       expect(card(orc.id)).toBeUndefined()
     })
@@ -400,10 +399,10 @@ describe('the notification switches (#1306)', () => {
 
     it('stays on when the person denies, and the other switches of the call still change', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      const { r } = await answered(orc.id, { notifications: { sound: false, done: false } }, 'deny')
+      const { r } = await answered(orc.id, { notifications: { sound: false, whenFocused: true } }, 'deny')
       expect(r.isError).toBeFalsy()
       expect(r.text).toContain('Not changed: Notifications: The person did not approve it, so the sound stays on.')
-      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ sound: true, done: false })
+      expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ sound: true, whenFocused: true })
     })
 
     it('asks under auto too, and "always" remembers nothing', async () => {
@@ -418,7 +417,7 @@ describe('the notification switches (#1306)', () => {
     it('is one card with the approval notification, and a denial keeps both on', async () => {
       const orc = await mgr.assistantSlot.assistant()
       const { question, r } = await answered(orc.id, { notifications: { approval: false, sound: false } }, 'deny')
-      expect(question).toContain('Stop the "awaiting approval" notification?')
+      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
       expect(question).toContain('The sound is also turned off')
       expect(r.isError).toBe(true)
       expect(r.text).toContain('the approval notification and the sound stay on')
@@ -453,9 +452,9 @@ describe('the notification switches (#1306)', () => {
 
   it('merge into what the window saved meanwhile: a patch carrying one switch does not undo another', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    await rpc('prefs.set', { patch: { notifyPolicy: { whenFocused: true } } })
-    await run(orc.id, 'set_preferences', { notifications: { done: false } })
-    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: false, allDone: true, whenFocused: true, sound: true })
+    await rpc('prefs.set', { patch: { notifyPolicy: { sound: false } } })
+    await run(orc.id, 'set_preferences', { notifications: { whenFocused: true } })
+    expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: false })
   })
 
   it('refuse a switch that does not exist, one that is not a boolean, and an empty list, changing nothing', async () => {
@@ -473,9 +472,9 @@ describe('the notification switches (#1306)', () => {
 
   it('go with the other changes of one call, and a switch the window would refuse is refused as the window refuses it', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { textSize: 1.1, notifications: { done: false } })
+    const r = await run(orc.id, 'set_preferences', { textSize: 1.1, notifications: { whenFocused: true } })
     expect(r.text).toContain('Now: text size 1.1.')
-    expect(r.text).toContain('a session finishes out of sight off')
+    expect(r.text).toContain('even while focused on')
     await expect(rpc('prefs.set', { patch: { notifyPolicy: { sound: 'loud' } } })).rejects.toThrow(/sound/)
   })
 })

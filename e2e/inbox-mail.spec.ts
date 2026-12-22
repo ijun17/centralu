@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup, newSession } from './fixtures/control.js'
+import { setup, newSession, failTurn } from './fixtures/control.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const PARSER = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
@@ -141,24 +141,24 @@ test('Inbox: a session’s mail shows under that session’s header: the mail, i
   await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
 })
 
-test('Inbox: a finished turn’s row shows only that turn’s last answer beside the list, and marks nothing read there (#2728)', async ({ page }) => {
+test('Inbox: a row of a turn that failed shows only that turn’s last answer beside the list, and marks nothing read there (#2728)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha', 'Finished task')
+  const sid = await newSession(page, 'alpha', 'Failed task')
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => {
     const m = (window as any).__mock
-    m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'All done, the tests pass.' })
-    m.emit({ type: 'turn_complete', sessionId: s })
+    m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'Two of three tests pass.' })
+    m.emit({ type: 'error', sessionId: s, error: { code: 'internal', message: 'boom', retryable: false } })
   }, sid)
   await page.getByTestId('counter').click()
-  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Finished task')
-  await expect(right(page).getByTestId('last-answer')).toContainText('All done, the tests pass.')
+  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Failed task')
+  await expect(right(page).getByTestId('last-answer')).toContainText('Two of three tests pass.')
   await expect(right(page).getByTestId('msg-user')).toHaveCount(0)
   await expect(right(page).getByTestId('prompt-input')).toHaveCount(0)
   await page.waitForTimeout(3500)
-  await expect(page.getByTestId(`inbox-item-${sid}`)).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${sid}`)).toBeVisible()
   await page.keyboard.press('d')
-  await expect(page.getByTestId(`inbox-item-${sid}`)).toHaveCount(0)
+  await expect(page.getByTestId(`mail-waiting-${sid}`)).toHaveCount(0)
 })
 
 test('Inbox: narrow, opening a row covers the list with its pane, Back and Esc go back to the list, and Open session goes to it', async ({ page }) => {
@@ -281,10 +281,10 @@ test('Inbox: a mail waiting on the person is a row above the sessions, and a pic
   const row = page.getByTestId(`mail-waiting-${asked}`)
   await expect(row).toContainText('Parser')
   await expect(row).not.toContainText('Waiting on you')
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'question')
+  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'answer')
   await page.getByTestId(`mail-ask-choices-${asked}-2`).click()
   await expect(row).toHaveCount(0)
-  await expect(page.getByTestId('counter')).not.toHaveAttribute('data-edge', 'question')
+  await expect(page.getByTestId('counter')).not.toHaveAttribute('data-edge', 'answer')
 })
 
 test('Inbox: wide, a mail opened from its row and answered there leaves the pane to the cursor’s row (B17)', async ({ page }) => {
@@ -510,14 +510,8 @@ test('Inbox: with no mail waiting, the list says nothing waits and keeps every m
 
 test('Inbox: the cursor takes the top row on open, follows it as rows arrive, and walks the cards too', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  const done = async (id: string) =>
-    page.evaluate((sid) => {
-      const m = (window as any).__mock
-      m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'done, over to you' })
-      m.emit({ type: 'turn_complete', sessionId: sid })
-    }, id)
   const older = await newSession(page, 'alpha', 'older task')
-  await done(older)
+  await failTurn(page, older)
   const asked = await seed(page, { from: PARSER, body: 'main or release?' })
   await page.getByTestId('counter').click()
   const cursorOn = (testId: string) => expect(page.locator(`[data-cursor][data-testid="${testId}"], [data-cursor] [data-testid="${testId}"]`)).toHaveCount(1)
@@ -526,13 +520,13 @@ test('Inbox: the cursor takes the top row on open, follows it as rows arrive, an
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('inbox')).toBeHidden()
   const newer = await newSession(page, 'alpha', 'newer task')
-  await done(newer)
+  await failTurn(page, newer)
   await page.getByTestId('counter').click()
   await cursorOn(`mail-waiting-${asked}`)
   await page.keyboard.press('j')
-  await cursorOn(`inbox-item-${newer}`)
+  await cursorOn(`mail-waiting-${newer}`)
   await page.keyboard.press('j')
-  await cursorOn(`inbox-item-${older}`)
+  await cursorOn(`mail-waiting-${older}`)
   await expect(right(page).getByTestId('pane-compact-name')).toHaveText('older task')
   await page.keyboard.press('k')
   await page.keyboard.press('k')
@@ -619,22 +613,16 @@ test('A button inside a fold that is opening stays where it ends when focus brin
 
 test('Inbox: a wait arriving above the cursor, then the cursor row done: the cursor lands on that row neighbour', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  const done = async (id: string) =>
-    page.evaluate((sid) => {
-      const m = (window as any).__mock
-      m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'done, over to you' })
-      m.emit({ type: 'turn_complete', sessionId: sid })
-    }, id)
   const oldest = await newSession(page, 'alpha', 'oldest task')
-  await done(oldest)
+  await failTurn(page, oldest)
   const middle = await newSession(page, 'alpha', 'middle task')
-  await done(middle)
+  await failTurn(page, middle)
   const arriving = await newSession(page, 'alpha', 'arriving task')
   await page.getByTestId('counter').click()
-  const cursorOn = (id: string) => expect(page.locator('[data-cursor]').getByTestId(`inbox-item-${id}`)).toHaveCount(1)
+  const cursorOn = (id: string) => expect(page.locator('[data-cursor]').getByTestId(`mail-waiting-${id}`)).toHaveCount(1)
   await cursorOn(middle)
-  await done(arriving)
-  await expect(page.getByTestId(`inbox-item-${arriving}`)).toBeVisible()
+  await failTurn(page, arriving)
+  await expect(page.getByTestId(`mail-waiting-${arriving}`)).toBeVisible()
   await cursorOn(middle)
   await page.keyboard.press('d')
   await cursorOn(oldest)

@@ -1,3 +1,4 @@
+import { failureLine } from '@cc/protocol'
 import { systemStoppingQueries } from '../os.js'
 import { realOs } from '../os/real.js'
 
@@ -64,10 +65,20 @@ const inSystemEnd = (end: SystemEnd | null | undefined, ts: number): boolean =>
 export const cutBySystemEnd = (end: SystemEnd | null | undefined, lastTs: number | undefined): boolean =>
   !!end && (lastTs === undefined || lastTs <= end.at + SYSTEM_END_TAIL_MS)
 
-function errorCodeOf(payload: unknown): string | undefined {
+function errorOf(payload: unknown): { code: string; message: string } | undefined {
   if (typeof payload !== 'object' || payload === null || !('type' in payload) || payload.type !== 'error') return undefined
-  const error = 'error' in payload ? payload.error : undefined
-  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : ''
+  const error = 'error' in payload && typeof payload.error === 'object' && payload.error !== null ? payload.error : {}
+  return {
+    code: 'code' in error && typeof error.code === 'string' ? error.code : '',
+    message: 'message' in error && typeof error.message === 'string' ? error.message : '',
+  }
+}
+
+const errorCodeOf = (payload: unknown): string | undefined => errorOf(payload)?.code
+
+export function lastErrorIn(rows: readonly { payload: unknown }[]): string | null {
+  const last = rows.findLast((r) => errorOf(r.payload) !== undefined)
+  return (last && failureLine(errorOf(last.payload)?.message ?? '')) || null
 }
 
 export function crashedInSystemEnd(s: { state: string }, rows: readonly { ts: number; payload: unknown }[], end: SystemEnd | null | undefined): boolean {

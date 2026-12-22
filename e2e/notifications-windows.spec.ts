@@ -37,7 +37,7 @@ test('two windows raise one notification for one mail, and none for a change tha
   expect(both.reduce((n, r) => n + r.notifications, 0)).toBe(2)
 })
 
-test('two windows raise one notification for an approval and one for a finished turn, though they count the session apart', async ({ page, context }) => {
+test('two windows raise one notification for an approval and one for an error, though they count the session apart', async ({ page, context }) => {
   const other = await context.newPage()
   await openWindow(page)
   await openWindow(other)
@@ -58,7 +58,7 @@ test('two windows raise one notification for an approval and one for a finished 
   await expect.poll(alerts).toBe(1)
 
   await both({ type: 'approval_resolved', seq: 6, requestId: 'r1', decision: 'allow' }, 'e1:4')
-  await both({ type: 'turn_complete' }, 'e1:5')
+  await both({ type: 'error', seq: 7, error: { code: 'internal', message: 'boom', retryable: false } }, 'e1:5')
   await expect.poll(alerts).toBe(2)
   await page.waitForTimeout(600)
   expect(await alerts()).toBe(2)

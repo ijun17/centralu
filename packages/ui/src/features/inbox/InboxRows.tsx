@@ -2,12 +2,10 @@ import { useMemo } from 'react'
 import { chainRoot } from '@cc/protocol/client'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
-import { projectLabelOf } from '../../store/names.js'
 import { useStore } from '../../store/store.js'
 import { FoldedGroup } from './FoldedGroup.jsx'
 import { InboxGroup } from './InboxGroup.jsx'
-import { InboxSessionRow } from './InboxSessionRow.jsx'
-import { answersRow, mailChains, type WaitingRow } from './inboxList.js'
+import { answersRow, mailChains, type InboxRow } from './inboxList.js'
 import { MailRow, WaitingMailRow } from './MailRows.jsx'
 import { useLeavingCards } from './useLeavingCards.js'
 
@@ -21,17 +19,18 @@ export function InboxRows({
   cursor,
   settled,
   show,
+  openSession,
   everythingOpen,
   onToggleEverything,
 }: {
-  list: readonly WaitingRow[]
+  list: readonly InboxRow[]
   cursor: number
   settled: boolean
-  show: (row: WaitingRow, place: number) => void
+  show: (row: InboxRow, place: number) => void
+  openSession: (id: string) => void
   everythingOpen: boolean
   onToggleEverything: () => void
 }) {
-  const projects = useStore((s) => s.projects)
   const mail = useStore((s) => s.mail)
   const loadOlderMail = useStore((s) => s.loadOlderMail)
   const shownRows = useLeavingCards(list)
@@ -47,20 +46,17 @@ export function InboxRows({
         const rows = shownRows.filter(({ row }) => answersRow(row) === answers)
         return (
           <InboxGroup key={testId} title={title} testId={testId} count={list.filter((row) => answersRow(row) === answers).length} shown={rows.length > 0}>
-            {rows.map(({ row, place }) =>
-              row.kind === 'mail' ? (
-                <WaitingMailRow key={`m:${row.mail.id}`} mail={row.mail} active={place === cursor} leaving={place === null} onClick={() => place !== null && show(row, place)} />
-              ) : (
-                <InboxSessionRow
-                  key={row.item.id}
-                  it={row.item}
-                  project={projectLabelOf(projects, row.item.projectId)}
-                  active={place === cursor}
-                  settled={settled}
-                  onOpen={() => place !== null && show(row, place)}
-                />
-              ),
-            )}
+            {rows.map(({ row, place }) => (
+              <WaitingMailRow
+                key={row.mail.id}
+                row={row}
+                active={place === cursor}
+                leaving={place === null}
+                settled={settled}
+                onShow={() => place !== null && show(row, place)}
+                onOpen={() => openSession(row.mail.id)}
+              />
+            ))}
           </InboxGroup>
         )
       })}
@@ -83,5 +79,5 @@ export function InboxRows({
 }
 
 function Nothing() {
-  return <EmptyState form="pane" className="px-4 py-10" testId="inbox-empty" title="Nothing waiting" hint="Finished agents and mail that needs your reply show up here" />
+  return <EmptyState form="pane" className="px-4 py-10" testId="inbox-empty" title="Nothing waiting" hint="Approvals, questions, errors and mail from your agents show up here" />
 }

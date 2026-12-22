@@ -292,12 +292,11 @@ test('a finished session opened from the inbox that is in the grid goes to that 
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done over here' })
-    m.emit({ type: 'turn_complete', sessionId: id })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
   }, b)
 
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${b}`).click()
+  await page.getByTestId(`mail-waiting-${b}`).click()
   await page.getByTestId('pane-open-session').click()
 
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('grid')
@@ -328,12 +327,11 @@ test('a session that is not in the grid still goes to the focus view when opened
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done outside' })
-    m.emit({ type: 'turn_complete', sessionId: id })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
   }, outside)
 
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${outside}`).click()
+  await page.getByTestId(`mail-waiting-${outside}`).click()
   await page.getByTestId('pane-open-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(outside)
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('focus')

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
-import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
+import { setup, newSession, injectApproval, emitEvent, inboxRows } from './fixtures/control.js'
 import { entrancesOver } from './fixtures/motion.js'
 import { openMock } from './fixtures/mock-page.js'
 
@@ -405,7 +405,7 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
   await injectApproval(page, 0, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' })
 
   await page.getByTestId('counter').click()
-  await page.locator('[data-testid^="inbox-item-"]').first().click()
+  await inboxRows(page).first().click()
   await page.getByTestId('pane-open-session').click()
   await expect(page.getByTestId('inbox')).toBeHidden()
 

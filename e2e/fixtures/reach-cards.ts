@@ -186,11 +186,6 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('assistant-child-row-orc-child-2')).toContainText('An older lookup')
     })
 
-    const agentNotice = (page: Page, id: string) =>
-      page.evaluate(
-        (sid) => ((window as any).__store.getState().notices as { sessionId: string; kind: string }[]).some((n) => n.sessionId === sid && n.kind === 'agent_start'),
-        id,
-      )
     const nameOf = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].name as string, id)
 
     test('a card raised in a session off screen is told in the inbox capsule, and the inbox opens it', async ({ page }) => {
@@ -200,24 +195,22 @@ export function reachCardsTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
       await agentCard(page, caller, consumer, 'ag-off')
       await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} wants to start an agent`)
-      await expect(page.getByTestId('notice')).toHaveCount(0)
       await page.getByTestId('counter').click()
-      await page.getByTestId(`inbox-item-${caller}`).click()
+      await page.getByTestId(`mail-waiting-${caller}`).click()
       await page.getByTestId('pane-open-session').click()
       await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
       await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
-      expect(await agentNotice(page, caller)).toBe(true)
     })
 
-    test('a card answered elsewhere takes its notice away', async ({ page }) => {
+    test('a card answered elsewhere takes its row away', async ({ page }) => {
       const { caller, consumer } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
       await newSession(page, 'consumer')
       await agentCard(page, caller, consumer, 'ag-else')
-      await expect.poll(() => agentNotice(page, caller)).toBe(true)
+      await expect(page.getByTestId('count-waiting')).toHaveText('1')
       await emit(page, caller, { type: 'approval_resolved', requestId: 'ag-else', decision: 'allow' })
-      await expect.poll(() => agentNotice(page, caller)).toBe(false)
+      await expect(page.getByTestId('count-waiting')).toHaveText('0')
     })
 
     test('a card raised in the session on screen is told in the capsule too, in its own words', async ({ page }) => {
@@ -226,7 +219,6 @@ export function reachCardsTests(): void {
       await agentCard(page, caller, consumer, 'ag-on')
       await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
       await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} wants to start an agent`)
-      await expect(page.getByTestId('notice')).toHaveCount(0)
     })
 
     test('the child links back to the session that started it, by name', async ({ page }) => {

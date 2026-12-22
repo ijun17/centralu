@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MailParty, SessionState } from '@cc/protocol'
-import { DEFAULT_NOTIFY_POLICY, badgeCount, mailNotification, notificationFor, readNotifyPolicy } from './notify.js'
+import type { MailParty } from '@cc/protocol'
+import { DEFAULT_NOTIFY_POLICY, mailNotification, readNotifyPolicy } from './notify.js'
 
 describe('readNotifyPolicy: the policy a snapshot from another build holds (#384)', () => {
   it('an older snapshot without a later switch takes that switch on by default, not off', () => {
@@ -20,55 +20,17 @@ describe('readNotifyPolicy: the policy a snapshot from another build holds (#384
   })
 })
 
-const s = (state: SessionState, name = 'session') => ({ id: 's1', name, state })
 const bg = { appFocused: false }
-
-describe('immediate notifications (approvals only)', () => {
-  it('notifies on a transition to waiting for approval', () => {
-    expect(notificationFor(s('waiting_approval'), 'working', bg)).toMatchObject({ kind: 'approval' })
-  })
-
-  it('does not notify on a transition to error, whatever its switch says', () => {
-    expect(notificationFor(s('error'), 'working', { ...bg, policy: { ...DEFAULT_NOTIFY_POLICY, error: true } })).toBeNull()
-  })
-
-  it('does not notify for awaiting response (badge only — it is not urgent)', () => {
-    expect(notificationFor(s('waiting_input'), 'working', bg)).toBeNull()
-  })
-
-  it('does not notify when the state is unchanged (only once, even when the same event repeats)', () => {
-    expect(notificationFor(s('waiting_approval'), 'waiting_approval', bg)).toBeNull()
-  })
-
-  it('does not notify when the app is right in front of you (a notification while you are looking is noise)', () => {
-    expect(notificationFor(s('waiting_approval'), 'working', { appFocused: true })).toBeNull()
-  })
-
-  it('a policy can turn on notifications in the foreground', () => {
-    const ctx = { appFocused: true, policy: { ...DEFAULT_NOTIFY_POLICY, whenFocused: true } }
-    expect(notificationFor(s('waiting_approval'), 'working', ctx)).toMatchObject({ kind: 'approval' })
-  })
-
-  it('the notification body includes the session name (you have to know which session it is to act)', () => {
-    expect(notificationFor(s('waiting_approval', 'auth refactor'), 'working', bg)?.body).toContain('auth refactor')
-  })
-})
-
-describe('dock badge', () => {
-  it('counts only approvals and errors (awaiting response does not go on the badge)', () => {
-    expect(badgeCount({ approval: 2, error: 1 })).toBe(3)
-    expect(badgeCount({ approval: 0, error: 0 })).toBe(0)
-  })
-})
 
 describe('mail to the person (#1630)', () => {
   const planner: MailParty = { address: 'session:s1', kind: 'session', sessionId: 's1', name: 'Planner', state: null }
   const centralu: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
-  it('every mail raises one, one that needs a reply too; focus follows the setting, and the approval switch does not', () => {
-    expect(mailNotification({ from: planner, needsReply: false, preview: 'The build is green' }, bg)).toEqual({ kind: 'mail', title: 'Mail from Planner', body: 'The build is green' })
-    expect(mailNotification({ from: centralu, needsReply: false, preview: 'Centralu refused mail' }, bg)).toMatchObject({ kind: 'mail', title: 'Mail from Centralu' })
-    expect(mailNotification({ from: planner, needsReply: true, preview: 'Which branch?' }, bg)).toEqual({ kind: 'mail', title: 'Question from Planner', body: 'Which branch?' })
-    expect(mailNotification({ from: planner, needsReply: true, preview: 'x' }, { ...bg, policy: { ...DEFAULT_NOTIFY_POLICY, approval: false } })).not.toBeNull()
+  it('every mail raises one, one that needs a reply too; the one switch and focus silence it (owner, 2026-12-22)', () => {
+    expect(mailNotification({ from: planner, needsReply: false, preview: 'The build is green' }, bg)).toEqual({ title: 'Mail from Planner', body: 'The build is green' })
+    expect(mailNotification({ from: centralu, needsReply: false, preview: 'Centralu refused mail' }, bg)).toMatchObject({ title: 'Mail from Centralu' })
+    expect(mailNotification({ from: planner, needsReply: true, preview: 'Which branch?' }, bg)).toEqual({ title: 'Question from Planner', body: 'Which branch?' })
+    expect(mailNotification({ from: planner, needsReply: true, preview: 'x' }, { ...bg, policy: { ...DEFAULT_NOTIFY_POLICY, approval: false } })).toBeNull()
+    expect(mailNotification({ from: planner, needsReply: true, preview: 'x' }, { ...bg, policy: { ...DEFAULT_NOTIFY_POLICY, done: false, error: false } })).not.toBeNull()
     expect(mailNotification({ from: planner, needsReply: false, preview: 'x' }, { appFocused: true })).toBeNull()
     expect(mailNotification({ from: planner, needsReply: false, preview: 'x' }, { appFocused: true, policy: { ...DEFAULT_NOTIFY_POLICY, whenFocused: true } })).not.toBeNull()
   })

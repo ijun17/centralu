@@ -1,20 +1,18 @@
-import { appArrivalCandidates, buildInbox, listedState, pendingProposals, proposalCandidates, type InboxCandidate, type InboxItem, type SessionSummary } from '@cc/core'
+import { appArrivalCandidates, buildInbox, countWaiting, listedState, pendingProposals, proposalCandidates, type InboxCandidate, type InboxItem, type WaitingCounts } from '@cc/core'
 import type { AppState } from './state.js'
 
-const toCandidate = (x: SessionSummary) => ({
-  id: x.id, projectId: x.projectId, name: x.name,
-  state: listedState(x),
-  asking: x.pendingQuestions.length > 0,
-  waitingSince: x.waitingSince, lastSeq: x.lastSeq, lastReadSeq: x.lastReadSeq,
-  preview: x.preview, interruption: x.interruption ?? null, turnBy: x.turnBy ?? null,
-})
-
 export function candidates(state: Pick<AppState, 'sessions' | 'mcpProposals' | 'skillProposals' | 'appArrivals'>): InboxCandidate[] {
-  return [...Object.values(state.sessions).map(toCandidate), ...proposalCandidates(pendingProposals(state)), ...appArrivalCandidates(state.appArrivals)]
+  return [...Object.values(state.sessions).map((s) => ({ ...s, state: listedState(s) })), ...proposalCandidates(pendingProposals(state)), ...appArrivalCandidates(state.appArrivals)]
 }
 
 export function computeInbox(state: AppState, now = Date.now()): InboxItem[] {
   return buildInbox(candidates(state), now)
+}
+
+export function inboxCounts(state: AppState): WaitingCounts {
+  const own = countWaiting(candidates(state))
+  const mail = state.mail?.waiting.length ?? 0
+  return { ...own, total: own.total + mail, answers: own.answers + mail }
 }
 
 export function currentWaitingId(state: AppState): string | null {
@@ -24,4 +22,3 @@ export function currentWaitingId(state: AppState): string | null {
   }
   return state.focusedSessionId
 }
-

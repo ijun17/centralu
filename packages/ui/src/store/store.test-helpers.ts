@@ -90,7 +90,7 @@ export function resetStore() {
     startingSessions: {},
     wakeError: {},
     wakeLocked: {},
-    notices: [],
+    raised: [],
     mail: null,
     mailOpen: null,
     mailPeeks: {},

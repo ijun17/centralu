@@ -21,6 +21,7 @@ import { onExternalAppListChanged } from '../../packages/agent-host/src/apps/app
 import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { randomBytes } from 'node:crypto'
+import { MAIL_TEXTS } from '../../packages/agent-host/src/tools/mail-texts.js'
 import { hubSelfId } from '../../packages/agent-host/src/links/self-id.js'
 
 const { values } = parseArgs({
@@ -32,6 +33,7 @@ const { values } = parseArgs({
     'ssh-links': { type: 'string' },
     'hub-version': { type: 'string' },
     agent: { type: 'string' },
+    mail: { type: 'boolean' },
   },
 })
 
@@ -39,6 +41,7 @@ const token = values.token!
 const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
+const mail = values.mail ? mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: (e) => server.broadcast(e) }) : null
 mgr.projects.creation.home.set(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {
@@ -121,7 +124,7 @@ const views: ViewHost = new ViewHost({
   remote: linkedViews((method, params) => router.handle(method, params)),
 })
 const router: Router = new Router({ routes: ROUTES,
-  local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views }),
+  local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views, ...(mail ? { mailPerson: mail.person } : {}) }),
   machines: () => links.all(),
   order: storeProjectOrder(store),
 })

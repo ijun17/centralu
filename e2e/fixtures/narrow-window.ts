@@ -39,14 +39,11 @@ export function narrowWindowTests() {
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(420)
     for (const id of [`inbox-continue-${s}`, `inbox-done-${s}`]) await expectWhole(page, page.getByTestId(id), inbox)
-    const name = page.getByTestId(`inbox-item-${s}`)
-    const dot = (await name.locator('[data-testid^="dot-"]').boundingBox())!
-    for (const part of [name.getByText('Stopped: Centralu quit or restarted'), name.locator('.readout')]) {
-      await expectWhole(page, part, name)
-      expect((await part.boundingBox())!.y).toBeGreaterThan(dot.y + dot.height)
-    }
-    const project = (await name.getByText(PROJECT).boundingBox())!
-    expect(project.y).toBeLessThan(dot.y + dot.height)
+    const row = page.getByTestId(`mail-waiting-${s}`)
+    const text = page.getByTestId(`mail-waiting-text-${s}`)
+    await expect(text).toContainText('stopped because Centralu quit or restarted')
+    for (const part of [text, row.locator('.readout')]) await expectWhole(page, part, row)
+    expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
   })
 
   test('at 420 px the sidebar leaves the row to the conversation, which still takes a message (#2455, #2985)', async ({ page }) => {

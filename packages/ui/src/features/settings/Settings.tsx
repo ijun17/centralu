@@ -159,8 +159,7 @@ export function Settings() {
                 <SettingsGroup title="Notify me">
                   {(
                     [
-                      ['approval', 'Awaiting approval', 'When an agent is blocked'],
-                      ['done', 'A session finishes out of sight', null],
+                      ['approval', 'New mail in the Inbox', 'Approvals, questions, errors and mail from your agents'],
                       ['whenFocused', 'Notify even when the app is focused', null],
                       ['sound', 'Play a sound', 'The one signal that reaches the next room'],
                     ] as [keyof NotifyPolicy, string, string | null][]

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newSession, setup } from './fixtures/control.js'
+import { failTurn, inboxRows, newSession, setup } from './fixtures/control.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = (sid: string, name: string) => ({ address: `session:mock/${sid}`, kind: 'session', sessionId: sid, name, state: 'idle' })
@@ -48,7 +49,7 @@ test('a question’s row shows its card alone', async ({ page }) => {
   await noConversation(page)
 })
 
-test('a finished turn’s row shows its last answer bubble only, and one that ended without words says so', async ({ page }) => {
+test('a failed turn’s row shows its line and its last answer only, and one that ended without words says so', async ({ page }) => {
   await wide(page)
   const said = await newSession(page, 'alpha', 'Said')
   const silent = await newSession(page, 'alpha', 'Silent')
@@ -56,32 +57,39 @@ test('a finished turn’s row shows its last answer bubble only, and one that en
   await page.evaluate(
     ([a, b]) => {
       const m = (window as any).__mock
+      const error = { code: 'internal', message: 'boom', retryable: false }
       m.emit({ type: 'message_delta', sessionId: a, role: 'assistant', text: 'An earlier answer.' })
       m.emit({ type: 'tool_call', sessionId: a, callId: 'c1', summary: { tool: 'Read', title: 'notes.md', paths: [] } })
       m.emit({ type: 'tool_result', sessionId: a, callId: 'c1', ok: true, summary: 'read' })
       m.emit({ type: 'message_delta', sessionId: a, role: 'assistant', text: 'The last answer.' })
-      m.emit({ type: 'turn_complete', sessionId: a })
+      m.emit({ type: 'error', sessionId: a, error })
       m.emit({ type: 'tool_call', sessionId: b, callId: 'c2', summary: { tool: 'Read', title: 'notes.md', paths: [] } })
       m.emit({ type: 'tool_result', sessionId: b, callId: 'c2', ok: true, summary: 'read' })
-      m.emit({ type: 'turn_complete', sessionId: b })
+      m.emit({ type: 'error', sessionId: b, error })
     },
     [said, silent],
   )
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${said}`).click({ position: { x: 40, y: 12 } })
+  await page.getByTestId(`mail-waiting-${said}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer')).toHaveText(/The last answer\./)
   await expect(right(page).getByTestId('last-answer')).not.toContainText('An earlier answer.')
+  await expect(right(page).getByTestId(`mail-bubble-${said}`)).toContainText(/ stopped with an error: boom$/)
   await noConversation(page)
-  await page.getByTestId(`inbox-item-${silent}`).click({ position: { x: 40, y: 12 } })
+  await page.getByTestId(`mail-waiting-${silent}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer-none')).toContainText('No answer in words')
 })
 
-test('a row with no session says it opens on its own screen', async ({ page }) => {
+test('a proposal’s row shows its line, and Review goes to its card', async ({ page }) => {
   await wide(page)
   await page.evaluate(() => (window as any).__mock.saveProposal({ mcp: { name: 'github', command: 'npx', args: ['github-mcp'] } }))
   await page.getByTestId('counter').click()
-  await expect(page.locator('[data-testid^="inbox-item-proposal:"]')).toHaveCount(1)
-  await expect(right(page).getByTestId('inbox-pane-empty')).toContainText('Opens on its own screen')
+  const id = 'proposal:mcp:github'
+  await page.getByTestId(`mail-waiting-${id}`).click()
+  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(right(page).getByTestId(`mail-bubble-${id}`)).toContainText('The assistant wants to install the MCP server github')
+  await right(page).getByTestId(`pane-open-${id}`).click()
+  await expect(page.getByTestId('inbox')).toBeHidden()
+  expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('assistant')
 })
 
 test('the cursor on a mail reads it and shows its direct replies; moving on shows the next, with its own', async ({ page }) => {
@@ -164,7 +172,7 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
   await expect(right(page).getByTestId('mail-reply')).toHaveValue('')
 })
 
-test('typing in a reply box redraws the box, never the mail’s pane (docs/architecture.md §1.1)', async ({ page }) => {
+test('typing in a reply box, or a row that joins the list beside it, never redraws the mail’s pane (docs/architecture.md §1.1)', async ({ page }) => {
   await page.addInitScript(() => {
     const NAMES = ['MailView', 'ReplyBox']
     const w = window as never as { __renders: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
@@ -204,6 +212,7 @@ test('typing in a reply box redraws the box, never the mail’s pane (docs/archi
     }
   })
   await wide(page)
+  const other = await newSession(page, 'alpha', 'Cleaner')
   const sid = await newSession(page, 'alpha', 'Lexer')
   await seed(page, { from: party(sid, 'Lexer'), body: 'Keep it?' })
   await page.getByTestId('counter').click()
@@ -215,6 +224,8 @@ test('typing in a reply box redraws the box, never the mail’s pane (docs/archi
   })
   await box.pressSequentially('abcde')
   await expect(box).toHaveValue('abcde')
+  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' }, 'r1'), other)
+  await expect(page.getByTestId(`inbox-approve-allow-${other}`)).toBeEnabled()
   const renders = await page.evaluate(() => (window as never as { __renders: Record<string, number> }).__renders)
   expect(renders.ReplyBox).toBeGreaterThanOrEqual(5)
   expect(renders.MailView).toBe(0)
@@ -270,7 +281,70 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await expect(right(page).getByTestId(`mail-bubble-${reply}`)).toContainText('Did WebKit pass?')
 })
 
-async function finishedUnread(page: Page): Promise<string> {
+test('the rows read as mail: at most two lines each, a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {
+  await wide(page)
+  const names = ['Checkout flow: payment retries and the declined-card message for the new provider', 'Deploy', 'Docs', 'Parser', 'Search']
+  const ids: string[] = []
+  for (const n of names) {
+    const id = await newSession(page, 'alpha')
+    await page.evaluate(([s, title]) => (window as any).__mock.emit({ type: 'session_title', sessionId: s, title, auto: false }), [id, n] as const)
+    ids.push(id)
+  }
+  const [long, deploy, docs, parser, search] = ids as [string, string, string, string, string]
+  await newSession(page, 'alpha', 'In front')
+  await failTurn(page, long, 'The request failed after four tries because the provider answered with a page instead of data. '.repeat(4), 'Three of four calls went through.')
+  await page.evaluate(
+    ([a, b, c, d, at]) => {
+      const m = (window as any).__mock
+      m.saveProposal({ mcp: { name: 'github', command: 'npx', args: ['github-mcp'] } })
+      m.emit({ type: 'interruption', sessionId: a, interruption: { reason: 'network', at: Date.now(), gaveUpAfter: 5 } })
+      m.emit({ type: 'interruption', sessionId: b, interruption: { reason: 'limit', at: Date.now(), autoContinue: { at, tries: 0 } } })
+      void m.requestApproval(c, { kind: 'command', command: 'pnpm test --filter parser', cwd: '/tmp/alpha' }, 'r1')
+      m.emit({ type: 'question_request', sessionId: d, requestId: 'q1', questions: [{ question: 'Which index should I keep?', header: 'Index', multiSelect: false, options: [{ label: 'Old', description: '' }, { label: 'New', description: '' }] }] })
+      for (const s of [a, b]) m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'Half of it is done.' })
+    },
+    [deploy, docs, parser, search, new Date(2030, 0, 1, 19, 23).getTime()] as const,
+  )
+  await page.getByTestId('counter').click()
+  await expect(inboxRows(page)).toHaveCount(6)
+  await expect(page.getByTestId('count-waiting')).toHaveText('6')
+  await expect(page.getByTestId('inbox-to-answer').locator('button[data-testid^="mail-waiting-"]')).toHaveCount(3)
+  for (const id of [long, deploy, docs]) await expect(page.getByTestId(`inbox-open-${id}`)).toHaveText('Open session')
+  const lines = await inboxRows(page).evaluateAll((rows) =>
+    rows.map((r) => {
+      const text = r.querySelector<HTMLElement>('[data-testid^="mail-waiting-text-"]')!
+      return { lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)), over: r.scrollWidth - r.clientWidth }
+    }),
+  )
+  expect(Math.max(...lines.map((l) => l.lines))).toBe(2)
+  expect(lines.every((l) => l.over <= 0)).toBe(true)
+  await page.getByTestId(`mail-waiting-${long}`).click()
+  await expect(right(page).getByTestId(`mail-bubble-${long}`)).toContainText('instead of data. The request failed')
+  await expect(right(page).getByTestId('last-answer')).toContainText('Three of four calls went through.')
+  await expect(right(page).getByTestId(`pane-done-${long}`)).toBeVisible()
+  expect((await right(page).getByTestId('pane-open-session').boundingBox())!.height).toBeLessThan(32)
+  await screenshots(page, 'inbox-lines')
+  await right(page).getByTestId(`pane-done-${long}`).click()
+  await expect(page.getByTestId(`mail-waiting-${long}`)).toHaveCount(0)
+  await expect(page.getByTestId('count-waiting')).toHaveText('5')
+})
+
+test('in a narrow window a row opens over the list, and the list is back when the row leaves (#2985)', async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 800 })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Deploy')
+  await newSession(page, 'alpha', 'In front')
+  await failTurn(page, sid)
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${sid}`).click()
+  await expect(page.getByTestId('pane-back')).toBeVisible()
+  await screenshots(page, 'inbox-lines-narrow')
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'state_change', sessionId: s, state: 'working' }), sid)
+  await expect(page.getByTestId('pane-back')).toHaveCount(0)
+  await expect(page.getByTestId('inbox-empty')).toBeVisible()
+})
+
+async function failedUnread(page: Page): Promise<string> {
   const sid = await page.evaluate(() => {
     const w = window as any
     const m = w.__mock
@@ -290,18 +364,18 @@ async function finishedUnread(page: Page): Promise<string> {
   await page.evaluate((s) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: s, state: 'working' })
-    m.emit({ type: 'turn_complete', sessionId: s })
+    m.emit({ type: 'error', sessionId: s, error: { code: 'internal', message: 'boom', retryable: false } })
     const w = window as any
     w.__store.setState((st: any) => ({ sessions: { ...st.sessions, [s]: { ...st.sessions[s], lastSeq: 2 } } }))
   }, sid)
   return sid
 }
 
-test('a finished turn’s answer shows its shape while the history is read, then the answer', async ({ page }) => {
+test('a failed turn’s answer shows its shape while the history is read, then the answer', async ({ page }) => {
   await wide(page)
-  const sid = await finishedUnread(page)
+  const sid = await failedUnread(page)
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${sid}`).click({ position: { x: 40, y: 12 } })
+  await page.getByTestId(`mail-waiting-${sid}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer-loading')).toBeAttached()
   await expect(right(page).getByTestId('last-answer-none')).toHaveCount(0)
   await page.evaluate(() => (window as any).__releaseHistory())
@@ -309,12 +383,12 @@ test('a finished turn’s answer shows its shape while the history is read, then
   await expect(right(page).getByTestId('last-answer-loading')).toHaveCount(0)
 })
 
-test('a finished turn’s history read that never answers is given up on after 10s, and says so', async ({ page }) => {
+test('a failed turn’s history read that never answers is given up on after 10s, and says so', async ({ page }) => {
   await page.clock.install()
   await wide(page)
-  const sid = await finishedUnread(page)
+  const sid = await failedUnread(page)
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${sid}`).click({ position: { x: 40, y: 12 } })
+  await page.getByTestId(`mail-waiting-${sid}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer-loading')).toBeAttached()
   await page.clock.runFor(9_000)
   await expect(right(page).getByTestId('last-answer-loading')).toBeAttached()

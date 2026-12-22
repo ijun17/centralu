@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
-import { turnStop } from './turn-stop.js'
+import { failureLine } from './session-state.js'
+import { inboxListing, turnStop } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -37,5 +38,29 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
   it('is an error when the state is error and no interruption says the turn was cut short', () => {
     expect(stop('error')).toEqual({ kind: 'error' })
     expect(stop('error', { reason: 'reconnecting', at: 1 })).toEqual({ kind: 'error' })
+  })
+})
+
+describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
+  const at = 1
+  it.each<[SessionState, Interruption['reason'] | null, ReturnType<typeof inboxListing>]>([
+    ['waiting_approval', null, 'always'],
+    ['error', null, 'always'],
+    ['working', 'reconnecting', 'always'],
+    ['error', 'network', 'unread'],
+    ['limited', 'limit', 'unread'],
+    ['idle', 'quit', 'unread'],
+    ['waiting_input', 'interrupted', 'unread'],
+    ['working', 'network', 'never'],
+    ['waiting_input', null, 'never'],
+    ['limited', null, 'never'],
+    ['idle', null, 'never'],
+  ])('%s with %s: %s', (state, reason, listing) => {
+    expect(inboxListing({ state, interruption: reason && { reason, at } })).toBe(listing)
+  })
+
+  it('the text of an error is one bounded line without the stderr of the tool', () => {
+    expect(failureLine('it broke. stderr: noise')).toBe('it broke.')
+    expect(failureLine('x'.repeat(5000))).toHaveLength(600)
   })
 })

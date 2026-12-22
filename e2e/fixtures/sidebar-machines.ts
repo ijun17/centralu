@@ -532,7 +532,7 @@ export function sidebarMachinesTests(): void {
       await expect(page.getByTestId('project-cc').getByTestId('session-row-box.child-2')).toBeAttached()
       await expect(page.getByTestId('project-cc').getByTestId('session-row-box.child-2').locator('[data-testid^="tool-mark-"]')).toHaveAttribute('data-state', 'waiting_approval')
       await page.getByTestId('counter').click()
-      await expect(page.getByTestId('inbox-item-box.child-2')).toBeVisible()
+      await expect(page.getByTestId('mail-waiting-box.child-2')).toBeVisible()
     })
 
     test('a child of the same project on the same machine still hangs under its parent', async ({ page }) => {

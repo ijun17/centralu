@@ -131,7 +131,7 @@ test('a question waiting on the person is on the page, not in the run before it'
 
   await expect(page.getByTestId('fold-line')).toHaveCount(1)
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
-  await expect(page.getByText('What should we have for lunch?')).toBeVisible()
+  await expect(page.getByTestId('question-card').getByText('What should we have for lunch?')).toBeVisible()
 })
 
 test("a live run's line says the step it is on, and marks a failed call", async ({ page }) => {

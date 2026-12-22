@@ -371,7 +371,6 @@ describe('merging the session list on reconnect (U4)', () => {
     useStore.setState((s) => ({
       drafts: { ...s.drafts, 'u4-vanished': { text: 'unsent', attachments: [] } },
       history: { ...s.history, 'u4-vanished': { oldestSeq: 1, more: false, loading: false } },
-      notices: [...s.notices, { sessionId: 'u4-vanished', kind: 'done', name: 'u4-vanished', at: 1 } as never],
     }))
 
     mock.sessions.delete('u4-vanished')
@@ -382,7 +381,6 @@ describe('merging the session list on reconnect (U4)', () => {
     const st = useStore.getState()
     expect(st.drafts['u4-vanished']).toBeUndefined()
     expect(st.history['u4-vanished']).toBeUndefined()
-    expect(st.notices.some((n) => n.sessionId === 'u4-vanished')).toBe(false)
   })
 
   it('local derived state (like preview) survives the merge', async () => {

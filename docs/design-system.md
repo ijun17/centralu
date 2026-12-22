@@ -47,9 +47,9 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 A capsule is the shared `Pill`.
 
 - **An icon and a count; the words are in a tooltip.**
-- **The inbox capsule** counts every session waiting on the person, its edge by §1's white-edge rule. While an answer waits on the person the whole capsule is the signal and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
+- **The inbox capsule** counts the rows of the Inbox above All mail, and the app's badge is the same number; its edge is by §1's white-edge rule. While an answer waits on the person the whole capsule is the signal and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
 - **The Inbox drops from the capsule and stays inside the window**; its list scrolls inside it, and with room the pane stands beside the list (§11, "The Inbox's list").
-- **The peek**: something new that happened off screen is written out inside the capsule for a moment (`PEEK_MS`), then folds back into the count, only while the window is in front.
+- **The peek**: the line of a row that just arrived in the Inbox is written out inside the capsule for a moment (`PEEK_MS`), then folds back into the count, only while the window is in front. A session that goes on by itself arrives without one.
 - **The background work capsule** shows only while work runs and fades out when the last task ends.
 - **Usage capsules**: one donut per tool; a linked machine's donuts sit in a capsule drawn by its outline, and a machine that is not connected is left out. A tool signed out has a dashed ring in `ink-signal`, never `danger`: it waits on the person, it did not fail.
 
@@ -144,7 +144,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` (`readout` among figures) |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |
-| A mail that waits on the person's reply, in the Inbox | A row of the list per mail (`WaitingMailRow`), shown in its pane (`MailView`) with its choices and Done |
+| Anything that waits on the person, in the Inbox | A row that reads as mail, two lines at most (`WaitingMailRow`): a mail to answer, or a line Centralu writes for a session, a proposal or a new app (`inboxLine`). Its pane (`MailView`) shows the whole mail or line, with its choices (`RowActions`) and Done |
 | The Inbox's list | One list in two groups, Needs your answer then To check, newest first, then all mail folded; the pane beside it shows only what the cursor's row waits on, never a session's conversation |
 | Who has the work, and their state | On a mail row, the party's name with its `StateDot` (`PartyName.tsx`) |
 | Which question the reply box answers | `AnsweringPicker`, drawn only with more than one question open |

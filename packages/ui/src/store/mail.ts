@@ -1,10 +1,10 @@
 import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
 import type { MailItem, NormalizedEvent } from '@cc/protocol/client'
-import { mailNotification } from '@cc/core'
+import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import type { MailPeek } from './state/mail.js'
-import { alertPerson } from './events/notices.js'
+import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
 import { withDraft } from './patch.js'
 import { shownFirst, type Field } from './shownFirst.js'
@@ -165,15 +165,16 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
   }
 }
 
-export function mailWaiting(mail: AppState['mail']): number {
-  return mail ? mail.waiting.length : 0
-}
-
 export function mailEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boolean {
   if (e.type !== 'mail_changed') return false
   const notice = e.arrived ? mailNotification(e.arrived, { appFocused: get().appFocused, policy: notifyPolicyOf(get().prefs) }) : null
-  if (notice && e.arrived) alertPerson(notice, `mail:${e.arrived.messageId}`, set, get)
-  void get().loadMail()
+  if (notice && e.arrived) alertPerson(notice, 'done', `mail:${e.arrived.messageId}`, set, get)
+  void get()
+    .loadMail()
+    .then(() => {
+      const id = e.arrived?.messageId
+      if (e.arrived && get().mail?.waiting.some((m) => m.id === id)) raiseLine(e.arrived.messageId, mailTitle(e.arrived), set)
+    })
   void refreshOpen(get, set)
   return true
 }

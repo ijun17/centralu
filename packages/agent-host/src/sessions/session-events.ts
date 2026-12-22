@@ -88,12 +88,12 @@ export class SessionEvents {
     if (!end.ownTurn && e.sessionId) for (const observer of this.host.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
     const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId) : undefined
     if (end.ownTurn && e.sessionId) this.ownTurnEnded(e.sessionId, owned)
-    this.host.emit(this.said(e, applied, applied.by ? { ...owned, by: applied.by } : owned))
-    this.closeIntoRest(e)
     const nowInterrupted = e.sessionId ? this.host.meta.get(e.sessionId)?.interruption ?? null : null
     if (e.sessionId && applied.interruptionBefore !== undefined && nowInterrupted !== applied.interruptionBefore) {
       this.host.emit({ type: 'interruption', sessionId: e.sessionId, interruption: nowInterrupted })
     }
+    this.host.emit(this.said(e, applied, applied.by ? { ...owned, by: applied.by } : owned))
+    this.closeIntoRest(e)
     if (applied.endedTurn && e.sessionId) this.answerTurnEnd(e, e.sessionId, end, nowInterrupted)
     if (e.sessionId) this.afterEvent(e, e.sessionId, applied.endedTurn)
   }
@@ -246,7 +246,7 @@ export class SessionEvents {
   }
 
   applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
-    const live: LiveStateFields = { state: m.state, waitingSince: m.waitingSince, pendingApproval: m.pendingApproval, pendingQuestions: m.pendingQuestions, activity: m.activity, limit: m.limit }
+    const live: LiveStateFields = { state: m.state, waitingSince: m.waitingSince, pendingApproval: m.pendingApproval, pendingQuestions: m.pendingQuestions, activity: m.activity, limit: m.limit, lastError: m.lastError }
     if (applySessionState(live, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${m.state} cannot go to ${nextStateFor(e)}`)
     this.host.writeSession(m, live)
     this.trackLiveFacts(e, m)

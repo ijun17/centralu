@@ -17,14 +17,13 @@ const watchPairing = (page: Page) =>
       const inbox = document.querySelector('[data-testid="inbox"]')
       if (!inbox) return
       const lit = inbox.querySelector('[data-cursor] [data-testid^="mail-waiting-"]')
-      const litSession = inbox.querySelector('[data-cursor] [data-testid^="inbox-item-"]')
       const pane = inbox.querySelector('[data-testid="inbox-right"]')
       const bubbles = pane ? [...pane.querySelectorAll('[data-testid^="mail-bubble-"]')] : []
       const shown = idOf(bubbles.find((b) => b.hasAttribute('data-opened')) ?? (bubbles.length === 1 ? bubbles[0] : null), 'mail-bubble-')
       const highlighted = idOf(lit, 'mail-waiting-')
       const listed = shown !== null && inbox.querySelector(`[data-testid="mail-waiting-${CSS.escape(shown)}"]:not([inert] *)`) !== null
-      const apart = highlighted !== null ? highlighted !== shown : shown !== null && (listed || litSession !== null)
-      if (apart) w.__drift.push({ highlighted, shown, session: idOf(litSession, 'inbox-item-') })
+      const apart = highlighted !== null ? highlighted !== shown : listed
+      if (apart) w.__drift.push({ highlighted, shown })
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cursor', 'data-opened', 'inert'] })
   })

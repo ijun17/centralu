@@ -12,7 +12,7 @@ import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
 import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
-import { notifyStateChange } from './notices.js'
+import { raiseSession } from './notices.js'
 
 const proposalCalls = new Set<string>()
 const PROPOSAL_CALLS_MAX = 50
@@ -93,13 +93,8 @@ export function conversationEvent(
       (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
         ? trimWindow(chat)
         : null
-    const turnBegan = withSeq.state === 'working' && cur.state !== 'working'
-    const notices = turnBegan
-      ? st.notices.filter((n) => !(n.sessionId === sessionId && n.kind === 'done'))
-      : st.notices
     return {
       sessions,
-      ...(notices.length !== st.notices.length ? { notices } : {}),
       ...(lockedLate !== null
         ? {
             wakeError: { ...st.wakeError, [sessionId]: { reason: lockedLate, saidByLine: true } },
@@ -121,7 +116,7 @@ export function conversationEvent(
     }))
   }
 
-  notifyStateChange(e, sessionId, cur, withSeq, set, get)
+  raiseSession(cur, withSeq, id, set, get)
 }
 
 type Stop = { turn: number | undefined; failed?: string }
