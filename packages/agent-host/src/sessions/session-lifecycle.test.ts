@@ -6,6 +6,7 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 class Handle implements SessionHandle {
   externalId: string | null = 'ext-1'
@@ -106,11 +107,6 @@ async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   return s.id
 }
 
-async function until(ok: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 1))
-  expect(ok()).toBe(true)
-}
-
 const texts = (sessionId: string) =>
   store.messages.loadMessages(sessionId, 100).map((r) => JSON.stringify(r.payload))
 
@@ -167,12 +163,12 @@ describe('a process that goes while its session is idle (#1397)', () => {
     expect(mgr.table.isLive(id)).toBe(false)
     const started = claude.created.length
     await rpc('agents.send', { sessionId: id, text: 'carry on' })
-    await until(() => claude.created.length === started + 1)
+    await eventually(() => claude.created.length === started + 1)
     expect(claude.last).not.toBe(gone)
     expect(claude.last.sessionId).toBe(id)
     expect(claude.asked.at(-1)?.resumeExternalId).toBe('thread-1')
     expect(mgr.table.isLive(id)).toBe(true)
-    await until(() => claude.last.sent.some((t) => t.includes('carry on')))
+    await eventually(() => claude.last.sent.some((t) => t.includes('carry on')))
     expect(events.some((e) => e.type === 'error')).toBe(false)
   })
 
@@ -297,7 +293,7 @@ describe('a setting changed while waking or restarting still reaches the process
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id })
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     expect(claude.asked.at(-1)!.permissionPreset).toBe('auto')
 
     const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
@@ -315,7 +311,7 @@ describe('a setting changed while waking or restarting still reaches the process
     claude.hold()
     const asked = claude.asked.length
     const first = rpc('agents.updateSettings', { sessionId: id, effort: 'high' })
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
 
     const second = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
@@ -341,7 +337,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     const deleting = rpc('agents.deleteSession', { sessionId: id })
     claude.release()
     expect((await waking).resumed).toBe(false)
@@ -359,7 +355,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id })
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     const deleting = rpc('agents.deleteSession', { sessionId: id, deleteExternal: true })
     claude.release()
     await waking
@@ -374,7 +370,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     const asked = claude.asked.length
     const sending = rpc('agents.send', { sessionId: id, text: 'rm the old build dir' })
     const failed = sending.then(() => null, (e: Error) => e)
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     const deleting = rpc('agents.deleteSession', { sessionId: id })
     claude.release()
     await deleting
@@ -389,7 +385,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     const switching = rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
     claude.release()
     await waking
@@ -409,7 +405,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
-    await until(() => claude.asked.length > asked)
+    await eventually(() => claude.asked.length > asked)
     codex.openDetect!()
     await switching
     claude.release()
@@ -466,7 +462,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
     expect(claude.last).toBe(running)
 
     running.emit({ type: 'turn_complete', sessionId: id })
-    await until(() => claude.last !== running)
+    await eventually(() => claude.last !== running)
     expect(running.disposed).toBe(true)
     expect(claude.last.opts.effort).toBe('high')
   })
@@ -481,7 +477,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
     expect(running.disposed).toBe(false)
 
     running.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'API Error: 500', retryable: true } })
-    await until(() => claude.last !== running)
+    await eventually(() => claude.last !== running)
     expect(claude.last.opts.permissionPreset).toBe('auto')
   })
 

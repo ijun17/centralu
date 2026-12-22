@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { bridgePath } from '../bridge-path.js'
-import { SLOW } from '../../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
 
 let wss: WebSocketServer | null = null
 let child: ChildProcessWithoutNullStreams | null = null
@@ -46,10 +46,7 @@ describe('the Codex bridge across a host swap (#280 step 3)', () => {
     const call = async (id: number) => {
       child!.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'list_sessions', arguments: {} } })}\n`)
       const t0 = Date.now()
-      while (!got.some((m) => m.id === id)) {
-        if (Date.now() - t0 > 8_000) throw new Error(`no answer to call ${id} within 8s`)
-        await new Promise((r) => setTimeout(r, 25))
-      }
+      await eventually(() => got.some((m) => m.id === id), 8_000)
       return { answer: got.find((m) => m.id === id)!, ms: Date.now() - t0 }
     }
 

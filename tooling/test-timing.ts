@@ -5,6 +5,8 @@ export const SLOW = process.platform === 'win32' ? 3 : 1
 export const defaultLimit = (ms: number, platform: NodeJS.Platform, ci: string | undefined): number =>
   ms * (platform === 'win32' || (ci !== undefined && !['', '0', 'false'].includes(ci)) ? 3 : 1)
 
+export const quietFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 export async function eventually<T>(check: () => T | Promise<T>, ms = 5_000): Promise<T> {
   const limit = ms * SLOW
   const end = Date.now() + limit

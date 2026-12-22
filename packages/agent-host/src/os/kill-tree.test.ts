@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS } from './stop-bounds.js'
 import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
-import { alive as isAlive, cleanUp, plantTreeScript, settle as settleOn, treePids } from '../dev-services/process-tree.test-helpers.js'
+import { alive as isAlive, cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { alive, withZombie } from '../process.test-helpers.js'
 
@@ -189,15 +189,6 @@ describe.skipIf(process.platform === 'win32')('stopTree — a real tree (#149)',
   const GRACE_MS = 500
   const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
   const table = () => parsePs(execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8' }))
-  const settle = async <T,>(read: () => T, ok: (v: T) => boolean, ms: number): Promise<T> => {
-    const deadline = Date.now() + ms
-    let v = read()
-    while (!ok(v) && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25))
-      v = read()
-    }
-    return v
-  }
 
   const planted: number[] = []
   afterEach(() => {
@@ -270,7 +261,7 @@ describe.runIf(process.platform === 'win32')('stopTree and killTree — a real t
     const root = spawn(process.execPath, [plantTreeScript(dir), pidFile, '2'], { stdio: 'ignore', windowsHide: true })
     let exited = false
     root.once('exit', () => (exited = true))
-    pids = await settleOn(() => treePids(pidFile), (p) => p.length === 3, 20_000)
+    pids = await settle(() => treePids(pidFile), (p) => p.length === 3, 20_000)
     expect(pids).toHaveLength(3)
     expect(pids[0]).toBe(root.pid)
     expect(pids.every(isAlive)).toBe(true)
@@ -280,14 +271,14 @@ describe.runIf(process.platform === 'win32')('stopTree and killTree — a real t
   it('Stop (stopTree) ends the root and every process under it', async () => {
     const t = await plant()
     stopTree(t.handle, 500, () => !t.exited())
-    expect(await settleOn(t.exited, (x) => x, 10_000)).toBe(true)
-    expect(await settleOn(() => pids.filter(isAlive), (left) => left.length === 0, 10_000)).toEqual([])
+    expect(await settle(t.exited, (x) => x, 10_000)).toBe(true)
+    expect(await settle(() => pids.filter(isAlive), (left) => left.length === 0, 10_000)).toEqual([])
   }, 40_000 * SLOW)
 
   it('a shutdown (killTree) ends the root and every process under it', async () => {
     const t = await plant()
     killTree(t.handle, 'SIGKILL')
-    expect(await settleOn(() => pids.filter(isAlive), (left) => left.length === 0, 10_000)).toEqual([])
+    expect(await settle(() => pids.filter(isAlive), (left) => left.length === 0, 10_000)).toEqual([])
   }, 40_000 * SLOW)
 })
 

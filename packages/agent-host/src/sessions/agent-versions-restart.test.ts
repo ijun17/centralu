@@ -7,6 +7,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 class Handle implements SessionHandle {
   externalId: string | null = 'ext-1'
@@ -64,11 +65,6 @@ afterEach(() => {
   store.close()
 })
 
-async function until(ok: () => boolean): Promise<void> {
-  for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10))
-  expect(ok()).toBe(true)
-}
-
 function host(adapter: Adapter, updateEnded = async () => false) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
@@ -113,9 +109,9 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     expect(adapter.created).toHaveLength(1)
 
     agent.emit({ type: 'background_tasks', sessionId: s.id, live: [], ended: [{ id: 't1', kind: 'shell', description: 'sleep 100', status: 'completed' }] })
-    await until(() => adapter.created.length === 2)
+    await eventually(() => adapter.created.length === 2)
     expect(agent.disposed).toBe(true)
-    await until(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
+    await eventually(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
   })
 
   it('tells the window the installed version when the CLI reports its own only with a turn, and the reported one when it opens with another', async () => {
@@ -175,7 +171,7 @@ describe('a session start while its CLI is being updated (#2985)', () => {
       which === 'a new session' ? a.create()
       : which === 'one that wakes' ? a.mgr.processes.resumeSession(first.id)
       : a.mgr.children.start(first.id, { task: 'look around' })
-    await until(a.waits)
+    await eventually(a.waits)
     expect(a.adapter.created).toHaveLength(before)
     end()
     await start

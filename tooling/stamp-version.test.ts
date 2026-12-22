@@ -5,7 +5,7 @@ import { constants as osConstants, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SLOW } from './test-timing.js'
+import { eventually, SLOW } from './test-timing.js'
 import { checkAppVersion, PLACEHOLDER, releaseTag, resolveAppVersion } from '../scripts/app-version.mjs'
 import { holdStamp, runSteps, stampedFiles, stampVersion, versionOnlyDirt } from '../scripts/stamp-version.mjs'
 import { verifyThenStamp, withoutVersion } from '../scripts/release-verify.mjs'
@@ -116,18 +116,15 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
 await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.stringify(step)}]], [process.execPath, ['-e', "require('fs').writeFileSync('after', '')"]]])`
       const child = spawn(process.execPath, ['--input-type=module', '-e', runner], { cwd: root, stdio: 'ignore' })
       const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)))
-      const deadline = Date.now() + 20_000
-      while (!existsSync(join(root, 'started')) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+      await eventually(() => existsSync(join(root, 'started')) && read(root, 'started') !== '', 20_000)
       expect(read(root, 'packages/protocol/src/version.generated.ts')).toContain("'0.2.0-beta.4'")
       const stepPid = Number(read(root, 'started'))
       child.kill(signal as NodeJS.Signals)
       expect(await exited).toBe(128 + osConstants.signals[signal as NodeJS.Signals])
       expect(git(root, 'status', '--porcelain')).toBe('?? started')
       expect(existsSync(join(root, 'after'))).toBe(false)
-      const gone = Date.now() + 10_000
       const alive = () => { try { process.kill(stepPid, 0); return true } catch { return false } }
-      while (alive() && Date.now() < gone) await new Promise((r) => setTimeout(r, 50))
-      expect(alive()).toBe(false)
+      await eventually(() => !alive(), 10_000)
     },
     30_000 * SLOW,
   )

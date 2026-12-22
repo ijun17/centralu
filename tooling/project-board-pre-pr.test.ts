@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
-import { SLOW } from './test-timing.js'
+import { eventually, SLOW } from './test-timing.js'
 import { CHECKS } from '../scripts/pre-pr.mjs'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { type State, agent, call, commit, gh, patchState, pr, ref, root, rt, runtime, useBoardApp, writes } from './project-board-contribute.test-helpers.js'
@@ -397,13 +397,6 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
   const grandchild = () => (existsSync(join(root, 'pre-pr-grandchild.pid')) ? Number(readFileSync(join(root, 'pre-pr-grandchild.pid'), 'utf8')) : 0)
   let own = ownProcesses()
   const isAlive = (pid: number) => own.alive(pid)
-  const until = async (what: string, ok: () => boolean, ms = 30_000 * SLOW) => {
-    const end = Date.now() + ms
-    while (!ok()) {
-      if (Date.now() > end) throw new Error(`still waiting for ${what}`)
-      await new Promise((r) => setTimeout(r, 100))
-    }
-  }
   afterEach(() => {
     own.end([grandchild()], { signal: 'SIGTERM' })
     own = ownProcesses()
@@ -449,18 +442,18 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     runtime()
     const abort = new AbortController()
     const outcome = rt!.call(ref, 'open_pr', { ...PR_PLAIN, path: c.work }, agent, { signal: abort.signal })
-    await until('pre-pr to start its own child', () => grandchild() > 0)
+    await eventually(() => grandchild() > 0, 30_000)
     abort.abort()
     await outcome
-    await until('the clean-up run', () => prePrCalls().some((x) => x.args[0] === '--cleanup'))
+    await eventually(() => prePrCalls().some((x) => x.args[0] === '--cleanup'), 30_000)
     const [run, cleanup] = prePrCalls()
     expect(cleanup!.args).toEqual(['--cleanup', run!.args[run!.args.indexOf('--run-id') + 1]])
     expect(cleanup!.script).toBe(run!.script)
-    await until("the copy to go", () => !existsSync(copyOf(run!.script)))
-    await until('the grandchild to be stopped', () => !isAlive(grandchild()))
+    await eventually(() => !existsSync(copyOf(run!.script)), 30_000)
+    await eventually(() => !isAlive(grandchild()), 30_000)
     await new Promise((r) => setTimeout(r, 1_500))
     expect(writes()).toEqual([])
-    await until('the refs to go', () => g(c.work, 'for-each-ref', 'refs/centralu-pre-pr') === '')
+    await eventually(() => g(c.work, 'for-each-ref', 'refs/centralu-pre-pr') === '', 30_000)
   })
 
   it('stops pre-pr when it runs out of time, and says a ref it could not remove instead of swallowing it', async () => {
@@ -470,14 +463,14 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     const late = await runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main', limitMs: 3_000 })
     expect(late.ran).toBe(false)
     expect(late.why).toBe('it was stopped: it did not finish within 3 s.')
-    await until('the grandchild to be stopped', () => !isAlive(grandchild()))
+    await eventually(() => !isAlive(grandchild()), 30_000)
     expect(prePrCalls().at(-1)!.args[0]).toBe('--cleanup')
     expect(prePrCalls().at(-1)!.script).toBe(prePrCalls().at(-2)!.script)
     expect(existsSync(copyOf(prePrCalls().at(-1)!.script))).toBe(false)
 
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 2_000 })
     const answered = runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main' })
-    await until('pre-pr to start', () => prePrCalls().length === 3)
+    await eventually(() => prePrCalls().length === 3, 30_000)
     const head = prePrCalls()[2]!.args[prePrCalls()[2]!.args.indexOf('--head') + 1]!
     const lock = join(c.work, '.git', `${head}.lock`)
     writeFileSync(lock, '')

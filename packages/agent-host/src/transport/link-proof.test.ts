@@ -11,6 +11,7 @@ import { sessionToken } from './session-token.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedRefusal } from './method-rights.js'
 import { METHOD_RIGHTS } from '../rpc.js'
+import { eventually, quietFor } from '../../../../tooling/test-timing.js'
 
 const KEY = 'k'.repeat(43)
 const HUB_ID = 'aaaaaaaa'
@@ -75,27 +76,19 @@ async function peer(port: number) {
   const closed = new Promise<number>((r) => ws.addEventListener('close', (ev) => ((code = ev.code), (reason = ev.reason), r(ev.code))))
   ws.addEventListener('error', () => {})
   await new Promise<void>((r) => ws.addEventListener('open', () => r()))
-  const wait = async (pred: () => boolean, ms = 3000) => {
-    const t0 = Date.now()
-    while (!pred()) {
-      if (Date.now() - t0 > ms) return false
-      await new Promise((r) => setTimeout(r, 10))
-    }
-    return true
-  }
   const send = (f: object) => ws.send(JSON.stringify(f))
   const next = async (kind: string) => {
-    await wait(() => code !== null || frames.some((f) => f.kind === kind))
+    await eventually(() => code !== null || frames.some((f) => f.kind === kind))
     return frames.find((f) => f.kind === kind) ?? null
   }
   let n = 0
   const call = async (method: string) => {
     const id = `c${++n}`
     send({ kind: 'rpc', id, method, params: {} })
-    await wait(() => frames.some((f) => f.kind === 'res' && f.id === id))
+    await eventually(() => frames.some((f) => f.kind === 'res' && f.id === id))
     return frames.find((f) => f.kind === 'res' && f.id === id) as { ok: boolean } | undefined
   }
-  return { ws, frames, closed, wait, send, next, call, code: () => code, reason: () => reason }
+  return { ws, frames, closed, send, next, call, code: () => code, reason: () => reason }
 }
 
 type Proof = { kind: 'proof'; nonce: string; mac: string; hostNonce?: string; hostKey?: string; sig?: string }
@@ -402,7 +395,7 @@ describe('a key hello is told to the hubs (#1712, #1711)', () => {
     const second = await hubDial(port, two, { keyId: 'bbbbbbbb' })
     expect(await accepted(second.p)).toBe(true)
     const used = (p: Awaited<ReturnType<typeof peer>>) => p.frames.filter((f) => f.kind === 'event').map((f) => (f.event as { credential: { id: string } }).credential.id)
-    expect(await first.p.wait(() => used(first.p).includes('bbbbbbbb'))).toBe(true)
+    await eventually(() => used(first.p).includes('bbbbbbbb'))
     expect(first.p.frames.find((f) => f.kind === 'event' && (f.event as { credential: { id: string } }).credential.id === 'bbbbbbbb')).toMatchObject({ event: { type: 'host_credential_used', credential: { publicKey: two.text } } })
     expect(JSON.stringify(told)).not.toContain('"check"')
   })
@@ -430,7 +423,7 @@ describe('a socket in by key', () => {
     const d = await hubDial(port, hub)
     expect(await accepted(d.p)).toBe(true)
     write({ keys: [keyEntry(HUB_ID, hub.text), keyEntry('bbbbbbbb', hubKeys().text, 'hub:other')] })
-    await new Promise((r) => setTimeout(r, 150))
+    await quietFor(150)
     expect(d.p.code()).toBeNull()
     expect((await d.p.call('host.sessions'))?.ok).toBe(true)
   })

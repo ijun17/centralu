@@ -207,8 +207,7 @@ describe('centralu serve --detach and --stop, end to end (the host as it ships, 
         started.push(session)
         let out = ''
         session.stdout.on('data', (b) => (out += String(b)))
-        const deadline = Date.now() + 60_000
-        while (!out.includes('"hostRunning":true') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100))
+        await eventually(() => out.includes('"hostRunning":true'), 60_000)
         expect(out).toContain('"detach":{"ok":true')
         const { pid, hostPid } = JSON.parse(readFileSync(join(d, SERVE_PID_FILE), 'utf8')) as { pid: number; hostPid: number }
         const groups = [pid, hostPid].map((p) => Number(spawnSync('ps', ['-o', 'pgid=', '-p', String(p)], { encoding: 'utf8' }).stdout.trim()))

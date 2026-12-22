@@ -10,6 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 class Handle implements SessionHandle {
   externalId = 'ext-1'
@@ -145,7 +146,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: true })
     expect(store.settings.appSetting(`app_off:${beta}/board`)).toBe('1')
-    await waitFor(() => servers(ownOpts)!.length === 1 && servers(otherOpts)!.length === 0)
+    await eventually(() => servers(ownOpts)!.length === 1 && servers(otherOpts)!.length === 0)
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
@@ -156,7 +157,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })
     expect(store.settings.appSetting(`app_off:${beta}/board`)).toBeNull()
-    await waitFor(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
+    await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
     await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/No such app/)
   })
@@ -287,11 +288,3 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect(store.settings.appSetting(`session_apps:${s.id}`)).not.toBeNull()
   })
 })
-
-async function waitFor(ok: () => boolean, timeoutMs = 4000): Promise<void> {
-  const t0 = Date.now()
-  while (!ok()) {
-    if (Date.now() - t0 > timeoutMs) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 20))
-  }
-}

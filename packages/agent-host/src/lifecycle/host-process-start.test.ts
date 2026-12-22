@@ -96,7 +96,7 @@ describe('the host process, started for real', () => {
     const file = join(dirname(db), 'host.log')
     const log = () => (existsSync(file) ? readFileSync(file, 'utf8') : '')
     const said = `kept 1 folder(s) in ${join(worktrees, project)} that no session owns`
-    for (const deadline = Date.now() + 30_000 * SLOW; !log().includes(said) && Date.now() < deadline; ) await settle(50)
+    await eventually(() => log().includes(said), 30_000)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(log()).toContain(said)
