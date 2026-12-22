@@ -3,8 +3,7 @@ import { errorMessage, type GitFileStatus } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
-import { useProjectMachine } from '../../store/selectors.js'
-import { useRemoteIde } from '../machines/remoteIde.js'
+import { useOpenInIde } from '../machines/remoteIde.js'
 import { DiffView } from './DiffView.jsx'
 
 export function Changes({
@@ -21,8 +20,7 @@ export function Changes({
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const openFile = useStore((s) => s.openFile)
-  const remote = useProjectMachine(projectId) !== null
-  const remoteIde = useRemoteIde(projectId)
+  const ide = useOpenInIde(projectId)
   const [selected, setSelected] = useState<GitFileStatus | null>(null)
   const diff = useLoad(
     () => (selected ? platform.git.diff(projectId, selected.path, selected.staged) : null),
@@ -56,26 +54,9 @@ export function Changes({
         data={diff.data ?? null}
         failure={diff.error === null ? undefined : { what: 'the diff', error: diff.error, onRetry: () => void diff.reload() }}
         emptyHint="Pick a file from the Changes list on the right"
-        onOpenInIde={
-          remote
-            ? remoteIde
-              ? async ({ line }) => {
-                  if (selected) await remoteIde.open(selected.path, { line })
-                }
-              : undefined
-            : async ({ line }) => {
-                if (selected) {
-                  try {
-                    const { path } = await platform.fs.resolve(projectId, selected.path)
-                    await platform.system.openInIde(path, line)
-                  } catch (e) {
-                    setToast(`Could not open in IDE: ${errorMessage(e)}`)
-                  }
-                }
-              }
-        }
+        ide={ide}
+        ideFile={selected?.path}
         onOpenViewer={selected ? () => openFile(selected.path) : undefined}
-        ide={remoteIde ?? undefined}
       />
     </div>
   )

@@ -4,7 +4,6 @@ import type { AppBridge, McpUiHostContext, McpUiStyles, McpUiTheme } from '@mode
 import { errorMessage, APP_DRAG_NOTIFICATION, APP_VERSION, type AppId } from '@cc/protocol/client'
 import type { AppToolResult, AppViewFrame } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.js'
-import { Button } from '../../components/Button.jsx'
 import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'

@@ -5,6 +5,7 @@ import { useVirtualCopy } from '../viewer/useVirtualCopy.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { diffFileLabel, diffPlaceAt, renderableDiffRows, type DiffPlace } from './diff.js'
 import { Button } from '../../components/Button.jsx'
+import type { OpenInIde } from '../machines/remoteIde.js'
 
 const DIFF_TRUNCATED_MESSAGE = '…diff is too large; showing part of it. Open in your IDE to see the rest.'
 
@@ -12,18 +13,18 @@ export function DiffView({
   path,
   data,
   emptyHint,
-  onOpenInIde,
   onOpenViewer,
-  ide,
+  ide = null,
+  ideFile,
   failure,
 }: {
   path?: string
   data: { diff: string; truncated: boolean; binary: boolean } | null
   failure?: { what: string; error: string; onRetry: () => void }
   emptyHint?: string
-  onOpenInIde?: (target: { file: string | null; line?: number }) => Promise<void>
   onOpenViewer?: () => void
-  ide?: { label: string; title: string }
+  ide?: OpenInIde | null
+  ideFile?: string
 }) {
   const diffText = data?.diff ?? ''
   const rows = useMemo(() => renderableDiffRows(diffText), [diffText])
@@ -74,13 +75,13 @@ export function DiffView({
               Show all
             </Button>
           )}
-          {onOpenInIde && (
+          {ide && (
             <Button variant="ghost" size="sm"
-              onClick={() => void onOpenInIde({ file: place.file, line: place.line })}
+              onClick={() => void ide.open(ideFile ?? place.file, place.line)}
               data-testid="open-in-ide"
-              title={ide?.title}
+              title={ide.title}
             >
-              {ide?.label ?? 'Open in IDE'}
+              {ide.label}
             </Button>
           )}
         </span>

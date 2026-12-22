@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { errorMessage, sentenceStart, storeWorkWords } from '@cc/protocol/client'
-import { App, busyHere, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
+import { App, Button, busyHere, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
 import {
   autoRestart,
   buildBar,
@@ -307,12 +307,9 @@ function StartupFailure({
       <p className="max-w-md text-xs leading-body text-ink-faint">
         If restarting hits the same problem, check <span className="font-mono">~/.centralu/host.log</span>.
       </p>
-      <button
-        className="mt-1 rounded-md border border-line bg-surface-raised px-3 py-1 text-sm text-ink hover:border-line-strong"
-        onClick={onRetry}
-      >
+      <Button variant="primary" className="mt-1" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     </div>
   )
 }

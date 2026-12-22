@@ -4,8 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import type { FsFile } from '@cc/platform/ports'
 import { useStore } from '../../store/store.js'
-import { useProjectMachine } from '../../store/selectors.js'
-import { useRemoteIde } from '../machines/remoteIde.js'
+import { useOpenInIde } from '../machines/remoteIde.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { formatBytes } from '../../app/format.js'
 import { isPlainEnter } from '../../app/keys.js'
@@ -22,8 +21,7 @@ import { suffixMatches } from './resolve.js'
 import { Button } from '../../components/Button.jsx'
 
 export function CodeViewer({ projectId, sessionId = null }: { projectId: string; sessionId?: string | null }) {
-  const remote = useProjectMachine(projectId) !== null
-  const remoteIde = useRemoteIde(projectId)
+  const ide = useOpenInIde(projectId, sessionId)
   const platform = usePlatform()
   const path = useStore((s) => s.viewerPath)
   const setToast = useStore((s) => s.setToast)
@@ -206,32 +204,16 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           </>
         )}
         {isSvg && <ShowAs preview={svgPreview} onChange={setSvgPreview} testId="viewer-svg" />}
-        {!remote && (
+        {ide && (
           <Button
             variant="ghost"
             size="sm"
             className="ml-auto shrink-0"
-            onClick={() => {
-              void platform.fs
-                .resolve(projectId, path, sessionId ?? undefined)
-                .then(({ path: abs }) => platform.system.openInIde(abs))
-                .catch((e) => setToast(`Could not open in IDE: ${errorMessage(e)}`))
-            }}
+            onClick={() => void ide.open(path)}
+            title={ide.title}
             data-testid="viewer-open-ide"
           >
-            Open in IDE
-          </Button>
-        )}
-        {remoteIde && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto shrink-0"
-            onClick={() => void remoteIde.open(path, {})}
-            title={remoteIde.title}
-            data-testid="viewer-open-ide"
-          >
-            {remoteIde.label}
+            {ide.label}
           </Button>
         )}
       </header>

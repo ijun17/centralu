@@ -1,6 +1,6 @@
-import { usePresence } from '../../components/presence.js'
+import { Popover } from '../../components/Popover.jsx'
+import { useHeld } from '../../components/presence.js'
 import { useEffect, useRef, useState } from 'react'
-import { useDismiss } from '../../components/useDismiss.js'
 import { notSignedIn, type ToolName } from '@cc/protocol/client'
 import { useStore, usageTools } from '../../store/store.js'
 import { useMachineName, useToolMeta } from '../../store/selectors.js'
@@ -21,10 +21,8 @@ export function UsageDonuts() {
   const machineIds = machineOrder ? machineOrder.split(',') : []
   const { groups, loadOne } = useUsageGroups()
   const [open, setOpen] = useState<Open | null>(null)
-  const lastOpen = useRef<Open | null>(open)
-  if (open) lastOpen.current = open
-  const { shown: dropShown, leaving } = usePresence(open !== null)
-  const drop = dropShown ? (open ?? lastOpen.current) : null
+  const donutsRef = useRef<HTMLSpanElement>(null)
+  const drop = useHeld(open)
   const openMeta = useToolMeta(drop?.tool ?? '')
   const openMachineName = useMachineName(drop?.machine)
   const live = groups[HERE]?.live ?? null
@@ -55,8 +53,6 @@ export function UsageDonuts() {
   }
   const isOpen = (machine: string | null, tool: ToolName) => open?.machine === machine && open.tool === tool
 
-  useDismiss({ open: open !== null, onClose: () => show(null) })
-
   if (offline) {
     return (
       <span className="flex items-center gap-1.5 text-xs text-ink-signal" data-testid="connection">
@@ -86,7 +82,7 @@ export function UsageDonuts() {
   if (noAgent && machineIds.length === 0) return noAgent
 
   return (
-    <span className="relative flex items-center gap-0.5" data-testid="usage-donuts">
+    <span ref={donutsRef} className="flex items-center gap-0.5" data-testid="usage-donuts">
       {noAgent}
       {hereDonuts.map((d) => (
         <Donut
@@ -106,38 +102,32 @@ export function UsageDonuts() {
       ))}
 
       {drop && (
-        <>
-          {!leaving && (
-            <div
-              className="fixed inset-0 z-30 select-none"
-              onMouseDown={() => show(null)}
-              data-no-drag
-              data-testid="usage-backdrop"
-            />
-          )}
-          <div
-            data-no-drag
-            className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute right-0 top-full z-40 mt-1 w-[420px] max-w-[calc(92vw/var(--text-zoom))] overflow-hidden rounded-lg border border-line bg-surface-side shadow-(--shadow-modal)`}
-            data-testid="usage-drop"
-            data-machine={drop.machine ?? undefined}
-          >
-            <header className="flex items-center gap-2 border-b border-line px-4 py-2">
-              <h2 className="text-md font-medium text-ink" data-testid="usage-drop-title">{openMeta.label}</h2>
-              {openMachineName && (
-                <span className="truncate text-xs text-ink-faint" data-testid="usage-drop-machine">
-                  on {openMachineName}
-                </span>
-              )}
-            </header>
-            <div className="max-h-[calc(60vh/var(--text-zoom))] overflow-y-auto">
-              {(groups[drop.machine ?? HERE] ?? EMPTY).signedOut.includes(drop.tool) ? (
-                <SignedOutPanel tool={drop.tool} machine={drop.machine} group={groups[drop.machine ?? HERE] ?? EMPTY} redetect={() => loadOne(drop.machine, { poll: true, fresh: [drop.tool] })} />
-              ) : (
-                <UsagePanel key={`${drop.machine ?? ''}:${drop.tool}`} tool={drop.tool} machine={drop.machine} />
-              )}
-            </div>
+        <Popover
+          open={open !== null}
+          onClose={() => show(null)}
+          anchor={donutsRef}
+          align="right"
+          role="dialog"
+          label={openMachineName ? `${openMeta.label} usage on ${openMachineName}` : `${openMeta.label} usage`}
+          testId="usage-drop"
+          className="w-[420px] max-w-[calc(92vw/var(--text-zoom))]"
+        >
+          <header className="-mx-1 flex items-center gap-2 border-b border-line px-4 pb-2 pt-1">
+            <h2 className="text-md font-medium text-ink" data-testid="usage-drop-title">{openMeta.label}</h2>
+            {openMachineName && (
+              <span className="truncate text-xs text-ink-faint" data-testid="usage-drop-machine">
+                on {openMachineName}
+              </span>
+            )}
+          </header>
+          <div className="-mx-1 max-h-[calc(60vh/var(--text-zoom))] overflow-y-auto">
+            {(groups[drop.machine ?? HERE] ?? EMPTY).signedOut.includes(drop.tool) ? (
+              <SignedOutPanel tool={drop.tool} machine={drop.machine} group={groups[drop.machine ?? HERE] ?? EMPTY} redetect={() => loadOne(drop.machine, { poll: true, fresh: [drop.tool] })} />
+            ) : (
+              <UsagePanel key={`${drop.machine ?? ''}:${drop.tool}`} tool={drop.tool} machine={drop.machine} />
+            )}
           </div>
-        </>
+        </Popover>
       )}
     </span>
   )

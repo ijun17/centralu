@@ -18,18 +18,20 @@ type SurfaceProps = {
   className?: string
   style?: CSSProperties
   role?: string
+  label?: string
   testId?: string
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>
   surfaceRef?: RefObject<HTMLDivElement | null>
   children: ReactNode
 }
 
-export function PopoverSurface({ side = 'below', leaving = false, className = '', style, role, testId, onKeyDown, surfaceRef, children }: SurfaceProps) {
+export function PopoverSurface({ side = 'below', leaving = false, className = '', style, role, label, testId, onKeyDown, surfaceRef, children }: SurfaceProps) {
   const { enter, leave, shadow } = SIDES[side]
   return (
     <div
       ref={surfaceRef}
       role={role}
+      aria-label={label}
       data-testid={testId}
       onKeyDown={onKeyDown}
       className={`${className} overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 ${shadow} ${leaving ? `${leave} pointer-events-none` : enter}`}

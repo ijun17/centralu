@@ -3,7 +3,6 @@ import { useStore } from '../../store/store.js'
 import { BODY_FONTS, CODE_FONTS, isUsableFont } from '../../app/typography.js'
 import { OtherInput, OtherOption, SettingsSelect, useOtherChoice } from './OtherChoice.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
-import { textInputClass } from '../../components/TextField.jsx'
 import { More, SettingsGroup, SettingsRow } from './SettingsLayout.jsx'
 
 const LINE_HEIGHTS: { id: LineHeight; label: string }[] = [
@@ -66,26 +65,19 @@ function TextSize({ value, onPick }: { value: number; onPick: (size: number) => 
       label="Text size"
       hint="For the whole app, applied at once."
       control={
-        <div className="flex items-end gap-1.5" role="radiogroup" aria-label="Text size">
-          {TEXT_SIZES.map((factor, i) => (
-            <button
-              key={factor}
-              type="button"
-              role="radio"
-              aria-checked={factor === value}
-              data-testid={`settings-scale-${i}`}
-              onClick={() => onPick(factor)}
-              className={`rounded-md border px-2 py-1 leading-none transition-colors ${
-                factor === value
-                  ? 'border-ink-muted bg-surface-hover/40 text-ink'
-                  : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'
-              }`}
-              title={factor === 1 ? 'Default' : `${Math.round(factor * 100)}%`}
-            >
-              <span style={{ fontSize: `calc(var(--text-md) * ${factor} / var(--text-zoom))` }}>가Aa</span>
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Text size"
+          className="items-end"
+          optionClassName="leading-none"
+          value={String(value)}
+          onChange={(size) => onPick(Number(size))}
+          options={TEXT_SIZES.map((factor, i) => ({
+            value: String(factor),
+            label: <span style={{ fontSize: `calc(var(--text-md) * ${factor} / var(--text-zoom))` }}>가Aa</span>,
+            title: factor === 1 ? 'Default' : `${Math.round(factor * 100)}%`,
+            testId: `settings-scale-${i}`,
+          }))}
+        />
       }
     />
   )
@@ -135,7 +127,10 @@ function FontPicker({
               placeholder={kind === 'body' ? 'Font name, e.g. Inter' : 'Font name, e.g. Iosevka'}
               aria-label={`${label} name`}
               aria-invalid={!usable}
-              className={`w-40 ${textInputClass({ size: 'sm', text: 'sm', invalid: !usable })}`}
+              size="sm"
+              text="sm"
+              invalid={!usable}
+              className="w-40"
               data-testid={`settings-font-${kind}-other`}
             />
           )}

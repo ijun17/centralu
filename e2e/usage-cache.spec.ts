@@ -176,7 +176,7 @@ test("a linked machine's donut shows that machine's own cache figures", async ({
   await page.getByTestId('usage-donut-box.claude').hover()
   await expect(page.getByTestId('usage-donut-cache-box.claude')).toHaveText('Cache hit 71.0% · last 5 h')
   await page.getByTestId('usage-donut-box.claude').click()
-  await expect(page.getByTestId('usage-drop')).toHaveAttribute('data-machine', 'box')
+  await expect(page.getByRole('dialog', { name: 'Claude Code usage on Box' })).toBeVisible()
   await expect(page.getByTestId('usage-cache-rate')).toHaveText('71.0%')
   await expect(page.getByTestId('usage-cache-session-box.s9')).toContainText('Remote work')
 })
