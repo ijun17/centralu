@@ -338,7 +338,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   const emit = (mock: MockPlatform, id: string, from: number, to: number) => {
     for (let i = from; i <= to; i++) {
-      mock.emit({ sessionId: id, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}` } } as never)
+      mock.emit(delta(id, `L${i}`))
+      mock.emit({ sessionId: id, type: 'turn_complete' })
     }
   }
 
@@ -350,13 +351,34 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await vi.waitFor(() => expect(useStore.getState().history['on-read']).toBeDefined())
 
     emit(mock, 'on-read', 1, 300)
-    expect(useStore.getState().chat['on-read']!.length).toBeLessThanOrEqual(100)
+    expect(useStore.getState().chat['on-read']!.length).toBeLessThanOrEqual(150)
 
     useStore.getState().setStickToBottom('on-read', false)
     const kept = useStore.getState().chat['on-read']!.length
     emit(mock, 'on-read', 301, 360)
     expect(useStore.getState().chat['on-read']).toHaveLength(kept + 60)
     expect(await readAll('on-read')).toEqual(L(360))
+  })
+
+  it('a long run of tool calls on screen keeps the rows above it, and the cut comes once enough is said after it', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('on-tools', sessionInfo('on-tools'))
+    mock.messages.set('on-tools', rows('on-tools', 80))
+    await useStore.getState().attach(mock)
+    useStore.getState().focusSession('on-tools')
+    expect(await readAll('on-tools')).toEqual(L(80))
+    const pages = vi.spyOn(mock.agents, 'loadMessages')
+
+    for (let i = 81; i <= 380; i++) {
+      mock.emit({ sessionId: 'on-tools', type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}`, paths: [] } })
+      mock.emit({ sessionId: 'on-tools', type: 'tool_result', callId: `c${i}`, ok: true, summary: 'ok' })
+    }
+    expect(useStore.getState().chat['on-tools']!.map(line)).toEqual(L(380))
+    emit(mock, 'on-tools', 381, 449)
+    expect(useStore.getState().chat['on-tools']).toHaveLength(449)
+    emit(mock, 'on-tools', 450, 450)
+    expect(useStore.getState().chat['on-tools']!.map(line)).toEqual(L(450).slice(51))
+    expect(pages).not.toHaveBeenCalled()
   })
 
   it('a cut that takes the question keeps it as the question above the window, with no call and no gap, through every later cut', async () => {
@@ -372,10 +394,10 @@ describe('the cursor for a session where an event arrives before history (#79)',
       return [st.askBefore['on-ask']?.beforeSeq === st.history['on-ask']?.oldestSeq, st.askBefore['on-ask']?.row]
     }
 
-    emit(mock, 'on-ask', 1, 120)
+    emit(mock, 'on-ask', 1, 160)
     expect(useStore.getState().chat['on-ask']!.some((i) => i.kind === 'user')).toBe(false)
     expect(asked()).toEqual([true, expect.objectContaining({ kind: 'user', text: 'Fix the build' })])
-    emit(mock, 'on-ask', 121, 300)
+    emit(mock, 'on-ask', 161, 300)
     expect(asked()).toEqual([true, expect.objectContaining({ kind: 'user', text: 'Fix the build' })])
     expect(asks).not.toHaveBeenCalled()
   })
@@ -394,14 +416,14 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
     useStore.getState().clearSearchTarget('on-hit', 1)
     emit(mock, 'on-hit', 152, 152)
-    expect(useStore.getState().chat['on-hit']).toHaveLength(50)
+    expect(useStore.getState().chat['on-hit']).toHaveLength(100)
   })
 
   it('grid panels at the bottom are cut, the focused one among them, and a panel scrolled up keeps its rows', async () => {
     const mock = new MockPlatform()
     for (const id of ['g-a', 'g-b', 'g-c']) {
       mock.sessions.set(id, sessionInfo(id))
-      mock.messages.set(id, rows(id, 120))
+      mock.messages.set(id, rows(id, 150))
     }
     await useStore.getState().attach(mock)
     useStore.setState({
@@ -414,13 +436,13 @@ describe('the cursor for a session where an event arrives before history (#79)',
     })
     for (const id of ['g-c', 'g-b', 'g-a']) {
       useStore.getState().focusSession(id, { preferGrid: true })
-      expect(await readAll(id)).toEqual(L(120))
+      expect(await readAll(id)).toEqual(L(150))
     }
     useStore.getState().setStickToBottom('g-c', false)
-    for (const id of ['g-a', 'g-b', 'g-c']) emit(mock, id, 121, 121)
+    for (const id of ['g-a', 'g-b', 'g-c']) emit(mock, id, 151, 151)
 
     const chat = useStore.getState().chat
-    expect([chat['g-a']!.length, chat['g-b']!.length, chat['g-c']!.length]).toEqual([50, 50, 121])
+    expect([chat['g-a']!.length, chat['g-b']!.length, chat['g-c']!.length]).toEqual([100, 100, 151])
   })
 
   it('the conversation on screen is not cut while a page of its history is on the way, and is once the page has landed', async () => {
@@ -447,7 +469,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     expect(useStore.getState().chat['on-paging']!.map(line)).toEqual(L(190))
 
     emit(mock, 'on-paging', 191, 191)
-    expect(useStore.getState().chat['on-paging']).toHaveLength(50)
+    expect(useStore.getState().chat['on-paging']).toHaveLength(100)
   })
 
   it('an off-screen conversation is not cut while a page of its history is on the way', async () => {
@@ -549,7 +571,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
       useStore.getState().setStickToBottom('off-kept', true)
       emit(mock, 'off-kept', 152, 152)
-      expect(useStore.getState().chat['off-kept']).toHaveLength(50)
+      expect(useStore.getState().chat['off-kept']).toHaveLength(100)
     },
   )
 })

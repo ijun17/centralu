@@ -83,6 +83,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
+| `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StoredMessage } from '@cc/protocol'
-import { mergeBySeq, mergePage, prependPage, readBack, trimWindow } from './historyPages.js'
+import { LEFT_ROWS, mergeBySeq, mergePage, prependPage, readBack, shownRows, trimWindow } from './historyPages.js'
 import { bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
 
 describe('mergeBySeq', () => {
@@ -181,11 +181,11 @@ describe('trimWindow: a conversation nobody looks at, cut back to its window', (
   const numbered = (n: number) => Array.from({ length: n }, (_, i) => live({ kind: 'assistant', storedSeq: i + 1, text: `L${i + 1}` }))
 
   it('cuts nothing within the window', () => {
-    expect(trimWindow(numbered(50))).toBeNull()
+    expect(trimWindow(numbered(50), LEFT_ROWS)).toBeNull()
   })
 
   it('keeps the last fifty rows and moves the cursor to the first of them', () => {
-    const cut = trimWindow(numbered(80))!
+    const cut = trimWindow(numbered(80), LEFT_ROWS)!
     expect(cut.items.map(text)).toEqual(numbered(80).slice(30).map(text))
     expect(cut.oldestSeq).toBe(31)
   })
@@ -193,7 +193,7 @@ describe('trimWindow: a conversation nobody looks at, cut back to its window', (
   it('never starts the window on an unnumbered row, which has no number to read back from', () => {
     const items = numbered(60)
     items[10] = live({ kind: 'image', mime: 'image/png', data: 'AA' })
-    const cut = trimWindow(items)!
+    const cut = trimWindow(items, LEFT_ROWS)!
     expect(cut.oldestSeq).toBe(12)
     expect(cut.items[0]!.storedSeq).toBe(12)
     expect(cut.items).toHaveLength(49)
@@ -201,6 +201,16 @@ describe('trimWindow: a conversation nobody looks at, cut back to its window', (
 
   it('cuts nothing when no row in the window has a number, since nothing could read the cut part back', () => {
     const items = Array.from({ length: 60 }, () => live({ kind: 'assistant', text: 'unnumbered' }))
-    expect(trimWindow(items)).toBeNull()
+    expect(trimWindow(items, LEFT_ROWS)).toBeNull()
+  })
+
+  it('counts a run that folds into one line as one row of a conversation on screen, and a call with a view of its own as another', () => {
+    const calls = Array.from({ length: 200 }, (_, i) => live({ kind: 'tool', storedSeq: i + 1, callId: `c${i + 1}`, tool: 'Read', title: `L${i + 1}` }))
+    const said = (n: number) => Array.from({ length: n }, (_, i) => live({ kind: 'assistant', storedSeq: 201 + i, text: `L${201 + i}` }))
+    const shown = shownRows((id) => id === 'c100')
+    expect(trimWindow([...calls, ...said(147)], shown)).toBeNull()
+    expect(trimWindow([...calls, ...said(148)], shown)).toMatchObject({ oldestSeq: 249 })
+    expect(trimWindow([...calls, ...said(149)], shownRows(() => false))).toBeNull()
+    expect(trimWindow([...said(151), ...calls], shownRows(() => false))!.items).toHaveLength(99 + 200)
   })
 })

@@ -483,7 +483,7 @@ test('a conversation at the bottom is cut back as answers stream in, and scrolli
   }, id)
   const held = () => page.evaluate((sid) => (window as any).__store.getState().chat[sid].length as number, id)
   const stream = page.getByTestId('chat-stream')
-  await expect.poll(held).toBeLessThanOrEqual(100)
+  await expect.poll(held).toBeLessThanOrEqual(150)
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 
   await stream.hover()
@@ -498,7 +498,7 @@ test('a conversation at the bottom is cut back as answers stream in, and scrolli
   await expect
     .poll(async () => {
       if ((await held()) > before) return true
-      await page.mouse.wheel(0, -400)
+      await page.mouse.wheel(0, -1200)
       await settled(page, stream)
       const first = await stream.evaluate((el) => {
         const rows = [...el.querySelectorAll('[data-index]')]
@@ -511,7 +511,7 @@ test('a conversation at the bottom is cut back as answers stream in, and scrolli
         at = await topOf(first)
       }
       return false
-    })
+    }, { intervals: [0] })
     .toBe(true)
   await settled(page, stream)
   expect(reading).not.toBe('')
@@ -555,7 +555,7 @@ test('a cut landing while the person holds the pointer at the bottom of a conver
   await page.mouse.down()
   for (let burst = 0; burst < 5; burst++) {
     await answer(96 + burst * 60, 155 + burst * 60)
-    await expect.poll(held).toBeLessThanOrEqual(100)
+    await expect.poll(held).toBeLessThanOrEqual(150)
     await nextFrames(page, 2)
   }
   await page.mouse.up()
@@ -563,3 +563,48 @@ test('a cut landing while the person holds the pointer at the bottom of a conver
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
   expect(await page.evaluate((sid) => (window as any).__store.getState().stickToBottom[sid], id)).toBeUndefined()
 })
+
+for (const { name, height, callsPerNote, answers, calls } of [
+  { name: 'tool calls alone', height: 800, callsPerNote: Infinity, answers: 60, calls: 60 },
+  { name: 'tool calls with a line of text after every tenth', height: 800, callsPerNote: 10, answers: 60, calls: 60 },
+  { name: 'tool calls with a line of text after each, in a very tall window', height: 2560, callsPerNote: 1, answers: 140, calls: 14 },
+])
+  test(`a long stream of ${name} reads no page back and keeps the panel full while its reader stays at the bottom (#2985)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height })
+    await setup(page, { projects: ['/tmp/alpha'] })
+    const id = await newSession(page, 'alpha', 'read every file')
+    const { pages, notFull } = await page.evaluate(
+      async ({ sid, callsPerNote, answers, calls }) => {
+        const m = (window as any).__mock
+        const say = (text: string) => {
+          m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text })
+          m.emit({ type: 'turn_complete', sessionId: sid })
+        }
+        const frames = async (n: number) => {
+          for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r))
+        }
+        for (let i = 1; i <= answers; i++) say(`answer ${i}`)
+        await frames(40)
+        let pages = 0
+        const load = m.agents.loadMessages
+        m.agents.loadMessages = (...args: unknown[]) => {
+          pages++
+          return load(...args)
+        }
+        const stream = document.querySelector('[data-testid="chat-stream"]')!
+        const notFull: number[] = []
+        for (let n = 1; n <= calls; n++) {
+          m.emit({ type: 'tool_call', sessionId: sid, callId: `c${n}`, summary: { tool: 'view_file', title: `file ${n}`, paths: [] } })
+          m.emit({ type: 'tool_result', sessionId: sid, callId: `c${n}`, ok: true, summary: 'ok' })
+          if (n % callsPerNote === 0) say(`note ${n}`)
+          await frames(2)
+          if (stream.scrollHeight <= stream.clientHeight) notFull.push(n)
+        }
+        return { pages, notFull }
+      },
+      { sid: id, callsPerNote, answers, calls },
+    )
+    expect(notFull).toEqual([])
+    expect(pages).toBe(0)
+    expect(await distanceFromBottom(page.getByTestId('chat-stream'))).toBeLessThanOrEqual(80)
+  })

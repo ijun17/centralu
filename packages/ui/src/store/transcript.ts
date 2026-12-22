@@ -267,6 +267,13 @@ const KNOWN_MARKERS: ReadonlySet<string> = new Set([
 
 type Marker = Extract<NormalizedEvent, { type: 'compaction' | 'error' | 'conversation_reset' | 'notice' }>
 
+export function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean {
+  if (item.kind === 'reasoning') return true
+  if (item.kind !== 'tool') return false
+  if (/propose_worktree_session$/.test(item.tool)) return false
+  return !(item.callId && hasView(item.callId))
+}
+
 export const mailIdsIn = (items: readonly ChatItem[]): string[] =>
   items.flatMap((it) => (it.kind === 'mark' ? (it.notice?.delivered?.map((d) => d.messageId) ?? []) : []))
 

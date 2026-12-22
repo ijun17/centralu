@@ -7,7 +7,7 @@ import {
   type SessionSummary,
 } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
-import { OFFSCREEN_TRIM_AT, putSubagentSteps, trimWindow, trimmedWindow } from '../historyPages.js'
+import { OFFSCREEN_ROWS, putSubagentSteps, shownRows, trimWindow, trimmedWindow } from '../historyPages.js'
 import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
@@ -88,10 +88,9 @@ export function conversationEvent(
     const shown = sessionId === st.focusedSessionId || sessionOnScreen(st, sessionId)
     const trimmed =
       chat !== undefined &&
-      chat.length > OFFSCREEN_TRIM_AT &&
       !st.history[sessionId]?.loading &&
       (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
-        ? trimWindow(chat)
+        ? trimWindow(chat, shown ? shownRows((id) => !!st.inlineViews[sessionId]?.[id]) : OFFSCREEN_ROWS)
         : null
     return {
       sessions,

@@ -135,7 +135,7 @@ test('Old conversation can still be read back through even after compaction', as
   await expect(page.getByTestId('msg-mark')).toContainText('compacted')
 
   const loaded = (sid: string) => (window as any).__store.getState().chat[sid].length
-  await expect.poll(() => page.evaluate(loaded, id)).toBe(50)
+  await expect.poll(() => page.evaluate(loaded, id)).toBe(101)
 
   await expect(async () => {
     await page.getByTestId('chat-stream').evaluate((el) => el.scrollTo({ top: 0 }))
