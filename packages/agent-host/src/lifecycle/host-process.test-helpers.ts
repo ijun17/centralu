@@ -5,7 +5,7 @@ import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { endAll, startHostProcess, type HostProcess } from '../../../../tooling/test-host-process.js'
+import { endAll, startHostProcess, type HostProcess } from '../../../../tooling/host-process.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 

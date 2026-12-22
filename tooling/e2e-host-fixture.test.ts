@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { SLOW } from './test-timing.js'
 import { freePort, hostCall, startHost, workspace } from '../e2e/fixtures/real-host.js'
-import { endAll, startHostProcess } from './test-host-process.js'
+import { endAll, startHostProcess } from './host-process.test-helpers.js'
 import { alive } from '../packages/agent-host/src/process.test-helpers.js'
 
 describe('a real host the e2e starts', () => {
@@ -56,7 +56,7 @@ describe.skipIf(win)('a host an e2e started and stopped with SIGSTOP', () => {
 
   it('is ended with the worker that started it, when that worker ends without stopping it', async () => {
     const script = `
-      import { startHostProcess } from './tooling/test-host-process.ts'
+      import { startHostProcess } from './tooling/host-process.test-helpers.ts'
       const host = startHostProcess(${JSON.stringify({ ...STAND_IN, env: {} })})
       await host.ready
       console.log('host ' + host.child.pid)

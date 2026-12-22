@@ -10,7 +10,7 @@ import { whichTool } from '../packages/agent-host/src/env-path.js'
 import { toolExecutable } from '../packages/agent-host/src/tool-launch.js'
 import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { rpc } from '../packages/agent-host/src/lifecycle/host-process.test-helpers.js'
-import { endAll, startHostProcess, type HostProcess } from './test-host-process.js'
+import { endAll, startHostProcess, type HostProcess } from './host-process.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
 const dirs: string[] = []

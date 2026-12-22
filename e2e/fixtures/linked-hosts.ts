@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { freePort, homeEnv, readyHost, type RealHost } from './real-host.js'
-import { fromSource, startHostProcess } from '../../tooling/test-host-process.js'
+import { fromSource, startHostProcess } from '../../tooling/host-process.test-helpers.js'
 
 export const LINKED_TOKEN = 'e2e-linked-token'
 const LINKED_UI_ORIGIN = 'http://127.0.0.1:5179'

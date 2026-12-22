@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
-import { startHostProcess, type HostProcess } from '../../tooling/test-host-process.js'
+import { startHostProcess, type HostProcess } from '../../tooling/host-process.test-helpers.js'
 
 export const RECOVERY_TOKEN = 'e2e-recovery-token'
 const RECOVERY_UI_ORIGIN = 'http://127.0.0.1:5177'
