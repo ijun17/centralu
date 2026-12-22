@@ -649,6 +649,13 @@ running, possibly the very session doing the work.
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
   `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
   past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
+- **Link a real machine with a temporary data folder there too.** A linked machine's host uses that machine's own
+  `~/.centralu` unless the link names another folder. Start the hub on a temporary `CC_DATA_DIR` and add the machine by
+  its call, as no screen offers the folder: `machines.add` with `dataDir` (`client.call` in
+  `packages/agent-host/scripts/host-client.mjs`), such as `/tmp/centralu-try` or `C:\centralu-try`. Every command the link
+  runs there then sets `CC_DATA_DIR` to it. It excludes `command`. Two hosts on one computer need no link:
+  `startPair` in `e2e/fixtures/linked-hosts.ts`, with `mail: true` for a mailbox on both sides;
+  for mail from one host to the other, `rig` in `packages/agent-host/src/links/reverse-link.test-helpers.ts`.
 - **Never install a release from a test.** Hosts a test or script starts carry `TEST_HOST_ENV` / `SCRIPT_HOST_ENV` (updates off).
 - **Tests leave nothing in the temporary folder.** Each test file runs with a temporary folder of its own as its
   `tmpdir()`, removed when the file ends, and the run fails, naming what is left, if one cannot be removed

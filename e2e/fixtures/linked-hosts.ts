@@ -35,7 +35,7 @@ export async function startLinkedHost(s: Side, port: number, link?: { port: numb
   return readyHost(startHostProcess({ node: fromSource('e2e/fixtures/linked-host-main.ts'), args, env, what: 'the linked host' }))
 }
 
-export type LinkedPair = { hub: LinkedHost; remote: LinkedHost; hubSide: Side; remoteSide: Side; remotePort: number; cleanup(): Promise<void> }
+export type LinkedPair = { hub: LinkedHost; remote: LinkedHost; hubSide: Side; remoteSide: Side; remotePort: number; mail?: boolean; cleanup(): Promise<void> }
 
 export async function startPair(opts: { link?: boolean; hubVersion?: string; apps?: boolean; mail?: boolean } = {}): Promise<LinkedPair> {
   const hubSide = side('hub')
@@ -53,7 +53,7 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
   }
   if (opts.apps) seedApps(hubSide, remoteSide)
   const remotePort = await freePort()
-  const remote = await startLinkedHost(remoteSide, remotePort)
+  const remote = await startLinkedHost(remoteSide, remotePort, undefined, { mail: opts.mail })
   const hub = await startLinkedHost(hubSide, await freePort(), opts.link === false ? undefined : { port: remotePort }, { hubVersion: opts.hubVersion, mail: opts.mail })
   const pair: LinkedPair = {
     hub,
@@ -61,6 +61,7 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
     hubSide,
     remoteSide,
     remotePort,
+    mail: opts.mail,
     async cleanup() {
       await pair.hub.kill()
       await pair.remote.kill()
@@ -86,5 +87,5 @@ function seedApps(hub: Side, remote: Side): void {
 }
 
 export async function restartRemote(pair: LinkedPair): Promise<void> {
-  pair.remote = await startLinkedHost(pair.remoteSide, pair.remotePort)
+  pair.remote = await startLinkedHost(pair.remoteSide, pair.remotePort, undefined, { mail: pair.mail })
 }
