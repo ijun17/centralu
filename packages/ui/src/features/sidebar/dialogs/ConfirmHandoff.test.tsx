@@ -76,7 +76,7 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(heirOf([], 'codex', 'claude')).toBeNull()
   })
 
-  it('starts on for a stuck tool too, with the note from the record', () => {
+  it('starts on for a dead session too, with the note from the record', () => {
     const html = render({ toolStuck: true })
     expect(archiveBox(html)).toContain('checked')
     expect(html).toContain('data-testid="handoff-warning"')

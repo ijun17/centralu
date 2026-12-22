@@ -746,29 +746,26 @@ describe('the next waiting item (#2176)', () => {
 })
 
 describe('a restart shows the state the host says (#2953)', () => {
-  const failed = async (id: string) => {
+  it('a restart that fails or is refused leaves the error, which the Inbox goes on listing, and one that works takes it away', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id, { state: 'error', live: false }))
+    mock.sessions.set('rs-1', sessionInfo('rs-1', { state: 'error', live: false }))
     await useStore.getState().attach(mock)
-    return mock
-  }
-  const stateOf = (id: string) => useStore.getState().sessions[id]!.state
+    const state = () => useStore.getState().sessions['rs-1']!.state
+    const restart = mock.agents.restartSession
 
-  it('a restart that fails or is refused leaves the error, which the Inbox goes on listing', async () => {
-    const mock = await failed('rs-no')
-    mock.unresumable.add('rs-no')
-    expect(await useStore.getState().restartSession('rs-no')).toBe(false)
-    expect(stateOf('rs-no')).toBe('error')
+    mock.unresumable.add('rs-1')
+    expect(await useStore.getState().restartSession('rs-1')).toBe(false)
+    expect(state()).toBe('error')
+
     mock.agents.restartSession = async () => { throw new Error('link down') }
-    expect(await useStore.getState().restartSession('rs-no')).toBe(false)
-    expect(stateOf('rs-no')).toBe('error')
-    expect(useStore.getState().resuming['rs-no']).toBeUndefined()
-  })
+    expect(await useStore.getState().restartSession('rs-1')).toBe(false)
+    expect(state()).toBe('error')
+    expect(useStore.getState().resuming['rs-1']).toBeUndefined()
 
-  it('a restart that works takes the error away', async () => {
-    await failed('rs-yes')
-    expect(await useStore.getState().restartSession('rs-yes')).toBe(true)
-    await vi.waitFor(() => expect(stateOf('rs-yes')).toBe('idle'))
+    mock.agents.restartSession = restart
+    mock.unresumable.clear()
+    expect(await useStore.getState().restartSession('rs-1')).toBe(true)
+    await vi.waitFor(() => expect(state()).toBe('idle'))
   })
 })
 
