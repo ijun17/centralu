@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { setup, newSession } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
+function windowButtonsBar(): number {
+  const rust = readFileSync(fileURLToPath(new URL('../apps/desktop/src-tauri/src/traffic_lights.rs', import.meta.url)), 'utf8')
+  return Number(/const HEADER_H: f64 = ([\d.]+);/.exec(rust)![1])
+}
+
 test('The layout does not break even in a narrow window (L4-4)', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 })
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -102,8 +107,7 @@ test('The count sits vertically centered inside the top bar', async ({ page }) =
   await setup(page, { projects: ['/tmp/alpha'] })
   const bar = page.getByTestId('app-header')
   const box = (await bar.boundingBox())!
-  const rust = readFileSync(fileURLToPath(new URL('../apps/desktop/src-tauri/src/traffic_lights.rs', import.meta.url)), 'utf8')
-  const headerH = Number(/const HEADER_H: f64 = ([\d.]+);/.exec(rust)![1])
+  const headerH = windowButtonsBar()
   expect(box.height).toBeLessThanOrEqual(headerH + 1)
   expect(box.y).toBe(0)
 
@@ -111,6 +115,20 @@ test('The count sits vertically centered inside the top bar', async ({ page }) =
   const top = count.y - box.y
   const bottom = box.y + box.height - (count.y + count.height)
   expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1.5)
+})
+
+test("every icon in the top bar is centred on the window buttons' line", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const headerH = windowButtonsBar()
+  const centres = await page.getByTestId('app-header').evaluate((bar) => {
+    const top = bar.getBoundingClientRect().top
+    return [...bar.querySelectorAll('[data-testid="nav-back"] svg, [data-testid="nav-forward"] svg, [data-testid="counter"] svg, [data-testid="open-settings"] svg')].map((svg) => {
+      const r = svg.getBoundingClientRect()
+      return r.top - top + r.height / 2
+    })
+  })
+  expect(centres).toHaveLength(4)
+  expect(centres).toEqual(centres.map(() => headerH / 2))
 })
 
 test('a right-click on a resize handle does not start a drag that follows the pointer', async ({ page }) => {

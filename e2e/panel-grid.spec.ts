@@ -241,13 +241,13 @@ test('dropping leaves it exactly as previewed — the preview moves no panel nod
       },
       { sid: a, n: frames, top: write },
     )
-  await expect.poll(async () => (await afterFrames(2, 40)).after).toBeGreaterThan(0)
+  await expect.poll(async () => (await afterFrames(2, 40)).after).toBe(40)
   await expect.poll(async () => {
     const { before, after } = await afterFrames(3)
     return before === after
   }).toBe(true)
   const scrolled = await readScroll()
-  expect(scrolled).toBeGreaterThan(0)
+  expect(scrolled).toBe(40)
 
   await page.evaluate(() => {
     const w = window as never as { __moved: number }
