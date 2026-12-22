@@ -441,7 +441,8 @@ export class SessionStarts {
       serviceTier: m.serviceTier,
       permissionPreset: m.permissionPreset,
     }
-    this.host.writeSession(m, { agentVersion: this.host.versionHint(tool) })
+    const agentVersion = this.host.versionHint(tool)
+    this.host.writeSession(m, { agentVersion })
     try {
       const creating = startFit(
         adapter,
@@ -492,6 +493,7 @@ export class SessionStarts {
       this.host.restartPolicy.backgroundUnknown.delete(sessionId)
       this.host.launches.rememberBackgroundTasks(m)
       this.host.emit({ type: 'session_live', sessionId, live: true })
+      if (agentVersion && m.agentVersion === agentVersion) this.host.emit({ type: 'agent_version', sessionId, version: agentVersion })
       this.modules().usage.ledger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
       this.host.restartPolicy.restartReasons.delete(sessionId)
       this.host.running.set(sessionId, launched)

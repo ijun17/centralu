@@ -15,9 +15,9 @@ class Handle implements SessionHandle {
     readonly sessionId: string,
     readonly opts: CreateSessionOpts,
     readonly emit: EventSink,
-    version: string,
+    version: string | null,
   ) {
-    emit({ type: 'agent_version', sessionId, version })
+    if (version) emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
   respondApproval() {
@@ -36,6 +36,7 @@ class Adapter implements AgentAdapter {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
   }
   cli = '2.1.282'
+  reportsOnOpen: boolean | string = true
   created: Handle[] = []
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
@@ -47,7 +48,7 @@ class Adapter implements AgentAdapter {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
-    const h = new Handle(opts.sessionId, opts, emit, this.cli)
+    const h = new Handle(opts.sessionId, opts, emit, this.reportsOnOpen === true ? this.cli : this.reportsOnOpen || null)
     this.created.push(h)
     return h
   }
@@ -114,5 +115,34 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     await until(() => adapter.created.length === 2)
     expect(agent.disposed).toBe(true)
     await until(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
+  })
+
+  it('tells the window the new version when an idle restart moves a session whose CLI reports its version only with a turn', async () => {
+    const adapter = new Adapter()
+    adapter.reportsOnOpen = false
+    const a = host(adapter)
+    await a.svc.check(true)
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    adapter.cli = '2.1.290'
+    await a.svc.check(true)
+    const before = a.events.length
+    expect(await a.svc.applyNow()).toEqual({ restarted: [s.id], busy: [] })
+    expect(a.events.slice(before)).toContainEqual({ type: 'agent_version', sessionId: s.id, version: '2.1.290' })
+  })
+
+  it('keeps the version a restarted CLI reports as it opens, even when it is not the installed one', async () => {
+    const adapter = new Adapter()
+    const a = host(adapter)
+    a.svc.setAutoApply(false)
+    await a.svc.check(true)
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    adapter.cli = '2.1.290'
+    adapter.reportsOnOpen = '2.1.282'
+    await a.svc.check(true)
+    expect(await a.svc.applyNow()).toEqual({ restarted: [s.id], busy: [] })
+    expect(a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion).toBe('2.1.282')
+    expect(a.events.filter((e) => e.type === 'agent_version' && e.sessionId === s.id).at(-1)).toMatchObject({ version: '2.1.282' })
   })
 })
