@@ -43,7 +43,7 @@ export function OptionRow({
       tabIndex={role && -1}
       data-cursor={active || undefined}
       onClick={onClick}
-      className={`${ROW} disabled:pointer-events-none disabled:opacity-50 ${rowFill({ selected, active })} ${selected || active ? 'text-ink' : 'text-ink-muted hover:text-ink'}`}
+      className={`${ROW} disabled:pointer-events-none disabled:opacity-50 ${rowFill({ selected: selected || active })} ${selected || active ? 'text-ink' : 'text-ink-muted hover:text-ink'}`}
       data-testid={testId}
       {...rest}
     >

@@ -215,7 +215,7 @@ Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails 
 
 `packages/ui/src/components/OptionRow.tsx`
 
-A row to pick from a list (a past conversation, a branch, a command, a suggestion): `OptionRow`: one height and corner, a fill for the pointer, for the keys (`active`) and for the pick (`selected`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own
+A row to pick from a list (a past conversation, a branch, a command, a suggestion): `OptionRow`: one height and corner, a light fill for the pointer and the selected fill for the pick (`selected`) and for the row the keys are on (`active`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|

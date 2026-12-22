@@ -132,9 +132,9 @@ describe('OptionRow', () => {
     )
   const fill = (html: string) => classes(html, 'button').filter((c) => c.startsWith('bg-'))
 
-  it('fills for the pick before the keys, and not at rest', () => {
+  it('fills the pick and the row the keys are on alike, strong enough to need no bar, and not at rest', () => {
     expect(fill(row({}))).toEqual([])
-    expect(fill(row({ active: true }))).toEqual(['bg-surface-hover/50'])
+    expect(fill(row({ active: true }))).toEqual(['bg-surface-selected'])
     expect(fill(row({ selected: true, active: true }))).toEqual(['bg-surface-selected'])
   })
 
