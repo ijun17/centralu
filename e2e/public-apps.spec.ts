@@ -9,7 +9,6 @@ import {
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-
 let fx: PublicAppsHost
 test.beforeAll(async () => {
   fx = await startPublicAppsHost(Object.values(PUBLIC_APPS))
