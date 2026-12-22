@@ -138,6 +138,7 @@ export function Tooltip({
         pressed.current = true
         setOpen(false)
       }}
+      onClickCapture={() => setOpen(false)}
       onFocusCapture={() => {
         if (!pressed.current) setOpen(true)
       }}

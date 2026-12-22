@@ -111,7 +111,7 @@ export function ProjectHeader({
         {foldShown && <FoldSummary name={project.name} counts={summary} />}
         <span
           ref={menuAnchor}
-          className={`-my-1 shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+          className={`-my-1 flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
             foldShown ? '' : 'ml-auto'
           } ${
             menuOpen || proposalHere ? 'opacity-100' : 'opacity-0'

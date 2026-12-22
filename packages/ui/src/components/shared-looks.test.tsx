@@ -49,6 +49,7 @@ describe('Button', () => {
     const picked = tag(renderToStaticMarkup(<Segmented label="Size" value="a" options={[{ value: 'a', label: 'A' }]} onChange={() => {}} />), 'button')
     expect(on).toEqual(['border-ink-muted', 'bg-surface-hover/40', 'text-ink'])
     for (const look of on) expect(picked).toContain(look)
+    expect(buttonClass().split(' ')).toContain('enabled:hover:aria-pressed:border-ink-muted')
   })
 
   it('has one padding and one text size per size', () => {

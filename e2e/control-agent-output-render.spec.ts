@@ -427,6 +427,17 @@ test('Hovering an icon button shows its description', async ({ page }) => {
   await expect(page.getByRole('tooltip')).toBeVisible()
 })
 
+test('A menu opened with the keyboard is not under the description of its own button', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'work')
+
+  await page.getByTestId(`session-menu-${id}`).focus()
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId(`session-menu-open-${id}`)).toBeVisible()
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+})
+
 test('When the screen breaks, it shows what happened instead of a blank page', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
