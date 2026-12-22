@@ -154,7 +154,7 @@ describe('ChatRow: approvals and marks', () => {
     expect(row({ kind: 'approval', seq: 4, requestId: 'r1', summary: 'git push', decision: 'allow' }).text).toBe('Allowed · git push')
   })
 
-  it('draws a divider label, and a notice through NoticeMark', () => {
+  it('draws a divider label, and a notice through NoticeMark, folded whoever it is for', () => {
     const divider = row({ kind: 'mark', seq: 5, text: 'conversation compacted here', mark: 'compaction' })
     expect(testIds(divider.html)).toEqual(['msg-mark'])
     expect(divider.text).toBe('conversation compacted here')
@@ -168,8 +168,11 @@ describe('ChatRow: approvals and marks', () => {
     expect(failed.html).toContain('<svg')
 
     const notice = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · config warning', audience: 'you', body: 'the key is unknown', from: 'Codex' } })
-    expect(testIds(notice.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience', 'mark-folded', 'notice-summary'])
-    expect(notice.html).toContain('aria-expanded="true"')
+    expect(testIds(notice.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience'])
+    expect(notice.html).toContain('aria-expanded="false"')
+    const unmarked = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Claude Code · background task', body: 'a shell still runs', from: 'Claude Code' } })
+    expect(testIds(unmarked.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head'])
+    expect(unmarked.html).toContain('aria-expanded="false"')
     expect(notice.text).not.toContain('ignored')
     expect(notice.text).toContain('Codex · config warning')
     const theirs = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · deprecation', audience: 'centralu', body: 'loads history the old way', from: 'Codex' } })

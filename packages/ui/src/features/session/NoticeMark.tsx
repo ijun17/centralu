@@ -17,7 +17,6 @@ export function NoticeMark({ notice }: { notice: NoticeLine }) {
       icon={<MarkIcon kind="notice" />}
       data-mark="notice"
       data-notice-audience={notice.audience ?? ''}
-      open={notice.audience !== 'centralu'}
       folded={<Explanation notice={notice} />}
     >
       <span className="text-ink-muted" data-testid="notice-head">

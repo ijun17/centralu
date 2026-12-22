@@ -477,10 +477,11 @@ export const REPLAYS: Replay[] = [
     scenario: 'failed',
     async shows(page) {
       const model = scenariosFor('codex').find((s) => s.name === 'failed')!.model!
-      const marks = (await page.getByTestId('msg-mark').allInnerTexts()).map(text)
-      expect(marks).toHaveLength(2)
-      expect(marks[0]).toContain(`Model metadata for ${model} not found`)
-      expect(marks[1]).toContain(`Codex refused the model ${model}`)
+      for (const toggle of await page.getByTestId('mark-toggle').all()) await toggle.click()
+      const marks = page.getByTestId('msg-mark')
+      await expect(marks).toHaveCount(2)
+      await expect(marks.nth(0)).toContainText(`Model metadata for ${model} not found`)
+      await expect(marks.nth(1)).toContainText(`Codex refused the model ${model}`)
       await expect(page.getByTestId('stop-note')).toBeVisible()
     },
   },

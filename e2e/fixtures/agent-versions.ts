@@ -50,6 +50,7 @@ export function agentVersionsTests(): void {
       await page.getByTestId('agent-version-apply').click()
       await expect(page.getByTestId('toast')).toContainText('Restarted 1 session on the installed version')
       await expect(page.getByTestId('agent-version-notice')).toHaveCount(0)
+      await page.getByTestId('msg-mark').last().getByTestId('mark-toggle').click()
       await expect(page.getByTestId('msg-mark').last()).toContainText('Claude Code restarted on 2.1.290 (was 2.1.282). The conversation continues.')
     })
 

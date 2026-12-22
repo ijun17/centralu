@@ -11,7 +11,6 @@ export function MarkLine({
   failed,
   children,
   folded,
-  open: startOpen = false,
   onOpen,
   ...data
 }: {
@@ -19,10 +18,9 @@ export function MarkLine({
   failed?: boolean
   children: ReactNode
   folded?: ReactNode
-  open?: boolean
   onOpen?: () => void
 } & Record<`data-${string}`, string>) {
-  const [open, setOpen] = useState(startOpen)
+  const [open, setOpen] = useState(false)
   const id = useId()
   const words = (
     <>
