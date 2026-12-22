@@ -7,6 +7,10 @@ export function projectItemMime(projectId: string): string {
   return `application/x-cc-of-project.${encodeURIComponent(projectId)}`.toLowerCase()
 }
 
+export function siblingsMime(parentId: string | null): string {
+  return `application/x-cc-under.${encodeURIComponent(parentId ?? '')}`.toLowerCase()
+}
+
 export function moveTo(ids: readonly string[], dragged: string, target: string, before: boolean): string[] {
   if (dragged === target) return [...ids]
   if (!ids.includes(dragged) || !ids.includes(target)) return [...ids]

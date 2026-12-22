@@ -39,7 +39,7 @@ function render(s: SessionSummary, inApp: boolean, nested = false, depth = neste
   return renderToStaticMarkup(
     <PlatformProvider platform={platform}>
       <SessionListRow
-        row={{ s, nested, depth, below: [], folded: false }}
+        row={{ s, nested, depth, parentId: null, below: [], folded: false }}
         projectId="p1"
         inApp={inApp}
         onReorder={() => {}}

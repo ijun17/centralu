@@ -53,14 +53,12 @@ function sameRow(a: Props, b: Props): boolean {
   for (const k in b) if (!(k in a)) return false
   const x = a.row
   const y = b.row
-  if (x.s !== y.s || x.nested !== y.nested || x.depth !== y.depth || x.folded !== y.folded) return false
-  if (x.below.length !== y.below.length) return false
-  for (let i = 0; i < x.below.length; i++) if (x.below[i]!.s !== y.below[i]!.s) return false
-  return true
+  if (x.s !== y.s || x.nested !== y.nested || x.depth !== y.depth || x.parentId !== y.parentId || x.folded !== y.folded) return false
+  return x.below.length === y.below.length && x.below.every((child, i) => child.s === y.below[i]?.s)
 }
 
 function SessionListRowView({
-  row: { s, nested, depth, below, folded: childrenFolded },
+  row: { s, nested, depth, parentId, below, folded: childrenFolded },
   projectId,
   inApp = false,
   onReorder,
@@ -97,9 +95,10 @@ function SessionListRowView({
     <SessionRow
       id={s.id}
       projectId={s.projectId ?? projectId}
+      parentId={parentId}
       nested={inApp ? depth + 1 : nested}
       level={Math.min((inApp ? 2 : 1) + depth, MAX_LEVEL) as keyof typeof INDENT}
-      draggable={renaming !== s.id && !nested}
+      draggable={renaming !== s.id}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
       {renaming === s.id ? (

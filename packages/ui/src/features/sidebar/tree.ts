@@ -51,6 +51,7 @@ export type TreeRow = {
   s: SessionSummary
   nested: boolean
   depth: number
+  parentId: string | null
   below: TreeRow[]
   folded: boolean
 }
@@ -59,9 +60,9 @@ export function treeRows(sessions: SessionSummary[], isFolded: (parentId: string
   const roots: TreeRow[] = []
   const open: TreeRow[] = []
   for (const { s, nested, depth } of orderAsTree(sessions)) {
-    const row: TreeRow = { s, nested, depth, below: [], folded: false }
     open.length = depth
     const parent = open[depth - 1]
+    const row: TreeRow = { s, nested, depth, parentId: parent?.s.id ?? null, below: [], folded: false }
     if (parent) parent.below.push(row)
     else roots.push(row)
     open[depth] = row
