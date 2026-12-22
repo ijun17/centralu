@@ -12,7 +12,7 @@ import { startToolProcess } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
-import { adapterNotice, couldNotStop, stopUndelivered, undeliveredError } from '../session-kit.js'
+import { adapterNotice, couldNotStop, stopUndelivered, undeliveredError, undeliveredNotice } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
@@ -33,6 +33,7 @@ function isGoalCommand(text: string): boolean {
 
 const CLAUDE_TURN = 'claude'
 
+const ofPerson = (input: ClaudeInput): boolean => !input.quiet && !input.parentNote
 const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'human' ? input.text : null)
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
@@ -83,6 +84,7 @@ export class ClaudeSession implements SessionHandle {
   private goalKnown: Promise<void> = Promise.resolve()
   private settleGoalKnown: () => void = () => {}
   private sendGate: Promise<void> | null = null
+  private readonly gated: ClaudeInput[] = []
   private proc: AgentProcess | null = null
   private readonly raceRetry: ClaudeRaceRetry
   private readonly schedules: ClaudeScheduleLook
@@ -191,7 +193,7 @@ export class ClaudeSession implements SessionHandle {
         if (!next.quiet) this.raceRetry.read(next)
         const sentAs = next.sentAs ?? next.uuid
         this.turnStart.wrote(sentAs)
-        if (!next.parentNote && !next.quiet) this.personInputs.set(next.uuid, mineOf(next))
+        if (ofPerson(next)) this.personInputs.set(next.uuid, mineOf(next))
         yield {
           type: 'user' as const,
           parent_tool_use_id: null,
@@ -273,6 +275,7 @@ export class ClaudeSession implements SessionHandle {
       const first = [...this.personInputs.keys()].findIndex((id) => named.includes(id))
       if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.personInputs.delete(id)
       for (const id of named) this.personInputs.delete(id)
+      if (named.length === 0 && !this.tracks) this.personInputs.clear()
     }
     let completedInputs: string[] | undefined
     if (m.type === 'result' && !retrying && this.ledger.tracking && events.some((e) => e.type === 'turn_complete' || e.type === 'error')) {
@@ -342,11 +345,11 @@ export class ClaudeSession implements SessionHandle {
   }
 
   queuedInputs(): number {
-    return this.untrackedInputs() + this.ledger.untaken
+    return this.untrackedInputs() + this.gated.filter(ofPerson).length + this.ledger.untaken
   }
 
   private untrackedInputs(): number {
-    return this.queue.filter((input) => !input.quiet && !input.parentNote).length + this.personInputs.size
+    return this.queue.filter(ofPerson).length + this.personInputs.size
   }
 
   nudge(text: string): boolean {
@@ -370,13 +373,9 @@ export class ClaudeSession implements SessionHandle {
       this.deliver(text, uuid, !!note, origin, quiet)
       return
     }
+    this.gated.push({ text, uuid, parentNote: !!note, ...(origin ? { origin } : {}), ...(quiet ? { quiet } : {}) })
     const gate = (this.sendGate = (this.sendGate ?? this.goalKnown).then(() => {
-      if (note?.cancelled) return
-      if (!this.closed) {
-        this.deliver(text, uuid, !!note, origin, quiet)
-        return
-      }
-      this.emit(undeliveredError(this.sessionId, 1, 'were still queued when the session closed'))
+      if (this.gated.shift() && !note?.cancelled) this.deliver(text, uuid, !!note, origin, quiet)
     }))
     void gate.then(() => {
       if (this.sendGate === gate) this.sendGate = null
@@ -548,11 +547,10 @@ export class ClaudeSession implements SessionHandle {
     this.notify?.()
     this.settleGoalKnown()
     this.opts.apps?.close()
-    const held = this.queue.length + this.raceRetry.cancel()
-    if (held > 0) {
-      this.queue.length = 0
-      this.emit(undeliveredError(this.sessionId, held, 'were still queued when the session closed'))
-    }
+    const held = [...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
+    this.raceRetry.cancel()
+    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => mineOf(input) ?? []))
+    if (said) this.emit(said)
     this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
     this.releaseAgents('The session closed before this agent reported back')

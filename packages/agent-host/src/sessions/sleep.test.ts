@@ -143,6 +143,7 @@ describe('the sleeper', () => {
 class Handle implements SessionHandle {
   sent: string[] = []
   disposed = false
+  private closing = false
   constructor(
     readonly sessionId: string,
     readonly opts: CreateSessionOpts,
@@ -159,6 +160,8 @@ class Handle implements SessionHandle {
   }
   interrupt() {}
   async dispose() {
+    if (this.closing) return
+    this.closing = true
     await this.gate()
     this.disposed = true
   }
@@ -283,18 +286,40 @@ describe('a session put to sleep, on the sessions module', () => {
     expect(await mgr.processes.sleepSession(id)).toBe(true)
   })
 
-  it('a message arriving while the process is still going down waits for it, and starts exactly one new process', async () => {
+  const messageWhileClosing = async (close: (id: string) => Promise<unknown>) => {
     const id = await idleSession()
+    const before = adapter.last.sent.length
     adapter.holdDispose()
-    const sleeping = mgr.processes.sleepSession(id)
+    const closing = close(id)
     const sent = mgr.inputs.send(id, 'quick question')
     await new Promise((r) => setTimeout(r, 20))
     expect(adapter.created).toHaveLength(1)
     adapter.releaseDispose()
-    await Promise.all([sleeping, sent])
+    await Promise.all([closing, sent])
     expect(adapter.created).toHaveLength(2)
+    expect(adapter.created[0]!.sent).toHaveLength(before)
     expect(adapter.last.sent).toEqual(['quick question'])
     expect(live(id)).toBe(true)
+  }
+
+  it('a message arriving while the process is still going down waits for it, and starts exactly one new process', () =>
+    messageWhileClosing((id) => mgr.processes.sleepSession(id)))
+
+  it.each([
+    ['a restart closes', (id: string) => mgr.processes.restartSession(id)],
+    ['two restarts at once close', (id: string) => Promise.all([mgr.processes.restartSession(id), mgr.processes.restartSession(id)])],
+  ])('a message arriving while %s the process waits for the new one, and only one starts', (_, close) => messageWhileClosing(close))
+
+  it('quiet mail arriving while a restart closes the process goes to the new one', async () => {
+    const id = await idleSession()
+    const before = adapter.last.sent.length
+    adapter.holdDispose()
+    const restarting = mgr.processes.restartSession(id)
+    const delivered = mgr.events.deliverMail(id, { text: 'for later', quiet: true, line: '' })
+    adapter.releaseDispose()
+    await Promise.all([restarting, delivered])
+    expect(adapter.created[0]!.sent).toHaveLength(before)
+    expect(adapter.last.sent).toEqual(['for later'])
   })
 
   it('stays asleep on the next host (a restart or a swap) and wakes there on a message', async () => {

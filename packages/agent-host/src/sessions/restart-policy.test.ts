@@ -9,6 +9,7 @@ let meta: Map<string, SessionInfo>
 let running: RestartHost['running']
 let restarts: { id: string; cause?: RebuildCause }[]
 let policy: RestartPolicy
+let queued: boolean
 
 const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask' as PermissionPreset }
 const shell: BackgroundTask = { id: 't1', kind: 'shell', description: 'dev server', status: 'running' }
@@ -19,6 +20,7 @@ beforeEach(() => {
   meta = new Map([['s', { id: 's', state: 'idle', backgroundTasks: [], ...settings } as unknown as SessionInfo]])
   running = new Map([['s', { ...settings }]])
   restarts = []
+  queued = false
   const host: RestartHost = {
     store,
     meta,
@@ -26,6 +28,7 @@ beforeEach(() => {
     handles: new Map([['s', {} as SessionHandle]]),
     backgroundTasksKey: (id) => `background_tasks:${id}`,
     lettingGo: false,
+    inputQueued: () => queued,
     onEvent: () => {},
     rememberBackgroundTasks: () => {},
     restartSession: async (id, cause) => {
@@ -62,6 +65,33 @@ describe('a restart deferred to the end of a turn', () => {
     expect(restarts).toEqual([{ id: 's', cause: 'model_change' }])
     expect(policy.deferredRestarts.has('s')).toBe(false)
     expect(policy.restartAfterTurn.has('s')).toBe(false)
+  })
+
+  const afterTurn = async () => {
+    policy.applyDeferredRestart('s')
+    await settle()
+    return restarts
+  }
+
+  it('a change of the model waits while an input is queued, and restarts once none is', async () => {
+    meta.get('s')!.model = 'm2'
+    queued = true
+    policy.restartAfterTurn.add('s')
+    expect(await afterTurn()).toEqual([])
+    queued = false
+    expect(await afterTurn()).toHaveLength(1)
+  })
+
+  it.each([
+    ['permission', () => void (meta.get('s')!.permissionPreset = 'auto')],
+    ['project trust', () => void policy.trustRestartNotice.add('s')],
+  ])('a restart that waits for a queued input waits no longer once the %s changes', async (_, change) => {
+    queued = true
+    policy.restartAfterTurn.add('s')
+    policy.launchSettingsRestartAfterTurn.add('s')
+    expect(await afterTurn()).toEqual([])
+    change()
+    expect(await afterTurn()).toEqual([{ id: 's', cause: 'launch_settings' }])
   })
 
   it('nothing drifted, nothing to restart', async () => {

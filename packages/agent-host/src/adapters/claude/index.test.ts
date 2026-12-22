@@ -188,9 +188,9 @@ describe('when a claude stream ends without warning', () => {
 
     expect(events).toContainEqual(
       expect.objectContaining({
-        type: 'error',
+        type: 'notice',
         sessionId: 's3',
-        error: expect.objectContaining({ message: expect.stringContaining('not delivered') }),
+        text: expect.stringContaining('not delivered'),
       }),
     )
   })
@@ -276,6 +276,19 @@ describe('claude /goal — passed through when the CLI offers it, refused when i
     await tick()
     expect(control.inputs).toEqual([`/goal ${COND}`, 'and then this'])
     await handle.dispose()
+  })
+
+  it('a /goal that waits for the command list counts as queued, and a close hands it back as a warning', async () => {
+    control.commands = () => new Promise(() => {})
+    const { events, handle } = await start('g7')
+
+    handle.send(`/goal ${COND}`, { origin: { kind: 'human' } })
+    expect(handle.queuedInputs?.()).toBe(1)
+    await handle.dispose()
+    await tick()
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringContaining('were still queued when the session closed') }))
+    expect(control.inputs).toEqual([])
   })
 
   it('a refused /goal typed mid-turn does not complete the turn the CLI is still running', async () => {

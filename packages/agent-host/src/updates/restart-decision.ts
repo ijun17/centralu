@@ -15,18 +15,20 @@ export const MAY_SETTLE: ReadonlySet<NormalizedEvent['type']> = new Set([
 
 export type RestartDecision =
   | { restart: true }
-  | { restart: false; why: 'not_live' | 'current' | 'recent' | 'restarting' | Extract<SessionIdle, { idle: false }>['reason'] }
+  | { restart: false; why: 'not_live' | 'current' | 'queued' | 'recent' | 'restarting' | Extract<SessionIdle, { idle: false }>['reason'] }
 
 export function restartDecision(input: {
   session: Pick<SessionInfo, 'live' | 'agentVersion'>
   installed: string | null | undefined
   idle: SessionIdle
+  queued: boolean
   quietFor: number
   quietMs: number
 }): RestartDecision {
   if (!input.session.live) return { restart: false, why: 'not_live' }
   if (!runsOlderCli(input.session.agentVersion, input.installed)) return { restart: false, why: 'current' }
   if (!input.idle.idle) return { restart: false, why: input.idle.reason }
+  if (input.queued) return { restart: false, why: 'queued' }
   if (input.quietFor < input.quietMs) return { restart: false, why: 'recent' }
   return { restart: true }
 }

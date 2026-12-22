@@ -13,6 +13,7 @@ import type { SessionRecordHost } from './session-record.js'
 import type { SessionStarts, SessionStartsHost } from './session-start.js'
 import { freshStartKey } from './session-facts.js'
 import type { SessionWorktree } from './worktree/index.js'
+import type { SessionContext } from './context/port.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { SessionsModules } from './other-modules.js'
@@ -23,6 +24,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &
+  { readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'requested'> } &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ToolRegistry, 'refusal' | 'usable'> & {
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
@@ -40,12 +42,12 @@ export class SessionProcesses {
     string,
     Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
   >()
-  readonly sleeping = new Map<string, Promise<void>>()
+  readonly processesClosing = new Map<string, Promise<void>>()
   readonly leaving = new Map<string, WakeRefused>()
   async resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
-    const going = this.sleeping.get(sessionId)
+    const going = this.processesClosing.get(sessionId)
     if (going) await going
     const inflight = this.resuming.get(sessionId)
     if (inflight) return inflight
@@ -142,30 +144,38 @@ export class SessionProcesses {
     })
   }
 
+  inputQueued(sessionId: string): boolean {
+    return (this.host.handles.get(sessionId)?.queuedInputs?.() ?? 0) > 0 || this.host.selfCompaction.requested(sessionId)
+  }
+
   waitsOn(sessionId: string): string[] {
     return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && inTurn(s.state)).map((s) => s.id)
   }
 
   async sleepSession(sessionId: string): Promise<boolean> {
     const h = this.host.handles.get(sessionId)
-    if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.sleeping.has(sessionId) || this.leaving.has(sessionId)) return false
+    if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
     this.host.modelWindows.forget(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
-    const going = (async () => {
-      await h.dispose().catch(() => {})
+    await this.untilClosed(sessionId, h.dispose().catch(() => {}))
+    return true
+  }
+
+  private async untilClosed(sessionId: string, disposed: Promise<void>): Promise<void> {
+    const going = disposed.then(() => {
       this.host.externals.stampExternalSynced(sessionId)
       this.host.record.closeStream(sessionId)
-    })()
-    this.sleeping.set(sessionId, going)
+      this.endTurnWithProcess(sessionId)
+    })
+    this.processesClosing.set(sessionId, going)
     try {
       await going
     } finally {
-      this.sleeping.delete(sessionId)
+      this.processesClosing.delete(sessionId)
     }
-    return true
   }
 
   async restartSession(
@@ -183,14 +193,12 @@ export class SessionProcesses {
     this.host.restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
     this.noticeTrustRestart(sessionId)
     this.host.restartPolicy.clearBackgroundHold(sessionId)
-    const h = this.host.handles.get(sessionId)
+    const h = this.processesClosing.has(sessionId) ? undefined : this.host.handles.get(sessionId)
     if (h) {
-      await this.host.restartPolicy.disposeForRestart(sessionId, h, cause)
-      this.host.externals.stampExternalSynced(sessionId)
-      this.host.dropHandle(sessionId)
-      this.running.delete(sessionId)
-      this.host.record.closeStream(sessionId)
-      this.endTurnWithProcess(sessionId)
+      await this.untilClosed(sessionId, this.host.restartPolicy.disposeForRestart(sessionId, h, cause).then(() => {
+        this.host.dropHandle(sessionId)
+        this.running.delete(sessionId)
+      }))
     }
     const dropped = (reason: string) => {
       if (!h || this.host.handles.has(sessionId)) return

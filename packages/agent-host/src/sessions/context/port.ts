@@ -19,7 +19,7 @@ export type SessionContext = {
   start(): void
   stop(): void
   observe(e: NormalizedEvent, ended: boolean): void
-  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'goesOn' | 'observe'>
+  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'requested' | 'goesOn' | 'observe'>
   readonly modelWindows: Pick<ModelWindows, 'note' | 'shareWindow' | 'started' | 'forget' | 'of'>
   readonly contextMeter: Pick<ContextMeter, 'stale' | 'observe'>
 }
@@ -32,6 +32,7 @@ export type ContextDeps = {
     readonly handle: (sessionId: string) => SessionHandle | undefined
     readonly adapter: (tool: ToolName) => AgentAdapter | undefined
     readonly mailWaiting: (sessionId: string) => boolean
+    readonly restarting: (sessionId: string) => Promise<void> | undefined
     readonly note: (e: NormalizedEvent) => void
   }
   readonly nudges: Omit<ContextNudgesHost, 'texts' | 'window' | 'setting' | 'nudge' | 'notice'>

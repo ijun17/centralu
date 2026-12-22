@@ -392,14 +392,14 @@ describe('codex compact/review — messages are not sent to the spot that drops 
   })
 
   it('reports it when disposed without delivering — the screen already shows it as sent', async () => {
-    const events: { type: string; error?: { message: string } }[] = []
-    const h = await session((e) => events.push(e as { type: string; error?: { message: string } }))
+    const events: NormalizedEvent[] = []
+    const h = await session((e) => events.push(e as NormalizedEvent))
     h.send('/compact')
     await tick()
     h.send('a message that might get lost')
     await tick()
     await h.dispose()
-    expect(events.some((e) => e.type === 'error' && /not delivered/.test(e.error?.message ?? ''))).toBe(true)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringContaining('not delivered') }))
   })
 })
 

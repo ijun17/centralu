@@ -19,6 +19,7 @@ const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
 export type RestartHost = {
   backgroundTasksKey: (sessionId: string) => string
+  inputQueued: (sessionId: string) => boolean
   readonly handles: ReadonlyMap<string, SessionHandle>
   readonly lettingGo: boolean
   readonly meta: SessionCore['meta']
@@ -145,27 +146,35 @@ export class RestartPolicy {
       this.holdForBackground(sessionId)
       return
     }
-    this.restartAfterTurn.delete(sessionId)
-    this.clearBackgroundHold(sessionId)
-    const definitions = this.definitionsRestartAfterTurn.delete(sessionId)
-    const launchSettings = this.launchSettingsRestartAfterTurn.delete(sessionId)
-    if (!(definitions || launchSettings || this.settingsDrifted(sessionId)) || !this.host.handles.has(sessionId)) return
-    const cause = launchSettings ? 'launch_settings' : definitions ? 'instructions' : this.restartCause(sessionId)
-    const restarting = Promise.resolve().then(() => this.host.restartSession(sessionId, cause)).then(() => {}).finally(() => {
+    const restarting = Promise.resolve().then(() => this.restartUnlessQueued(sessionId, session)).finally(() => {
       if (this.deferredRestarts.get(sessionId) === restarting) this.deferredRestarts.delete(sessionId)
     })
     this.deferredRestarts.set(sessionId, restarting)
     void restarting.catch(() => {})
   }
 
-  private safetyRestartPending(sessionId: string): boolean {
+  private async restartUnlessQueued(sessionId: string, session: SessionInfo): Promise<void> {
+    if (this.waitsForInput(sessionId, session)) return
+    this.restartAfterTurn.delete(sessionId)
+    this.clearBackgroundHold(sessionId)
+    const definitions = this.definitionsRestartAfterTurn.delete(sessionId)
+    const launchSettings = this.launchSettingsRestartAfterTurn.delete(sessionId)
+    if (!(definitions || launchSettings || this.settingsDrifted(sessionId)) || !this.host.handles.has(sessionId)) return
+    await this.host.restartSession(sessionId, launchSettings ? 'launch_settings' : definitions ? 'instructions' : this.restartCause(sessionId))
+  }
+
+  waitsForInput(sessionId: string, session: SessionInfo): boolean {
+    return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.host.inputQueued(sessionId))
+  }
+
+  private rightsChanged(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
     const live = this.host.running.get(sessionId)
-    return (
-      this.launchSettingsRestartAfterTurn.has(sessionId) ||
-      this.definitionsRestartAfterTurn.has(sessionId) ||
-      (!!m && !!live && live.permissionPreset !== m.permissionPreset)
-    )
+    return this.trustRestartNotice.has(sessionId) || (!!m && !!live && live.permissionPreset !== m.permissionPreset)
+  }
+
+  private safetyRestartPending(sessionId: string): boolean {
+    return this.launchSettingsRestartAfterTurn.has(sessionId) || this.definitionsRestartAfterTurn.has(sessionId) || this.rightsChanged(sessionId)
   }
 
   private holdForBackground(sessionId: string): void {
