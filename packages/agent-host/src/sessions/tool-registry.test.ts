@@ -18,8 +18,8 @@ function tool(name: string) {
 }
 
 describe('a switch reuses a recent detect that found the tool ready (#2786)', () => {
-  const registry = (t: ReturnType<typeof tool>, clock: { now: number }) =>
-    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]) }, () => ({}) as never, () => clock.now)
+  const registry = (t: ReturnType<typeof tool>, clock: { now: number }, readyToStart = async () => {}) =>
+    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), readyToStart }, () => ({}) as never, () => clock.now)
 
   it('answers from the window\'s detect within a minute, and asks again after it', async () => {
     const t = tool('codex')
@@ -33,6 +33,16 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
     clock.now = 60_000
     expect((await r.usable(t.adapter)).loggedIn).toBe(false)
     expect(t.detects).toBe(2)
+  })
+
+  it('asks only once a running update of the tool has ended, as the tool can be missing until then (#2985)', async () => {
+    const t = tool('codex')
+    let end = () => {}
+    const found = registry(t, { now: 0 }, () => new Promise((resolve) => (end = resolve))).detect(t.adapter)
+    await Promise.resolve()
+    expect(t.detects).toBe(0)
+    end()
+    expect((await found).installed).toBe(true)
   })
 
   it('asks again a tool last found signed out, however recent the answer', async () => {

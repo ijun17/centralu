@@ -12,7 +12,7 @@ const CHANGES = z
       lineHeight: z.enum(['compact', 'normal', 'relaxed']).optional(),
       idleSleepMinutes: z.union([z.number().int().positive(), z.literal('never')]).optional().describe('Minutes before an idle session sleeps, or "never".'),
       autoUpdate: z.boolean().optional().describe('Automatic updates: check for, install, and apply a newer Centralu when idle.'),
-      moveIdleSessionsToNewAgentCli: z.boolean().optional(),
+      updateAgentClis: z.boolean().optional(),
       sendWithModifierEnter: z.boolean().optional().describe('Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.'),
       continueAfterLimit: z.boolean().optional().describe('Continue a turn a usage limit stopped once it resets.'),
       continueOnNetwork: z.boolean().optional().describe('Continue a turn the network stopped once it is back.'),
@@ -81,7 +81,7 @@ export const PREFERENCES = [
     name: 'set_preferences',
     about:
       'Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices). ' +
-      'Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
+      'Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
     asks: () => 'to change their settings',
     args: CHANGES,
     run: (changes, ctx) =>

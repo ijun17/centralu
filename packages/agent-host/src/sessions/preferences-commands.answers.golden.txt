@@ -16,7 +16,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -42,7 +42,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -68,7 +68,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -119,7 +119,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -147,7 +147,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -173,7 +173,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -253,7 +253,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -279,7 +279,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -299,7 +299,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -308,7 +308,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -324,7 +324,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -333,7 +333,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -349,7 +349,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -358,7 +358,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -474,7 +474,7 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -483,7 +483,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -499,7 +499,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -508,7 +508,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -524,7 +524,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -533,7 +533,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -545,7 +545,7 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{}}}
-<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, moveIdleSessionsToNewAgentCli, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
+<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, updateAgentClis, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
 
 ## the notification switches (#1306) > go with the other changes of one call, and a switch the window would refuse is refused as the window refuses it
 > centralu {"action":"set_preferences","args":{"textSize":1.1,"notifications":{"whenFocused":true}}}
@@ -564,7 +564,7 @@ Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -573,7 +573,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -589,7 +589,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -598,7 +598,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -614,7 +614,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -623,7 +623,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -639,7 +639,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -648,7 +648,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -660,9 +660,30 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 
-## set_preferences: idle sleep and the update switches > moves idle sessions to a new agent CLI on and off at once, with no card
-> centralu {"action":"set_preferences","args":{"moveIdleSessionsToNewAgentCli":false}}
-< Move idle sessions to a newly installed agent CLI: off.
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > turns off with no card, and asks nothing when it is already on
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Update agent CLIs automatically: on.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":false}}
+< Update agent CLIs automatically: off.
+
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > asks before turning it on, saying what the computer then does by itself, and turns it on only on Allow
+> centralu {"action":"set_preferences","args":{"updateAgentClis":false}}
+< Update agent CLIs automatically: off.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true,"textSize":1.1}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: text size 1.1.
+Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") ended after the person's card: Update agent CLIs automatically: on.
+
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > asks when the switch cannot be read, as if off
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
 
 ## set_preferences: idle sleep and the update switches > autoUpdate > asks before turning it on, saying that code then arrives unasked, and turns both halves on only on Allow
 > centralu {"action":"set_preferences","args":{"autoUpdate":true}}
@@ -736,7 +757,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -760,7 +781,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): on (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -774,7 +795,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -783,7 +804,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -799,7 +820,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -808,7 +829,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -824,7 +845,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -833,7 +854,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -870,7 +891,7 @@ Not changed: Automatic updates: Update checks are unavailable
 > centralu {"action":"apply_agent_versions","args":{}}
 < No session that has been quiet for a minute runs an older agent CLI than the one installed; nothing was restarted.
 > centralu {"action":"apply_agent_versions","args":{}}
-< Restarted 2 idle sessions on the installed agent CLI (s-a, s-b). 1 session is busy and left as it is (s-c); with "Move idle sessions to a newly installed agent CLI" on they move once idle.
+< Restarted 2 idle sessions on the installed agent CLI (s-a, s-b). 1 session is busy and left as it is (s-c); with "Update agent CLIs automatically" on they move once idle.
 
 ## what set_preferences does not reach > has no field for what stays with the person: an unknown or trust-changing setting is refused with the command help
 > centralu {"action":"set_preferences","args":{"sessionTools":false}}
@@ -878,7 +899,7 @@ Not changed: Automatic updates: Update checks are unavailable
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -887,7 +908,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -903,7 +924,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -912,7 +933,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -928,7 +949,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -937,7 +958,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -953,7 +974,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -962,7 +983,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -978,7 +999,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -987,7 +1008,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1003,7 +1024,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -1012,7 +1033,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1026,7 +1047,7 @@ Example: centralu(action="set_preferences")
 
 ## what set_preferences does not reach > says what it can change when there is nothing to change
 > centralu {"action":"set_preferences","args":{}}
-<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, moveIdleSessionsToNewAgentCli, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
+<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, updateAgentClis, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
 
 ## who may run them > are listed by the centralu tool's help, as its description says: the machine, archive and preferences commands are named
 > centralu {"action":"help"}
@@ -1044,7 +1065,7 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 > centralu {"action":"help","args":{"action":"set_preferences"}}
 < ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -1053,7 +1074,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1120,7 +1141,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -1147,7 +1168,7 @@ Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)

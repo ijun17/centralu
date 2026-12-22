@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { screenshots } from './screenshots.js'
 
 async function emit(page: Page, sessionId: string, event: Record<string, unknown>) {
   await page.evaluate(([sid, e]) => (window as any).__mock.emit({ ...(e as object), sessionId: sid }), [sessionId, event] as const)
@@ -70,7 +71,29 @@ export function agentVersionsTests(): void {
       await expect(page.getByTestId('settings-model-newer')).toBeVisible()
     })
 
-    test('Settings lists the installed CLIs, and moving idle sessions by itself is on by default and can be turned off', async ({ page }) => {
+    test('Settings says why a CLI was not updated, under the installed versions, until it is', async ({ page }) => {
+      await start(page)
+      await installed(page, { claude: '2.1.290', codex: '0.177.0' })
+      await page.getByTestId('open-settings').click()
+      await page.getByTestId('settings-tab-background').click()
+      const group = page.getByTestId('settings-agent-versions')
+      await expect(group).toContainText('Update agent CLIs automatically')
+      await expect(group).not.toContainText('was not updated')
+      const why = async (notUpdated: Record<string, string>) =>
+        page.evaluate((n) => {
+          const mock = (window as any).__mock
+          mock.agentVersions = { ...mock.agentVersions, notUpdated: n }
+          mock.emit({ type: 'agent_versions', status: mock.agentVersions })
+        }, notUpdated)
+      await why({ codex: "Failed to install EACCES: permission denied, open '/usr/local/lib/node_modules/@openai/codex/package.json'" })
+      await expect(page.getByTestId('agent-versions-not-updated-codex')).toHaveText(/^Codex was not updated: Failed to install EACCES/)
+      await group.scrollIntoViewIfNeeded()
+      await screenshots(page, 'agent-cli-updates')
+      await why({})
+      await expect(group).not.toContainText('was not updated')
+    })
+
+    test('Settings lists the installed CLIs, and updating them by itself is on by default and can be turned off', async ({ page }) => {
       await start(page)
       await installed(page, { claude: '2.1.290', codex: null })
       await page.getByTestId('open-settings').click()

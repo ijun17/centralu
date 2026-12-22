@@ -66,7 +66,7 @@ function fakeVersions() {
   const calls: boolean[] = []
   const applied: string[] = []
   let result: { restarted: string[]; busy: string[] } = { restarted: [], busy: [] }
-  let status: AgentVersions = { installed: { claude: '2.0.0' }, autoApply: true, checkedAt: null } as AgentVersions
+  let status: AgentVersions = { installed: { claude: '2.0.0' }, autoApply: true, checkedAt: null, notUpdated: {} }
   const service = {
     check: async () => ({ ...status }),
     applyNow: async (opts?: { keepQuiet?: boolean }) => {
@@ -125,7 +125,7 @@ describe('get_preferences', () => {
     expect(r.text).toContain('- Idle sessions sleep after: 15 minutes')
     expect(r.text).toContain('- Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on)')
     expect(r.text).toContain('running 1.0.0, latest known 1.1.0 (newer)')
-    expect(r.text).toContain('- Move idle sessions to a newly installed agent CLI: on')
+    expect(r.text).toContain('- Update agent CLIs automatically: on')
     expect(r.text).not.toMatch(/accent/i)
     expect(updates.calls).toEqual(['check:false'])
     expect(sleeper.calls).toEqual([])
@@ -496,12 +496,38 @@ describe('set_preferences: idle sleep and the update switches', () => {
     expect(sleeper.calls).toEqual([])
   })
 
-  it('moves idle sessions to a new agent CLI on and off at once, with no card', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { moveIdleSessionsToNewAgentCli: false })
-    expect(r.text).toContain('Move idle sessions to a newly installed agent CLI: off.')
-    expect(versions.calls).toEqual([false])
-    expect(card(orc.id)).toBeUndefined()
+  describe('updateAgentClis (#2985)', () => {
+    it('turns off with no card, and asks nothing when it is already on', async () => {
+      const orc = await mgr.assistantSlot.assistant()
+      expect((await run(orc.id, 'set_preferences', { updateAgentClis: true })).text).toBe('Update agent CLIs automatically: on.')
+      expect(versions.calls).toEqual([])
+      expect((await run(orc.id, 'set_preferences', { updateAgentClis: false })).text).toBe('Update agent CLIs automatically: off.')
+      expect(versions.calls).toEqual([false])
+      expect(card(orc.id)).toBeUndefined()
+    })
+
+    it('asks before turning it on, saying what the computer then does by itself, and turns it on only on Allow', async () => {
+      const orc = await mgr.assistantSlot.assistant()
+      await run(orc.id, 'set_preferences', { updateAgentClis: false })
+      const denied = await answered(orc.id, { updateAgentClis: true, textSize: 1.1 }, 'deny')
+      expect(denied.question).toBe(
+        'Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, ' +
+          'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.',
+      )
+      expect(denied.r.text).toContain('Now: text size 1.1.')
+      expect(denied.r.text).toContain('Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off.')
+      expect(versions.calls).toEqual([false])
+      expect((await answered(orc.id, { updateAgentClis: true }, 'allow')).r.text).toBe('Update agent CLIs automatically: on.')
+      expect(versions.calls).toEqual([false, true])
+    })
+
+    it('asks when the switch cannot be read, as if off', async () => {
+      const orc = await mgr.assistantSlot.assistant()
+      mgr.late.window.set((method, params) => (method === 'agents.versions' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
+      const { question } = await answered(orc.id, { updateAgentClis: true }, 'deny')
+      expect(question).toContain('Turn on "Update agent CLIs automatically"?')
+      expect(versions.calls).toEqual([])
+    })
   })
 
   describe('autoUpdate', () => {

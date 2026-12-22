@@ -1,13 +1,15 @@
 import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import type { RunPastHost } from '../os/port.js'
 import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
+import { cliUpdates } from './cli-update-run.js'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { UpdateApplyBroker } from './update-apply.js'
 import { restartEnded, type Ended } from './update-ended.js'
 import { recordUpdateEnded, type UpdateResumeFolder } from './update-resume.js'
-import { copyFollowsHost, installsByDefault, updateSwitches, type InstallFacts } from './update-switches.js'
+import { copyFollowsHost, installsByDefault, updatesAgentClis, updateSwitches, type InstallFacts } from './update-switches.js'
 import { hostUpdateService, hubUpdatesMachines } from './updates.js'
 import type { UpdatesAsked } from './updates-asked.js'
 
@@ -20,6 +22,8 @@ export type UpdatesHostDeps = {
   startedBy: 'app' | 'keeper' | 'serve' | null
   keeperSource: string | undefined
   installedCopy: string
+  cliUpdatesFolder: string
+  runPastHost: RunPastHost
   family: InstallFacts['family']
   windows: () => number
   sessions: {
@@ -60,8 +64,15 @@ export function updatesHost(deps: UpdatesHostDeps) {
   deps.asked.updateAtRest.set(updateAtRest)
   const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
   const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
+  const cli = updatesAgentClis({ build, version: APP_VERSION, env: deps.env }) ? cliUpdates({ folder: deps.cliUpdatesFolder, start: deps.runPastHost }) : null
   const agentVersions = new AgentVersionService({
-    tools: () => [...deps.adapters.values()].map((a) => ({ tool: a.tool, installedVersion: a.installedVersion?.bind(a) })),
+    tools: () =>
+      [...deps.adapters.values()].map((a) => ({
+        tool: a.tool,
+        installedVersion: a.installedVersion?.bind(a),
+        ...(cli && a.update ? { update: a.update.bind(a, cli.run(a.tool)) } : {}),
+      })),
+    ...(cli ? { updateEnded: (tool: ToolName) => cli.ended(tool) } : {}),
     sessions: deps.sessions.table,
     processes: deps.sessions.processes,
     notes: deps.sessions.sessionSettings,
@@ -72,7 +83,6 @@ export function updatesHost(deps: UpdatesHostDeps) {
   deps.sessions.hear((e) => agentVersions.observe(e))
   for (const a of deps.adapters.values()) {
     a.setup?.onChange((setup) => push({ type: 'tool_setup', tool: a.tool, setup }))
-    void a.setup?.checkUpdate?.()
   }
   return {
     updates,

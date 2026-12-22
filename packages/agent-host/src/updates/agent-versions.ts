@@ -1,5 +1,7 @@
-import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { errorMessage, runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
+import { raceTimeout } from '../timing.js'
 
 export type VersionSessions = {
   listSessions(): SessionInfo[]
@@ -15,7 +17,7 @@ type VersionNotes = {
   noteAgentMoveFailed(sessionId: string, to: string, why: string): void
 }
 
-type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null> }
+type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null>; update?: () => Promise<string | null> }
 
 export type AgentVersionDeps = {
   tools: () => VersionedTool[]
@@ -23,6 +25,7 @@ export type AgentVersionDeps = {
   processes: VersionProcesses
   notes: VersionNotes
   publish: (status: AgentVersions) => void
+  updateEnded?: (tool: ToolName) => Promise<boolean>
   readAutoApply?: () => boolean
   writeAutoApply?: (enabled: boolean) => void
   now?: () => number
@@ -30,6 +33,10 @@ export type AgentVersionDeps = {
 }
 
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
+
+const UPDATE_INTERVAL_MS = 6 * HOUR_MS
+
+const START_WAITS_MS = 2 * 60 * 1000
 
 const FOCUS_FRESH_MS = 30 * 1000
 
@@ -68,7 +75,9 @@ export function restartDecision(input: {
 export class AgentVersionService {
   private status: AgentVersions
   private readonly deps: Required<AgentVersionDeps>
-  private timer: ReturnType<typeof setInterval> | null = null
+  private timers: ReturnType<typeof setInterval>[] = []
+  private updating: { tool: ToolName; done: Promise<void> } | null = null
+  private stopped = false
   private inFlight: Promise<AgentVersions> | null = null
   private lastEvent = new Map<string, number>()
   private looks = new Map<string, ReturnType<typeof setTimeout>>()
@@ -78,34 +87,46 @@ export class AgentVersionService {
 
   constructor(deps: AgentVersionDeps) {
     this.deps = {
+      updateEnded: async () => false,
       readAutoApply: () => true,
       writeAutoApply: () => {},
       now: Date.now,
       quietMs: QUIET_MS,
       ...deps,
     }
-    this.status = { installed: {}, autoApply: this.deps.readAutoApply(), checkedAt: null }
+    this.status = { installed: {}, autoApply: this.deps.readAutoApply(), checkedAt: null, notUpdated: {} }
     this.since = this.deps.now()
   }
 
   current(): AgentVersions {
-    return { ...this.status, installed: { ...this.status.installed } }
+    return { ...this.status, installed: { ...this.status.installed }, notUpdated: { ...this.status.notUpdated } }
   }
 
   installedNow(tool: ToolName): string | null {
     return this.status.installed[tool] ?? null
   }
 
+  async readyToStart(tool: ToolName): Promise<void> {
+    const leftRunning = async () => {
+      if (!(await this.deps.updateEnded(tool))) return
+      await this.inFlight
+      await this.check(true)
+    }
+    await raceTimeout(this.updating?.tool === tool ? this.updating.done : leftRunning(), START_WAITS_MS, null).catch(() => {})
+  }
+
   start(): void {
-    void this.check(true)
     this.stop()
-    this.timer = setInterval(() => void this.check(true), CHECK_INTERVAL_MS)
-    this.timer.unref?.()
+    this.stopped = false
+    void this.check(true)
+    void this.updateClis()
+    this.timers = [setInterval(() => void this.check(true), CHECK_INTERVAL_MS), setInterval(() => void this.updateClis(), UPDATE_INTERVAL_MS)]
+    for (const t of this.timers) t.unref?.()
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopped = true
+    for (const t of this.timers.splice(0)) clearInterval(t)
     for (const t of this.looks.values()) clearTimeout(t)
     this.looks.clear()
   }
@@ -125,17 +146,45 @@ export class AgentVersionService {
     const tools = this.deps.tools().filter((t) => t.installedVersion)
     const read = await Promise.all(tools.map(async (t) => [t.tool, await t.installedVersion!().catch(() => null)] as const))
     const installed: Record<string, string | null> = Object.fromEntries(read)
-    this.status = { ...this.status, installed, checkedAt: this.deps.now() }
+    const moved = (tool: string) => installed[tool] && installed[tool] !== this.status.installed[tool]
+    const notUpdated = Object.fromEntries(Object.entries(this.status.notUpdated).filter(([tool]) => !moved(tool)))
+    this.status = { ...this.status, installed, notUpdated, checkedAt: this.deps.now() }
     this.deps.publish(this.current())
     if (this.status.autoApply) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
     return this.current()
   }
 
+  private async updateClis(): Promise<void> {
+    if (this.updating) return
+    try {
+      for (const { tool, update } of this.deps.tools()) {
+        if (!update) continue
+        if (this.stopped || !this.status.autoApply) return
+        const done = this.updateCli(tool, update)
+        this.updating = { tool, done }
+        await done
+      }
+    } finally {
+      this.updating = null
+    }
+  }
+
+  private async updateCli(tool: ToolName, update: () => Promise<string | null>): Promise<void> {
+    const why = await update().catch(errorMessage)
+    if (why) console.error(`[agent-versions] ${tool} was not updated: ${why}`)
+    await this.inFlight
+    await this.check(true)
+    const { [tool]: _before, ...others } = this.status.notUpdated
+    this.status = { ...this.status, notUpdated: this.status.autoApply && why ? { ...others, [tool]: why } : others }
+    this.deps.publish(this.current())
+  }
+
   setAutoApply(enabled: boolean): AgentVersions {
     if (this.status.autoApply !== enabled) {
-      this.status = { ...this.status, autoApply: enabled }
+      this.status = { ...this.status, autoApply: enabled, notUpdated: {} }
       this.deps.writeAutoApply(enabled)
       this.deps.publish(this.current())
+      if (enabled) void this.updateClis()
     }
     if (enabled) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
     else for (const t of this.looks.values()) clearTimeout(t)

@@ -4,7 +4,7 @@ import { sessionLabel } from '../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from './external/runtime.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
+import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ProjectFiles } from '../projects/workspace/port.js'
 import {
@@ -31,6 +31,7 @@ export type AppSessionsHost = {
   readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
+  detect: (adapter: AgentAdapter) => Promise<DetectResult>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
   listSessions: () => SessionInfo[]
   readonly archiveTexts: { starredByPerson(label: string): string }
@@ -112,7 +113,7 @@ export class AppSessions {
     if (tooLong) throw new MailRefused(tooLong)
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)
-    const found = await adapter.detect()
+    const found = await this.host.detect(adapter)
     if (!found.installed || !found.loggedIn) {
       throw new Error(`${adapter.descriptor.label} cannot take ${req.appName}'s request: ${found.detail}`)
     }

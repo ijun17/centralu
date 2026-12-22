@@ -320,7 +320,7 @@ You can change them back in Settings.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -329,7 +329,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.

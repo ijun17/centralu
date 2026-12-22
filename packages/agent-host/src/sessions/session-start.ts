@@ -68,6 +68,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     toolLabel: (tool: ToolName) => string
     readonly tools: AgentTools
     versionHint: (tool: ToolName) => string | null
+    readyToStart: (tool: ToolName) => Promise<void>
     readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
 
@@ -138,6 +139,10 @@ export class SessionStarts {
       if (base.unfetched) fallbackBase = base.note
     }
 
+    const cwd = worktree?.path ?? params.cwd
+    this.host.record.startingIn.set(id, { projectId: params.projectId, cwd })
+    const agentVersion = await this.versionToStart(params.tool)
+
     const namedByBranch = worktree && params.worktreeBranch ? worktree.branch : null
     const info: SessionInfo = {
       id, projectId: params.projectId, kind: params.kind ?? 'worker', tool: params.tool, externalId: null,
@@ -158,17 +163,15 @@ export class SessionStarts {
       parentSessionId: worktree && params.askedBy ? params.askedBy : null,
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
-      agentVersion: this.host.versionHint(params.tool),
+      agentVersion,
     }
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
-    const cwd = worktree?.path ?? params.cwd
 
     let handle: SessionHandle
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
     this.host.record.unborn.set(id, [])
-    this.host.record.startingIn.set(id, { projectId: info.projectId ?? null, cwd })
     const started = this.host.tools.starting(info)
     try {
       const role = this.host.tools.roleOfRow(info)
@@ -325,6 +328,11 @@ export class SessionStarts {
     return info
   }
 
+  private async versionToStart(tool: ToolName): Promise<string | null> {
+    await this.host.readyToStart(tool)
+    return this.host.versionHint(tool)
+  }
+
   private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
     const tokens = this.host.context.ceilingOf(m)
     this.host.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
@@ -432,6 +440,7 @@ export class SessionStarts {
       return { session: m, resumed: false, reason: externalMissingReason(this.host.toolLabel(m.tool), cwd) }
     }
 
+    const agentVersion = await this.versionToStart(tool)
     const apps = this.host.apps.appsFor(m)
     const from = this.host.handleSink()
     const launched = {
@@ -441,7 +450,6 @@ export class SessionStarts {
       serviceTier: m.serviceTier,
       permissionPreset: m.permissionPreset,
     }
-    const agentVersion = this.host.versionHint(tool)
     this.host.writeSession(m, { agentVersion })
     try {
       const creating = startFit(

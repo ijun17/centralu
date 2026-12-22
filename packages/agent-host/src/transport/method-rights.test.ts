@@ -93,6 +93,8 @@ describe('the method classification (#1405)', () => {
       ['updates.setAuto', { enabled: true }, 'asks'],
       ['updates.setAuto', { enabled: false }, 'everyday'],
       ['updates.setAutoApply', { enabled: true }, 'asks'],
+      ['agents.setAutoApplyVersions', { enabled: true }, 'asks'],
+      ['agents.setAutoApplyVersions', { enabled: false }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1' }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1', allowed: true }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1', allowed: false }, 'everyday'],

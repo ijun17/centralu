@@ -18,6 +18,7 @@ import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
 import type { ToolRecords } from './folder-records.js'
+import type { UpdateRun } from './self-update.js'
 
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
@@ -103,7 +104,6 @@ export interface ToolSetupControl {
   signIn(): ToolSetup
   cancelSignIn(): Promise<ToolSetup>
   onChange(listener: (setup: ToolSetup) => void): () => void
-  checkUpdate?(): Promise<boolean>
 }
 
 export type EventSink = (event: NormalizedEvent) => void
@@ -178,6 +178,7 @@ export interface AgentAdapter {
   detect(): Promise<DetectResult>
   readonly setup?: ToolSetupControl
   installedVersion?(): Promise<string | null>
+  update?(run: UpdateRun): Promise<string | null>
   createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle>
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
 

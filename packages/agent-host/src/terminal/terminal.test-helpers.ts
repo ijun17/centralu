@@ -1,5 +1,6 @@
 export { brokerPtyModule, PtyBroker } from './broker-pty.js'
 export { CommandRunner } from './commands.js'
+export { runPastHost } from './past-host.js'
 export { spawnPty } from './pty-slot.js'
 export { OWNER_MARK, ownerMarkFor } from './strays.js'
 export { TerminalService } from './terminal.js'

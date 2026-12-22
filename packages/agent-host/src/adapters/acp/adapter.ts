@@ -14,6 +14,7 @@ import type {
 import { listConversations, readConversation } from './conversations.js'
 import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
+import type { UpdateRun } from '../self-update.js'
 import { spawnLocalAgent } from '../local-process.js'
 import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
@@ -38,6 +39,8 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (sweep) this.sweepSessionFiles = (kept) => sweep((id) => this.lookupsRunning.has(id) || kept(id))
     const listModels = profile.listModels?.bind(profile)
     if (listModels) this.listModels = listModels
+    const update = profile.update?.bind(profile)
+    if (update) this.update = update
   }
 
   readonly readCostsAProcess = true
@@ -79,6 +82,8 @@ export abstract class AcpAdapter implements AgentAdapter {
   readonly localUsage?: (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage>
 
   readonly listModels?: () => Promise<ModelOption[]>
+
+  readonly update?: (run: UpdateRun) => Promise<string | null>
 
   readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 

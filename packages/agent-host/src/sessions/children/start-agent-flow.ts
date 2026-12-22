@@ -22,7 +22,7 @@ type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBran
 export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
-  Pick<ToolRegistry, 'firstTool'> &
+  Pick<ToolRegistry, 'detect' | 'firstTool'> &
   Pick<ToolQueries, 'sameModelFor'> &
   Pick<SessionStarts, 'createSession'> & {
     rename: (sessionId: string, name: string) => void
@@ -88,7 +88,7 @@ export class AgentStartFlow {
       return done({ ok: false, error: otherTool ? this.host.startTexts.startOtherTool(checked.error, others, isAssistantKind(caller.kind)) : checked.error })
     }
     const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
-    const found = await adapter.detect()
+    const found = await this.host.detect(adapter)
     if (!found.installed || !found.loggedIn) return done({ ok: false, error: this.host.startTexts.startCannotTake(adapter.descriptor.label, found.detail) })
     const given = givenAgentName(opts.name)
     const siblings = [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)

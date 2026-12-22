@@ -105,7 +105,7 @@ describe('the agent version service (#297)', () => {
   it('reads the installed versions and publishes them, with moving idle sessions on by default', async () => {
     const svc = make()
     const s = await svc.check(true)
-    expect(s).toEqual({ installed: { claude: '2.1.290' }, autoApply: true, checkedAt: now })
+    expect(s).toEqual({ installed: { claude: '2.1.290' }, autoApply: true, checkedAt: now, notUpdated: {} })
     expect(published.at(-1)).toEqual(s)
     expect(svc.installedNow('claude')).toBe('2.1.290')
   })
@@ -216,6 +216,181 @@ describe('the agent version service (#297)', () => {
     expect(autoApply).toBe(false)
     await advance(120_000)
     expect(sessions.restarted).toEqual([])
+  })
+
+  describe('updating the CLIs themselves (#2985)', () => {
+    const HOURS_6 = 6 * 60 * 60 * 1000
+    let updates: string[]
+    let answer: Record<string, () => Promise<string | null>>
+    const updating = (updateEnded = async (_tool: string) => false) =>
+      new AgentVersionService({
+        tools: () => [
+          ...['claude', 'codex'].map((tool) => ({ tool, installedVersion: async () => installed, update: () => (updates.push(tool), answer[tool]!()) })),
+          { tool: 'grok', installedVersion: async () => null },
+        ],
+        sessions, processes: sessions, notes: sessions, updateEnded,
+        publish: (s) => published.push(s),
+        readAutoApply: () => autoApply,
+        writeAutoApply: (v) => (autoApply = v),
+        now: () => now,
+        quietMs: 60_000,
+      })
+
+    beforeEach(() => {
+      updates = []
+      answer = { claude: async () => null, codex: async () => null }
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('runs one after the other at the start and every six hours, and an idle session moves to what it brought', async () => {
+      installed = '2.1.282'
+      sessions.sessions.set('a', session('a'))
+      let done = () => {}
+      answer.claude = () =>
+        new Promise((resolve) => {
+          done = () => {
+            installed = '2.1.290'
+            resolve(null)
+          }
+        })
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      expect(updates).toEqual(['claude'])
+      done()
+      await advance(0)
+      expect(updates).toEqual(['claude', 'codex'])
+      expect(svc.current().installed.claude).toBe('2.1.290')
+      await advance(60_000)
+      expect(sessions.moved).toEqual([['a', '2.1.282', '2.1.290']])
+      answer.claude = async () => null
+      await advance(HOURS_6 - 60_001)
+      expect(updates).toHaveLength(2)
+      await advance(1)
+      expect(updates).toEqual(['claude', 'codex', 'claude', 'codex'])
+      svc.stop()
+    })
+
+    it('has a start wait for the update of its CLI, also one an earlier host began, and then know the new version', async () => {
+      autoApply = false
+      installed = '2.1.282'
+      let end = (_ran: boolean) => {}
+      const svc = updating((tool) => (tool === 'claude' ? new Promise((resolve) => (end = resolve)) : Promise.resolve(false)))
+      await svc.check(true)
+      let ready = false
+      const start = svc.readyToStart('claude').then(() => (ready = true))
+      await svc.readyToStart('codex')
+      installed = '2.1.290'
+      await advance(1_000)
+      expect(ready).toBe(false)
+      end(true)
+      await start
+      expect(svc.installedNow('claude')).toBe('2.1.290')
+    })
+
+    it('has a start wait for its own update until the version is read again, and not for the update of another CLI', async () => {
+      installed = '2.1.282'
+      let end = () => {}
+      answer.claude = () => new Promise((resolve) => (end = () => resolve(null)))
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      await svc.readyToStart('codex')
+      let ready = false
+      const start = svc.readyToStart('claude').then(() => (ready = true))
+      installed = '2.1.290'
+      await advance(60_000)
+      expect(ready).toBe(false)
+      end()
+      await start
+      expect(svc.installedNow('claude')).toBe('2.1.290')
+      svc.stop()
+    })
+
+    it('lets a start go on after two minutes of an update that hangs', async () => {
+      const hangs = () => new Promise<never>(() => {})
+      answer.claude = hangs
+      const svc = updating((tool) => (tool === 'codex' ? hangs() : Promise.resolve(false)))
+      svc.start()
+      await advance(0)
+      const ready: string[] = []
+      for (const tool of ['claude', 'codex']) void svc.readyToStart(tool).then(() => ready.push(tool))
+      await advance(119_999)
+      expect(ready).toEqual([])
+      await advance(1)
+      expect(ready).toEqual(['claude', 'codex'])
+      svc.stop()
+    })
+
+    it('starts all the same when the mark of a running update cannot be read', async () => {
+      await updating(() => Promise.reject(new Error('EACCES'))).readyToStart('claude')
+    })
+
+    it('says why a CLI was not updated until its next update works, and still updates the next one', async () => {
+      answer.claude = async () => 'No permission to install the update'
+      answer.codex = async () => Promise.reject(new Error('the terminal service ended (1)'))
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      expect(published.at(-1)?.notUpdated).toEqual({ claude: 'No permission to install the update', codex: 'the terminal service ended (1)' })
+      answer.claude = async () => null
+      await advance(HOURS_6)
+      expect(published.at(-1)?.notUpdated).toEqual({ codex: 'the terminal service ended (1)' })
+      svc.setAutoApply(false)
+      expect(published.at(-1)?.notUpdated).toEqual({})
+      svc.stop()
+    })
+
+    it('drops the reason once somebody else brought another version, not while the CLI is gone, and keeps the one of an update that lost it for a moment', async () => {
+      let fail = () => {}
+      answer.claude = () => new Promise((resolve) => (fail = () => resolve('Upgrade failed')))
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      const read = async (version: string | null) => {
+        installed = version
+        await svc.check(true)
+        return svc.current().notUpdated
+      }
+      await read(null)
+      installed = '2.1.290'
+      fail()
+      await advance(0)
+      expect(published.at(-1)?.notUpdated).toEqual({ claude: 'Upgrade failed' })
+      expect(await read('2.1.290')).toEqual({ claude: 'Upgrade failed' })
+      expect(await read(null)).toEqual({ claude: 'Upgrade failed' })
+      expect(await read('2.1.291')).toEqual({})
+      expect(published.at(-1)?.notUpdated).toEqual({})
+      svc.stop()
+    })
+
+    it('updates nothing with the switch off, and starts at once when it is turned on', async () => {
+      autoApply = false
+      const svc = updating()
+      svc.start()
+      await advance(HOURS_6)
+      expect(updates).toEqual([])
+      svc.setAutoApply(true)
+      await advance(0)
+      expect(updates).toEqual(['claude', 'codex'])
+      svc.stop()
+    })
+
+    it.each([
+      ['the host stops', (svc: AgentVersionService) => svc.stop()],
+      ['the switch goes off', (svc: AgentVersionService) => void svc.setAutoApply(false)],
+    ])('starts no further update once %s, and lets the running one end', async (_, act) => {
+      let done = (_why: string | null) => {}
+      answer.claude = () => new Promise((resolve) => (done = resolve))
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      act(svc)
+      done(null)
+      await advance(HOURS_6)
+      expect(updates).toEqual(['claude'])
+    })
   })
 
   it('a focus soon after a reading answers with it; a process reporting a newer CLI than the reading reads again', async () => {

@@ -230,7 +230,7 @@ describe('update status (#43)', () => {
 
 describe('agent CLI versions (#297)', () => {
   it('the installed versions reach the store though they belong to no session', () => {
-    useStore.getState().dispatchEvent({ type: 'agent_versions', status: { installed: { claude: '2.1.290' }, autoApply: true, checkedAt: 1 } })
+    useStore.getState().dispatchEvent({ type: 'agent_versions', status: { installed: { claude: '2.1.290' }, autoApply: true, checkedAt: 1, notUpdated: {} } })
     expect(useStore.getState().agentVersions?.installed.claude).toBe('2.1.290')
   })
 

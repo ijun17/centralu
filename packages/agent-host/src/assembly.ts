@@ -1,3 +1,4 @@
+import { realOs } from './os/real.js'
 import { APP_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import type { Store } from './dev-services/store.js'
@@ -154,6 +155,8 @@ export function assemble(deps: AssembleDeps) {
     startedBy: launch.startedBy,
     keeperSource: launch.keeperSource,
     installedCopy: installedCopyPath(),
+    cliUpdatesFolder: realOs().paths.path.join(deps.dataRoot, 'cli-updates'),
+    runPastHost: deps.terminal.runPastHost,
     family: familyOf(),
     windows: () => door.get().server.clientCount,
     sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, hear: (listener) => mgr.hear(listener) },

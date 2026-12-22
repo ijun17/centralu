@@ -96,7 +96,7 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-work-job-')))
     host = spawn(process.execPath, ['--import', 'tsx', HELPER, dir, 'join'], { cwd: ROOT, stdio: 'ignore', windowsHide: true })
     const pid = (name: string) => (existsSync(join(dir, `${name}.pid`)) ? Number(readFileSync(join(dir, `${name}.pid`), 'utf8')) : 0)
-    const names = [...WORK, 'terminal']
+    const names = [...WORK, 'terminal', 'update']
     const up = await settle(() => names.filter((n) => pid(n) > 0), (got) => got.length === names.length, 30_000 * SLOW)
     started.push(...up.map(pid))
     expect(up.sort()).toEqual([...names].sort())
@@ -116,15 +116,16 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
     expect(Number(flags) & (0x800 | 0x1000), read).toBe(0)
   })
 
-  it('a host killed takes its work with it, and leaves what a terminal started', { timeout: 60_000 * SLOW }, async () => {
+  it('a host killed takes its work with it, and leaves what a terminal started and a CLI update', { timeout: 60_000 * SLOW }, async () => {
     const { pid, job } = await standIn()
     expect(job.state).toBe('joined')
     const work = WORK.map(pid)
-    expect([...work, pid('terminal')].every(alive)).toBe(true)
+    expect([...work, pid('terminal'), pid('update')].every(alive)).toBe(true)
 
     execFileSync(systemTool(['taskkill.exe']), ['/PID', String(host!.pid), '/F'], { stdio: 'ignore', windowsHide: true })
     expect(await settle(() => work.filter(alive), (left) => left.length === 0, 10_000 * SLOW)).toEqual([])
     expect(await settle(() => alive(job.broker!), (up) => !up, 10_000 * SLOW)).toBe(false)
     expect(alive(pid('terminal'))).toBe(true)
+    expect(alive(pid('update'))).toBe(true)
   })
 })

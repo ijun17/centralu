@@ -1,5 +1,7 @@
 import type { SettingsRecords } from '../dev-services/store/settings.js'
 import { isInside, samePath, type OsFamily } from '../os/rules.js'
+import { OFFLINE_UPDATES_ENV } from './updates-machine.js'
+import { installsByItself } from './updates.js'
 
 export const AUTO_UPDATE_CHECK_KEY = 'updates.auto'
 export const AUTO_APPLY_UPDATES_KEY = 'updates.autoApply'
@@ -34,6 +36,10 @@ export function installsByDefault(f: InstallFacts): boolean {
 export function copyFollowsHost(f: Pick<InstallFacts, 'build' | 'startedBy' | 'env' | 'family'> & { entry: string | undefined; hubInstall: string; swapMayPrompt: boolean }): boolean {
   if (f.build === 'dev' || inCi(f.env) || f.startedBy !== 'serve' || !f.entry || f.swapMayPrompt) return false
   return isInside(f.hubInstall, f.entry, f.family) && !samePath(f.hubInstall, f.entry, f.family)
+}
+
+export function updatesAgentClis(f: { build: string; version: string; env: Record<string, string | undefined> }): boolean {
+  return installsByItself(f.build, f.version) && !inCi(f.env) && f.env[OFFLINE_UPDATES_ENV] !== '1'
 }
 
 function inCi(env: Record<string, string | undefined>): boolean {

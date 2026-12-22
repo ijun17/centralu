@@ -1,6 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { brokerPtyModule, personOpener, PtyBroker } from './broker-pty.js'
 import { CommandRunner } from './commands.js'
+import { runPastHost } from './past-host.js'
 import { markOwnChildren } from './strays.js'
 import { TerminalService } from './terminal.js'
 import type { HostTerminal } from './port.js'
@@ -20,6 +21,7 @@ export function wire(): HostTerminal {
     },
     markOwnChildren,
     personOpener: () => personOpener(broker),
+    runPastHost: (r) => runPastHost(broker, r),
     services: (screens) => ({ terminals: new TerminalService(screens, broker ? brokerPtyModule(broker) : undefined), commandRuns: new CommandRunner(screens) }),
   }
 }

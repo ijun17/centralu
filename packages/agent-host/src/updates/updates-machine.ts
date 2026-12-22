@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
-import { APP_SLUG, errorMessage, isNewerVersion, REGISTRY_UNREACHABLE } from '@cc/protocol'
+import { APP_SLUG, errorMessage, isNewerVersion } from '@cc/protocol'
+import { latestOnNpm, type LatestResult } from '../kernel/cli-version.js'
 import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
 import { resolveCommand, type ToolLaunch } from '../tool-launch.js'
 import { execText, execTextSync } from '../os/exec.js'
@@ -8,10 +9,6 @@ import { realOs } from '../os/real.js'
 const { files } = realOs()
 const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 const dirname = (path: string) => realOs().paths.path.dirname(path)
-
-const REGISTRY_URL = `https://registry.npmjs.org/${APP_SLUG}/latest`
-
-export type LatestResult = { ok: true; version: string } | { ok: false; reason: string }
 
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000
 
@@ -104,21 +101,6 @@ function packageVersion(file: string): string | null {
   }
 }
 
-async function fetchLatestFromRegistry(timeoutMs: number): Promise<LatestResult> {
-  try {
-    const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(timeoutMs) })
-    if (res.status === 404) return { ok: false, reason: `${APP_SLUG} is not on the registry` }
-    if (!res.ok) return { ok: false, reason: `The registry answered ${res.status}` }
-    const body: unknown = await res.json()
-    const version = typeof body === 'object' && body !== null && 'version' in body ? body.version : undefined
-    return typeof version === 'string'
-      ? { ok: true, version }
-      : { ok: false, reason: 'The registry answered in an unexpected shape' }
-  } catch {
-    return { ok: false, reason: REGISTRY_UNREACHABLE }
-  }
-}
-
 export function commandFor(
   file: string,
   args: string[],
@@ -172,7 +154,7 @@ export const offlineUpdateMachine: UpdateMachine = {
 }
 
 export const realUpdateMachine: UpdateMachine = {
-  fetchLatest: fetchLatestFromRegistry,
+  fetchLatest: (timeoutMs) => latestOnNpm(APP_SLUG, timeoutMs),
   run: runCommand,
   installedCopy: () => existingCopy(installedCopyPath()),
   installedCopyVersion: (copy) => readInstalledCopyVersion(copy),

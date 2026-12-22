@@ -6,6 +6,7 @@ import { agentTextOf } from '../contract/agent-text.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
 import { dataRoot } from '../../data-dir.js'
 import { keptFor } from '../kept-for.js'
+import { updateItself } from '../self-update.js'
 import type { Os } from '../../os/port.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
@@ -52,6 +53,13 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
     },
     installedVersion: version,
+    async update(run) {
+      const l = findGrok(os)
+      if (!l) return null
+      const why = await updateItself({ launch: { command: l.command, args: [...l.args, 'update'] }, run, version: async () => (await installedGrok(os))?.version ?? null })
+      installed.forget()
+      return why
+    },
     centraluToolOf: grokCentraluTool,
     shape: {
       readCall: readGrokCall,

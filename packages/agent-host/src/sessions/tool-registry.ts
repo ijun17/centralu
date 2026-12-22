@@ -7,6 +7,7 @@ import type { SessionsModules } from './other-modules.js'
 
 export type ToolRegistryHost = Pick<SessionCore, 'store'> & {
     readonly adapters: ReadonlyMap<ToolName, AgentAdapter>
+    readyToStart: (tool: ToolName) => Promise<void>
   }
 
 const READY_KEPT_MS = 60_000
@@ -52,6 +53,7 @@ export class ToolRegistry {
   ) {}
 
   async detect(adapter: AgentAdapter): Promise<DetectResult> {
+    await this.host.readyToStart(adapter.tool)
     const d = await adapter.detect()
     this.found.set(adapter.tool, { d, at: this.now() })
     return d

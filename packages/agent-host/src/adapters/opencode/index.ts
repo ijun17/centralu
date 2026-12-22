@@ -23,6 +23,7 @@ import { xdgDataFile } from '../../os.js'
 import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
 import { keptFor } from '../kept-for.js'
+import { updateItself } from '../self-update.js'
 
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
@@ -58,12 +59,12 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     now: Date.now,
     log: (line) => console.error(line),
   })
-  const version =
-    deps.version ??
-    keptFor(VERSION_FOR_MS, async (): Promise<string | null> => {
-      const l = findOpenCode()
-      return l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
-    })
+  const readVersion = async (): Promise<string | null> => {
+    const l = findOpenCode()
+    return l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
+  }
+  const kept = keptFor(VERSION_FOR_MS, readVersion)
+  const version = deps.version ?? kept
   const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {
     descriptor: DESCRIPTOR,
@@ -82,6 +83,13 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: { ...own, ...presetEnv(opts.permissionPreset, env, readOpenCodeConfigs(opts.cwd, env)) } }
     },
     installedVersion: version,
+    async update(run) {
+      const l = findOpenCode()
+      if (!l) return null
+      const why = await updateItself({ launch: { command: l.command, args: [...l.args, 'upgrade'] }, run, version: readVersion, failedAnyway: /Upgrade failed.*|Couldn't check for updates.*/ })
+      kept.forget()
+      return why
+    },
     async detect(): Promise<DetectResult> {
       if (!findOpenCode()) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'OpenCode not found (npm i -g opencode-ai)', setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } }
       const v = await version()

@@ -25,6 +25,7 @@ import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import type { ToolRecords } from '../folder-records.js'
+import { updateItself, type UpdateRun } from '../self-update.js'
 import { claudeRecords } from './folder-records.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
@@ -193,6 +194,14 @@ export class ClaudeAdapter implements AgentAdapter {
 
   installedVersion(): Promise<string | null> {
     return installedCliVersion('claude', '@anthropic-ai/claude-code')
+  }
+
+  async update(run: UpdateRun): Promise<string | null> {
+    if (!whichTool('claude')) return null
+    const { command, args } = toolLaunch('claude')
+    const version = () => this.installedVersion()
+    const why = await updateItself({ launch: { command, args: [...args, 'update'] }, run, version, failedAnyway: /Successfully updated/ })
+    return why === 'Successfully updated' ? `its update ran, but the copy in use is still ${await version()}` : why
   }
 
   folderRecords(): ToolRecords {

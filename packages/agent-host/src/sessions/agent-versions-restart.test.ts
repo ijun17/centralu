@@ -69,7 +69,7 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true)
 }
 
-function host(adapter: Adapter) {
+function host(adapter: Adapter, updateEnded = async () => false) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
@@ -89,6 +89,7 @@ function host(adapter: Adapter) {
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
+    updateEnded,
     quietMs: 0,
   })
   ref.svc = svc
@@ -144,5 +145,52 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     expect(await a.svc.applyNow()).toEqual({ restarted: [s.id], busy: [] })
     expect(a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion).toBe('2.1.282')
     expect(a.events.filter((e) => e.type === 'agent_version' && e.sessionId === s.id).at(-1)).toMatchObject({ version: '2.1.282' })
+  })
+})
+
+describe('a session start while its CLI is being updated (#2985)', () => {
+  async function updating() {
+    const adapter = new Adapter()
+    adapter.reportsOnOpen = false
+    let running: Promise<boolean> | null = null
+    let waiting = 0
+    const a = host(adapter, async () => {
+      if (!running) return false
+      waiting++
+      return running
+    })
+    a.svc.setAutoApply(false)
+    await a.svc.check(true)
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
+    const create = () => a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }) as Promise<{ id: string }>
+    const begin = () => {
+      let resolve = (_ran: boolean) => {}
+      running = new Promise((r) => (resolve = r))
+      adapter.detect = async () => ({ tool: 'claude', installed: adapter.cli === '2.1.290', loggedIn: true, detail: 'not found' })
+      return () => {
+        adapter.cli = '2.1.290'
+        running = null
+        resolve(true)
+      }
+    }
+    return { ...a, adapter, create, begin, waits: () => waiting > 0 }
+  }
+
+  it.each(['a new session', 'one that wakes', 'an agent another session starts'])('%s waits, then runs the new version', async (which) => {
+    const a = await updating()
+    const first = await a.create()
+    if (which === 'one that wakes') expect(await a.mgr.processes.sleepSession(first.id)).toBe(true)
+    const before = a.adapter.created.length
+    const end = a.begin()
+    const start =
+      which === 'a new session' ? a.create()
+      : which === 'one that wakes' ? a.mgr.processes.resumeSession(first.id)
+      : a.mgr.children.start(first.id, { task: 'look around' })
+    await until(a.waits)
+    expect(a.adapter.created).toHaveLength(before)
+    end()
+    await start
+    expect(a.adapter.created).toHaveLength(before + 1)
+    expect(a.adapter.created.at(-1)!.opts.agentVersion).toBe('2.1.290')
   })
 })
