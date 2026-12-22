@@ -49,7 +49,7 @@ test('Settings: removing an app asks first, Cancel comes before Remove, and a se
   await expect(page.getByTestId('toast')).toHaveCount(0)
 })
 
-test('Settings → Machines: removing a machine asks first, Keep comes before Remove, and a second press does not remove it twice', async ({ page }) => {
+test('Settings → Machines: removing a machine asks first, Cancel comes before Remove, and a second press does not remove it twice', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   const id = await page.evaluate(
     async () => ((await (window as any).__mock.machines.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })) as { id: string }).id,
@@ -58,7 +58,7 @@ test('Settings → Machines: removing a machine asks first, Keep comes before Re
   await page.getByTestId('settings-tab-machines').click()
   const row = page.getByTestId(`machine-row-${id}`)
   await row.getByTestId(`machine-remove-${id}`).click()
-  await expect(row.getByRole('button', { name: /^(Keep|Remove)$/ })).toHaveText(['Keep', 'Remove'])
+  await expect(row.getByTestId(`machine-remove-confirm-${id}`).getByRole('button')).toHaveText(['Cancel', 'Remove'])
 
   await slowAndCounted(page, 'machines')
   await row.getByTestId(`machine-remove-yes-${id}`).dblclick()
@@ -66,7 +66,7 @@ test('Settings → Machines: removing a machine asks first, Keep comes before Re
   expect(await removeCalls(page)).toBe(1)
 })
 
-test('Settings → Machines: uninstalling Centralu asks first and says what stays, Keep changes nothing, and a second press does not uninstall twice', async ({ page }) => {
+test('Settings → Machines: uninstalling Centralu asks first and says what stays, Cancel changes nothing, and a second press does not uninstall twice', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   const id = await page.evaluate(async () => {
     const mock = (window as any).__mock
@@ -90,7 +90,7 @@ test('Settings → Machines: uninstalling Centralu asks first and says what stay
   await expect(confirm).toContainText('This stops Centralu on Box')
   await expect(confirm).toContainText('and its start at boot')
   await expect(confirm).toContainText('Its conversations and settings stay')
-  await confirm.getByRole('button', { name: 'Keep' }).click()
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirm).toHaveCount(0)
   expect(await uninstalled()).toEqual([])
 

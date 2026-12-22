@@ -4,6 +4,7 @@ import { Button } from '../../components/Button.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SettingsCard, SettingsEmpty } from './SettingsLayout.jsx'
+import { SkeletonLines } from '../../components/Skeleton.jsx'
 
 export const stepsCount = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
 
@@ -43,9 +44,7 @@ export function SubagentStepsHeldList({
       {error ? (
         <LoadFailed what="what subagent steps take" error={error} onRetry={onRetry} className="mt-2" testId="subagent-steps-held-error" />
       ) : sessions === null ? (
-        <SettingsCard className="mt-2">
-          <SettingsEmpty>Loading…</SettingsEmpty>
-        </SettingsCard>
+        <SkeletonLines className="mt-2" label="Loading the subagent steps" />
       ) : sessions.length === 0 && unreached.length === 0 ? (
         <SettingsCard className="mt-2">
           <SettingsEmpty testId="subagent-steps-held-empty">No session keeps subagent steps</SettingsEmpty>
@@ -123,22 +122,10 @@ export function TrashedSubagentStepsRow({
         {stepsTake(s)} · the session stays
       </div>
       <div className="-ml-2 mt-1 flex">
-        <Button variant="ghost" size="sm"
-         
-         
-          disabled={busy}
-          onClick={onRestore}
-          data-testid={`trash-steps-restore-${s.sessionId}`}
-        >
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onRestore} data-testid={`trash-steps-restore-${s.sessionId}`}>
           Restore
         </Button>
-        <Button variant="ghost" size="sm"
-         
-         
-          disabled={busy}
-          onClick={onAskPurge}
-          data-testid={`trash-steps-purge-${s.sessionId}`}
-        >
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onAskPurge} data-testid={`trash-steps-purge-${s.sessionId}`}>
           Delete for good…
         </Button>
       </div>

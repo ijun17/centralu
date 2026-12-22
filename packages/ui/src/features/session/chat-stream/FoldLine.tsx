@@ -1,4 +1,4 @@
-import { ChevronIcon } from '../../../components/icons.jsx'
+import { Disclosure } from '../../../components/Disclosure.jsx'
 import { foldSummary, type Fold } from './foldRuns.js'
 
 export function FoldLine({
@@ -13,18 +13,13 @@ export function FoldLine({
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
-      className="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs text-ink-faint hover:text-ink-muted"
-      aria-expanded={open}
-      onClick={onToggle}
+    <Disclosure
+      open={open}
+      onToggle={onToggle}
       data-testid="fold-line"
       data-fold-open={open}
       data-fold-at={fold.first}
     >
-      <span className="shrink-0">
-        <ChevronIcon open={open} />
-      </span>
       <span className="shrink-0 whitespace-nowrap" data-testid="fold-summary">
         {foldSummary(fold)}
       </span>
@@ -41,6 +36,6 @@ export function FoldLine({
           </span>
         </>
       )}
-    </button>
+    </Disclosure>
   )
 }

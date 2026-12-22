@@ -4,6 +4,7 @@ import { Button } from '../../components/Button.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
 import { useStore } from '../../store/store.js'
 import { TrustCard, trustCardIds, UNTRUSTED_OFF } from './TrustCard.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 
 const putAway = new Set<string>()
 const listeners = createListeners((e) => console.error('A notice listener threw', e))
@@ -32,15 +33,9 @@ export function UntrustedNotice({ projectId, className = '' }: { projectId: stri
             Trust this project…
           </Button>
         )}
-        <button
-          type="button"
-          className="shrink-0 rounded-sm p-0.5 text-ink-faint hover:text-ink"
-          aria-label="Dismiss"
-          data-testid="untrusted-notice-dismiss"
-          onClick={() => putAwayNow(project.id)}
-        >
+        <IconButton label="Dismiss" onClick={() => putAwayNow(project.id)} testId="untrusted-notice-dismiss" align="right">
           <CloseIcon />
-        </button>
+        </IconButton>
       </div>
       {open && (
         <div className="mt-1.5">

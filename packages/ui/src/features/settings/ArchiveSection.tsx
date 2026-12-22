@@ -144,8 +144,6 @@ export function ArchiveSection() {
           }
           control={
             <Button variant="ghost" size="sm"
-             
-             
               disabled={nothing || busy}
               onClick={() => setConfirming('all')}
               data-testid="trash-empty"
@@ -193,16 +191,12 @@ export function ArchiveSection() {
                 </div>
                 <div className="-ml-2 mt-1 flex">
                   <Button variant="ghost" size="sm"
-                   
-                   
                     onClick={() => setReading(s)}
                     data-testid={`trash-read-${s.id}`}
                   >
                     Read
                   </Button>
                   <Button variant="ghost" size="sm"
-                   
-                   
                     disabled={busy}
                     onClick={() => setConfirming(`session:${s.id}`)}
                     data-testid={`trash-purge-${s.id}`}
@@ -348,8 +342,6 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
     <section data-testid="trash-reader">
       <div className="flex items-baseline gap-2">
         <Button variant="ghost" size="sm" className="-ml-2"
-         
-         
           onClick={onBack}
           data-testid="trash-reader-back"
         >
@@ -358,7 +350,7 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
         <span className="min-w-0 truncate text-sm text-ink">{session.name}</span>
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>
-      {error && <p className="mt-2 text-sm text-ink">Could not read it: {error}</p>}
+      {error && <LoadFailed what="the session" error={error} className="mt-2" />}
       <ReaderMessages items={items} older={more && oldest !== null ? () => page(oldest) : null} nothing="Nothing was said in this session" />
     </section>
   )

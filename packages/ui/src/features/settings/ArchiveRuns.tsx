@@ -8,6 +8,7 @@ import { Markdown } from '../session/Markdown.jsx'
 import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { SettingsCard } from './SettingsLayout.jsx'
 import { Button } from '../../components/Button.jsx'
+import { LoadFailed } from '../../components/LoadFailed.jsx'
 
 type RunGroup = { key: string; name: string; projectName: string | null; runs: TrashedRun[] }
 
@@ -60,8 +61,6 @@ export function ArchiveRuns({
               {g.runs.length} {g.runs.length === 1 ? 'run' : 'runs'}
             </span>
             <Button variant="ghost" size="sm" className="ml-auto"
-             
-             
               disabled={busy}
               onClick={() => onConfirming(g.key)}
               data-testid={`trash-runs-purge-app-${g.key}`}
@@ -102,8 +101,6 @@ export function ArchiveRuns({
                     Read
                   </Button>
                   <Button variant="ghost" size="sm"
-                   
-                   
                     disabled={busy}
                     onClick={() => onConfirming(r.runId)}
                     data-testid={`trash-run-purge-${r.runId}`}
@@ -166,7 +163,7 @@ export function ArchiveRunReader({ run, onBack }: { run: TrashedRun; onBack: () 
         <span className="min-w-0 truncate text-sm text-ink">{run.sessionName}</span>
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>
-      {error && <p className="mt-2 text-sm text-ink">Could not read it: {error}</p>}
+      {error && <LoadFailed what="the run" error={error} className="mt-2" />}
       {head && (
         <dl className="mt-2 space-y-1.5 text-sm" data-testid="trash-run-head">
           <dt className="text-2xs text-ink-faint">{run.app.name} asked</dt>

@@ -5,6 +5,7 @@ import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
 import { Button } from '../../components/Button.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
 
@@ -55,8 +56,6 @@ export function MessageAsk({
       )}
       <div className="mt-3 flex justify-end">
         <Button variant="ghost" size="md"
-         
-         
           onClick={() => onAnswer(null)}
           data-testid="pinned-message-cancel"
         >
@@ -70,9 +69,7 @@ export function MessageAsk({
 function Target({ session, project, onPick }: { session: SessionSummary; project: string | undefined; onPick: () => void }) {
   const meta = useToolMeta(session.tool)
   return (
-    <button
-      type="button"
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm text-ink-muted transition-colors hover:bg-surface-hover/40 hover:text-ink"
+    <OptionRow
       onClick={onPick}
       data-testid={`pinned-message-to-${session.id}`}
     >
@@ -81,7 +78,7 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
       </span>
       <span className="truncate">{isAssistantKind(session.kind) ? 'Assistant' : session.name}</span>
       {project && <span className="ml-auto shrink-0 truncate text-2xs text-ink-faint">{project}</span>}
-    </button>
+    </OptionRow>
   )
 }
 

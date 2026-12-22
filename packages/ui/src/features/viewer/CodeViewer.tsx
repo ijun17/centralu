@@ -207,8 +207,10 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
         )}
         {isSvg && <ShowAs preview={svgPreview} onChange={setSvgPreview} testId="viewer-svg" />}
         {!remote && (
-          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
-           
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto shrink-0"
             onClick={() => {
               void platform.fs
                 .resolve(projectId, path, sessionId ?? undefined)
@@ -221,8 +223,10 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           </Button>
         )}
         {remoteIde && (
-          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
-           
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto shrink-0"
             onClick={() => void remoteIde.open(path, {})}
             title={remoteIde.title}
             data-testid="viewer-open-ide"

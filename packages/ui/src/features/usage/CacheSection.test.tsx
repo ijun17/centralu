@@ -52,7 +52,7 @@ describe('CacheSection', () => {
     expect(text).toContain('Most cache writes')
     expect(text).toContain('Finish the composer 1.1M · 3 rebuilds')
     expect(html).toMatch(/<button[^>]*data-testid="usage-cache-session-here"/)
-    expect(html).toMatch(/<span[^>]*data-testid="usage-cache-session-gone"/)
+    expect(html).toMatch(/<div[^>]*data-testid="usage-cache-session-gone"/)
     expect(text).toContain('Deleted session 540k · 1 rebuild')
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="usage-cache-window-5h"/)
     expect(text).not.toContain('reports cache reads only')

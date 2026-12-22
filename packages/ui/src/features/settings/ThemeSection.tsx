@@ -185,21 +185,21 @@ function ThemeFileRow({
       <div className="flex items-center gap-2">
         <span className="min-w-0 truncate text-sm text-ink">{shown.name}</span>
         <span className="text-2xs text-ink-faint">{shown.base}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-xs">
-          <button type="button" className="text-ink-muted hover:text-ink" onClick={onToggle} data-testid={`theme-edit-${file.id}`}>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={onToggle} data-testid={`theme-edit-${file.id}`}>
             {open ? 'Close' : 'Edit'}
-          </button>
-          <button
-            type="button"
-            className="text-ink-muted hover:text-ink"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => void platform.system.openInIde(file.path).catch((e: unknown) => setToast(errorMessage(e)))}
             data-testid={`theme-open-${file.id}`}
           >
             Open file
-          </button>
-          <button
-            type="button"
-            className="text-ink-muted hover:text-ink"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() =>
               void platform.themes.reveal(file.id).then((r) => {
                 if (!r.supported) setToast(r.reason ?? `Could not show it in ${fileManager}`)
@@ -208,7 +208,7 @@ function ThemeFileRow({
             data-testid={`theme-reveal-${file.id}`}
           >
             Show in {fileManager}
-          </button>
+          </Button>
           <Button variant="danger" size="sm" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
             Delete
           </Button>

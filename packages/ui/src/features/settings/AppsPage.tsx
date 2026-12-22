@@ -12,6 +12,7 @@ import { SpanButton } from '../../components/SpanPicker.jsx'
 import { RunsHereLine } from './AppSwitchLines.jsx'
 import { Fold } from '../../components/Fold.jsx'
 import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
+import { Disclosure } from '../../components/Disclosure.jsx'
 
 export function AppsPage() {
   const catalog = useAppCatalog()
@@ -180,20 +181,16 @@ function SecretsLine({ app }: { app: ExternalCatalogApp }) {
   const missing = missingSecrets(app)
   return (
     <div className="mt-1.5">
-      <button
-        type="button"
-        className={`-ml-1 rounded-md px-1 py-0.5 text-xs transition-colors hover:text-ink ${missing ? 'text-ink' : 'text-ink-faint'}`}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+      <Disclosure
+        open={open}
+        onToggle={() => setOpen((v) => !v)}
         data-testid="external-app-secrets-toggle"
       >
-        {missing ? `Secrets · ${missing} of ${count} missing` : `Secrets · ${count} set`}
-      </button>
-      {open && (
-        <div className="mt-1.5">
-          <AppSecrets app={app} />
-        </div>
-      )}
+        {missing ? <span className="text-ink">Secrets · {missing} of {count} missing</span> : `Secrets · ${count} set`}
+      </Disclosure>
+      <Fold open={open}>
+        <AppSecrets app={app} />
+      </Fold>
     </div>
   )
 }

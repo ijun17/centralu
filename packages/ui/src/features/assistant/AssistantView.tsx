@@ -155,8 +155,10 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
             : 'Not connected to the agent host — nothing can start until it is back.'}
         </p>
       )}
-      <Button variant="ghost" size="md" className="mt-3 -ml-3"
-       
+      <Button
+        variant="ghost"
+        size="md"
+        className="mt-3 -ml-3"
         data-testid="assistant-pick-folder"
         disabled={picking || offline}
         onClick={async () => {

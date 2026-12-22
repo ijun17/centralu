@@ -15,6 +15,7 @@ import { SecretsPanel, missingSecrets } from './AppSecrets.jsx'
 import { VersionsPanel } from '../app-share/VersionsPanel.jsx'
 import { registerSlottedView } from './slots.js'
 import { registerShieldHost } from './dragShield.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 
 type Mode = 'full' | 'slot' | 'hidden'
 
@@ -175,8 +176,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
                 Running: {busy}
               </span>
               <Button variant="ghost" size="sm" className="shrink-0"
-               
-               
                 onClick={() => void onStop()}
                 title="The app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
                 data-testid="pinned-stop"
@@ -188,8 +187,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
           {pv.phase === 'open' && pv.stale && (
             <Button variant="ghost" size="sm" className="shrink-0"
-             
-             
               onClick={() => void reload(pv.key)}
               title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
               data-testid="pinned-stale"
@@ -198,8 +195,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
             </Button>
           )}
           <Button variant="ghost" size="sm" className="ml-auto"
-           
-           
             aria-pressed={runsOpen}
             onClick={() => setRunsOpen((v) => !v)}
             data-testid="pinned-runs-toggle"
@@ -209,8 +204,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           </Button>
           {!!app?.info.secrets?.length && (
             <Button variant="ghost" size="sm"
-             
-             
               aria-pressed={secretsOpen}
               onClick={() => setSecretsOpen((v) => !v)}
               data-testid="pinned-secrets-toggle"
@@ -221,8 +214,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           )}
           {app && (
             <Button variant="ghost" size="sm"
-             
-             
               aria-pressed={versionsOpen}
               onClick={() => setVersionsOpen((v) => !v)}
               data-testid="pinned-versions-toggle"
@@ -231,15 +222,9 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               Versions
             </Button>
           )}
-          <button
-            type="button"
-            className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
-            aria-label={toPanel ? `Back to ${scope}, where ${app?.title ?? pv.appId} stays in its panel` : `Close ${app?.title ?? pv.appId}`}
-            onClick={() => void onClose()}
-            data-testid="pinned-close"
-          >
+          <IconButton label={toPanel ? `Back to ${scope}, where ${app?.title ?? pv.appId} stays in its panel` : `Close ${app?.title ?? pv.appId}`} onClick={() => void onClose()} testId="pinned-close" align="right">
             <CloseIcon />
-          </button>
+          </IconButton>
         </header>
       )}
       <div className="flex min-h-0 flex-1">

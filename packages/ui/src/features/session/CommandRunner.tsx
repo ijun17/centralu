@@ -25,6 +25,7 @@ import { usePresence } from '../../components/presence.js'
 import { useStore, type ChatItem, type CommandRun } from '../../store/store.js'
 import { formatElapsed, nextElapsedTick } from './elapsed.js'
 import { agentCommands } from './agentCommands.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 const NO_COMMANDS: SavedCommand[] = []
 const NO_RUNS: Record<string, never> = {}
@@ -281,22 +282,16 @@ export function CommandRunnerOverlay({
             <div className="mt-1.5" data-testid="run-suggestions">
               <p className="px-2 pb-0.5 text-2xs text-ink-faint">Run by the agent in this session</p>
               {suggestions.map((command, i) => (
-                <button
+                <OptionRow
                   key={command}
-                  type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => add(command)}
                   data-testid={`run-suggest-${i}`}
                   aria-label={`Save ${command}`}
-                  className="group/sug flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-hover/60"
                 >
-                  <span className="shrink-0 text-ink-faint group-hover/sug:text-ink">
-                    <PlusIcon size={12} />
-                  </span>
-                  <span className="readout min-w-0 truncate text-xs text-ink-muted group-hover/sug:text-ink">
-                    {command}
-                  </span>
-                </button>
+                  <PlusIcon size={12} />
+                  <span className="readout truncate text-xs">{command}</span>
+                </OptionRow>
               ))}
             </div>
           )}

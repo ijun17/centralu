@@ -27,8 +27,6 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
         <Badge readout>Runs</Badge>
         <Button variant="ghost" size="sm" className="ml-auto"
-         
-         
           onClick={() => void load()}
           data-testid="runs-refresh"
         >
@@ -96,8 +94,6 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
               {p.current ? 'denied' : 'outdated'}
             </span>
             <Button variant="ghost" size="xs" className="shrink-0"
-             
-             
               onClick={() => void forget(p)}
               data-testid="permission-forget"
             >
@@ -232,8 +228,6 @@ function RunRow({
         )}
         {onOpenSession && (
           <Button variant="ghost" size="xs" className="shrink-0"
-           
-           
             onClick={onOpenSession}
             data-testid="run-open-session"
           >

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { type ChatAttachment } from '../../../store/store.js'
 import { CloseIcon } from '../../../components/icons.jsx'
 import { ZoomableImage } from '../ZoomableImage.jsx'
+import { IconButton } from '../../../components/IconButton.jsx'
 
 function AttachmentThumb({
   att,
@@ -74,14 +75,9 @@ export const AttachmentStrip = memo(function AttachmentStrip({
       )}
       {attachments.map((a, i) => {
         const remove = (
-          <button
-            type="button"
-            className="text-ink-faint transition-colors hover:text-ink"
-            onClick={() => onRemove(i)}
-            aria-label={`Remove attachment ${a.name}`}
-          >
+          <IconButton label={`Remove attachment ${a.name}`} onClick={() => onRemove(i)} placement="top">
             <CloseIcon size={11} />
-          </button>
+          </IconButton>
         )
         return (
           <li key={`${a.path}-${i}`} className="flex h-12 items-center" data-testid="attachment-item">
@@ -101,7 +97,7 @@ export const AttachmentStrip = memo(function AttachmentStrip({
               frame={(img) => (
                 <span className="relative block" data-testid="attachment-thumb">
                   {img}
-                  <span className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-md bg-surface-floor/80">
+                  <span className="absolute right-0 top-0 rounded-md bg-surface-floor/80">
                     {remove}
                   </span>
                 </span>

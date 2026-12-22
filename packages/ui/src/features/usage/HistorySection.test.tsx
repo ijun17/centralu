@@ -43,7 +43,7 @@ describe('HistoryView', () => {
     expect(text.indexOf('Session here')).toBeLessThan(text.indexOf('Old work'))
     expect(text).toContain('Session here 50.5k · 90.0% hit')
     expect(html).toMatch(/<button[^>]*data-testid="usage-history-row-here"/)
-    expect(html).toMatch(/<span[^>]*data-testid="usage-history-row-gone"/)
+    expect(html).toMatch(/<div[^>]*data-testid="usage-history-row-gone"/)
   })
 
   it('draws no line for less than a day of readings: the latest figure says it', () => {

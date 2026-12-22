@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ExternalSession } from '@cc/protocol/client'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import type { PastState } from './usePastConversations.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 export function PastList({
   past,
@@ -25,16 +26,12 @@ export function PastList({
   return (
     <div
       ref={listRef}
-      className="max-h-64 overflow-y-auto rounded-md border border-line bg-surface-raised"
+      className="max-h-64 overflow-y-auto rounded-md border border-line bg-surface-raised p-1"
       data-testid="past-sessions"
     >
-      <PastRow
-        selected={!resume}
-        onSelect={() => onResume(null)}
-        testId="past-new"
-        title="Start a new conversation"
-        meta=""
-      />
+      <OptionRow selected={!resume} onClick={() => onResume(null)} data-testid="past-new">
+        <span className="truncate">Start a new conversation</span>
+      </OptionRow>
       {past.status === 'loading' && (
         <SkeletonLines lines={3} className="px-2.5 py-2" label="Looking for past conversations" testId="past-loading" />
       )}
@@ -53,56 +50,32 @@ export function PastList({
       )}
       {past.status === 'ok' &&
         past.sessions.map((s) => (
-          <PastRow
+          <OptionRow
             key={s.externalId}
             selected={resume?.externalId === s.externalId}
-            onSelect={() => {
+            onClick={() => {
               if (s.importedAs) {
                 onJump(s.importedAs)
                 return
               }
               onResume(s)
             }}
-            testId={`past-${s.externalId}`}
-            title={s.title}
-            meta={<>
-              last <RelativeAge when={s.updatedAt} />
-              {s.branch && ` · ${s.branch}`}
-              {s.importedAs && ' · Already open · click to jump'}
-            </>}
-          />
+            data-testid={`past-${s.externalId}`}
+            hint={<PastHint session={s} />}
+          >
+            <span className="truncate">{s.title}</span>
+          </OptionRow>
         ))}
     </div>
   )
 }
 
-function PastRow({
-  selected,
-  onSelect,
-  title,
-  meta,
-  testId,
-}: {
-  selected: boolean
-  onSelect: () => void
-  title: string
-  meta: ReactNode
-  testId: string
-}) {
+export function PastHint({ session: s }: { session: ExternalSession }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      data-testid={testId}
-      aria-pressed={selected}
-      className={`flex w-full flex-col gap-0.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
-        selected
-          ? 'border-l-ink-muted bg-surface-hover/40 text-ink'
-          : 'border-l-transparent text-ink-muted hover:bg-surface-hover/20 hover:text-ink'
-      }`}
-    >
-      <span className="truncate text-sm leading-tight">{title}</span>
-      {meta && <span className="readout truncate text-2xs text-ink-faint">{meta}</span>}
-    </button>
+    <>
+      last <RelativeAge when={s.updatedAt} />
+      {s.branch && ` · ${s.branch}`}
+      {s.importedAs && ' · Already open · click to jump'}
+    </>
   )
 }

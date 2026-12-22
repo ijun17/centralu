@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, type ExternalSession, type ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import type { Platform } from '@cc/platform/ports'
-import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
+import { PastHint } from '../project/PastList.jsx'
 
 export function PastConversations({
   sessionId,
@@ -61,25 +62,17 @@ export function PastConversations({
   return (
     <div className="mt-5 w-full" data-testid="past-conversations">
       <p className="mb-2 text-center text-xs text-ink-faint">Or continue a past conversation</p>
-      <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-bubble border border-line bg-surface-raised">
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line bg-surface-raised p-1">
         {sessions.map((s) => (
-          <button
+          <OptionRow
             key={s.externalId}
-            type="button"
             disabled={busy !== null}
             onClick={() => void pick(s)}
             data-testid={`past-conversation-${s.externalId}`}
-            className="flex w-full flex-col gap-0.5 px-4 py-2.5 text-left text-ink-muted transition-colors hover:bg-surface-hover/40 hover:text-ink disabled:opacity-50"
+            hint={<PastHint session={s} />}
           >
-            <span className="truncate text-sm leading-tight">
-              {busy === s.externalId ? 'Loading…' : s.title}
-            </span>
-            <span className="readout truncate text-2xs text-ink-faint">
-              last <RelativeAge when={s.updatedAt} />
-              {s.branch && ` · ${s.branch}`}
-              {s.importedAs && ' · Already open · click to jump'}
-            </span>
-          </button>
+            <span className="truncate">{busy === s.externalId ? 'Loading…' : s.title}</span>
+          </OptionRow>
         ))}
       </div>
     </div>

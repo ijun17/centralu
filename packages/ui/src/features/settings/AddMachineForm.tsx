@@ -7,8 +7,10 @@ import { offerFocus } from '../../components/offerFocus.js'
 import { isPlainEscape } from '../../app/keys.js'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
-import { TextInput } from '../../components/TextField.jsx'
+import { TextField } from '../../components/TextField.jsx'
 import { Surface } from '../../components/Surface.jsx'
+import { Disclosure } from '../../components/Disclosure.jsx'
+import { Fold } from '../../components/Fold.jsx'
 
 export const SHELL_LABEL: Record<RemoteShell, string> = {
   posix: 'Linux or macOS',
@@ -48,6 +50,7 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
   const [shell, setShell] = useState<RemoteShell>('posix')
   const [distro, setDistro] = useState('')
   const [command, setCommand] = useState('')
+  const [commandOpen, setCommandOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -186,12 +189,11 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
             </p>
           )}
           {choices.length > 0 && (
-            <label className="mt-2 block text-xs text-ink-muted">
-              Name
-              <TextInput
-                size="sm"
-                font="mono"
-                className="mt-1 w-full"
+            <TextField
+              label="Name"
+              size="sm"
+              font="mono"
+              fieldClassName="mt-2"
                 value={name}
                 onChange={(e) => {
                   nameTyped.current = true
@@ -200,7 +202,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
                 spellCheck={false}
                 data-testid="machines-add-name"
               />
-            </label>
           )}
         </div>
       )}
@@ -231,14 +232,19 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
         </Button>
       )}
       {hosts !== undefined && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-xs text-ink-faint hover:text-ink">Command (optional)</summary>
-          <label className="mt-1 block text-xs text-ink-muted">
-            What runs in place of <code className="font-mono">centralu</code> there, when it is not on the PATH ssh gets
-            <TextInput
+        <div className="mt-2">
+          <Disclosure open={commandOpen} onToggle={() => setCommandOpen((o) => !o)} data-testid="machines-add-command-toggle">
+            Command (optional)
+          </Disclosure>
+          <Fold open={commandOpen}>
+            <TextField
+              label={
+                <>
+                  What runs in place of <code className="font-mono">centralu</code> there, when it is not on the PATH ssh gets
+                </>
+              }
               size="sm"
               font="mono"
-              className="mt-1 w-full"
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               placeholder="~/.npm-global/bin/centralu"
@@ -246,8 +252,8 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
               autoComplete="off"
               data-testid="machines-add-command"
             />
-          </label>
-        </details>
+          </Fold>
+        </div>
       )}
       {error && (
         <p className="mt-2 text-xs leading-body text-danger" data-testid="machines-add-error">
@@ -347,12 +353,11 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
           {note}
         </p>
       )}
-      <label className="mt-2 block text-xs text-ink-muted">
-        Name
-        <TextInput
-          size="sm"
-          font="mono"
-          className="mt-1 w-full"
+      <TextField
+        label="Name"
+        size="sm"
+        font="mono"
+        fieldClassName="mt-2"
           value={name}
           onChange={(e) => setName(e.target.value)}
           ref={nameRef}
@@ -360,13 +365,11 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
           spellCheck={false}
           data-testid="machines-add-name"
         />
-      </label>
-      <label className="mt-2 block text-xs text-ink-muted">
-        ssh target
-        <TextInput
-          size="sm"
-          font="mono"
-          className="mt-1 w-full"
+      <TextField
+        label="ssh target"
+        size="sm"
+        font="mono"
+        fieldClassName="mt-2"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           placeholder="me@server, or a Host from ~/.ssh/config"
@@ -374,7 +377,6 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
           autoComplete="off"
           data-testid="machines-add-target"
         />
-      </label>
       <p className="mt-2 text-xs text-ink-muted">It runs</p>
       <Segmented
         label="Remote shell"
@@ -385,19 +387,17 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
         options={(Object.keys(SHELL_LABEL) as RemoteShell[]).map((k) => ({ value: k, label: SHELL_LABEL[k], testId: `machines-add-shell-${k}` }))}
       />
       {shell === 'wsl' && (
-        <label className="mt-2 block text-xs text-ink-muted">
-          WSL distro
-          <TextInput
-            size="sm"
-            font="mono"
-            className="mt-1 w-full"
+        <TextField
+          label="WSL distro"
+          size="sm"
+          font="mono"
+          fieldClassName="mt-2"
             value={distro}
             onChange={(e) => setDistro(e.target.value)}
             placeholder="Ubuntu-24.04 (wsl.exe -l -v lists them)"
             spellCheck={false}
             data-testid="machines-add-distro"
           />
-        </label>
       )}
     </>
   )

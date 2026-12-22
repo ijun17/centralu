@@ -18,6 +18,7 @@ import { LoadFailedFold } from '../../components/LoadFailed.jsx'
 import { enterMayOpen, hitsAnswer, NO_HITS, type FoundHits } from './searchHits.js'
 import { ShortcutTable } from './ShortcutTable.jsx'
 import { SEARCH_ANCHOR } from './SearchField.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 type Item =
   | { kind: 'session'; id: string; label: string; sub: string }
@@ -293,7 +294,7 @@ export function CommandPalette() {
               data-testid="palette-input"
             />
             <LoadFailedFold what="the message search" error={searching ? search.error : null} onRetry={() => void search.reload()} className="px-4 py-2" testId="palette-search-failed" />
-            <ul id={listId} role="listbox" aria-label="Results" className="max-h-[calc(50vh/var(--text-zoom))] overflow-y-auto">
+            <ul id={listId} role="listbox" aria-label="Results" className="max-h-[calc(50vh/var(--text-zoom))] overflow-y-auto p-1">
               {items.length === 0 ? (
                 <EmptyState as="li" role="presentation" size="sm" className="px-4 py-6 text-center" testId="palette-empty">
                   No results
@@ -301,15 +302,10 @@ export function CommandPalette() {
               ) : (
                 items.map((item, i) => (
                   <li key={`${item.kind}-${item.id}`} role="presentation">
-                    <button
+                    <OptionRow
                       id={optionId(i)}
                       role="option"
-                      aria-selected={i === cursor}
-                      data-cursor={i === cursor || undefined}
-                      tabIndex={-1}
-                      className={`flex w-full items-baseline gap-2 border-l-2 px-3 py-1.5 text-left transition-colors ${
-                        i === cursor ? 'border-l-ink-muted bg-surface-hover/40' : 'border-l-transparent hover:bg-surface-hover/20'
-                      }`}
+                      active={i === cursor}
                       onClick={() => choose(item)}
                       data-testid={`palette-item-${item.kind}`}
                     >
@@ -326,7 +322,7 @@ export function CommandPalette() {
                       </Badge>
                       <span className="truncate text-md text-ink">{item.label}</span>
                       <span className="ml-auto shrink-0 truncate text-xs text-ink-faint">{item.sub}</span>
-                    </button>
+                    </OptionRow>
                   </li>
                 ))
               )}

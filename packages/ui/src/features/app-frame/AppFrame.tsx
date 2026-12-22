@@ -9,6 +9,7 @@ import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
+import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type AppFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
 
@@ -402,22 +403,19 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
         }}
       />
       {linkAsk && (
-        <div className="mt-1 flex items-center gap-2 rounded-md border border-line bg-surface-raised px-3 py-2 text-sm text-ink" data-testid="app-frame-link-ask">
-          <span className="min-w-0 flex-1 truncate">
-            This app wants to open <span className="readout text-ink-muted">{linkAsk.url}</span>
-          </span>
-          <Button data-testid="app-frame-link-open" onClick={() => settleLink(true)}>
-            Open
-          </Button>
-          <button
-            type="button"
-            className="rounded-md px-2 py-0.5 text-ink-muted hover:bg-surface-hover"
-            data-testid="app-frame-link-cancel"
-            onClick={() => settleLink(false)}
-          >
-            Cancel
-          </button>
-        </div>
+        <InlineConfirm
+          text={
+            <>
+              This app wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
+            </>
+          }
+          yesLabel="Open"
+          onYes={() => settleLink(true)}
+          onNo={() => settleLink(false)}
+          testId="app-frame-link-ask"
+          yesTestId="app-frame-link-open"
+          noTestId="app-frame-link-cancel"
+        />
       )}
     </div>
   )

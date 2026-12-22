@@ -281,15 +281,9 @@ export const Composer = memo(function Composer({
       {appNotice && (
         <div className="mb-2 flex items-start gap-2 text-sm text-ink-muted" role="status" data-testid="composer-app-notice" data-reason={appNotice.reason}>
           <span className="min-w-0 flex-1">{appNotice.text}</span>
-          <button
-            type="button"
-            className="shrink-0 rounded-sm p-0.5 text-ink-faint hover:text-ink"
-            aria-label="Dismiss"
-            data-testid="composer-app-notice-dismiss"
-            onClick={() => setAppNotice(null)}
-          >
+          <IconButton label="Dismiss" onClick={() => setAppNotice(null)} testId="composer-app-notice-dismiss" align="right" placement="top">
             <CloseIcon />
-          </button>
+          </IconButton>
         </div>
       )}
       <ComposerCard takes={(types) => composerTakes(types, false)} onDrop={(dt) => void acceptDrop(dt)}>

@@ -16,6 +16,10 @@ import { Surface } from '../../../components/Surface.jsx'
 import { EmptyState } from '../../../components/EmptyState.jsx'
 import { ToolCard } from './ToolCard.jsx'
 import { Button } from '../../../components/Button.jsx'
+import { Disclosure } from '../../../components/Disclosure.jsx'
+import { Fold } from '../../../components/Fold.jsx'
+import { LoadFailed } from '../../../components/LoadFailed.jsx'
+import { SkeletonLines } from '../../../components/Skeleton.jsx'
 
 export const ChatRow = memo(function ChatRow({
   item,
@@ -179,22 +183,13 @@ export function SubagentSteps({
 
   return (
     <div className="border-t border-line" data-testid="subagent-steps">
-      <button
-        className="flex w-full items-center gap-2 px-2.5 py-1 text-left"
-        onClick={() => toggle(sessionId, callId)}
-        aria-expanded={open}
-        data-testid="subagent-steps-toggle"
-      >
-        <span className="shrink-0 text-ink-faint">
-          <ChevronIcon open={open} />
-        </span>
-        <span className="readout text-xs text-ink-faint">Subagent&apos;s steps</span>
-      </button>
-      {open && (
-        <div
-          className="flex flex-col gap-2 border-t border-line px-2.5 py-2"
-          data-testid="subagent-steps-list"
-        >
+      <div className="px-2.5">
+        <Disclosure open={open} onToggle={() => toggle(sessionId, callId)} data-testid="subagent-steps-toggle">
+          <span className="readout">Subagent&apos;s steps</span>
+        </Disclosure>
+      </div>
+      <Fold open={open}>
+        <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2" data-testid="subagent-steps-list">
           {items.map((it) => (
             <ChatRow
               key={it.seq}
@@ -205,17 +200,9 @@ export function SubagentSteps({
               nested
             />
           ))}
-          {steps?.loading && <p className="readout text-xs text-ink-faint">Loading the steps…</p>}
+          {steps?.loading && <SkeletonLines label="Loading the steps" />}
           {steps?.error && (
-            <p className="text-xs text-ink" data-testid="subagent-steps-error">
-              Could not load the steps — {steps.error}{' '}
-              <button
-                className="readout text-ink-faint underline hover:text-ink"
-                onClick={() => void loadMore(sessionId, callId)}
-              >
-                Try again
-              </button>
-            </p>
+            <LoadFailed what="the steps" error={steps.error} onRetry={() => void loadMore(sessionId, callId)} testId="subagent-steps-error" />
           )}
           {steps && !steps.loading && !steps.error && !!steps.trashed && (
             <p className="text-xs text-ink-faint" data-testid="subagent-steps-trashed">
@@ -230,7 +217,6 @@ export function SubagentSteps({
           )}
           {steps?.more && !steps.loading && (
             <Button variant="ghost" size="sm" className="self-start -ml-2"
-             
               onClick={() => void loadMore(sessionId, callId)}
               data-testid="subagent-steps-more"
             >
@@ -238,7 +224,7 @@ export function SubagentSteps({
             </Button>
           )}
         </div>
-      )}
+      </Fold>
     </div>
   )
 }

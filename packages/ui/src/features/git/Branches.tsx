@@ -4,8 +4,9 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { useStore } from '../../store/store.js'
-import { Button } from '../../components/Button.jsx'
 import { Badge } from '../../components/Badge.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
+import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export function Branches({ projectId }: { projectId: string }) {
   const platform = usePlatform()
@@ -40,21 +41,21 @@ export function Branches({ projectId }: { projectId: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="git-branches">
       {pending && (
-        <div className="border-b border-line bg-surface-raised p-3" data-testid="checkout-warning">
-          <p className="text-sm text-ink">Switching to {pending.branch} may affect the changes below.</p>
-          <ul className="readout mt-1.5 max-h-24 overflow-y-auto text-xs text-ink-muted">
-            {pending.conflicts.slice(0, 10).map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-          <div className="mt-2 flex gap-1.5">
-            <Button variant="primary" size="md" onClick={() => void doCheckout(pending.branch)} data-testid="checkout-proceed">
-              Switch anyway
-            </Button>
-            <Button variant="ghost" size="md" onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-          </div>
+        <div className="border-b border-line px-2.5 pb-2.5">
+          <InlineConfirm
+            text={`Switching to ${pending.branch} may affect the changes below.`}
+            yesLabel="Switch anyway"
+            onYes={() => void doCheckout(pending.branch)}
+            onNo={() => setPending(null)}
+            testId="checkout-warning"
+            yesTestId="checkout-proceed"
+          >
+            <ul className="readout mt-1.5 max-h-24 overflow-y-auto text-xs text-ink-muted">
+              {pending.conflicts.slice(0, 10).map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </InlineConfirm>
         </div>
       )}
       {loaded.error !== null && (
@@ -84,10 +85,8 @@ function BranchList({
       <ul>
         {branches.map((b) => (
           <li key={b.name}>
-            <button
-              className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-sm transition-colors ${
-                b.current ? 'text-ink' : 'text-ink-muted hover:text-ink'
-              }`}
+            <OptionRow
+              selected={b.current}
               onClick={() => {
                 if (!b.current) void onPick(b.name)
               }}
@@ -100,7 +99,7 @@ function BranchList({
               {b.upstream && (
                 <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">→ {b.upstream}</span>
               )}
-            </button>
+            </OptionRow>
           </li>
         ))}
       </ul>

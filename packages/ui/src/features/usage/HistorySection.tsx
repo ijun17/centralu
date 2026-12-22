@@ -7,6 +7,9 @@ import { useLoad } from '../../app/useLoad.js'
 import { LoadFailedFold } from '../../components/LoadFailed.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { barSeries } from './weekly.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
+import { Segmented } from '../../components/Segmented.jsx'
+import { Badge } from '../../components/Badge.jsx'
 
 const DAY_MS = 24 * 3_600_000
 const DAYS = 7
@@ -79,21 +82,15 @@ export function HistoryView({
   return (
     <section className="mt-5 border-t border-line pt-3" data-testid="usage-history">
       <div className="flex items-center gap-2">
-        <span className="text-xs uppercase text-ink-faint">Last {DAYS} days</span>
-        <span className="ml-auto flex rounded-md border border-line p-px" role="group" aria-label="Group by">
-          {GROUPS.map((g) => (
-            <button
-              key={g.by}
-              type="button"
-              aria-pressed={g.by === by}
-              onClick={() => onBy(g.by)}
-              data-testid={`usage-history-by-${g.by}`}
-              className={`rounded px-1.5 text-2xs leading-body ${g.by === by ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:text-ink-muted'}`}
-            >
-              {g.label}
-            </button>
-          ))}
-        </span>
+        <Badge>Last {DAYS} days</Badge>
+        <Segmented
+          label="Group by"
+          size="sm"
+          className="ml-auto"
+          value={by}
+          onChange={onBy}
+          options={GROUPS.map((g) => ({ value: g.by, label: g.label, testId: `usage-history-by-${g.by}` }))}
+        />
       </div>
 
       {drawn && <UsageLine series={drawn} from={from} to={to} />}
@@ -103,29 +100,17 @@ export function HistoryView({
           No model requests recorded in the last {DAYS} days
         </EmptyState>
       ) : (
-        <ul className="mt-2 space-y-px" data-testid="usage-history-top">
+        <ul className="-mx-2 mt-2" data-testid="usage-history-top">
           {top.map((t) => {
-            const body = (
-              <>
-                <span className="truncate">{t.name}</span>
-                <span className="readout ml-auto shrink-0 text-ink-faint">
-                  {formatCount(t.tokens)}
-                  {t.hitRate !== null && ` · ${percentOf(t.hitRate)}% hit`}
-                </span>
-              </>
-            )
-            const row = 'flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs'
             return (
               <li key={t.key}>
-                {by === 'session' && canOpen(t.key) ? (
-                  <button type="button" onClick={() => onOpen(t.key)} className={`${row} text-ink-muted hover:bg-surface-hover hover:text-ink`} data-testid={`usage-history-row-${t.key}`}>
-                    {body}
-                  </button>
-                ) : (
-                  <span className={`${row} text-ink-faint`} data-testid={`usage-history-row-${t.key}`}>
-                    {body}
+                <OptionRow onClick={by === 'session' && canOpen(t.key) ? () => onOpen(t.key) : undefined} data-testid={`usage-history-row-${t.key}`}>
+                  <span className="truncate">{t.name}</span>
+                  <span className="readout ml-auto shrink-0 text-xs text-ink-faint">
+                    {formatCount(t.tokens)}
+                    {t.hitRate !== null && ` · ${percentOf(t.hitRate)}% hit`}
                   </span>
-                )}
+                </OptionRow>
               </li>
             )
           })}

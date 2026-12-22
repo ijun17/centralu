@@ -131,7 +131,7 @@ test("The Assistant's agent is switched from settings", async ({ page }) => {
     'claude',
   )
 
-  await page.getByTestId('assistant-switch-cancel').click()
+  await page.getByTestId('assistant-switch-confirm').getByRole('button', { name: 'Cancel' }).click()
   expect(await page.evaluate((s) => (window as any).__store.getState().sessions[s].tool, orcId)).toBe(
     'claude',
   )

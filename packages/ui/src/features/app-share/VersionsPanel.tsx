@@ -94,8 +94,6 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
                       </span>
                     ) : (
                       <Button variant="ghost" size="sm" className="ml-auto shrink-0"
-                       
-                       
                         onClick={() => void restore(s)}
                         disabled={busy}
                         data-testid="version-restore"

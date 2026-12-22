@@ -136,8 +136,6 @@ function BackgroundTaskList({
         </span>
         {hasEnded && (
           <Button variant="ghost" size="sm" className="ml-auto"
-           
-           
             onClick={() => void clear(sessionId)}
             data-testid="background-clear"
           >

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCopied } from '../../app/useCopied.js'
-import { UNLINK_EFFECT, errorMessage, type HostActivity, type MachineInfo } from '@cc/protocol/client'
+import { UNLINK_EFFECT, errorMessage, sentenceStart, type HostActivity, type MachineInfo } from '@cc/protocol/client'
 import {
   autostartRow,
   updateWaits,
@@ -123,40 +123,32 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
                 Disconnect
               </Button>
             )}
-            {confirming ? (
-              <InlineConfirm
-                inline
-                text="Remove?"
-                yesLabel="Remove"
-                noLabel="Keep"
-                busy={removing}
-                onYes={() => {
-                  setRemoving(true)
-                  void remove(m.id).catch((e: unknown) => {
-                    setRemoving(false)
-                    setConfirming(false)
-                    setToast(`Could not remove ${m.name}: ${errorMessage(e)}`)
-                  })
-                }}
-                onNo={() => setConfirming(false)}
-                yesTestId={`machine-remove-yes-${m.id}`}
-              />
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirming(true)}
-                data-testid={`machine-remove-${m.id}`}
-                title={`Unlink it: ${UNLINK_EFFECT}`}
-              >
-                Remove
-              </Button>
-            )}
+            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)} data-testid={`machine-remove-${m.id}`}>
+              Remove
+            </Button>
           </span>
         </div>
         <p className="mt-0.5 truncate font-mono text-2xs text-ink-faint" title={where}>
           {where}
         </p>
+        {confirming && (
+          <InlineConfirm
+            text={`Remove ${m.name}? ${sentenceStart(UNLINK_EFFECT)}`}
+            yesLabel="Remove"
+            busy={removing}
+            onYes={() => {
+              setRemoving(true)
+              void remove(m.id).catch((e: unknown) => {
+                setRemoving(false)
+                setConfirming(false)
+                setToast(`Could not remove ${m.name}: ${errorMessage(e)}`)
+              })
+            }}
+            onNo={() => setConfirming(false)}
+            testId={`machine-remove-confirm-${m.id}`}
+            yesTestId={`machine-remove-yes-${m.id}`}
+          />
+        )}
         {operation && (
           <p className="mt-1.5 text-xs leading-body text-ink" data-testid={`machine-operation-${m.id}`} data-step={m.operation?.step}>
             {operation}
@@ -293,29 +285,20 @@ function InstalledRow({ m }: { m: MachineInfo }) {
         />
       )}
       {asking === 'uninstall' && (
-        <div className="mt-2 rounded-md border border-line bg-surface-floor px-2.5 py-2" data-testid={`machine-uninstall-confirm-${m.id}`}>
-          <p className="text-xs leading-body text-ink">
-            This stops Centralu on {m.name}, and anything running there with it, and removes what this computer installed
-            {m.autostart?.on ? ', and its start at boot' : ''}. Its conversations and settings stay, and so does a Centralu
-            installed there with npm. {m.name} stays linked.
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              className="rounded-md border border-line px-2 py-0.5 text-xs text-danger transition-colors hover:border-line-strong"
-              onClick={() => {
-                setAsking(null)
-                void change(m.id, 'uninstall')
-              }}
-              data-testid={`machine-uninstall-yes-${m.id}`}
-            >
-              Uninstall
-            </button>
-            <Button variant="ghost" size="sm" onClick={() => setAsking(null)}>
-              Keep
-            </Button>
-          </div>
-        </div>
+        <InlineConfirm
+          text={`This stops Centralu on ${m.name}, and anything running there with it, and removes what this computer installed${
+            m.autostart?.on ? ', and its start at boot' : ''
+          }. Its conversations and settings stay, and so does a Centralu installed there with npm. ${m.name} stays linked.`}
+          yesLabel="Uninstall"
+          tone="danger"
+          onYes={() => {
+            setAsking(null)
+            void change(m.id, 'uninstall')
+          }}
+          onNo={() => setAsking(null)}
+          testId={`machine-uninstall-confirm-${m.id}`}
+          yesTestId={`machine-uninstall-yes-${m.id}`}
+        />
       )}
     </div>
   )
@@ -443,11 +426,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       </p>
       {p.older === 'hub' && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => void (update?.newer ? applyUpdate() : checkUpdate(true))}
-            data-testid={`machine-update-hub-${m.id}`}
-          >
+          <Button size="sm" onClick={() => void (update?.newer ? applyUpdate() : checkUpdate(true))} data-testid={`machine-update-hub-${m.id}`}>
             {update?.newer && update.latest ? `Update this computer to ${update.latest}` : 'Check for an update'}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => onOpenCategory('background')}>
@@ -457,12 +436,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       )}
       {p.updateHere && !confirming && (
         <div className="mt-2">
-          <Button
-            size="sm"
-            disabled={!!m.operation}
-            onClick={() => setConfirming(true)}
-            data-testid={`machine-update-remote-${m.id}`}
-          >
+          <Button size="sm" disabled={!!m.operation} onClick={() => setConfirming(true)} data-testid={`machine-update-remote-${m.id}`}>
             Update {m.name} to {p.target}
           </Button>
         </div>
@@ -491,12 +465,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
             >
               {p.remoteCommand}
             </code>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              onClick={() => copy(p.remoteCommand!)}
-            >
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => copy(p.remoteCommand!)}>
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
@@ -551,14 +520,15 @@ function OtherCredentials({ m }: { m: MachineInfo }) {
               {c.gone ? ', used, then withdrawn' : ''}
             </span>
             {!c.gone && (
-              <button
-                className="rounded-md px-1.5 py-0.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => void useStore.getState().revokeMachineCredential(m.id, c.id)}
                 data-testid={`machine-credential-revoke-${c.id}`}
                 title="Its connections to this machine are closed, and the next is refused"
               >
                 Revoke
-              </button>
+              </Button>
             )}
           </li>
         ))}

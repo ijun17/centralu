@@ -86,8 +86,6 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
         {set && !editing && (
           <>
             <Button variant="ghost" size="sm" className="shrink-0"
-             
-             
               onClick={() => setEditing(true)}
               disabled={busy}
               data-testid="secret-replace"
@@ -123,8 +121,6 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
           />
           {editing && (
             <Button variant="ghost" size="sm" className="shrink-0"
-             
-             
               onClick={() => {
                 setDraft('')
                 setEditing(false)

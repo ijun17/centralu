@@ -68,7 +68,6 @@ export function DiffView({
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {onOpenViewer && (
             <Button variant="ghost" size="sm"
-             
               onClick={onOpenViewer}
               data-testid="open-in-viewer"
             >
@@ -77,7 +76,6 @@ export function DiffView({
           )}
           {onOpenInIde && (
             <Button variant="ghost" size="sm"
-             
               onClick={() => void onOpenInIde({ file: place.file, line: place.line })}
               data-testid="open-in-ide"
               title={ide?.title}

@@ -102,11 +102,7 @@ export function Intro() {
                 No tool is ready yet — run a command above in your terminal, then check again.
               </p>
             )}
-            <Button variant="ghost" size="sm" className="mt-1.5 -ml-2"
-             
-              onClick={() => void detect()}
-              data-testid="redetect"
-            >
+            <Button variant="ghost" size="sm" className="mt-1.5 -ml-2" onClick={() => void detect()} data-testid="redetect">
               Check again
             </Button>
           </>

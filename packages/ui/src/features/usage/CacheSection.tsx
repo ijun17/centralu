@@ -5,6 +5,8 @@ import { Tooltip } from '../../components/primitives.jsx'
 import { Badge } from '../../components/Badge.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { formatCount } from '../../app/format.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
+import { Segmented } from '../../components/Segmented.jsx'
 
 export function CacheSection({
   cache,
@@ -17,8 +19,8 @@ export function CacheSection({
   canOpen: (sessionId: string) => boolean
   onOpen: (sessionId: string) => void
 }) {
-  const [picked, setPicked] = useState(0)
-  const w = cache.windows[picked] ?? cache.windows[0]
+  const [picked, setPicked] = useState<string | null>(null)
+  const w = cache.windows.find((x) => x.id === picked) ?? cache.windows[0]
   if (!w) return null
   const name = cacheWindowName(w, cache.countingSince)
   const rate = cacheHitRate(w)
@@ -27,24 +29,16 @@ export function CacheSection({
   return (
     <section className="mt-5 border-t border-line pt-3" data-testid="usage-cache" data-window={w.id}>
       <div className="flex items-center gap-2">
-        <span className="text-xs uppercase text-ink-faint">Prompt cache</span>
+        <Badge>Prompt cache</Badge>
         {cache.windows.length > 1 && (
-          <span className="ml-auto flex rounded-md border border-line p-px" role="group" aria-label="Cache window">
-            {cache.windows.map((x, i) => (
-              <button
-                key={x.id}
-                type="button"
-                aria-pressed={x === w}
-                onClick={() => setPicked(i)}
-                data-testid={`usage-cache-window-${x.id}`}
-                className={`rounded px-1.5 text-2xs leading-body ${
-                  x === w ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:text-ink-muted'
-                }`}
-              >
-                {shortName(x)}
-              </button>
-            ))}
-          </span>
+          <Segmented
+            label="Cache window"
+            size="sm"
+            className="ml-auto"
+            value={w.id}
+            onChange={setPicked}
+            options={cache.windows.map((x) => ({ value: x.id, label: shortName(x), testId: `usage-cache-window-${x.id}` }))}
+          />
         )}
       </div>
 
@@ -196,45 +190,23 @@ function TopSessions({
   return (
     <div className="mt-3" data-testid="usage-cache-sessions">
       <Badge>{writes ? 'Most cache writes' : 'Most uncached input'}</Badge>
-      <ul className="mt-1 space-y-px">
+      <ul className="-mx-2 mt-1">
         {sessions.map((s) => {
           const title = s.name || 'Deleted session'
           const figure = `${formatCount(writes ? s.cacheCreationTokens : s.inputTokens)}${
             s.rebuilds ? ` · ${s.rebuilds} rebuild${s.rebuilds === 1 ? '' : 's'}${s.rebuildTokens !== undefined ? ` (${formatCount(s.rebuildTokens)})` : ''}` : ''
           }`
           const causes = s.rebuilds > 0 ? rebuildBreakdown(s.rebuildCauses) : ''
-          const body = (
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-2">
-                <span className="truncate">{title}</span>
-                <span className="readout ml-auto shrink-0 text-ink-faint">{figure}</span>
-              </span>
-              {causes && (
-                <span className="truncate text-2xs text-ink-faint" data-testid={`usage-cache-session-causes-${s.sessionId}`}>
-                  {causes}
-                </span>
-              )}
-            </span>
-          )
           return (
             <li key={s.sessionId}>
-              {canOpen(s.sessionId) ? (
-                <button
-                  type="button"
-                  onClick={() => onOpen(s.sessionId)}
-                  className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs text-ink-muted hover:bg-surface-hover hover:text-ink"
-                  data-testid={`usage-cache-session-${s.sessionId}`}
-                >
-                  {body}
-                </button>
-              ) : (
-                <span
-                  className="flex items-center gap-2 px-1 py-0.5 text-xs text-ink-faint"
-                  data-testid={`usage-cache-session-${s.sessionId}`}
-                >
-                  {body}
-                </span>
-              )}
+              <OptionRow
+                onClick={canOpen(s.sessionId) ? () => onOpen(s.sessionId) : undefined}
+                hint={causes && <span data-testid={`usage-cache-session-causes-${s.sessionId}`}>{causes}</span>}
+                data-testid={`usage-cache-session-${s.sessionId}`}
+              >
+                <span className="truncate">{title}</span>
+                <span className="readout ml-auto shrink-0 text-xs text-ink-faint">{figure}</span>
+              </OptionRow>
             </li>
           )
         })}
