@@ -21,7 +21,7 @@ export function droppedText(uriList: string, plain: string): DroppedText | null 
     const title = words && !/[\r\n]/.test(words) && words !== url ? words : url
     return { kind: 'link', url, title }
   }
-  return words ? { kind: 'text', text: plain } : null
+  return words && words !== listed ? { kind: 'text', text: plain } : null
 }
 
 export function markdownLink(title: string, url: string): string {
