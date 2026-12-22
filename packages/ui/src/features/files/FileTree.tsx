@@ -4,6 +4,7 @@ import type { FsEntry } from '@cc/platform/ports'
 import { errorMessage, wireParent } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
+import { CheckRow } from '../../components/CheckRow.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { useStore } from '../../store/store.js'
@@ -76,19 +77,14 @@ export function FileTree({ projectId }: { projectId: string }) {
     <TreeCtx.Provider value={ctx}>
       <section className="flex min-h-0 flex-1 flex-col" data-testid="file-tree">
         <TabActions>
-          <label
-            className="flex shrink-0 items-center gap-1.5 text-xs text-ink-faint"
+          <CheckRow
+            checked={showIgnored}
+            onChange={setShowIgnored}
             title="Show what .gitignore hides — node_modules, build output, local files"
+            testId="toggle-ignored"
           >
-            <input
-              type="checkbox"
-              className="accent-line-strong"
-              checked={showIgnored}
-              onChange={(e) => setShowIgnored(e.target.checked)}
-              data-testid="toggle-ignored"
-            />
             Show ignored
-          </label>
+          </CheckRow>
         </TabActions>
         <TreeRoot showIgnored={showIgnored} projectId={projectId} />
       </section>

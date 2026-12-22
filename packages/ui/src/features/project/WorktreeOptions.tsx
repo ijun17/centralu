@@ -11,7 +11,7 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
   } = setup
   return (
     <div
-      className="mt-2 space-y-2.5 rounded-md border border-line bg-surface-raised p-2.5"
+      className="space-y-2.5 rounded-md border border-line bg-surface-raised p-2.5"
       data-testid="worktree-options"
     >
       <Field label="Branch" hint="blank = centralu/<session id>">

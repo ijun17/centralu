@@ -112,7 +112,8 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | An icon with no words | `IconButton` (its label is the tooltip and the accessible name) |
 | A tooltip, a key hint | `Tooltip`, `Kbd` (`primitives.tsx`; key names come from the platform port, never ⌘ written out) |
 | A session's state as a dot | `StateDot` (`primitives.tsx`) |
-| A dialog | `Modal` (counts itself as an open layer, so global keys know), with `useDialogFocus` / `useFocusReturn` |
+| A dialog that asks | `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know |
+| A choice to tick | `CheckRow`; `danger` when ticking it destroys something: red only while ticked |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
 | A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useDeletesConversationFile, useToolMeta } from '../../../store/selectors.js'
-import { Modal } from '../../../components/Modal.jsx'
+import { CheckRow } from '../../../components/CheckRow.jsx'
+import { Dialog } from '../../../components/Dialog.jsx'
 import { Button } from '../../../components/Button.jsx'
 import { formatChangedCount } from '../../../app/format.js'
 import { useLoad } from '../../../app/useLoad.js'
@@ -58,96 +59,71 @@ export function ConfirmDelete({
       .finally(() => (asking.current = false))
   }
   return (
-    <Modal onClose={onCancel} testId="confirm-delete">
-      <div className="w-[380px] max-w-[calc(90vw/var(--text-zoom))] rounded-lg border border-line bg-surface-side p-4 shadow-(--shadow-modal)">
-        <p className="text-md text-ink">Archive this session?</p>
-        <p className="mt-1.5 truncate text-sm text-ink-muted">{name}</p>
-        {losses.length > 0 && (
-          <div className="cc-expand mt-2 grid">
-            <div className="min-h-0 overflow-hidden">
-              <div className="rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink" data-testid="delete-losses">
-                <p>Archiving it drops these:</p>
-                <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  {losses.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
+    <Dialog
+      title="Archive this session?"
+      onClose={onCancel}
+      action={
+        <Button variant="primary" onClick={archive} data-testid="confirm-delete-yes">
+          Archive
+        </Button>
+      }
+      testId="confirm-delete"
+    >
+      <p className="truncate text-sm">{name}</p>
+      {losses.length > 0 && (
+        <div className="cc-expand grid">
+          <div className="min-h-0 overflow-hidden">
+            <div className="rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-ink" data-testid="delete-losses">
+              <p>Archiving it drops these:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {losses.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </div>
           </div>
-        )}
-        <p className="mt-2 text-xs leading-body text-ink-faint" data-testid="delete-trash-note">
-          Chat history and attachments stay in Centralu’s session archive, out of the sidebar, search and the agents’ reach.{' '}
-          <span className="text-ink">Settings → Archive</span> reads it or deletes it for good.
-        </p>
-        {deletesFile && (deleteExternal ? (
-          <p
-            className="mt-1 rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink"
-            data-testid="delete-external-warning"
-          >
-            When it is deleted for good,{' '}
-            <span className="text-danger">the conversation file in {toolLabel} is deleted too</span> — there will be
-            nothing left to pull back.
+        </div>
+      )}
+      <p data-testid="delete-trash-note">
+        Chat history and attachments stay in Centralu’s session archive, out of the sidebar, search and the agents’ reach.{' '}
+        <span className="text-ink">Settings → Archive</span> reads it or deletes it for good.
+      </p>
+      {deletesFile &&
+        (deleteExternal ? (
+          <p className="rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-ink" data-testid="delete-external-warning">
+            When it is deleted for good, <span className="text-danger">the conversation file in {toolLabel} is deleted too</span> —
+            there will be nothing left to pull back.
           </p>
         ) : (
-          <p className="mt-1 text-xs leading-body text-ink-muted" data-testid="delete-notice">
+          <p data-testid="delete-notice">
             The conversation stays in {toolLabel} — you can pull it back from{' '}
             <span className="text-ink">+ → Past conversations</span>.
           </p>
         ))}
-        {deletesFile && <label
-          className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
-            deleteExternal ? 'text-danger' : 'text-ink-muted hover:text-ink'
-          }`}
-          data-testid="delete-external-toggle"
-        >
-          <input
-            type="checkbox"
-            className={`mt-0.5 ${deleteExternal ? 'accent-danger' : 'accent-ink-muted'}`}
-            checked={deleteExternal}
-            onChange={(e) => setDeleteExternal(e.target.checked)}
-          />
-          <span>Delete the {toolLabel} conversation file too, when deleted for good</span>
-        </label>}
+      {deletesFile && (
+        <CheckRow danger checked={deleteExternal} onChange={setDeleteExternal} testId="delete-external-toggle">
+          Delete the {toolLabel} conversation file too, when deleted for good
+        </CheckRow>
+      )}
 
-        {wt && (
-          <div className="mt-3 rounded-md border border-line bg-surface-raised p-2.5" data-testid="delete-worktree">
-            <p className="text-xs text-ink-muted">
-              This session ran in a worktree — <span className="font-mono text-ink">{wt.branch}</span>
+      {wt && (
+        <div className="space-y-1 rounded-md border border-line bg-surface-raised px-2.5 py-2" data-testid="delete-worktree">
+          <p>
+            This session ran in a worktree — <span className="font-mono text-ink">{wt.branch}</span>
+          </p>
+          <p className="text-ink-faint">It stays where it is while the session is in the session archive.</p>
+          {wt.dirty && (
+            <p className="text-ink" data-testid="worktree-dirty">
+              {wt.unknown
+                ? 'Its changes could not be counted. Uncommitted work in it would be lost once it is deleted.'
+                : `${formatChangedCount(wt.changedFiles, wt.more)} uncommitted ${wt.changedFiles === 1 && !wt.more ? 'change' : 'changes'} would be lost once it is deleted.`}
             </p>
-            <p className="mt-1 text-xs text-ink-faint">It stays where it is while the session is in the session archive.</p>
-            {wt.dirty && (
-              <p className="mt-1 text-xs text-ink" data-testid="worktree-dirty">
-                {wt.unknown
-                  ?
-                    'Its changes could not be counted. Uncommitted work in it would be lost once it is deleted.'
-                  : `${formatChangedCount(wt.changedFiles, wt.more)} uncommitted ${wt.changedFiles === 1 && !wt.more ? 'change' : 'changes'} would be lost once it is deleted.`}
-              </p>
-            )}
-            <label className="mt-1.5 flex cursor-pointer items-start gap-2 text-xs text-ink-muted hover:text-ink">
-              <input
-                type="checkbox"
-                className="mt-0.5 accent-ink-muted"
-                checked={deleteWorktree}
-                onChange={(e) => setDeleteWorktree(e.target.checked)}
-                data-testid="delete-worktree-toggle"
-              />
-              <span>
-                Delete the worktree too, when deleted for good
-                <span className="mt-0.5 block text-2xs break-all text-ink-faint">{wt.path}</span>
-              </span>
-            </label>
-          </div>
-        )}
-        <div className="mt-4 flex justify-end gap-2">
-          <button className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink" onClick={onCancel}>
-            Cancel
-          </button>
-          <Button variant="primary" onClick={archive} data-testid="confirm-delete-yes">
-            Archive
-          </Button>
+          )}
+          <CheckRow checked={deleteWorktree} onChange={setDeleteWorktree} hint={wt.path} testId="delete-worktree-toggle">
+            Delete the worktree too, when deleted for good
+          </CheckRow>
         </div>
-      </div>
-    </Modal>
+      )}
+    </Dialog>
   )
 }

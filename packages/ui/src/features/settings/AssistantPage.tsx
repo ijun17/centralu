@@ -5,7 +5,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
-import { Modal } from '../../components/Modal.jsx'
+import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
 import { SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
@@ -100,41 +100,33 @@ export function AssistantPage() {
       <AssistantSkills />
 
       {asking && (
-        <Modal onClose={() => setAsking(null)} testId="assistant-switch-confirm">
-          <div className="w-[380px] max-w-[calc(92vw/var(--text-zoom))] rounded-lg border border-line bg-surface-side p-4">
-            <h2 className="text-md font-medium text-ink">
-              Run the Assistant on {asking.label}?
-            </h2>
-            <p className="mt-2 text-sm leading-body text-ink-muted">
-              The current agent process ends and a new one starts.{' '}
-              <b className="text-ink">Details it remembers may be lost</b> — each tool keeps its
-              own memory, and none of it carries over.
-            </p>
-            <p className="mt-1.5 text-sm leading-body text-ink-faint">
-              Your transcript stays here. The new agent is handed a <b className="text-ink-muted">summary</b> of
-              your recent turns, so it knows what you were discussing — but not every detail of it.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink"
-                onClick={() => setAsking(null)}
-                data-testid="assistant-switch-cancel"
-              >
-                Cancel
-              </button>
-              <Button
-                size="md"
-                onClick={() => {
-                  void apply(asking.name)
-                  setAsking(null)
-                }}
-                data-testid="assistant-switch-confirm-btn"
-              >
-                Switch
-              </Button>
-            </div>
-          </div>
-        </Modal>
+        <Dialog
+          title={`Run the Assistant on ${asking.label}?`}
+          onClose={() => setAsking(null)}
+          action={
+            <Button
+              variant="primary"
+              onClick={() => {
+                void apply(asking.name)
+                setAsking(null)
+              }}
+              data-testid="assistant-switch-confirm-btn"
+            >
+              Switch
+            </Button>
+          }
+          testId="assistant-switch-confirm"
+        >
+          <p>
+            The current agent process ends and a new one starts.{' '}
+            <b className="text-ink">Details it remembers may be lost</b> — each tool keeps its
+            own memory, and none of it carries over.
+          </p>
+          <p>
+            Your transcript stays here. The new agent is handed a <b className="text-ink">summary</b> of
+            your recent turns, so it knows what you were discussing — but not every detail of it.
+          </p>
+        </Dialog>
       )}
     </SettingsPage>
   )
