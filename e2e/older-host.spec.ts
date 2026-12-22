@@ -80,7 +80,7 @@ test('a window on an older host draws its sessions and a conversation without cr
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })
 
@@ -131,7 +131,7 @@ test('a window on a host without agents.handoff hands off step by step', async (
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })
 
@@ -177,7 +177,7 @@ test('a window on a host without fs.exists links the paths a reply names, as bef
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })
 
@@ -229,6 +229,6 @@ test('a window on a host that ignores the role on messages.load pins no question
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })

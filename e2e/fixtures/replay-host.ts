@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import type { ToolName } from '@cc/protocol'
@@ -6,6 +6,7 @@ import { DRAINED, ENDED, PROBLEM, STARTED } from '../../packages/agent-host/src/
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { freePort, hostCall, Relay } from './real-host.js'
 import { side, startLinkedHost, type LinkedHost, type Side } from './linked-hosts.js'
+import { removeTree } from '../../tooling/remove-tree.js'
 
 const REPLAY_TOKEN = 'e2e-replay-token'
 const REPLAY_UI_ORIGIN = 'http://127.0.0.1:5181'
@@ -43,7 +44,7 @@ export async function startReplayHost(scenarios: readonly string[]): Promise<Rep
     await relay.listen(REPLAY_RELAY_PORT)
   } catch (err) {
     await host.kill()
-    rmSync(s.dir, { recursive: true, force: true })
+    await removeTree(s.dir)
     throw err
   }
   return {
@@ -70,7 +71,7 @@ export async function startReplayHost(scenarios: readonly string[]): Promise<Rep
     async cleanup() {
       await relay.close()
       await host.kill()
-      rmSync(s.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+      await removeTree(s.dir)
     },
   }
 }

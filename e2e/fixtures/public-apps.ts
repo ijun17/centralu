@@ -21,6 +21,7 @@ import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/t
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
+import { removeTree } from '../../tooling/remove-tree.js'
 
 export type PublicApp = {
   id: string
@@ -233,7 +234,7 @@ export async function startPublicAppsHost(
       await runtime.dispose()
       await views.dispose()
       await server.close()
-      rmSync(tmp, { recursive: true, force: true })
+      await removeTree(tmp)
     },
   }
 }

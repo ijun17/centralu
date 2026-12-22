@@ -6,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
@@ -34,6 +33,7 @@ import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } fr
 import { freePort } from './fixtures/real-host.js'
 import { copyStore, ownProject, scrubStore, storeRun, type StoreCounts, type StoreRun } from './fixtures/store-copy.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
+import { removeTree } from '../tooling/remove-tree.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -1308,7 +1308,7 @@ async function measureEngine(
       await new Promise((r) => host!.once('exit', r))
     }
     await new Promise((r) => (server ? server.close(r) : r(null)))
-    rmSync(work, { recursive: true, force: true })
+    await removeTree(work)
   }
 }
 
