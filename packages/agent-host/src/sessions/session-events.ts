@@ -182,6 +182,7 @@ export class SessionEvents {
     void handle.dispose().catch(() => {})
     this.host.dropHandle(sessionId)
     this.host.running.delete(sessionId)
+    this.host.restartPolicy.trustRestartNotice.delete(sessionId)
   }
 
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {

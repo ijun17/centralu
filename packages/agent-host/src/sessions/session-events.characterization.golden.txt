@@ -340,6 +340,7 @@ record.persistMessage({"error":{"code":"adapter_crashed","message":"gone","retry
 store.sessions.upsertSession("<session id1 error {\"context\":{\"compactAt\":150000,\"exactness\":\"exact\",\"used\":1000,\"window\":200000},\"externalId\":\"ext-1\",\"interruption\":null}>")
 dropHandle("id1")
 running.delete("id1")
+restartPolicy.trustRestartNotice.delete("id1")
 emit({"live":false,"reason":"crashed","sessionId":"id1","type":"session_live"})
 children.turnEnded("id1")
 selfCompaction.compactTurn("id1")

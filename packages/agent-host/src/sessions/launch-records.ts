@@ -7,10 +7,12 @@ import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
+import type { WorktreeHost } from './worktree/index.js'
 
 export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
+  Pick<WorktreeHost, 'resuming'> &
   {
     readonly tools: Pick<AgentTools, 'prefixHash'>
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
@@ -92,11 +94,12 @@ export class LaunchRecords {
   }
 
   async refreshLaunchSettings(projectId?: string, trustChange = false): Promise<void> {
+    const atOnce: Promise<void>[] = []
     for (const session of [...this.host.meta.values()]) {
       if (projectId !== undefined && session.projectId !== projectId) continue
       const cwd = this.host.store.sessions.sessionCwd(session.id)
       if (!cwd) continue
-      await this.applyWhenChanged(
+      const applying = this.applyWhenChanged(
         session,
         this.launchSettingsKey(session.id),
         this.launchSettingsFingerprint(session, cwd),
@@ -107,7 +110,10 @@ export class LaunchRecords {
         },
         session.projectId !== null && !this.modules().projects.registry.projectTrusted(session.projectId),
       )
+      if (trustChange) atOnce.push(applying)
+      else await applying
     }
+    await Promise.all(atOnce)
   }
 
   async applyWhenChanged(
@@ -120,11 +126,12 @@ export class LaunchRecords {
     always = false,
   ): Promise<void> {
     if (!next || (!always && this.host.store.settings.appSetting(key) === next)) return
-    if (!this.host.handles.has(session.id)) {
+    const live = this.host.handles.has(session.id)
+    if (live || this.host.resuming.has(session.id)) beforeRestart?.()
+    if (!live) {
       this.host.store.settings.setAppSetting(key, next)
       return
     }
-    beforeRestart?.()
     if (inTurn(session.state) || this.host.restartPolicy.waitsForInput(session.id, session)) {
       this.host.restartPolicy.restartAfterTurn.add(session.id)
       deferred.add(session.id)

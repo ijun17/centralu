@@ -351,6 +351,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     window,
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
     versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
+    noticeTrustRestart: (...a) => processes.noticeTrustRestart(...a),
     readyToStart: async (tool) => deps.late.versions.peek()?.readyToStart(tool),
     get worktreeRoot() {
       return worktreeRoot

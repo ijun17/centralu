@@ -52,7 +52,10 @@ export class SessionProcesses {
     this.host.refuseWhileLettingGo()
     const inflight = this.resuming.get(sessionId)
     if (inflight) return inflight
-    const p = this.host.starts.doResumeSession(sessionId).finally(() => this.resuming.delete(sessionId))
+    const p = this.host.starts.doResumeSession(sessionId).finally(() => {
+      this.resuming.delete(sessionId)
+      if (!this.host.handles.has(sessionId)) this.host.restartPolicy.trustRestartNotice.delete(sessionId)
+    })
     this.resuming.set(sessionId, p)
     return p
   }
@@ -64,7 +67,7 @@ export class SessionProcesses {
   noticeTrustRestart(sessionId: string): void {
     if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
-    if (!m || !this.host.handles.has(sessionId)) return
+    if (!m) return
     const text = this.modules().projects.registry.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
       : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."

@@ -67,6 +67,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
     toolLabel: (tool: ToolName) => string
     readonly tools: AgentTools
     versionHint: (tool: ToolName) => string | null
+    noticeTrustRestart: (sessionId: string) => void
     readyToStart: (tool: ToolName) => Promise<void>
     readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
@@ -333,16 +334,18 @@ export class SessionStarts {
     let announced = false
     try {
       await this.host.readyToStart(tool)
+      this.refuseUntrusted(m)
       const agentVersion = this.host.versionHint(tool)
       this.host.writeSession(m, { agentVersion })
       apps = this.host.apps.appsFor(m)
       const from = this.host.handleSink()
       const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, permissionPreset: m.permissionPreset }
-      const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink, this.untrusted(m.projectId))
+      const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink)
       const endLate = () => creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
       handle = await withTimeout(creating, START_LIMIT_MS, () => new StartUnanswered(tool, endLate()))
       from.own(handle)
       how.stillWanted()
+      this.refuseUntrusted(m)
       how.record(this.modules().preferences.adoptOpenedSettings(handle, m, launched, how.imported))
       this.host.putHandle(id, handle)
       this.host.launches.rememberToolPrefix(id)
@@ -353,6 +356,7 @@ export class SessionStarts {
       handle.applyRules?.(this.host.approvalRules.rulesFor(id, m.projectId))
       this.modules().usage.ledger.note(id, this.host.restartPolicy.restartReasons.get(id) ?? how.cause)
       this.host.restartPolicy.restartReasons.delete(id)
+      this.host.restartPolicy.trustRestartNotice.delete(id)
       announced = true
       how.announce?.(handle, agentVersion)
       return handle
@@ -362,6 +366,13 @@ export class SessionStarts {
       this.host.modelWindows.forget(id)
       throw err
     }
+  }
+
+  private refuseUntrusted(m: Readonly<SessionInfo>): void {
+    const untrusted = this.untrusted(m.projectId)
+    if (!untrusted) return
+    this.host.noticeTrustRestart(m.id)
+    throw rpcError(untrusted, 'refused', { retryable: false })
   }
 
   private async takeDown(id: string, handle: SessionHandle, announced: boolean): Promise<void> {
@@ -560,8 +571,7 @@ export class SessionStarts {
   }
 }
 
-function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
-  if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))
+function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink): Promise<SessionHandle> {
   const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }

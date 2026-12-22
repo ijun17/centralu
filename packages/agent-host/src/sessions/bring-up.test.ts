@@ -33,6 +33,14 @@ async function world() {
     vi.spyOn(w.mgr.apps, 'appsFor').mockReturnValue({ servers: () => [], close } as never)
     return close
   }
+  const discardOnceEnded = (process: () => FakeHandle | null) => {
+    const worktree = { path: root, branch: 'cc/new' } as never
+    vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockResolvedValue({ worktree, setupProblems: [], base: { note: '' } as never, branchWasThere: false })
+    return vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockImplementation(async () => {
+      expect(process()?.disposed).toBe(true)
+      return []
+    })
+  }
   const forgotten = vi.spyOn(w.mgr.parts.modelWindows, 'forget')
   const nothingOf = (stored: string[] = []) => {
     expect(w.mgr.table.listSessions()).toEqual([])
@@ -42,7 +50,13 @@ async function world() {
   }
   const wake = (id: string) => w.mgr.processes.resumeSession(id)
   const live = (id: string) => [w.mgr.table.isLive(id), w.mgr.processes.running.has(id)]
-  return { ...w, start, asleep, nextHandle, appLink, forgotten, nothingOf, wake, live }
+  const trust = (trusted: boolean) => void w.mgr.projects.registry.setProjectTrusted(project.id, trusted)
+  const trustAsItStarts = (...changes: boolean[]) =>
+    nextHandle(() => {
+      changes.forEach(trust)
+      return {}
+    })
+  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, forgotten, nothingOf, wake, live, trust, trustAsItStarts }
 }
 
 const refusesRules = () => ({
@@ -79,12 +93,7 @@ describe('a new session that does not come up leaves nothing', () => {
 
   it('when its tool answers too late, its worktree goes once the process in it has ended, and no cost is kept', async () => {
     const w = await world()
-    const worktree = { path: root, branch: 'cc/late' } as never
-    vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockResolvedValue({ worktree, setupProblems: [], base: { note: '' } as never, branchWasThere: false })
-    const discarded = vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockImplementation(async () => {
-      expect(w.adapter.lateHandle?.disposed).toBe(true)
-      return []
-    })
+    const discarded = w.discardOnceEnded(() => w.adapter.lateHandle)
     vi.useFakeTimers()
     w.adapter.hangCreate = true
     const failed = expect(w.start({ worktree: true })).rejects.toMatchObject({ data: { step: 'start', left: [] } })
@@ -176,5 +185,119 @@ describe('a session that does not wake is asleep as before', () => {
     expect(w.live(id)).toEqual([false, false])
     expect(w.events.filter((e) => e.type === 'session_live')).toMatchObject([{ live: true }, { live: false }])
     expect(await w.wake(id)).toMatchObject({ resumed: true })
+  })
+})
+
+describe('a session comes up only while its project is trusted', () => {
+  type World = Awaited<ReturnType<typeof world>>
+  const NOT_TRUSTED = expect.stringMatching(/not trusted/)
+  const STOPPED = expect.stringMatching(/^Stopped the agent: this project is no longer trusted\./)
+  const said = (w: World) => w.events.flatMap((e) => (e.type === 'notice' ? [e.text] : []))
+
+  it('a new one leaves nothing, and its worktree goes once its process has ended', async () => {
+    const w = await world()
+    const close = w.appLink()
+    const discarded = w.discardOnceEnded(() => w.adapter.last)
+    w.trustAsItStarts(false)
+    await expect(w.start({ worktree: true, initialPrompt: 'hello' })).rejects.toMatchObject({ message: NOT_TRUSTED, data: { step: 'start', left: [] } })
+    expect(w.adapter.last!.sent).toEqual([])
+    expect(discarded).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalled()
+    w.nothingOf()
+    expect(said(w)).toEqual([])
+  })
+
+  const wakes = async (w: World, id: string) => expect(await w.wake(id)).toMatchObject({ resumed: false, reason: NOT_TRUSTED })
+  const forgets = (w: World) => {
+    vi.spyOn(w.adapter, 'createSession').mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'conversation_gone' }))
+  }
+  it.each([
+    ['woken', () => {}, wakes],
+    ['woken by a message', () => {}, (w: World, id: string) => expect(w.mgr.inputs.send(id, 'hello')).rejects.toThrow(/not trusted/)],
+    ['started over', forgets, wakes],
+  ])('one %s stays asleep, its process is stopped, and the reason is said once', async (_, before, come) => {
+    const w = await world()
+    const id = await w.asleep()
+    const old = w.adapter.last
+    const close = w.appLink()
+    before(w)
+    w.trustAsItStarts(false)
+    await come(w, id)
+    expect(w.adapter.last).not.toBe(old)
+    expect([w.adapter.last!.disposed, w.adapter.last!.sent, ...w.live(id)]).toEqual([true, [], false, false])
+    expect(close).toHaveBeenCalled()
+    expect(w.events.filter((e) => e.type === 'session_live')).toEqual([])
+    expect(said(w)).toEqual([STOPPED])
+  })
+
+  it.each([
+    ['before', (w: World) => void vi.spyOn(w.mgr.parts, 'readyToStart').mockImplementationOnce(async () => w.trust(false)), 0],
+    ['once', (w: World) => w.trustAsItStarts(false), 1],
+  ])('one restarted has no process when trust is removed %s the new one is up, and the reason is said once', async (_, change, started) => {
+    const w = await world()
+    const { id } = await w.start()
+    const starting = vi.spyOn(w.adapter, 'createSession')
+    w.events.length = 0
+    const before = w.adapter.last!
+    change(w)
+    expect(await w.mgr.processes.restartSession(id, 'model_change')).toMatchObject({ resumed: false, reason: NOT_TRUSTED })
+    expect(starting).toHaveBeenCalledTimes(started)
+    expect([before.disposed, w.adapter.last!.disposed, ...w.live(id)]).toEqual([true, true, false, false])
+    expect(w.events.filter((e) => e.type === 'session_live')).toMatchObject([{ live: false, reason: 'restart_failed' }])
+    expect(said(w)).toEqual([STOPPED])
+  })
+
+  it('one restarted says it also while another session of the project is slow to close', async () => {
+    const w = await world()
+    await w.start()
+    let close = () => {}
+    w.adapter.last!.dispose = () => new Promise<void>((r) => (close = r))
+    w.nextHandle(() => ({ externalId: 'ext-2' }))
+    const { id } = await w.start()
+    w.events.length = 0
+    w.trustAsItStarts(false)
+    expect(await w.mgr.processes.restartSession(id)).toMatchObject({ resumed: false, reason: NOT_TRUSTED })
+    expect(w.events.filter((e) => e.type === 'notice' && e.sessionId === id)).toMatchObject([{ text: STOPPED }])
+    close()
+  })
+
+  it('one that did not wake owes nothing for a trust that changed meanwhile', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    vi.spyOn(w.adapter, 'createSession').mockImplementationOnce(async () => {
+      w.trust(false)
+      w.trust(true)
+      throw new Error('no answer')
+    })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'no answer' })
+    expect(await w.mgr.processes.restartSession(id)).toMatchObject({ resumed: true })
+    expect(said(w)).toEqual([])
+  })
+
+  it('one whose process crashed owes no notice for a trust that changed before', async () => {
+    const w = await world()
+    const { id } = await w.start()
+    await w.mgr.inputs.send(id, 'work')
+    w.trust(false)
+    w.adapter.last!.emitEvent({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'gone', retryable: true } })
+    w.trust(true)
+    expect(await w.mgr.processes.restartSession(id)).toMatchObject({ resumed: true })
+    expect(said(w)).toEqual([])
+  })
+
+  it('the trust that counts is the one at the end of the start', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    w.trustAsItStarts(false, true, false)
+    expect(await w.wake(id)).toMatchObject({ resumed: false })
+    expect([w.adapter.last!.disposed, ...w.live(id)]).toEqual([true, false, false])
+    expect(said(w)).toEqual([STOPPED])
+    w.trust(true)
+    w.events.length = 0
+    w.trustAsItStarts(false, true)
+    expect(await w.wake(id)).toMatchObject({ resumed: true })
+    expect([w.adapter.last!.disposed, ...w.live(id)]).toEqual([false, true, true])
+    expect(w.mgr.parts.restartPolicy.rightsChanged(id)).toBe(false)
+    expect(said(w)).toEqual([])
   })
 })

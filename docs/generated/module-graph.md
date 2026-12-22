@@ -150,7 +150,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 5 |
-| sessions | sessions/worktree | 7 |
+| sessions | sessions/worktree | 8 |
 | sessions | updates | 4 |
 | sessions | usage | 1 |
 | sessions | window | 3 |
