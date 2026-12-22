@@ -33,6 +33,7 @@ import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
 import { rereadAll } from './events/rereads.js'
 import { RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
 
@@ -234,7 +235,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     workspaceUnread = true
     set({ platform })
     subscriptions.push(
-      platform.agents.subscribe((e, id) => get().dispatchEvent(e, id)),
+      platform.agents.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
       platform.agents.onConnectionChange((connection) => {
         const was = get().connection
         const resync = connection === 'resync_required'

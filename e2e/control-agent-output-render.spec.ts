@@ -573,6 +573,52 @@ test('Live tool output streams as a tail in an open card, and switches to the re
   await expect(page.getByTestId('tool-card-toggle').getByLabel('running')).toHaveCount(0)
 })
 
+test('A tool that prints for long keeps its card one height once the log fills its box, follows the newest line, and grows to the whole output when it ends instead of jumping', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'long-1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+  const print = (from: number, to: number) =>
+    page.evaluate(
+      ([a, b]) => {
+        const m = (window as any).__mock
+        const sessionId = [...m.sessions.values()][0].id
+        for (let i = a; i < b; i++) m.emit({ type: 'tool_output_delta', sessionId, callId: 'long-1', text: `line ${i}\n` })
+      },
+      [from, to] as const,
+    )
+  await print(0, 5)
+  await openFolds(page)
+  await page.getByTestId('tool-card-toggle').click()
+  const log = page.getByTestId('tool-card-live')
+  await expect(log).toContainText('line 4')
+  await print(5, 400)
+  await expect(log).toContainText('line 399')
+  const card = page.getByTestId('tool-card')
+  const full = (await card.boundingBox())!.height
+  await print(400, 2000)
+  await expect(log).toContainText('line 1999')
+  expect((await card.boundingBox())!.height).toBe(full)
+  expect(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
+
+  await page.addStyleTag({ content: '.cc-grow { transition-duration: 60s !important; }' })
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'long-1', ok: true, summary: Array.from({ length: 2000 }, (_, i) => `line ${i}`).join('\n') })
+  const out = page.getByTestId('tool-card-output')
+  await expect(out).toHaveClass(/cc-grow/)
+  const heightAt = async (ms: number) => {
+    await out.evaluate((el, at) => {
+      const growth = el.getAnimations()[0]!
+      growth.pause()
+      growth.currentTime = at
+    }, ms)
+    return (await card.boundingBox())!.height
+  }
+  expect(await heightAt(0)).toBe(full)
+  expect(await heightAt(30_000)).toBeGreaterThan(full)
+  await out.evaluate((el) => el.getAnimations()[0]!.finish())
+  await expect(out).not.toHaveClass(/cc-grow/)
+  expect(await out.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+})
+
 test('My own sent message does not render twice', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')

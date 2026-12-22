@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
 import { centraluCallOf, launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
@@ -150,10 +150,6 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   )
 }
 
-const PREVIEW_LINES = 3
-
-const PREVIEW_CLAMP = 'max-h-[3lh] overflow-hidden'
-
 function ToolCard({
   item,
   sessionId,
@@ -176,14 +172,10 @@ function ToolCard({
     [item.title, item.paths, projectRoot],
   )
   const linked = pieces.some((p) => p.ref)
-  const lines = item.result ? item.result.replace(/\s+$/, '').split('\n') : []
+  const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
   const showInput =
     !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
   const running = item.result === undefined && item.ok === undefined
-  const liveTail =
-    open && item.result === undefined && item.live
-      ? item.live.replace(/\s+$/, '').split('\n').slice(-PREVIEW_LINES)
-      : []
 
   return (
     <div
@@ -276,36 +268,20 @@ function ToolCard({
         </div>
       )}
 
-      {liveTail.length > 0 && (
-        <div className="border-t border-line px-2.5 py-1.5">
-          <pre
-            className={`whitespace-pre-wrap break-words font-mono text-xs leading-body text-ink-faint ${PREVIEW_CLAMP}`}
-            data-testid="tool-card-live"
-          >
-            {liveTail.join('\n')}
-          </pre>
-        </div>
-      )}
-
       {call && open && item.result && item.result.trim() && (
         <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
           <CentraluCallBody result={item.result} open={open} onOpen={() => setOpen(true)} />
         </div>
       )}
 
-      {!call && open && lines.length > 0 && (
+      {!call && open && output && (
         <div className="border-t border-line px-2.5 py-1.5">
           {showInput && (
             <Badge readout className="mb-1 block px-0.5 tracking-wide">
               Output
             </Badge>
           )}
-          <pre
-            className="whitespace-pre-wrap break-words font-mono text-xs leading-body text-ink-muted"
-            data-testid="tool-card-output"
-          >
-            {lines.join('\n')}
-          </pre>
+          <ToolOutput text={output} live={running} />
         </div>
       )}
 
@@ -318,6 +294,50 @@ function ToolCard({
         />
       )}
     </div>
+  )
+}
+
+function growFrom(el: HTMLElement, height: number): void {
+  if (el.scrollHeight <= height) return
+  el.style.maxHeight = `${height}px`
+  el.classList.add('cc-grow')
+  el.scrollTop = el.scrollHeight
+  void el.offsetHeight
+  el.style.maxHeight = `${el.scrollHeight}px`
+  const settle = (e?: TransitionEvent) => {
+    if (e && e.propertyName !== 'max-height') return
+    el.classList.remove('cc-grow')
+    el.style.maxHeight = ''
+    el.removeEventListener('transitionend', settle)
+    el.removeEventListener('transitioncancel', settle)
+  }
+  if (el.getAnimations().length === 0) return settle()
+  el.addEventListener('transitionend', settle)
+  el.addEventListener('transitioncancel', settle)
+}
+
+function ToolOutput({ text, live }: { text: string; live: boolean }) {
+  const ref = useRef<HTMLPreElement>(null)
+  const liveHeight = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (live) {
+      liveHeight.current = el.clientHeight
+      el.scrollTop = el.scrollHeight
+    } else if (liveHeight.current !== null) {
+      growFrom(el, liveHeight.current)
+      liveHeight.current = null
+    }
+  }, [text, live])
+  return (
+    <pre
+      ref={ref}
+      className={`whitespace-pre-wrap break-words font-mono text-xs leading-body transition-colors ${live ? 'max-h-64 overflow-hidden text-ink-faint' : 'text-ink-muted'}`}
+      data-testid={live ? 'tool-card-live' : 'tool-card-output'}
+    >
+      {text}
+    </pre>
   )
 }
 

@@ -225,6 +225,14 @@ describe('ChatRow: tool cards', () => {
     expect(finished.html).not.toContain('aria-label="running"')
   })
 
+  it('draws what a call printed before it failed as finished output, not as a log still growing', () => {
+    const open = (item: ChatItem) => render(<ChatRow item={item} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    expect(testIds(open(tool({ live: 'a\nb' })).html)).toContain('tool-card-live')
+    const failed = testIds(open(tool({ live: 'a\nb', ok: false })).html)
+    expect(failed).toContain('tool-card-output')
+    expect(failed).not.toContain('tool-card-live')
+  })
+
   it('draws a running card with no output as the header alone', () => {
     const { html, text } = row(tool())
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])

@@ -65,6 +65,8 @@ function ownerOf(items: ChatItem[], callId: string): number {
   return callId ? items.findIndex((i) => i.kind === 'tool' && i.callId === callId) : -1
 }
 
+export const LIVE_OUTPUT_CHARS = 4000
+
 const stored = (seq: number | undefined): { storedSeq?: number } =>
   seq === undefined ? {} : { storedSeq: seq }
 
@@ -161,7 +163,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
       if (real === -1) return items
       const target = items[real] as Extract<ChatItem, { kind: 'tool' }>
       if (target.result !== undefined) return items
-      const live = ((target.live ?? '') + e.text).slice(-4000)
+      const live = ((target.live ?? '') + e.text).slice(-LIVE_OUTPUT_CHARS)
       return replaceAt(items, real, { ...target, live })
     }
     case 'approval_request':

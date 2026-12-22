@@ -774,6 +774,16 @@
   }
 }
 
+.cc-grow {
+  overflow: hidden;
+  transition: max-height 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-grow {
+    transition: none;
+  }
+}
+
 @keyframes cc-fade {
   from {
     opacity: 0;
