@@ -431,6 +431,20 @@ describe('when the tool cannot find the conversation', () => {
       expect(a.opened).toEqual(['ext-old'])
     })
 
+    it('still wakes when the host stopped before it stored where the new conversation begins', async () => {
+      const { a, m, id } = await open()
+      store.messages.appendMessages([{ sessionId: id, seq: 1, role: 'user', kind: 'text', payload: { text: 'hello' }, ts: 1 }])
+      const set = store.settings.setAppSetting.bind(store.settings)
+      const stopped = vi.spyOn(store.settings, 'setAppSetting').mockImplementation((key, value) => {
+        if (key.startsWith('fresh_start:')) throw new Error('the host stopped')
+        set(key, value)
+      })
+      await expect(m.processes.resumeSession(id)).rejects.toThrow('the host stopped')
+      stopped.mockRestore()
+      const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', a]]), () => {})
+      expect(await next.processes.resumeSession(id)).toMatchObject({ resumed: true, session: { externalId: 'ext-new' } })
+    })
+
     it('starts over once: a new conversation the tool also refuses does not start another', async () => {
       const { a, m, id } = await open()
       a.failCreate = Object.assign(new Error('Fake has no record of this conversation'), { code: 'conversation_gone' })

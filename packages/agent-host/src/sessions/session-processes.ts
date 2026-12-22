@@ -11,7 +11,6 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStarts, SessionStartsHost } from './session-start.js'
-import { freshStartKey } from './session-facts.js'
 import type { SessionWorktree } from './worktree/index.js'
 import type { SessionContext } from './context/port.js'
 import type { WakeRefused } from './session-texts.js'
@@ -27,7 +26,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   { readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'requested'> } &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ToolRegistry, 'refusal' | 'usable'> & {
-    readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
+    readonly starts: Pick<SessionStarts, 'doResumeSession' | 'forgetConversation' | 'untrusted'>
     refuseWhileLettingGo: () => void
   }
 
@@ -127,9 +126,8 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    this.host.writeSession(m, { tool, externalId: null, importedFrom: null })
-    this.host.writeSession(m, { model: null, effort: null, verbosity: null, serviceTier: null })
-    this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
+    this.host.starts.forgetConversation(m)
+    this.host.writeSession(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null })
     this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }

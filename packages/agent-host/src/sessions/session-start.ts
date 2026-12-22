@@ -418,13 +418,17 @@ export class SessionStarts {
     }
   }
 
+  forgetConversation(m: Readonly<SessionInfo>): void {
+    this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
+    this.host.writeSession(m, { externalId: null, importedFrom: null })
+  }
+
   private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
     if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
     if (this.host.leaving.has(m.id) || !this.host.meta.has(m.id) || m.tool !== tool) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
-    this.host.writeSession(m, { externalId: null })
+    this.forgetConversation(m)
     this.host.store.sessions.upsertSession(m)
-    this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
     return this.doResumeSession(m.id, true)
   }
 
