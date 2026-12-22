@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, HistoryMessage, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { memoryUpdateFolder, recordUpdateCut, updateNote, type UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
@@ -55,6 +55,10 @@ class Adapter implements AgentAdapter {
   }
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [...known].map((externalId) => ({ externalId, title: 'x', updatedAt: Date.now() }))
+  }
+  history = async (): Promise<HistoryMessage[]> => []
+  readExternalHistory() {
+    return this.history()
   }
   launchSettingsFingerprint() {
     return 'v1'
@@ -137,6 +141,25 @@ function engine(n: number) {
 }
 
 describe('the sessions an update stopped wake a few at a time (#1913)', { timeout: 30_000 * SLOW }, () => {
+  it('a turn an update cut goes on after a second update that came while its session still read its history', async () => {
+    const { store, folder, ids } = await updated(1, 0)
+    const id = ids.cut[0]!
+    const second = host(store, folder)
+    let read = () => {}
+    const reading = new Promise<void>((begun) => {
+      second.adapter.history = () => (begun(), new Promise((r) => (read = () => r([{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'half an answer' }]))))
+    })
+    await reading
+    second.mgr.tenure.stopForUpdate()
+    const leaving = second.mgr.tenure.disposeAll()
+    await new Promise(setImmediate)
+    read()
+    await leaving
+    hosts.splice(hosts.indexOf(second.mgr), 1)
+    const third = host(store, folder)
+    await eventually(() => third.adapter.handles.get(id)?.sent.length === 1)
+  })
+
   it(`never has more than ${UPDATE_WAKES_AT_ONCE} waiting for their first answer, cut turns first, and wakes every one in the end`, async () => {
     const { store, folder, ids, all } = await updated(2, 3)
     const b = host(store, folder)

@@ -110,12 +110,7 @@ const TREE_NOTE_MS = 2_000
 const CANCELLED: PermissionOutcome = { outcome: { outcome: 'cancelled' } }
 
 export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
-  readonly updateSettings?: (settings: {
-    model?: string | null
-    effort?: string | null
-    verbosity?: string | null
-    permissionPreset?: PermissionPreset
-  }) => void
+  readonly updateSettings?: (settings: { model?: string | null; effort?: string | null }) => void
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -348,7 +343,7 @@ class AcpWire implements ToolWire {
   }
 
   private putBackSettings(): void {
-    if (this.currentModel === null && this.currentEffort === null) return
+    if (this.conn.isClosed || (this.currentModel === null && this.currentEffort === null)) return
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.currentModel, effort: this.currentEffort, verbosity: null, by: 'tool' })
   }
 

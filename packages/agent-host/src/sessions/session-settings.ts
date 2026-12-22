@@ -16,7 +16,7 @@ import type { SessionsModules } from './other-modules.js'
 export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   { readonly restartPolicy: RestartPolicy } &
-  Pick<RestartHost, 'restartSession'> &
+  Pick<RestartHost, 'restartSession' | 'running'> &
   Pick<SessionRecordHost, 'sessionOf'> &
   Pick<SessionEventsHost, 'requireHandle'> & { readonly events: Pick<SessionEvents, 'settleState'> } &
   Pick<WorktreeHost, 'resuming'> & {
@@ -63,12 +63,17 @@ export class SessionSettings {
     await this.host.resuming.get(sessionId)?.catch(() => {})
 
     const handle = this.host.handles.get(sessionId)
-    handle?.updateSettings?.(s)
+    const running = this.host.running.get(sessionId)
+    if (running && handle?.updateSettings && !this.host.restartPolicy.rightsChanged(sessionId)) {
+      handle.updateSettings(s)
+      if (s.model !== undefined) running.model = s.model
+      if (s.effort !== undefined) running.effort = s.effort
+    }
 
     const drifted = this.host.restartPolicy.settingsDrifted(sessionId)
 
     let applied: SettingsApplied = 'saved'
-    if (drifted && handle && !handle.updateSettings) {
+    if (drifted && handle) {
       if (inTurn(m.state) || this.host.restartPolicy.waitsForInput(sessionId, m)) {
         this.host.restartPolicy.restartAfterTurn.add(sessionId)
         applied = 'after_turn'

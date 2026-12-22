@@ -132,12 +132,7 @@ export interface SessionHandle {
   applyRules?(matchers: readonly string[]): void
   compactCommand?(focus: string | null): string | null
   takeOpenedSettings?(): { model: string | null; effort: string | null } | null
-  updateSettings?(settings: {
-    model?: string | null
-    effort?: string | null
-    verbosity?: string | null
-    permissionPreset?: PermissionPreset
-  }): void
+  updateSettings?(settings: { model?: string | null; effort?: string | null }): void
   listCommands?(): Promise<{ name: string; description?: string; argumentHint?: string }[]>
   interrupt(): void
   stopBackgroundTask?(taskId: string): Promise<void>
