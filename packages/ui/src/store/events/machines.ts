@@ -15,6 +15,7 @@ export function machineEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): 
     }
     if (was === 'connected' && e.machine.status === 'connected' && resyncOwed(get().platform, e.machine.id)) void get().recoverMachine(e.machine.id)
     if (was !== e.machine.status && get().reports !== null) void get().refreshReports()
+    if (was !== 'connected' && e.machine.status === 'connected') get().peekFailedMail()
     return true
   }
   if (e.type === 'machine_resync') {

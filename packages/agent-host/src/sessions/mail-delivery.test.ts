@@ -119,6 +119,33 @@ describe('the mail tool of an ordinary session', () => {
   })
 })
 
+describe('the line of a mail a session sent (#2985)', () => {
+  it('is for the person only: it reaches no agent, as input or a read, and moves no state, wait, read mark or mail news', async () => {
+    const giver = await create()
+    const worker = await create()
+    handleOf(giver.id).send('working')
+    const sentBefore = handleOf(giver.id).sent.length
+    const marks = () => {
+      const s = w.mgr.table.sessionInfo(giver.id)!
+      return { state: s.state, waitingSince: s.waitingSince, lastReadSeq: s.lastReadSeq }
+    }
+    const before = marks()
+    const eventsBefore = w.events.length
+    const sent = await w.mgr.assistantSlot.runCentraluTool(giver.id, 'mail', { action: 'send', args: { to: worker.id, kind: 'note', text: 'The parser is ported; the lexer is next.' } })
+    const id = / as (\S+?)[.:,](?: |$)/.exec(sent.text)![1]!
+    const lines = stored(giver.id).filter((r) => r.kind === 'marker' && (r.payload as { sent?: boolean }).sent === true)
+    expect(lines.map((r) => r.payload)).toEqual([expect.objectContaining({ type: 'notice', from: 'Centralu', label: 'mail', text: 'Sent a mail', mail: [{ messageId: id }] })])
+    expect(JSON.stringify(lines)).not.toMatch(/parser|lexer/)
+    expect(handleOf(giver.id).sent.slice(sentBefore)).toEqual([])
+    const read = await w.mgr.assistantSlot.runCentraluTool(worker.id, 'sessions', { action: 'read', args: { sessionId: giver.id } })
+    expect(read.isError).toBeFalsy()
+    expect(read.text).not.toMatch(new RegExp(`${id}|Sent a mail`))
+    expect(marks()).toEqual(before)
+    const news = w.events.slice(eventsBefore).filter((e: NormalizedEvent) => (e.type === 'state_change' && e.sessionId === giver.id) || (e.type === 'mail_changed' && e.arrived))
+    expect(news).toEqual([])
+  })
+})
+
 describe('the mail tool of the Assistant', () => {
   it("is its own tool, as every session's, answered by the real tool bundle", async () => {
     const orc = await w.mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })

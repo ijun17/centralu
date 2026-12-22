@@ -546,20 +546,21 @@ test('Mail: a line longer than the panel is cut, and the list grows no wider tha
 
 const toSession = (page: Page, sid: string, body: string) => seed(page, { from: BOSS, to: { ...PARSER, address: `session:mock/${sid}`, sessionId: sid, name: 'Worker' }, body, needsReply: false })
 
-test('A mail line in a conversation folds open to the mails it delivered, reads them once, and leads to the mail in the Inbox (#2333)', async ({ page }) => {
+test('A mail line in a conversation folds open to the mails it delivered, reads them once as the page arrives, and leads to the mail in the Inbox (#2333, #2985)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
   const id = await toSession(page, sid, 'The draft is ready.\nPick Fixes or Changes for the theme fix.')
+  await page.evaluate(() => {
+    const mail = (window as any).__mock.mail
+    const peek = mail.peek.bind(mail)
+    ;(window as any).__reads = 0
+    mail.peek = (...a: unknown[]) => (((window as any).__reads += 1), peek(...a))
+  })
   await mailLine(page, sid, [id, 'mock.m_gone'])
+  await expect.poll(() => page.evaluate(() => (window as any).__reads as number)).toBe(2)
   await page.evaluate((s: string) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text: '✉ 1 message, from Centralu' }), sid)
   await expect(page.getByText('1 message, from Centralu')).toBeVisible()
   await expect(page.getByTestId('mark-toggle')).toHaveCount(1)
-  await page.evaluate(() => {
-    const mail = (window as any).__mock.mail
-    const read = mail.read.bind(mail)
-    ;(window as any).__reads = 0
-    mail.read = (...a: unknown[]) => (((window as any).__reads += 1), read(...a))
-  })
 
   const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')

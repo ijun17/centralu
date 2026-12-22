@@ -440,6 +440,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 messages from a session of your project and Centralu',
     mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
+  { type: 'notice', sessionId: 's1', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail: [{ messageId: 'm_3' }] },
   {
     type: 'notice',
     sessionId: 's1',
@@ -820,6 +821,14 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
       const parsed = before.safeParse(sent)
       expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true)
     }
+  })
+
+  it('keeps the mark of a mail the session sent, and reads one malformed as absent, keeping the line (#2985)', () => {
+    const raw = GOLDEN_EVENTS_V1.find((e) => 'sent' in (e as object))
+    expect(parseEventLenient(raw)).toEqual(raw)
+    const r = parseEventLenient({ type: 'notice', sessionId: 's1', level: 'info', text: 'Sent a mail', sent: 'yes', mail: [{ messageId: 'm_3' }] })
+    expect(r).toMatchObject({ type: 'notice', text: 'Sent a mail', mail: [{ messageId: 'm_3' }] })
+    expect(r && 'sent' in r ? r.sent : undefined).toBeUndefined()
   })
 
   it('reads a notice audience a newer host invented as absent, keeping the rest (#342)', () => {

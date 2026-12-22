@@ -1,7 +1,7 @@
 import { errorMessage, type TurnBy } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
-import { mailLine, type ListedMail, type PersonLine } from './frame.js'
+import { mailLine, type ListedMail, type SentLine } from './frame.js'
 import type { Mailbox } from './mailbox.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey } from './rules.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
@@ -32,7 +32,7 @@ export type MailInput = {
 export type MailSessions = {
   receiver(sessionId: string): ReceiverState
   deliver(sessionId: string, input: MailInput, late?: (error: Error) => void): Promise<void>
-  note(sessionId: string, line: PersonLine): void
+  note(sessionId: string, line: SentLine): void
 }
 
 export type MailDeliveryOptions = {

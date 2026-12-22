@@ -1,16 +1,15 @@
-import { useState } from 'react'
-import { errorMessage, type MailDelivered } from '@cc/protocol/client'
+import { useShallow } from 'zustand/react/shallow'
+import type { MailDelivered } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { FromArrowIcon, MailIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { Button } from '../../components/Button.jsx'
 import { messageBubble } from '../../components/bubble.js'
 import { useStore } from '../../store/store.js'
-import type { DeliveredMail } from '../../store/state/mail.js'
+import type { MailPeek } from '../../store/state/mail.js'
 
 export function MailMark({ text, delivered }: { text: string; delivered?: MailDelivered[] }) {
-  const [read, setRead] = useState<Read | null>(null)
-  const readDeliveredMail = useStore((s) => s.readDeliveredMail)
+  const peekMail = useStore((s) => s.peekMail)
   const icon = <MailIcon size={12} />
   const words = (
     <span className="block truncate" title={text} data-testid="notice-summary">
@@ -24,32 +23,26 @@ export function MailMark({ text, delivered }: { text: string; delivered?: MailDe
       </MarkLine>
     )
   }
-  const onOpen = () => {
-    if (read && read.state !== 'failed') return
-    setRead({ state: 'reading' })
-    readDeliveredMail(delivered).then(
-      (mail) => setRead({ state: 'read', mail }),
-      (e: unknown) => setRead({ state: 'failed', reason: errorMessage(e) }),
-    )
-  }
+  const ids = delivered.map((d) => d.messageId)
   return (
-    <MarkLine icon={icon} data-mark="mail" folded={<Delivered read={read ?? { state: 'reading' }} />} onOpen={onOpen}>
+    <MarkLine icon={icon} data-mark="mail" folded={<Delivered ids={ids} />} onOpen={() => void peekMail(ids, true)}>
       {words}
     </MarkLine>
   )
 }
 
-type Read = { state: 'reading' } | { state: 'read'; mail: DeliveredMail } | { state: 'failed'; reason: string }
-
-function Delivered({ read }: { read: Read }) {
-  if (read.state !== 'read') {
+function Delivered({ ids }: { ids: string[] }) {
+  const peeks = useStore(useShallow((s) => ids.map((id) => s.mailPeeks[id])))
+  const failed = peeks.find((p): p is Extract<MailPeek, { state: 'failed' }> => p?.state === 'failed')
+  if (failed || peeks.some((p) => p === undefined || p.state === 'reading')) {
     return (
-      <p className="pt-1.5 text-center text-2xs text-ink-faint" data-testid={`mail-line-${read.state}`}>
-        {read.state === 'reading' ? 'Reading the mail…' : `Could not read this mail: ${read.reason}`}
+      <p className="pt-1.5 text-center text-2xs text-ink-faint" data-testid={`mail-line-${failed ? 'failed' : 'reading'}`}>
+        {failed ? `Could not read this mail: ${failed.reason}` : 'Reading the mail…'}
       </p>
     )
   }
-  const { messages, gone } = read.mail
+  const messages = peeks.flatMap((p) => (p?.state === 'read' ? [p.mail] : []))
+  const gone = peeks.length - messages.length
   return (
     <div className="flex flex-col items-end gap-2 pt-2 pb-1">
       {messages.map((m) => (

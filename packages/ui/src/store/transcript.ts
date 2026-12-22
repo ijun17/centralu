@@ -234,7 +234,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
       return [...items, { kind: 'mark', seq: ++chatSeq, ...stored(e.seq), ...markerParts(e) }]
     case 'conversation_reset':
     case 'notice':
-      if (holds(items, e.seq)) return items
+      if (holds(items, e.seq) || sentLine(e)) return items
       return [...items, { kind: 'mark', seq: ++chatSeq, ...stored(e.seq), ...markerParts(e) }]
     case 'error':
       if (holds(items, e.seq)) return items
@@ -266,6 +266,11 @@ const KNOWN_MARKERS: ReadonlySet<string> = new Set([
 ])
 
 type Marker = Extract<NormalizedEvent, { type: 'compaction' | 'error' | 'conversation_reset' | 'notice' }>
+
+const sentLine = (e: Marker): boolean => e.type === 'notice' && e.sent === true
+
+export const deliveredIds = (items: readonly ChatItem[]): string[] =>
+  items.flatMap((it) => (it.kind === 'mark' ? (it.notice?.delivered?.map((d) => d.messageId) ?? []) : []))
 
 function markerText(e: Marker): string {
   switch (e.type) {
@@ -404,7 +409,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
       })
     } else if (m.kind === 'marker') {
       const e = m.payload as Marker
-      if (typeof e.type !== 'string' || !KNOWN_MARKERS.has(e.type)) return
+      if (typeof e.type !== 'string' || !KNOWN_MARKERS.has(e.type) || sentLine(e)) return
       items.push({ kind: 'mark', seq: m.seq, storedSeq: m.seq, ...markerParts(e) })
     } else if (m.kind === 'tool_call') {
       const e = m.payload as {

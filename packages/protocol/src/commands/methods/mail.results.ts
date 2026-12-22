@@ -8,6 +8,7 @@ export const mailResults = {
     older: z.boolean().default(false),
   }),
   'mail.read': MailOpened,
+  'mail.peek': z.object({ mail: MailItem }),
   'mail.answer': z.object({ id: z.string() }),
   'mail.done': z.object({ ok: z.literal(true) }),
 } as const

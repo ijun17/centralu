@@ -248,6 +248,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     items: z.array(z.string()).optional(),
     hint: z.string().optional(),
     mail: z.array(MailDelivered).optional().catch(undefined),
+    sent: z.boolean().optional().catch(undefined),
     undelivered: z.array(z.string()).optional().catch(undefined),
   }),
   z.object({

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
-import { notifyPolicyOf, type MailItem } from '@cc/protocol/client'
+import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
 import { useStore } from './store.js'
 import { mailWaiting } from './mail.js'
 import { resetStore } from './store.test-helpers.js'
@@ -12,6 +12,11 @@ const worker = mockSessionParty('s1', 'Parser')
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null } as const
 const item = (id: string): MailItem =>
   ({ id, sender: worker, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
+
+const BOX: MachineInfo = {
+  id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'unreachable',
+  error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false,
+}
 
 function attached() {
   const platform = new MockPlatform()
@@ -212,13 +217,67 @@ describe('a mail in the Inbox', () => {
   })
 })
 
-describe('a mail line folded open in a conversation (#2333)', () => {
-  it('reads the delivered mails, counts the ones not kept, and reads nothing for the person', async () => {
+describe("the window's copy of the mails a conversation names (#2985)", () => {
+  const machine = (status: MachineInfo['status']) => ({ type: 'machine_status', machine: { ...BOX, status } }) as const
+  const peekWith = (platform: MockPlatform, fail: (id: string) => Error | null) => {
+    const peek = platform.mail.peek.bind(platform.mail)
+    const asked: string[] = []
+    platform.mail.peek = (id) => {
+      asked.push(id)
+      const e = fail(id)
+      return e ? Promise.reject(e) : peek(id)
+    }
+    return asked
+  }
+  const peeks = () => useStore.getState().mailPeeks
+
+  it('reads each mail once by id without marking it read, and keeps a mail no longer kept as gone, never asked again', async () => {
     const platform = attached()
-    const between = platform.seedMail({ from: worker, to: mockSessionParty('s2', 'Docs'), body: 'The draft is ready.', needsReply: false })
-    const read = await useStore.getState().readDeliveredMail([{ messageId: between }, { messageId: 'mock.m_swept' }])
-    expect(read.messages.map((m) => m.body)).toEqual(['The draft is ready.'])
-    expect(read.gone).toBe(1)
+    const mine = platform.seedMail({ from: worker, body: 'Which branch?' })
+    const asked = peekWith(platform, () => null)
+    await useStore.getState().peekMail([mine, 'mock.m_swept', mine])
+    await useStore.getState().peekMail([mine, 'mock.m_swept'])
+    expect(asked).toEqual([mine, 'mock.m_swept'])
+    expect(peeks()[mine]).toMatchObject({ state: 'read', mail: { body: 'Which branch?', unread: true } })
+    expect(peeks()['mock.m_swept']).toEqual({ state: 'gone' })
+    useStore.getState().dispatchEvent(machine('unreachable'))
+    useStore.getState().dispatchEvent(machine('connected'))
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    expect(peeks()['mock.m_swept']).toEqual({ state: 'gone' })
+  })
+
+  it.each([
+    ['a link that drops during the read', () => Object.assign(new Error('Connection lost before an answer came'), { code: 'connection_lost' })],
+    ['a linked host without mail.peek', () => Object.assign(new Error('Unknown method: mail.peek.'), { code: 'internal' })],
+  ])('%s leaves the mail unread until the link is back, then reads it once', async (_case, error) => {
+    const platform = attached()
+    const id = platform.seedMail({ from: worker, body: 'Which branch?' })
+    let down = true
+    const asked = peekWith(platform, () => (down ? error() : null))
+    useStore.getState().dispatchEvent(machine('unreachable'))
+    await useStore.getState().peekMail([id])
+    await useStore.getState().peekMail([id])
+    expect(asked).toEqual([id])
+    expect(peeks()[id]).toMatchObject({ state: 'failed' })
+    down = false
+    useStore.getState().dispatchEvent(machine('connected'))
+    await vi.waitFor(() => expect(peeks()[id]).toMatchObject({ state: 'read', mail: { body: 'Which branch?' } }))
+    useStore.getState().dispatchEvent(machine('connected'))
+    expect(asked).toEqual([id, id])
+  })
+
+  it("reads a mail again when the window's own connection is back", async () => {
+    const platform = new MockPlatform()
+    await useStore.getState().attach(platform)
+    const id = platform.seedMail({ from: worker, body: 'Which branch?' })
+    let down = true
+    peekWith(platform, () => (down ? Object.assign(new Error('Connection closed'), { code: 'connection_closed' }) : null))
+    platform.setConnectionState('disconnected')
+    await useStore.getState().peekMail([id])
+    expect(peeks()[id]).toMatchObject({ state: 'failed' })
+    down = false
+    platform.setConnectionState('connected')
+    await vi.waitFor(() => expect(peeks()[id]).toMatchObject({ state: 'read' }))
   })
 })
 

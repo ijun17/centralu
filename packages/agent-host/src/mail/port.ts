@@ -58,6 +58,9 @@ export type MailTo = 'person' | 'assistant' | 'parent' | { sessionId: string } |
 export type MailFindQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; sessionId?: string }
 
 export type ReplyKind = 'answer' | 'ask' | 'note'
+export function mailKind(i: Pick<ReaderMail, 'message' | 'answer'>): ReplyKind {
+  return i.message.needsReply ? 'ask' : i.answer ? 'answer' : 'note'
+}
 export type LaterMark = MailLater
 export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined; later?: number | undefined; laterMark?: LaterMark }
 export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }

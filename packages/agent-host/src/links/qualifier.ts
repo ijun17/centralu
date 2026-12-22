@@ -238,9 +238,16 @@ export class Qualifier {
 
   mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v
-    const item = (x: unknown) => (isObj(x) ? { ...x, sender: this.mailParty(x.sender), to: this.mailParty(x.to) } : x)
-    const list = (x: unknown) => (Array.isArray(x) ? x.map(item) : x)
-    return { ...v, mail: item(v.mail), answers: item(v.answers), replies: list(v.replies), chain: list(v.chain) }
+    const list = (x: unknown) => (Array.isArray(x) ? x.map((m) => this.mailItem(m)) : x)
+    return { ...v, mail: this.mailItem(v.mail), answers: this.mailItem(v.answers), replies: list(v.replies), chain: list(v.chain) }
+  }
+
+  mailPeeked(v: unknown): unknown {
+    return isObj(v) ? { ...v, mail: this.mailItem(v.mail) } : v
+  }
+
+  private mailItem(x: unknown): unknown {
+    return isObj(x) ? { ...x, sender: this.mailParty(x.sender), to: this.mailParty(x.to) } : x
   }
 
   event(e: unknown): Obj | null {

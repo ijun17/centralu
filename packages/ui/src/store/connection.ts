@@ -250,6 +250,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           void flushWorkspace(get, set)
           void get().checkAgentVersions(false)
           void get().loadMail()
+          get().peekFailedMail()
           if (!resync) void get().recoverAfterReconnect()
         }
         if (resync) void get().recoverAfterReconnect(true)

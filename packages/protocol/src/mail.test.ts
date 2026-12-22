@@ -34,6 +34,20 @@ describe('mail kinds between linked machines (#2689)', () => {
 const party = { address: 'session:h/s1', kind: 'session' }
 const message = (over: Record<string, unknown>) => ({ id: 'm1', sender: party, to: party, body: 'Which?', createdAt: 1, ...over })
 
+describe('a mail’s kind (#2985)', () => {
+  it('reads ask, answer and note, and a mail from an older host or a kind this build does not know as one without a kind', () => {
+    for (const kind of ['ask', 'answer', 'note']) expect(MailItem.parse(message({ kind })).kind).toBe(kind)
+    expect(MailItem.parse(message({})).kind).toBeUndefined()
+    expect(MailItem.parse(message({ kind: 'task' }))).toMatchObject({ id: 'm1', body: 'Which?', kind: undefined })
+  })
+
+  it('reads a peek at a mail as that mail, and refuses a peek with no mail', () => {
+    expect(RpcMethods['mail.peek'].params.parse({ id: 'hub-aaaaaaaa.m_1' })).toEqual({ id: 'hub-aaaaaaaa.m_1' })
+    expect(RpcMethods['mail.peek'].result.parse({ mail: message({ kind: 'note' }) }).mail).toMatchObject({ id: 'm1', kind: 'note', unread: false })
+    expect(RpcMethods['mail.peek'].result.safeParse({}).success).toBe(false)
+  })
+})
+
 describe('a mail’s choices (#1630)', () => {
   it('reads as many strings as the sender gave, with no cap, and shows the mail without them when a shape this build cannot read comes, keeping the rest', () => {
     expect(MailItem.parse(message({ choices: ['main', 'dev'] })).choices).toEqual(['main', 'dev'])

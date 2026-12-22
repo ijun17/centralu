@@ -1,6 +1,6 @@
 import type { MailMessages, MailRow } from '../dev-services/store/mailbox.js'
-import { PERSON, isPerson } from '../kernel/address.js'
-import { personLine, type PersonLine } from './frame.js'
+import { PERSON } from '../kernel/address.js'
+import { sentLine, type SentLine } from './frame.js'
 import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
@@ -17,7 +17,7 @@ export type MailPortsHost = {
   address(sessionId: string): string
   records: Pick<MailMessages, 'message' | 'recipient' | 'recipients' | 'roleVia'>
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
-  note(sessionId: string, line: PersonLine): void
+  note(sessionId: string, line: SentLine): void
   stillOwed(reader: string, other: string, rootId?: string): MailRow | null
   owedAbove(reader: string, mailId: string): MailRow | null
   answersLater(reader: string, askId: string): void
@@ -72,7 +72,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) }).catch((e: unknown) => {
         throw t.guessed !== undefined && e instanceof MailRefused && e.refusal.why === 'across' && e.refusal.said.fact === 'refused' && NOT_THERE.has(e.refusal.said.why) ? new MailRefused({ why: 'unknown_session', word: t.guessed }) : e
       })
-      if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
+      host.note(caller, sentLine(sent.id))
       return { ...sent, owed: host.stillOwed(me(caller), sent.to) }
     },
     reply: async (caller, given) => {
@@ -82,7 +82,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       const far = answers && (mine ? host.records.recipients(answers.id).some((r) => across?.foreign(r.recipient)) : across?.foreign(answers.sender) && host.records.recipient(answers.id, me(caller)))
       const r = await (far ? remote : local).reply(caller, input)
       if (input.laterMark) host.answersLater(me(caller), r.answers.id)
-      if (isPerson(r.to)) host.note(caller, personLine(r.id, r.text))
+      host.note(caller, sentLine(r.id))
       const other = r.answers.sender === me(caller) ? r.to : r.answers.sender
       return { ...r, ...(input.laterMark ? { later: input.laterMark } : {}), owed: input.kind === 'ask' ? host.owedAbove(me(caller), r.answers.id) : host.stillOwed(me(caller), other, r.answers.rootId) }
     },

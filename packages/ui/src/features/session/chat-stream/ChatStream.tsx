@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
-import { inlineFrameShown, useStore, type ChatItem } from '../../../store/store.js'
+import { deliveredIds, inlineFrameShown, useStore, type ChatItem } from '../../../store/store.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -52,6 +52,8 @@ export function ChatStream({
     (s) => chat.length === 0 && !s.history[sessionId] && (s.sessions[sessionId]?.lastSeq ?? 0) > 0,
   )
   const gaveUp = useReadGiveUp(reading, sessionId)
+  const peekMail = useStore((s) => s.peekMail)
+  useEffect(() => void peekMail(deliveredIds(chat)), [chat, peekMail])
   const stickToBottom = useRef(true)
   const arrivedAt = useRef(-Infinity)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)

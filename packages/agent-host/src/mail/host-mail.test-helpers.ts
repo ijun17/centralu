@@ -6,7 +6,7 @@ import { sessionAddress } from '../kernel/address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
 import { mailToolOver } from './mail-tool.test-helpers.js'
-import type { PersonLine } from './frame.js'
+import type { SentLine } from './frame.js'
 
 export const HOST = 'hub-aaaaaaaa'
 export const NOW = 1_800_000_000_000
@@ -33,7 +33,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   const table: Record<string, Sess> = { ...SESSIONS, ...opts.extra }
   const cards = new Map<string, string[]>()
   const more = new Map<string, Partial<SessionInfo>>()
-  const notes: { sessionId: string; line: PersonLine }[] = []
+  const notes: { sessionId: string; line: SentLine }[] = []
   const info = (id: string): SessionInfo | undefined => {
     const s = table[id]
     const pendingQuestions = (cards.get(id) ?? []).map((requestId) => ({ requestId }))

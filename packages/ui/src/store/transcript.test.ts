@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent, StoredMessage } from '@cc/protocol'
-import { appendChat, bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
+import { appendChat, bumpChatKeysAbove, deliveredIds, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
 const feed = (events: object[], start: ChatItem[] = []): ChatItem[] =>
@@ -8,6 +8,20 @@ const feed = (events: object[], start: ChatItem[] = []): ChatItem[] =>
 
 const row = (seq: number, kind: StoredMessage['kind'], payload: object, role: StoredMessage['role'] = 'system'): StoredMessage =>
   ({ sessionId: 's', seq, role, kind, payload, ts: seq }) as StoredMessage
+
+describe('the line of a mail the session sent (#2985)', () => {
+  const sent = { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail: [{ messageId: 'm_out' }] }
+  const delivered = { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session', mail: [{ messageId: 'm_in' }] }
+
+  it('is not drawn beside the call that sent it, live or stored, while a line of mail delivered is, and only the drawn lines name mails to read', () => {
+    const live = feed([{ ...sent, seq: 4 }, { ...delivered, seq: 5 }])
+    const stored = messagesToChat([row(4, 'marker', { ...sent, sessionId: 's', seq: 4 }), row(5, 'marker', { ...delivered, sessionId: 's', seq: 5 })])
+    for (const items of [live, stored]) {
+      expect(items.map((i) => (i as { text: string }).text)).toEqual(['1 message from a session'])
+      expect(deliveredIds(items)).toEqual(['m_in'])
+    }
+  })
+})
 
 describe('a script’s first message', () => {
   it('is a message of its own kind live and stored, and the host’s copy of a pending send takes the bubble with that label (#2469)', () => {

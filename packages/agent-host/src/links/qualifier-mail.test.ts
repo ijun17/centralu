@@ -62,6 +62,7 @@ describe("a linked machine's mail parties in the hub's terms", () => {
     const me = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
     const item = (sender: unknown, to: unknown) => ({ id: ROOT, sender, to, body: 'x' })
     expect(machine().mailOpened({ mail: item(w1, me), answers: null, replies: [item(me, w1)] })).toEqual({ mail: item(hubW1, me), answers: null, replies: [item(me, hubW1)] })
+    expect(machine().mailPeeked({ mail: { ...item(w1, me), kind: 'ask' } })).toEqual({ mail: { ...item(hubW1, me), kind: 'ask' } })
   })
 })
 
@@ -80,5 +81,6 @@ describe("a linked machine's mail news", () => {
       expect.objectContaining({ sessionId: 'm1.w1', payload: expect.objectContaining({ sessionId: 'm1.w1', mail: qualified }) }),
     ])
     expect(machine().event({ type: 'notice', sessionId: 'w1', level: 'info', text: 'x' })).not.toHaveProperty('mail')
+    expect(machine().event({ ...line, text: 'Sent a mail', sent: true })).toMatchObject({ sessionId: 'm1.w1', sent: true, mail: qualified })
   })
 })

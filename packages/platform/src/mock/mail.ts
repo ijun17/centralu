@@ -81,6 +81,7 @@ export class MailMock {
         older: page.length > FEED_PAGE,
       }
     },
+    peek: async (id) => ({ mail: this.shown(this.must(id)) }),
     read: async (id) => {
       const k = this.must(id)
       const chain = this.chainOf(k)
