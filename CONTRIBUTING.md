@@ -360,14 +360,16 @@ scrollbar bugs need the real app.
 
 **A test that waits on wall-clock time fails under load.** Wait for the event with `eventually`, and give
 generous bounds scaled by `SLOW` (the guard pass's `test-limits/scaled-by-slow` checks a test's own limits).
-Only a test that nothing happens waits for time: `quietFor(ms)` says so (both in `tooling/test-timing.ts`).
-`guard/no-sleeps` reports any other pause in a test, a test helper or e2e. The pauses from before it are counted
+A test waits for time only when the time is its subject, mostly to see that nothing happens: `quietFor(ms)`
+says so (both in `tooling/test-timing.ts`). `guard/no-sleeps` reports any other pause in a test, a test helper or
+an e2e file, apart from the measurements (`e2e/perf-*`). The pauses from before it are counted
 per file in `tooling/guard-exceptions.js`, and the counts only fall: change one, and lower its count.
 
 **A test starts a host through its one starter.** A host process comes from `startHostProcess`
 (`tooling/host-process.test-helpers.ts`), a hub and its links from `hubSide`
 (`packages/agent-host/src/links/linked-pair.test-helpers.ts`): they wait for it to be ready and end it.
-`guard/one-test-host` reports one started by hand.
+`guard/one-test-host` reports one started by hand; a host that must refuse to start is read by its exit code
+(`refusedHost`, `packages/agent-host/src/lifecycle/host-process.test-helpers.ts`).
 
 **Where the keyboard goes is tested by typing the way a person does.** `locator.fill()` and
 `locator.press()` focus their target before they type, so a test written with them cannot see

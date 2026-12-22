@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +11,7 @@ import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 
 export const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
-export const MAIN = 'packages/agent-host/src/main.ts'
+const MAIN = 'packages/agent-host/src/main.ts'
 export const posix = process.platform !== 'win32'
 
 const started: HostProcess[] = []
@@ -54,6 +55,10 @@ export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Re
   const host = startHostProcess({ args: ['--db', s.db, '--port', '0', ...args], env: env(s, extra) })
   started.push(host)
   return { p: host.child, ready: host.ready, exited: host.exited }
+}
+
+export function refusedHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}) {
+  return spawnSync(process.execPath, ['--import', 'tsx', MAIN, ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, extra) })
 }
 
 export const settle = (ms: number) => new Promise((r) => setTimeout(r, ms))

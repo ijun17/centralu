@@ -109,6 +109,7 @@ export const EXCEPTIONS = {
   'one-test-host': {
     'packages/agent-host/src/links/linked-pair.test-helpers.ts': { counts: { links: 1 }, reason: 'The linked pair itself: the one place tests build Links' },
     'e2e/fixtures/linked-host-main.ts': { counts: { links: 1 }, reason: 'The entry of a host process of its own that the linked-hosts scenarios start, with a tunnel of theirs' },
+    'packages/agent-host/src/lifecycle/host-process.test-helpers.ts': { counts: { process: 1 }, reason: 'refusedHost, for the hosts that must refuse to start, read by their exit code: the starter waits for one that is ready' },
     'packages/agent-host/src/dev-services/instance-lock.test.ts': { counts: { process: 1 }, reason: 'A host that must refuse to start, read by its exit code: the starter waits for one that is ready' },
     'packages/agent-host/src/dev-services/store-min-reader.test.ts': { counts: { process: 1 }, reason: 'A host that must refuse to start, read by its exit code: the starter waits for one that is ready' },
   },

@@ -716,6 +716,8 @@ describe('guard/no-sleeps', () => {
     ['await new Promise((done) => setTimeout(() => done(), 50))'],
     ['await new Promise((r) => { setTimeout(r, 50) })'],
     ['await new Promise((r) => void setTimeout(r, 50))'],
+    ['await new Promise((r) => setTimeout(() => { r() }, 50))'],
+    ['await new Promise((r) => setTimeout(function () { r() }, 50))'],
     ['await setTimeout(50)'],
     ['await sleep(10)'],
     ['await delay(5)'],
@@ -728,6 +730,7 @@ describe('guard/no-sleeps', () => {
   it.each([
     ['await new Promise((r) => setTimeout(r, 0))'],
     ['await new Promise((r) => setTimeout(r))'],
+    ['await new Promise((r) => setTimeout(() => { socket.send(1); r() }, 50))'],
     ['const answer = () => setTimeout(() => socket.send(1), 50)'],
     ["await Promise.race([gone, new Promise((_, no) => setTimeout(() => no(new Error('late')), 50))])"],
     ['await quietFor(50)'],
@@ -767,6 +770,8 @@ describe('guard/one-test-host', () => {
     ["spawn(process.execPath, ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--port', '0'])"],
     ["cp.spawnSync('node', ['packages/agent-host/src/main.ts'])"],
     ["fork('../agent-host/src/main.ts')"],
+    ['spawn(process.execPath, [`${ROOT}/packages/agent-host/src/main.ts`])'],
+    ["spawn(process.execPath, [join(ROOT, 'packages', 'agent-host', 'src', 'main.ts')])"],
     ["const MAIN = join(ROOT, 'packages/agent-host/src/main.ts')" + NL + 'spawn(process.execPath, [MAIN])'],
     ["const args = ['--import', 'tsx', 'packages/agent-host/src/main.ts']" + NL + 'spawn(process.execPath, [...args, 0])'],
     ['new Links({ registry })'],
@@ -928,7 +933,7 @@ describe('the guard rules as a set', () => {
         }
       }
     }
-    expect(count).toBeLessThanOrEqual(45)
+    expect(count).toBeLessThanOrEqual(46)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })

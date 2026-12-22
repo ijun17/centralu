@@ -248,6 +248,7 @@ describe('an agent CLI started without a keeper (Windows)', () => {
     await exited
     expect(killed[0]).toBe(p.pid)
     await eventually(() => killed.length === 2)
+    await quietFor(100)
     expect(listed).toBe(2)
     expect(killed).toEqual([p.pid, orphan])
   })

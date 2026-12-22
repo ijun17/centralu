@@ -40,6 +40,7 @@ describe('host.stop', () => {
     await expect(rpc('host.stop', {})).resolves.toEqual({ ok: true })
     expect(stopped).toBe(0)
     await eventually(() => stopped > 0)
+    await quietFor(50)
     expect(stopped).toBe(1)
   })
 
@@ -49,6 +50,7 @@ describe('host.stop', () => {
     await rpc('host.stop', { forUpdate: true })
     await rpc('host.stop', {})
     await eventually(() => asked.length === 2)
+    await quietFor(50)
     expect(asked).toEqual([{ forUpdate: true }, { forUpdate: false }])
   })
 
@@ -82,6 +84,7 @@ describe('host.stop', () => {
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: true })
     await expect(drain.track('rpc sessions.send', async () => 'started')).rejects.toBeInstanceOf(DrainCut)
     await eventually(() => stopped > 0)
+    await quietFor(50)
     expect(stopped).toBe(1)
   })
 
@@ -90,6 +93,7 @@ describe('host.stop', () => {
     const rpc = await handler({ stopHost: () => void stopped++, stopGate: createStopGate({ drain: new Drain(), activity: () => ({ ...idle, working: 3 }) }) })
     await expect(rpc('host.stop', {})).resolves.toEqual({ ok: true })
     await eventually(() => stopped > 0)
+    await quietFor(50)
     expect(stopped).toBe(1)
     const blind = await handler({ stopHost: () => void stopped++ })
     await expect(blind('host.stop', { ifIdle: true })).rejects.toThrow(/cannot tell whether it is idle/)

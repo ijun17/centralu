@@ -1,9 +1,9 @@
-import { spawnSync, type ChildProcess } from 'node:child_process'
+import { type ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { ROOT, MAIN, posix, setup, env, startHost, rpc, endHosts, exitsSoon } from './host-process.test-helpers.js'
+import { refusedHost, posix, setup, startHost, rpc, endHosts, exitsSoon } from './host-process.test-helpers.js'
 
 afterEach(endHosts)
 
@@ -22,12 +22,7 @@ describe('the host process, started for real: who started it, and what an update
       const lock = JSON.parse(readFileSync(join(dirname(s.db), 'host.lock'), 'utf8')) as Record<string, unknown>
       expect(lock).toMatchObject({ pid: host.p.pid, by: 'serve', from: { hub: 'Mac-mini', ssh: '192.168.0.5' } })
       expect(typeof lock.at).toBe('number')
-      const second = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0'], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        timeout: 60_000,
-        env: env(s, { CC_STARTED_BY: 'app' }),
-      })
+      const second = refusedHost(s, ['--db', s.db, '--port', '0'], { CC_STARTED_BY: 'app' })
       expect(second.status).toBe(1)
       expect(second.stdout).toContain('Another Centralu is already using this data: the host `centralu serve` runs for the link from Mac-mini')
       expect(second.stdout).toContain('the link from Mac-mini loses this computer until it reconnects')

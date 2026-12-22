@@ -374,7 +374,10 @@ const isZero = (node) => node === undefined || (node.type === 'Literal' && node.
 
 function resolvesOnly(callback, resolve) {
   if (callback?.type === 'Identifier') return callback.name === resolve
-  return callback?.type === 'ArrowFunctionExpression' && callback.body.type === 'CallExpression' && nameOf(callback.body.callee) === resolve
+  if (callback?.type !== 'ArrowFunctionExpression' && callback?.type !== 'FunctionExpression') return false
+  const [only, more] = callback.body.type === 'BlockStatement' ? callback.body.body : [callback.body]
+  const done = only?.type === 'ExpressionStatement' ? only.expression : only
+  return more === undefined && done?.type === 'CallExpression' && nameOf(done.callee) === resolve
 }
 
 function isTimerPromise(timer) {
@@ -416,9 +419,10 @@ const oneTestHost = guard(
     const namesHost = (node) => {
       const text = plain(node)
       if (text !== null) return HOST_MAIN.test(text)
+      if (node?.type === 'TemplateLiteral') return HOST_MAIN.test(node.quasis.at(-1).value.cooked)
       if (node?.type === 'ArrayExpression') return node.elements.some(namesHost)
       if (node?.type === 'SpreadElement') return namesHost(node.argument)
-      if (node?.type === 'CallExpression') return node.arguments.some(namesHost)
+      if (node?.type === 'CallExpression') return HOST_MAIN.test(node.arguments.map((a) => plain(a) ?? '').join('/')) || node.arguments.some(namesHost)
       return node?.type === 'Identifier' && namesHost(constInit(context.sourceCode, node)?.init)
     }
     return {

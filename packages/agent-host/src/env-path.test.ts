@@ -133,7 +133,7 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     const starts = shell('starts-a-helper', `sleep 30 &\necho $! > "${pidFile}"\nexec sleep 30`)
     expect(probeLoginShell('darwin', { SHELL: starts }, 2000)).toEqual([])
     const helper = Number(readFileSync(pidFile, 'utf8'))
-    const left = await eventually(() => !isAlive(helper)).then(() => false, () => true)
+    const left = await eventually(() => !isAlive(helper), 2_000).then(() => false, () => true)
     if (left) process.kill(helper, 'SIGKILL')
     expect(left).toBe(false)
   })

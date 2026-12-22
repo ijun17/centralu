@@ -36,7 +36,10 @@ const make = (timing: Partial<RuntimeTiming> = {}) => {
   return rt
 }
 
-const heardTimes = (n: number) => eventually(() => heard.length >= n)
+const heardTimes = async (n: number) => {
+  await eventually(() => heard.length >= n)
+  await quietFor(30)
+}
 
 const plant = (id: string, mode = 'normal', over: Record<string, unknown> = {}) =>
   plantApp(join(projRoot, ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', mode] }, ...over })
