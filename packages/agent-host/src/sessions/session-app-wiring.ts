@@ -3,7 +3,7 @@ import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
-import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
@@ -17,7 +17,7 @@ import type { SessionsModules } from './other-modules.js'
 
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'rowOf' | 'store'> &
   { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
@@ -39,7 +39,6 @@ export class SessionAppWiring {
 
   appsHub: SessionAppsHub | null = null
   appAccess: AppAccess | null = null
-  readonly starting = new Map<string, { permissionPreset: PermissionPreset; role: RoleName | null }>()
 
   private brokerHost(): BrokerHost {
     return {
@@ -86,7 +85,7 @@ export class SessionAppWiring {
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
       approval: {
-        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? UNKNOWN_PRESET,
+        preset: (id) => this.host.rowOf(id)?.permissionPreset ?? UNKNOWN_PRESET,
         ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal),
       },
       names: {
@@ -99,10 +98,7 @@ export class SessionAppWiring {
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
         attached: (id) => this.appAccess?.attached(id) ?? [],
-        allowed: (session, app) => {
-          const role = this.host.roleOf(session.id) ?? this.starting.get(session.id)?.role ?? null
-          return role !== null && (this.appAccess?.allowed(session, app) ?? false)
-        },
+        allowed: (session, app) => this.host.roleOf(session.id) !== null && (this.appAccess?.allowed(session, app) ?? false),
       },
     })
     this.appAccess = new (this.modules().apps.AppAccess)({

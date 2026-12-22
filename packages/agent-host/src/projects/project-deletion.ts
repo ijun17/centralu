@@ -11,7 +11,7 @@ import { trashKind } from '../os.js'
 export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: string }
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
-  readonly record: SettleHost['record']
+  readonly starting: SettleHost['starting']
   trashWithProject: (sessionId: string) => Promise<void>
   forgetProjectApps: (projectId: string) => void
   readonly worktreeRoot: string

@@ -12,7 +12,7 @@ import { changeRefusalIn, roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
-export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
+export type SessionToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
   readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   machineList(): MachineInfo[]
@@ -41,25 +41,12 @@ export class SessionTools implements AgentTools {
     private readonly modules: () => ToolModules,
   ) {}
 
-  private readonly unstored = new Map<string, ToolsRow>()
-
-  starting(m: ToolsRow): () => void {
-    this.unstored.set(m.id, m)
-    return () => {
-      if (this.unstored.get(m.id) === m) this.unstored.delete(m.id)
-    }
-  }
-
   changeRefused(callerId: string, targetId: string): boolean {
     return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
   }
 
-  rowOf(sessionId: string): ToolsRow | null {
-    return this.host.meta.get(sessionId) ?? this.unstored.get(sessionId) ?? null
-  }
-
   roleOf(sessionId: string): RoleName | null {
-    const m = this.rowOf(sessionId)
+    const m = this.host.rowOf(sessionId)
     return m ? roleOf(isAssistantKind(m.kind)) : null
   }
 

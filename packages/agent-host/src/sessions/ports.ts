@@ -125,7 +125,6 @@ export type AppsPort = {
 
 export type AgentTools = {
   roleOf(sessionId: string): RoleName | null
-  starting(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): () => void
   roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName
   directs(sessionId: string): boolean
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls

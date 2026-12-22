@@ -83,10 +83,6 @@ export class SessionRecord {
     return m ? resolveWrittenPath(written, this.host.cwdFor(m)) : null
   }
 
-  readonly unborn = new Map<string, NormalizedEvent[]>()
-
-  readonly startingIn = new Map<string, { projectId: string | null; cwd: string }>()
-
   persistMessage(e: NormalizedEvent, m: Readonly<SessionInfo>): number | null {
     const streamKind = streamRowKind(e)
     if (streamKind) {

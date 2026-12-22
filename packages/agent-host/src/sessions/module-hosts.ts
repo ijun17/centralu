@@ -12,7 +12,7 @@ import type { SessionHandoff } from './handoff/index.js'
 import type { LevelsAllowed } from './levels.js'
 import type { SessionCore } from './session-core.js'
 
-export type ToolsHost = Pick<SessionCore, 'meta'> & {
+export type ToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
   readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   machineList(): MachineInfo[]
@@ -59,12 +59,10 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
         return source.merges
       },
       meta: source.meta,
-      get record() {
-        return source.record
-      },
       onEvent: (...a) => source.onEvent(...a),
       refreshLaunchSettings: (...a) => source.refreshLaunchSettings(...a),
       registryTexts: texts.registryTexts,
+      starting: source.starting,
       store: source.store,
       trashWithProject: (...a) => source.trashWithProject(...a),
       trustTexts: texts.trustTexts,
@@ -160,6 +158,7 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
       get proposals() {
         return source.proposals
       },
+      rowOf: (...a) => source.rowOf(...a),
     },
   }
 }

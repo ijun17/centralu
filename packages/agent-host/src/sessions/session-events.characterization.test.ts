@@ -207,9 +207,9 @@ describe('SessionEvents.onEvent as its host sees it', () => {
 
     Reflect.get(w.parts.restartPolicy, 'namedEndings').set(id, new Set(['dev server']))
     w.onEvent({ type: 'notice', sessionId: id, level: 'info', label: 'background task', text: 'dev server stopped' }, h)
-    w.parts.record.unborn.set('unborn-1', [])
+    w.parts.starting.set('unborn-1', { projectId: null, cwd: '', row: null, early: [] })
     w.onEvent({ type: 'message_delta', sessionId: 'unborn-1', role: 'assistant', text: 'early' })
-    expect(w.parts.record.unborn.get('unborn-1')?.map((e) => e.type)).toEqual(['message_delta'])
+    expect(w.parts.starting.get('unborn-1')?.early.map((e) => e.type)).toEqual(['message_delta'])
     w.mark('a task ending a restart already named, and an event of a session not made yet')
 
     w.onEvent({ type: 'context_update', sessionId: id, used: 1000, window: 200000, exactness: 'exact' }, h)

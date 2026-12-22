@@ -6,8 +6,12 @@ import { sessionNotFound } from '../kernel/rpc-error.js'
 
 export type RunningConfig = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
 
+export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[] }
+
 export type SessionCore = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
+  readonly starting: Map<string, StartInFlight>
+  rowOf: (sessionId: string) => Readonly<SessionInfo> | null
   putSession: (info: SessionInfo) => void
   writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
   dropSession: (sessionId: string) => void
@@ -28,6 +32,8 @@ export function liveTools(core: Pick<SessionCore, 'handles' | 'meta'>): ToolName
 export class SessionTable {
   private readonly rows = new Map<string, SessionInfo>()
   readonly meta: SessionCore['meta'] = this.rows
+  readonly starting: SessionCore['starting'] = new Map()
+  readonly rowOf: SessionCore['rowOf'] = (sessionId) => this.rows.get(sessionId) ?? this.starting.get(sessionId)?.row ?? null
   private readonly live = new Map<string, SessionHandle>()
   readonly handles: SessionCore['handles'] = this.live
   readonly putHandle: SessionCore['putHandle'] = (sessionId, handle) => void this.live.set(sessionId, handle)

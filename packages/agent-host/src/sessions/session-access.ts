@@ -1,15 +1,14 @@
-import { asksAbout, UNKNOWN_PRESET, type PermissionPreset, type PresetAction, type SessionInfo } from '@cc/protocol'
+import { asksAbout, UNKNOWN_PRESET, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCore } from './session-core.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta'> & {
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
   readonly store: Pick<Store, 'sessions'>
   cwdOf(projectId: string | null): string
   cleanupBlocks(sessionId: string): boolean
   sessionOf(sessionId: string): Readonly<SessionInfo>
-  readonly starting: ReadonlyMap<string, { permissionPreset: PermissionPreset }>
 }
 
 export class SessionAccess {
@@ -24,7 +23,7 @@ export class SessionAccess {
   }
 
   presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean {
-    const preset = (this.host.meta.get(sessionId) ?? this.host.starting.get(sessionId))?.permissionPreset ?? UNKNOWN_PRESET
+    const preset = this.host.rowOf(sessionId)?.permissionPreset ?? UNKNOWN_PRESET
     if (asksAbout(preset, action, risky)) return true
     if (log) console.error(`[permissions] ${preset} session ${sessionId}: ${log} allowed`)
     return false

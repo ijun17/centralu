@@ -1,7 +1,6 @@
-import type { RunningConfig, SessionCore } from './session-core.js'
+import type { RunningConfig, SessionCore, StartInFlight } from './session-core.js'
 import { unfitError } from './tool-fit.js'
 import type { RestartPolicy } from './restart-policy.js'
-import type { SessionRecord } from './session-record.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import type { SessionContext } from './context/port.js'
@@ -36,7 +35,7 @@ function externalMissingReason(label: string, cwd: string): string {
   )
 }
 
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'store' | 'writeSession'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> &
   {
     readonly running: Map<string, RunningConfig>
   } &
@@ -45,7 +44,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     readonly sessionTexts: SessionTexts
   } &
   Pick<SessionRecordHost, 'modelWindows'> &
-  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'lettingGo'> &
   Pick<HostCardsHost, 'settleState'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> & {
@@ -122,17 +121,18 @@ export class SessionStarts {
     const id = randomUUID()
     const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
+    const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: null, early: [] }
+    this.host.starting.set(id, start)
     let worktree: Worktree | null = null
     let setupProblems: string[] = []
     let branchWasThere = false
     let fallbackBase: string | null = null
     if (params.worktree && params.projectId) {
       let base: ForkBase
-      this.host.record.startingIn.set(id, { projectId: params.projectId, cwd: params.cwd })
       try {
         ;({ worktree, setupProblems, base, branchWasThere } = await this.host.worktrees.createWorktree({ ...params, projectId: params.projectId }, id))
       } catch (e) {
-        this.host.record.startingIn.delete(id)
+        this.host.starting.delete(id)
         throw e
       }
       params.onWorktreeBase?.(base.note)
@@ -140,7 +140,7 @@ export class SessionStarts {
     }
 
     const cwd = worktree?.path ?? params.cwd
-    this.host.record.startingIn.set(id, { projectId: params.projectId, cwd })
+    start.cwd = cwd
     const agentVersion = await this.versionToStart(params.tool)
 
     const namedByBranch = worktree && params.worktreeBranch ? worktree.branch : null
@@ -171,11 +171,8 @@ export class SessionStarts {
     let handle: SessionHandle
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
-    this.host.record.unborn.set(id, [])
-    const started = this.host.tools.starting(info)
+    start.row = info
     try {
-      const role = this.host.tools.roleOfRow(info)
-      this.host.apps.starting.set(id, { permissionPreset, role })
       if (params.handoff?.fromSessionId) this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id)
       apps = this.host.apps.appsFor(info)
       noCodeIntelligence = codeIntelligenceOff({
@@ -205,11 +202,8 @@ export class SessionStarts {
         throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
       }
     } catch (err) {
-      this.host.apps.starting.delete(id)
-      started()
+      this.host.starting.delete(id)
       if (params.handoff?.fromSessionId) this.host.apps.appsHub?.sessionGone(id)
-      this.host.record.unborn.delete(id)
-      this.host.record.startingIn.delete(id)
       this.host.modelWindows.forget(id)
       apps?.close()
       const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : []
@@ -223,8 +217,6 @@ export class SessionStarts {
 
     Object.assign(info, this.modules().preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
     this.host.putSession(info)
-    this.host.apps.starting.delete(id)
-    started()
     this.host.store.sessions.upsertSession(info)
     if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
     if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
@@ -251,10 +243,8 @@ export class SessionStarts {
       permissionPreset: info.permissionPreset,
     })
     handle.applyRules?.(this.host.approvalRules.rulesFor(id, params.projectId))
-    const early = this.host.record.unborn.get(id) ?? []
-    this.host.record.unborn.delete(id)
-    this.host.record.startingIn.delete(id)
-    for (const e of early) this.host.onEvent(e)
+    this.host.starting.delete(id)
+    for (const e of start.early) this.host.onEvent(e)
     if (worktree && setupProblems.length) {
       this.host.onEvent({
         type: 'notice',

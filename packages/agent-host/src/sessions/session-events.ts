@@ -28,7 +28,7 @@ import type { SessionContext } from './context/index.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
+export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> &
   {
     readonly running: Map<string, RunningConfig>
   } &
@@ -104,9 +104,9 @@ export class SessionEvents {
     if (from && e.sessionId && this.host.handles.get(e.sessionId) !== from && !CLOSES_ON_SCREEN.has(e.type)) return null
     if (e.type === 'error') e = this.host.turnContinue.hold(e)
     if (e.sessionId) this.host.turnContinue.observe(e)
-    const unborn = e.sessionId && !this.host.meta.has(e.sessionId) ? this.host.record.unborn.get(e.sessionId) : undefined
-    if (unborn) {
-      unborn.push(e)
+    const start = e.sessionId && !this.host.meta.has(e.sessionId) ? this.host.starting.get(e.sessionId) : undefined
+    if (start) {
+      start.early.push(e)
       return null
     }
     if (e.type === 'subagent_event') {

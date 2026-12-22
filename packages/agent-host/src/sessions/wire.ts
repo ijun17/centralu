@@ -257,6 +257,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get meta() {
       return meta
     },
+    starting: table.starting,
+    rowOf: table.rowOf,
     putSession: table.putSession,
     writeSession: table.writeSession,
     dropSession: table.dropSession,
@@ -404,7 +406,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     cwdOf: (projectId) => modules().projects.registry.cwdOf(projectId),
     cleanupBlocks: (sessionId) => worktree.worktrees.worktreeCleanupBlocks(sessionId),
     sessionOf: (sessionId) => table.sessionOf(sessionId),
-    starting: apps.starting,
+    rowOf: table.rowOf,
   })
   const merges = new MergeChecks(parts, modules)
   const launches = new LaunchRecords(parts, modules)

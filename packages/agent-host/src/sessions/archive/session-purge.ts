@@ -22,6 +22,7 @@ export type SessionPurgeHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly meta: SessionCore['meta']
   readonly record: SessionRecord
+  readonly starting: SessionCore['starting']
   readonly recoveryRepair: Promise<void>
   readonly restartPolicy: RestartPolicy
   readonly store: Store
@@ -94,7 +95,7 @@ export class SessionPurge {
 
   async sweepSessionFiles(): Promise<void> {
     let trashed: Set<string> | undefined
-    const kept = (id: string) => this.host.meta.has(id) || this.host.record.unborn.has(id) || (trashed ??= this.host.store.trash.trashedIds()).has(id)
+    const kept = (id: string) => this.host.meta.has(id) || this.host.starting.has(id) || (trashed ??= this.host.store.trash.trashedIds()).has(id)
     await Promise.all([...this.host.adapters.values()].map(async (a) => a.sweepSessionFiles?.(kept))).catch((e: unknown) => console.error(`[archive] the sweep of sessions' tool files stopped: ${errorMessage(e)}`))
   }
 
