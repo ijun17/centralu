@@ -36,7 +36,7 @@ describe('Button', () => {
   })
 
   it('as ghost is held filled while it is on, from the same attribute a screen reader hears', () => {
-    expect(buttonClass({ variant: 'ghost' }).split(' ')).toEqual(expect.arrayContaining(['aria-pressed:bg-surface-hover', 'aria-pressed:text-ink']))
+    expect(buttonClass({ variant: 'ghost' }).split(' ')).toEqual(expect.arrayContaining(['aria-pressed:bg-surface-hover', 'enabled:hover:aria-pressed:bg-surface-hover', 'aria-pressed:text-ink']))
   })
 
   it('has one brightness for a framed button that is not the main action, a step under it', () => {
