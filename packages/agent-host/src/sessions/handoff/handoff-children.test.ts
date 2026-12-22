@@ -168,7 +168,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const heir = await handOff(h, project, parent, false)
     expect(owner(settled)).toBe(heir)
     expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain('- 1 finished session — finished.')
-    expect(events.filter((e) => e.type === 'notice' && e.sessionId === parent)).toEqual([expect.objectContaining({ text: expect.stringMatching(/^1 finished session moved to /) })])
+    expect(events.filter((e) => e.type === 'notice' && e.sessionId === parent && e.label === 'handoff')).toEqual([expect.objectContaining({ text: expect.stringMatching(/^1 finished session moved to /) })])
     expect(marker(heir)?.note).toContain('- 1 finished session')
     expect(events.filter((e) => e.type === 'session_owner')).toEqual([expect.objectContaining({ sessionId: settled, askedBy: heir })])
   })

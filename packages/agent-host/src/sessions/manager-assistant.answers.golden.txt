@@ -194,12 +194,12 @@ Rules to follow (the app folder's AGENTS.md has the detailed rules — read it o
 # Centralu overview
 A desktop app that runs, watches, and steers several Claude Code, Codex and other coding agent sessions in one window.
 (⌘ in shortcuts is for macOS. On other operating systems it is Ctrl.)
-- Left sidebar: the Assistant and Grid buttons at the top, the project and session list below
-  them, and Add project at the bottom. A project is one local directory.
+- Left sidebar (⌘B hides it): the Assistant and Grid buttons at the top, the project and session
+  list below them, and Add project at the bottom. A project is one local directory.
 - Center: the conversation of the chosen session. Pressing the sidebar's Grid button shows several
   sessions side by side (dragging a session onto that button also puts it in the grid).
 - Right evidence panel: it stands only while viewing a single session. It has Git, History (commit
-  graph), Files, and Terminal tabs; ⌘⇧1 through ⌘⇧4 pick a tab and ⌘B collapses it.
+  graph), Files, and Terminal tabs; ⌘⇧1 through ⌘⇧4 pick a tab and ⌘⌥B collapses it.
 - Waiting (⌘I): gathers sessions waiting on the person — waiting for approval, an error, or waiting
   for a reply (the turn ended and it awaits the next message). ⌘⇧A goes to the next waiting session.
 - The command palette is ⌘K. Settings opens from the Settings button in the top bar or Open

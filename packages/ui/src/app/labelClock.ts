@@ -67,12 +67,6 @@ export function nextAgeTick(when: number, now: number): number {
   return step - elapsed % step
 }
 
-export function nextWaitingTick(since: number, now: number): number {
-  const elapsed = Math.max(0, now - since)
-  const step = elapsed < MINUTE ? 1000 : elapsed < DAY ? MINUTE : HOUR
-  return step - elapsed % step
-}
-
 export function nextResetTick(at: number, now: number): number | null {
   if (!Number.isFinite(at) || at <= now) return null
   const step = at - now > DAY ? HOUR : MINUTE

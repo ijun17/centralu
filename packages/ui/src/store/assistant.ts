@@ -1,7 +1,7 @@
-import { initialSession, stampProposals } from '@cc/core'
+import { initialSession, PROPOSAL_ID_PREFIX, stampProposals, type PendingProposal } from '@cc/core'
 import { errorMessage, type ToolName } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { syncBadge } from './events/notices.js'
+import { raiseRow } from './events/notices.js'
 import { replayPendingEvents } from './sessionList.js'
 
 type AssistantActions = Pick<
@@ -18,6 +18,15 @@ type AssistantActions = Pick<
 
 export function assistantScreen(id?: string): Pick<AppState, 'view' | 'introSeen' | 'overlay'> & Partial<Pick<AppState, 'assistantId'>> {
   return { view: 'assistant', introSeen: true, overlay: null, ...(id ? { assistantId: id } : {}) }
+}
+
+type Proposed = readonly { name: string }[]
+
+function raiseProposals(kind: PendingProposal['kind'], before: Proposed, now: Proposed, set: StoreSet, get: StoreGet): void {
+  for (const { name } of now) {
+    const id = `${PROPOSAL_ID_PREFIX}${kind}:${name}`
+    if (!before.some((p) => p.name === name)) raiseRow(id, id, set, get)
+  }
 }
 
 async function recordChoice(set: StoreSet, get: StoreGet, tool: ToolName): Promise<boolean> {
@@ -104,13 +113,14 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     return id ? get().switchTool(id, tool) : recordChoice(set, get, tool)
   },
 
-  async refreshMcpProposals() {
+  async refreshMcpProposals(first = false) {
     const platform = get().platform
     if (!platform) return
     try {
       const r = await platform.agents.mcpProposals()
-      set((s) => ({ mcpProposals: stampProposals(s.mcpProposals, r.proposals, Date.now()) }))
-      syncBadge(get)
+      const before = get().mcpProposals
+      set({ mcpProposals: stampProposals(before, r.proposals, Date.now()) })
+      if (!first) raiseProposals('mcp', before, r.proposals, set, get)
     } catch {}
   },
 
@@ -130,13 +140,14 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     await get().refreshMcpProposals()
   },
 
-  async refreshSkillProposals() {
+  async refreshSkillProposals(first = false) {
     const platform = get().platform
     if (!platform) return
     try {
       const r = await platform.agents.skillProposals()
-      set((s) => ({ skillProposals: stampProposals(s.skillProposals, r.proposals, Date.now()) }))
-      syncBadge(get)
+      const before = get().skillProposals
+      set({ skillProposals: stampProposals(before, r.proposals, Date.now()) })
+      if (!first) raiseProposals('skill', before, r.proposals, set, get)
     } catch {}
   },
 

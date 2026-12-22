@@ -12,7 +12,7 @@ const CHANGES = z
       lineHeight: z.enum(['compact', 'normal', 'relaxed']).optional(),
       idleSleepMinutes: z.union([z.number().int().positive(), z.literal('never')]).optional().describe('Minutes before an idle session sleeps, or "never".'),
       autoUpdate: z.boolean().optional().describe('Automatic updates: check for, install, and apply a newer Centralu when idle.'),
-      moveIdleSessionsToNewAgentCli: z.boolean().optional(),
+      updateAgentClis: z.boolean().optional(),
       sendWithModifierEnter: z.boolean().optional().describe('Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.'),
       continueAfterLimit: z.boolean().optional().describe('Continue a turn a usage limit stopped once it resets.'),
       continueOnNetwork: z.boolean().optional().describe('Continue a turn the network stopped once it is back.'),
@@ -48,8 +48,7 @@ const CHANGES = z
       deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
-          approval: z.boolean().optional().describe('Notify when an agent is blocked on an approval.'),
-          done: z.boolean().optional().describe('Notify when a session finishes out of sight.'),
+          approval: z.boolean().optional().describe('Notify of new mail in the Inbox: approvals, questions, errors and mail to the person.'),
           whenFocused: z.boolean().optional().describe('Notify even while the app is focused.'),
           sound: z.boolean().optional(),
         })
@@ -82,7 +81,7 @@ export const PREFERENCES = [
     name: 'set_preferences',
     about:
       'Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices). ' +
-      'Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
+      'Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
     asks: () => 'to change their settings',
     args: CHANGES,
     run: (changes, ctx) =>

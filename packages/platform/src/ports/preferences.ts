@@ -14,6 +14,8 @@ export type WorkspaceSnapshot = {
   panelSplit?: number
   panelWidth?: number
   sidebarWidth?: number
+  sidebarHidden?: boolean
+  markdownSource?: boolean
 }
 
 export interface ThemesPort {

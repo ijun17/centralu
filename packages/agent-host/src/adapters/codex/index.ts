@@ -1,10 +1,11 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
+import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
-import { toolCommand } from '../../tool-launch.js'
+import { toolCommand, toolLaunch } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
-import { installedCliVersion } from '../../kernel/cli-version.js'
+import { installedCliVersion, newerOnNpm } from '../../kernel/cli-version.js'
+import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
@@ -24,6 +25,8 @@ import type { SandboxGit } from './sandbox.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
+
+const CODEX_PACKAGE = '@openai/codex'
 
 const CODEX_VERBOSITIES = ['low', 'medium', 'high'] as const satisfies readonly Verbosity[]
 type MissingVerbosity = Exclude<Verbosity, (typeof CODEX_VERBOSITIES)[number]>
@@ -70,8 +73,22 @@ export class CodexAdapter implements AgentAdapter {
     return JSON.stringify({ v: 2, cwd: settings.cwd, permission: settings.permissionPreset, sandbox: permissionOptionsFor(settings.permissionPreset).sandbox, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
+  readonly npm = { package: CODEX_PACKAGE, path: () => whichTool('codex') }
+
   installedVersion(): Promise<string | null> {
-    return installedCliVersion('codex', '@openai/codex')
+    return installedCliVersion('codex', CODEX_PACKAGE)
+  }
+
+  async update(run: UpdateRun): Promise<string | null> {
+    if (!whichTool('codex')) return null
+    const installed = await this.installedVersion()
+    if (!installed) return 'Centralu could not read its version'
+    const newer = await newerOnNpm(CODEX_PACKAGE, installed)
+    if (!newer) return null
+    if (!newer.ok) return newer.reason
+    const { command, args } = toolLaunch('codex')
+    const why = await updateItself({ launch: { command, args: [...args, 'update'] }, run, version: () => this.installedVersion() })
+    return why ?? ((await this.installedVersion()) === installed ? stillOld(installed) : null)
   }
 
   async detect(): Promise<DetectResult> {

@@ -71,40 +71,36 @@ export class AgySetup implements ToolSetupControl {
   private async runCheckUpdate(): Promise<boolean> {
     const platformKey = this.deps.platformKey
     if (!platformKey) return false
-    try {
-      await this.tidied
-      if (!this.installed() || this.installing || this.signingIn) return false
-      const fetchRelease = this.deps.fetchRelease ?? fetchLatestAgyRelease
-      const release = (await fetchRelease()) ?? AGY_RELEASE
-      const newArchive = release?.archives[platformKey]
-      if (!release || !newArchive) return false
-      const newVersion = release.version
-      if (!isNewerVersion(newVersion, this.currentVersion)) return false
-      const newHome = agyHomeWithVersion(this.currentHome, newVersion)
-      if (!isInstalled(newHome, newArchive)) {
-        if (this.installing || this.signingIn) return false
-        const run =
-          this.deps.runInstall ??
-          ((signal, onProgress) =>
-            installAgy(newHome, newArchive, newVersion, {
-              signal,
-              onProgress,
-              pruneOldVersions: false,
-              ...(this.deps.installIo ? { io: this.deps.installIo } : {}),
-            }))
-        const abort = new AbortController()
-        await run(abort.signal, () => {})
-      }
-      if (!this.installing && !this.signingIn && isInstalled(newHome, newArchive)) {
-        this.currentVersion = newVersion
-        this.currentArchive = newArchive
-        this.currentHome = newHome
-        this.deps.onVersionUpdated?.({ version: newVersion, archive: newArchive, home: newHome })
-        this.changed()
-        return true
-      }
-    } catch (e) {
-      console.error(`[Antigravity] auto-update check failed: ${errorMessage(e)}`)
+    await this.tidied
+    if (!this.installed() || this.installing || this.signingIn) return false
+    const fetchRelease = this.deps.fetchRelease ?? fetchLatestAgyRelease
+    const release = (await fetchRelease()) ?? AGY_RELEASE
+    const newArchive = release?.archives[platformKey]
+    if (!release || !newArchive) return false
+    const newVersion = release.version
+    if (!isNewerVersion(newVersion, this.currentVersion)) return false
+    const newHome = agyHomeWithVersion(this.currentHome, newVersion)
+    if (!isInstalled(newHome, newArchive)) {
+      if (this.installing || this.signingIn) return false
+      const run =
+        this.deps.runInstall ??
+        ((signal, onProgress) =>
+          installAgy(newHome, newArchive, newVersion, {
+            signal,
+            onProgress,
+            pruneOldVersions: false,
+            ...(this.deps.installIo ? { io: this.deps.installIo } : {}),
+          }))
+      const abort = new AbortController()
+      await run(abort.signal, () => {})
+    }
+    if (!this.installing && !this.signingIn && isInstalled(newHome, newArchive)) {
+      this.currentVersion = newVersion
+      this.currentArchive = newArchive
+      this.currentHome = newHome
+      this.deps.onVersionUpdated?.({ version: newVersion, archive: newArchive, home: newHome })
+      this.changed()
+      return true
     }
     return false
   }

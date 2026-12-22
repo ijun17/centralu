@@ -5,12 +5,13 @@ import { ToolRegistry } from './tool-registry.js'
 function tool(name: string) {
   const t = {
     detects: 0,
+    installed: true,
     loggedIn: true,
     adapter: {
       tool: name,
       detect: async () => {
         t.detects++
-        return { tool: name, installed: true, loggedIn: t.loggedIn, detail: '' }
+        return { tool: name, installed: t.installed, loggedIn: t.loggedIn, detail: '' }
       },
     } as unknown as AgentAdapter,
   }
@@ -18,8 +19,8 @@ function tool(name: string) {
 }
 
 describe('a switch reuses a recent detect that found the tool ready (#2786)', () => {
-  const registry = (t: ReturnType<typeof tool>, clock: { now: number }) =>
-    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]) }, () => ({}) as never, () => clock.now)
+  const registry = (t: ReturnType<typeof tool>, clock: { now: number }, readyToStart = async () => {}) =>
+    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), readyToStart }, () => ({}) as never, () => clock.now)
 
   it('answers from the window\'s detect within a minute, and asks again after it', async () => {
     const t = tool('codex')
@@ -33,6 +34,20 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
     clock.now = 60_000
     expect((await r.usable(t.adapter)).loggedIn).toBe(false)
     expect(t.detects).toBe(2)
+  })
+
+  it('answers at once while an update runs, and asks again after it only when the tool is missing meanwhile (#2985)', async () => {
+    const t = tool('codex')
+    let end = () => {}
+    const r = registry(t, { now: 0 }, () => new Promise((resolve) => (end = resolve)))
+    expect((await r.detect(t.adapter)).installed).toBe(true)
+    t.installed = false
+    const found = r.detect(t.adapter)
+    await Promise.resolve()
+    t.installed = true
+    end()
+    expect((await found).installed).toBe(true)
+    expect(t.detects).toBe(3)
   })
 
   it('asks again a tool last found signed out, however recent the answer', async () => {

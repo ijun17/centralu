@@ -1,16 +1,19 @@
 import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import type { RunPastHost } from '../os/port.js'
+import { realOs } from '../os/real.js'
 import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
-import type { ToolQueries } from '../sessions/port.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
+import { cliUpdate } from './cli-hand-over.js'
+import { cliUpdates } from './cli-update-run.js'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { UpdateApplyBroker } from './update-apply.js'
 import { restartEnded, type Ended } from './update-ended.js'
 import { recordUpdateEnded, type UpdateResumeFolder } from './update-resume.js'
-import { copyFollowsHost, installsByDefault, updateSwitches, type InstallFacts } from './update-switches.js'
+import { copyFollowsHost, installsByDefault, updatesAgentClis, updateSwitches, type InstallFacts } from './update-switches.js'
 import { hostUpdateService, hubUpdatesMachines } from './updates.js'
-import type { UpdatesAsked } from './updates-asked.js'
+import type { UpdatesAsked, UpdatesAskedTexts } from './updates-asked.js'
 
 export type UpdatesHostDeps = {
   store: Store
@@ -21,13 +24,16 @@ export type UpdatesHostDeps = {
   startedBy: 'app' | 'keeper' | 'serve' | null
   keeperSource: string | undefined
   installedCopy: string
+  dataRoot: string
+  runPastHost: RunPastHost
+  tellAssistant: (text: string, dedupeKey: string) => void
+  texts: Pick<UpdatesAskedTexts, 'cliNotUpdated'>
   family: InstallFacts['family']
   windows: () => number
   sessions: {
     table: AgentVersionDeps['sessions']
     processes: AgentVersionDeps['processes']
     sessionSettings: AgentVersionDeps['notes']
-    toolQueries: Pick<ToolQueries, 'forgetModels'>
     hear(listener: (e: NormalizedEvent) => void): void
   }
   asked: Pick<UpdatesAsked, 'updates' | 'updateApply' | 'updateAtRest'>
@@ -62,20 +68,31 @@ export function updatesHost(deps: UpdatesHostDeps) {
   deps.asked.updateAtRest.set(updateAtRest)
   const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
   const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
+  const cli = updatesAgentClis({ build, version: APP_VERSION, env: deps.env }) ? cliUpdates({ folder: realOs().paths.path.join(deps.dataRoot, 'cli-updates'), start: deps.runPastHost }) : null
   const agentVersions = new AgentVersionService({
-    tools: () => [...deps.adapters.values()].map((a) => ({ tool: a.tool, installedVersion: a.installedVersion?.bind(a) })),
+    tools: () =>
+      [...deps.adapters.values()].map((a) => ({
+        tool: a.tool,
+        installedVersion: a.installedVersion?.bind(a),
+        ...(cli
+          ? cliUpdate(a, {
+              run: cli.run(a.tool),
+              output: cli.output(a.tool),
+              tell: (n) => deps.tellAssistant(deps.texts.cliNotUpdated(n), `cli-update:${a.tool}:${n.installed ?? 'none'}`),
+            })
+          : {}),
+      })),
+    ...(cli ? { updateEnded: (tool: ToolName) => cli.ended(tool) } : {}),
     sessions: deps.sessions.table,
     processes: deps.sessions.processes,
     notes: deps.sessions.sessionSettings,
     publish: (status) => push({ type: 'agent_versions', status }),
-    versionChanged: (tool) => deps.sessions.toolQueries.forgetModels(tool),
     readAutoApply: () => autoApplyAgentVersions.read(),
     writeAutoApply: (on) => autoApplyAgentVersions.write(on),
   })
   deps.sessions.hear((e) => agentVersions.observe(e))
   for (const a of deps.adapters.values()) {
     a.setup?.onChange((setup) => push({ type: 'tool_setup', tool: a.tool, setup }))
-    void a.setup?.checkUpdate?.()
   }
   return {
     updates,

@@ -174,7 +174,7 @@ describe('a resolve arriving after the turn ended does not restart the session',
     )
     const s = applyEvent(failed, ev({ type: 'approval_resolved', requestId: 'r1', decision: 'deny' }), NOW + 1)
     expect(s.state).toBe('error')
-    expect(s.lastError?.code).toBe('adapter_crashed')
+    expect(s.lastError).toBe('gone')
   })
 
   it('in idle it stays idle', () => {
@@ -295,7 +295,7 @@ describe('limits, context and errors', () => {
   it('an error leaves the error state and its message', () => {
     const s = applyEvent(s0(), ev({ type: 'error', error: { code: 'adapter_crashed', message: 'died', retryable: true } }), NOW)
     expect(s.state).toBe('error')
-    expect(s.lastError).toEqual({ code: 'adapter_crashed', message: 'died' })
+    expect(s.lastError).toBe('died')
   })
 
   it('resuming from limited with a message_delta also clears the limit banner', () => {

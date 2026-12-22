@@ -6,7 +6,7 @@ import type { MailPerson } from './person.js'
 import type { CallContext } from '../transport/server.js'
 
 type MailContext = {
-  mailPerson?: Pick<MailPerson, 'inbox' | 'read' | 'answer' | 'done'>
+  mailPerson?: Pick<MailPerson, 'inbox' | 'read' | 'peek' | 'answer' | 'done'>
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub'>
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
 }
@@ -29,6 +29,11 @@ export const DECLARATIONS: readonly Declaration<MailContext>[] = [
     rights: 'window',
     route: { kind: 'chain', result: (r, q) => q.mailOpened(r) },
     handler: async ({ id }, { mailPerson }) => requireService(mailPerson, NO_MAIL).read(id),
+  }),
+  declare('mail.peek', {
+    rights: 'window',
+    route: { kind: 'chain', result: (r, q) => q.mailPeeked(r) },
+    handler: async ({ id }, { mailPerson }) => requireService(mailPerson, NO_MAIL).peek(id),
   }),
   declare('mail.answer', {
     rights: 'window',

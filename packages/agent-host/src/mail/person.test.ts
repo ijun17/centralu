@@ -104,6 +104,29 @@ describe('a mail opened', () => {
   })
 })
 
+describe('a mail peeked at, as a conversation shows it (#2985)', () => {
+  it('gives its parties, kind, choices, time and whole body, and reads nothing for the person', () => {
+    const w = ready()
+    const asked = w.send(A, PERSON, 'Target main or dev?\n\nThe tests pass on both.', { choices: ['main', 'dev'] })
+    w.clock.t += 10
+    const answer = w.mail.reply(PERSON, { mailId: asked, kind: 'answer', text: 'main', choice: 1 }).message.id
+    w.clock.t += 10
+    const note = w.mail.reply(A, { mailId: answer, kind: 'note', text: 'Merging.' }).message.id
+    w.news.length = 0
+    expect(w.person.peek(asked).mail).toMatchObject({
+      id: asked, kind: 'ask', sender: { address: A }, to: { address: PERSON }, body: 'Target main or dev?\n\nThe tests pass on both.', choices: ['main', 'dev'], createdAt: expect.any(Number), unread: true,
+    })
+    expect(w.person.peek(answer).mail).toMatchObject({ kind: 'answer', choice: { n: 1, text: 'main' }, replyTo: asked })
+    expect(w.person.peek(note).mail).toMatchObject({ kind: 'note' })
+    expect(w.news).toEqual([])
+    expect(w.person.inbox().feed.find((m) => m.id === asked)).toMatchObject({ unread: true, kind: 'ask' })
+  })
+
+  it('that is not kept is refused as unknown, as a read is', () => {
+    expect(() => ready().person.peek('hub-aaaaaaaa.m_gone')).toThrow('refused unknown_message')
+  })
+})
+
 describe("the person's reply", () => {
   it('goes to the session, takes the mail off Waiting on you as answered, and reads it; it asks for no reply', async () => {
     const w = ready()

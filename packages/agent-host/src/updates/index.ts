@@ -18,6 +18,6 @@ export function wire(deps: UpdatesDeps): HostUpdates {
     recordUpdateCut,
     stoppedAtUpdate,
     updateNote,
-    host: (d) => updatesHost({ ...d, asked }),
+    host: (d) => updatesHost({ ...d, asked, texts: deps.host.updatesTexts }),
   }
 }

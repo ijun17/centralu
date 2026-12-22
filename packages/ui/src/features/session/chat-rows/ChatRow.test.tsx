@@ -16,6 +16,7 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 const { ChatRow } = await import('./ChatRow.jsx')
 const { AttachmentStrip } = await import('./attachments.jsx')
 const { AskedByRow } = await import('./delegation.jsx')
+const { CentraluCallDetail } = await import('./CentraluCall.jsx')
 
 beforeEach(() => {
   state = {}
@@ -153,7 +154,7 @@ describe('ChatRow: approvals and marks', () => {
     expect(row({ kind: 'approval', seq: 4, requestId: 'r1', summary: 'git push', decision: 'allow' }).text).toBe('Allowed · git push')
   })
 
-  it('draws a divider label, and a notice through NoticeMark', () => {
+  it('draws a divider label, and a notice through NoticeMark, folded whoever it is for', () => {
     const divider = row({ kind: 'mark', seq: 5, text: 'conversation compacted here', mark: 'compaction' })
     expect(testIds(divider.html)).toEqual(['msg-mark'])
     expect(divider.text).toBe('conversation compacted here')
@@ -167,8 +168,11 @@ describe('ChatRow: approvals and marks', () => {
     expect(failed.html).toContain('<svg')
 
     const notice = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · config warning', audience: 'you', body: 'the key is unknown', from: 'Codex' } })
-    expect(testIds(notice.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience', 'mark-folded', 'notice-summary'])
-    expect(notice.html).toContain('aria-expanded="true"')
+    expect(testIds(notice.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience'])
+    expect(notice.html).toContain('aria-expanded="false"')
+    const unmarked = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Claude Code · background task', body: 'a shell still runs', from: 'Claude Code' } })
+    expect(testIds(unmarked.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head'])
+    expect(unmarked.html).toContain('aria-expanded="false"')
     expect(notice.text).not.toContain('ignored')
     expect(notice.text).toContain('Codex · config warning')
     const theirs = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · deprecation', audience: 'centralu', body: 'loads history the old way', from: 'Codex' } })
@@ -188,9 +192,8 @@ describe('ChatRow: approvals and marks', () => {
     expect(mail.html).toMatch(/rounded-full border[^"]*border-line/)
     expect(mail.html).not.toContain('aria-expanded')
 
-    const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ messageId: 'm1' }] } })
-    expect(testIds(folds.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-summary'])
-    expect(folds.html).toContain('aria-expanded="false"')
+    const reading = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ messageId: 'm1' }] } })
+    expect(testIds(reading.html)).toEqual(['msg-mark', 'notice-summary'])
   })
 
   it("a refused model's line is the tool's words alone: the stop note offers another model (#2360)", () => {
@@ -201,55 +204,60 @@ describe('ChatRow: approvals and marks', () => {
 })
 
 describe('ChatRow: tool cards', () => {
-  it('shows the tool and its title in the header, collapsed, with none of its output', () => {
+  it("shows only the tool's name in the header, collapsed, with neither its command nor its output", () => {
     const { html, text } = row(tool({ result: 'one\ntwo\nthree\nfour\nfive\n\n' }))
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
     expect(html).toContain('aria-expanded="false"')
-    expect(text).toBe('Bash ls -la')
+    expect(text).toBe('Bash')
     expect(html).not.toContain('max-h-[3lh] overflow-hidden')
   })
 
   it('keeps a failure visible in the header while collapsed, and dashes the card', () => {
     const { html, text } = row(tool({ result: 'No such file', ok: false }))
-    expect(text).toBe('Bash ls -la failed')
+    expect(text).toBe('Bash failed')
     expect(html).toContain('border-dashed')
   })
 
   it('shows no live output on a closed card, only a running dot until the result is in', () => {
     const running = row(tool({ live: 'a\nb\nc\nd\n' }))
     expect(testIds(running.html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(running.text).toBe('Bash ls -la')
+    expect(running.text).toBe('Bash')
     expect(running.html).toContain('aria-label="running"')
     const finished = row(tool({ live: 'a\nb\nc\nd\n', result: 'done' }))
     expect(testIds(finished.html)).toEqual(['tool-card', 'tool-card-toggle'])
     expect(finished.html).not.toContain('aria-label="running"')
   })
 
+  it('draws what a call printed before it failed as finished output, not as a log still growing', () => {
+    const open = (item: ChatItem) => render(<ChatRow item={item} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    expect(testIds(open(tool({ live: 'a\nb' })).html)).toContain('tool-card-live')
+    const failed = testIds(open(tool({ live: 'a\nb', ok: false })).html)
+    expect(failed).toContain('tool-card-output')
+    expect(failed).not.toContain('tool-card-live')
+  })
+
   it('draws a running card with no output as the header alone', () => {
     const { html, text } = row(tool())
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(text).toBe('Bash ls -la')
+    expect(text).toBe('Bash')
   })
 
-  it('draws the file a call names as a link in the title, apart from the toggle (a button holds no button)', () => {
+  it('keeps the file a call names out of the closed card: it is a line of the opened one', () => {
     const { html, text } = row(tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', paths: ['/repo/src/a.ts'] }))
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title', 'file-link'])
-    expect(text).toBe('Read Read: /repo/src/a.ts')
-    expect(html).toMatch(/<button[^>]*data-testid="file-link"[^>]*>\/repo\/src\/a\.ts<\/button>/)
-    expect(html).not.toMatch(/data-testid="tool-card-toggle"[^>]*>(?:(?!<\/button>).)*file-link/s)
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
+    expect(text).toBe('Read')
   })
 
-  it('keeps a title whose file is outside the project, or that names none, as one toggle button', () => {
-    const outside = row(tool({ tool: 'Read', title: 'Read: /etc/hosts.conf', paths: ['/etc/hosts.conf'] }))
-    expect(testIds(outside.html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(outside.text).toBe('Read Read: /etc/hosts.conf')
-    expect(testIds(row(tool({ tool: 'Read', title: 'Read: /repo/src/a.ts' })).html)).toEqual(['tool-card', 'tool-card-toggle'])
+  it.each(['/repo/src/a.ts', `/repo/packages/${'deep/'.repeat(12)}a.ts`])('links the file an opened card names, however long its path: %s', (path) => {
+    const opened = render(<ChatRow item={tool({ tool: 'Read', title: `Read: ${path}`, paths: [path] })} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    expect(testIds(opened.html)).toContain('file-link')
+    expect(opened.text).toContain(`Read: ${path}`)
   })
 
   it('puts a closed steps drawer under a card that launched a subagent, and under no other', () => {
     const launch = row(tool({ tool: 'Agent', title: 'Explore the repo', callId: 'c1' }))
     expect(testIds(launch.html)).toEqual(['tool-card', 'tool-card-toggle', 'subagent-steps', 'subagent-steps-toggle'])
-    expect(launch.text).toBe("Agent Explore the repo Subagent's steps")
+    expect(launch.text).toBe("Agent Subagent's steps")
     expect(testIds(row(tool({ callId: 'c1' })).html)).not.toContain('subagent-steps')
   })
 
@@ -276,7 +284,7 @@ describe('ChatRow: tool cards', () => {
       'tool-card', 'tool-card-toggle', 'subagent-steps', 'subagent-steps-toggle', 'subagent-steps-list',
       'msg-assistant', 'markdown', 'tool-card', 'tool-card-toggle', 'subagent-steps-more',
     ])
-    expect(text).toBe("Task Explore Subagent's steps Looking Read README.md Show more steps")
+    expect(text).toBe("Task Subagent's steps Looking Read Show more steps")
   })
 
   it('says when a subagent left no steps, and when they could not be read', () => {
@@ -382,24 +390,24 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     expect(html).toContain('data-mark="centralu"')
     expect(html).toContain('bg-surface-hover/15')
     expect(html).toContain('border-line-strong')
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'tool-card-title', 'centralu-call-open'])
-    expect(text).toBe('Started a session write the parser (codex, heavy) Parser →')
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'centralu-call-open'])
+    expect(text).toBe('Started a session Parser →')
     expect(text).not.toContain('mcp__centralu__sessions')
     expect(html).toContain('title="Open Parser"')
   })
 
   it('says why a failed call failed in the host\'s first sentence, and lets the label give way (#1544)', () => {
     state = { sessions: { c1: session('c1', { name: 'Parser' }) } }
-    const { html, text } = row(
-      tool({
-        tool: 'mcp__centralu__agent_session',
-        title: 'Good. Merge it',
-        centralu: { tool: 'agent_session', label: 'Sent more to an agent', sessionId: 'c1' },
-        result: 'The session "Parser" is busy with a turn that is not yours (working). Nothing was sent.\nSecond line.',
-        ok: false,
-      }),
-    )
-    expect(text).toBe('Sent more to an agent Failed Good. Merge it The session "Parser" is busy with a turn that is not yours (working). Parser →')
+    const failed = tool({
+      tool: 'mcp__centralu__agent_session',
+      title: 'Good. Merge it',
+      centralu: { tool: 'agent_session', label: 'Sent more to an agent', sessionId: 'c1' },
+      result: 'The session "Parser" is busy with a turn that is not yours (working). Nothing was sent.\nSecond line.',
+      ok: false,
+    }) as Extract<ChatItem, { kind: 'tool' }>
+    const { html, text } = row(failed)
+    expect(text).toBe('Sent more to an agent Failed Parser →')
+    expect(render(<CentraluCallDetail item={failed} call={failed.centralu!} />).text).toBe('Good. Merge it The session "Parser" is busy with a turn that is not yours (working).')
     expect(html).toMatch(/min-w-0 truncate[^"]*"[^>]*data-testid="centralu-call-label"/)
   })
 
@@ -415,10 +423,12 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
 
   it("draws an app's tool with the app's window icon and name, and Codex's title without the server and tool", () => {
     state = { externalApps: [{ appId: 'board', name: 'Project board' }] as AppState['externalApps'] }
-    const { html, text } = row(tool({ tool: 'list_items', title: 'app-board: list_items {"status":"Ready"}', centralu: { tool: 'list_items', app: 'board' } }))
+    const call = tool({ tool: 'list_items', title: 'app-board: list_items {"status":"Ready"}', centralu: { tool: 'list_items', app: 'board' } }) as Extract<ChatItem, { kind: 'tool' }>
+    const { html, text } = row(call)
     expect(html).toContain('data-centralu-call="app"')
     expect(html).toContain('data-mark="app"')
-    expect(text).toBe('Project board: list items running… {"status":"Ready"}')
+    expect(text).toBe('Project board: list items running…')
+    expect(render(<CentraluCallDetail item={call} call={call.centralu!} />).text).toBe('{"status":"Ready"}')
   })
 
   it("links a session from the answer only for a start; a list's first id is no one's, nor one two sessions share", () => {

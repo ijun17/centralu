@@ -25,6 +25,7 @@ import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import type { ToolRecords } from '../folder-records.js'
+import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import { claudeRecords } from './folder-records.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
@@ -32,6 +33,7 @@ import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 export { personsDefaultMode }
 
 
+const CLAUDE_PACKAGE = '@anthropic-ai/claude-code'
 const PROBE_USAGE_MS = 20_000
 const PROBE_USAGE_RETRY_MS = 500
 const ACCOUNT_CACHE_MS = 60_000
@@ -191,8 +193,20 @@ export class ClaudeAdapter implements AgentAdapter {
     }
   }
 
+  readonly npm = { package: CLAUDE_PACKAGE, path: () => whichTool('claude'), notWithPnpm: 'it goes to npm and leaves the copy installed with pnpm old' }
+
   installedVersion(): Promise<string | null> {
-    return installedCliVersion('claude', '@anthropic-ai/claude-code')
+    return installedCliVersion('claude', CLAUDE_PACKAGE)
+  }
+
+  async update(run: UpdateRun): Promise<string | null> {
+    if (!whichTool('claude')) return null
+    const { command, args } = toolLaunch('claude')
+    const version = () => this.installedVersion()
+    const before = await version()
+    const why = await updateItself({ launch: { command, args: [...args, 'update'] }, run, version, failedAnyway: /Successfully updated/ })
+    if (why !== 'Successfully updated') return why
+    return before === null ? null : stillOld(await version())
   }
 
   folderRecords(): ToolRecords {
@@ -290,8 +304,8 @@ export class ClaudeAdapter implements AgentAdapter {
     return toolLaunch('claude')
   }
 
-  async listModels() {
-    const q = ClaudeAdapter.lastQuery
+  async listModels(onInstalledCli?: readonly string[]) {
+    const q = onInstalledCli ? [...ClaudeAdapter.liveQueries].findLast((query) => onInstalledCli.includes(ClaudeAdapter.querySessions.get(query) ?? '')) : ClaudeAdapter.lastQuery
     if (!q) throw new Error(NO_SESSION_FOR_MODELS)
     return readClaudeModels(q)
   }

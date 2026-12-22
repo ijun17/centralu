@@ -135,7 +135,7 @@ test('Old conversation can still be read back through even after compaction', as
   await expect(page.getByTestId('msg-mark')).toContainText('compacted')
 
   const loaded = (sid: string) => (window as any).__store.getState().chat[sid].length
-  await expect.poll(() => page.evaluate(loaded, id)).toBe(50)
+  await expect.poll(() => page.evaluate(loaded, id)).toBe(101)
 
   await expect(async () => {
     await page.getByTestId('chat-stream').evaluate((el) => el.scrollTo({ top: 0 }))
@@ -296,8 +296,8 @@ test('A session whose events arrive first: an older-conversation path stands eve
   await expect(page.getByTestId('load-older')).toBeHidden()
   await expect(stream.getByTestId('msg-user').filter({ hasText: 'Make a note' })).toHaveCount(1)
   await openFolds(page)
-  await expect(stream.getByTestId('tool-card').filter({ hasText: 'Read note.md' })).toHaveCount(1)
-  await expect(stream.getByTestId('tool-card').filter({ hasText: 'Write note.md' })).toHaveCount(1)
+  await expect(stream.locator('[data-testid="tool-card"][data-call="r"]')).toHaveCount(1)
+  await expect(stream.locator('[data-testid="tool-card"][data-call="w"]')).toHaveCount(1)
 })
 
 test('New messages added to a session loaded from history do not collide with existing item numbers', async ({

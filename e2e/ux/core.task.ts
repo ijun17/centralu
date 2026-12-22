@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
+import { inboxRows } from '../fixtures/control.js'
 import { seedSshConfig } from '../fixtures/ssh-hosts.js'
 import { uxPending, uxTask } from './task.js'
 
@@ -118,7 +119,7 @@ uxTask({
     await u.until('the waiting list', () => expect(page.getByTestId('inbox')).toBeVisible())
     const id = await sessionId(page, APPROVING)
     await u.click(page.getByTestId(`inbox-approve-allow-${id}`), {
-      among: page.locator('[data-testid^="inbox-item-"]'),
+      among: inboxRows(page),
       label: `Allow on the waiting-list row "${APPROVING}"`,
     })
   },

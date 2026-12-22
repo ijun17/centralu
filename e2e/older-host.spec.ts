@@ -6,6 +6,7 @@ import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost,
 
 const PROJECT = 'p-older'
 const SESSION = 's-older'
+const FAILED = 's-failed'
 
 test('a window on an older host draws its sessions and a conversation without crashing', async ({ page }) => {
   test.setTimeout(60_000)
@@ -13,6 +14,9 @@ test('a window on an older host draws its sessions and a conversation without cr
   withStore(ws.db, (store) => {
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
     seedSession(store, PROJECT, SESSION, 'alpha')
+    seedSession(store, PROJECT, FAILED, 'gamma')
+    store.sessions.upsertSession({ ...store.sessions.listSessions().find((s) => s.id === FAILED)!, state: 'error' })
+    store.messages.appendMessages([{ sessionId: FAILED, seq: 1, role: 'system', kind: 'marker', payload: { type: 'error', error: { code: 'internal', message: 'boom', retryable: false } }, ts: Date.now() }])
     const at = Date.now() - 5_000
     store.mailbox.messages.insert(
       {
@@ -44,7 +48,7 @@ test('a window on an older host draws its sessions and a conversation without cr
       if (f.kind === 'event') older = { ...f, event: withoutDefaultedFields(NormalizedEvent, f.event) }
       const method = f.kind === 'res' && f.ok && f.id ? methods.get(f.id) : undefined
       if (method) older = { ...f, result: withoutDefaultedFields(RpcMethods[method].result, f.result) }
-      const after = JSON.stringify(older)
+      const after = JSON.stringify(older, (key, value: unknown) => (key === 'lastError' ? undefined : value))
       if (after !== before) stripped.add(method ?? String(f.kind))
       route.send(after)
     })
@@ -66,7 +70,8 @@ test('a window on an older host draws its sessions and a conversation without cr
 
     await page.getByTestId('counter').click()
     expect(stripped).toContain('mail.inbox')
-    await expect(page.locator('[data-testid^="mail-waiting-text-"]')).toHaveText('Which branch?')
+    await expect(page.locator('[data-testid^="mail-waiting-text-hub-"]')).toHaveText('Which branch?')
+    await expect(page.getByTestId(`mail-waiting-text-${FAILED}`)).toHaveText('gamma stopped with an error')
     await page.getByTestId('inbox-everything-toggle').click()
     await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
 

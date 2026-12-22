@@ -4,10 +4,10 @@ import type {
 
 export type AssistantSlice = {
   mcpProposals: { name: string; command: string; args: string[]; why?: string; at?: number }[]
-  refreshMcpProposals(): Promise<void>
+  refreshMcpProposals(first?: boolean): Promise<void>
   resolveMcpProposal(name: string, approve: boolean): Promise<void>
   skillProposals: { name: string; content: string; why?: string; at?: number }[]
-  refreshSkillProposals(): Promise<void>
+  refreshSkillProposals(first?: boolean): Promise<void>
   resolveSkillProposal(name: string, approve: boolean): Promise<void>
   assistantId: string | null
   assistantWaking: boolean

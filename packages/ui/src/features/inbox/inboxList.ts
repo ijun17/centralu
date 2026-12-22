@@ -1,15 +1,30 @@
-import { waitedAt, waitsOnAnswer, type InboxItem } from '@cc/core'
-import { chainRoot, inboxListing, type Interruption, type MailItem, type MailOpened, type SessionState } from '@cc/protocol/client'
+import type { InboxItem } from '@cc/core'
+import { chainRoot, inboxListing, needsAnswer, type Interruption, type MailItem, type MailOpened, type SessionState } from '@cc/protocol/client'
+import { inboxLine } from '../../store/inboxLine.js'
 
-export type WaitingRow = { kind: 'session'; item: InboxItem } | { kind: 'mail'; mail: MailItem }
+export type InboxRow = { mail: MailItem; about?: InboxItem }
 
-export function doneable(it: { state: SessionState; interruption?: Interruption | null }): boolean {
-  return it.state === 'error' || inboxListing(it) === 'unread'
+const party = (kind: 'centralu' | 'person') => ({ address: kind, kind, sessionId: null, name: null, state: null })
+
+const mailAbout = (it: InboxItem, now: number): MailItem => ({
+  id: it.id,
+  sender: party('centralu'),
+  to: party('person'),
+  body: inboxLine(it, now),
+  replyTo: null,
+  choice: null,
+  createdAt: it.waitingSince,
+  unread: it.unread || needsAnswer(it),
+  needsReply: false,
+  answered: false,
+  chainSize: 1,
+})
+
+export function doneable(it: { state: SessionState; interruption?: Interruption | null; arrival?: unknown }): boolean {
+  return it.state === 'error' || it.arrival !== undefined || inboxListing(it) === 'unread'
 }
 
-export const doneByKey = (row: WaitingRow | undefined): InboxItem | undefined => (row?.kind === 'session' && doneable(row.item) ? row.item : undefined)
-
-export const rowKeyOf = (row: WaitingRow): string => (row.kind === 'session' ? row.item.id : `mail:${row.mail.id}`)
+export const doneByKey = (row: InboxRow | undefined): InboxItem | undefined => (row?.about && doneable(row.about) ? row.about : undefined)
 
 export type InboxCursor = { key: string | null; row: number }
 
@@ -24,14 +39,12 @@ export function settleCursor(keys: readonly string[], at: InboxCursor, open: boo
   return key === at.key && row === at.row ? at : { key, row }
 }
 
-export const answersRow = (row: WaitingRow): boolean => row.kind === 'mail' || waitsOnAnswer(row.item)
+export const answersRow = (row: InboxRow): boolean => row.about === undefined || needsAnswer(row.about)
 
-const rowAt = (row: WaitingRow): number => (row.kind === 'mail' ? row.mail.createdAt : waitedAt(row.item))
-
-export function arrangeInbox(items: readonly InboxItem[], mail: { waiting: readonly MailItem[] } | null): WaitingRow[] {
-  const rows: WaitingRow[] = [...(mail?.waiting ?? []).map((m) => ({ kind: 'mail', mail: m }) as const), ...items.map((item) => ({ kind: 'session', item }) as const)]
-  const newest = (a: WaitingRow, b: WaitingRow) => rowAt(b) - rowAt(a)
-  return [...rows.filter(answersRow).sort(newest), ...rows.filter((r) => !answersRow(r)).sort(newest)]
+export function arrangeInbox(items: readonly InboxItem[], mail: { waiting: readonly MailItem[] } | null, now: number): InboxRow[] {
+  const rows: InboxRow[] = [...(mail?.waiting ?? []).map((m) => ({ mail: m })), ...items.map((about) => ({ mail: mailAbout(about, now), about }))]
+  rows.sort((a, b) => b.mail.createdAt - a.mail.createdAt)
+  return [...rows.filter(answersRow), ...rows.filter((r) => !answersRow(r))]
 }
 
 export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { sessionId: string | null; reply: boolean; waits: boolean } {
@@ -39,7 +52,7 @@ export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { s
   return { sessionId: (toPerson ? m.sender : m.to).sessionId, reply: toPerson && m.sender.kind !== 'centralu', waits: toPerson && m.needsReply }
 }
 
-export type PaneShows = { kind: 'session'; id: string } | { kind: 'mail'; mail: MailItem; thread: readonly MailItem[] }
+export type PaneShows = InboxRow & { thread: readonly MailItem[] }
 
 export type ChainRow = { latest: MailItem; size: number; unread: boolean; waits: MailItem | null }
 
@@ -59,20 +72,16 @@ export function mailChains(feed: readonly MailItem[], waiting: readonly MailItem
   return [...rows.values()].map(({ loaded: _loaded, ...row }) => row)
 }
 
-export const hasSession = (it: InboxItem): boolean => !it.proposal && !it.arrival
+export const rowOfMail = (rows: readonly InboxRow[], id: string): number => rows.findIndex((r) => r.mail.id === id)
 
-export const rowOfMail = (rows: readonly WaitingRow[], id: string): number => rows.findIndex((r) => r.kind === 'mail' && r.mail.id === id)
-
-export const openedLeft = (openedId: string | undefined, fromList: string | null, rows: readonly WaitingRow[]): boolean =>
+export const openedLeft = (openedId: string | undefined, fromList: string | null, rows: readonly InboxRow[]): boolean =>
   openedId !== undefined && openedId === fromList && rowOfMail(rows, openedId) < 0
 
-export function paneShows(opened: MailOpened | null, wide: boolean, row: WaitingRow | undefined, cover: string | null): PaneShows | null {
-  if (opened) return { kind: 'mail', mail: opened.mail, thread: opened.chain.length > 0 ? opened.chain : [opened.mail, ...opened.replies] }
-  if (!wide) return cover === null ? null : { kind: 'session', id: cover }
-  if (row?.kind === 'mail') return { kind: 'mail', mail: row.mail, thread: [row.mail] }
-  return row && hasSession(row.item) ? { kind: 'session', id: row.item.id } : null
+export function paneShows(opened: MailOpened | null, row: InboxRow | undefined): PaneShows | null {
+  if (opened) return { mail: opened.mail, thread: opened.chain.length > 0 ? opened.chain : [opened.mail, ...opened.replies] }
+  return row ? { ...row, thread: [row.mail] } : null
 }
 
 export function keyMailOf(shown: PaneShows | null): MailItem | null {
-  return shown?.kind === 'mail' && shown.mail.needsReply ? shown.mail : null
+  return shown?.mail.needsReply ? shown.mail : null
 }

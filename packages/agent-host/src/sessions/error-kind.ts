@@ -1,3 +1,5 @@
+import { failureSentence } from '@cc/protocol'
+
 export type ErrorKind = 'overloaded' | 'usage limit' | 'network' | 'refused' | 'other'
 
 const USAGE_LIMIT = /usage limit|rate.?limit|\b429\b|quota|limit reached|hit your limit/i
@@ -52,10 +54,6 @@ const NETWORK_WORDS = [
   /Connection failed: error sending request/i,
   /waiting for network/i,
 ]
-
-export function failureSentence(message: string): string {
-  return (message.split(/(?:^|[.\s])stderr:/)[0] ?? '').trim()
-}
 
 export function isNetworkFailure(message: string): boolean {
   const sentence = failureSentence(message)

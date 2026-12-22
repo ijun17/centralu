@@ -1,8 +1,5 @@
 import type { Interruption, InterruptionReason, SessionState } from './entities.js'
-import { isInTurn, isWaiting } from './session-state.js'
-import type { TurnBy } from './turn-who.js'
-
-export type { TurnBy }
+import { isInTurn } from './session-state.js'
 
 export type TurnStop =
   | { kind: 'wait'; interruption: Interruption }
@@ -29,10 +26,8 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
-export function inboxListing(s: { state: SessionState; interruption?: Interruption | null; turnBy?: TurnBy | null }): 'always' | 'unread' | 'never' {
-  if (s.interruption?.reason === 'reconnecting') return 'always'
-  if (s.interruption && (s.state === 'idle' || s.state === 'limited')) return 'unread'
-  if (s.state === 'waiting_input' && !s.interruption && s.turnBy === 'agentMail') return 'never'
-  if (s.state === 'waiting_input') return 'unread'
-  return isWaiting(s.state) ? 'always' : 'never'
+export function inboxListing(s: { state: SessionState; interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
+  if (s.interruption?.reason === 'reconnecting' || s.state === 'waiting_approval') return 'always'
+  if (s.interruption && !isInTurn(s.state)) return 'unread'
+  return s.state === 'error' ? 'always' : 'never'
 }

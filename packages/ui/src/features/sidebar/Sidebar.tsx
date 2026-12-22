@@ -17,6 +17,7 @@ import { EmptyState } from '../../components/EmptyState.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { UserApps } from './apps/UserApps.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
+import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
 
 export function Sidebar() {
   const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
@@ -35,6 +36,16 @@ export function Sidebar() {
   const addProject = useStore((s) => s.addProject)
   const setToast = useStore((s) => s.setToast)
   const [adding, setAdding] = useState(false)
+  const asideRef = useRef<HTMLElement>(null)
+  const { narrow, over } = useOver('sidebar', asideRef)
+  const hidden = useStore((s) => s.sidebarHidden)
+  const shown = narrow ? over : !hidden
+  const [was, setWas] = useState(shown)
+  const [moving, setMoving] = useState(false)
+  if (was !== shown) {
+    setWas(shown)
+    setMoving(true)
+  }
   const pickHere = async () => {
     setAdding(true)
     try {
@@ -49,9 +60,23 @@ export function Sidebar() {
 
   return (
     <aside
-      className="relative flex h-full shrink flex-col overflow-hidden border-r border-line bg-surface-side"
-      style={{ width, minWidth: SIDEBAR_MIN / zoom, ...SIDEBAR_VARS }}
+      ref={asideRef}
+      inert={!shown}
+      className={`flex h-full flex-col overflow-hidden border-line bg-surface-side ${
+        narrow
+          ? `absolute inset-y-0 left-0 z-30 border-r ${OVER_SLIDE} ${shown ? '' : '-translate-x-full opacity-0'}`
+          : `relative shrink ${moving ? 'transition-[width,min-width] duration-200 ease-out motion-reduce:transition-none' : ''} ${shown ? 'border-r' : ''}`
+      }`}
+      style={{
+        width: narrow ? `min(${width}px, 100% - 48px)` : shown ? width : 0,
+        minWidth: narrow || !shown ? 0 : SIDEBAR_MIN / zoom,
+        ...SIDEBAR_VARS,
+      }}
       data-testid="sidebar"
+      data-shown={shown}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget) setMoving(false)
+      }}
     >
       <ResizeHandle
         side="right"

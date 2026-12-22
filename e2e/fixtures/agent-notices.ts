@@ -89,7 +89,7 @@ export function agentNoticesTests(): void {
       await expect(marks).toHaveCount(2)
     })
 
-    test("Codex's notices say who speaks, what kind, and whose they are; Codex's words open on demand (#342)", async ({ page }) => {
+    test("Codex's notices say who speaks, what kind, and whose they are, start folded, and Codex's words open on demand (#342)", async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       const id = await newSession(page, 'alpha')
       await emit(page, id, CONFIG_READABLE)
@@ -103,7 +103,9 @@ export function agentNoticesTests(): void {
 
       await expect(config.getByTestId('notice-head')).toHaveText('Codex · config warning')
       await expect(config.getByTestId('notice-audience')).toHaveText('for you')
-      await expect(config.getByTestId('mark-toggle')).toHaveAttribute('aria-expanded', 'true')
+      await expect(config.getByTestId('mark-toggle')).toHaveAttribute('aria-expanded', 'false')
+      await expect(config.getByTestId('notice-summary')).toHaveCount(0)
+      await config.getByTestId('mark-toggle').click()
       await expect(config.getByTestId('notice-summary')).toHaveText('Codex ignored 2 settings in ~/.codex/config.toml')
       const items = config.getByTestId('notice-items').locator('li')
       await expect(items).toHaveText(['mcp_servers.plane.type', 'mcp_servers.playwright.type'])
@@ -131,6 +133,7 @@ export function agentNoticesTests(): void {
       await expect(hydration).not.toContainText('excludeTurns')
 
       await expect(unknown.getByTestId('notice-head')).toHaveText('Codex · warning')
+      await unknown.getByTestId('mark-toggle').click()
       await expect(unknown.getByTestId('notice-summary')).toHaveText('Exceeded skills context budget.')
       await expect(unknown.getByTestId('notice-original-toggle')).toHaveCount(0)
 
@@ -159,6 +162,8 @@ export function agentNoticesTests(): void {
 
       await reopen(page, id)
       await expect(marks).toHaveCount(3)
+      await expect(marks.nth(0).getByTestId('notice-head')).toHaveText('Codex · config warning')
+      await marks.nth(0).getByTestId('mark-toggle').click()
       await expect(marks.nth(0).getByTestId('notice-summary')).toHaveText('Codex ignored 2 settings in ~/.codex/config.toml')
       await expect(marks.nth(1).getByTestId('notice-audience')).toHaveText('for Centralu')
     })

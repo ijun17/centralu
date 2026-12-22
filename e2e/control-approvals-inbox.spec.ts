@@ -1,9 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
+import { setup, newSession, injectApproval, emitEvent, failTurn, inboxRows } from './fixtures/control.js'
 
-async function finishTurnUnread(page: Page, sessionIdx: number) {
-  await emitEvent(page, sessionIdx, { type: 'message_delta', role: 'assistant', text: 'done, over to you' })
-  await emitEvent(page, sessionIdx, { type: 'turn_complete' })
+async function failTurnOf(page: Page, sessionIdx: number) {
+  await failTurn(page, await page.evaluate((i) => [...(window as any).__mock.sessions.values()][i].id as string, sessionIdx))
 }
 
 test('Approval: pressing y on the card approves it', async ({ page }) => {
@@ -36,7 +35,7 @@ test('An approval from another session is answered on that session card via the 
 
   await expect(page.getByTestId('approval-banner')).toHaveCount(0)
   await page.getByTestId('counter').click()
-  await page.locator('[data-testid^="inbox-item-"]').first().click()
+  await inboxRows(page).first().click()
 
   await expect(page.getByTestId('approval-card')).toBeVisible()
   await expect(page.getByTestId('approval-detail')).toContainText('ls -la')
@@ -64,20 +63,25 @@ test('The waiting list drops down below the top-bar count', async ({ page }) => 
   expect(g.dx).toBeLessThan(24)
 })
 
-test('The global counter counts everything waiting as one, and brightness signals urgency', async ({
+test('The global counter counts the rows of the Inbox as one, a finished turn in none of them, and brightness signals urgency', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'A')
   await newSession(page, 'alpha', 'B')
+  await newSession(page, 'alpha', 'C')
 
   await injectApproval(page, 0, { kind: 'command', command: 'x', cwd: '/tmp' })
-  await finishTurnUnread(page, 1)
+  await emitEvent(page, 1, { type: 'turn_complete' })
+  await expect(page.getByTestId('count-waiting')).toHaveText('1')
+  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'answer')
+  await failTurnOf(page, 2)
 
   await expect(page.getByTestId('count-waiting')).toHaveText('2')
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.badge)).toBe(2)
   const capsule = page.getByTestId('counter-capsule')
   await expect(capsule).toHaveClass(/(^|\s)signal(\s|$)/)
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'approval')
+  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'error')
 })
 
 test('Control loop: clearing five waiting items using only the keyboard', async ({
@@ -94,7 +98,7 @@ test('Control loop: clearing five waiting items using only the keyboard', async 
     await newSession(page, proj, name)
   }
 
-  for (const idx of [1, 2, 4]) await finishTurnUnread(page, idx)
+  for (const idx of [1, 2, 4]) await failTurnOf(page, idx)
   await injectApproval(page, 0, { kind: 'command', command: 'npm run build', cwd: '/tmp/alpha' })
   await injectApproval(page, 3, { kind: 'command', command: 'pytest', cwd: '/tmp/beta' })
 
@@ -102,9 +106,9 @@ test('Control loop: clearing five waiting items using only the keyboard', async 
 
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('inbox')).toBeVisible()
-  const rows = page.locator('[data-testid^="inbox-item-"]')
+  const rows = inboxRows(page)
   await expect(rows).toHaveCount(5)
-  await expect(rows.first()).toContainText('Needs approval')
+  await expect(rows.first()).toContainText('asks for approval')
 
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press('Enter')
@@ -115,10 +119,10 @@ test('Control loop: clearing five waiting items using only the keyboard', async 
     await expect(page.getByTestId('approval-card')).toBeHidden()
     await page.keyboard.press('Meta+i')
   }
-  await expect(page.getByTestId('counter-capsule')).not.toHaveClass(/(^|\s)signal(\s|$)/)
+  await expect(page.getByTestId('counter')).not.toHaveAttribute('data-hop')
 
   for (let i = 0; i < 5; i++) {
-    const remaining = await page.locator('[data-testid^="inbox-item-"]').count()
+    const remaining = await inboxRows(page).count()
     if (remaining === 0) break
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('inbox')).toBeHidden()
@@ -132,14 +136,14 @@ test('Control loop: clearing five waiting items using only the keyboard', async 
 test('Inbox: a newer wait arriving above the cursor does not move the cursor to another session', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   for (const name of ['First task', 'Second task', 'Third task']) await newSession(page, 'alpha', name)
-  await finishTurnUnread(page, 0)
-  await finishTurnUnread(page, 1)
+  await failTurnOf(page, 0)
+  await failTurnOf(page, 1)
   await page.keyboard.press('Meta+i')
-  const rows = page.locator('[data-testid^="inbox-item-"]')
+  const rows = inboxRows(page)
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('Second task')
   await page.keyboard.press('ArrowDown')
-  await finishTurnUnread(page, 2)
+  await failTurnOf(page, 2)
   await expect(rows).toHaveCount(3)
   await expect(rows.first()).toContainText('Third task')
   await page.keyboard.press('d')
@@ -151,7 +155,7 @@ test('Inbox: a newer wait arriving above the cursor does not move the cursor to 
 
 test('The "jump to next waiting" shortcut goes from a session that waits for nothing to the one that waits (the order among several is in core inbox.test.ts)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'Awaiting-reply session')
+  await newSession(page, 'alpha', 'Finished session')
   await newSession(page, 'alpha', 'Awaiting-approval session')
   await emitEvent(page, 0, { type: 'turn_complete' })
   await injectApproval(page, 1, { kind: 'command', command: 'x', cwd: '/tmp' })
@@ -161,7 +165,7 @@ test('The "jump to next waiting" shortcut goes from a session that waits for not
     return [...(m as any).sessions.values()][0].id
   })
   await page.getByTestId(`session-row-${firstId}`).click()
-  await expect(page.getByTestId('session-name')).toContainText('Awaiting-reply session')
+  await expect(page.getByTestId('session-name')).toContainText('Finished session')
 
   await page.locator('body').click()
   await page.keyboard.press('Meta+Shift+a')
@@ -174,18 +178,18 @@ test('The inbox shortcut works right after sending a message (regression: the co
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task one')
   await newSession(page, 'alpha', 'task two')
-  for (const idx of [0, 1]) await finishTurnUnread(page, idx)
+  for (const idx of [0, 1]) await failTurnOf(page, idx)
 
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(2)
+  await expect(inboxRows(page)).toHaveCount(2)
 
   const composer = page.locator('[data-testid="prompt-input"]:not([data-testid="inbox"] *)')
   await page.keyboard.press('j')
   await expect(composer).toHaveValue('')
 
   await page.keyboard.press('d')
-  await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(1)
+  await expect(inboxRows(page)).toHaveCount(1)
   await expect(composer).toHaveValue('')
   expect(await page.evaluate(() => Object.keys((window as any).__store.getState().sessions).length)).toBe(2)
 })
@@ -198,13 +202,12 @@ test('Scrubbing up and down through 10 inbox items never pushes the cursor out o
   await page.evaluate(() => {
     const m = (window as any).__mock
     for (const id of m.sessions.keys()) {
-      m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done, over to you' })
-      m.emit({ type: 'turn_complete', sessionId: id })
+      m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
     }
   })
 
   await page.keyboard.press('Meta+i')
-  await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(10)
+  await expect(inboxRows(page)).toHaveCount(10)
 
   for (let i = 0; i < 15; i++) await page.keyboard.press('j')
   for (let i = 0; i < 15; i++) await page.keyboard.press('k')
@@ -220,8 +223,7 @@ test('The arrow keys keep the inbox row and the palette row they are on in view 
   await page.evaluate(() => {
     const m = (window as any).__mock
     for (const id of m.sessions.keys()) {
-      m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done, over to you' })
-      m.emit({ type: 'turn_complete', sessionId: id })
+      m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
     }
   })
   const cursorInView = (panel: string) =>
@@ -235,7 +237,7 @@ test('The arrow keys keep the inbox row and the palette row they are on in view 
     }, panel)
 
   await page.keyboard.press('Meta+i')
-  await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(10)
+  await expect(inboxRows(page)).toHaveCount(10)
   for (let i = 0; i < 9; i++) await page.keyboard.press('j')
   await expect.poll(() => cursorInView('inbox')).toBe(true)
   await page.keyboard.press('Escape')

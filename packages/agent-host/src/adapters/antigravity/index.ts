@@ -160,4 +160,9 @@ export class AntigravityAdapter extends AcpAdapter {
     super(profile, spawn)
     this.setup = profile.agySetup
   }
+
+  override readonly update = async (): Promise<null> => {
+    await this.setup.checkUpdate()
+    return null
+  }
 }

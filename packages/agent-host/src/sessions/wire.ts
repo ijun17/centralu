@@ -67,7 +67,7 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
     window: Later<WindowRpc>
     reader: Later<LinkedSessions>
     machineList: Later<() => MachineInfo[]>
-    versions: Later<{ installedNow(tool: ToolName): string | null }>
+    versions: Later<{ installedNow(tool: ToolName): string | null; readyToStart(tool: ToolName): Promise<void> }>
   }
   sleepAfterMs?: string
 }
@@ -342,6 +342,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     toolProblem: (...a) => toolRegistry.toolProblem(...a),
     usable: (...a) => toolRegistry.usable(...a),
+    detect: (...a) => toolRegistry.detect(...a),
     heirTool: (...a) => toolRegistry.heirTool(...a),
     refusal: (...a) => toolRegistry.refusal(...a),
     archiveBusy: (...a) => archive.trash.archiveBusy(...a),
@@ -370,6 +371,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
     versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
+    readyToStart: async (tool) => deps.late.versions.peek()?.readyToStart(tool),
     get worktreeRoot() {
       return worktreeRoot
     },

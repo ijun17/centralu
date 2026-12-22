@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { APP_VERSION, MOVE_IDLE_TO_NEW_CLI, applyOffer, installedUpdate } from '@cc/protocol/client'
+import { APP_VERSION, UPDATE_AGENT_CLIS, applyOffer, installedUpdate } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { toolMeta } from '../../store/selectors.js'
 import { applyWords, updateStateText, useRelaunchCheck, useUpdateCheckWhileOpen } from './apply-update.js'
@@ -93,6 +93,7 @@ export function AgentCliUpdates() {
   const installed = Object.entries(versions?.installed ?? {})
     .filter(([, v]) => v)
     .map(([tool, v]) => `${toolMeta(tools, tool).label} ${v}`)
+  const notUpdated = Object.entries(versions?.notUpdated ?? {})
   return (
     <SettingsGroup testId="settings-agent-versions" title="Agent CLIs">
       <SettingsRow
@@ -101,18 +102,22 @@ export function AgentCliUpdates() {
             {versions === null ? 'Agent CLIs: not checked yet' : installed.length > 0 ? `Installed: ${installed.join(' · ')}` : 'No agent CLI version found'}
           </span>
         }
+        hint={notUpdated.length > 0 && notUpdated.map(([tool, why]) => (
+          <p key={tool} className="break-words" data-testid={`agent-versions-not-updated-${tool}`}>
+            {toolMeta(tools, tool).label} was not updated: {why}
+          </p>
+        ))}
       />
       <SettingToggle
         checked={versions?.autoApply ?? true}
         disabled={versions === null}
         onChange={setAutoApply}
-        label={MOVE_IDLE_TO_NEW_CLI}
-        hint="A session restarts on the newer one once it is idle; its conversation continues."
+        label={UPDATE_AGENT_CLIS}
+        hint="Each CLI updates itself. Idle sessions then restart on the new version, and their conversations continue."
         more={
           <>
-            Each session runs its own agent process, which keeps the version it started with. With this on, a
-            session restarts on the newer one once it is not working, not waiting for you and not running background tasks.
-            The conversation continues, and a line in it says the session moved.
+            Centralu runs each CLI&apos;s own update command at startup and every six hours. A session restarts once it is not
+            working, not waiting for you and not running background tasks. A line in it says it moved.
           </>
         }
         testId="agent-versions-auto-apply"

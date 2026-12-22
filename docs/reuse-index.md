@@ -45,6 +45,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | error-message.ts |
 | `eventEnum` | `<const T extends readonly string[]>(values: T, fallback: T[number] \| undefined): EventEnum<T> \| OptionalEventEnum<T>` | events.ts |
+| `failureExcerpt` | `(message: string): string` | session-state.ts |
+| `failureSentence` | `(message: string): string` | session-state.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | theme.ts |
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | theme.ts |
@@ -55,7 +57,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |
-| `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null; turnBy?: TurnBy \| null }): 'always' \| 'unread' \| 'never'` | turn-stop.ts |
+| `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | entities/updates.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
@@ -81,6 +83,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
+| `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
@@ -180,11 +183,11 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `approvalNotes` | `(d: ApprovalDetail): string[]` | approval/approval.ts |
 | `arrangeGrid` | `(spans: readonly GridSpan[], width: number, height: number): GridArrangement` | grid/span.ts |
 | `arrangePanels` | `(present: readonly string[], saved: ProjectArrangement \| undefined): string[]` | grid/project.ts |
+| `arrivalOf` | `(c: Partial<Pick<InboxCandidate, 'pendingApproval' \| 'pendingQuestions' \| 'interruption'>> & Pick<InboxCandidate, 'state'>): Arrival \| null` | inbox/inbox.ts |
 | `autostartRow` | `(m: Pick<MachineInfo, 'autostart' \| 'name'>): AutostartRow \| null` | machines/machines.ts |
 | `awayNote` | `(m: Reached & Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | machines/machines.ts |
 | `backgroundCount` | `(all: readonly BackgroundTask[]): number` | session/background.ts |
-| `badgeCount` | `(counts: { approval: number; error: number }): number` | notify/notify.ts |
-| `buildInbox` | `(sessions: readonly InboxCandidate[], now: number): InboxItem[]` | inbox/inbox.ts |
+| `buildInbox` | `(candidates: readonly InboxCandidate[], now: number): InboxItem[]` | inbox/inbox.ts |
 | `bumpSeq` | `(s: SessionSummary, seq: number): SessionSummary` | session/reducer.ts |
 | `cacheHitRate` | `(w: Input): number \| null` | usage/cache.ts |
 | `cacheTooltipLine` | `(cache: CacheStats \| undefined): string \| null` | usage/cache.ts |
@@ -193,7 +196,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `cardName` | `(name: string): string` | approval/approval.ts |
 | `centraluUpdateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'centralu_update' }>): string` | approval/approval.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | grid/layout.ts |
-| `countWaiting` | `(sessions: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
+| `countWaiting` | `(candidates: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
 | `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `explainGridSpan` | `(placement: GridSpan \| undefined, setting: GridSpan \| undefined, recommended: GridSpan \| undefined): { span: GridSpan; from: GridSpanSource }` | grid/span.ts |
 | `findMatchingRule` | `(detail: ApprovalDetail, rules: readonly ApprovalRule[], ctx: { sessionId: string; projectId: string }): ApprovalRule \| null` | approval/approval.ts |
@@ -213,7 +216,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `interruptNotice` | `(all: readonly BackgroundTask[]): string \| null` | session/background.ts |
 | `isAppArrivalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isAway` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |
-| `isListedWaiting` | `(s: { state: SessionState; interruption?: Interruption \| null; turnBy?: TurnBy \| null } & ReadTracked): boolean` | inbox/inbox.ts |
+| `isListedWaiting` | `(s: { state: SessionState; interruption?: Interruption \| null } & ReadTracked): boolean` | inbox/inbox.ts |
 | `isMirrored` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |
 | `isProposalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isUnread` | `(s: ReadTracked): boolean` | unread/unread.ts |
@@ -224,17 +227,17 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
 | `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
 | `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
-| `mailNotification` | `(arrived: { from: MailParty; needsReply: boolean; preview: string }, ctx: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
+| `mailNotification` | `(arrived: ArrivedMail & { preview: string }, { appFocused, policy = DEFAULT_NOTIFY_POLICY }: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
+| `mailTitle` | `(m: ArrivedMail): string` | notify/notify.ts |
 | `markRead` | `(s: SessionSummary, seq: number): SessionSummary` | session/reducer.ts |
 | `matchesRule` | `(command: string, matcher: string): boolean` | approval/approval.ts |
 | `nextWaitingSession` | `(inbox: readonly InboxItem[], currentId: string \| null): string \| null` | inbox/inbox.ts |
 | `noteAppArrivals` | `(apps: readonly { key: string; projectId: string \| null; appId: string; title: string; asks: string[] }[], trusted: ReadonlySet<string>, seen: Readonly<Record<string, readonly string[]>>, now: number): { seen: Record<string, string[]>; arrived: AppArrival[] }` | inbox/inbox.ts |
-| `notificationFor` | `(session: { id: string; name: string; state: SessionState }, prevState: SessionState, ctx: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
 | `operationNote` | `(m: Pick<MachineInfo, 'operation'>): string \| null` | machines/machines.ts |
 | `packGrid` | `(spans: readonly GridSpan[], cols: number, room: GridSpan): { rows: number; cells: GridCell[] }` | grid/span.ts |
 | `parsePanelId` | `(id: string): { kind: 'session' \| 'app'; id: string } \| null` | grid/project.ts |
 | `partyLive` | `(p: Pick<MailParty, 'state'>, live?: string \| null): PartyLive \| null` | inbox/mail-party.ts |
-| `partyName` | `(p: MailParty): string` | inbox/mail-party.ts |
+| `partyName` | `(p: Pick<MailParty, 'kind' \| 'name' \| 'address'>): string` | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | machines/add-machine.ts |
@@ -270,8 +273,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `versionPrompt` | `(m: Pick<MachineInfo, 'name' \| 'status' \| 'versions'> & Partial<Pick<MachineInfo, 'command' \| 'shell'>>): VersionPrompt \| null` | machines/machines.ts |
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | grid/layout.ts |
-| `waitedAt` | `(s: { waitingSince: number \| null }): number` | inbox/inbox.ts |
-| `waitsOnAnswer` | `(it: Pick<InboxCandidate, 'state' \| 'proposal'>): boolean` | inbox/inbox.ts |
 | `windowSpanRoom` | `(width: number, height: number): GridSpan` | grid/span.ts |
 | `withOrder` | `(present: readonly string[], saved: ProjectArrangement \| undefined, order: readonly string[]): ProjectArrangement` | grid/project.ts |
 | `withPanel` | `(present: readonly string[], saved: ProjectArrangement \| undefined, id: string, add: boolean): ProjectArrangement` | grid/project.ts |

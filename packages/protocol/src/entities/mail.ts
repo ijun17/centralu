@@ -29,6 +29,7 @@ export const MailItem = z.object({
   answered: z.boolean().default(false),
   rootId: z.string().optional(),
   chainSize: z.number().default(1),
+  kind: z.enum(['ask', 'answer', 'note']).optional().catch(undefined),
 })
 export type MailItem = z.infer<typeof MailItem>
 

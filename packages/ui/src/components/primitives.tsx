@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { SHUTDOWN_WORDS, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { useCapability } from '../app/PlatformProvider.jsx'
-import { formatDuration, formatWhen } from '../app/format.js'
+import { formatWhen } from '../app/format.js'
 import { useAnchoredPlacement } from './anchored.js'
 
 const SIGNAL: Record<SessionState, { glyph: string; tone: string; label: string }> = {
@@ -33,7 +33,9 @@ export function interruptionLabel(i: Pick<Interruption, 'reason'>): string {
   }
 }
 
-const waitedFor = (at: number, now: number): string => (at <= now ? 'soon' : `at ${formatWhen(at, now)}`)
+export const waitedFor = (at: number, now: number): string => (at <= now ? 'soon' : `at ${formatWhen(at, now)}`)
+
+export const gaveUpWords = (tries: number): string => `Centralu gave up after ${tries} ${tries === 1 ? 'try' : 'tries'}`
 
 export function turnStopLabel(stop: TurnStop, now: number): string {
   switch (stop.kind) {
@@ -43,7 +45,7 @@ export function turnStopLabel(stop: TurnStop, now: number): string {
     }
     case 'stopped': {
       const reset = stop.resetAt !== undefined ? ` · resets ${waitedFor(stop.resetAt, now)}` : ''
-      const gaveUp = stop.gaveUpAfter !== undefined ? ` · Centralu gave up after ${stop.gaveUpAfter} ${stop.gaveUpAfter === 1 ? 'try' : 'tries'}` : ''
+      const gaveUp = stop.gaveUpAfter !== undefined ? ` · ${gaveUpWords(stop.gaveUpAfter)}` : ''
       return `${interruptionLabel(stop)}${reset}${gaveUp}`
     }
     case 'error':
@@ -82,14 +84,6 @@ export function Kbd({
       {mod ? keys.mod : alt ? keys.alt : children}
     </kbd>
   )
-}
-
-export const formatWaiting = (ms: number): string => formatDuration(ms, { coarse: true })
-
-export function waitingTone(ms: number): string {
-  if (ms > 10 * 60_000) return 'text-ink-signal'
-  if (ms > 3 * 60_000) return 'text-ink'
-  return 'text-ink-faint'
 }
 
 export function Tooltip({

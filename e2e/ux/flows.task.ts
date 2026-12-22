@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
-import { unstar } from '../fixtures/control.js'
+import { inboxRows, unstar } from '../fixtures/control.js'
 
 const OPEN = 'Finish the collapsed composer'
 const QUESTION = 'Pick the hero copy'
 const DONE = 'Optimize images'
+const MAILED = 'How should I handle that?'
 
 async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
@@ -102,7 +103,7 @@ uxTask({
   task: 'Open a file the agent named',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007)'],
+  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007); a folded card shows only its name, so opening it is another (#2985)'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(
@@ -121,10 +122,11 @@ uxTask({
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('fold-line').last())
+    await u.click(page.getByTestId('tool-card').getByTestId('tool-card-toggle'))
     await u.click(page.getByTestId('tool-card').getByTestId('file-link'))
   },
   goal: viewing,
-  budget: { operators: 9, M: 2, seconds: 5.6 },
+  budget: { operators: 13, M: 3, seconds: 8.4 },
 })
 
 uxTask({
@@ -303,10 +305,10 @@ uxTask({
   notes: ['The Inbox count in the top bar opens the list with the mail beside it, where a numbered row answers it (#2229, B17: the pane beside the list follows the cursor); before, a card in the list took the press. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
-    await page.evaluate(() => {
+    await page.evaluate((body) => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
-    })
+      ;(window as any).__mock.seedMail({ from, body, choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
+    }, MAILED)
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
@@ -314,7 +316,7 @@ uxTask({
     await u.until('the choices', () => expect(choices).toBeVisible())
     await u.click(choices, { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
   },
-  goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
+  goal: async (page) => expect(inboxRows(page).filter({ hasText: MAILED })).toHaveCount(0),
   budget: { operators: 9, M: 2, seconds: 6.0 },
 })
 
@@ -326,21 +328,21 @@ uxTask({
   notes: ['The Inbox count in the top bar opens the list with the mail beside it, and the reply box under it takes the words (#2327, B17); before, a field on the card in the list took them. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
-    await page.evaluate(() => {
+    await page.evaluate((body) => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
-    })
+      ;(window as any).__mock.seedMail({ from, body, choices: ['Keep the old format', 'Switch now'] })
+    }, MAILED)
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
     await u.fill(page.getByTestId('mail-reply'), 'Neither: ask the owner')
     await u.click(page.getByTestId('mail-send'))
   },
-  goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
+  goal: async (page) => expect(inboxRows(page).filter({ hasText: MAILED })).toHaveCount(0),
   budget: { operators: 38, M: 2, seconds: 15.0 },
 })
 
-async function finishedTurns(page: Page): Promise<string[]> {
+async function failedTurns(page: Page): Promise<string[]> {
   await demo(page)
   return page.evaluate(async () => {
     const w = window as any
@@ -355,47 +357,47 @@ async function finishedTurns(page: Page): Promise<string[]> {
       await w.__mock.agents.rename(s.id, name)
       w.__mock.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
       w.__mock.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: said })
-      w.__mock.emit({ type: 'turn_complete', sessionId: s.id })
+      w.__mock.emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'the API key is not valid', retryable: false } })
       ids.push(s.id)
     }
     return ids
   })
 }
 
-const finishedIds = (page: Page) =>
+const failedIds = (page: Page) =>
   page.evaluate(() => Object.values((window as any).__store.getState().sessions as Record<string, { id: string; name: string }>).filter((s) => ['Move the dialogs', 'Probe start-up', 'Tidy the tests'].includes(s.name)).map((s) => s.id))
 
 uxTask({
-  id: 'clear-finished.mouse',
-  task: 'Clear three finished turns from the Inbox',
+  id: 'clear-failed.mouse',
+  task: 'Clear three failed turns from the Inbox',
   path: 'mouse',
   access: 'discoverable',
   notes: ['Done on each row of the Inbox list (#669); the pane beside the list shows the cursor\'s row and marks nothing read (B17)'],
-  start: async (page) => void (await finishedTurns(page)),
+  start: async (page) => void (await failedTurns(page)),
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
-    for (const id of await finishedIds(page)) {
+    for (const id of await failedIds(page)) {
       await u.until('the row', () => expect(page.getByTestId(`inbox-done-${id}`)).toBeVisible())
-      await u.click(page.getByTestId(`inbox-done-${id}`), { among: page.locator('[data-testid^="inbox-item-"]') })
+      await u.click(page.getByTestId(`inbox-done-${id}`), { among: inboxRows(page) })
     }
   },
   goal: async (page) => {
-    for (const id of await finishedIds(page)) await expect(page.getByTestId(`inbox-item-${id}`)).toHaveCount(0)
+    for (const id of await failedIds(page)) await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
   },
   budget: { operators: 19, M: 4, seconds: 12.1 },
 })
 
 uxTask({
-  id: 'read-finished.mouse',
-  task: 'Read what a finished turn said, from the Inbox',
+  id: 'read-failed.mouse',
+  task: 'Read what a failed turn said, from the Inbox',
   path: 'mouse',
   access: 'discoverable',
   notes: ['A press on the row shows its conversation beside the list (B17); before, the row took the person to the session and closed the Inbox'],
-  start: async (page) => void (await finishedTurns(page)),
+  start: async (page) => void (await failedTurns(page)),
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
-    const [id] = await finishedIds(page)
-    await u.click(page.getByTestId(`inbox-item-${id}`), { among: page.locator('[data-testid^="inbox-item-"]') })
+    const [id] = await failedIds(page)
+    await u.click(page.getByTestId(`mail-waiting-${id}`), { among: inboxRows(page) })
   },
   goal: async (page) => expect(page.getByTestId('inbox-right')).toContainText('Moved the three dialogs to the shared Modal'),
   budget: { operators: 11, M: 2, seconds: 6.3 },

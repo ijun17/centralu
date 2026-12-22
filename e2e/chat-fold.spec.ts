@@ -119,7 +119,7 @@ test('a decided approval, a marker, an image and an app view stay on the page an
   await expect(page.getByTestId('msg-mark')).toContainText('usage limit')
   await expect(page.getByTestId('msg-image-missing')).toBeVisible()
   await expect(page.getByTestId('tool-card')).toHaveCount(1)
-  await expect(page.getByTestId('tool-card')).toContainText('viewer call')
+  await expect(page.getByTestId('tool-card')).toHaveAttribute('data-call', 'c7')
   await expect(page.getByTestId('msg-reasoning')).toHaveCount(0)
 })
 
@@ -131,7 +131,7 @@ test('a question waiting on the person is on the page, not in the run before it'
 
   await expect(page.getByTestId('fold-line')).toHaveCount(1)
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
-  await expect(page.getByText('What should we have for lunch?')).toBeVisible()
+  await expect(page.getByTestId('question-card').getByText('What should we have for lunch?')).toBeVisible()
 })
 
 test("a live run's line says the step it is on, and marks a failed call", async ({ page }) => {
@@ -164,7 +164,7 @@ test('a search hit inside a folded run opens it, and closing it again is allowed
 
   await page.evaluate((s) => (window as any).__store.getState().openSearchHit(s, 4), sid)
   await expect(page.getByTestId('tool-card')).toHaveCount(2)
-  await expect(page.locator('[data-search-hit="true"]')).toContainText('the needle')
+  await expect(page.locator('[data-search-hit="true"]').getByTestId('tool-card-title')).toHaveText('the needle')
 
   await page.getByTestId('fold-line').click()
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
@@ -182,12 +182,12 @@ test('an opened run stays open when the list detaches it on a scroll away and ba
   const first = page.locator('[data-testid=fold-line][data-fold-at="2"]')
   await expect(first).toContainText('1 thought · 1 tool')
   await first.click()
-  await expect(page.getByText('early tool')).toBeVisible()
+  await expect(page.getByText('Early thought')).toBeVisible()
 
   await stream.evaluate((el) => (el.scrollTop = el.scrollHeight))
-  await expect(page.getByText('early tool')).toHaveCount(0)
+  await expect(page.getByText('Early thought')).toHaveCount(0)
   await stream.evaluate((el) => (el.scrollTop = 0))
-  await expect(page.getByText('early tool')).toBeVisible()
+  await expect(page.getByText('Early thought')).toBeVisible()
   await expect(first).toHaveAttribute('aria-expanded', 'true')
 
   await newSession(page, 'alpha', 'second')
@@ -195,7 +195,7 @@ test('an opened run stays open when the list detaches it on a scroll away and ba
   await seed(page, sid, rows)
   await stream.evaluate((el) => (el.scrollTop = 0))
   await expect(first).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByText('early tool')).toBeVisible()
+  await expect(page.getByText('Early thought')).toBeVisible()
 })
 
 test('opening a run keeps the line where it was under the pointer', async ({ page }) => {

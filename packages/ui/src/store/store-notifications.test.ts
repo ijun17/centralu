@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, UpdateStatus } from '@cc/protocol'
 import { NO_PATH } from '@cc/protocol'
-import { countWaiting } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { appliedVersionsText, messagesToChat, useStore } from './store.js'
-import { computeInbox } from './inbox.js'
+import { computeInbox, inboxCounts } from './inbox.js'
 import { holdList, resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -26,13 +25,13 @@ describe('a store listener that throws during a conversation event (#2070)', () 
       useStore.subscribe((st) => void seen.push(st.sessions[s]!.state)),
     ]
     try {
-      useStore.getState().dispatchEvent({ sessionId: s, type: 'state_change', state: 'waiting_approval' })
+      useStore.getState().dispatchEvent({ sessionId: s, type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'make', cwd: '/' } })
     } finally {
       for (const stop of stops) stop()
       vi.restoreAllMocks()
     }
     expect(seen).toContain('waiting_approval')
-    expect(useStore.getState().notices.filter((n) => n.sessionId === s).map((n) => n.kind)).toEqual(['approval'])
+    expect(useStore.getState().raised).toEqual([{ id: s, line: expect.stringContaining('asks for approval') }])
     const thrown = later.flatMap((f) => {
       try {
         f()
@@ -231,7 +230,7 @@ describe('update status (#43)', () => {
 
 describe('agent CLI versions (#297)', () => {
   it('the installed versions reach the store though they belong to no session', () => {
-    useStore.getState().dispatchEvent({ type: 'agent_versions', status: { installed: { claude: '2.1.290' }, autoApply: true, checkedAt: 1 } })
+    useStore.getState().dispatchEvent({ type: 'agent_versions', status: { installed: { claude: '2.1.290' }, autoApply: true, checkedAt: 1, notUpdated: {} } })
     expect(useStore.getState().agentVersions?.installed.claude).toBe('2.1.290')
   })
 
@@ -335,12 +334,12 @@ describe('MCP server suggestions', () => {
     })
   })
 
-  it('a reconnect re-reads both lists: a broadcast lost in the gap leaves no stale card, count or badge', async () => {
+  it('a reconnect re-reads both lists: a broadcast lost in the gap leaves no stale card or count', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.saveProposal({ mcp: { name: 'playwright', command: 'npx', args: [] } })
     await vi.waitFor(() => expect(useStore.getState().mcpProposals).toHaveLength(1))
-    expect(mock.badge).toBe(1)
+    expect(inboxCounts(useStore.getState()).total).toBe(1)
 
     mock.mcpProposalList.splice(0)
     mock.skillProposalList.push({ name: 'weekly-report', content: 'a summary every Friday' })
@@ -353,7 +352,7 @@ describe('MCP server suggestions', () => {
       expect(useStore.getState().skillProposals.map((p) => p.name)).toEqual(['weekly-report'])
       expect(computeInbox(useStore.getState()).map((i) => i.proposal?.name)).toEqual(['weekly-report'])
     })
-    expect(mock.badge).toBe(1)
+    expect(inboxCounts(useStore.getState()).total).toBe(1)
   })
 
   it('one broadcast re-reads both lists, whichever tool or command made the change', async () => {
@@ -437,8 +436,7 @@ describe('pending proposals wait on the person', () => {
       ['waiting_approval', 'playwright'],
       ['waiting_approval', 'weekly-report'],
     ])
-    expect(countWaiting([...items])).toMatchObject({ approval: 2 })
-    expect(mock.badge).toBe(2)
+    expect(inboxCounts(useStore.getState())).toEqual({ total: 2, answers: 2, stops: 0 })
 
     await useStore.getState().openWaiting(items[0]!.id)
     await vi.waitFor(() => expect(useStore.getState().view).toBe('assistant'))
@@ -453,7 +451,7 @@ describe('pending proposals wait on the person', () => {
     await useStore.getState().resolveMcpProposal('playwright', false)
 
     expect(computeInbox(useStore.getState())).toEqual([])
-    expect(mock.badge).toBe(0)
+    expect(inboxCounts(useStore.getState()).total).toBe(0)
   })
 })
 

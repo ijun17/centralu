@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { buildInbox, countWaiting, isAway, type InboxItem, type WaitingCounts } from '@cc/core'
+import { buildInbox, isAway, type InboxItem, type WaitingCounts } from '@cc/core'
 import { openProjectOf, useStore, type AppState } from './store.js'
 import type { ToolDescriptor, ToolName, ToolStatus } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
-import { candidates } from './inbox.js'
+import { candidates, inboxCounts } from './inbox.js'
 import { machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
 
 export function useTools(): ToolStatus[] {
@@ -43,7 +43,7 @@ export function useInbox(now: number): InboxItem[] {
 }
 
 export function useCounts(): WaitingCounts {
-  return useStore(useShallow((s) => countWaiting(candidates(s))))
+  return useStore(useShallow(inboxCounts))
 }
 
 export function useSessionsOf(projectId: string): SessionSummary[] {

@@ -18,11 +18,14 @@ import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
 import type { ToolRecords } from './folder-records.js'
+import type { UpdateRun } from './self-update.js'
 
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'
 export * from './contract/tool-contract.js'
+
+export type NpmCli = { package: string; path(): string | null; notWithPnpm?: string }
 
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
 
@@ -103,7 +106,6 @@ export interface ToolSetupControl {
   signIn(): ToolSetup
   cancelSignIn(): Promise<ToolSetup>
   onChange(listener: (setup: ToolSetup) => void): () => void
-  checkUpdate?(): Promise<boolean>
 }
 
 export type EventSink = (event: NormalizedEvent) => void
@@ -178,6 +180,8 @@ export interface AgentAdapter {
   detect(): Promise<DetectResult>
   readonly setup?: ToolSetupControl
   installedVersion?(): Promise<string | null>
+  update?(run: UpdateRun): Promise<string | null>
+  readonly npm?: NpmCli
   createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle>
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
 
@@ -197,7 +201,7 @@ export interface AgentAdapter {
 
   account?(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }>
 
-  listModels?(): Promise<ModelOption[]>
+  listModels?(onInstalledCli?: readonly string[]): Promise<ModelOption[]>
 
   settle?(): Promise<void>
 }

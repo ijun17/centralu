@@ -1,4 +1,4 @@
-import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
@@ -11,7 +11,7 @@ export type PreferenceChanges = {
   lineHeight?: LineHeight
   idleSleepMinutes?: number | 'never'
   autoUpdate?: boolean
-  moveIdleSessionsToNewAgentCli?: boolean
+  updateAgentClis?: boolean
   sendWithModifierEnter?: boolean
   continueAfterLimit?: boolean
   continueOnNetwork?: boolean
@@ -107,6 +107,10 @@ export type PreferencesFlowHost = { readonly window: WindowPort<PreferencesMetho
 const UPDATE_CARD =
   'Turn on "Automatic updates"? From then on this computer checks for a newer Centralu, installs it by itself as soon as one is published, ' +
   'and the desktop window relaunches into it when nothing is busy, without asking again. You can turn it off in Settings, Updates.'
+
+const UPDATE_CLIS_CARD =
+  `Turn on "${UPDATE_AGENT_CLIS}"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, ` +
+  'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.'
 
 const THEME_FILE_MAX_BYTES = 256 * 1024
 
@@ -243,7 +247,7 @@ export class PreferencesFlow {
         const silences = muting && current.approval !== false
         if (turning || silences) {
           const stop = turning
-            ? 'Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, ' +
+            ? 'Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, ' +
               'so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.'
             : ''
           const sound = silences
@@ -313,12 +317,18 @@ export class PreferencesFlow {
           }
         }
       }
-      if (changes.moveIdleSessionsToNewAgentCli !== undefined) {
-        const enabled = changes.moveIdleSessionsToNewAgentCli
-        await attempt('agentVersions', async () => {
-          const now = await call('agents.setAutoApplyVersions', { enabled })
-          return this.texts.agentVersions(now.autoApply)
-        })
+      if (changes.updateAgentClis !== undefined) {
+        const enabled = changes.updateAgentClis
+        const already = enabled && (await call('agents.versions', { force: false }).then((now) => now.autoApply, () => false))
+        const refused = enabled && !already ? await this.ask(sessionId, UPDATE_CLIS_CARD, signal, 'update') : null
+        if (already) done.push(this.texts.agentVersions(true))
+        else if (refused) failed.push(this.texts.failed('agentVersions', refused))
+        else {
+          await attempt('agentVersions', async () => {
+            const now = await call('agents.setAutoApplyVersions', { enabled })
+            return this.texts.agentVersions(now.autoApply)
+          })
+        }
       }
 
       if (changes.deleteThemeFile !== undefined) {

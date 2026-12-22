@@ -9,15 +9,14 @@ function quoted(text: string): ReactNode[] {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <span key={i} className="text-ink-muted">{part}</span> : part))
 }
 
-export function NoticeMark({ notice }: { notice: NoticeLine }) {
-  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} />
+export function NoticeMark({ notice, sessionId }: { notice: NoticeLine; sessionId: string }) {
+  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} sessionId={sessionId} />
   const shown = audienceShown(notice)
   return (
     <MarkLine
       icon={<MarkIcon kind="notice" />}
       data-mark="notice"
       data-notice-audience={notice.audience ?? ''}
-      open={notice.audience !== 'centralu'}
       folded={<Explanation notice={notice} />}
     >
       <span className="text-ink-muted" data-testid="notice-head">

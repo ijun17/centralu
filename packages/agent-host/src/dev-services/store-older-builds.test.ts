@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inboxListing, sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
+import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from './store.js'
 
 const dirs: string[] = []
@@ -218,7 +218,6 @@ describe('what started a turn, across a rollback (v84, #2816)', () => {
     db.prepare(`UPDATE sessions SET state = 'waiting_input' WHERE id = 's1'`).run()
     store.messages.appendMessages([said(2)])
     expect(turnBy()).toBeNull()
-    expect(inboxListing({ state: 'waiting_input', turnBy: turnBy() })).toBe('unread')
     db.close()
   })
 })

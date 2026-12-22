@@ -17,7 +17,7 @@ describe('a mail’s marks', () => {
 
 describe('a mail’s choices', () => {
   it('ask for a pick while open, then say what became of them', () => {
-    expect(choicesLabel(false, false, true)).toBe('Choose one')
+    expect(choicesLabel(false, false, true)).toBe('Waiting for your answer')
     expect(choicesLabel(true, true, false)).toBe('You chose')
     expect(choicesLabel(true, false, false)).toBe('Answered')
     expect(choicesLabel(false, false, false)).toBe('Not answered')

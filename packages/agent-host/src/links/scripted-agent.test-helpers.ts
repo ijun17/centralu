@@ -1,5 +1,5 @@
 import type { AdapterCapabilities, ApprovalDecision, Attachment, QuestionAnswer, ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle, type SessionToolCalls } from '../adapters/contract.js'
 
 class ScriptedHandle implements SessionHandle {
   readonly externalId: string
@@ -23,6 +23,7 @@ class ScriptedHandle implements SessionHandle {
     private readonly immediate = false,
     private readonly queueBehind = false,
     holdNext = false,
+    private readonly tools?: SessionToolCalls,
   ) {
     this.externalId = `scripted-${sessionId}`
     this.hold = holdNext
@@ -78,6 +79,15 @@ class ScriptedHandle implements SessionHandle {
       this.open = false
       this.emit({ type: 'limit_reached', sessionId: this.sessionId, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString(), windowMins: 300 })
       this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
+      return
+    }
+    if (/fail the turn/i.test(said)) {
+      this.open = false
+      this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message: 'scripted failure', retryable: false } })
+      return
+    }
+    if (/mail the person/i.test(said) && this.tools) {
+      void this.tools.run('mail', { action: 'send', args: { to: 'person', kind: 'note', text: 'The parser is ported.' } }).then((r) => this.say(r.text))
       return
     }
     if (/\blong job\b/i.test(said) || said.includes('Continue where you stopped')) {
@@ -191,7 +201,7 @@ export class ScriptedAdapter implements AgentAdapter {
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
     this.created.push(opts.sessionId)
-    const handle = new ScriptedHandle(opts.sessionId, emit, this.immediate, this.queueBehind, this.holdNext)
+    const handle = new ScriptedHandle(opts.sessionId, emit, this.immediate, this.queueBehind, this.holdNext, opts.centraluTools)
     this.handles.set(opts.sessionId, handle)
     return handle
   }

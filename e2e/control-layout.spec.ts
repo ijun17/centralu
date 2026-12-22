@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { setup, newSession } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
+function windowButtonsBar(): number {
+  const rust = readFileSync(fileURLToPath(new URL('../apps/desktop/src-tauri/src/traffic_lights.rs', import.meta.url)), 'utf8')
+  return Number(/const HEADER_H: f64 = ([\d.]+);/.exec(rust)![1])
+}
+
 test('The layout does not break even in a narrow window (L4-4)', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 })
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -32,13 +37,75 @@ for (const [width, session] of [
     if (narrow) expect(pane.width).toBeGreaterThanOrEqual(session)
     else expect(Math.round(pane.width)).toBe(session)
     expect(pane.x + pane.width).toBeLessThanOrEqual(width)
-    const sidebar = (await page.getByTestId('sidebar').boundingBox())!
-    expect(sidebar.x).toBeGreaterThanOrEqual(0)
-    expect(sidebar.width).toBeGreaterThanOrEqual(180)
+    if (narrow) {
+      await expect(page.getByTestId('sidebar')).toHaveAttribute('data-shown', 'false')
+    } else {
+      const sidebar = (await page.getByTestId('sidebar').boundingBox())!
+      expect(sidebar.x).toBeGreaterThanOrEqual(0)
+      expect(sidebar.width).toBeGreaterThanOrEqual(180)
+    }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     expect(overflow).toBe(false)
   })
 }
+
+test('⌘B hides the sidebar completely and the session takes its room; the header button brings it back, and the choice is kept (#2985)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'task')
+  const sidebar = page.getByTestId('sidebar')
+  const paneX = async () => (await page.getByTestId('session-view').boundingBox())!.x
+  const before = await paneX()
+  expect(before).toBeGreaterThanOrEqual(180)
+
+  await page.keyboard.press('ControlOrMeta+b')
+  await expect(sidebar).toHaveAttribute('data-shown', 'false')
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeLessThan(1)
+  await expect.poll(paneX).toBeLessThan(1)
+  expect(await sidebar.evaluate((el) => (el as HTMLElement).inert)).toBe(true)
+  await expect(page.getByTestId('evidence-panel')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.workspaceSnapshot?.sidebarHidden)).toBe(true)
+
+  await page.getByTestId('sidebar-toggle').click()
+  await expect(sidebar).toHaveAttribute('data-shown', 'true')
+  await expect.poll(paneX).toBe(before)
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.workspaceSnapshot?.sidebarHidden)).toBe(false)
+})
+
+test('In a narrow window the sidebar and the evidence panel open over the session, which keeps its size, and close on a pick or a press outside (#2985)', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 720 })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const first = await newSession(page, 'alpha', 'first')
+  await newSession(page, 'alpha', 'second')
+  const sidebar = page.getByTestId('sidebar')
+  const pane = async () => {
+    const box = (await page.getByTestId('session-view').boundingBox())!
+    return { x: Math.round(box.x), width: Math.round(box.width) }
+  }
+  await expect.poll(async () => (await pane()).x).toBe(0)
+  const view = (await page.getByTestId('session-view').boundingBox())!
+  const docked = await pane()
+  await expect(sidebar).toHaveAttribute('data-shown', 'false')
+
+  await page.getByTestId('sidebar-toggle').click()
+  await expect(sidebar).toHaveAttribute('data-shown', 'true')
+  await expect.poll(async () => (await sidebar.boundingBox())!.x).toBe(0)
+  expect(await pane()).toEqual(docked)
+  await page.getByTestId(`session-row-${first}`).click()
+  await expect(sidebar).toHaveAttribute('data-shown', 'false')
+  await expect(page.getByTestId('chat-stream')).toContainText('first')
+
+  await page.keyboard.press('ControlOrMeta+b')
+  await expect(sidebar).toHaveAttribute('data-shown', 'true')
+  await page.mouse.click(view.x + view.width - 20, view.y + view.height / 2)
+  await expect(sidebar).toHaveAttribute('data-shown', 'false')
+
+  await page.getByTestId('evidence-open').click()
+  await expect(page.getByTestId('evidence-panel')).toBeVisible()
+  expect(await pane()).toEqual(docked)
+  await page.mouse.click(view.x + 20, view.y + view.height / 2)
+  await expect(page.getByTestId('evidence-panel')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.sidebarHidden ?? false)).toBe(false)
+})
 
 test('Window drag regions and blocked overscroll (M2.5 window issue)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -102,8 +169,7 @@ test('The count sits vertically centered inside the top bar', async ({ page }) =
   await setup(page, { projects: ['/tmp/alpha'] })
   const bar = page.getByTestId('app-header')
   const box = (await bar.boundingBox())!
-  const rust = readFileSync(fileURLToPath(new URL('../apps/desktop/src-tauri/src/traffic_lights.rs', import.meta.url)), 'utf8')
-  const headerH = Number(/const HEADER_H: f64 = ([\d.]+);/.exec(rust)![1])
+  const headerH = windowButtonsBar()
   expect(box.height).toBeLessThanOrEqual(headerH + 1)
   expect(box.y).toBe(0)
 
@@ -111,6 +177,20 @@ test('The count sits vertically centered inside the top bar', async ({ page }) =
   const top = count.y - box.y
   const bottom = box.y + box.height - (count.y + count.height)
   expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1.5)
+})
+
+test("every icon in the top bar is centred on the window buttons' line", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const headerH = windowButtonsBar()
+  const centres = await page.getByTestId('app-header').evaluate((bar) => {
+    const top = bar.getBoundingClientRect().top
+    return [...bar.querySelectorAll('[data-testid="nav-back"] svg, [data-testid="nav-forward"] svg, [data-testid="counter"] svg, [data-testid="open-settings"] svg')].map((svg) => {
+      const r = svg.getBoundingClientRect()
+      return r.top - top + r.height / 2
+    })
+  })
+  expect(centres).toHaveLength(4)
+  expect(centres).toEqual(centres.map(() => headerH / 2))
 })
 
 test('a right-click on a resize handle does not start a drag that follows the pointer', async ({ page }) => {

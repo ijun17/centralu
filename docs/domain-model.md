@@ -75,7 +75,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 ### 1.4 Screens
 
 - **Focus view**: the main layout, the sidebar plus one session.
-- **Inbox**: everything waiting on the person, across projects.
+- **Inbox**: the box of mail to the person, across projects: mail from sessions, and what waits on the person, written as mail from Centralu. A finished turn is not in it.
 - **Grid**: several session and app panels at once.
 - **Project screen**: a project's page of panels the person added, plus git.
 - **Workspace**: the UI's own state as one snapshot, saved on every change and restored at start.

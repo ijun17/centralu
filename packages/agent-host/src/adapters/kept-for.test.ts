@@ -30,4 +30,12 @@ describe('keptFor', () => {
     expect(await get()).toBeNull()
     expect([await get(), await get(), asked]).toEqual([2, 2, 2])
   })
+
+  it('asks again once told to forget', async () => {
+    let asked = 0
+    const get = keptFor(1000, async () => ++asked, () => 0)
+    await get()
+    get.forget()
+    expect([await get(), asked]).toEqual([2, 2])
+  })
 })

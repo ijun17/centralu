@@ -196,7 +196,7 @@ test('the Esc that cancels a composition in a dialog, the file viewer or setting
   await page.getByTestId('worktree-branch-input').press('Escape')
   await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
 
-  await page.evaluate(() => (window as any).__store.getState().openFile('README.md'))
+  await page.evaluate(() => (window as any).__store.getState().openFile('notes.txt'))
   await page.getByTestId('viewer-search').fill('검색')
   for (const shape of shapes) {
     await imeKey(page, 'viewer-search', 'Escape', shape)

@@ -1,10 +1,12 @@
 import { REPORT_POST, REPORT_PREVIEW } from '@cc/protocol'
+import { MARK_DRAGS } from '../drag-relay.js'
 
 const POST = `function post(m) { try { window.parent.postMessage({ ${REPORT_POST}: m }, '*') } catch (e) {} }`
 
 export const LINK_RELAY_SCRIPT = `(function () {
   'use strict'
   ${POST}
+  ${MARK_DRAGS}
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null
     if (!a) return

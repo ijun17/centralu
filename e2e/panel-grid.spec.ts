@@ -241,13 +241,13 @@ test('dropping leaves it exactly as previewed — the preview moves no panel nod
       },
       { sid: a, n: frames, top: write },
     )
-  await expect.poll(async () => (await afterFrames(2, 40)).after).toBeGreaterThan(0)
+  await expect.poll(async () => (await afterFrames(2, 40)).after).toBe(40)
   await expect.poll(async () => {
     const { before, after } = await afterFrames(3)
     return before === after
   }).toBe(true)
   const scrolled = await readScroll()
-  expect(scrolled).toBeGreaterThan(0)
+  expect(scrolled).toBe(40)
 
   await page.evaluate(() => {
     const w = window as never as { __moved: number }
@@ -292,12 +292,11 @@ test('a finished session opened from the inbox that is in the grid goes to that 
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done over here' })
-    m.emit({ type: 'turn_complete', sessionId: id })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
   }, b)
 
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${b}`).click()
+  await page.getByTestId(`mail-waiting-${b}`).click()
   await page.getByTestId('pane-open-session').click()
 
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('grid')
@@ -328,12 +327,11 @@ test('a session that is not in the grid still goes to the focus view when opened
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'done outside' })
-    m.emit({ type: 'turn_complete', sessionId: id })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
   }, outside)
 
   await page.getByTestId('counter').click()
-  await page.getByTestId(`inbox-item-${outside}`).click()
+  await page.getByTestId(`mail-waiting-${outside}`).click()
   await page.getByTestId('pane-open-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(outside)
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('focus')

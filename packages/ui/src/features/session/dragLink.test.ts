@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { INTERNAL_DRAG_MIME, PATH_MIME } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+import { PATH_MIME } from '../files/dragPath.js'
 import { appReachNotice } from './appReachNotice.js'
 import { composerTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
 
@@ -31,6 +32,7 @@ describe('what a dropped link or text becomes (#308)', () => {
   it('only web and mail addresses become links: a blob, data, file or script address does not', () => {
     for (const uri of ['blob:http://127.0.0.1/abc', 'data:image/png;base64,AAAA', 'file:///etc/hosts', 'javascript:alert(1)']) {
       expect(droppedText(uri, ''), uri).toBeNull()
+      expect(droppedText(uri, uri), uri).toBeNull()
       expect(droppedText(uri, 'a title'), uri).toEqual({ kind: 'text', text: 'a title' })
     }
     expect(droppedText('mailto:a@example.test', 'Mail A')).toEqual({ kind: 'link', url: 'mailto:a@example.test', title: 'Mail A' })

@@ -5,6 +5,8 @@ const SHORTCUTS: [string[], string][] = [
   [['mod', 'I'], 'Waiting'],
   [['mod', '⇧A'], 'Jump to next waiting'],
   [['mod', 'K'], 'Command palette'],
+  [['mod', 'B'], 'Sidebar'],
+  [['mod', 'alt', 'B'], 'Evidence panel'],
   [['mod', '1~9'], 'Jump to project'],
   [['mod', '⇧1~4'], 'Panel tab (changes · history · files · terminal)'],
   [['y / n / a'], 'Approve · deny · always allow'],

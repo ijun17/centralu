@@ -1,6 +1,6 @@
 import type { StoredMessage } from '@cc/protocol/client'
 import type { AppState, SubagentSteps } from './state.js'
-import { isPendingSend, nextChatKey, type ChatItem } from './transcript.js'
+import { foldable, isPendingSend, nextChatKey, type ChatItem } from './transcript.js'
 
 export function mergeBySeq<T extends { seq: number }>(...lists: readonly (readonly T[])[]): T[] {
   return [...new Map(lists.flat().map((r) => [r.seq, r] as const)).values()].sort((a, b) => a.seq - b.seq)
@@ -101,11 +101,29 @@ export function readBack(have: ChatItem[], held: AppState['history'][string] | u
   return have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
 }
 
-const WINDOW_SIZE = 50
+type HeldRows = { keep: number; cutAbove: number; counts?: (item: ChatItem, next: ChatItem | undefined) => boolean }
 
-export function trimWindow(items: ChatItem[]): { items: ChatItem[]; oldestSeq: number; cut: ChatItem[] } | null {
-  if (items.length <= WINDOW_SIZE) return null
-  let top = items.length - WINDOW_SIZE
+export const LEFT_ROWS: HeldRows = { keep: 50, cutAbove: 50 }
+
+export const OFFSCREEN_ROWS: HeldRows = { keep: 50, cutAbove: 100 }
+
+export const shownRows = (hasView: (callId: string) => boolean): HeldRows => ({
+  keep: 100,
+  cutAbove: 150,
+  counts: (item, next) => !next || !foldable(item, hasView) || !foldable(next, hasView),
+})
+
+export function trimWindow(
+  items: ChatItem[],
+  { keep, cutAbove, counts }: HeldRows,
+): { items: ChatItem[]; oldestSeq: number; cut: ChatItem[] } | null {
+  let held = 0
+  let top = 0
+  for (let i = items.length - 1; i >= 0 && held <= cutAbove; i--) {
+    const item = items[i]
+    if (item && (!counts || counts(item, items[i + 1])) && ++held === keep) top = i
+  }
+  if (held <= cutAbove) return null
   while (top < items.length && items[top]!.storedSeq === undefined) top++
   const oldestSeq = items[top]?.storedSeq
   return oldestSeq === undefined ? null : { items: items.slice(top), oldestSeq, cut: items.slice(0, top) }
@@ -124,8 +142,6 @@ export function trimmedWindow(
     ...(row ? { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq: trimmed.oldestSeq, row } } } : {}),
   }
 }
-
-export const OFFSCREEN_TRIM_AT = WINDOW_SIZE * 2
 
 function withoutClosedSteps(all: AppState['subagentSteps'], sessionId: string): AppState['subagentSteps'] {
   const mine = all[sessionId]

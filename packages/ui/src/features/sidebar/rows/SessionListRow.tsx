@@ -1,10 +1,11 @@
-import { memo, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, memo, type Dispatch, type SetStateAction } from 'react'
 import { isUnread, type SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
+import { Fold } from '../../../components/Fold.jsx'
 import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
 import { StarMark } from '../marks/StarMark.jsx'
@@ -22,7 +23,29 @@ type Props = Parameters<typeof SessionListRowView>[0]
 
 export function SessionListRows({ sessions, ...rowProps }: Omit<Props, 'row'> & { sessions: SessionSummary[] }) {
   const foldedGroups = useStore((s) => s.prefs.foldedGroups)
-  return treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id))).map((row) => <SessionListRow key={row.s.id} row={row} {...rowProps} />)
+  return <SessionBranches rows={treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id)))} {...rowProps} />
+}
+
+function SessionBranches({ rows, ...rowProps }: Omit<Props, 'row'> & { rows: TreeRow[] }) {
+  const ready = useStore((s) => s.workspaceReady)
+  return (
+    <>
+      {rows.map((row) => (
+        <Fragment key={row.s.id}>
+          <SessionListRow row={row} {...rowProps} />
+          {row.below.length > 0 && (
+            <li>
+              <Fold open={!row.folded} quick instant={!ready} testId={`children-of-${row.s.id}`}>
+                <ul>
+                  <SessionBranches rows={row.below} {...rowProps} />
+                </ul>
+              </Fold>
+            </li>
+          )}
+        </Fragment>
+      ))}
+    </>
+  )
 }
 
 function sameRow(a: Props, b: Props): boolean {
@@ -30,14 +53,12 @@ function sameRow(a: Props, b: Props): boolean {
   for (const k in b) if (!(k in a)) return false
   const x = a.row
   const y = b.row
-  if (x.s !== y.s || x.nested !== y.nested || x.depth !== y.depth || x.folded !== y.folded) return false
-  if (x.children.length !== y.children.length) return false
-  for (let i = 0; i < x.children.length; i++) if (x.children[i] !== y.children[i]) return false
-  return true
+  if (x.s !== y.s || x.nested !== y.nested || x.depth !== y.depth || x.parentId !== y.parentId || x.folded !== y.folded) return false
+  return x.below.length === y.below.length && x.below.every((child, i) => child.s === y.below[i]?.s)
 }
 
 function SessionListRowView({
-  row: { s, nested, depth, children, folded: childrenFolded },
+  row: { s, nested, depth, parentId, below, folded: childrenFolded },
   projectId,
   inApp = false,
   onReorder,
@@ -74,9 +95,10 @@ function SessionListRowView({
     <SessionRow
       id={s.id}
       projectId={s.projectId ?? projectId}
+      parentId={parentId}
       nested={inApp ? depth + 1 : nested}
       level={Math.min((inApp ? 2 : 1) + depth, MAX_LEVEL) as keyof typeof INDENT}
-      draggable={renaming !== s.id && !nested}
+      draggable={renaming !== s.id}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
       {renaming === s.id ? (
@@ -90,17 +112,17 @@ function SessionListRowView({
         />
       ) : (
         <>
-          {children.length > 0 && (
+          {below.length > 0 && (
             <GroupToggle
               folded={childrenFolded}
-              label={`${childrenFolded ? 'Show' : 'Hide'} the ${children.length === 1 ? 'session' : `${children.length} sessions`} ${s.name} started`}
+              label={`${childrenFolded ? 'Show' : 'Hide'} the ${below.length === 1 ? 'session' : `${below.length} sessions`} ${s.name} started`}
               testId={`children-fold-${s.id}`}
               onToggle={() => setGroupsFolded([groupKey], !childrenFolded)}
             />
           )}
           <button
             onClick={() => focusSession(s.id)}
-            onKeyDown={foldKeys(children.length > 0, childrenFolded, (next) => setGroupsFolded([groupKey], next))}
+            onKeyDown={foldKeys(below.length > 0, childrenFolded, (next) => setGroupsFolded([groupKey], next))}
             onDoubleClick={() => setRenaming(s.id)}
             data-testid={`${inApp ? 'app-session-row' : 'session-row'}-${s.id}`}
             aria-current={focused ? 'page' : undefined}

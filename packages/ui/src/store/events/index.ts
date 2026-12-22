@@ -5,7 +5,7 @@ import { conversationEvent, subagentStepEvent } from './conversation.js'
 import { rereadFor } from './rereads.js'
 import { mailEvent } from '../mail.js'
 import { machineEvent } from './machines.js'
-import { noticeEvent } from './notices.js'
+import { turnEnded } from './notices.js'
 import { sessionEvent, sessionListEvent } from './sessions.js'
 import { updateEvent } from './updates.js'
 
@@ -18,7 +18,7 @@ export const eventActions = (set: StoreSet, get: StoreGet): Pick<AppState, 'disp
     for (const touched of liveEventWatchers) if (!touched.has(sessionId)) touched.set(sessionId, new Set())
 
     if (sessionEvent(e, sessionId, set, get)) return
-    noticeEvent(e, sessionId, set, get, id)
+    turnEnded(e, sessionId, set, get)
     if (sessionListEvent(e, sessionId, set, get) || appViewEvent(e, sessionId, set, get)) return
     conversationEvent(e, sessionId, set, get, id)
   },

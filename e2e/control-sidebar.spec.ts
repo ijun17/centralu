@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
-import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
+import { setup, newSession, injectApproval, emitEvent, inboxRows } from './fixtures/control.js'
 import { entrancesOver } from './fixtures/motion.js'
 import { openMock } from './fixtures/mock-page.js'
 
@@ -405,7 +405,7 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
   await injectApproval(page, 0, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' })
 
   await page.getByTestId('counter').click()
-  await page.locator('[data-testid^="inbox-item-"]').first().click()
+  await inboxRows(page).first().click()
   await page.getByTestId('pane-open-session').click()
   await expect(page.getByTestId('inbox')).toBeHidden()
 
@@ -483,6 +483,7 @@ test("The row above's bottom line and the row below's top line land at the same 
         const over = () => {
           const dt = new DataTransfer()
           dt.setData('application/x-cc-session', 'dragged')
+          dt.setData('application/x-cc-under.', 'dragged')
           el.dispatchEvent(
             new DragEvent('dragover', {
               bubbles: true,
@@ -676,6 +677,7 @@ test('The list does not shift while dragging to reorder', async ({ page }) => {
     const el = document.querySelector(`[data-testid="session-row-${id}"]`)!.parentElement!
     const dt = new DataTransfer()
     dt.setData('application/x-cc-session', 'other')
+    dt.setData('application/x-cc-under.', 'other')
     const r = el.getBoundingClientRect()
     el.dispatchEvent(
       new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 2 }),

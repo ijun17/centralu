@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isInTurn } from '@cc/core'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { useSessionFolder } from '../../store/selectors.js'
@@ -15,6 +16,7 @@ export function LastAnswer({ sessionId }: { sessionId: string }) {
   const loaded = useStore((s) => !!s.history[sessionId])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? null)
   const projectRoot = useSessionFolder(sessionId)
+  const running = useStore((s) => isInTurn(s.sessions[sessionId]?.state))
   useEffect(() => {
     if (!loaded) void useStore.getState().loadHistory(sessionId)
   }, [sessionId, loaded])
@@ -32,7 +34,7 @@ export function LastAnswer({ sessionId }: { sessionId: string }) {
           <ChatRow item={item} projectRoot={projectRoot} projectId={projectId} sessionId={sessionId} />
         </AnswerBubble>
       ))}
-      <ReplyReports sessionId={sessionId} texts={answer.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))} />
+      {!running && <ReplyReports sessionId={sessionId} texts={answer.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))} />}
     </div>
   )
 }

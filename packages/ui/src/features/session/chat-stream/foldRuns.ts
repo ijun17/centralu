@@ -1,4 +1,4 @@
-import type { ChatItem } from '../../../store/store.js'
+import { foldable, type ChatItem } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
 
 export type Fold = {
@@ -13,13 +13,6 @@ export type Fold = {
 
 export function foldKeys(item: Pick<ChatItem, 'seq' | 'storedSeq'>): string[] {
   return item.storedSeq !== undefined ? [`s${item.storedSeq}`, `r${item.seq}`] : [`r${item.seq}`]
-}
-
-function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean {
-  if (item.kind === 'reasoning') return true
-  if (item.kind !== 'tool') return false
-  if (/propose_worktree_session$/.test(item.tool)) return false
-  return !(item.callId && hasView(item.callId))
 }
 
 export function foldRuns(chat: readonly ChatItem[], hasView: (callId: string) => boolean): { runs: Fold[]; runOf: Int32Array } {

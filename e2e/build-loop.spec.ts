@@ -101,7 +101,7 @@ const toolCall = (sid: string, callId: string, tool: string) => ({
   callId,
   summary: { tool, title: callId, paths: [] },
 })
-const rowOf = (page: Page, callId: string) => page.locator('[data-index]').filter({ has: page.getByTestId('tool-card').filter({ hasText: callId }) })
+const rowOf = (page: Page, callId: string) => page.locator('[data-index]').filter({ has: page.locator(`[data-testid="tool-card"][data-call="${callId}"]`) })
 const viewIn = (scope: ReturnType<Page['getByTestId']>): FrameLocator =>
   scope.getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 async function logged(v: FrameLocator, k: string): Promise<unknown> {

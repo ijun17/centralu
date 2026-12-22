@@ -9,7 +9,7 @@ import type { SessionsMock } from './sessions.js'
 import type { Emit } from './event-bus.js'
 
 export class AgentVersionsMock {
-  agentVersions: AgentVersions = { installed: {}, autoApply: true, checkedAt: null }
+  agentVersions: AgentVersions = { installed: {}, autoApply: true, checkedAt: null, notUpdated: {} }
   sleepPolicy: SleepPolicy = { afterMinutes: 15 }
   setInstalledVersions(installed: Record<string, string | null>): void {
     this.agentVersions = { ...this.agentVersions, installed: { ...installed }, checkedAt: this.clock.now() }

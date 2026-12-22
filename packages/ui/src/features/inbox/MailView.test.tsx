@@ -18,7 +18,7 @@ const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join:
 function view(m: MailItem): string {
   return renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <MailView mail={m} thread={[m]} onOpenSession={() => {}} />
+      <MailView shows={{ mail: m, thread: [m] }} onOpenSession={() => {}} />
     </PlatformProvider>,
   )
 }
@@ -68,7 +68,7 @@ describe('a mail and its replies (#2728)', () => {
     const theirs = mail('r2', { replyTo: 'm1', needsReply: false, body: 'Yes, 212 passed.' })
     const html = renderToStaticMarkup(
       <PlatformProvider platform={platform}>
-        <MailView mail={m} thread={[m, mine, theirs]} onOpenSession={() => {}} />
+        <MailView shows={{ mail: m, thread: [m, mine, theirs] }} onOpenSession={() => {}} />
       </PlatformProvider>,
     )
     const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)
@@ -85,7 +85,7 @@ describe('a mail and its replies (#2728)', () => {
     const after = mail('c3', { sender: PERSON, to: PARSER, replyTo: 'c2', needsReply: false, body: 'A.' })
     const html = renderToStaticMarkup(
       <PlatformProvider platform={platform}>
-        <MailView mail={m} thread={[root, m, after]} onOpenSession={() => {}} />
+        <MailView shows={{ mail: m, thread: [root, m, after] }} onOpenSession={() => {}} />
       </PlatformProvider>,
     )
     const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)

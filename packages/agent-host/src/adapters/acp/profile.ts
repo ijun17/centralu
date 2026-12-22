@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
-import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
+import type { UpdateRun } from '../self-update.js'
 import type { RpcError } from './connection.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
@@ -30,6 +31,8 @@ export type AcpProfile = {
   launch(opts: CreateSessionOpts): Promise<(Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string>; signInWanted?: SignInWanted }) | null>
   detect(): Promise<DetectResult>
   installedVersion(): Promise<string | null>
+  update?(run: UpdateRun): Promise<string | null>
+  readonly npm?: NpmCli
   centraluToolOf?(call: ToolCallFields): string | null
   listUsage?(): Promise<LimitsAnswer>
   readonly usageReadStartsAProcess?: true

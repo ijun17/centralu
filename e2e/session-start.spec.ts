@@ -46,6 +46,25 @@ async function plus(page: Page): Promise<string> {
   return id
 }
 
+test("a linked machine's session offers the tool picker only once its conversation is read and found empty", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await page.evaluate(async () => {
+    const w = window as any
+    const project = Object.values(w.__store.getState().projects)[0] as { id: string; path: string }
+    const info = await w.__mock.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
+    const read = w.__mock.agents.loadMessages.bind(w.__mock.agents)
+    w.__mock.agents.loadMessages = (...a: unknown[]) => new Promise((done) => (w.__readHistory = () => done(read(...a))))
+    w.__store.setState((s: any) => ({ sessions: { ...s.sessions, [info.id]: { ...s.sessions[info.id], machine: 'studio' } } }))
+    return info.id as string
+  })
+  await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
+  await expect(page.getByTestId('session-view')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__readHistory)).toBe('function')
+  await expect(page.getByTestId('session-start')).toHaveCount(0)
+  await page.evaluate(() => (window as any).__readHistory())
+  await expect(page.getByTestId('session-start')).toBeVisible()
+})
+
 test("the empty screen lists the project's past conversations, and picking one resumes it in place of the empty session", async ({
   page,
 }) => {

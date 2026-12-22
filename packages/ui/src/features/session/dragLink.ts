@@ -1,4 +1,5 @@
-import { INTERNAL_DRAG_MIME, isFileDrag } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+import { isFileDrag, isInternalDrag } from '../files/dragPath.js'
 
 export type DroppedText = { kind: 'link'; url: string; title: string } | { kind: 'text'; text: string }
 
@@ -20,7 +21,7 @@ export function droppedText(uriList: string, plain: string): DroppedText | null 
     const title = words && !/[\r\n]/.test(words) && words !== url ? words : url
     return { kind: 'link', url, title }
   }
-  return words ? { kind: 'text', text: plain } : null
+  return words && words !== listed ? { kind: 'text', text: plain } : null
 }
 
 export function markdownLink(title: string, url: string): string {
@@ -50,7 +51,7 @@ export function isTextDrag(types: readonly string[]): boolean {
 }
 
 export function isOutsideLink(types: readonly string[]): boolean {
-  return types.includes('text/uri-list') && !types.includes('Files') && !types.some((t) => t.startsWith('application/x-cc-'))
+  return types.includes('text/uri-list') && !types.includes('Files') && !isInternalDrag(types)
 }
 
 export function composerTakes(types: readonly string[], reply: boolean): boolean {

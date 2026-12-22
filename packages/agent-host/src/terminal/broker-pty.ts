@@ -4,6 +4,7 @@ import { spawn as startProcess, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import type { PastHostRun } from '../os/port.js'
 import type { Pty, PtyModule } from './pty-slot.js'
 import { loadNodePty } from './terminal.js'
 
@@ -90,6 +91,7 @@ export class BrokerPty implements Pty {
 
 export class PtyBroker {
   private readonly ptys = new Map<number, BrokerPty>()
+  private readonly runs = new Map<number, { started: (pid: number) => void; ended: (code: number) => void; failed: (why: Error) => void }>()
   private next = 1
   private gone: string | null = null
 
@@ -146,6 +148,15 @@ export class PtyBroker {
     return true
   }
 
+  runPastHost(r: PastHostRun): Promise<number | null> {
+    if (this.gone) return Promise.reject(new Error(this.gone))
+    const id = this.next++
+    return new Promise((ended, failed) => {
+      this.runs.set(id, { started: r.started, ended, failed })
+      this.send({ op: 'run', id, command: r.launch.command, args: r.launch.args, cwd: r.cwd, env: r.env, out: r.out, err: r.err })
+    })
+  }
+
   close(): void {
     this.stdin.end()
   }
@@ -154,6 +165,14 @@ export class PtyBroker {
     const e = parseBrokerEvent(line)
     if (!e) return
     if (e.ev === 'ready') return
+    const run = this.runs.get(e.id)
+    if (run) {
+      if (e.ev === 'spawned') return run.started(e.pid)
+      this.runs.delete(e.id)
+      if (e.ev === 'exit') run.ended(e.exitCode)
+      else if (e.ev === 'error') run.failed(new Error(e.message))
+      return
+    }
     const p = this.ptys.get(e.id)
     if (!p) return
     if (e.ev === 'spawned') p.spawned(e.pid)
@@ -173,6 +192,8 @@ export class PtyBroker {
     console.error(`[agent-host] ${reason}; new terminals start in the host`)
     for (const p of this.ptys.values()) p.failed(reason)
     this.ptys.clear()
+    for (const r of this.runs.values()) r.failed(new Error(reason))
+    this.runs.clear()
   }
 }
 

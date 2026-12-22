@@ -5,6 +5,7 @@ import { activateTab } from './panelLayout.js'
 import { FOLDED_GROUPS_MAX, deadFoldKeys, sameKeys } from './foldGroups.js'
 import { gridAppViewKey } from './appKeys.js'
 import { omitKey } from './patch.js'
+import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
@@ -16,6 +17,10 @@ export const PANEL_DEFAULT = 340
 export const SIDEBAR_MIN = 180
 export const SIDEBAR_MAX = 480
 export const SIDEBAR_DEFAULT = 240
+
+export const NARROW_BELOW = 600
+
+const narrowWindow = (): boolean => typeof window !== 'undefined' && window.innerWidth < NARROW_BELOW
 
 const CENTER_MIN = 360
 
@@ -34,8 +39,10 @@ let foldSaveSeq = 0
 type LayoutActions = Pick<
   AppState,
   | 'setAppFocused'
-  | 'dismissNotices'
+  | 'takeRaised'
   | 'togglePanel'
+  | 'toggleSidebar'
+  | 'closeOver'
   | 'setPanelTab'
   | 'setPanelLayout'
   | 'setPanelWidth'
@@ -58,6 +65,7 @@ type LayoutActions = Pick<
   | 'setScrollAnchor'
   | 'toggleDir'
   | 'setShowIgnored'
+  | 'setMarkdownSource'
   | 'toggleProjectFold'
   | 'setGroupsFolded'
   | 'pruneFoldedGroups'
@@ -77,22 +85,32 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     if (returning) void get().checkAgentVersions(false)
   },
 
-  dismissNotices(sessionIds) {
-    if (sessionIds.length === 0) return
-    const drop = new Set(sessionIds)
-    set((s) => {
-      const kept = s.notices.filter((n) => !drop.has(n.sessionId))
-      return kept.length === s.notices.length ? {} : { notices: kept }
-    })
+  takeRaised() {
+    const { raised } = get()
+    if (raised.length === 0) return raised
+    set({ raised: [] })
+    const listed = new Set([...computeInbox(get()).map((it) => it.id), ...(get().mail?.waiting ?? []).map((m) => m.id)])
+    return raised.filter((r) => listed.has(r.id))
   },
 
   togglePanel(open) {
+    if (narrowWindow()) return set((s) => ({ over: (open ?? s.over !== 'panel') ? 'panel' : null }))
     set((s) => ({ panelOpen: open ?? !s.panelOpen }))
     get().saveWorkspace()
   },
 
+  toggleSidebar() {
+    if (narrowWindow()) return set((s) => ({ over: s.over === 'sidebar' ? null : 'sidebar' }))
+    set((s) => ({ sidebarHidden: !s.sidebarHidden }))
+    get().saveWorkspace()
+  },
+
+  closeOver() {
+    set({ over: null })
+  },
+
   setPanelTab(tab) {
-    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true }))
+    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true, ...(narrowWindow() ? { over: 'panel' as const } : {}) }))
     get().saveWorkspace()
   },
 
@@ -216,6 +234,11 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   setShowIgnored(show) {
     set({ showIgnored: show })
+    get().saveWorkspace()
+  },
+
+  setMarkdownSource(source) {
+    set({ markdownSource: source })
     get().saveWorkspace()
   },
 

@@ -155,6 +155,7 @@ export function SessionPane({
     !!session.projectId &&
     !session.appId &&
     session.lastSeq === 0 &&
+    (loaded || !session.machine) &&
     chat.length === 0
 
   return (

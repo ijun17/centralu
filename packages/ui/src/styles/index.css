@@ -764,6 +764,10 @@
   transition-duration: 180ms;
   transition-timing-function: ease-out;
 }
+.cc-fold-quick,
+.cc-fold-quick[data-drawn] {
+  transition-duration: 100ms;
+}
 @media (prefers-reduced-motion: reduce) {
   .cc-fold,
   .cc-fold[data-drawn] {
@@ -771,6 +775,16 @@
     transition-property: opacity;
     transition-duration: 100ms;
     transition-timing-function: linear;
+  }
+}
+
+.cc-grow {
+  overflow: hidden;
+  transition: max-height 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-grow {
+    transition: none;
   }
 }
 

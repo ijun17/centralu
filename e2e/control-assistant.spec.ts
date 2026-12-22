@@ -329,7 +329,7 @@ test('The Assistant is still the Assistant screen when entered via the inbox', a
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'here is the status' })
-    m.emit({ type: 'state_change', sessionId: id, state: 'waiting_input' })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
   }, orc)
 
   await newSession(page, 'alpha', 'something else')
@@ -337,7 +337,7 @@ test('The Assistant is still the Assistant screen when entered via the inbox', a
 
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('inbox')).toBeVisible()
-  await page.getByTestId(`inbox-item-${orc}`).click()
+  await page.getByTestId(`mail-waiting-${orc}`).click()
   await page.getByTestId('pane-open-session').click()
 
   await expect(page.getByTestId('evidence-panel')).toHaveCount(0)

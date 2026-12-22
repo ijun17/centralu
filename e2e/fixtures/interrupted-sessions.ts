@@ -15,11 +15,11 @@ async function emit(page: Page, events: Record<string, unknown>[]) {
 const networkFailure = (sid: string) => [
   { type: 'state_change', sessionId: sid, state: 'working' },
   { type: 'message_delta', sessionId: sid, role: 'assistant', text: 'waiting on pnpm verify' },
-  { type: 'error', sessionId: sid, error: { code: 'internal', message: ECONNREFUSED, retryable: true } },
   { type: 'interruption', sessionId: sid, interruption: { reason: 'network', at: Date.now(), detail: ECONNREFUSED } },
+  { type: 'error', sessionId: sid, error: { code: 'internal', message: ECONNREFUSED, retryable: true } },
 ]
 
-const item = (page: Page, id: string) => page.getByTestId(`inbox-item-${id}`)
+const item = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
 const mark = (page: Page, id: string) => page.getByTestId(`session-row-${id}`).locator('[data-testid^="tool-mark-"][data-state]')
 
 async function openInbox(page: Page) {
@@ -36,7 +36,7 @@ export function interruptedSessionTests() {
 
     await expect(mark(page, child)).toHaveAttribute('data-interruption', 'network')
     await openInbox(page)
-    await expect(item(page, child)).toContainText('Stopped: network')
+    await expect(item(page, child)).toContainText('stopped: the network was lost')
     await page.getByTestId(`inbox-continue-${child}`).click()
 
     await expect
@@ -73,7 +73,7 @@ export function interruptedSessionTests() {
     ])
 
     await openInbox(page)
-    await expect(item(page, s)).toContainText('Stopped: Centralu quit or restarted')
+    await expect(item(page, s)).toContainText('stopped because Centralu quit or restarted')
     await expect(page.getByTestId(`inbox-continue-${s}`)).toBeVisible()
     await page.getByTestId(`inbox-done-${s}`).click()
     await expect(item(page, s)).toHaveCount(0)
@@ -91,7 +91,7 @@ export function interruptedSessionTests() {
       { type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now() } },
     ])
     await openInbox(page)
-    await expect(item(page, s)).toContainText('Stopped: usage limit')
+    await expect(item(page, s)).toContainText('stopped at its usage limit')
     await expect(page.getByTestId(`inbox-continue-${s}`)).toBeVisible()
     await page.getByTestId(`inbox-done-${s}`).click()
     await expect(item(page, s)).toHaveCount(0)
@@ -107,7 +107,7 @@ export function interruptedSessionTests() {
     ])
 
     await openInbox(page)
-    await expect(item(page, s)).toContainText('Stopped: the computer shut down, restarted or signed out')
+    await expect(item(page, s)).toContainText('stopped because the computer shut down, restarted or signed out')
     await expect(page.getByTestId(`inbox-continue-${s}`)).toBeVisible()
     await expect(mark(page, s)).toHaveAttribute('data-interruption', 'shutdown')
     await page.keyboard.press('Escape')
@@ -128,7 +128,7 @@ export function interruptedSessionTests() {
       { type: 'interruption', sessionId: s, interruption: { reason: 'reconnecting', at: Date.now() - 6 * 60_000 } },
     ])
     await openInbox(page)
-    await expect(item(page, s)).toContainText('Retrying for 5+ min')
+    await expect(item(page, s)).toContainText('has been retrying for more than 5 minutes')
     await expect(page.getByTestId(`inbox-continue-${s}`)).toHaveCount(0)
 
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: null }])
@@ -162,10 +162,9 @@ export function interruptedSessionTests() {
     await expect(note).toContainText('Stopped: usage limit')
     await expect(page.getByTestId('stop-note-continue')).toHaveText('Continue')
 
-    const failure = networkFailure(other)
-    await emit(page, [...failure.slice(0, -1), { type: 'interruption', sessionId: other, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }])
+    await emit(page, [...networkFailure(other), { type: 'interruption', sessionId: other, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }])
     await openInbox(page)
-    await expect(item(page, other)).toContainText('Network lost · continues when the network is back')
+    await expect(item(page, other)).toContainText('lost the network. It continues when the network is back')
     await expect(page.getByTestId(`inbox-continue-${other}`)).toHaveText('Continue now')
 
     await page.keyboard.press('Escape')
@@ -247,7 +246,7 @@ export function interruptedSessionTests() {
     await expect(page.getByTestId('chat-stream')).not.toContainText('Centralu gave up')
     await newSession(page, 'alpha')
     await openInbox(page)
-    await expect(item(page, s)).toContainText(said)
+    await expect(item(page, s)).toContainText('stopped at its usage limit, which resets at Nov 23, 2030, 17:02. Centralu gave up after 3 tries')
   })
 
   test('the wait above the composer reads whole at a narrow window and a large text size, both buttons in full (#1415)', async ({ page }) => {

@@ -83,7 +83,7 @@ const toolCard = (page: Page, sid: string, callId: string, tool: string) =>
   ])
 
 const rowOf = (page: Page, callId: string): Locator =>
-  page.locator('[data-index]').filter({ has: page.getByTestId('tool-card').filter({ hasText: callId }) })
+  page.locator('[data-index]').filter({ has: page.locator(`[data-testid="tool-card"][data-call="${callId}"]`) })
 const viewIn = (scope: Locator): FrameLocator =>
   scope.getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 const toolNotifications = (v: FrameLocator) =>

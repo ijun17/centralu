@@ -1,4 +1,4 @@
-import { MOVE_IDLE_TO_NEW_CLI, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
@@ -46,7 +46,7 @@ function agentModelsText(models: UiPreferences['agentModels']): string {
 }
 
 const PARTS: Record<PreferencePart, string> = {
-  appearance: 'Appearance', notifications: 'Notifications', autoCompact: 'Auto compact', idleSleep: 'Idle sleep', autoUpdates: 'Automatic updates', agentVersions: 'Agent CLI versions', themeFile: 'Theme file',
+  appearance: 'Appearance', notifications: 'Notifications', autoCompact: 'Auto compact', idleSleep: 'Idle sleep', autoUpdates: 'Automatic updates', agentVersions: UPDATE_AGENT_CLIS, themeFile: 'Theme file',
 }
 
 const STAYS: Record<PreferenceStays, string> = {
@@ -71,7 +71,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       `- Line height: ${p.lineHeight} (compact, normal, relaxed)`,
       `- Models for the agents a session starts (set_preferences agentModels): ${agentModelsText(p.agentModels)}`,
       'Notifications (set_preferences notifications)',
-      `- Approval needed: ${onOff(notify.approval)}; a session finishes out of sight: ${onOff(notify.done)}; even while the app is focused: ${onOff(notify.whenFocused)}; sound: ${onOff(notify.sound)}; turning the approval one off, or the sound while it notifies, asks the person`,
+      `- New mail in the Inbox (approval): ${onOff(notify.approval)}; even while the app is focused: ${onOff(notify.whenFocused)}; sound: ${onOff(notify.sound)}; turning the first off, or the sound while it notifies, asks the person`,
       'Auto compact (set_preferences autoCompact)',
       `- ${autoCompactText(autoCompactOf(p))}`,
       'Background',
@@ -80,7 +80,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       updates
         ? `- Automatic updates (check, install, and apply when idle): ${automatic(updates)} (autoUpdate, asks the person to turn on); running ${updates.current}${updates.latest ? `, latest known ${updates.latest}${updates.newer ? ' (newer)' : ''}` : ''}`
         : '- Updates: not available on this host',
-      versions ? `- ${MOVE_IDLE_TO_NEW_CLI}: ${onOff(versions.autoApply)} (moveIdleSessionsToNewAgentCli)` : '- Agent CLI versions: not available on this host',
+      versions ? `- ${UPDATE_AGENT_CLIS}: ${onOff(versions.autoApply)} (updateAgentClis, asks the person to turn on)` : '- Agent CLI versions: not available on this host',
       `- Continue a turn by itself after a usage limit resets: ${onOff(autoContinueOf(p).limit)} (continueAfterLimit); when the network is back: ${onOff(autoContinueOf(p).network)} (continueOnNetwork)`,
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
@@ -127,13 +127,13 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   },
   modelNotListed: (tool, model) => `Note: ${plainQuoted(model, 200)} is not in ${tool}'s current list (agent_models); saved as typed.`,
   effortNotListed: (effort, model, efforts) => `Note: ${plainQuoted(effort, 80)} is not in the current efforts of ${plainQuoted(model, 200)} (${efforts.map((e) => plainQuoted(e, 40)).join(', ')}); saved as typed.`,
-  notifications: (now) => `Now: notifications: approval ${onOff(now.approval)}, a session finishes out of sight ${onOff(now.done)}, even while focused ${onOff(now.whenFocused)}, sound ${onOff(now.sound)}.`,
+  notifications: (now) => `Now: notifications: new mail in the Inbox ${onOff(now.approval)}, even while focused ${onOff(now.whenFocused)}, sound ${onOff(now.sound)}.`,
   autoCompact: (now) => `Now: ${autoCompactText(now)}. It reaches a running session when its process next starts.`,
   idleSleepNow: (after) => `Idle sessions sleep after ${after === null ? 'never' : `${after} minutes`}.`,
   autoUpdatesOn: 'Automatic updates are on.',
   autoUpdates: (now) => `Automatic updates are ${automatic(now)}.`,
   autoUpdatesHalf: (now) => `Automatic updates are now ${automatic(now)}.`,
-  agentVersions: (on) => `${MOVE_IDLE_TO_NEW_CLI}: ${onOff(on)}.`,
+  agentVersions: (on) => `${UPDATE_AGENT_CLIS}: ${onOff(on)}.`,
   notThemeFileId: (id) => `${plainQuoted(id)} is not a theme file id; get_preferences lists them.`,
   noThemeFile: (id) => `No theme file [${id}]; get_preferences lists them.`,
   themeFileRemoved: (id, keptAt, back) => `Removed the theme file [${id}]; it is kept at ${plainQuoted(keptAt, 300)} (move it back to restore it).${back ? ' A side that showed it is back on its preset.' : ''}`,
@@ -144,7 +144,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   withdrawn: cardWithdrawn('that change was not made'),
   nothingRestarted: 'No session that has been quiet for a minute runs an older agent CLI than the one installed; nothing was restarted.',
   restarted: (restarted, busy) => {
-    const left = busy.length ? ` ${busy.length === 1 ? '1 session is' : `${busy.length} sessions are`} busy and left as ${busy.length === 1 ? 'it is' : 'they are'} (${busy.join(', ')}); with "${MOVE_IDLE_TO_NEW_CLI}" on they move once idle.` : ''
+    const left = busy.length ? ` ${busy.length === 1 ? '1 session is' : `${busy.length} sessions are`} busy and left as ${busy.length === 1 ? 'it is' : 'they are'} (${busy.join(', ')}); with "${UPDATE_AGENT_CLIS}" on they move once idle.` : ''
     return `Restarted ${restarted.length === 1 ? '1 idle session' : `${restarted.length} idle sessions`} on the installed agent CLI${restarted.length ? ` (${restarted.join(', ')})` : ''}.${left}`
   },
 }

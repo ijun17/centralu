@@ -99,10 +99,11 @@ export const AgentVersions = z.object({
   installed: z.record(z.string(), z.string().nullable()).default({}),
   autoApply: z.boolean().default(true),
   checkedAt: z.number().nullable().default(null),
+  notUpdated: z.record(z.string(), z.string()).default({}),
 })
 export type AgentVersions = z.infer<typeof AgentVersions>
 
-export const MOVE_IDLE_TO_NEW_CLI = 'Move idle sessions to a newly installed agent CLI'
+export const UPDATE_AGENT_CLIS = 'Update agent CLIs automatically'
 
 export const SleepPolicy = z.object({
   afterMinutes: z.number().int().positive().nullable().default(15),

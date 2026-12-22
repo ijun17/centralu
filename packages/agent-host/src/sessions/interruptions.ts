@@ -1,6 +1,6 @@
-import { type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { failureExcerpt, type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
-import { failureSentence, isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
+import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
 export function interruptionAfter(
   e: NormalizedEvent,
@@ -12,8 +12,8 @@ export function interruptionAfter(
   switch (e.type) {
     case 'error':
       if (!e.sessionId || !endedTurn || e.error.code === 'adapter_crashed') return undefined
-      if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureSentence(e.error.message).slice(0, 600) }
-      return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureSentence(e.error.message).slice(0, 600), ...resetOf(e, limit, now) } : null
+      if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
+      return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit, now) } : null
     case 'limit_reached': {
       if (!e.sessionId) return undefined
       if (endedTurn) return { reason: 'limit', at: now, ...resetOf(e, limit, now) }

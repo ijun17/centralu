@@ -338,6 +338,43 @@ test('Viewer: SVG toggles between the rendered image and raw source', async ({ p
   await expect(page.getByTestId('viewer-image')).toBeVisible()
 })
 
+test('Viewer: a Markdown file opens rendered, and the switch to its source is one saved choice for every Markdown file', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const m = (window as any).__mock
+    m.fsState.entries[''] = [
+      { name: 'README.md', path: 'README.md', isDir: false, ignored: false },
+      { name: 'NOTES.md', path: 'NOTES.md', isDir: false, ignored: false },
+    ]
+    m.fs.readFile = async (_project: string, path: string) => {
+      const text = `# Title of ${path}\n\nSome **bold** words.\n`
+      return { text, truncated: false, binary: false, bytes: text.length }
+    }
+  })
+  await newSession(page, 'alpha', 'task')
+  await page.getByTestId('evidence-tab-files').click()
+  await page.getByTestId('file-README.md').click()
+
+  const rendered = page.getByTestId('viewer-markdown')
+  await expect(rendered.getByRole('heading', { name: 'Title of README.md' })).toBeVisible()
+  await expect(rendered.locator('strong')).toHaveText('bold')
+  await expect(page.getByTestId('viewer-search')).toHaveCount(0)
+
+  await page.getByTestId('viewer-md-text').click()
+  await expect(rendered).toHaveCount(0)
+  await expect(page.getByTestId('code-viewer')).toContainText('# Title of README.md')
+  await expect(page.getByTestId('viewer-search')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.workspaceSnapshot?.markdownSource)).toBe(true)
+
+  await page.keyboard.press('Escape')
+  await page.getByTestId('file-NOTES.md').click()
+  await expect(page.getByTestId('code-viewer')).toContainText('# Title of NOTES.md')
+  await expect(page.getByTestId('viewer-markdown')).toHaveCount(0)
+  await page.getByTestId('viewer-md-preview').click()
+  await expect(page.getByTestId('viewer-markdown').getByRole('heading', { name: 'Title of NOTES.md' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.workspaceSnapshot?.markdownSource)).toBe(false)
+})
+
 test('The file tree folder arrow changes direction when opened and closed', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {

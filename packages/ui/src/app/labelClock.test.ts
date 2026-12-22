@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatAgo } from '@cc/core'
-import { DAY, HOUR, LabelClock, MINUTE, nextAgeTick, nextWaitingTick, nextResetTick, watchLabelVisibility } from './labelClock.js'
+import { DAY, HOUR, LabelClock, MINUTE, nextAgeTick, nextResetTick, watchLabelVisibility } from './labelClock.js'
 import { formatElapsed, nextElapsedTick } from '../features/session/elapsed.js'
-import { formatWaiting } from '../components/primitives.jsx'
 
 let clock: LabelClock
 const remove: (() => void)[] = []
@@ -29,17 +28,17 @@ describe('shared label clock (#615)', () => {
     expect(label).toBe('Waiting for response 3h 29m')
   })
 
-  it('advances last-active and approval ages together using one timer', () => {
+  it('advances two ages together using one timer', () => {
     let last = ''
-    let approval = ''
+    let elapsed = ''
     const since = -3 * MINUTE
     const next = (now: number) => nextAgeTick(since, now)
     remove.push(clock.subscribe(next, (now) => { last = formatAgo(since, now) }))
-    remove.push(clock.subscribe(next, (now) => { approval = formatWaiting(now - since) }))
+    remove.push(clock.subscribe(next, (now) => { elapsed = formatElapsed((now - since) / 1000) }))
     expect(vi.getTimerCount()).toBe(1)
     vi.advanceTimersByTime(MINUTE + 5)
     expect(last).toBe('4m ago')
-    expect(approval).toBe('4m')
+    expect(elapsed).toBe('4m 0s')
     expect(vi.getTimerCount()).toBe(1)
   })
 
@@ -104,9 +103,7 @@ describe('shared label clock (#615)', () => {
     ['last active', -30_000, nextAgeTick, (elapsed: number) => formatAgo(0, elapsed), 'just now', '1m ago'],
     ['hour age', -(2 * HOUR - 30_000), nextAgeTick, (elapsed: number) => formatAgo(0, elapsed), '1h ago', '2h ago'],
     ['response', -(10 * MINUTE + 30_000), nextElapsedTick, (elapsed: number) => formatElapsed(elapsed / 1000), '10m', '11m'],
-    ['approval', -(3 * MINUTE + 30_000), nextWaitingTick, formatWaiting, '3m', '4m'],
     ['day response', -(DAY + HOUR - 30_000), nextElapsedTick, (elapsed: number) => formatElapsed(elapsed / 1000), '1d 0h', '1d 1h'],
-    ['day approval', -(DAY + HOUR - 30_000), nextWaitingTick, formatWaiting, '1d 0h', '1d 1h'],
   ] as const)('advances an unaligned %s at its own timestamp boundary', (_name, since, next, format, before, after) => {
     let label = ''
     remove.push(clock.subscribe((now) => next(since, now), (now) => { label = format(now - since) }))
@@ -214,7 +211,6 @@ describe('time label boundaries', () => {
     }
     expect(nextAgeTick(0, DAY)).toBe(HOUR)
     expect(formatElapsed(86400)).toBe('1d 0h')
-    expect(formatWaiting(DAY + HOUR)).toBe('1d 1h')
     expect(formatAgo(0, MINUTE - 1)).toBe('just now')
     expect(formatAgo(0, MINUTE)).toBe('1m ago')
     expect(formatAgo(0, HOUR)).toBe('1h ago')

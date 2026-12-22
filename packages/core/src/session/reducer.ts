@@ -1,4 +1,4 @@
-import { applyBackgroundTasks, nextContext, toolCallLine } from '@cc/protocol/client'
+import { applyBackgroundTasks, failureExcerpt, nextContext, toolCallLine } from '@cc/protocol/client'
 import type {
   BackgroundTask,
   Interruption,
@@ -11,7 +11,6 @@ import type {
   SessionGoal,
   SessionState,
   TokenUsage,
-  TurnBy,
 } from '@cc/protocol/client'
 import { stepSessionState } from './state-machine.js'
 
@@ -34,7 +33,6 @@ export type SessionSummary = {
   usage: TokenUsage | null
   context: { used: number; window: number; exactness: 'exact' | 'estimate' } | null
   limit: { resumeAt?: string; usedPercent?: number; windowMins?: number; credits?: boolean } | null
-  lastError: { code: string; message: string } | null
   touchedPaths: string[]
   model: string | null
   effort: string | null
@@ -57,14 +55,14 @@ export type SessionSummary = {
   unreachable?: boolean
   interruption?: Interruption | null
   starred?: boolean
-  turnBy?: TurnBy | null
+  lastError?: string | null
 }
 
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
   return {
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0, lastReadSeq: 0,
     live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
-    limit: null, lastError: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
+    limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
     permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinkingTokens: null, plan: null, kind: 'worker' as const,
     appId: null,
     ...init,
@@ -94,8 +92,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
     : {
         ...s, state, waitingSince, activity, thinkingTokens, plan,
         ...(recovered ? { limit: null, lastError: null } : {}),
-        ...(stateChanged && state === 'working' ? { interruption: null, turnBy: null } : {}),
-        ...('turn' in event && event.turn?.by ? { turnBy: event.turn.by } : {}),
+        ...(stateChanged && state === 'working' ? { interruption: null } : {}),
         ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),
       }
 
@@ -152,7 +149,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
     case 'files_touched':
       return { ...next, touchedPaths: [...new Set([...s.touchedPaths, ...event.paths])] }
     case 'error':
-      return { ...next, lastError: { code: event.error.code, message: event.error.message } }
+      return { ...next, lastError: failureExcerpt(event.error.message) }
     case 'turn_complete':
     case 'state_change':
       return next

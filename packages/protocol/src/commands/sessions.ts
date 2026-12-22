@@ -94,6 +94,7 @@ export const SessionInfo = z.object({
   pendingApproval: z.object({ requestId: z.string(), detail: ApprovalDetail }).nullable().default(null),
   interruption: Interruption.nullable().optional().catch(null),
   turnBy: TurnBy.nullable().optional().catch(null),
+  lastError: z.string().nullable().optional().catch(null),
   pendingQuestions: z.array(z.object({ requestId: z.string(), questions: z.array(Question) })).default([]),
   activity: SessionActivity.nullable().default(null),
   limit: z
@@ -119,7 +120,7 @@ export const SessionInfo = z.object({
 })
 export type SessionInfo = z.infer<typeof SessionInfo>
 
-export const LiveStateFields = SessionInfo.pick({ state: true, waitingSince: true, pendingApproval: true, pendingQuestions: true, activity: true, limit: true })
+export const LiveStateFields = SessionInfo.pick({ state: true, waitingSince: true, pendingApproval: true, pendingQuestions: true, activity: true, limit: true, lastError: true })
 export type LiveStateFields = z.infer<typeof LiveStateFields>
 
 export const SettingsApplied = z.enum(['restarted', 'after_turn', 'saved'])

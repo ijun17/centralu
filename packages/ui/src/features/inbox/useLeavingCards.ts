@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react'
 import { LEAVE_MS } from '../../components/presence.js'
-import { rowKeyOf, type WaitingRow } from './inboxList.js'
+import type { InboxRow } from './inboxList.js'
 
-export type ShownRow = { row: WaitingRow; place: number | null }
+export type ShownRow = { row: InboxRow; place: number | null }
 
-type Ghost = { row: WaitingRow; at: number }
+type Ghost = { row: InboxRow; at: number }
 
-const isCard = (r: WaitingRow) => r.kind === 'mail'
+const idOf = (r: InboxRow): string => r.mail.id
 
-export function useLeavingCards(rows: readonly WaitingRow[]): ShownRow[] {
-  const keys = JSON.stringify(rows.map(rowKeyOf))
+export function useLeavingCards(rows: readonly InboxRow[]): ShownRow[] {
+  const keys = JSON.stringify(rows.map(idOf))
   const [before, setBefore] = useState({ keys, rows })
   const [ghosts, setGhosts] = useState<Ghost[]>([])
   if (before.keys !== keys) {
     setBefore({ keys, rows })
-    const now = new Set(rows.map(rowKeyOf))
-    const gone = before.rows.flatMap((row, at) => (isCard(row) && !now.has(rowKeyOf(row)) ? [{ row, at }] : []))
-    const stay = ghosts.filter((g) => !now.has(rowKeyOf(g.row)))
+    const now = new Set(rows.map(idOf))
+    const gone = before.rows.flatMap((row, at) => (now.has(idOf(row)) ? [] : [{ row, at }]))
+    const stay = ghosts.filter((g) => !now.has(idOf(g.row)))
     if (gone.length > 0 || stay.length !== ghosts.length) setGhosts([...stay, ...gone])
   }
   useEffect(() => {

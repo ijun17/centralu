@@ -50,7 +50,7 @@ A phrase that names what a control does, or adds the one thing the label could n
 
 ### 1.12 One state, one wording
 
-A state the person has to recognize reads the same everywhere it is shown: the Inbox, the sidebar's tooltip and the note above the composer (`turnStopLabel`).
+A state the person has to recognize reads the same everywhere it is shown: the sidebar's tooltip and the note above the composer (`turnStopLabel`). The Inbox, the capsule's peek and the desktop notification say it as one sentence that starts with the session's name (`inboxLine`).
 
 ### 1.13 Voice
 

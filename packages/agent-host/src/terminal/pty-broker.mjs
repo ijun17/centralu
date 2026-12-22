@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
+import { openSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 let pty
@@ -32,8 +34,32 @@ function open(url, start) {
   } catch {}
 }
 
+function runPastHost(m, start) {
+  const spec = JSON.stringify({ command: m.command, args: m.args, out: m.out, err: m.err })
+  const child = start(process.execPath, [fileURLToPath(import.meta.url), 'run', spec], { cwd: m.cwd, env: m.env, detached: true, stdio: 'ignore', windowsHide: true })
+  child.on('error', (err) => send({ ev: 'error', id: m.id, message: err.message }))
+  child.on('exit', (code) => send({ ev: 'exit', id: m.id, exitCode: code ?? 1, signal: null }))
+  if (child.pid !== undefined) send({ ev: 'spawned', id: m.id, pid: child.pid })
+}
+
+function carry({ command, args, out, err }) {
+  const fds = [out, err].map((path) => openSync(path, 'w', 0o600))
+  const notStarted = (e) => {
+    writeFileSync(fds[1], e.message)
+    process.exit(127)
+  }
+  try {
+    const child = spawn(command, args, { stdio: ['ignore', ...fds], windowsHide: true })
+    child.on('error', notStarted)
+    child.on('exit', (code) => process.exit(code ?? 1))
+  } catch (e) {
+    notStarted(e)
+  }
+}
+
 export function handle(m, start = spawn) {
   if (m.op === 'open') return open(m.url, start)
+  if (m.op === 'run') return runPastHost(m, start)
   if (m.op === 'spawn') {
     let p
     try {
@@ -80,4 +106,5 @@ function main() {
   send({ ev: 'ready' })
 }
 
-if (!globalThis.__ccPtyBrokerImported) main()
+if (process.argv[2] === 'run') carry(JSON.parse(process.argv[3]))
+else if (!globalThis.__ccPtyBrokerImported) main()

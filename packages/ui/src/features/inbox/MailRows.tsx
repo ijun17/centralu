@@ -1,4 +1,4 @@
-import { chainRoot, plainLine, type MailItem, type MailParty } from '@cc/protocol/client'
+import { chainRoot, plainLine, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
@@ -6,7 +6,15 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { ListRow } from '../../components/ListRow.jsx'
 import { PartyName } from './PartyName.js'
 import { mailStateLabel } from './mailLabels.js'
-import type { ChainRow } from './inboxList.js'
+import { Button } from '../../components/Button.js'
+import { RowApproval } from '../approval/RowApproval.jsx'
+import { SessionMachineTag } from '../machines/MachineTag.jsx'
+import type { ChainRow, InboxRow } from './inboxList.js'
+import { RowActions } from './RowActions.jsx'
+
+const WAITING_TEXT_MAX = 300
+
+type WaitingRowProps = { row: InboxRow; active: boolean; leaving: boolean; settled: boolean; onShow: () => void; onOpen: () => void }
 
 export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
@@ -38,22 +46,32 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   )
 }
 
-export function WaitingMailRow({ mail: m, active, leaving, onClick }: { mail: MailItem; active: boolean; leaving: boolean; onClick: () => void }) {
+export function WaitingMailRow({ row: { mail: m, about }, active, leaving, settled, onShow, onOpen }: WaitingRowProps) {
   const project = useStore((s) => {
-    const own = m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId]
-    return own ? projectLabelOf(s.projects, own.projectId) : ''
+    const from = about ?? (m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId])
+    return from ? projectLabelOf(s.projects, from.projectId) : ''
   })
+  const buttons = !about ? null : about.pendingApproval ? (
+    <RowApproval sessionId={about.id} keys={active} settled={settled} onOpen={onShow} />
+  ) : about.pendingQuestions?.length ? (
+    <Button shape="pill" variant="quiet" className="mb-2 ml-3" onClick={onShow} aria-label={`Answer: ${about.name}`} data-testid={`inbox-answer-${about.id}`}>
+      Answer
+    </Button>
+  ) : (
+    <RowActions it={about} at="inbox" onOpen={onOpen} className="pb-2 pl-3 pr-3" />
+  )
   return (
-    <ListRow active={active} leaving={leaving} onClick={onClick} testId={`mail-waiting-${m.id}`}>
+    <ListRow active={active} leaving={leaving} onClick={onShow} testId={`mail-waiting-${m.id}`} below={buttons}>
       <span className="flex min-w-0 items-center gap-2.5">
         <PartyName party={m.sender} className={`text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} />
         {project && <span className="truncate text-xs text-ink-faint">{project}</span>}
+        {about && <SessionMachineTag sessionId={about.id} testId={`mail-waiting-machine-${m.id}`} />}
         <span className="readout ml-auto shrink-0 text-xs text-ink-faint">
           <RelativeAge when={m.createdAt} />
         </span>
       </span>
-      <span className="block truncate pt-0.5 text-md text-ink-muted" data-testid={`mail-waiting-text-${m.id}`}>
-        {plainLine(m.body, 140)}
+      <span className="line-clamp-2 pt-0.5 text-md text-ink-muted" data-testid={`mail-waiting-text-${m.id}`}>
+        {about ? m.body : plainLine(m.body, WAITING_TEXT_MAX)}
       </span>
     </ListRow>
   )

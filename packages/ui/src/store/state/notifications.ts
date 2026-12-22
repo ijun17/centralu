@@ -2,18 +2,13 @@ import type {
   NotifyPolicy,
 } from '@cc/core'
 
-export type Notice = {
-  sessionId: string
-  kind: 'done' | 'approval' | 'error' | 'agent_start' | 'question'
-  name: string
-  at: number
-}
+export type RaisedRow = { id: string; line: string }
 
 export type NotificationsSlice = {
   appFocused: boolean
   completion: { sessionId: string; at: number } | null
-  notices: Notice[]
+  raised: RaisedRow[]
   setAppFocused(focused: boolean): void
-  dismissNotices(sessionIds: string[]): void
+  takeRaised(): RaisedRow[]
   setNotifyPolicy(p: NotifyPolicy): void
 }

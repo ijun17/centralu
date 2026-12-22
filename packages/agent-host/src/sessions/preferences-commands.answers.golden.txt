@@ -9,14 +9,14 @@
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -35,14 +35,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -61,14 +61,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -86,7 +86,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -112,14 +112,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -140,14 +140,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - Centralu does not set when agents compact; each agent's own settings decide
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -166,14 +166,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -235,7 +235,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 > centralu {"action":"set_preferences","args":{"codeFont":"Menlo/u0007"}}
 <! Nothing changed: codeFont has a control or formatting character in it; give a font family as plain text.
 
-## the notification switches (#1306) > are read with the other settings, without the "error" and "every session finished" ones the product dropped
+## the notification switches (#1306) > are read with the other settings, without the "error", "finished" and "every session finished" ones the product dropped
 > centralu {"action":"get_preferences","args":{}}
 < Appearance
 - Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]
@@ -246,14 +246,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -272,14 +272,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: off; a session finishes out of sight: on; even while the app is focused: off; sound: off; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): off; even while the app is focused: off; sound: off; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -288,18 +288,18 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
 ## the notification switches (#1306) > change one switch at once with no card, the others staying, and every window is told
-> centralu {"action":"set_preferences","args":{"notifications":{"done":false,"whenFocused":true}}}
-< Now: notifications: approval on, a session finishes out of sight off, even while focused on, sound on.
+> centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":true}}}
+< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":false}}}
-< Now: notifications: approval on, a session finishes out of sight off, even while focused off, sound on.
+< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
 
-## the notification switches (#1306) > refuse the "error" and "every session finished" switches with the command help, changing nothing
+## the notification switches (#1306) > refuse the "error", "finished" and "every session finished" switches with the command help, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"error":false}}}
 <! Wrong arguments for centralu set_preferences: notifications.error: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -308,7 +308,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -324,7 +324,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -333,7 +333,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -344,12 +344,12 @@ Arguments:
   - notifications (object): The notification switches to change; the rest stay.
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
-> centralu {"action":"set_preferences","args":{"notifications":{"error":true,"done":false}}}
-<! Wrong arguments for centralu set_preferences: notifications.error: not an argument. Nothing ran.
+> centralu {"action":"set_preferences","args":{"notifications":{"done":false}}}
+<! Wrong arguments for centralu set_preferences: notifications.done: not an argument. Nothing ran.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -358,7 +358,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -373,66 +373,66 @@ Example: centralu(action="set_preferences")
 ## the notification switches (#1306) > the approval notification > asks before it is turned off, naming what stops notifying, and turns it off on Allow
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound on.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound on.
 
 ## the notification switches (#1306) > the approval notification > keeps notifying when the person denies, the other switches of the call still changing
-> centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"done":false}}}
+> centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"whenFocused":true}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval on, a session finishes out of sight off, even while focused off, sound on.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks under auto too, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound on.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":true}}}
-< Now: notifications: approval on, a session finishes out of sight on, even while focused off, sound on.
+< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks nothing for one already off, and writes nothing the card did not name
-> centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"done":false}}}
-< Now: notifications: approval off, a session finishes out of sight off, even while focused off, sound on.
+> centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"whenFocused":false}}}
+< Now: notifications: new mail in the Inbox off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound on.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused on, sound on.
 
 ## the notification switches (#1306) > the approval notification > asks when the switches cannot be read, as if it were on
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks nothing for turning it on, or for any other switch
-> centralu {"action":"set_preferences","args":{"notifications":{"approval":true,"done":false,"whenFocused":true}}}
-< Now: notifications: approval on, a session finishes out of sight off, even while focused on, sound on.
+> centralu {"action":"set_preferences","args":{"notifications":{"approval":true,"whenFocused":true}}}
+< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 
 ## the notification switches (#1306) > the sound > asks to be turned off while an approval would still notify, saying that it is how an approval reaches the person
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval on, a session finishes out of sight on, even while focused off, sound off.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused off, sound off.
 
 ## the notification switches (#1306) > the sound > stays on when the person denies, and the other switches of the call still change
-> centralu {"action":"set_preferences","args":{"notifications":{"sound":false,"done":false}}}
+> centralu {"action":"set_preferences","args":{"notifications":{"sound":false,"whenFocused":true}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval on, a session finishes out of sight off, even while focused off, sound on.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so the sound stays on. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the sound > asks under auto too, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval on, a session finishes out of sight on, even while focused off, sound off.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused off, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: approval on, a session finishes out of sight on, even while focused off, sound on.
+< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
@@ -441,32 +441,32 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 ## the notification switches (#1306) > the sound > is one card with the approval notification, and a denial keeps both on
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so the approval notification and the sound stay on. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the sound > goes off with the approval notification on one Allow, and with no card once it no longer notifies, whatever "error" holds
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound off.
+? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound on.
+< Now: notifications: new mail in the Inbox off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
-< Now: notifications: approval off, a session finishes out of sight on, even while focused off, sound off.
+< Now: notifications: new mail in the Inbox off, even while focused off, sound off.
 
 ## the notification switches (#1306) > the sound > asks when the switches cannot be read, and nothing for turning it on or for one already off
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false,"whenFocused":true}}}
-< Now: notifications: approval on, a session finishes out of sight on, even while focused on, sound off.
+< Now: notifications: new mail in the Inbox on, even while focused on, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: approval on, a session finishes out of sight on, even while focused on, sound on.
+< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so the sound stays on. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > merge into what the window saved meanwhile: a patch carrying one switch does not undo another
-> centralu {"action":"set_preferences","args":{"notifications":{"done":false}}}
-< Now: notifications: approval on, a session finishes out of sight off, even while focused on, sound on.
+> centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":true}}}
+< Now: notifications: new mail in the Inbox on, even while focused on, sound off.
 
 ## the notification switches (#1306) > refuse a switch that does not exist, one that is not a boolean, and an empty list, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"volume":true}}}
@@ -474,7 +474,7 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -483,7 +483,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -499,7 +499,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -508,7 +508,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -524,7 +524,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -533,7 +533,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -545,12 +545,12 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"set_preferences","args":{"notifications":{}}}
-<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, moveIdleSessionsToNewAgentCli, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
+<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, updateAgentClis, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
 
 ## the notification switches (#1306) > go with the other changes of one call, and a switch the window would refuse is refused as the window refuses it
-> centralu {"action":"set_preferences","args":{"textSize":1.1,"notifications":{"done":false}}}
+> centralu {"action":"set_preferences","args":{"textSize":1.1,"notifications":{"whenFocused":true}}}
 < Now: text size 1.1.
-Now: notifications: approval on, a session finishes out of sight off, even while focused off, sound on.
+Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 
 ## set_preferences: idle sleep and the update switches > sets when idle sessions sleep, or never
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":30}}
@@ -564,7 +564,7 @@ Now: notifications: approval on, a session finishes out of sight off, even while
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -573,7 +573,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -589,7 +589,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -598,7 +598,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -614,7 +614,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -623,7 +623,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -639,7 +639,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -648,7 +648,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -660,9 +660,30 @@ Arguments:
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 
-## set_preferences: idle sleep and the update switches > moves idle sessions to a new agent CLI on and off at once, with no card
-> centralu {"action":"set_preferences","args":{"moveIdleSessionsToNewAgentCli":false}}
-< Move idle sessions to a newly installed agent CLI: off.
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > turns off with no card, and asks nothing when it is already on
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Update agent CLIs automatically: on.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":false}}
+< Update agent CLIs automatically: off.
+
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > asks before turning it on, saying what the computer then does by itself, and turns it on only on Allow
+> centralu {"action":"set_preferences","args":{"updateAgentClis":false}}
+< Update agent CLIs automatically: off.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true,"textSize":1.1}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: text size 1.1.
+Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") ended after the person's card: Update agent CLIs automatically: on.
+
+## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > asks when the switch cannot be read, as if off
+> centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
+< Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
 
 ## set_preferences: idle sleep and the update switches > autoUpdate > asks before turning it on, saying that code then arrives unasked, and turns both halves on only on Allow
 > centralu {"action":"set_preferences","args":{"autoUpdate":true}}
@@ -729,14 +750,14 @@ Not changed: Automatic updates: The person did not approve it, so it stays off. 
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -753,14 +774,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): on (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -774,7 +795,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -783,7 +804,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -799,7 +820,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -808,7 +829,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -824,7 +845,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -833,7 +854,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -870,7 +891,7 @@ Not changed: Automatic updates: Update checks are unavailable
 > centralu {"action":"apply_agent_versions","args":{}}
 < No session that has been quiet for a minute runs an older agent CLI than the one installed; nothing was restarted.
 > centralu {"action":"apply_agent_versions","args":{}}
-< Restarted 2 idle sessions on the installed agent CLI (s-a, s-b). 1 session is busy and left as it is (s-c); with "Move idle sessions to a newly installed agent CLI" on they move once idle.
+< Restarted 2 idle sessions on the installed agent CLI (s-a, s-b). 1 session is busy and left as it is (s-c); with "Update agent CLIs automatically" on they move once idle.
 
 ## what set_preferences does not reach > has no field for what stays with the person: an unknown or trust-changing setting is refused with the command help
 > centralu {"action":"set_preferences","args":{"sessionTools":false}}
@@ -878,7 +899,7 @@ Not changed: Automatic updates: Update checks are unavailable
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -887,7 +908,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -903,7 +924,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -912,7 +933,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -928,7 +949,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -937,7 +958,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -953,7 +974,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -962,7 +983,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -978,7 +999,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -987,7 +1008,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1003,7 +1024,7 @@ Example: centralu(action="set_preferences")
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -1012,7 +1033,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1026,7 +1047,7 @@ Example: centralu(action="set_preferences")
 
 ## what set_preferences does not reach > says what it can change when there is nothing to change
 > centralu {"action":"set_preferences","args":{}}
-<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, moveIdleSessionsToNewAgentCli, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
+<! Nothing to change: give at least one of theme, textSize, bodyFont, codeFont, lineHeight, idleSleepMinutes, autoUpdate, updateAgentClis, sendWithModifierEnter, continueAfterLimit, continueOnNetwork, foldedGroups, agentModels, themeFile, deleteThemeFile, notifications, autoCompact.
 
 ## who may run them > are listed by the centralu tool's help, as its description says: the machine, archive and preferences commands are named
 > centralu {"action":"help"}
@@ -1044,7 +1065,7 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 > centralu {"action":"help","args":{"action":"set_preferences"}}
 < ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -1053,7 +1074,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -1113,14 +1134,14 @@ Now: theme "Dark Cool" [dark-cool] (the dark theme, shown now; mode dark).
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
@@ -1140,14 +1161,14 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
 - Idle sessions sleep after: 15 minutes (set_preferences idleSleepMinutes)
 Updates
 - Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on); running 1.0.0, latest known 1.1.0 (newer)
-- Move idle sessions to a newly installed agent CLI: on (moveIdleSessionsToNewAgentCli)
+- Update agent CLIs automatically: on (updateAgentClis, asks the person to turn on)
 - Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)

@@ -109,7 +109,7 @@ describe('the top bar’s counts', () => {
     for (let i = 0; i < 5; i++)
       dispatch({ type: 'message_delta', sessionId: 'a2', seq: 1, role: 'assistant', messageId: 'm1', text: `piece ${i} ` })
     expect(renders).toBe(before)
-    dispatch({ type: 'state_change', sessionId: 'a2', state: 'waiting_input' })
+    dispatch({ type: 'error', sessionId: 'a2', seq: 2, error: { code: 'internal', message: 'boom', retryable: false } })
     expect(renders).toBe(before + 1)
   })
 })

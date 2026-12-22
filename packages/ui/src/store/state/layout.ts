@@ -3,11 +3,14 @@ import type { PanelGroup, PanelTab } from '../panelLayout.js'
 export type LayoutSlice = {
   expandedDirs: Record<string, string[]>
   showIgnored: boolean
+  markdownSource: boolean
   panelOpen: boolean
   panelLayout: PanelGroup[]
   panelSplit: number
   panelWidth: number
   sidebarWidth: number
+  sidebarHidden: boolean
+  over: 'sidebar' | 'panel' | null
   foldedProjects: string[]
   toggleProjectFold(projectId: string): void
   setGroupsFolded(keys: string[], folded: boolean): void
@@ -15,6 +18,8 @@ export type LayoutSlice = {
   foldOtherProjects(projectId: string): void
   saveWorkspace(): void
   togglePanel(open?: boolean): void
+  toggleSidebar(): void
+  closeOver: () => void
   setPanelTab(tab: PanelTab): void
   setPanelLayout(groups: PanelGroup[]): void
   setPanelSplit(share: number): void
@@ -22,4 +27,5 @@ export type LayoutSlice = {
   setSidebarWidth(px: number): void
   toggleDir(projectId: string, path: string): void
   setShowIgnored(show: boolean): void
+  setMarkdownSource(source: boolean): void
 }

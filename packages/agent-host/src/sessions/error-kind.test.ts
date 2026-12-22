@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { errorKind, failureSentence, isNetworkFailure, planLimitResetAt } from './error-kind.js'
+import { failureSentence } from '@cc/protocol'
+import { errorKind, isNetworkFailure, planLimitResetAt } from './error-kind.js'
 
 describe('the kind of an error', () => {
   it.each([

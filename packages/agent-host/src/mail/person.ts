@@ -6,7 +6,7 @@ import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
 import type { MailAcross } from './across.js'
-import { MailRefused, type Refusal } from './port.js'
+import { MailRefused, mailKind, type Refusal } from './port.js'
 import { owes } from './answers.js'
 
 export type PersonHost = {
@@ -46,9 +46,12 @@ export class MailPerson {
     }
   }
 
+  peek(id: string): { mail: WindowMail } {
+    return { mail: this.item(this.kept(id)) }
+  }
+
   read(id: string): MailOpened {
-    const m = this.records.messages.message(id.trim())
-    if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
+    const m = this.kept(id)
     const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
     const chain = this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c))
     this.readBy(...chain.map((c) => c.id))
@@ -82,6 +85,12 @@ export class MailPerson {
   done(id: string): void {
     const m = this.worded(() => this.mailbox.handled(PERSON, id)).mail
     this.readBy(m.id)
+  }
+
+  private kept(id: string): MailRow {
+    const m = this.records.messages.message(id.trim())
+    if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
+    return m
   }
 
   private readBy(...ids: string[]): void {
@@ -137,6 +146,7 @@ export class MailPerson {
       answered: rows.some((r) => r.answerId !== null),
       rootId: m.rootId,
       chainSize: this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c)).length,
+      kind: mailKind({ message: m, answer: this.records.replies.isAnswer(m) }),
     }
   }
 

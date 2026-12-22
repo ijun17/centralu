@@ -1,5 +1,4 @@
 import { type MailDelivered } from '@cc/protocol'
-import { firstLineOf } from '../kernel/quoting.js'
 
 export function deliveryLine(messages: number, relations: ReadonlySet<string>): string {
   const parties = [...relations]
@@ -7,9 +6,9 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
   return `${messages} ${messages === 1 ? 'message' : 'messages'} from ${from}`
 }
 
-export type PersonLine = { text: string; summary: string; mail: MailDelivered[] }
-export function personLine(mailId: string, body: string): PersonLine {
-  return { text: `To the person: ${JSON.stringify(firstLineOf(body.trimStart(), 100))}`, summary: body, mail: [{ messageId: mailId }] }
+export type SentLine = { text: string; sent: true; mail: MailDelivered[] }
+export function sentLine(mailId: string): SentLine {
+  return { text: 'Sent a mail', sent: true, mail: [{ messageId: mailId }] }
 }
 
 export type ListedMail = MailDelivered & { relation: string }

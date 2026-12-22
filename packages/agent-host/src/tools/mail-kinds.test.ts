@@ -252,22 +252,26 @@ describe('the rest clock', () => {
   })
 })
 
-describe("a mail to the person, in its sender's conversation", () => {
-  it('is one line with the whole body, on a send and a reply; a refused send and mail to an agent leave none', async () => {
+describe("a mail a session sends, in its sender's conversation (#2985)", () => {
+  it('is one line with the mail id and no word of the mail, on a send and a reply, to the person and to an agent; a refused send leaves none', async () => {
     const w = world({ texts: MAIL_TEXTS })
+    const line = (id: string) => ({ text: 'Sent a mail', sent: true, mail: [{ messageId: id }] })
     const sent = await w.tool('a', 'send', { to: 'person', kind: 'ask', text: 'Target main or dev?\n\nThe tests pass on both.' })
-    const p = sentId(sent.text)
     expect(sent.text).toMatch(/ The person reads it as Markdown\. If they answer in the conversation instead of on its card, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
-    expect(w.notes).toEqual([{ sessionId: 'a', line: { text: 'To the person: "Target main or dev?"', summary: 'Target main or dev?\n\nThe tests pass on both.', mail: [{ messageId: p }] } }])
+    expect(w.notes).toEqual([{ sessionId: 'a', line: line(sentId(sent.text)) }])
     const asked = w.mailbox.send(PERSON, { to: A, text: 'Merge now?', needsReply: true, choices: ['Yes', 'Later'] })
     const answered = await w.tool('a', 'reply', { mailId: asked.id, kind: 'answer', choice: 2 })
     expect(answered.text).toMatch(/ The person reads it as Markdown\.$/)
-    expect(w.notes[1]).toEqual({ sessionId: 'a', line: { text: 'To the person: "Later"', summary: 'Later', mail: [{ messageId: sentId(answered.text) }] } })
+    expect(w.notes[1]).toEqual({ sessionId: 'a', line: line(sentId(answered.text)) })
     expect((await w.tool('a', 'send', { to: 'person', kind: 'note', text: 'x', choices: ['a'] })).isError).toBe(true)
-    expect((await w.tool('w', 'send', { to: 'parent', kind: 'ask', text: 'Which branch?' })).text).toMatch(/^Sent /)
     expect(w.notes).toHaveLength(2)
+    const toParent = await w.tool('w', 'send', { to: 'parent', kind: 'ask', text: 'Which branch?' })
+    expect(toParent.text).toMatch(/^Sent /)
+    expect(w.notes[2]).toEqual({ sessionId: 'w', line: line(sentId(toParent.text)) })
   })
+})
 
+describe("a mail to the person, in its sender's conversation", () => {
   it("is answered by the person when they owe it, and is a note otherwise (rule 8)", async () => {
     const w = world()
     const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })

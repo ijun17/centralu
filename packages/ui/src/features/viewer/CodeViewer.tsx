@@ -13,6 +13,8 @@ import { Kbd } from '../../components/primitives.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { TextInput } from '../../components/TextField.jsx'
+import { Segmented } from '../../components/Segmented.jsx'
+import { Markdown } from '../session/Markdown.jsx'
 import { TRUNCATED_NOTICE, wholeFileText } from './copy.js'
 import { useVirtualCopy } from './useVirtualCopy.js'
 import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from './jump.js'
@@ -33,6 +35,9 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   const [landedIndex, setLandedIndex] = useState(-1)
   const [query, setQuery] = useState('')
   const [svgPreview, setSvgPreview] = useState(true)
+  const markdownSource = useStore((s) => s.markdownSource)
+  const projectRoot = useStore((s) => s.projects[projectId]?.path ?? null)
+  const [lineAsked, setLineAsked] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   const [rowsWidth, setRowsWidth] = useState(0)
@@ -44,6 +49,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     setCandidates([])
     setLandedIndex(-1)
     setSvgPreview(true)
+    setLineAsked(false)
     if (!path) return
     let alive = true
     void platform.fs
@@ -81,6 +87,8 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   const image = file?.image && isViewerImage(file.image) ? file.image : null
   const isSvg = image?.mime === 'image/svg+xml'
   const showingImage = !!image && (!isSvg || svgPreview)
+  const isMarkdown = !!path && /\.(md|markdown)$/i.test(path)
+  const showingMarkdown = isMarkdown && !markdownSource && !lineAsked && jump?.path !== path && !!file && !file.binary && !image
   const lines = useMemo(() => (file?.text ?? '').split('\n'), [file])
   const matches = useMemo(() => {
     if (!query.trim()) return new Set<number>()
@@ -111,6 +119,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   useEffect(() => {
     if (!file || !jump || jump.path !== path) return
     clearViewerJump()
+    setLineAsked(true)
     const index = Math.min(jump.line, lines.length) - 1
     setLandedIndex(index)
     virtualizer.scrollToIndex(index, { align: 'center' })
@@ -137,7 +146,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     lines: copyLines,
     wholeText,
     resetKey: path,
-    ready: !!file && !showingImage,
+    ready: !!file && !showingImage && !showingMarkdown,
   })
 
   if (!path) {
@@ -162,7 +171,17 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
         <span className="readout truncate text-xs text-ink-muted" data-testid="viewer-path">
           {path}
         </span>
-        {!showingImage && (
+        {isMarkdown && (
+          <ShowAs
+            preview={showingMarkdown}
+            onChange={(preview) => {
+              setLineAsked(false)
+              useStore.getState().setMarkdownSource(!preview)
+            }}
+            testId="viewer-md"
+          />
+        )}
+        {!showingImage && !showingMarkdown && (
           <>
             <TextInput
               size="xs"
@@ -185,33 +204,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
             )}
           </>
         )}
-        {isSvg && (
-          <span
-            className="ml-2 flex overflow-hidden rounded-md border border-line text-2xs"
-            data-testid="viewer-svg-mode"
-          >
-            <button
-              type="button"
-              className={`px-2 py-0.5 transition-colors ${
-                !svgPreview ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:text-ink'
-              }`}
-              onClick={() => setSvgPreview(false)}
-              data-testid="viewer-svg-text"
-            >
-              Text
-            </button>
-            <button
-              type="button"
-              className={`border-l border-line px-2 py-0.5 transition-colors ${
-                svgPreview ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:text-ink'
-              }`}
-              onClick={() => setSvgPreview(true)}
-              data-testid="viewer-svg-preview"
-            >
-              Preview
-            </button>
-          </span>
-        )}
+        {isSvg && <ShowAs preview={svgPreview} onChange={setSvgPreview} testId="viewer-svg" />}
         {!remote && (
           <button
             className="ml-auto shrink-0 text-xs text-ink-faint hover:text-ink"
@@ -284,6 +277,11 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           />
           <p className="readout shrink-0 text-2xs text-ink-faint">{formatBytes(file.bytes)}</p>
         </div>
+      ) : showingMarkdown ? (
+        <div className="min-h-0 flex-1 overflow-auto px-6 py-4" data-testid="viewer-markdown">
+          <Markdown text={file.text} projectRoot={projectRoot} projectId={projectId} linkSessionId={sessionId} />
+          {file.truncated && <p className="pt-2 text-xs text-ink-faint">{TRUNCATED_NOTICE}</p>}
+        </div>
       ) : file.binary ? (
         <p className="p-3 text-sm text-ink-faint" data-testid="viewer-binary">
           {file.previewError ?? `Binary file (${formatBytes(file.bytes)})`}
@@ -336,5 +334,22 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
 function isViewerImage(image: NonNullable<FsFile['image']>): boolean {
   return ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/svg+xml'].includes(
     image.mime,
+  )
+}
+
+function ShowAs({ preview, onChange, testId }: { preview: boolean; onChange: (preview: boolean) => void; testId: string }) {
+  return (
+    <Segmented
+      label="Show the file as"
+      size="sm"
+      className="ml-2"
+      value={preview ? 'preview' : 'text'}
+      options={[
+        { value: 'text', label: 'Text', testId: `${testId}-text` },
+        { value: 'preview', label: 'Preview', testId: `${testId}-preview` },
+      ]}
+      onChange={(v) => onChange(v === 'preview')}
+      testId={`${testId}-mode`}
+    />
   )
 }

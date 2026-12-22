@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { screenshots } from './screenshots.js'
 
 async function emit(page: Page, sessionId: string, event: Record<string, unknown>) {
   await page.evaluate(([sid, e]) => (window as any).__mock.emit({ ...(e as object), sessionId: sid }), [sessionId, event] as const)
@@ -50,10 +51,49 @@ export function agentVersionsTests(): void {
       await page.getByTestId('agent-version-apply').click()
       await expect(page.getByTestId('toast')).toContainText('Restarted 1 session on the installed version')
       await expect(page.getByTestId('agent-version-notice')).toHaveCount(0)
+      await page.getByTestId('msg-mark').last().getByTestId('mark-toggle').click()
       await expect(page.getByTestId('msg-mark').last()).toContainText('Claude Code restarted on 2.1.290 (was 2.1.282). The conversation continues.')
     })
 
-    test('Settings lists the installed CLIs, and moving idle sessions by itself is on by default and can be turned off', async ({ page }) => {
+    test('the model menu lists what the new CLI offers once the session runs it, without reopening the session', async ({ page }) => {
+      const id = await start(page)
+      await expect(page.getByTestId('settings-open')).toBeVisible()
+      await page.evaluate(() => {
+        const agents = (window as any).__mock.agents
+        const models = agents.models.bind(agents)
+        agents.models = async (...a: unknown[]) => {
+          const read = await models(...a)
+          return { ...read, models: [...read.models, { id: 'newer', label: 'Newer', efforts: [], defaultEffort: null, tiers: [] }] }
+        }
+      })
+      await emit(page, id, { type: 'agent_version', version: '2.1.290' })
+      await page.getByTestId('settings-open').click()
+      await expect(page.getByTestId('settings-model-newer')).toBeVisible()
+    })
+
+    test('Settings says why a CLI was not updated, under the installed versions, until it is', async ({ page }) => {
+      await start(page)
+      await installed(page, { claude: '2.1.290', codex: '0.177.0' })
+      await page.getByTestId('open-settings').click()
+      await page.getByTestId('settings-tab-background').click()
+      const group = page.getByTestId('settings-agent-versions')
+      await expect(group).toContainText('Update agent CLIs automatically')
+      await expect(group).not.toContainText('was not updated')
+      const why = async (notUpdated: Record<string, string>) =>
+        page.evaluate((n) => {
+          const mock = (window as any).__mock
+          mock.agentVersions = { ...mock.agentVersions, notUpdated: n }
+          mock.emit({ type: 'agent_versions', status: mock.agentVersions })
+        }, notUpdated)
+      await why({ codex: "Failed to install EACCES: permission denied, open '/usr/local/lib/node_modules/@openai/codex/package.json'" })
+      await expect(page.getByTestId('agent-versions-not-updated-codex')).toHaveText(/^Codex was not updated: Failed to install EACCES/)
+      await group.scrollIntoViewIfNeeded()
+      await screenshots(page, 'agent-cli-updates')
+      await why({})
+      await expect(group).not.toContainText('was not updated')
+    })
+
+    test('Settings lists the installed CLIs, and updating them by itself is on by default and can be turned off', async ({ page }) => {
       await start(page)
       await installed(page, { claude: '2.1.290', codex: null })
       await page.getByTestId('open-settings').click()

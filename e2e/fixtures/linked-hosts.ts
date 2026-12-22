@@ -24,18 +24,19 @@ export function side(name: string): Side {
 
 export type LinkedHost = { port: number } & SpawnedHost
 
-export async function startLinkedHost(s: Side, port: number, link?: { port: number }, opts: { hubVersion?: string; agent?: 'replay'; token?: string; origin?: string } = {}): Promise<LinkedHost> {
+export async function startLinkedHost(s: Side, port: number, link?: { port: number }, opts: { hubVersion?: string; agent?: 'replay'; token?: string; origin?: string; mail?: boolean } = {}): Promise<LinkedHost> {
   const args = ['--import', 'tsx', 'e2e/fixtures/linked-host-main.ts', '--port', String(port), '--db', s.db, '--token', opts.token ?? LINKED_TOKEN]
   if (link) args.push('--link', JSON.stringify({ id: MACHINE, name: 'Remote box', port: link.port, token: LINKED_TOKEN }))
   if (opts.hubVersion) args.push('--hub-version', opts.hubVersion)
   if (opts.agent) args.push('--agent', opts.agent)
+  if (opts.mail) args.push('--mail')
   const env = { CC_DATA_DIR: join(s.dir, 'data'), ...homeEnv(s.home), CC_HOST_ALLOWED_ORIGINS: opts.origin ?? LINKED_UI_ORIGIN }
   return { port, ...(await spawnHost(args, env, 'linked host')) }
 }
 
 export type LinkedPair = { hub: LinkedHost; remote: LinkedHost; hubSide: Side; remoteSide: Side; remotePort: number; cleanup(): Promise<void> }
 
-export async function startPair(opts: { link?: boolean; hubVersion?: string; apps?: boolean } = {}): Promise<LinkedPair> {
+export async function startPair(opts: { link?: boolean; hubVersion?: string; apps?: boolean; mail?: boolean } = {}): Promise<LinkedPair> {
   const hubSide = side('hub')
   const remoteSide = side('remote')
   for (const [s, id, name] of [
@@ -52,7 +53,7 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
   if (opts.apps) seedApps(hubSide, remoteSide)
   const remotePort = await freePort()
   const remote = await startLinkedHost(remoteSide, remotePort)
-  const hub = await startLinkedHost(hubSide, await freePort(), opts.link === false ? undefined : { port: remotePort }, { hubVersion: opts.hubVersion })
+  const hub = await startLinkedHost(hubSide, await freePort(), opts.link === false ? undefined : { port: remotePort }, { hubVersion: opts.hubVersion, mail: opts.mail })
   const pair: LinkedPair = {
     hub,
     remote,

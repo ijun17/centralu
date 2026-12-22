@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
-test('3-lane layout: the evidence panel sits alongside the conversation and collapses with ⌘B', async ({
+test('3-lane layout: the evidence panel sits alongside the conversation and collapses with ⌘⌥B', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -11,14 +11,14 @@ test('3-lane layout: the evidence panel sits alongside the conversation and coll
   await expect(page.getByTestId('evidence-panel')).toBeVisible()
   await expect(page.getByTestId('evidence-project')).toContainText('alpha')
 
-  await page.keyboard.press('Meta+b')
+  await page.keyboard.press('ControlOrMeta+Alt+b')
   await expect(page.getByTestId('evidence-panel')).toBeHidden()
   await expect(page.getByTestId('chat-stream')).toBeVisible()
 
   const snap = await page.evaluate(() => (window as any).__mock.workspaceSnapshot)
   expect(snap?.panelOpen).toBe(false)
 
-  await page.keyboard.press('Meta+b')
+  await page.keyboard.press('ControlOrMeta+Alt+b')
   await expect(page.getByTestId('evidence-panel')).toBeVisible()
 })
 

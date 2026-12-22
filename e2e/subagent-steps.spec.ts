@@ -28,7 +28,7 @@ test('a subagent\'s steps stay out of the conversation and open under its launch
   await emit(page, step({ type: 'message_delta', role: 'assistant', text: 'The boundaries test holds.' }))
 
   await openFolds(page)
-  const card = page.getByTestId('tool-card').filter({ hasText: 'Research the boundaries' })
+  const card = page.getByTestId('tool-card').first()
   await expect(card).toBeVisible()
   await expect(page.getByTestId('tool-card')).toHaveCount(1)
   await expect(page.getByText('The boundaries test holds.')).toHaveCount(0)
@@ -44,7 +44,7 @@ test('a subagent\'s steps stay out of the conversation and open under its launch
   await toggle.click()
   const list = card.getByTestId('subagent-steps-list')
   await expect(list.getByTestId('msg-reasoning')).toContainText('Start from the test file.')
-  const sub = list.getByTestId('tool-card').filter({ hasText: 'rg boundaries' })
+  const sub = list.getByTestId('tool-card').first()
   await expect(sub).toBeVisible()
   await expect(sub.getByTestId('tool-card-output')).toHaveCount(0)
   await sub.getByTestId('tool-card-toggle').click()
@@ -71,8 +71,8 @@ test('only a launch card offers steps, and one with none recorded says so', asyn
   await emit(page, { type: 'tool_result', callId: 'toolu_old_agent', ok: true, summary: '3 tool uses · 12s\n\nDone.' })
 
   await openFolds(page)
-  await expect(page.getByTestId('tool-card').filter({ hasText: 'git status' }).getByTestId('subagent-steps-toggle')).toHaveCount(0)
-  const old = page.getByTestId('tool-card').filter({ hasText: 'An agent from before' })
+  await expect(page.getByTestId('tool-card').nth(0).getByTestId('subagent-steps-toggle')).toHaveCount(0)
+  const old = page.getByTestId('tool-card').nth(1)
   await old.getByTestId('subagent-steps-toggle').click()
   await expect(old.getByTestId('subagent-steps-empty')).toBeVisible()
 })
@@ -86,7 +86,7 @@ test("a session's subagent steps go to the session archive and back from Setting
   await emit(page, { type: 'turn_complete' })
 
   await openFolds(page)
-  const card = page.getByTestId('tool-card').filter({ hasText: 'Research the boundaries' })
+  const card = page.getByTestId('tool-card').first()
   await card.getByTestId('subagent-steps-toggle').click()
   const list = card.getByTestId('subagent-steps-list')
   await expect(list.getByTestId('msg-assistant')).toContainText('The boundaries test holds.')

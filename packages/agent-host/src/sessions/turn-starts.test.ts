@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { inboxListing, type NormalizedEvent } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { inTurn } from '../idle.js'
 
@@ -35,14 +35,13 @@ describe('what started a turn (#2816)', () => {
   const meta = (id: string) => w.mgr.table.listSessions().find((s) => s.id === id)!
   const endedBy = (id: string) => w.events.filter((e): e is Extract<NormalizedEvent, { type: 'turn_complete' }> => e.type === 'turn_complete' && e.sessionId === id).at(-1)?.turn?.by
 
-  it('a turn agent mail started that finished is not listed, and its end says so; stored with the session', async () => {
+  it('the end of a turn agent mail started says so; stored with the session', async () => {
     const id = await w.callerSession()
     naming(id)
     await mail(id, true)
     handleOf(id).answer('done')
     expect(endedBy(id)).toBe('agentMail')
     expect(meta(id)).toMatchObject({ state: 'waiting_input', turnBy: 'agentMail' })
-    expect(inboxListing(meta(id))).toBe('never')
     expect(w.store.sessions.listSessions().find((s) => s.id === id)?.turnBy).toBe('agentMail')
   })
 
@@ -59,22 +58,19 @@ describe('what started a turn (#2816)', () => {
     await w.mgr.inputs.send(id, 'joining it')
     handleOf(id).answer('done')
     expect(endedBy(id)).toBe('person')
-    expect(inboxListing(meta(id))).toBe('unread')
   })
 
-  it('a turn agent mail started that ended in an error is listed; a tool that names no input says nothing, and is listed', async () => {
+  it('is kept when the turn ended in an error; a tool that names no input says nothing', async () => {
     const id = await w.callerSession()
     naming(id)
     await mail(id, true)
     handleOf(id).event({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
     expect(meta(id).turnBy).toBe('agentMail')
-    expect(inboxListing(meta(id))).toBe('always')
 
     const other = await w.callerSession()
     await mail(other, true)
     handleOf(other).answer('done')
     expect(endedBy(other)).toBeUndefined()
-    expect(inboxListing(meta(other))).toBe('unread')
   })
 
   it("Claude's order: the opening is a second working that names the input, and the person's message counts only if the turn took it", async () => {
@@ -96,7 +92,6 @@ describe('what started a turn (#2816)', () => {
     taken = [first]
     h.answer('done')
     expect(endedBy(id)).toBe('agentMail')
-    expect(inboxListing(meta(id))).toBe('never')
 
     await mail(id, true)
     const second = h.ids.at(-1)!

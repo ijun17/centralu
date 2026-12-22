@@ -320,7 +320,7 @@ You can change them back in Settings.
 
 ## set_preferences
 Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
-Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
   - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
@@ -329,7 +329,7 @@ Arguments:
   - lineHeight ("compact" | "normal" | "relaxed")
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
-  - moveIdleSessionsToNewAgentCli (boolean)
+  - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
@@ -349,7 +349,7 @@ Example: centralu(action="set_preferences")
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background

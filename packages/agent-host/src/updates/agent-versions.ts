@@ -1,5 +1,8 @@
 import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
+import { CliUpdateRounds, type UpdatedTool } from './cli-update-rounds.js'
+import { MAY_SETTLE, restartDecision, type RestartDecision } from './restart-decision.js'
 
 export type VersionSessions = {
   listSessions(): SessionInfo[]
@@ -15,7 +18,7 @@ type VersionNotes = {
   noteAgentMoveFailed(sessionId: string, to: string, why: string): void
 }
 
-type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null> }
+type VersionedTool = UpdatedTool & { installedVersion?: () => Promise<string | null> }
 
 export type AgentVersionDeps = {
   tools: () => VersionedTool[]
@@ -23,7 +26,7 @@ export type AgentVersionDeps = {
   processes: VersionProcesses
   notes: VersionNotes
   publish: (status: AgentVersions) => void
-  versionChanged?: (tool: ToolName) => void
+  updateEnded?: (tool: ToolName) => Promise<boolean>
   readAutoApply?: () => boolean
   writeAutoApply?: (enabled: boolean) => void
   now?: () => number
@@ -32,44 +35,18 @@ export type AgentVersionDeps = {
 
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
+const UPDATE_INTERVAL_MS = 6 * HOUR_MS
+
 const FOCUS_FRESH_MS = 30 * 1000
 
 const QUIET_MS = 60 * 1000
 
-const MAY_SETTLE: ReadonlySet<NormalizedEvent['type']> = new Set([
-  'agent_version',
-  'state_change',
-  'turn_complete',
-  'background_tasks',
-  'approval_resolved',
-  'question_resolved',
-  'limit_reached',
-  'error',
-  'session_created',
-])
-
-export type RestartDecision =
-  | { restart: true }
-  | { restart: false; why: 'not_live' | 'current' | 'recent' | 'restarting' | Extract<SessionIdle, { idle: false }>['reason'] }
-
-export function restartDecision(input: {
-  session: Pick<SessionInfo, 'live' | 'agentVersion'>
-  installed: string | null | undefined
-  idle: SessionIdle
-  quietFor: number
-  quietMs: number
-}): RestartDecision {
-  if (!input.session.live) return { restart: false, why: 'not_live' }
-  if (!runsOlderCli(input.session.agentVersion, input.installed)) return { restart: false, why: 'current' }
-  if (!input.idle.idle) return { restart: false, why: input.idle.reason }
-  if (input.quietFor < input.quietMs) return { restart: false, why: 'recent' }
-  return { restart: true }
-}
-
 export class AgentVersionService {
   private status: AgentVersions
   private readonly deps: Required<AgentVersionDeps>
-  private timer: ReturnType<typeof setInterval> | null = null
+  private timers: ReturnType<typeof setInterval>[] = []
+  private readonly rounds: CliUpdateRounds
+  private stopped = false
   private inFlight: Promise<AgentVersions> | null = null
   private lastEvent = new Map<string, number>()
   private looks = new Map<string, ReturnType<typeof setTimeout>>()
@@ -79,35 +56,46 @@ export class AgentVersionService {
 
   constructor(deps: AgentVersionDeps) {
     this.deps = {
-      versionChanged: () => {},
+      updateEnded: async () => false,
       readAutoApply: () => true,
       writeAutoApply: () => {},
       now: Date.now,
       quietMs: QUIET_MS,
       ...deps,
     }
-    this.status = { installed: {}, autoApply: this.deps.readAutoApply(), checkedAt: null }
+    this.status = { installed: {}, autoApply: this.deps.readAutoApply(), checkedAt: null, notUpdated: {} }
     this.since = this.deps.now()
+    this.rounds = new CliUpdateRounds({ tools: deps.tools, on: () => !this.stopped && this.status.autoApply, ended: (tool, why) => this.cliUpdateEnded(tool, why) })
   }
 
   current(): AgentVersions {
-    return { ...this.status, installed: { ...this.status.installed } }
+    return { ...this.status, installed: { ...this.status.installed }, notUpdated: { ...this.status.notUpdated } }
   }
 
   installedNow(tool: ToolName): string | null {
     return this.status.installed[tool] ?? null
   }
 
+  readyToStart(tool: ToolName): Promise<void> {
+    return this.rounds.ended(tool, async () => {
+      if (!(await this.deps.updateEnded(tool))) return
+      await this.inFlight
+      await this.check(true)
+    })
+  }
+
   start(): void {
-    void this.check(true)
     this.stop()
-    this.timer = setInterval(() => void this.check(true), CHECK_INTERVAL_MS)
-    this.timer.unref?.()
+    this.stopped = false
+    void this.check(true)
+    void this.rounds.run()
+    this.timers = [setInterval(() => void this.check(true), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
+    for (const t of this.timers) t.unref?.()
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopped = true
+    for (const t of this.timers.splice(0)) clearInterval(t)
     for (const t of this.looks.values()) clearTimeout(t)
     this.looks.clear()
   }
@@ -127,19 +115,29 @@ export class AgentVersionService {
     const tools = this.deps.tools().filter((t) => t.installedVersion)
     const read = await Promise.all(tools.map(async (t) => [t.tool, await t.installedVersion!().catch(() => null)] as const))
     const installed: Record<string, string | null> = Object.fromEntries(read)
-    const before = this.status.installed
-    this.status = { ...this.status, installed, checkedAt: this.deps.now() }
-    for (const [tool, version] of read) if (tool in before && before[tool] !== version) this.deps.versionChanged?.(tool)
+    const moved = (tool: string) => installed[tool] && installed[tool] !== this.status.installed[tool]
+    const notUpdated = Object.fromEntries(Object.entries(this.status.notUpdated).filter(([tool]) => !moved(tool)))
+    this.status = { ...this.status, installed, notUpdated, checkedAt: this.deps.now() }
     this.deps.publish(this.current())
     if (this.status.autoApply) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
     return this.current()
   }
 
+  private async cliUpdateEnded(tool: ToolName, why: string | null): Promise<string | null> {
+    await this.inFlight
+    await this.check(true)
+    const { [tool]: _before, ...others } = this.status.notUpdated
+    this.status = { ...this.status, notUpdated: why && this.status.autoApply ? { ...others, [tool]: why } : others }
+    this.deps.publish(this.current())
+    return this.installedNow(tool)
+  }
+
   setAutoApply(enabled: boolean): AgentVersions {
     if (this.status.autoApply !== enabled) {
-      this.status = { ...this.status, autoApply: enabled }
+      this.status = { ...this.status, autoApply: enabled, notUpdated: {} }
       this.deps.writeAutoApply(enabled)
       this.deps.publish(this.current())
+      if (enabled) void this.rounds.run()
     }
     if (enabled) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
     else for (const t of this.looks.values()) clearTimeout(t)

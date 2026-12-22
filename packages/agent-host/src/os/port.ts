@@ -198,6 +198,10 @@ export interface OsChild {
   off(event: 'error', listener: (error: OsError) => void): this
 }
 
+export type PastHostRun = { launch: ToolLaunch; cwd: string; env: Env; out: string; err: string; started: (pid: number) => void }
+
+export type RunPastHost = (run: PastHostRun) => Promise<number | null>
+
 export type RunOptions = {
   cwd?: HostPath
   env?: Env

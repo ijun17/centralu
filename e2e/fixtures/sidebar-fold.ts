@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { setup, newSession } from './control.js'
 
-const LEAVE_MS = 150
+const SIDEBAR_FOLD_MS = 100
 
 const rows = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('[data-testid^="session-row-"]')
 const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('header')
@@ -78,7 +78,7 @@ export function sidebarFoldTests() {
     expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects?.length)).toBe(0)
     expect(await clickEmptySpace(page)).toBe('the row')
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
-    await page.clock.runFor(LEAVE_MS + 1)
+    await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
     await expect(rows(page, 'alpha')).toHaveCount(0)
     await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Expand alpha')
   })
@@ -106,7 +106,7 @@ export function sidebarFoldTests() {
     await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
     await expect(rows(page, 'alpha')).toHaveCount(1)
-    await page.clock.runFor(LEAVE_MS - 1)
+    await page.clock.runFor(SIDEBAR_FOLD_MS - 1)
     await expect(rows(page, 'alpha')).toHaveCount(1)
     await page.clock.runFor(2)
     await expect(rows(page, 'alpha')).toHaveCount(0)
@@ -165,7 +165,7 @@ export function sidebarFoldTests() {
     await page.getByTestId('project-fold-alpha').click()
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
     await expect(rows(page, 'alpha')).toHaveCount(1)
-    await page.clock.runFor(LEAVE_MS + 1)
+    await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
     await expect(rows(page, 'alpha')).toHaveCount(0)
   })
 
@@ -207,8 +207,73 @@ export function sidebarFoldTests() {
     await expect(list).toHaveAttribute('data-fold', 'closing')
     expect((await heightsWhileMoving(list, full)).every((h) => h === full)).toBe(true)
     await expect(rows(page, 'alpha')).toHaveCount(3)
-    await page.clock.runFor(LEAVE_MS + 1)
+    await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
     await expect(rows(page, 'alpha')).toHaveCount(0)
+  })
+}
+
+async function sessionWithChildren(page: Page): Promise<string> {
+  await page.clock.install()
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const parent = await newSession(page, 'alpha', 'lead')
+  await page.evaluate((p) => {
+    const m = (window as any).__mock
+    const base = m.sessions.get(p)
+    for (const n of [1, 2, 3]) m.emit({ type: 'session_created', sessionId: `kid-${n}`, session: { ...base, id: `kid-${n}`, name: `kid ${n}`, askedBy: p, parentSessionId: p } })
+  }, parent)
+  await expect(page.getByTestId('session-row-kid-3')).toBeVisible()
+  await away(page)
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
+  return parent
+}
+
+export function childrenFoldTests() {
+  const kids = (page: Page) => page.locator('[data-testid^="session-row-kid-"]')
+
+  test("Fold: a session's children slide away and back in steps, never jumping", async ({ page }) => {
+    const parent = await sessionWithChildren(page)
+    await slowFolds(page)
+    const group = page.getByTestId(`children-of-${parent}`)
+    await page.getByTestId(`children-fold-${parent}`).click()
+    await expect(group).toHaveAttribute('data-fold', 'closing')
+    const closing = await heightsAlongTransition(group)
+    expect(closing.heights[0]).toBeGreaterThan(60)
+    expect(closing.heights[4]).toBe(0)
+    expect(nonincreasing(closing.heights)).toBe(true)
+    expect(smooth(closing.heights)).toBe(true)
+    await page.getByTestId(`children-fold-${parent}`).click()
+    await expect(group).toHaveAttribute('data-fold', 'opening')
+    const opening = await heightsAlongTransition(group)
+    expect(nondecreasing(opening.heights)).toBe(true)
+    expect(smooth(opening.heights)).toBe(true)
+  })
+
+  test("Fold: a session's children fold in 100ms and stay in the page until their exit ends", async ({ page }) => {
+    const parent = await sessionWithChildren(page)
+    const group = page.getByTestId(`children-of-${parent}`)
+    await expect(group).toHaveCSS('transition-duration', '0.1s')
+    await page.getByTestId(`children-fold-${parent}`).click()
+    await expect(group).toHaveAttribute('data-fold', 'closing')
+    await expect(kids(page)).toHaveCount(3)
+    await page.clock.runFor(SIDEBAR_FOLD_MS - 1)
+    await expect(kids(page)).toHaveCount(3)
+    await page.clock.runFor(2)
+    await expect(kids(page)).toHaveCount(0)
+    await expect(group).toHaveCount(0)
+    await expect(page.getByTestId(`project-rows-alpha`)).toHaveCSS('transition-duration', '0.1s')
+  })
+
+  test("Fold: with reduced motion a session's children only fade", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const parent = await sessionWithChildren(page)
+    await page.getByTestId(`children-fold-${parent}`).click()
+    const group = page.getByTestId(`children-of-${parent}`)
+    await expect(group).toHaveCSS('transition-property', 'opacity')
+    await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
+    await expect(kids(page)).toHaveCount(0)
+    await page.getByTestId(`children-fold-${parent}`).click()
+    await expect(kids(page)).toHaveCount(3)
+    expect(new Set(await heightsWhileMoving(group)).size).toBe(1)
   })
 }
 
@@ -268,7 +333,7 @@ export function assistantFoldTests() {
     await grid(page).click()
     await expect(fold(page)).toHaveAttribute('data-fold', 'closing')
     await expect(row(page, 'alpha')).toHaveCount(1)
-    await page.clock.runFor(LEAVE_MS - 1)
+    await page.clock.runFor(SIDEBAR_FOLD_MS - 1)
     await expect(row(page, 'alpha')).toHaveCount(1)
     await page.clock.runFor(2)
     await expect(row(page, 'alpha')).toHaveCount(0)

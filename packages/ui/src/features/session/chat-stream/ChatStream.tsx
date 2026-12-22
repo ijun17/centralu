@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import type { SessionSummary } from '@cc/core'
-import { inlineFrameShown, useStore, type ChatItem } from '../../../store/store.js'
+import { isInTurn, type SessionSummary } from '@cc/core'
+import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -18,13 +18,14 @@ import { useChatScroll } from './useChatScroll.js'
 import { catchDroppedWheel } from './droppedWheel.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
-import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
+import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, finishedAnswers, joinsNext, type BubblePart } from './answerBubble.js'
+import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
 import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
 
 export function ChatStream({
   scrollRef,
-  chat,
+  chat: whole,
   pending,
   questions,
   sessionId,
@@ -47,11 +48,14 @@ export function ChatStream({
   yieldSpace?: boolean
   bottomPad?: number
 }) {
+  const chat = useMemo(() => withoutSentCalls(whole), [whole])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? null)
   const reading = useStore(
     (s) => chat.length === 0 && !s.history[sessionId] && (s.sessions[sessionId]?.lastSeq ?? 0) > 0,
   )
   const gaveUp = useReadGiveUp(reading, sessionId)
+  const peekMail = useStore((s) => s.peekMail)
+  useEffect(() => void peekMail(mailIdsIn(chat)), [chat, peekMail])
   const stickToBottom = useRef(true)
   const arrivedAt = useRef(-Infinity)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
@@ -176,6 +180,8 @@ export function ChatStream({
     [chat, runs, folds],
   )
   const answerEnds = useMemo(() => answerEndsOf(chat), [chat])
+  const running = useStore((s) => isInTurn(s.sessions[sessionId]?.state))
+  const finished = useMemo(() => finishedAnswers(chat, running), [chat, running])
 
   return (
     <div
@@ -221,6 +227,7 @@ export function ChatStream({
             if (folds.hidden[v.index]) return null
             const head = folds.heads.get(v.index)
             const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
+            const hit = searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq
             return (
             <div
               key={v.key}
@@ -237,11 +244,9 @@ export function ChatStream({
               } ${v.index === stickyIndex && sticky.stickyCovers ? 'invisible' : ''} ${
                 inMotion ? (mine.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
               } ${
-                searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq
-                  ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted'
-                  : ''
+                hit ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted' : ''
               }`}
-              data-search-hit={searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq ? 'true' : undefined}
+              data-search-hit={hit ? 'true' : undefined}
               style={{ top: v.start }}
             >
               {dayBreaks.has(v.index) && <DayDivider label={dayBreaks.get(v.index)!} />}
@@ -257,7 +262,7 @@ export function ChatStream({
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
                   at={answerEnds.has(v.index) ? chat[v.index]?.at : undefined}
-                  after={answerEnds.has(v.index) ? <ReplyReports sessionId={sessionId} texts={answerTexts(chat, v.index)} /> : undefined}
+                  after={finished.has(v.index) ? <ReplyReports sessionId={sessionId} texts={answerTexts(chat, v.index)} /> : undefined}
                 >
                   <ChatRow
                     item={chat[v.index]!}
@@ -265,6 +270,7 @@ export function ChatStream({
                     projectId={projectId}
                     sessionId={sessionId}
                     leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
+                    hit={hit}
                   />
                 </AnswerBubble>
               )}

@@ -169,14 +169,15 @@ export function sidebarGroupTests(): void {
         const plainHeight = (await page.getByTestId(`session-row-${plain}`).boundingBox())!.height
         expect(fit.height).toBeCloseTo(plainHeight, 0)
 
-        for (const id of [plain, KIDS[0]]) {
+        for (const [id, parent] of [[plain, ''], [KIDS[0], PARENT]] as const) {
           const li = page.getByTestId(`session-row-${id}`).locator('xpath=ancestor::li[1]')
-          await li.evaluate((el) => {
+          await li.evaluate((el, under) => {
             const dt = new DataTransfer()
             dt.setData('application/x-cc-session', 'someone-else')
+            dt.setData(`application/x-cc-under.${under}`, 'someone-else')
             const r = el.getBoundingClientRect()
             el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 2 }))
-          })
+          }, parent)
           await expect
             .poll(() => li.evaluate((el) => parseFloat(getComputedStyle(el, '::after').width) - el.getBoundingClientRect().width))
             .toBeCloseTo(0, 0)
@@ -454,6 +455,26 @@ export function sidebarGroupTests(): void {
       await expect(page.getByTestId(`session-row-${KIDS[1]}`)).toHaveAttribute('aria-current', 'page')
     })
 
+    test("a session another started moves among its siblings, never out from under its parent, and goes onto the grid", async ({ page }) => {
+      const { plain } = await seed(page)
+      const order = () =>
+        page.getByTestId('project-alpha').locator('[data-testid^="session-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('session-row-', '')))
+      await expect.poll(order).toEqual([plain, PARENT, ...KIDS])
+      await page.dragAndDrop(`[data-testid="session-row-${KIDS[1]}"]`, `[data-testid="session-row-${KIDS[0]}"]`, { targetPosition: { x: 10, y: 2 } })
+      await expect.poll(order).toEqual([plain, PARENT, KIDS[1], KIDS[0]])
+
+      await page.dragAndDrop(`[data-testid="session-row-${KIDS[0]}"]`, `[data-testid="session-row-${plain}"]`, { targetPosition: { x: 10, y: 2 } })
+      await expect.poll(order).toEqual([plain, PARENT, KIDS[1], KIDS[0]])
+      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('data-level', '2')
+
+      await page.evaluate((kid: string) => {
+        const m = (window as any).__mock
+        m.sessions.set(kid, { ...[...m.sessions.values()][0], ...(window as any).__store.getState().sessions[kid] })
+      }, KIDS[0]!)
+      await page.dragAndDrop(`[data-testid="session-row-${KIDS[0]}"]`, '[data-testid="grid-button"]')
+      await expect(page.getByTestId(`grid-panel-${KIDS[0]}`)).toBeVisible()
+    })
+
     test('dragging a session or a project still reorders with the indentation and a fold in place', async ({ page }) => {
       const { plain } = await seed(page)
       await page.getByTestId(`children-fold-${PARENT}`).click()
@@ -465,7 +486,8 @@ export function sidebarGroupTests(): void {
         .toEqual([`session-row-${PARENT}`, `session-row-${plain}`])
 
       await page.getByTestId(`children-fold-${PARENT}`).click()
-      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('draggable', 'false')
+      await expect(page.getByTestId(`children-of-${PARENT}`)).toHaveAttribute('data-fold', 'open')
+      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('draggable', 'true')
 
       await page.evaluate((p: string) => ((window as any).__mock.nextPickedDirectory = p), '/tmp/beta')
       await page.getByTestId('add-project').click()

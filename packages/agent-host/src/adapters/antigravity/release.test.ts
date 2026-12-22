@@ -308,7 +308,7 @@ describe('Antigravity ACP release and auto-update', () => {
       expect(updatedCallbackCalled).toBe(true)
     })
 
-    it('keeps existing version when checkUpdate fails during install', async () => {
+    it('keeps the version it has when the install fails, and says why', async () => {
       const t = tempData()
       data.push(t)
       const home143 = fakeInstallVersion(t.home, '1.4.3', AGY_1_4_3_RELEASE.archives['darwin-aarch64'])
@@ -323,8 +323,7 @@ describe('Antigravity ACP release and auto-update', () => {
           throw new Error('download failed')
         },
       })
-      const updated = await setup.checkUpdate()
-      expect(updated).toBe(false)
+      await expect(setup.checkUpdate()).rejects.toThrow('download failed')
       expect(setup.version).toBe('1.4.3')
       expect(setup.installed()).toBe(true)
     })

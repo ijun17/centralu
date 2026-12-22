@@ -1,7 +1,7 @@
 import { oneLineText, sentenceStart, displayName } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
-import type { ReaderMail, MailView } from '../mail/port.js'
+import { mailKind, type ReaderMail, type MailView } from '../mail/port.js'
 import { quote } from './answer.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 
@@ -35,10 +35,6 @@ function stateWords(i: ReaderMail, ops: MailView): string {
   if (row.settled === 'answered' || row.answerId !== null) return ', you answered it'
   if (row.settled !== null) return ', handled'
   return `, needs your answer${m.choices ? ', with choices' : ''}`
-}
-
-export function mailKind(i: ReaderMail): 'ask' | 'answer' | 'note' {
-  return i.message.needsReply ? 'ask' : i.answer ? 'answer' : 'note'
 }
 
 export function listLine(i: ReaderMail, ops: MailView): string {

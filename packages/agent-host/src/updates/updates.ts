@@ -18,7 +18,7 @@ const NPM_RETRY_WINDOW_MS = 10 * 60 * 1000
 
 const UNSTAMPED_VERSION = '0.0.0-dev'
 
-function installsByItself(build: string | undefined, current: string): boolean {
+export function installsByItself(build: string | undefined, current: string): boolean {
   return build !== 'dev' && current !== UNSTAMPED_VERSION
 }
 

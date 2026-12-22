@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { INTERNAL_DRAG_MIME } from '@cc/protocol'
+import { opaquePage } from '../packages/agent-host/src/apps/opaque-page.js'
+import { LINK_RELAY_SCRIPT } from '../packages/agent-host/src/apps/reports/report-scripts.js'
 import { openMock } from './fixtures/mock-page.js'
 import { screenshots } from './fixtures/screenshots.js'
 
@@ -53,6 +56,24 @@ test('a card per report, newest first, opens full size and comes back to all rep
   await expect(page.getByTestId('report-card')).toHaveCount(2)
   await page.getByTestId('nav-back').click()
   await expect(page.getByTestId('report-title')).toHaveText('Sales by region')
+})
+
+test('cards are equally tall in every row of the grid, whatever the title and with no picture', async ({ page }) => {
+  await page.setViewportSize({ width: 860, height: 1000 })
+  await start(page, [
+    { id: '2026-12-14-one', title: 'GPU memory', ago: HOUR },
+    { id: '2026-12-14-two', title: 'What the payment retries cost in staging, by store', ago: 2 * HOUR },
+    { id: '2026-12-14-long', title: `Sales, ${'week by week and store by store, '.repeat(6)}with the raw numbers`, ago: 3 * HOUR },
+    { id: '2026-12-14-word', title: 'a-title-that-is-one-single-word-'.repeat(4), ago: 4 * HOUR },
+    { id: '2026-12-14-short', title: 'Costs', ago: 5 * HOUR },
+  ])
+  const cards = page.getByTestId('report-card').getByRole('button', { name: /ago$/ })
+  await expect(cards).toHaveCount(5)
+  await expect(page.getByTestId('report-poster').or(page.getByTestId('report-preview'))).toHaveCount(5)
+  const boxes = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ y, height }) => ({ y: Math.round(y), height: Math.round(height) })))
+  expect(new Set(boxes.map((b) => b.y)).size).toBeGreaterThan(1)
+  expect(new Set(boxes.map((b) => b.height)).size).toBe(1)
+  await screenshots(page, 'report-grid-titles')
 })
 
 const page_ = (title: string, accent: string, bars: number[]) =>
@@ -139,6 +160,40 @@ test('a link the report posts asks before it opens, keeps the first link asked, 
   await ask.getByTestId('report-link-open').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.openedUrls)).toEqual(['https://example.com/a'])
   await expect(ask).toHaveCount(0)
+})
+
+test("an image dragged in a report carries Centralu's mark, in a link too, and dragged words or a dragged link still land as text (#2985)", async ({ page }) => {
+  const html = `<!doctype html><title>Chart</title><body><img id="chart" width="80" height="60" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>')}"><p><span id="words">retries</span> <a id="plain" href="https://example.com/a">the run</a> <a id="pictured" href="https://example.com/b"><svg width="40" height="40"><rect width="40" height="40"/></svg></a></p><textarea id="notes"></textarea></body>`
+  await page.route('**/served-report', async (route) => {
+    const served = opaquePage(html, new URL(route.request().url()).origin, [LINK_RELAY_SCRIPT])
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': served.csp }, body: served.body })
+  })
+  await start(page, [{ id: '2026-12-15-chart', title: 'Chart', ago: HOUR }])
+  await page.evaluate(() => ((window as any).__mock.reports.frame = async () => ({ url: `${location.origin}/served-report`, refused: null })))
+  await page.getByTestId('report-card').getByRole('button', { name: /Chart/ }).click()
+  const report = page.frameLocator('[data-testid="report-frame"]').frameLocator('iframe')
+  await expect(report.locator('#chart')).toBeVisible()
+  await report.locator('body').evaluate(() => {
+    window.addEventListener('dragstart', (e) => ((window as any).__drag = { on: (e.target as Element).id, types: [...e.dataTransfer!.types], prevented: e.defaultPrevented }))
+  })
+  const last = () => report.locator('body').evaluate(() => (window as any).__drag)
+  await report.locator('#chart').dragTo(report.locator('#notes'))
+  await expect.poll(last).toMatchObject({ on: 'chart', prevented: false })
+  expect((await last()).types).toContain(INTERNAL_DRAG_MIME)
+  await report.locator('#notes').evaluate((el: HTMLTextAreaElement) => (el.value = ''))
+  await report.locator('#pictured').dragTo(report.locator('#notes'))
+  await expect.poll(last).toMatchObject({ on: 'pictured' })
+  expect((await last()).types).toContain(INTERNAL_DRAG_MIME)
+  await report.locator('#notes').evaluate((el: HTMLTextAreaElement) => (el.value = ''))
+  const lands = async (id: string, text: RegExp) => {
+    await report.locator(`#${id}`).dragTo(report.locator('#notes'))
+    await expect(report.locator('#notes')).toHaveValue(text)
+    expect((await last()).types).not.toContain(INTERNAL_DRAG_MIME)
+    await report.locator('#notes').evaluate((el: HTMLTextAreaElement) => (el.value = ''))
+  }
+  await lands('plain', /example\.com\/a/)
+  await report.locator('#words').dblclick()
+  await lands('words', /retries/)
 })
 
 test("a linked machine's report names its machine, keeps apart from this one's of the same name with its own preview, opens, and offers no browser or delete", async ({ page, context }) => {

@@ -315,11 +315,10 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     expect(useStore.getState().sessions[s.id]).toBeUndefined()
   })
 
-  it('a deleted session\'s notification card and per-session baggage disappear along with it', () => {
+  it('a deleted session\'s per-session baggage disappears along with it', () => {
     const id = 'del-163'
     useStore.setState({
       sessions: { [id]: { ...sessionInfo(id) } as never },
-      notices: [{ sessionId: id, kind: 'done', name: id, at: 1 }, { sessionId: 'other', kind: 'done', name: 'other', at: 2 }],
       history: { [id]: { oldestSeq: 1, more: false, loading: false } },
       drafts: { [id]: { text: 'text being written' } as never },
       stickToBottom: { [id]: true },
@@ -329,7 +328,6 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     useStore.getState().dispatchEvent({ type: 'session_deleted', sessionId: id } as NormalizedEvent)
 
     const st = useStore.getState()
-    expect(st.notices.map((n) => n.sessionId)).toEqual(['other'])
     expect([st.history[id], st.drafts[id], st.stickToBottom[id], st.wakeError[id], st.wakeLocked[id]]).toEqual([
       undefined, undefined, undefined, undefined, undefined,
     ])

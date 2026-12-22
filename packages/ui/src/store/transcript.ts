@@ -65,6 +65,8 @@ function ownerOf(items: ChatItem[], callId: string): number {
   return callId ? items.findIndex((i) => i.kind === 'tool' && i.callId === callId) : -1
 }
 
+export const LIVE_OUTPUT_CHARS = 4000
+
 const stored = (seq: number | undefined): { storedSeq?: number } =>
   seq === undefined ? {} : { storedSeq: seq }
 
@@ -161,7 +163,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
       if (real === -1) return items
       const target = items[real] as Extract<ChatItem, { kind: 'tool' }>
       if (target.result !== undefined) return items
-      const live = ((target.live ?? '') + e.text).slice(-4000)
+      const live = ((target.live ?? '') + e.text).slice(-LIVE_OUTPUT_CHARS)
       return replaceAt(items, real, { ...target, live })
     }
     case 'approval_request':
@@ -265,6 +267,16 @@ const KNOWN_MARKERS: ReadonlySet<string> = new Set([
 
 type Marker = Extract<NormalizedEvent, { type: 'compaction' | 'error' | 'conversation_reset' | 'notice' }>
 
+export function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean {
+  if (item.kind === 'reasoning') return true
+  if (item.kind !== 'tool') return false
+  if (/propose_worktree_session$/.test(item.tool)) return false
+  return !(item.callId && hasView(item.callId))
+}
+
+export const mailIdsIn = (items: readonly ChatItem[]): string[] =>
+  items.flatMap((it) => (it.kind === 'mark' ? (it.notice?.delivered?.map((d) => d.messageId) ?? []) : []))
+
 function markerText(e: Marker): string {
   switch (e.type) {
     case 'error':
@@ -294,11 +306,12 @@ export type NoticeLine = {
   from: string
   mail?: true
   delivered?: MailDelivered[]
+  sent?: true
 }
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
-  if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}) }
+  if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}), ...(e.sent ? { sent: true } : {}) }
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,

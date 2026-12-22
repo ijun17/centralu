@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup, newSession } from './fixtures/control.js'
+import { setup } from './fixtures/control.js'
 
 const PARSER = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 
@@ -17,14 +17,13 @@ const watchPairing = (page: Page) =>
       const inbox = document.querySelector('[data-testid="inbox"]')
       if (!inbox) return
       const lit = inbox.querySelector('[data-cursor] [data-testid^="mail-waiting-"]')
-      const litSession = inbox.querySelector('[data-cursor] [data-testid^="inbox-item-"]')
       const pane = inbox.querySelector('[data-testid="inbox-right"]')
       const bubbles = pane ? [...pane.querySelectorAll('[data-testid^="mail-bubble-"]')] : []
       const shown = idOf(bubbles.find((b) => b.hasAttribute('data-opened')) ?? (bubbles.length === 1 ? bubbles[0] : null), 'mail-bubble-')
       const highlighted = idOf(lit, 'mail-waiting-')
       const listed = shown !== null && inbox.querySelector(`[data-testid="mail-waiting-${CSS.escape(shown)}"]:not([inert] *)`) !== null
-      const apart = highlighted !== null ? highlighted !== shown : shown !== null && (listed || litSession !== null)
-      if (apart) w.__drift.push({ highlighted, shown, session: idOf(litSession, 'inbox-item-') })
+      const apart = highlighted !== null ? highlighted !== shown : listed
+      if (apart) w.__drift.push({ highlighted, shown })
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cursor', 'data-opened', 'inert'] })
   })
@@ -88,21 +87,15 @@ test('Inbox: wide, a mail opened from All mail takes the highlight to its row, o
   expect(await drift(page)).toEqual([])
 })
 
-test('Inbox: Open in Inbox from a conversation shows that mail, highlighted, though another mail waits on top and its read is slow (#2886)', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha')
-  const asked = await seed(page, { from: { ...PARSER, address: `session:mock/${sid}`, sessionId: sid, name: 'Worker' }, body: 'Ship the theme fix?', choices: ['Yes', 'No'] })
+test('Inbox: a mail picked from the list is shown and highlighted, though another mail waits on top and its read is slow (#2886)', async ({ page }) => {
+  await setup(page)
+  const asked = await seed(page, { from: PARSER, body: 'Ship the theme fix?', choices: ['Yes', 'No'] })
   await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
-  await page.evaluate(
-    ([s, m]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session of your project', mail: [{ messageId: m }] }),
-    [sid, asked] as const,
-  )
-  await page.locator('[data-mark="mail"]').getByTestId('mark-toggle').click()
-  await expect(page.getByTestId('mail-line-message')).toContainText('Ship the theme fix?')
   await holdRead(page, asked)
-  await watchPairing(page)
-  await page.getByTestId('mail-line-inbox').click()
+  await page.getByTestId('counter').click()
   await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
+  await watchPairing(page)
+  await page.getByTestId(`mail-waiting-${asked}`).click()
   await expect(right(page).getByTestId(`mail-bubble-${asked}`)).toBeVisible()
   await expect(lit(page).getByTestId(`mail-waiting-${asked}`)).toBeVisible()
   await page.evaluate(() => (window as any).__release())

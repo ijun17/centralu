@@ -112,6 +112,7 @@ export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): Modu
       archiveTexts: texts.archiveTexts,
       askChange: (...a) => source.askChange(...a),
       createSession: (...a) => source.createSession(...a),
+      detect: (...a) => source.detect(...a),
       isAppAgentSession: (...a) => source.isAppAgentSession(...a),
       listSessions: (...a) => source.listSessions(...a),
       meta: source.meta,

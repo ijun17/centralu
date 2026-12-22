@@ -1,6 +1,6 @@
-export function keptFor<T>(ms: number, ask: () => Promise<T>, now: () => number = Date.now): () => Promise<T> {
+export function keptFor<T>(ms: number, ask: () => Promise<T>, now: () => number = Date.now): (() => Promise<T>) & { forget(): void } {
   let kept: { at: number; answer: Promise<T> } | null = null
-  return () => {
+  const get = () => {
     if (kept && now() - kept.at < ms) return kept.answer
     const answer = ask()
     const mine = { at: now(), answer }
@@ -13,4 +13,5 @@ export function keptFor<T>(ms: number, ask: () => Promise<T>, now: () => number 
     }, drop)
     return answer
   }
+  return Object.assign(get, { forget: () => void (kept = null) })
 }

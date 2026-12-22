@@ -1,14 +1,31 @@
 import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
 import type { MailItem, NormalizedEvent } from '@cc/protocol/client'
-import { mailNotification } from '@cc/core'
+import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { alertPerson } from './events/notices.js'
+import type { MailPeek } from './state/mail.js'
+import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
 import { withDraft } from './patch.js'
 import { shownFirst, type Field } from './shownFirst.js'
 
 const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
+
+const READING: MailPeek = { state: 'reading' }
+
+async function peekEach(platform: Platform, ids: readonly string[]): Promise<Record<string, MailPeek>> {
+  const peeks = await Promise.all(
+    ids.map(async (id): Promise<[string, MailPeek]> => {
+      try {
+        return [id, { state: 'read', mail: (await platform.mail.peek(id)).mail }]
+      } catch (e) {
+        const refused = e instanceof Error && 'code' in e && e.code === 'refused'
+        return [id, refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
+      }
+    }),
+  )
+  return Object.fromEntries(peeks)
+}
 
 function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> {
   const mark = (m: MailItem) => (m.id === id ? { ...m, needsReply } : m)
@@ -22,7 +39,7 @@ function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> 
   }
 }
 
-type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail' | 'setReplyDraft'>
+type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft'>
 
 async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
   const platform = get().platform
@@ -32,6 +49,15 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
     const opened = await platform.mail.read(id)
     if (get().platform === platform && get().mailOpen?.mail.id === id) set({ mailOpen: opened })
   } catch {}
+}
+
+async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
+  const { platform, mail, mailPeeks } = get()
+  const waiting = new Set(mail?.waiting.map((m) => m.id))
+  const settled = Object.entries(mailPeeks).flatMap(([id, p]) => (p.state === 'read' && p.mail.needsReply && p.mail.to.kind === 'person' && !waiting.has(p.mail.id) ? [id] : []))
+  if (!platform || settled.length === 0) return
+  const news = Object.entries(await peekEach(platform, settled)).filter(([, p]) => p.state !== 'failed')
+  if (get().platform === platform) set((s) => ({ mailPeeks: { ...s.mailPeeks, ...Object.fromEntries(news) } }))
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
@@ -61,7 +87,10 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
           }
           return read
         },
-        (mail) => void set({ mail }),
+        (mail) => {
+          set({ mail })
+          void rereadSettled(get, set)
+        },
       )
     },
 
@@ -97,14 +126,21 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       set({ mailOpen: null })
     },
 
-    async readDeliveredMail(delivered) {
+    async peekMail(ids, failedToo = false) {
       const platform = get().platform
-      if (!platform) throw new Error('Centralu is not connected')
-      const read = await Promise.allSettled(delivered.map((d) => platform.mail.read(d.messageId)))
-      const lost = read.find((r): r is PromiseRejectedResult => r.status === 'rejected' && !hostAnswered(r.reason))
-      if (lost) throw lost.reason instanceof Error ? lost.reason : new Error(errorMessage(lost.reason))
-      const messages = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value.mail] : []))
-      return { messages, gone: delivered.length - messages.length }
+      const asked = [...new Set(ids)].filter((id) => {
+        const peek = get().mailPeeks[id]
+        return peek === undefined || (failedToo && peek.state === 'failed')
+      })
+      if (!platform || asked.length === 0) return
+      const write = (peeks: Record<string, MailPeek>) => set((s) => ({ mailPeeks: { ...s.mailPeeks, ...peeks } }))
+      write(Object.fromEntries(asked.map((id) => [id, READING])))
+      write(await peekEach(platform, asked))
+    },
+
+    peekFailedMail() {
+      const failed = Object.entries(get().mailPeeks).flatMap(([id, p]) => (p.state === 'failed' ? [id] : []))
+      void get().peekMail(failed, true)
     },
 
     answerMail(id, text, choice) {
@@ -129,15 +165,16 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
   }
 }
 
-export function mailWaiting(mail: AppState['mail']): number {
-  return mail ? mail.waiting.length : 0
-}
-
 export function mailEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boolean {
   if (e.type !== 'mail_changed') return false
   const notice = e.arrived ? mailNotification(e.arrived, { appFocused: get().appFocused, policy: notifyPolicyOf(get().prefs) }) : null
-  if (notice && e.arrived) alertPerson(notice, `mail:${e.arrived.messageId}`, set, get)
-  void get().loadMail()
+  if (notice && e.arrived) alertPerson(notice, 'done', `mail:${e.arrived.messageId}`, set, get)
+  void get()
+    .loadMail()
+    .then(() => {
+      const id = e.arrived?.messageId
+      if (e.arrived && get().mail?.waiting.some((m) => m.id === id)) raiseLine(e.arrived.messageId, mailTitle(e.arrived), set)
+    })
   void refreshOpen(get, set)
   return true
 }

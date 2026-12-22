@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
-import { PlatformProvider, useCapability } from './PlatformProvider.jsx'
+import { PlatformProvider, useCapability, usePlatform } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
 import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
@@ -27,7 +27,6 @@ import { Intro } from '../features/onboarding/Intro.jsx'
 import { CommandPalette } from '../features/palette/CommandPalette.jsx'
 import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
-import { Notices } from '../features/notices/Notices.jsx'
 import { HostRequestCards } from '../features/host-requests/HostRequestCards.jsx'
 import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { DragRegion } from '../components/DragRegion.jsx'
@@ -35,7 +34,8 @@ import { IconButton } from '../components/IconButton.jsx'
 import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { WindowControls } from './WindowControls.jsx'
-import { CloseIcon, GearIcon, StepIcon } from '../components/icons.jsx'
+import { CloseIcon, GearIcon, SidebarIcon, StepIcon } from '../components/icons.jsx'
+import { overToggles, useNarrow } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
 
@@ -155,6 +155,11 @@ function Body() {
   const zoom = useTextZoom()
   const projectScreen = useStore(projectScreenOf)
   const ready = useStore((s) => s.workspaceReady)
+  const narrow = useNarrow()
+  const closeOver = useStore((s) => s.closeOver)
+  useEffect(() => {
+    if (!narrow) closeOver()
+  }, [narrow, closeOver])
 
   if (!ready) {
     return (
@@ -169,7 +174,6 @@ function Body() {
     return (
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
-        <Notices />
         <div className="cc-fade relative flex min-h-0 min-w-0 flex-1">
           <Intro />
         </div>
@@ -179,9 +183,8 @@ function Body() {
   const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app' && view !== 'report'
 
   return (
-    <div className="relative flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
-      <Notices />
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
         {view === 'assistant' ? (
           <AssistantView />
@@ -206,6 +209,8 @@ const EDGE_PADDING = 16
 
 function TopBar() {
   const counts = useCounts()
+  const { system } = usePlatform()
+  useEffect(() => void system.setBadge(counts.total), [system, counts.total])
   const autoApplyWaiting = useAutoApplyUpdate()
   const toggleInbox = useStore((s) => s.toggleInbox)
 
@@ -214,18 +219,21 @@ function TopBar() {
   const sc = useShortcut()
   return (
     <DragRegion
-      className="flex h-9 shrink-0 items-center gap-4 border-b border-line-chrome bg-surface-side pr-4 relative"
+      className="box-content flex h-9 shrink-0 items-center gap-4 border-b border-line-chrome bg-surface-side pr-4 relative"
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
-      <NavButtons />
+      <span className="flex shrink-0 items-center gap-4">
+        <SidebarToggle />
+        <NavButtons />
+      </span>
 
-      <span className="relative flex">
+      <span className="relative flex min-w-0">
         <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
 
-      <span className="ml-auto flex items-center gap-3 self-stretch" data-tauri-drag-region>
+      <span className="ml-auto flex shrink-0 items-center gap-3 self-stretch" data-tauri-drag-region>
         <UpdateLine waiting={autoApplyWaiting} />
         <UsageDonuts />
         <IconButton
@@ -239,6 +247,24 @@ function TopBar() {
         {windowControls && <WindowControls />}
       </span>
     </DragRegion>
+  )
+}
+
+function SidebarToggle() {
+  const narrow = useNarrow()
+  const shown = useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden))
+  const sc = useShortcut()
+  return (
+    <IconButton
+      ref={overToggles.sidebar}
+      label={`${shown ? 'Hide' : 'Show'} sidebar (${sc('mod', 'B')})`}
+      onClick={() => useStore.getState().toggleSidebar()}
+      lit={shown}
+      expanded={shown}
+      testId="sidebar-toggle"
+    >
+      <SidebarIcon size={18} />
+    </IconButton>
   )
 }
 
@@ -304,7 +330,8 @@ function GlobalKeys() {
       }
       if (mod && letter === 'b') {
         e.preventDefault()
-        useStore.getState().togglePanel()
+        if (e.altKey) useStore.getState().togglePanel()
+        else useStore.getState().toggleSidebar()
         return
       }
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1]

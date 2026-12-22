@@ -440,6 +440,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 messages from a session of your project and Centralu',
     mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
+  { type: 'notice', sessionId: 's1', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail: [{ messageId: 'm_3' }] },
   {
     type: 'notice',
     sessionId: 's1',
@@ -550,6 +551,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     type: 'agent_versions',
     status: { installed: { claude: '2.1.290', codex: null }, autoApply: true, checkedAt: 1791182683464 },
   },
+  { type: 'agent_versions', status: { installed: { codex: '0.177.0' }, notUpdated: { codex: 'No permission to install the update' } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'installing', install: 'centralu', signIn: 'centralu', progress: { received: 1048576, total: null } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu', failure: { reason: 'timed_out', message: 'Sign-in timed out' } } },
   {
@@ -822,6 +824,14 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
     }
   })
 
+  it('keeps the mark of a mail the session sent, and reads one malformed as absent, keeping the line (#2985)', () => {
+    const raw = GOLDEN_EVENTS_V1.find((e) => 'sent' in (e as object))
+    expect(parseEventLenient(raw)).toEqual(raw)
+    const r = parseEventLenient({ type: 'notice', sessionId: 's1', level: 'info', text: 'Sent a mail', sent: 'yes', mail: [{ messageId: 'm_3' }] })
+    expect(r).toMatchObject({ type: 'notice', text: 'Sent a mail', mail: [{ messageId: 'm_3' }] })
+    expect(r && 'sent' in r ? r.sent : undefined).toBeUndefined()
+  })
+
   it('reads a notice audience a newer host invented as absent, keeping the rest (#342)', () => {
     const r = parseEventLenient({
       type: 'notice',
@@ -833,6 +843,12 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
     })
     expect(r).toMatchObject({ type: 'notice', text: 'x', from: 'Codex' })
     expect(r && 'audience' in r ? r.audience : undefined).toBeUndefined()
+  })
+
+  it('carries the text of the error a session stopped with, and an older host sends none (#2985)', () => {
+    expect(SessionInfo.parse({ ...currentSession('s1'), lastError: 'the API key is not valid' }).lastError).toBe('the API key is not valid')
+    expect(SessionInfo.parse({ ...currentSession('s1'), lastError: { text: 'x' } }).lastError).toBeNull()
+    expect(SessionInfo.parse(currentSession('s1')).lastError).toBeUndefined()
   })
 
   it('reads an interruption reason a newer host invented as interrupted, and an unreadable one as none (#698)', () => {

@@ -26,7 +26,6 @@ With the limited credential: runs.
 - `agents.restartSession`
 - `agents.resumeSession`
 - `agents.send`
-- `agents.setAutoApplyVersions`
 - `agents.setSleepPolicy`
 - `agents.skillProposals`
 - `agents.sleepPolicy`
@@ -176,6 +175,7 @@ With the limited credential: waits for the person's card in the window and runs 
 Asks only for some parameters (everyday otherwise):
 
 - `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
+- `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends
 - `apps.setOff`, when it turns the app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
@@ -211,6 +211,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.answer`
 - `mail.done`
 - `mail.inbox`
+- `mail.peek`
 - `mail.read`
 - `requests.answer`
 - `requests.list`

@@ -96,7 +96,7 @@ async function openInline(page: Page, pid: string, sid: string, callId: string, 
 }
 
 const rowOf = (page: Page, callId: string): Locator =>
-  page.locator('[data-index]').filter({ has: page.getByTestId('tool-card').filter({ hasText: callId }) })
+  page.locator('[data-index]').filter({ has: page.locator(`[data-testid="tool-card"][data-call="${callId}"]`) })
 const viewIn = (scope: Locator): FrameLocator => scope.getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 const keys = async (v: FrameLocator) => v.locator('li[data-k]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.k ?? ''))
 async function logged(v: FrameLocator, k: string, nth = 0): Promise<unknown> {

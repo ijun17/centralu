@@ -1,19 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { WaitingCounts } from '@cc/core'
+import { oneLineText } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import type { Notice } from '../../store/state/notifications.js'
 import { MailIcon } from '../../components/icons.jsx'
-import { mailWaiting } from '../../store/mail.js'
 
-export const PEEK_MS = 5000
+const PEEK_MS = 5000
+
+const PEEK_CHARS = 80
 
 export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; onOpen: () => void; title: string }) {
-  const peek = useNoticePeek()
-  const mailAsks = useStore((s) => mailWaiting(s.mail))
-  const total = counts.approval + counts.input + counts.error + mailAsks
-  const answers = counts.approval > 0 || mailAsks > 0
-  const tone = answers || counts.error > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
-  const edge = counts.error > 0 ? 'border-dashed border-ink-signal' : answers ? 'border-solid border-ink-signal' : 'border-solid border-line'
+  const peek = useRaisedPeek()
+  const { total } = counts
+  const answers = counts.answers > 0
+  const tone = answers || counts.stops > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
+  const edge = counts.stops > 0 ? 'border-dashed border-ink-signal' : answers ? 'border-solid border-ink-signal' : 'border-solid border-line'
   const fill = answers ? 'bg-ink-signal/12' : 'bg-surface-hover/30 group-hover:bg-surface-hover/60'
   const hops = answers && !peek
   const [hopping, setHopping] = useState(hops)
@@ -21,26 +21,26 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
   return (
     <button
       type="button"
-      className="group flex h-7 items-center justify-center rounded-full"
+      className="group flex h-7 min-w-0 items-center justify-center rounded-full"
       onClick={onOpen}
       data-testid="counter"
       title={title}
-      data-edge={counts.error > 0 ? 'error' : counts.approval > 0 ? 'approval' : mailAsks > 0 ? 'question' : undefined}
+      data-edge={counts.stops > 0 ? 'error' : answers ? 'answer' : undefined}
       data-hop={answers || undefined}
       aria-label={`${total} waiting`}
     >
       <span
         data-testid="counter-capsule"
-        className={`flex h-7 items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
+        className={`flex h-7 min-w-0 items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
         onAnimationIteration={(e) => {
           if (e.target === e.currentTarget && !hops) setHopping(false)
         }}
       >
         <MailIcon size={20} />
-        <span className="readout ml-1.5 translate-y-px text-sm leading-none" data-testid="count-waiting">
+        <span className="readout ml-1.5 shrink-0 translate-y-px text-sm leading-none" data-testid="count-waiting">
           {total}
         </span>
-        <PeekLine text={peek ? peekText(peek.notice) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />
+        <PeekLine text={peek ? oneLineText(peek.line, PEEK_CHARS) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />
       </span>
     </button>
   )
@@ -81,48 +81,23 @@ function PeekLine({ text }: { text: string | null }) {
       data-open={open || undefined}
       aria-live="polite"
     >
-      <span ref={inner} className="inline-block">
+      <span ref={inner} className="block truncate">
         {shown ?? ''}
       </span>
     </span>
   )
 }
 
-function peekText(n: Notice): string {
-  switch (n.kind) {
-    case 'done':
-      return `${n.name} finished`
-    case 'approval':
-      return `${n.name} asks for approval`
-    case 'agent_start':
-      return `${n.name} wants to start an agent`
-    case 'error':
-      return `${n.name} hit an error`
-    case 'question':
-      return `${n.name} asks you a question`
-  }
-}
-
-function useNoticePeek(): Peek | null {
-  const notices = useStore((s) => s.notices)
+function useRaisedPeek(): Peek | null {
+  const raised = useStore((s) => s.raised)
   const appFocused = useStore((s) => s.appFocused)
-  const seen = useRef<Set<string> | null>(null)
-  const held = useRef<Notice[]>([])
   const [peek, setPeek] = useState<Peek | null>(null)
   useEffect(() => {
-    const next = arrivedNotices(seen.current, notices)
-    seen.current = next.seen
-    if (next.fresh.length === 0) return
-    held.current.push(...next.fresh)
-  }, [notices])
-  useEffect(() => {
-    if (!appFocused || held.current.length === 0) return
-    const waiting = held.current
-    held.current = []
-    if (waiting.length === 0) return
-    const newest = waiting.reduce((a, b) => (b.at >= a.at ? b : a))
-    setPeek({ notice: newest, more: waiting.length - 1, at: Date.now() })
-  }, [notices, appFocused])
+    if (!appFocused || raised.length === 0) return
+    const still = useStore.getState().takeRaised()
+    const newest = still.at(-1)
+    if (newest) setPeek({ line: newest.line, more: still.length - 1 })
+  }, [raised, appFocused])
   useEffect(() => {
     if (!peek) return
     const t = setTimeout(() => setPeek(null), PEEK_MS)
@@ -131,9 +106,4 @@ function useNoticePeek(): Peek | null {
   return peek
 }
 
-type Peek = { notice: Notice; more: number; at: number }
-
-export function arrivedNotices(seen: Set<string> | null, notices: Notice[]): { fresh: Notice[]; seen: Set<string> } {
-  const key = (n: Notice) => `${n.sessionId}:${n.kind}:${n.at}`
-  return { fresh: seen ? notices.filter((n) => !seen.has(key(n))) : [], seen: new Set(notices.map(key)) }
-}
+type Peek = { line: string; more: number }

@@ -1,21 +1,12 @@
-import { inboxListing, needsAnswer, type Interruption, type SessionState, type TurnBy } from '@cc/protocol/client'
+import { inboxListing, needsAnswer, turnStop, type Interruption, type SessionState } from '@cc/protocol/client'
+import type { SessionSummary } from '../session/reducer.js'
 import { isUnread, type ReadTracked } from '../unread/unread.js'
 
-export type InboxCandidate = {
-  id: string
-  projectId: string | null
-  name: string
-  state: SessionState
-  waitingSince: number | null
-  lastSeq: number
-  lastReadSeq: number
-  preview?: string
-  interruption?: Interruption | null
-  turnBy?: TurnBy | null
-  asking?: boolean
-  proposal?: PendingProposal
-  arrival?: AppArrival
-}
+export type InboxCandidate = Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'state' | 'waitingSince' | 'lastSeq' | 'lastReadSeq'> &
+  Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'lastError'>> & {
+    proposal?: PendingProposal
+    arrival?: AppArrival
+  }
 
 export type AppArrival = { key: string; projectId: string; appId: string; title: string; asks: string[]; at: number }
 
@@ -27,7 +18,7 @@ export function appArrivalCandidates(arrivals: readonly AppArrival[]): InboxCand
   return arrivals.map((a) => ({
     id: `${APP_ARRIVAL_ID_PREFIX}${a.key}`,
     projectId: a.projectId,
-    name: `New app: ${a.title}`,
+    name: a.title,
     state: 'waiting_input' as const,
     waitingSince: a.at,
     lastSeq: 1,
@@ -74,7 +65,7 @@ export function proposalCandidates(pending: readonly PendingProposal[]): InboxCa
   return pending.map((p) => ({
     id: `${PROPOSAL_ID_PREFIX}${p.kind}:${p.name}`,
     projectId: null,
-    name: p.kind === 'mcp' ? `Install MCP server ${p.name}` : `Save skill ${p.name}`,
+    name: p.name,
     state: 'waiting_approval' as const,
     waitingSince: p.at ?? null,
     lastSeq: 0,
@@ -83,45 +74,38 @@ export function proposalCandidates(pending: readonly PendingProposal[]): InboxCa
   }))
 }
 
-export type InboxItem = InboxCandidate & {
-  unread: boolean
-  waitingMs: number
-}
+export type InboxItem = InboxCandidate & { waitingSince: number; unread: boolean }
 
-export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null; turnBy?: TurnBy | null } & ReadTracked): boolean {
+export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null } & ReadTracked): boolean {
   const listing = inboxListing(s)
   return listing === 'always' || (listing === 'unread' && isUnread(s))
 }
 
-export function waitsOnAnswer(it: Pick<InboxCandidate, 'state' | 'proposal'>): boolean {
-  return needsAnswer(it) && !it.proposal
+const isListed = (c: InboxCandidate): boolean => c.arrival !== undefined || isListedWaiting(c)
+
+export function buildInbox(candidates: readonly InboxCandidate[], now: number): InboxItem[] {
+  return candidates
+    .filter(isListed)
+    .map((c) => ({ ...c, waitingSince: c.waitingSince ?? c.interruption?.at ?? now, unread: isUnread(c) }))
+    .sort((a, b) => b.waitingSince - a.waitingSince || a.id.localeCompare(b.id))
 }
 
-export const waitedAt = (s: { waitingSince: number | null }): number => s.waitingSince ?? Number.MAX_SAFE_INTEGER
+export type WaitingCounts = { total: number; answers: number; stops: number }
 
-export function buildInbox(sessions: readonly InboxCandidate[], now: number): InboxItem[] {
-  return sessions
-    .filter(isListedWaiting)
-    .map((s) => ({
-      ...s,
-      waitingSince: s.waitingSince ?? s.interruption?.at ?? null,
-      unread: isUnread(s),
-    }))
-    .map((s) => ({ ...s, waitingMs: s.waitingSince == null ? 0 : Math.max(0, now - s.waitingSince) }))
-    .sort((a, b) => waitedAt(b) - waitedAt(a) || a.id.localeCompare(b.id))
+export function countWaiting(candidates: readonly InboxCandidate[]): WaitingCounts {
+  const listed = candidates.filter(isListed)
+  const answers = listed.filter(needsAnswer).length
+  return { total: listed.length, answers, stops: listed.filter((c) => !c.arrival).length - answers }
 }
 
-export type WaitingCounts = { approval: number; error: number; input: number }
+export type Arrival = { what: string; sharedCause: boolean }
 
-export function countWaiting(sessions: readonly InboxCandidate[]): WaitingCounts {
-  const c: WaitingCounts = { approval: 0, error: 0, input: 0 }
-  for (const s of sessions) {
-    if (!isListedWaiting(s)) continue
-    if (s.state === 'waiting_approval') c.approval++
-    else if (s.state === 'error' || s.interruption) c.error++
-    else if (s.state === 'waiting_input') c.input++
-  }
-  return c
+export function arrivalOf(c: Partial<Pick<InboxCandidate, 'pendingApproval' | 'pendingQuestions' | 'interruption'>> & Pick<InboxCandidate, 'state'>): Arrival | null {
+  const card = c.pendingApproval?.requestId ?? c.pendingQuestions?.[0]?.requestId
+  if (card !== undefined) return { what: `card:${card}`, sharedCause: false }
+  const stop = turnStop(c)
+  if (stop?.kind === 'error') return { what: 'error', sharedCause: false }
+  return stop?.kind === 'stopped' ? { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' } : null
 }
 
 export function nextWaitingSession(inbox: readonly InboxItem[], currentId: string | null): string | null {

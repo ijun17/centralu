@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
-import { appSessionsNeedAttention, groupProjectAppSessions, orderAsTree, treeRows } from './tree.js'
+import { appSessionsNeedAttention, groupProjectAppSessions, orderAsTree, treeRows, type TreeRow } from './tree.js'
 import { sessionFromInfo } from '../../store/sessionList.js'
 import { sessionInfo } from '../../store/store.test-helpers.js'
 
@@ -112,8 +112,9 @@ describe('orderAsTree', () => {
 
 describe('treeRows', () => {
   const list = [s('parent'), s('kid-1', { askedBy: 'parent' }), s('kid-2', { parentSessionId: 'parent' }), s('plain')]
+  const shown = (rows: TreeRow[]): TreeRow[] => rows.flatMap((r) => [r, ...(r.folded ? [] : shown(r.below))])
   const rowsOf = (sessions: SessionSummary[], folded: string[]) =>
-    treeRows(sessions, (id) => folded.includes(id)).map((r) => `${'  '.repeat(r.depth)}${r.s.id}${r.children.length ? `(${r.children.length}${r.folded ? ' folded' : ''})` : ''}`)
+    shown(treeRows(sessions, (id) => folded.includes(id))).map((r) => `${'  '.repeat(r.depth)}${r.s.id}${r.below.length ? `(${r.below.length}${r.folded ? ' folded' : ''})` : ''}`)
   const shapeRows = (folded: string[]) => rowsOf(list, folded)
 
   it('lists the children under an open parent, with their count on the parent', () => {
@@ -137,5 +138,12 @@ describe('treeRows', () => {
   it('hides everything under a folded row, its children\'s children too', () => {
     expect(rowsOf(deep, ['top'])).toEqual(['top(2 folded)'])
     expect(rowsOf(deep, ['mid'])).toEqual(['top(2)', '  mid(1 folded)', '  next'])
+  })
+
+  it('keeps a folded row\'s children under it, so the group can fold away in its animation rather than vanish', () => {
+    const [top] = treeRows(deep, (id) => id === 'top')
+    expect(top!.folded).toBe(true)
+    expect(top!.below.map((r) => r.s.id)).toEqual(['mid', 'next'])
+    expect(top!.below[0]!.below.map((r) => r.s.id)).toEqual(['leaf'])
   })
 })

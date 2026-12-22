@@ -29,19 +29,19 @@
         "M": 3,
         "R": 3
       },
-      "seconds": 17.71,
-      "waitMs": 355,
-      "travelPx": 2161,
+      "seconds": 17.68,
+      "waitMs": 410,
+      "travelPx": 2353,
       "steps": [
         {
           "kind": "click",
           "label": "open-settings",
           "operators": "H M P B B",
-          "seconds": 3.16,
+          "seconds": 3.2,
           "pointer": {
-            "D": 717,
-            "W": 44,
-            "ID": 4.12
+            "D": 731,
+            "W": 34,
+            "ID": 4.51
           }
         },
         {
@@ -49,17 +49,17 @@
           "label": "settings",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 331
+          "waitMs": 392
         },
         {
           "kind": "click",
           "label": "settings-tab-machines",
           "operators": "M P B B",
-          "seconds": 2.68,
+          "seconds": 2.67,
           "pointer": {
-            "D": 877,
-            "W": 101,
-            "ID": 3.28
+            "D": 959,
+            "W": 114,
+            "ID": 3.23
           }
         },
         {
@@ -67,7 +67,7 @@
           "label": "the form",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 10
+          "waitMs": 6
         },
         {
           "kind": "type",
@@ -79,11 +79,11 @@
           "kind": "click",
           "label": "machines-add-target (focus)",
           "operators": "H P B B",
-          "seconds": 1.62,
+          "seconds": 1.53,
           "pointer": {
-            "D": 334,
-            "W": 91,
-            "ID": 2.22
+            "D": 401,
+            "W": 270,
+            "ID": 1.31
           }
         },
         {
@@ -96,11 +96,11 @@
           "kind": "click",
           "label": "machines-add-confirm",
           "operators": "H M P B B",
-          "seconds": 3.01,
+          "seconds": 3.04,
           "pointer": {
-            "D": 233,
-            "W": 47,
-            "ID": 2.58
+            "D": 262,
+            "W": 42,
+            "ID": 2.85
           }
         },
         {
@@ -108,7 +108,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 14
+          "waitMs": 13
         }
       ],
       "notes": [
@@ -130,19 +130,19 @@
         "M": 4,
         "R": 4
       },
-      "seconds": 11.05,
-      "waitMs": 406,
-      "travelPx": 2240,
+      "seconds": 11.02,
+      "waitMs": 374,
+      "travelPx": 2431,
       "steps": [
         {
           "kind": "click",
           "label": "open-settings",
           "operators": "H M P B B",
-          "seconds": 3.16,
+          "seconds": 3.2,
           "pointer": {
-            "D": 717,
-            "W": 44,
-            "ID": 4.12
+            "D": 731,
+            "W": 34,
+            "ID": 4.51
           }
         },
         {
@@ -150,17 +150,17 @@
           "label": "settings",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 382
+          "waitMs": 354
         },
         {
           "kind": "click",
           "label": "settings-tab-machines",
           "operators": "M P B B",
-          "seconds": 2.68,
+          "seconds": 2.67,
           "pointer": {
-            "D": 877,
-            "W": 101,
-            "ID": 3.28
+            "D": 959,
+            "W": 114,
+            "ID": 3.24
           }
         },
         {
@@ -168,17 +168,17 @@
           "label": "the hosts",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 9
         },
         {
           "kind": "click",
           "label": "machines-add-host-build-box",
           "operators": "M P B B",
-          "seconds": 2.5,
+          "seconds": 2.43,
           "pointer": {
-            "D": 323,
-            "W": 178,
-            "ID": 1.49
+            "D": 400,
+            "W": 512,
+            "ID": 0.83
           },
           "choice": {
             "n": 3,
@@ -191,7 +191,7 @@
           "label": "the probe",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 10
+          "waitMs": 4
         },
         {
           "kind": "click",
@@ -199,9 +199,9 @@
           "operators": "M P B B",
           "seconds": 2.71,
           "pointer": {
-            "D": 323,
-            "W": 29,
-            "ID": 3.6
+            "D": 341,
+            "W": 31,
+            "ID": 3.58
           }
         },
         {
@@ -232,19 +232,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 2.99,
-      "waitMs": 23,
-      "travelPx": 567,
+      "seconds": 3.18,
+      "waitMs": 4,
+      "travelPx": 466,
       "steps": [
         {
           "kind": "click",
           "label": "add-project",
           "operators": "H M P B B",
-          "seconds": 2.99,
+          "seconds": 3.18,
           "pointer": {
-            "D": 567,
-            "W": 130,
-            "ID": 2.42
+            "D": 466,
+            "W": 24,
+            "ID": 4.33
           }
         },
         {
@@ -252,7 +252,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 23
+          "waitMs": 4
         }
       ],
       "notes": [
@@ -274,19 +274,19 @@
         "M": 3,
         "R": 3
       },
-      "seconds": 12.33,
-      "waitMs": 7,
-      "travelPx": 1325,
+      "seconds": 12.51,
+      "waitMs": 13,
+      "travelPx": 1267,
       "steps": [
         {
           "kind": "click",
           "label": "add-project",
           "operators": "H M P B B",
-          "seconds": 2.99,
+          "seconds": 3.18,
           "pointer": {
-            "D": 566,
-            "W": 134,
-            "ID": 2.39
+            "D": 466,
+            "W": 24,
+            "ID": 4.33
           }
         },
         {
@@ -294,17 +294,17 @@
           "label": "the machine menu",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 2
+          "waitMs": 5
         },
         {
           "kind": "click",
           "label": "add-project-on-box",
           "operators": "M P B B",
-          "seconds": 2.52,
+          "seconds": 2.51,
           "pointer": {
-            "D": 76,
-            "W": 33,
-            "ID": 1.74
+            "D": 105,
+            "W": 52,
+            "ID": 1.6
           }
         },
         {
@@ -312,7 +312,7 @@
           "label": "the dialog",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 2
+          "waitMs": 3
         },
         {
           "kind": "type",
@@ -326,9 +326,9 @@
           "operators": "H M P B B",
           "seconds": 3.06,
           "pointer": {
-            "D": 684,
-            "W": 92,
-            "ID": 3.08
+            "D": 696,
+            "W": 93,
+            "ID": 3.09
           }
         },
         {
@@ -336,7 +336,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 2
+          "waitMs": 5
         }
       ],
       "notes": [
@@ -347,32 +347,168 @@
       "breaches": []
     },
     {
+      "id": "answer-mailed-question-in-words.mouse",
+      "task": "Answer a question an agent mailed, in your own words",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B P B B H 24K H M P B B",
+      "counts": {
+        "K": 24,
+        "P": 3,
+        "B": 6,
+        "H": 3,
+        "M": 2,
+        "R": 1
+      },
+      "seconds": 14.86,
+      "waitMs": 189,
+      "travelPx": 1719,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "counter",
+          "operators": "H M P B B",
+          "seconds": 3.14,
+          "pointer": {
+            "D": 636,
+            "W": 44,
+            "ID": 3.94
+          }
+        },
+        {
+          "kind": "click",
+          "label": "mail-reply (focus)",
+          "operators": "P B B",
+          "seconds": 1.49,
+          "pointer": {
+            "D": 829,
+            "W": 30,
+            "ID": 4.85
+          }
+        },
+        {
+          "kind": "type",
+          "label": "\"Neither: ask the owner\"",
+          "operators": "H 24K",
+          "seconds": 7.12
+        },
+        {
+          "kind": "click",
+          "label": "mail-send",
+          "operators": "H M P B B",
+          "seconds": 3.11,
+          "pointer": {
+            "D": 254,
+            "W": 23,
+            "ID": 3.59
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 189
+        }
+      ],
+      "notes": [
+        "The Inbox count in the top bar opens the list with the mail beside it, and the reply box under it takes the words (#2327, B17); before, a field on the card in the list took them. The seeded mail stands for a session asking by mail"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "answer-mailed-question.mouse",
+      "task": "Answer a question an agent mailed, by picking one of its choices",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B M P B B",
+      "counts": {
+        "K": 0,
+        "P": 2,
+        "B": 4,
+        "H": 1,
+        "M": 2,
+        "R": 2
+      },
+      "seconds": 5.78,
+      "waitMs": 147,
+      "travelPx": 1207,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "counter",
+          "operators": "H M P B B",
+          "seconds": 3.14,
+          "pointer": {
+            "D": 636,
+            "W": 44,
+            "ID": 3.94
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the choices",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 10
+        },
+        {
+          "kind": "click",
+          "label": "locator('[data-testid^=\"mail-ask-choices-\"][data-testid$=\"-2\"]')",
+          "operators": "M P B B",
+          "seconds": 2.64,
+          "pointer": {
+            "D": 571,
+            "W": 90,
+            "ID": 2.88
+          },
+          "choice": {
+            "n": 3,
+            "bits": 2,
+            "seconds": 0.3
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 138
+        }
+      ],
+      "notes": [
+        "The Inbox count in the top bar opens the list with the mail beside it, where a numbered row answers it (#2229, B17: the pane beside the list follows the cursor); before, a card in the list took the press. The seeded mail stands for a session asking by mail",
+        "locator('[data-testid^=\"mail-ask-choices-\"][data-testid$=\"-2\"]'): a choice among 3 (Hick–Hyman 0.3 s, not added)"
+      ],
+      "breaches": []
+    },
+    {
       "id": "answer-question.mouse",
       "task": "Answer a question an agent asked in another session",
       "path": "mouse",
       "access": "discoverable",
-      "operators": "H M P B B M P B B M P B B",
+      "operators": "H M P B B M P B B",
       "counts": {
         "K": 0,
-        "P": 3,
-        "B": 6,
+        "P": 2,
+        "B": 4,
         "H": 1,
-        "M": 3,
+        "M": 2,
         "R": 2
       },
-      "seconds": 8.04,
-      "waitMs": 8,
-      "travelPx": 1332,
+      "seconds": 5.41,
+      "waitMs": 7,
+      "travelPx": 986,
       "steps": [
         {
           "kind": "click",
           "label": "session row \"Pick the hero copy\"",
           "operators": "H M P B B",
-          "seconds": 2.96,
+          "seconds": 2.93,
           "pointer": {
-            "D": 531,
-            "W": 162,
-            "ID": 2.1
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
@@ -380,33 +516,22 @@
           "label": "the question",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 4
+          "waitMs": 3
         },
         {
           "kind": "click",
           "label": "question-option",
           "operators": "M P B B",
-          "seconds": 2.46,
+          "seconds": 2.48,
           "pointer": {
-            "D": 475,
-            "W": 404,
-            "ID": 1.12
+            "D": 471,
+            "W": 332,
+            "ID": 1.27
           },
           "choice": {
             "n": 2,
             "bits": 1.58,
             "seconds": 0.24
-          }
-        },
-        {
-          "kind": "click",
-          "label": "question-submit",
-          "operators": "M P B B",
-          "seconds": 2.62,
-          "pointer": {
-            "D": 327,
-            "W": 60,
-            "ID": 2.68
           }
         },
         {
@@ -437,7 +562,7 @@
         "R": 1
       },
       "seconds": 2.19,
-      "waitMs": 24,
+      "waitMs": 8,
       "travelPx": 0,
       "steps": [
         {
@@ -451,7 +576,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 24
+          "waitMs": 8
         }
       ],
       "notes": [
@@ -473,19 +598,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.01,
-      "waitMs": 52,
-      "travelPx": 357,
+      "seconds": 2.99,
+      "waitMs": 6,
+      "travelPx": 342,
       "steps": [
         {
           "kind": "click",
           "label": "approve-allow",
           "operators": "H M P B B",
-          "seconds": 3.01,
+          "seconds": 2.99,
           "pointer": {
-            "D": 357,
-            "W": 72,
-            "ID": 2.57
+            "D": 342,
+            "W": 77,
+            "ID": 2.45
           }
         },
         {
@@ -493,11 +618,61 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 52
+          "waitMs": 6
         }
       ],
       "notes": [
         "The hand starts on the keyboard, mid-message; the draft stays in the composer"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "approve.inbox-keyboard",
+      "task": "Answer an approval waiting in another session",
+      "path": "keyboard",
+      "access": "shortcut",
+      "operators": "M K K M K",
+      "counts": {
+        "K": 3,
+        "P": 0,
+        "B": 0,
+        "H": 0,
+        "M": 2,
+        "R": 2
+      },
+      "seconds": 3.54,
+      "waitMs": 188,
+      "travelPx": 0,
+      "steps": [
+        {
+          "kind": "press",
+          "label": "Mod+i",
+          "operators": "M K K",
+          "seconds": 1.91
+        },
+        {
+          "kind": "wait",
+          "label": "the row, ready to answer",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 181
+        },
+        {
+          "kind": "press",
+          "label": "y",
+          "operators": "M K",
+          "seconds": 1.63
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 7
+        }
+      ],
+      "notes": [
+        "⌘I / Ctrl+I opens the waiting list with its cursor on the approval (approvals come first); y allows it"
       ],
       "breaches": []
     },
@@ -516,7 +691,7 @@
         "R": 2
       },
       "seconds": 3.82,
-      "waitMs": 68,
+      "waitMs": 17,
       "travelPx": 0,
       "steps": [
         {
@@ -530,7 +705,7 @@
           "label": "the approval card",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 57
+          "waitMs": 9
         },
         {
           "kind": "press",
@@ -543,7 +718,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 11
+          "waitMs": 8
         }
       ],
       "notes": [],
@@ -554,28 +729,28 @@
       "task": "Answer an approval waiting in another session",
       "path": "mouse",
       "access": "discoverable",
-      "operators": "H M P B B M P B B M P B B",
+      "operators": "H M P B B M P B B",
       "counts": {
         "K": 0,
-        "P": 3,
-        "B": 6,
+        "P": 2,
+        "B": 4,
         "H": 1,
-        "M": 3,
-        "R": 3
+        "M": 2,
+        "R": 2
       },
-      "seconds": 8.35,
-      "waitMs": 109,
-      "travelPx": 1049,
+      "seconds": 5.78,
+      "waitMs": 22,
+      "travelPx": 860,
       "steps": [
         {
           "kind": "click",
           "label": "counter",
           "operators": "H M P B B",
-          "seconds": 3.2,
+          "seconds": 3.14,
           "pointer": {
-            "D": 578,
-            "W": 27,
-            "ID": 4.47
+            "D": 636,
+            "W": 44,
+            "ID": 3.94
           }
         },
         {
@@ -583,40 +758,22 @@
           "label": "the waiting list",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 17
+          "waitMs": 8
         },
         {
           "kind": "click",
-          "label": "waiting-list row \"Clean up leftover processes\"",
+          "label": "Allow on the waiting-list row \"Clean up leftover processes\"",
           "operators": "M P B B",
-          "seconds": 2.5,
+          "seconds": 2.64,
           "pointer": {
-            "D": 230,
-            "W": 119,
-            "ID": 1.55
+            "D": 224,
+            "W": 34,
+            "ID": 2.91
           },
           "choice": {
-            "n": 3,
-            "bits": 2,
-            "seconds": 0.3
-          }
-        },
-        {
-          "kind": "wait",
-          "label": "the approval card",
-          "operators": "R",
-          "seconds": 0,
-          "waitMs": 66
-        },
-        {
-          "kind": "click",
-          "label": "approve-allow",
-          "operators": "M P B B",
-          "seconds": 2.65,
-          "pointer": {
-            "D": 242,
-            "W": 34,
-            "ID": 3.01
+            "n": 2,
+            "bits": 1.58,
+            "seconds": 0.24
           }
         },
         {
@@ -624,12 +781,13 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 25
+          "waitMs": 13
         }
       ],
       "notes": [
         "Through the waiting list (the top-bar count), the way the app points to it when the session is not in sight",
-        "waiting-list row \"Clean up leftover processes\": a choice among 3 (Hick–Hyman 0.3 s, not added)"
+        "Allow on the row, under the command it asks to run (#543): the session is not opened",
+        "Allow on the waiting-list row \"Clean up leftover processes\": a choice among 2 (Hick–Hyman 0.24 s, not added)"
       ],
       "breaches": []
     },
@@ -648,7 +806,7 @@
         "R": 1
       },
       "seconds": 3.16,
-      "waitMs": 95,
+      "waitMs": 56,
       "travelPx": 426,
       "steps": [
         {
@@ -667,7 +825,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 95
+          "waitMs": 56
         }
       ],
       "notes": [
@@ -689,9 +847,9 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 5.83,
-      "waitMs": 57,
-      "travelPx": 708,
+      "seconds": 5.84,
+      "waitMs": 7,
+      "travelPx": 767,
       "steps": [
         {
           "kind": "click",
@@ -699,7 +857,7 @@
           "operators": "H M P B B",
           "seconds": 3.17,
           "pointer": {
-            "D": 513,
+            "D": 519,
             "W": 29,
             "ID": 4.22
           }
@@ -709,17 +867,17 @@
           "label": "the menu",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 4
         },
         {
           "kind": "click",
           "label": "settings-model-opus",
           "operators": "M P B B",
-          "seconds": 2.65,
+          "seconds": 2.67,
           "pointer": {
-            "D": 195,
-            "W": 27,
-            "ID": 3.04
+            "D": 248,
+            "W": 31,
+            "ID": 3.16
           },
           "choice": {
             "n": 5,
@@ -732,7 +890,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 50
+          "waitMs": 3
         }
       ],
       "notes": [
@@ -755,19 +913,19 @@
         "M": 3,
         "R": 3
       },
-      "seconds": 8.44,
-      "waitMs": 364,
-      "travelPx": 1791,
+      "seconds": 8.43,
+      "waitMs": 420,
+      "travelPx": 2256,
       "steps": [
         {
           "kind": "click",
           "label": "open-settings",
           "operators": "H M P B B",
-          "seconds": 3.16,
+          "seconds": 3.2,
           "pointer": {
-            "D": 717,
-            "W": 44,
-            "ID": 4.12
+            "D": 731,
+            "W": 34,
+            "ID": 4.51
           }
         },
         {
@@ -775,7 +933,7 @@
           "label": "settings",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 351
+          "waitMs": 359
         },
         {
           "kind": "click",
@@ -783,14 +941,14 @@
           "operators": "M P B B",
           "seconds": 2.69,
           "pointer": {
-            "D": 885,
-            "W": 90,
-            "ID": 3.43
+            "D": 970,
+            "W": 104,
+            "ID": 3.37
           },
           "choice": {
-            "n": 10,
-            "bits": 3.46,
-            "seconds": 0.52
+            "n": 9,
+            "bits": 3.32,
+            "seconds": 0.5
           }
         },
         {
@@ -798,17 +956,17 @@
           "label": "appearance",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 5
         },
         {
           "kind": "click",
-          "label": "settings-theme-mode-light",
+          "label": "settings-theme-pick",
           "operators": "M P B B",
-          "seconds": 2.58,
+          "seconds": 2.54,
           "pointer": {
-            "D": 189,
-            "W": 47,
-            "ID": 2.33
+            "D": 555,
+            "W": 194,
+            "ID": 1.95
           }
         },
         {
@@ -816,12 +974,127 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 56
         }
       ],
       "notes": [
-        "Settings, Appearance, Light; closing settings afterwards is not counted",
-        "settings-tab-appearance: a choice among 10 (Hick–Hyman 0.52 s, not added)"
+        "Settings, Appearance, the theme picker, Light; closing settings afterwards is not counted",
+        "the picker is a native list, which the browser cannot click through: opening it is the one recorded click, and choosing Light in it is not counted",
+        "settings-tab-appearance: a choice among 9 (Hick–Hyman 0.5 s, not added)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "clear-failed.mouse",
+      "task": "Clear three failed turns from the Inbox",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B M P B B M P B B M P B B",
+      "counts": {
+        "K": 0,
+        "P": 4,
+        "B": 8,
+        "H": 1,
+        "M": 4,
+        "R": 4
+      },
+      "seconds": 11.18,
+      "waitMs": 203,
+      "travelPx": 1392,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "counter",
+          "operators": "H M P B B",
+          "seconds": 3.14,
+          "pointer": {
+            "D": 561,
+            "W": 39,
+            "ID": 3.94
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the row",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 4
+        },
+        {
+          "kind": "click",
+          "label": "inbox-done-mock-session-7",
+          "operators": "M P B B",
+          "seconds": 2.83,
+          "pointer": {
+            "D": 617,
+            "W": 23,
+            "ID": 4.83
+          },
+          "choice": {
+            "n": 5,
+            "bits": 2.58,
+            "seconds": 0.39
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the row",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 3
+        },
+        {
+          "kind": "click",
+          "label": "inbox-done-mock-session-8",
+          "operators": "M P B B",
+          "seconds": 2.6,
+          "pointer": {
+            "D": 104,
+            "W": 23,
+            "ID": 2.49
+          },
+          "choice": {
+            "n": 5,
+            "bits": 2.58,
+            "seconds": 0.39
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the row",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 4
+        },
+        {
+          "kind": "click",
+          "label": "inbox-done-mock-session-9",
+          "operators": "M P B B",
+          "seconds": 2.6,
+          "pointer": {
+            "D": 109,
+            "W": 23,
+            "ID": 2.55
+          },
+          "choice": {
+            "n": 5,
+            "bits": 2.58,
+            "seconds": 0.39
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 193
+        }
+      ],
+      "notes": [
+        "Done on each row of the Inbox list (#669); the pane beside the list shows the cursor's row and marks nothing read (B17)",
+        "inbox-done-mock-session-7: a choice among 5 (Hick–Hyman 0.39 s, not added)",
+        "inbox-done-mock-session-8: a choice among 5 (Hick–Hyman 0.39 s, not added)",
+        "inbox-done-mock-session-9: a choice among 5 (Hick–Hyman 0.39 s, not added)"
       ],
       "breaches": []
     },
@@ -839,9 +1112,9 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 16.33,
-      "waitMs": 26,
-      "travelPx": 1398,
+      "seconds": 16.34,
+      "waitMs": 6,
+      "travelPx": 1397,
       "steps": [
         {
           "kind": "click",
@@ -849,8 +1122,8 @@
           "operators": "H M P B B",
           "seconds": 3.19,
           "pointer": {
-            "D": 677,
-            "W": 34,
+            "D": 674,
+            "W": 33,
             "ID": 4.4
           }
         },
@@ -859,7 +1132,7 @@
           "label": "staged",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 10
+          "waitMs": 3
         },
         {
           "kind": "click",
@@ -867,9 +1140,9 @@
           "operators": "P B B",
           "seconds": 1.47,
           "pointer": {
-            "D": 680,
+            "D": 684,
             "W": 27,
-            "ID": 4.71
+            "ID": 4.72
           }
         },
         {
@@ -884,9 +1157,9 @@
           "operators": "H M P B B",
           "seconds": 2.87,
           "pointer": {
-            "D": 41,
-            "W": 33,
-            "ID": 1.15
+            "D": 39,
+            "W": 29,
+            "ID": 1.24
           }
         },
         {
@@ -894,7 +1167,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 16
+          "waitMs": 3
         }
       ],
       "notes": [
@@ -916,30 +1189,30 @@
         "M": 3,
         "R": 3
       },
-      "seconds": 9.17,
-      "waitMs": 36,
-      "travelPx": 1401,
+      "seconds": 9.24,
+      "waitMs": 14,
+      "travelPx": 1409,
       "steps": [
         {
           "kind": "point",
           "label": "session row \"Optimize images\" (hover reveals ⋯)",
           "operators": "H P",
-          "seconds": 1.37,
+          "seconds": 1.38,
           "pointer": {
-            "D": 525,
-            "W": 231,
-            "ID": 1.71
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
           "kind": "click",
           "label": "⋯ of \"Optimize images\"",
           "operators": "M P B B",
-          "seconds": 2.59,
+          "seconds": 2.57,
           "pointer": {
-            "D": 97,
+            "D": 83,
             "W": 22,
-            "ID": 2.43
+            "ID": 2.25
           }
         },
         {
@@ -947,17 +1220,17 @@
           "label": "the menu",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 4
         },
         {
           "kind": "click",
           "label": "delete-session-mock-session-6",
           "operators": "M P B B",
-          "seconds": 2.58,
+          "seconds": 2.59,
           "pointer": {
-            "D": 149,
-            "W": 37,
-            "ID": 2.34
+            "D": 154,
+            "W": 36,
+            "ID": 2.4
           },
           "choice": {
             "n": 0,
@@ -970,17 +1243,17 @@
           "label": "the confirmation",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 17
+          "waitMs": 3
         },
         {
           "kind": "click",
           "label": "confirm-delete-yes",
           "operators": "M P B B",
-          "seconds": 2.63,
+          "seconds": 2.69,
           "pointer": {
-            "D": 630,
-            "W": 109,
-            "ID": 2.76
+            "D": 658,
+            "W": 66,
+            "ID": 3.45
           }
         },
         {
@@ -988,7 +1261,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 12
+          "waitMs": 8
         }
       ],
       "notes": [
@@ -1011,7 +1284,7 @@
         "R": 3
       },
       "seconds": 4.66,
-      "waitMs": 266,
+      "waitMs": 244,
       "travelPx": 0,
       "steps": [
         {
@@ -1025,7 +1298,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 8
+          "waitMs": 3
         },
         {
           "kind": "type",
@@ -1038,7 +1311,7 @@
           "label": "the conversation hits",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 251
+          "waitMs": 237
         },
         {
           "kind": "press",
@@ -1056,7 +1329,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 4
         }
       ],
       "notes": [
@@ -1078,19 +1351,19 @@
         "M": 2,
         "R": 3
       },
-      "seconds": 6.26,
-      "waitMs": 275,
+      "seconds": 6.28,
+      "waitMs": 165,
       "travelPx": 633,
       "steps": [
         {
           "kind": "click",
           "label": "search-button",
           "operators": "H M P B B",
-          "seconds": 3.11,
+          "seconds": 3.13,
           "pointer": {
             "D": 633,
-            "W": 56,
-            "ID": 3.61
+            "W": 49,
+            "ID": 3.8
           }
         },
         {
@@ -1098,7 +1371,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 3
         },
         {
           "kind": "type",
@@ -1111,7 +1384,7 @@
           "label": "the conversation hits",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 261
+          "waitMs": 156
         },
         {
           "kind": "press",
@@ -1129,12 +1402,54 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 6
         }
       ],
       "notes": [
-        "The Search button at the top of the sidebar (#529); Enter opens the highlighted hit, as the palette's footer says",
+        "The search field at the top of the sidebar (#529, #727); Enter opens the highlighted hit, as the palette's footer says",
         "Enter: a choice among 1 (Hick–Hyman 0.15 s, not added)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "fold-children.mouse",
+      "task": "Hide the sessions a session started, to shorten the sidebar",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B",
+      "counts": {
+        "K": 0,
+        "P": 1,
+        "B": 2,
+        "H": 1,
+        "M": 1,
+        "R": 1
+      },
+      "seconds": 3.22,
+      "waitMs": 181,
+      "travelPx": 612,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "fold-children",
+          "operators": "H M P B B",
+          "seconds": 3.22,
+          "pointer": {
+            "D": 612,
+            "W": 25,
+            "ID": 4.7
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 181
+        }
+      ],
+      "notes": [
+        "The chevron is always visible on a row that has children; its tooltip names the count it hides"
       ],
       "breaches": []
     },
@@ -1152,9 +1467,9 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 6.63,
-      "waitMs": 27,
-      "travelPx": 1524,
+      "seconds": 6.75,
+      "waitMs": 8,
+      "travelPx": 2019,
       "steps": [
         {
           "kind": "click",
@@ -1162,9 +1477,9 @@
           "operators": "H M P B B",
           "seconds": 3.08,
           "pointer": {
-            "D": 593,
-            "W": 67,
-            "ID": 3.3
+            "D": 594,
+            "W": 66,
+            "ID": 3.32
           }
         },
         {
@@ -1172,16 +1487,16 @@
           "label": "the grid",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 20
+          "waitMs": 3
         },
         {
           "kind": "drag",
           "label": "app-row-_user/slider → grid",
           "operators": "M P B P B",
-          "seconds": 3.55,
+          "seconds": 3.67,
           "pointer": {
-            "D": 641,
-            "W": 1040,
+            "D": 739,
+            "W": 1212,
             "ID": 0.69
           }
         },
@@ -1190,7 +1505,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 5
         }
       ],
       "notes": [
@@ -1212,9 +1527,9 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 6.59,
-      "waitMs": 21,
-      "travelPx": 1452,
+      "seconds": 6.64,
+      "waitMs": 15,
+      "travelPx": 1526,
       "steps": [
         {
           "kind": "click",
@@ -1222,9 +1537,9 @@
           "operators": "H M P B B",
           "seconds": 3.08,
           "pointer": {
-            "D": 593,
-            "W": 67,
-            "ID": 3.3
+            "D": 594,
+            "W": 66,
+            "ID": 3.32
           }
         },
         {
@@ -1232,16 +1547,16 @@
           "label": "the grid",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 2
         },
         {
           "kind": "drag",
           "label": "session row \"Optimize images\" → grid",
           "operators": "M P B P B",
-          "seconds": 3.51,
+          "seconds": 3.56,
           "pointer": {
-            "D": 647,
-            "W": 1050,
+            "D": 635,
+            "W": 1040,
             "ID": 0.69
           }
         },
@@ -1250,7 +1565,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 15
+          "waitMs": 12
         }
       ],
       "notes": [],
@@ -1270,30 +1585,30 @@
         "M": 4,
         "R": 3
       },
-      "seconds": 11.66,
-      "waitMs": 2440,
-      "travelPx": 1436,
+      "seconds": 11.72,
+      "waitMs": 18,
+      "travelPx": 1438,
       "steps": [
         {
           "kind": "point",
           "label": "session row \"Optimize images\" (hover reveals ⋯)",
           "operators": "H P",
-          "seconds": 1.37,
+          "seconds": 1.38,
           "pointer": {
-            "D": 525,
-            "W": 231,
-            "ID": 1.71
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
           "kind": "click",
           "label": "⋯ of \"Optimize images\"",
           "operators": "M P B B",
-          "seconds": 2.59,
+          "seconds": 2.57,
           "pointer": {
-            "D": 97,
+            "D": 83,
             "W": 22,
-            "ID": 2.43
+            "ID": 2.25
           }
         },
         {
@@ -1301,17 +1616,17 @@
           "label": "the menu",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 4
+          "waitMs": 7
         },
         {
           "kind": "click",
           "label": "handoff-session-mock-session-6",
           "operators": "M P B B",
-          "seconds": 2.48,
+          "seconds": 2.55,
           "pointer": {
-            "D": 113,
-            "W": 73,
-            "ID": 1.35
+            "D": 124,
+            "W": 41,
+            "ID": 2.01
           },
           "choice": {
             "n": 0,
@@ -1324,17 +1639,17 @@
           "label": "the hand-off dialog",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 5
         },
         {
           "kind": "click",
           "label": "handoff-tool-claude",
           "operators": "M P B B",
-          "seconds": 2.58,
+          "seconds": 2.59,
           "pointer": {
-            "D": 375,
-            "W": 98,
-            "ID": 2.27
+            "D": 394,
+            "W": 95,
+            "ID": 2.36
           },
           "choice": {
             "n": 2,
@@ -1346,11 +1661,11 @@
           "kind": "click",
           "label": "confirm-handoff-yes",
           "operators": "M P B B",
-          "seconds": 2.63,
+          "seconds": 2.62,
           "pointer": {
-            "D": 327,
-            "W": 53,
-            "ID": 2.83
+            "D": 322,
+            "W": 59,
+            "ID": 2.69
           }
         },
         {
@@ -1358,7 +1673,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 2430
+          "waitMs": 7
         }
       ],
       "notes": [
@@ -1379,39 +1694,32 @@
         "B": 4,
         "H": 2,
         "M": 3,
-        "R": 3
+        "R": 2
       },
-      "seconds": 12.98,
-      "waitMs": 42,
-      "travelPx": 1198,
+      "seconds": 12.7,
+      "waitMs": 26,
+      "travelPx": 552,
       "steps": [
         {
           "kind": "click",
-          "label": "project-new-session-centralu",
+          "label": "project-menu-centralu",
           "operators": "H M P B B",
           "seconds": 3.19,
           "pointer": {
-            "D": 517,
-            "W": 25,
-            "ID": 4.44
+            "D": 462,
+            "W": 24,
+            "ID": 4.37
           }
         },
         {
-          "kind": "wait",
-          "label": "the new-session dialog",
-          "operators": "R",
-          "seconds": 0,
-          "waitMs": 6
-        },
-        {
           "kind": "click",
-          "label": "create-session-confirm",
+          "label": "new-session-centralu",
           "operators": "M P B B",
-          "seconds": 2.72,
+          "seconds": 2.45,
           "pointer": {
-            "D": 682,
-            "W": 58,
-            "ID": 3.67
+            "D": 90,
+            "W": 92,
+            "ID": 0.98
           }
         },
         {
@@ -1419,7 +1727,7 @@
           "label": "the new session",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 25
+          "waitMs": 14
         },
         {
           "kind": "type",
@@ -1442,7 +1750,7 @@
         }
       ],
       "notes": [
-        "The + on the project the person is in (#529); the project's menu still has New session too"
+        "The project menu's New session starts a session at once with the project's tool, model and effort (#543); the + on the project row is gone (owner, 2026-10-18: it moved the row's marks on hover)"
       ],
       "breaches": []
     },
@@ -1461,7 +1769,7 @@
         "R": 4
       },
       "seconds": 11.89,
-      "waitMs": 24,
+      "waitMs": 20,
       "travelPx": 0,
       "steps": [
         {
@@ -1475,7 +1783,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 5
         },
         {
           "kind": "type",
@@ -1499,7 +1807,7 @@
           "label": "the new-session dialog",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 4
+          "waitMs": 5
         },
         {
           "kind": "press",
@@ -1512,7 +1820,7 @@
           "label": "the new session",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 5
+          "waitMs": 3
         },
         {
           "kind": "type",
@@ -1531,7 +1839,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 9
+          "waitMs": 8
         }
       ],
       "notes": [
@@ -1554,19 +1862,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.1,
-      "waitMs": 413,
-      "travelPx": 546,
+      "seconds": 3.11,
+      "waitMs": 366,
+      "travelPx": 547,
       "steps": [
         {
           "kind": "click",
           "label": "evidence-file-packages/ui/src/features/session/SessionView.tsx",
           "operators": "H M P B B",
-          "seconds": 3.1,
+          "seconds": 3.11,
           "pointer": {
-            "D": 546,
-            "W": 51,
-            "ID": 3.54
+            "D": 547,
+            "W": 48,
+            "ID": 3.63
           }
         },
         {
@@ -1574,7 +1882,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 413
+          "waitMs": 366
         }
       ],
       "notes": [
@@ -1596,19 +1904,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.08,
-      "waitMs": 320,
-      "travelPx": 211,
+      "seconds": 3.05,
+      "waitMs": 389,
+      "travelPx": 197,
       "steps": [
         {
           "kind": "click",
           "label": "file-link",
           "operators": "H M P B B",
-          "seconds": 3.08,
+          "seconds": 3.05,
           "pointer": {
-            "D": 211,
-            "W": 25,
-            "ID": 3.25
+            "D": 197,
+            "W": 28,
+            "ID": 2.99
           }
         },
         {
@@ -1616,11 +1924,11 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 320
+          "waitMs": 389
         }
       ],
       "notes": [
-        "A backticked path in the reply is a link (#39); the path in a tool card (\"Read packages/…\") is not"
+        "A backticked path in the reply is a link (#39); the path in a tool card is one too (open-file.mouse-tool-card)"
       ],
       "breaches": []
     },
@@ -1629,28 +1937,50 @@
       "task": "Open a file the agent named",
       "path": "mouse",
       "access": "discoverable",
-      "operators": "H M P B B",
+      "operators": "H M P B B M P B B M P B B",
       "counts": {
         "K": 0,
-        "P": 1,
-        "B": 2,
+        "P": 3,
+        "B": 6,
         "H": 1,
-        "M": 1,
+        "M": 3,
         "R": 1
       },
-      "seconds": 3.07,
-      "waitMs": 370,
-      "travelPx": 167,
+      "seconds": 8.06,
+      "waitMs": 340,
+      "travelPx": 364,
       "steps": [
         {
           "kind": "click",
-          "label": "tool-card",
+          "label": "fold-line",
           "operators": "H M P B B",
-          "seconds": 3.07,
+          "seconds": 3.05,
           "pointer": {
-            "D": 167,
-            "W": 21,
-            "ID": 3.17
+            "D": 195,
+            "W": 27,
+            "ID": 3.04
+          }
+        },
+        {
+          "kind": "click",
+          "label": "tool-card",
+          "operators": "M P B B",
+          "seconds": 2.44,
+          "pointer": {
+            "D": 32,
+            "W": 37,
+            "ID": 0.91
+          }
+        },
+        {
+          "kind": "click",
+          "label": "tool-card",
+          "operators": "M P B B",
+          "seconds": 2.57,
+          "pointer": {
+            "D": 137,
+            "W": 39,
+            "ID": 2.16
           }
         },
         {
@@ -1658,11 +1988,11 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 370
+          "waitMs": 340
         }
       ],
       "notes": [
-        "The path in a tool card (\"Read: /repo/packages/…\") is a link (#543 item 6); it cost the tree walk below before"
+        "The path in a tool card (\"Read: /repo/packages/…\") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007); a folded card shows only its name, so opening it is another (#2985)"
       ],
       "breaches": []
     },
@@ -1680,19 +2010,19 @@
         "M": 6,
         "R": 6
       },
-      "seconds": 15.83,
-      "waitMs": 339,
-      "travelPx": 890,
+      "seconds": 15.84,
+      "waitMs": 376,
+      "travelPx": 895,
       "steps": [
         {
           "kind": "click",
           "label": "evidence-tab-files",
           "operators": "H M P B B",
-          "seconds": 3.15,
+          "seconds": 3.16,
           "pointer": {
-            "D": 538,
-            "W": 36,
-            "ID": 4
+            "D": 552,
+            "W": 34,
+            "ID": 4.09
           }
         },
         {
@@ -1700,7 +2030,7 @@
           "label": "the folder packages",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 5
+          "waitMs": 4
         },
         {
           "kind": "click",
@@ -1708,9 +2038,9 @@
           "operators": "M P B B",
           "seconds": 2.56,
           "pointer": {
-            "D": 87,
-            "W": 26,
-            "ID": 2.14
+            "D": 79,
+            "W": 23,
+            "ID": 2.13
           },
           "choice": {
             "n": 5,
@@ -1723,7 +2053,7 @@
           "label": "the folder packages/ui",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 5
         },
         {
           "kind": "click",
@@ -1746,7 +2076,7 @@
           "label": "the folder packages/ui/src",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 9
         },
         {
           "kind": "click",
@@ -1769,7 +2099,7 @@
           "label": "the folder packages/ui/src/styles",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 4
         },
         {
           "kind": "click",
@@ -1792,7 +2122,7 @@
           "label": "the file",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 9
+          "waitMs": 4
         },
         {
           "kind": "click",
@@ -1810,11 +2140,11 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 303
+          "waitMs": 349
         }
       ],
       "notes": [
-        "Through the Files tab, folder by folder: what a person does when the path is in a tool card, not a link",
+        "Through the Files tab, folder by folder: what a person does when no link names the file (before #543 item 6, also when only a tool card did)",
         "dir-packages: a choice among 5 (Hick–Hyman 0.39 s, not added)",
         "dir-packages/ui: a choice among 5 (Hick–Hyman 0.39 s, not added)",
         "dir-packages/ui/src: a choice among 2 (Hick–Hyman 0.24 s, not added)",
@@ -1836,19 +2166,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.15,
-      "waitMs": 6,
-      "travelPx": 549,
+      "seconds": 3.19,
+      "waitMs": 35,
+      "travelPx": 672,
       "steps": [
         {
           "kind": "click",
           "label": "app-row-box:_user/notes",
           "operators": "H M P B B",
-          "seconds": 3.15,
+          "seconds": 3.19,
           "pointer": {
-            "D": 549,
-            "W": 36,
-            "ID": 4.03
+            "D": 672,
+            "W": 33,
+            "ID": 4.42
           }
         },
         {
@@ -1856,7 +2186,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 35
         }
       ],
       "notes": [
@@ -1879,7 +2209,7 @@
         "R": 3
       },
       "seconds": 4.94,
-      "waitMs": 121,
+      "waitMs": 69,
       "travelPx": 0,
       "steps": [
         {
@@ -1893,7 +2223,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 4
+          "waitMs": 3
         },
         {
           "kind": "type",
@@ -1906,7 +2236,7 @@
           "label": "the app",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 14
+          "waitMs": 4
         },
         {
           "kind": "press",
@@ -1924,12 +2254,65 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 102
+          "waitMs": 62
         }
       ],
       "notes": [
         "⌘K / Ctrl+K and the app's name: the palette lists apps (#529)",
         "Enter: a choice among 1 (Hick–Hyman 0.15 s, not added)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "open-report.mouse",
+      "task": "Open the newest HTML report an agent made",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B M P B B",
+      "counts": {
+        "K": 0,
+        "P": 2,
+        "B": 4,
+        "H": 1,
+        "M": 2,
+        "R": 1
+      },
+      "seconds": 5.52,
+      "waitMs": 11,
+      "travelPx": 836,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "report-entry",
+          "operators": "H M P B B",
+          "seconds": 3.06,
+          "pointer": {
+            "D": 577,
+            "W": 74,
+            "ID": 3.13
+          }
+        },
+        {
+          "kind": "click",
+          "label": "report-card",
+          "operators": "M P B B",
+          "seconds": 2.45,
+          "pointer": {
+            "D": 259,
+            "W": 242,
+            "ID": 1.05
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 11
+        }
+      ],
+      "notes": [
+        "The Report entry sits under Grid in the sidebar; a card opens its report full size"
       ],
       "breaches": []
     },
@@ -1947,19 +2330,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.15,
-      "waitMs": 514,
-      "travelPx": 584,
+      "seconds": 3.16,
+      "waitMs": 417,
+      "travelPx": 593,
       "steps": [
         {
           "kind": "click",
           "label": "evidence-tab-terminal",
           "operators": "H M P B B",
-          "seconds": 3.15,
+          "seconds": 3.16,
           "pointer": {
-            "D": 584,
-            "W": 39,
-            "ID": 4
+            "D": 593,
+            "W": 37,
+            "ID": 4.09
           }
         },
         {
@@ -1967,10 +2350,111 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 514
+          "waitMs": 417
         }
       ],
       "notes": [],
+      "breaches": []
+    },
+    {
+      "id": "project-panel.mouse",
+      "task": "Add a session panel to an empty project screen",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B P B",
+      "counts": {
+        "K": 0,
+        "P": 2,
+        "B": 2,
+        "H": 1,
+        "M": 1,
+        "R": 1
+      },
+      "seconds": 3.86,
+      "waitMs": 6,
+      "travelPx": 1026,
+      "steps": [
+        {
+          "kind": "drag",
+          "label": "project-centralu → project-empty",
+          "operators": "H M P B P B",
+          "seconds": 3.86,
+          "pointer": {
+            "D": 495,
+            "W": 728,
+            "ID": 0.75
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 6
+        }
+      ],
+      "notes": [
+        "The empty state's sidebar-drag hint explains the gesture; the sidebar row is the visible source"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "read-failed.mouse",
+      "task": "Read what a failed turn said, from the Inbox",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B M P B B",
+      "counts": {
+        "K": 0,
+        "P": 2,
+        "B": 4,
+        "H": 1,
+        "M": 2,
+        "R": 1
+      },
+      "seconds": 5.8,
+      "waitMs": 3,
+      "travelPx": 1139,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "counter",
+          "operators": "H M P B B",
+          "seconds": 3.14,
+          "pointer": {
+            "D": 568,
+            "W": 40,
+            "ID": 3.94
+          }
+        },
+        {
+          "kind": "click",
+          "label": "mail-waiting-mock-session-7",
+          "operators": "M P B B",
+          "seconds": 2.66,
+          "pointer": {
+            "D": 571,
+            "W": 77,
+            "ID": 3.08
+          },
+          "choice": {
+            "n": 5,
+            "bits": 2.58,
+            "seconds": 0.39
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 3
+        }
+      ],
+      "notes": [
+        "A press on the row shows its conversation beside the list (B17); before, the row took the person to the session and closed the Inbox",
+        "mail-waiting-mock-session-7: a choice among 5 (Hick–Hyman 0.39 s, not added)"
+      ],
       "breaches": []
     },
     {
@@ -1987,30 +2471,30 @@
         "M": 3,
         "R": 3
       },
-      "seconds": 14.06,
+      "seconds": 14.1,
       "waitMs": 14,
-      "travelPx": 714,
+      "travelPx": 702,
       "steps": [
         {
           "kind": "point",
           "label": "session row \"Optimize images\" (hover reveals ⋯)",
           "operators": "H P",
-          "seconds": 1.37,
+          "seconds": 1.38,
           "pointer": {
-            "D": 525,
-            "W": 231,
-            "ID": 1.71
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
           "kind": "click",
           "label": "⋯ of \"Optimize images\"",
           "operators": "M P B B",
-          "seconds": 2.59,
+          "seconds": 2.57,
           "pointer": {
-            "D": 97,
+            "D": 83,
             "W": 22,
-            "ID": 2.43
+            "ID": 2.25
           }
         },
         {
@@ -2018,17 +2502,17 @@
           "label": "the menu",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 3
+          "waitMs": 5
         },
         {
           "kind": "click",
           "label": "rename-session-mock-session-6",
           "operators": "M P B B",
-          "seconds": 2.46,
+          "seconds": 2.51,
           "pointer": {
-            "D": 92,
-            "W": 79,
-            "ID": 1.12
+            "D": 105,
+            "W": 52,
+            "ID": 1.6
           },
           "choice": {
             "n": 0,
@@ -2041,7 +2525,7 @@
           "label": "the name field",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 4
         },
         {
           "kind": "type",
@@ -2083,19 +2567,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.98,
-      "waitMs": 7,
-      "travelPx": 724,
+      "seconds": 3.99,
+      "waitMs": 6,
+      "travelPx": 707,
       "steps": [
         {
           "kind": "drag",
           "label": "project-header-landing-site → project-centralu",
           "operators": "H M P B P B",
-          "seconds": 3.98,
+          "seconds": 3.99,
           "pointer": {
-            "D": 143,
-            "W": 123,
-            "ID": 1.11
+            "D": 138,
+            "W": 114,
+            "ID": 1.14
           }
         },
         {
@@ -2103,7 +2587,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 6
         }
       ],
       "notes": [
@@ -2116,18 +2600,18 @@
       "task": "Run one of the project's saved commands",
       "path": "mouse",
       "access": "discoverable",
-      "operators": "H M P B B M P B B M P B B",
+      "operators": "H M P B B M P B B",
       "counts": {
         "K": 0,
-        "P": 3,
-        "B": 6,
+        "P": 2,
+        "B": 4,
         "H": 1,
-        "M": 3,
+        "M": 2,
         "R": 2
       },
-      "seconds": 8.25,
-      "waitMs": 315,
-      "travelPx": 965,
+      "seconds": 5.96,
+      "waitMs": 311,
+      "travelPx": 893,
       "steps": [
         {
           "kind": "click",
@@ -2135,7 +2619,7 @@
           "operators": "H M P B B",
           "seconds": 3.16,
           "pointer": {
-            "D": 438,
+            "D": 437,
             "W": 28,
             "ID": 4.07
           }
@@ -2145,33 +2629,22 @@
           "label": "the commands",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 311
+          "waitMs": 308
         },
         {
           "kind": "click",
-          "label": "run-command-0",
+          "label": "run-exec-0",
           "operators": "M P B B",
-          "seconds": 2.48,
+          "seconds": 2.8,
           "pointer": {
-            "D": 278,
-            "W": 185,
-            "ID": 1.33
+            "D": 456,
+            "W": 21,
+            "ID": 4.49
           },
           "choice": {
             "n": 2,
             "bits": 1.58,
             "seconds": 0.24
-          }
-        },
-        {
-          "kind": "click",
-          "label": "run-exec",
-          "operators": "M P B B",
-          "seconds": 2.61,
-          "pointer": {
-            "D": 249,
-            "W": 48,
-            "ID": 2.62
           }
         },
         {
@@ -2183,8 +2656,8 @@
         }
       ],
       "notes": [
-        "The ▶ in the session header lists the saved commands; picking one selects it, and Run runs it (#60)",
-        "run-command-0: a choice among 2 (Hick–Hyman 0.24 s, not added)"
+        "The ▶ in the session header lists the saved commands; each row has its own Run at its start (2026-10-19)",
+        "run-exec-0: a choice among 2 (Hick–Hyman 0.24 s, not added)"
       ],
       "breaches": []
     },
@@ -2203,7 +2676,7 @@
         "R": 3
       },
       "seconds": 13.57,
-      "waitMs": 36,
+      "waitMs": 29,
       "travelPx": 0,
       "steps": [
         {
@@ -2217,7 +2690,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 20
+          "waitMs": 11
         },
         {
           "kind": "type",
@@ -2241,7 +2714,7 @@
           "label": "the session",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 6
         },
         {
           "kind": "type",
@@ -2260,7 +2733,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 9
+          "waitMs": 11
         }
       ],
       "notes": [
@@ -2282,19 +2755,19 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 13.39,
-      "waitMs": 25,
-      "travelPx": 1141,
+      "seconds": 13.37,
+      "waitMs": 14,
+      "travelPx": 1071,
       "steps": [
         {
           "kind": "click",
           "label": "session row \"Optimize images\"",
           "operators": "H M P B B",
-          "seconds": 2.92,
+          "seconds": 2.93,
           "pointer": {
-            "D": 525,
-            "W": 231,
-            "ID": 1.71
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
@@ -2302,17 +2775,17 @@
           "label": "the session",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 12
+          "waitMs": 7
         },
         {
           "kind": "click",
           "label": "prompt-input (focus)",
           "operators": "P B B",
-          "seconds": 1.44,
+          "seconds": 1.41,
           "pointer": {
-            "D": 616,
-            "W": 31,
-            "ID": 4.36
+            "D": 557,
+            "W": 35,
+            "ID": 4.08
           }
         },
         {
@@ -2332,7 +2805,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 13
+          "waitMs": 7
         }
       ],
       "notes": [],
@@ -2353,8 +2826,8 @@
         "R": 1
       },
       "seconds": 3.12,
-      "waitMs": 5,
-      "travelPx": 384,
+      "waitMs": 9,
+      "travelPx": 392,
       "steps": [
         {
           "kind": "click",
@@ -2362,8 +2835,8 @@
           "operators": "H M P B B",
           "seconds": 3.12,
           "pointer": {
-            "D": 384,
-            "W": 32,
+            "D": 392,
+            "W": 33,
             "ID": 3.7
           }
         },
@@ -2372,7 +2845,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 5
+          "waitMs": 9
         }
       ],
       "notes": [
@@ -2395,7 +2868,7 @@
         "R": 1
       },
       "seconds": 1.91,
-      "waitMs": 6,
+      "waitMs": 5,
       "travelPx": 0,
       "steps": [
         {
@@ -2409,7 +2882,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 6
+          "waitMs": 5
         }
       ],
       "notes": [],
@@ -2430,7 +2903,7 @@
         "R": 2
       },
       "seconds": 4.94,
-      "waitMs": 21,
+      "waitMs": 11,
       "travelPx": 0,
       "steps": [
         {
@@ -2444,7 +2917,7 @@
           "label": "the palette",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 8
+          "waitMs": 4
         },
         {
           "kind": "type",
@@ -2468,7 +2941,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 13
+          "waitMs": 7
         }
       ],
       "notes": [
@@ -2490,19 +2963,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 2.92,
+      "seconds": 2.93,
       "waitMs": 7,
-      "travelPx": 525,
+      "travelPx": 515,
       "steps": [
         {
           "kind": "click",
           "label": "session row \"Optimize images\"",
           "operators": "H M P B B",
-          "seconds": 2.92,
+          "seconds": 2.93,
           "pointer": {
-            "D": 525,
-            "W": 231,
-            "ID": 1.71
+            "D": 515,
+            "W": 199,
+            "ID": 1.84
           }
         },
         {
@@ -2530,19 +3003,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.21,
-      "waitMs": 8,
-      "travelPx": 663,
+      "seconds": 3.23,
+      "waitMs": 3,
+      "travelPx": 698,
       "steps": [
         {
           "kind": "click",
           "label": "nav-back",
           "operators": "H M P B B",
-          "seconds": 3.21,
+          "seconds": 3.23,
           "pointer": {
-            "D": 663,
-            "W": 28,
-            "ID": 4.64
+            "D": 698,
+            "W": 27,
+            "ID": 4.75
           }
         },
         {
@@ -2550,11 +3023,131 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 8
+          "waitMs": 3
         }
       ],
       "notes": [
         "The top bar's back arrow, beside the session's name (#374)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "trash-subagent-steps.mouse",
+      "task": "Free the space a session's subagent steps take, keeping the session",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B M P B B M P B B",
+      "counts": {
+        "K": 0,
+        "P": 3,
+        "B": 6,
+        "H": 1,
+        "M": 3,
+        "R": 3
+      },
+      "seconds": 8.63,
+      "waitMs": 394,
+      "travelPx": 2357,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "open-settings",
+          "operators": "H M P B B",
+          "seconds": 3.2,
+          "pointer": {
+            "D": 731,
+            "W": 34,
+            "ID": 4.51
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "settings",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 383
+        },
+        {
+          "kind": "click",
+          "label": "settings-tab-archive",
+          "operators": "M P B B",
+          "seconds": 2.71,
+          "pointer": {
+            "D": 998,
+            "W": 87,
+            "ID": 3.64
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the archive",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 5
+        },
+        {
+          "kind": "click",
+          "label": "subagent-steps-move",
+          "operators": "M P B B",
+          "seconds": 2.71,
+          "pointer": {
+            "D": 628,
+            "W": 55,
+            "ID": 3.64
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 6
+        }
+      ],
+      "notes": [
+        "Settings, then Archive: what each session's subagent steps take, its Archive button, which moves them at once with Undo on the toast (#418, #1512)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "unfold-children.mouse",
+      "task": "Show the sessions a folded session started",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B",
+      "counts": {
+        "K": 0,
+        "P": 1,
+        "B": 2,
+        "H": 1,
+        "M": 1,
+        "R": 1
+      },
+      "seconds": 3.22,
+      "waitMs": 3,
+      "travelPx": 612,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "unfold-children",
+          "operators": "H M P B B",
+          "seconds": 3.22,
+          "pointer": {
+            "D": 612,
+            "W": 25,
+            "ID": 4.7
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 3
+        }
+      ],
+      "notes": [
+        "The folded row shows its count, so the person sees there is something to open"
       ],
       "breaches": []
     },
@@ -2572,19 +3165,19 @@
         "M": 2,
         "R": 2
       },
-      "seconds": 4.75,
-      "waitMs": 23,
-      "travelPx": 589,
+      "seconds": 4.69,
+      "waitMs": 14,
+      "travelPx": 629,
       "steps": [
         {
           "kind": "click",
           "label": "update-line",
           "operators": "H M P B B",
-          "seconds": 3.2,
+          "seconds": 3.14,
           "pointer": {
-            "D": 589,
-            "W": 28,
-            "ID": 4.47
+            "D": 629,
+            "W": 44,
+            "ID": 3.94
           }
         },
         {
@@ -2592,7 +3185,7 @@
           "label": "installed",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 10
+          "waitMs": 8
         },
         {
           "kind": "click",
@@ -2605,11 +3198,53 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 14
+          "waitMs": 6
         }
       ],
       "notes": [
-        "The \"Update to …\" line in the top bar installs; \"Apply now\" relaunches into it (#352)"
+        "The \"Update\" capsule in the top bar installs, its version in the tooltip (owner, 2026-10-18); pressed again it relaunches into it (#352)"
+      ],
+      "breaches": []
+    },
+    {
+      "id": "view-cache.mouse",
+      "task": "See how much of the input came from the prompt cache, and which session rebuilt it",
+      "path": "mouse",
+      "access": "discoverable",
+      "operators": "H M P B B",
+      "counts": {
+        "K": 0,
+        "P": 1,
+        "B": 2,
+        "H": 1,
+        "M": 1,
+        "R": 1
+      },
+      "seconds": 3.21,
+      "waitMs": 13,
+      "travelPx": 678,
+      "steps": [
+        {
+          "kind": "click",
+          "label": "usage-donut-claude",
+          "operators": "H M P B B",
+          "seconds": 3.21,
+          "pointer": {
+            "D": 678,
+            "W": 30,
+            "ID": 4.57
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "goal",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 13
+        }
+      ],
+      "notes": [
+        "The donut's tooltip says the hit rate on hover (no click, not counted); the click opens the breakdown and the sessions that wrote most"
       ],
       "breaches": []
     },
@@ -2627,19 +3262,19 @@
         "M": 1,
         "R": 1
       },
-      "seconds": 3.18,
-      "waitMs": 13,
-      "travelPx": 647,
+      "seconds": 3.21,
+      "waitMs": 7,
+      "travelPx": 678,
       "steps": [
         {
           "kind": "click",
           "label": "usage-donut-claude",
           "operators": "H M P B B",
-          "seconds": 3.18,
+          "seconds": 3.21,
           "pointer": {
-            "D": 647,
-            "W": 36,
-            "ID": 4.26
+            "D": 678,
+            "W": 30,
+            "ID": 4.57
           }
         },
         {
@@ -2647,7 +3282,7 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 13
+          "waitMs": 7
         }
       ],
       "notes": [
@@ -2660,28 +3295,46 @@
       "task": "Start a session in its own git worktree",
       "path": "mouse",
       "access": "discoverable",
-      "operators": "H M P B B M P B B M P B B",
+      "operators": "H M P B B M P B B M P B B M P B B",
       "counts": {
         "K": 0,
-        "P": 3,
-        "B": 6,
+        "P": 4,
+        "B": 8,
         "H": 1,
-        "M": 3,
-        "R": 3
+        "M": 4,
+        "R": 4
       },
-      "seconds": 8.5,
-      "waitMs": 20,
-      "travelPx": 1364,
+      "seconds": 10.98,
+      "waitMs": 26,
+      "travelPx": 1654,
       "steps": [
         {
           "kind": "click",
-          "label": "project-new-session-centralu",
+          "label": "search-button",
           "operators": "H M P B B",
-          "seconds": 3.19,
+          "seconds": 3.13,
           "pointer": {
-            "D": 517,
-            "W": 25,
-            "ID": 4.44
+            "D": 633,
+            "W": 49,
+            "ID": 3.8
+          }
+        },
+        {
+          "kind": "wait",
+          "label": "the palette",
+          "operators": "R",
+          "seconds": 0,
+          "waitMs": 8
+        },
+        {
+          "kind": "click",
+          "label": "palette-item-action",
+          "operators": "M P B B",
+          "seconds": 2.67,
+          "pointer": {
+            "D": 321,
+            "W": 38,
+            "ID": 3.23
           }
         },
         {
@@ -2689,17 +3342,17 @@
           "label": "the new-session dialog",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 5
+          "waitMs": 6
         },
         {
           "kind": "click",
           "label": "worktree-toggle",
           "operators": "M P B B",
-          "seconds": 2.6,
+          "seconds": 2.47,
           "pointer": {
-            "D": 479,
-            "W": 103,
-            "ID": 2.5
+            "D": 338,
+            "W": 254,
+            "ID": 1.22
           }
         },
         {
@@ -2707,7 +3360,7 @@
           "label": "the worktree options",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 7
+          "waitMs": 6
         },
         {
           "kind": "click",
@@ -2715,9 +3368,9 @@
           "operators": "M P B B",
           "seconds": 2.71,
           "pointer": {
-            "D": 368,
+            "D": 361,
             "W": 33,
-            "ID": 3.6
+            "ID": 3.56
           }
         },
         {
@@ -2725,11 +3378,11 @@
           "label": "goal",
           "operators": "R",
           "seconds": 0,
-          "waitMs": 8
+          "waitMs": 6
         }
       ],
       "notes": [
-        "The project's +, then the dialog's worktree box; the branch left blank takes the default name"
+        "The Search button, the palette's New session, then the dialog's worktree box; the branch left blank takes the default name. The project menu's New session starts a session at once (owner, 2026-10-18), so the dialog that offers a worktree is the palette's"
       ],
       "breaches": []
     }

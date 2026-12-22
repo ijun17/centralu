@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
 import { centraluCallOf, launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon, FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
 import { MarkLine } from '../../../components/MarkLine.jsx'
+import { growFrom } from '../../../components/grow.js'
 import { ZoomableImage } from '../ZoomableImage.jsx'
 import { FileLink, Markdown } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
@@ -13,7 +14,7 @@ import { NoticeMark } from '../NoticeMark.jsx'
 import { UserAttachment } from './attachments.jsx'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from './bubbleLook.js'
 import { WorktreeProposalRow } from './delegation.jsx'
-import { CentraluCallHeader } from './CentraluCall.jsx'
+import { CentraluCallDetail, CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody } from './CentraluCallBody.jsx'
 import { Badge } from '../../../components/Badge.jsx'
 import { Surface } from '../../../components/Surface.jsx'
@@ -26,6 +27,7 @@ export const ChatRow = memo(function ChatRow({
   sessionId,
   leaving = false,
   nested = false,
+  hit = false,
 }: {
   item: ChatItem
   projectRoot: string | null
@@ -33,6 +35,7 @@ export const ChatRow = memo(function ChatRow({
   sessionId: string
   leaving?: boolean
   nested?: boolean
+  hit?: boolean
 }) {
   if (item.kind === 'user') {
     const relayed = isRelayed(item)
@@ -95,7 +98,7 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'mark') {
-    if (item.notice) return <NoticeMark notice={item.notice} />
+    if (item.notice) return <NoticeMark notice={item.notice} sessionId={sessionId} />
     return (
       <MarkLine
         icon={<MarkIcon kind={item.mark} />}
@@ -113,7 +116,7 @@ export const ChatRow = memo(function ChatRow({
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
-      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} />
+      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit} />
       {item.callId && !nested && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
@@ -150,22 +153,25 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   )
 }
 
-const PREVIEW_LINES = 3
-
-const PREVIEW_CLAMP = 'max-h-[3lh] overflow-hidden'
-
 function ToolCard({
   item,
   sessionId,
   projectRoot,
   projectId,
+  hit,
 }: {
   item: Extract<ChatItem, { kind: 'tool' }>
   sessionId: string
   projectRoot: string | null
   projectId: string | null
+  hit: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(hit)
+  const [wasHit, setWasHit] = useState(hit)
+  if (hit !== wasHit) {
+    setWasHit(hit)
+    if (hit) setOpen(true)
+  }
   const read = useMemo(() => centraluCallOf(item), [item])
   const knownApp = useStore(
     (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
@@ -175,15 +181,19 @@ function ToolCard({
     () => titlePieces(item.title, item.paths, projectRoot),
     [item.title, item.paths, projectRoot],
   )
-  const linked = pieces.some((p) => p.ref)
-  const lines = item.result ? item.result.replace(/\s+$/, '').split('\n') : []
+  const words = pieces.map((p, i) =>
+    p.ref ? (
+      <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
+        {p.text}
+      </FileLink>
+    ) : (
+      <span key={i}>{p.text}</span>
+    ),
+  )
+  const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
   const showInput =
     !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
   const running = item.result === undefined && item.ok === undefined
-  const liveTail =
-    open && item.result === undefined && item.live
-      ? item.live.replace(/\s+$/, '').split('\n').slice(-PREVIEW_LINES)
-      : []
 
   return (
     <div
@@ -193,6 +203,7 @@ function ToolCard({
           : `rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
       }
       data-testid="tool-card"
+      data-call={item.callId}
       data-centralu-call={call ? (call.app ? 'app' : 'centralu') : undefined}
     >
       {call ? (
@@ -203,65 +214,31 @@ function ToolCard({
           open={open}
           onToggle={() => setOpen((o) => !o)}
         />
-      ) : linked ? (
-        <div className="flex w-full items-center">
-          <button
-            className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            data-testid="tool-card-toggle"
-          >
-            <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
-              {item.tool}
-            </span>
-          </button>
-          <span
-            className="readout min-w-0 truncate py-2 text-xs text-ink-muted"
-            data-testid="tool-card-title"
-            title={item.title}
-          >
-            {pieces.map((p, i) =>
-              p.ref ? (
-                <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-                  {p.text}
-                </FileLink>
-              ) : (
-                <span key={i}>{p.text}</span>
-              ),
-            )}
-          </span>
-          <div
-            className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
-            onClick={() => setOpen((o) => !o)}
-            aria-hidden
-          >
-            {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" />}
-            {item.ok === false && <span className="text-2xs text-ink-muted">failed</span>}
-            <span className="shrink-0 text-ink-faint">
-              <ChevronIcon open={open} />
-            </span>
-          </div>
-        </div>
       ) : (
         <button
           className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           data-testid="tool-card-toggle"
-          title={item.title}
         >
           <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
             {item.tool}
           </span>
-          <span className="readout min-w-0 flex-1 truncate text-xs text-ink-muted">
-            {item.title === item.tool ? '' : item.title}
-          </span>
+          <span className="flex-1" />
           {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
           {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
           <span className="shrink-0 text-ink-faint">
             <ChevronIcon open={open} />
           </span>
         </button>
+      )}
+
+      {call && open && <CentraluCallDetail item={item} call={call} />}
+
+      {!call && open && item.title !== item.tool && !showInput && (
+        <p className="readout break-words border-t border-line px-3 py-2 text-xs text-ink-muted" data-testid="tool-card-title">
+          {words}
+        </p>
       )}
 
       {showInput && (
@@ -271,18 +248,7 @@ function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {item.title}
-          </pre>
-        </div>
-      )}
-
-      {liveTail.length > 0 && (
-        <div className="border-t border-line px-2.5 py-1.5">
-          <pre
-            className={`whitespace-pre-wrap break-words font-mono text-xs leading-body text-ink-faint ${PREVIEW_CLAMP}`}
-            data-testid="tool-card-live"
-          >
-            {liveTail.join('\n')}
+            {words}
           </pre>
         </div>
       )}
@@ -293,19 +259,14 @@ function ToolCard({
         </div>
       )}
 
-      {!call && open && lines.length > 0 && (
+      {!call && open && output && (
         <div className="border-t border-line px-2.5 py-1.5">
           {showInput && (
             <Badge readout className="mb-1 block px-0.5 tracking-wide">
               Output
             </Badge>
           )}
-          <pre
-            className="whitespace-pre-wrap break-words font-mono text-xs leading-body text-ink-muted"
-            data-testid="tool-card-output"
-          >
-            {lines.join('\n')}
-          </pre>
+          <ToolOutput text={output} live={running} />
         </div>
       )}
 
@@ -318,6 +279,31 @@ function ToolCard({
         />
       )}
     </div>
+  )
+}
+
+function ToolOutput({ text, live }: { text: string; live: boolean }) {
+  const ref = useRef<HTMLPreElement>(null)
+  const liveHeight = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (live) {
+      liveHeight.current = el.clientHeight
+      el.scrollTop = el.scrollHeight
+    } else if (liveHeight.current !== null) {
+      growFrom(el, liveHeight.current, 'bottom')
+      liveHeight.current = null
+    }
+  }, [text, live])
+  return (
+    <pre
+      ref={ref}
+      className={`whitespace-pre-wrap break-words font-mono text-xs leading-body transition-colors ${live ? 'max-h-64 overflow-hidden text-ink-faint' : 'text-ink-muted'}`}
+      data-testid={live ? 'tool-card-live' : 'tool-card-output'}
+    >
+      {text}
+    </pre>
   )
 }
 

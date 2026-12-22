@@ -77,11 +77,11 @@ export function proposalWaitingTests() {
     await expect(page.getByTestId('count-waiting')).toContainText('1')
 
     await page.getByTestId('counter').click()
-    const row = page.getByTestId('inbox-item-proposal:mcp:playwright')
+    const row = page.getByTestId('mail-waiting-proposal:mcp:playwright')
     await expect(row).toBeVisible()
-    await expect(row).toContainText('Install MCP server playwright')
-    await expect(row).toContainText('Needs your answer')
-    await row.click()
+    await expect(row).toContainText('The assistant wants to install the MCP server playwright')
+    await expect(page.getByTestId('inbox-to-answer')).toContainText('Needs your answer')
+    await page.getByTestId('inbox-open-proposal:mcp:playwright').click()
 
     await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('mcp-proposal-playwright')).toBeVisible()

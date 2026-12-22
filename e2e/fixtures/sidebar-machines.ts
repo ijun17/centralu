@@ -532,7 +532,7 @@ export function sidebarMachinesTests(): void {
       await expect(page.getByTestId('project-cc').getByTestId('session-row-box.child-2')).toBeAttached()
       await expect(page.getByTestId('project-cc').getByTestId('session-row-box.child-2').locator('[data-testid^="tool-mark-"]')).toHaveAttribute('data-state', 'waiting_approval')
       await page.getByTestId('counter').click()
-      await expect(page.getByTestId('inbox-item-box.child-2')).toBeVisible()
+      await expect(page.getByTestId('mail-waiting-box.child-2')).toBeVisible()
     })
 
     test('a child of the same project on the same machine still hangs under its parent', async ({ page }) => {
@@ -543,7 +543,7 @@ export function sidebarMachinesTests(): void {
         m.emit({ type: 'session_created', sessionId: 'local-kid', session: { ...base, id: 'local-kid', name: 'local kid', worktree: null, parentSessionId: null, askedBy: pid, appId: null } })
       }, parent)
       await expect(page.getByTestId('project-alpha').getByTestId('session-row-local-kid')).toBeVisible()
-      await expect(page.getByTestId('project-alpha').locator('li', { has: page.getByTestId('session-row-local-kid') })).toHaveAttribute('data-level', '2')
+      await expect(page.getByTestId('project-alpha').locator('li[data-level]', { has: page.getByTestId('session-row-local-kid') })).toHaveAttribute('data-level', '2')
       await expect(page.locator('[data-testid^="handed-off-"]')).toHaveCount(0)
     })
 
@@ -557,7 +557,7 @@ export function sidebarMachinesTests(): void {
       }, ccId)
       await expect(page.getByTestId('project-cc')).toHaveCount(0)
       const alpha = page.getByTestId('project-alpha')
-      await expect(alpha.locator('li', { has: page.getByTestId('session-row-box.child-1') })).toHaveAttribute('data-level', '2')
+      await expect(alpha.locator('li[data-level]', { has: page.getByTestId('session-row-box.child-1') })).toHaveAttribute('data-level', '2')
       await expect(alpha.getByTestId(`children-fold-${parent}`)).toBeAttached()
       await expect(alpha.getByTestId('session-machine-box.child-1')).toHaveText('Box')
       await page.getByTestId('session-row-box.child-1').click()

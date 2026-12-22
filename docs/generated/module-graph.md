@@ -40,7 +40,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | usage | 1 |
 | assembly | window | 1 |
 | base/agents | base/kernel | 58 |
-| base/agents | base/lifecycle | 21 |
+| base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 45 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
@@ -77,7 +77,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | window | 1 |
 | mail | apps | 2 |
 | mail | base/agents | 3 |
-| mail | base/kernel | 39 |
+| mail | base/kernel | 38 |
 | mail | base/link | 7 |
 | mail | base/store | 20 |
 | mail | base/transport | 1 |
@@ -88,7 +88,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 104 |
+| mcp | base/kernel | 105 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -217,19 +217,19 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
 | terminal | base/link | 1 |
-| terminal | base/os | 9 |
+| terminal | base/os | 13 |
 | terminal | projects | 1 |
 | terminal | updates | 2 |
 | terminal | window | 1 |
-| updates | base/agents | 3 |
-| updates | base/kernel | 6 |
-| updates | base/lifecycle | 6 |
+| updates | base/agents | 6 |
+| updates | base/kernel | 11 |
+| updates | base/lifecycle | 8 |
 | updates | base/link | 1 |
-| updates | base/os | 6 |
+| updates | base/os | 13 |
 | updates | base/store | 2 |
 | updates | base/transport | 1 |
 | updates | machines | 1 |
-| updates | sessions | 2 |
+| updates | sessions | 1 |
 | updates | sessions/cards | 1 |
 | updates | window | 1 |
 | usage | base/agents | 3 |
@@ -317,7 +317,7 @@ other's port is no cycle.
 | apps | window | 2 |
 | apps port | apps | 22 |
 | base/agents | base/kernel | 58 |
-| base/agents | base/lifecycle | 21 |
+| base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 45 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
@@ -415,7 +415,7 @@ other's port is no cycle.
 | terminal port | terminal | 5 |
 | updates | machines port | 1 |
 | updates | sessions | 1 |
-| updates | sessions port | 2 |
+| updates | sessions port | 1 |
 | updates | updates port | 1 |
 | updates | window | 1 |
 | updates port | updates | 8 |

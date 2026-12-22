@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { inboxRows } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
 type Mock = {
@@ -68,8 +69,8 @@ export function rowApprovalTests() {
     await page.keyboard.press('Meta+i')
     await expect(page.locator('[data-testid^="inbox-approval-what-"]')).toHaveCount(2)
 
-    const first = await page.locator('[data-testid^="inbox-item-"]').first().getAttribute('data-testid')
-    const firstId = first!.slice('inbox-item-'.length)
+    const first = await inboxRows(page).first().getAttribute('data-testid')
+    const firstId = first!.slice('mail-waiting-'.length)
     const secondId = firstId === a ? b : a
     await expect(page.getByTestId(`inbox-approve-allow-${firstId}`)).toContainText('y')
     await page.keyboard.press('j')

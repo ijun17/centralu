@@ -79,7 +79,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
 
       {askingTrust && <TrustAsk project={project} />}
 
-      <Fold open={!folded} instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? 'pt-1.5' : undefined} testId={`project-rows-${project.name}`}>
+      <Fold open={!folded} quick instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? 'pt-1.5' : undefined} testId={`project-rows-${project.name}`}>
         <ProjectSessionList
           projectId={projectId}
           sessions={sessions}

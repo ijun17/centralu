@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { inboxRows } from './control.js'
 import { newSession, setup } from './project-screen.js'
 import { screenshots } from './screenshots.js'
 
@@ -15,13 +16,14 @@ async function twoSessions(page: Page): Promise<{ target: string; shown: string 
   return { target, shown }
 }
 
-async function answer(page: Page, id: string, text: string) {
+async function cutShort(page: Page, id: string, text: string) {
   await page.evaluate(
     ({ sid, t }) => {
       const m = (window as any).__mock as Mock
       m.emit({ type: 'state_change', sessionId: sid, state: 'working' })
       m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: t })
-      m.emit({ type: 'turn_complete', sessionId: sid })
+      m.emit({ type: 'interruption', sessionId: sid, interruption: { reason: 'interrupted', at: Date.now() } })
+      m.emit({ type: 'state_change', sessionId: sid, state: 'waiting_input' })
     },
     { sid: id, t: text },
   )
@@ -33,7 +35,7 @@ const hostRead = (page: Page, id: string) =>
     return { lastSeq: s.lastSeq, lastReadSeq: s.lastReadSeq }
   }, id)
 
-const item = (page: Page, id: string) => page.getByTestId(`inbox-item-${id}`)
+const item = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
 const waitingCount = (page: Page) => page.getByTestId('count-waiting')
 const doneHint = (page: Page) => page.getByTestId('inbox').locator('header').getByText(/^D\s*Done$/)
 
@@ -43,19 +45,19 @@ async function openInbox(page: Page) {
 }
 
 export function inboxDoneTests() {
-  test('an unread finished turn is listed and counted; read beside the list it stays, and opening and reading it takes it off', async ({ page }) => {
+  test('an unread turn its tool cut short is listed and counted; read beside the list it stays, and opening and reading it takes it off', async ({ page }) => {
     const { target } = await twoSessions(page)
-    await answer(page, target, 'finished while you were elsewhere')
+    await cutShort(page, target, 'halfway when you were elsewhere')
     await expect(waitingCount(page)).toContainText('1')
 
     await openInbox(page)
     await expect(item(page, target)).toBeVisible()
     await item(page, target).click()
-    await expect(page.getByTestId('inbox-right')).toContainText('finished while you were elsewhere')
+    await expect(page.getByTestId('inbox-right')).toContainText('halfway when you were elsewhere')
     await expect(item(page, target)).toBeVisible()
     await page.getByTestId('pane-open-session').click()
     await expect(page.getByTestId('inbox')).toBeHidden()
-    await expect(page.getByTestId('session-view')).toContainText('finished while you were elsewhere')
+    await expect(page.getByTestId('session-view')).toContainText('halfway when you were elsewhere')
 
     await expect.poll(async () => (await hostRead(page, target)).lastReadSeq).toBe((await hostRead(page, target)).lastSeq)
     await expect(waitingCount(page)).toContainText('0')
@@ -66,7 +68,7 @@ export function inboxDoneTests() {
 
   test('Done by mouse takes the row off without opening the session, and the host keeps the read mark', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
-    await answer(page, target, 'a finished answer')
+    await cutShort(page, target, 'half an answer')
     await openInbox(page)
     expect((await hostRead(page, target)).lastReadSeq).toBeLessThan((await hostRead(page, target)).lastSeq)
 
@@ -89,7 +91,7 @@ export function inboxDoneTests() {
 
   test('Done by keyboard: d on the row under the cursor, without opening it; with no row left, the header no longer offers D (#2887)', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
-    await answer(page, target, 'a finished answer')
+    await cutShort(page, target, 'half an answer')
     await page.keyboard.press('Meta+i')
     await expect(item(page, target)).toBeVisible()
     await expect(doneHint(page)).toBeVisible()
@@ -105,7 +107,7 @@ export function inboxDoneTests() {
 
   test('Enter on a focused Done presses Done, and does not open the row', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
-    await answer(page, target, 'a finished answer')
+    await cutShort(page, target, 'half an answer')
     await page.keyboard.press('Meta+i')
     await expect(item(page, target)).toBeVisible()
 
@@ -123,27 +125,27 @@ export function inboxDoneTests() {
     const a = await newSession(page, 'alpha')
     const b = await newSession(page, 'alpha')
     await newSession(page, 'alpha')
-    await answer(page, a, 'first')
-    await answer(page, b, 'second')
+    await cutShort(page, a, 'first')
+    await cutShort(page, b, 'second')
     await page.keyboard.press('Meta+i')
-    await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(2)
+    await expect(inboxRows(page)).toHaveCount(2)
 
     await page.keyboard.press('j')
     await page.keyboard.press('d')
-    await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(1)
+    await expect(inboxRows(page)).toHaveCount(1)
     await page.keyboard.press('d')
-    await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(0)
+    await expect(inboxRows(page)).toHaveCount(0)
   })
 
-  test('a new answer brings a done session back', async ({ page }) => {
+  test('a second stop brings a done session back', async ({ page }) => {
     const { target } = await twoSessions(page)
-    await answer(page, target, 'first answer')
+    await cutShort(page, target, 'first answer')
     await openInbox(page)
     await page.getByTestId(`inbox-done-${target}`).click()
     await expect(item(page, target)).toHaveCount(0)
     await expect(waitingCount(page)).toContainText('0')
 
-    await answer(page, target, 'second answer')
+    await cutShort(page, target, 'second answer')
 
     await expect(item(page, target)).toBeVisible()
     await expect(waitingCount(page)).toContainText('1')

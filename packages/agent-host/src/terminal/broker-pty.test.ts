@@ -25,6 +25,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       send({ ev: 'data', id: m.id, data: 'started ' + m.file + ' ' + JSON.stringify(m.args) + ' in ' + m.cwd + ' ' + m.cols + 'x' + m.rows })
       if (killed.has(m.id)) send({ ev: 'exit', id: m.id, exitCode: 0, signal: 1 })
     }, 50)
+  } else if (m.op === 'run') {
+    send({ ev: 'spawned', id: m.id, pid: 5000 + m.id })
+    if (m.command === 'end the broker') setTimeout(() => process.exit(3), 50)
   } else if (m.op === 'write') {
     if (m.data === 'end the broker') process.exit(3)
     // Lines that are no event: they are skipped, and the next one still arrives
@@ -87,6 +90,14 @@ describe('a pty through the broker', () => {
     expect(seen.data).toContain('size 120x40')
     p.kill()
     expect(await settle(() => seen.exit, Boolean, 5_000 * SLOW)).toEqual({ exitCode: 0, signal: 1 })
+  })
+
+  it('a program run past the host is given up when the broker ends, after its pid is known', async () => {
+    fake()
+    const pids: number[] = []
+    const run = broker!.runPastHost({ launch: { command: 'end the broker', args: [] }, cwd: dir, env: {}, out: 'o', err: 'e', started: (pid) => pids.push(pid) })
+    await expect(run).rejects.toThrow('the terminal service ended (3)')
+    expect(pids).toEqual([5001])
   })
 
   it('lines that are no event are skipped, and the output after them still arrives', async () => {
@@ -160,6 +171,14 @@ describe('an address opened for the person through the broker', () => {
     await settle(() => broker.alive, (alive) => !alive, 5_000 * SLOW)
     openForPerson(broker, 'https://accounts.google.com/again', (u) => inHost.push(u))
     expect(inHost).toEqual(['https://accounts.google.com/again'])
+  })
+
+  it.each([['is missing', 'no-such-program'], ['cannot be started', 'a\0b']])('the carrier writes why a program that %s did not start where its errors go', (_name, command) => {
+    dir = mkdtempSync(join(tmpdir(), 'cc-broker-'))
+    const [out, err] = [join(dir, 'x.out'), join(dir, 'x.err')]
+    const spec = JSON.stringify({ command, args: [], out, err })
+    expect(() => execFileSync(process.execPath, [brokerPath(), 'run', spec], { stdio: 'ignore' })).toThrow(expect.objectContaining({ status: 127 }))
+    expect(readFileSync(err, 'utf8')).toMatch(/ENOENT|null bytes/)
   })
 
   it("the real broker's open starts rundll32 detached with the address whole, and only an https one", () => {

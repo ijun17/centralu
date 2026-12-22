@@ -16,7 +16,7 @@
         "title": "Centralu",
         "width": 1280,
         "height": 840,
-        "minWidth": 900,
+        "minWidth": 380,
         "minHeight": 600,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

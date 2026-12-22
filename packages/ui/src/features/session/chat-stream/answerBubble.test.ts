@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../../../store/store.js'
-import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer } from './answerBubble.js'
+import { answerEnds, bubbleOf, dayBreaks, finishedAnswers, joinsNext, lastAnswer } from './answerBubble.js'
 
 let key = 0
 const user = (at?: number): ChatItem => ({ kind: 'user', seq: ++key, text: 'ask', ...(at === undefined ? {} : { at }) })
@@ -31,6 +31,20 @@ describe('bubbleOf', () => {
 
   it('lets no gap stand inside a bubble: only its first and middle pieces run on', () => {
     expect(['solo', 'first', 'mid', 'last', null].map((p) => joinsNext(p as never))).toEqual([false, true, true, false, false])
+  })
+})
+
+describe('finishedAnswers', () => {
+  const chat = [user(), said(), user(), said(), call(), said()]
+
+  it('leave out the answer a running turn still writes, and hold it once the turn ends', () => {
+    expect([...finishedAnswers(chat, true)]).toEqual([1])
+    expect([...finishedAnswers(chat, false)].sort()).toEqual([1, 5])
+  })
+
+  it('keep the last answer while a turn runs that has not said anything yet', () => {
+    expect([...finishedAnswers([...chat, user(), call()], true)].sort()).toEqual([1, 5])
+    expect([...finishedAnswers([user()], true)]).toEqual([])
   })
 })
 

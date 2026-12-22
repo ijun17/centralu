@@ -477,10 +477,11 @@ export const REPLAYS: Replay[] = [
     scenario: 'failed',
     async shows(page) {
       const model = scenariosFor('codex').find((s) => s.name === 'failed')!.model!
-      const marks = (await page.getByTestId('msg-mark').allInnerTexts()).map(text)
-      expect(marks).toHaveLength(2)
-      expect(marks[0]).toContain(`Model metadata for ${model} not found`)
-      expect(marks[1]).toContain(`Codex refused the model ${model}`)
+      for (const toggle of await page.getByTestId('mark-toggle').all()) await toggle.click()
+      const marks = page.getByTestId('msg-mark')
+      await expect(marks).toHaveCount(2)
+      await expect(marks.nth(0)).toContainText(`Model metadata for ${model} not found`)
+      await expect(marks.nth(1)).toContainText(`Codex refused the model ${model}`)
       await expect(page.getByTestId('stop-note')).toBeVisible()
     },
   },
@@ -521,7 +522,7 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'files',
     async shows(page) {
-      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create \S*gone\.txt/), expect.stringMatching(/^Delete \S*gone\.txt/)])
+      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create INPUT \S*gone\.txt/), expect.stringMatching(/^Delete INPUT \S*gone\.txt/)])
     },
   },
   {
@@ -602,8 +603,8 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-agent',
     async shows(page) {
       expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent'])
-      await expect(page.getByTestId('tool-card-title')).toContainText('task: Reply with exactly: pong')
       expect((await cardTexts(page))[0]).toContain('answered, as JSON: "pong"')
+      await expect(page.getByTestId('tool-card-title')).toContainText('task: Reply with exactly: pong')
     },
   },
 ]

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { MailItem } from '@cc/protocol/client'
-import type { WaitingRow } from './inboxList.js'
+import type { InboxRow } from './inboxList.js'
 import { useLeavingCards } from './useLeavingCards.js'
 
 const party = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const mail = (id: string): MailItem => ({ id, sender: party, to: party, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
-const rows = (...ids: string[]): WaitingRow[] => ids.map((id) => ({ kind: 'mail', mail: mail(id) }))
+const rows = (...ids: string[]): InboxRow[] => ids.map((id) => ({ mail: mail(id) }))
 
 describe('the cards on their way out (#2229)', () => {
   it('a list rebuilt on every pass with the same rows settles: a pass for the change that forced it and none of its own', () => {
@@ -22,6 +22,6 @@ describe('the cards on their way out (#2229)', () => {
     }
     renderToStaticMarkup(<Probe />)
     expect(passes).toBe(2)
-    expect(seen.map((s) => [s.row.kind === 'mail' ? s.row.mail.id : '', s.place])).toEqual([['a', 0], ['b', 1]])
+    expect(seen.map((s) => [s.row.mail.id, s.place])).toEqual([['a', 0], ['b', 1]])
   })
 })

@@ -33,6 +33,7 @@ import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
 import { rereadAll } from './events/rereads.js'
 import { RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
 
@@ -176,10 +177,12 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, se
   }
   if (typeof snap.panelWidth === 'number') get().setPanelWidth(snap.panelWidth)
   if (typeof snap.sidebarWidth === 'number') get().setSidebarWidth(snap.sidebarWidth)
+  if (typeof snap.sidebarHidden === 'boolean') set({ sidebarHidden: snap.sidebarHidden })
   const savedPolicy = (snap as { notifyPolicy?: unknown }).notifyPolicy
   if (savedPolicy != null && get().prefs.notifyPolicy === undefined) set((s) => ({ prefs: { ...s.prefs, notifyPolicy: readNotifyPolicy(savedPolicy) } }))
   const savedIgnored = (snap as { showIgnored?: boolean }).showIgnored
   if (typeof savedIgnored === 'boolean') set({ showIgnored: savedIgnored })
+  if (typeof snap.markdownSource === 'boolean') set({ markdownSource: snap.markdownSource })
   return screenBack
 }
 
@@ -234,7 +237,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     workspaceUnread = true
     set({ platform })
     subscriptions.push(
-      platform.agents.subscribe((e, id) => get().dispatchEvent(e, id)),
+      platform.agents.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
       platform.agents.onConnectionChange((connection) => {
         const was = get().connection
         const resync = connection === 'resync_required'
@@ -248,6 +251,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           void flushWorkspace(get, set)
           void get().checkAgentVersions(false)
           void get().loadMail()
+          get().peekFailedMail()
           if (!resync) void get().recoverAfterReconnect()
         }
         if (resync) void get().recoverAfterReconnect(true)
@@ -328,9 +332,9 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     get().pruneFoldedGroups()
     for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
 
-    void get().refreshMcpProposals()
+    void get().refreshMcpProposals(true)
     void get().refreshHostRequests()
-    void get().refreshSkillProposals()
+    void get().refreshSkillProposals(true)
 
     void get().checkUpdate(false)
     void get().checkAgentVersions(false)
@@ -372,10 +376,12 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
       panelSplit: s.panelSplit,
       panelWidth: s.panelWidth,
       sidebarWidth: s.sidebarWidth,
+      sidebarHidden: s.sidebarHidden,
       foldedProjects: s.foldedProjects,
       projectPanels: s.projectPanels,
       appSpans: s.appSpans,
       showIgnored: s.showIgnored,
+      markdownSource: s.markdownSource,
       introSeen: s.introSeen,
     } as never
     void flushWorkspace(get, set)
