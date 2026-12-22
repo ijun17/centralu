@@ -2,9 +2,12 @@ import { APP_VERSION, PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo } 
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { Store } from '../dev-services/store.js'
 import type { ConnectionLine } from './tunnel.js'
+import { hostProof } from '../transport/host-proof.js'
 import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList, PendingSessionMark, PendingSessionMarkList } from './link-deps.js'
 
 export const TOKEN = 'tok'
+
+export const proofFrame = (nonce: unknown): string => JSON.stringify({ kind: 'proof', nonce, mac: hostProof(TOKEN, String(nonce)) })
 
 export const cleanups: (() => Promise<void> | void)[] = []
 export async function runCleanups(): Promise<void> {

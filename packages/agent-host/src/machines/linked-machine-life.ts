@@ -15,6 +15,7 @@ import { ownHubLabel } from '../links/machine-ids.js'
 import { belowFloor, NodeTooOld } from '../links/node-floor.js'
 import type { RegistryOptions } from '../links/registry.js'
 import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
+import { CREDENTIAL_FILE_UNREADABLE } from '../transport/host-proof.js'
 import { credentialsOf, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type Endpoint, type HostStart, type RemoteAutostart, type RemoteCredential, type RemoteInstall, type Tunnel } from '../links/tunnel.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 import { acceptanceKey, compareVersions, mayConnect } from '../links/versions.js'
@@ -606,7 +607,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       }
       return `${this.name} withdrew this computer's credential there`
     }
-    if (reason !== 'credential file unreadable') return null
+    if (reason !== CREDENTIAL_FILE_UNREADABLE) return null
     this.fileUnreadable = true
     return `${this.name} cannot read its credential file`
   }

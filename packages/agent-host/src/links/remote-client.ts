@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
-import { proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
+import { CREDENTIAL_FILE_UNREADABLE, proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { asObj, str, tryParseJson } from '../kernel/json-value.js'
@@ -16,6 +16,8 @@ export type RemoteHello = {
   handover?: HostHandover
   updateContinued?: { sessionId: string; at: number }[]
 }
+
+export type LinkLoss = 'lost' | 'unproven'
 
 export type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: ProtocolError }
 
@@ -37,7 +39,7 @@ export type RemoteClientEvents = {
   event?: (event: unknown) => void
   terminal?: (frame: { terminalId: string; data?: string; exitCode?: number | null }) => void
   down?: (reason: string, detail: string) => void
-  gaveUp?: (reason: string) => void
+  gaveUp?: (reason: string, cause: LinkLoss) => void
   refused?: (r: RemoteRefusal) => void
   call?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
@@ -102,10 +104,9 @@ export class RemoteClient {
     })
     ws.on('close', (code, reason) => {
       if (this.ws !== ws) return
-      if (this.proving !== null) {
-        this.proving = null
-        return this.lost(ws, `the forward's port closed before the host proved it holds the token (${code})`)
-      }
+      const proving = this.proving !== null
+      this.proving = null
+      if (proving && (code !== 4001 || String(reason) !== CREDENTIAL_FILE_UNREADABLE)) return this.lost(ws, `the forward's port closed before the host proved it holds the token (${code})`)
       this.onClose(ws, code, reason)
     })
     ws.on('error', () => {})
@@ -121,7 +122,8 @@ export class RemoteClient {
     const f = asObj(tryParseJson(raw))
     const proven = this.opts.credential ? provesCredential(verifierOf(this.opts.token), nonce, f.mac) : provesToken(this.opts.token, nonce, f.mac)
     if (f?.kind === 'proof' && f.nonce === nonce && proven) return this.sendHello(ws)
-    this.lost(ws, "the forward's port answered without proving it is the machine's host")
+    const reason = "the forward's port answered without proving it is the machine's host"
+    this.lost(ws, reason, reason, 'unproven')
   }
 
   private sendHello(ws: WebSocket): void {
@@ -306,7 +308,7 @@ export class RemoteClient {
     this.pending.rejectAll(linkError(`${reason} before the machine answered; it may or may not have done this`, false, { reason: 'dropped' }))
   }
 
-  private lost(ws: WebSocket, reason: string, detail = reason): void {
+  private lost(ws: WebSocket, reason: string, detail = reason, cause: LinkLoss = 'lost'): void {
     if (this.ws !== ws) return
     this.detach(ws)
     this.ws = null
@@ -319,7 +321,7 @@ export class RemoteClient {
     if (this.closed) return
     if (wasReady) this.on.down?.(reason, detail)
     if (this.opts.redials !== undefined && (this.attempt >= this.opts.redials || this.shortLived >= this.opts.redials)) {
-      this.on.gaveUp?.(reason)
+      this.on.gaveUp?.(reason, cause)
       return
     }
     const delay = Math.min(this.opts.maxBackoffMs ?? 5000, 200 * 2 ** this.attempt++)
