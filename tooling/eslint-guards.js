@@ -1,6 +1,6 @@
 import { guard, keyOf, nameOf, plain, stringNodes, unwrap } from './eslint-guard-kit.js'
 import { noComments } from './eslint-no-comments.js'
-import { variableOf } from './eslint-const-init.js'
+import { constInit, variableOf } from './eslint-const-init.js'
 import { declaredRpcMethods } from './rpc-methods.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
@@ -370,20 +370,67 @@ const noToolNames = guard('no-tool-names', { tool: "the protocol names a tool ('
   }
 })
 
-const SLEEPS = new Set(['setTimeout', 'sleep', 'delay'])
-const noSleeps = guard('no-sleeps', { sleep: '{{what}} waits for time: wait for an event or a frame instead (tests that wait on wall-clock time fail under load, #1498)' }, (_context, add) => ({
-  CallExpression(node) {
-    const name = nameOf(node.callee)
-    if (name !== null && SLEEPS.has(name)) add(node, 'sleep', { what: name + '()' })
-    if (name?.startsWith('advanceTimers') && nameOf(node.callee.object) === 'vi') add(node, 'sleep', { what: 'vi.' + name })
+const isZero = (node) => node === undefined || (node.type === 'Literal' && node.value === 0)
+
+function resolvesOnly(callback, resolve) {
+  if (callback?.type === 'Identifier') return callback.name === resolve
+  return callback?.type === 'ArrowFunctionExpression' && callback.body.type === 'CallExpression' && nameOf(callback.body.callee) === resolve
+}
+
+function isTimerPromise(timer) {
+  let n = timer.parent
+  if (n.type === 'AwaitExpression') return !isZero(timer.arguments[0])
+  if (n.type === 'UnaryExpression') n = n.parent
+  if (n.type === 'ExpressionStatement' && n.parent.type === 'BlockStatement' && n.parent.body.length === 1) n = n.parent.parent
+  const made = n.parent?.type === 'NewExpression' && nameOf(n.parent.callee) === 'Promise' && n.parent.arguments[0] === n
+  return made && n.params[0]?.type === 'Identifier' && resolvesOnly(timer.arguments[0], n.params[0].name) && !isZero(timer.arguments[1])
+}
+
+const noSleeps = guard('no-sleeps', { sleep: '{{what}} waits for time: wait for the event with eventually(), or say with quietFor() that nothing may happen (tooling/test-timing.ts; tests that wait on wall-clock time fail under load, #1498, #2953)' }, (context, add) => {
+  const everyTimer = context.options[0]?.everyTimer === true
+  return {
+    CallExpression(node) {
+      const name = nameOf(node.callee)
+      if (name === 'setTimeout' && (everyTimer || isTimerPromise(node))) add(node, 'sleep', { what: 'setTimeout()' })
+      if ((name === 'sleep' || name === 'delay') && !isZero(node.arguments[0])) add(node, 'sleep', { what: name + '()' })
+      if (everyTimer && name?.startsWith('advanceTimers') && nameOf(node.callee.object) === 'vi') add(node, 'sleep', { what: 'vi.' + name })
+    },
+    Identifier(node) {
+      if (node.name === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+    },
+    MemberExpression(node) {
+      if (node.computed && plain(node.property) === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+    },
+  }
+})
+
+const STARTS = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'fork'])
+const HOST_MAIN = /(^|\/)agent-host\/src\/main\.ts$/
+const oneTestHost = guard(
+  'one-test-host',
+  {
+    process: 'a test starts the host by hand: use startHostProcess (tooling/host-process.test-helpers.ts), which reads its first line and ends it (#2953)',
+    links: 'a test builds Links by hand: use hubSide (packages/agent-host/src/links/linked-pair.test-helpers.ts), which closes it (#2953)',
   },
-  Identifier(node) {
-    if (node.name === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+  (context, add) => {
+    const namesHost = (node) => {
+      const text = plain(node)
+      if (text !== null) return HOST_MAIN.test(text)
+      if (node?.type === 'ArrayExpression') return node.elements.some(namesHost)
+      if (node?.type === 'SpreadElement') return namesHost(node.argument)
+      if (node?.type === 'CallExpression') return node.arguments.some(namesHost)
+      return node?.type === 'Identifier' && namesHost(constInit(context.sourceCode, node)?.init)
+    }
+    return {
+      CallExpression(node) {
+        if (STARTS.has(nameOf(node.callee)) && node.arguments.some(namesHost)) add(node, 'process', {}, 'process')
+      },
+      NewExpression(node) {
+        if (nameOf(node.callee) === 'Links') add(node, 'links', {}, 'links')
+      },
+    }
   },
-  MemberExpression(node) {
-    if (node.computed && plain(node.property) === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
-  },
-}))
+)
 
 const ASSISTANT_KIND_VALUES = new Set(['orchestrator'])
 const isDestructuredKind = (sourceCode, id) => {
@@ -510,6 +557,7 @@ export const guards = {
     'import-boundary': importBoundary,
     'no-tool-names': noToolNames,
     'no-sleeps': noSleeps,
+    'one-test-host': oneTestHost,
     'assistant-kind': assistantKind,
     'held-files': heldFiles,
     'one-path-rule': onePathRule,
@@ -524,6 +572,7 @@ export const guards = {
 const TESTS = ['**/*.test.ts', '**/*.test-helpers.ts']
 const UI = ['packages/ui/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}']
 const HOST_SRC = 'packages/agent-host/src'
+const TEST_CODE = ['**/*.test.{ts,tsx}', '**/*test-helpers.{ts,tsx}', 'e2e/**/*.{ts,tsx}']
 export const guardConfigs = [
   { files: ['packages/*/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}'], rules: { 'guard/no-hand-split': 'error' } },
   { files: ['packages/ui/src/**/*.{ts,tsx}'], rules: { 'guard/ui-no-os': 'error' } },
@@ -578,7 +627,9 @@ export const guardConfigs = [
       ],
     },
   },
-  { files: [`${HOST_SRC}/adapters/{acp,frames,grok}/*.test.ts`], rules: { 'guard/no-sleeps': 'error' } },
+  { files: TEST_CODE, ignores: ['e2e/perf-*.spec.ts'], rules: { 'guard/no-sleeps': 'error' } },
+  { files: TEST_CODE, rules: { 'guard/one-test-host': 'error' } },
+  { files: [`${HOST_SRC}/adapters/{acp,frames,grok}/*.test.ts`], rules: { 'guard/no-sleeps': ['error', { everyTimer: true }] } },
   { files: ['packages/*/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*.test-helpers.{ts,tsx}'], rules: { 'guard/assistant-kind': 'error' } },
   {
     name: 'no code comments, apart from the app template a new app starts from: its comments teach the person and agent who edit it',

@@ -358,8 +358,16 @@ The desktop app is WKWebView. If a UI bug does not reproduce in Chromium, try
 `test.use({ browserName: 'webkit' })`. Playwright's WebKit forces overlay scrollbars, so
 scrollbar bugs need the real app.
 
-**A test that waits on wall-clock time fails under load.** Wait for an event, or give generous
-bounds scaled by `SLOW` (the guard pass's `test-limits/scaled-by-slow` checks a test's own limits).
+**A test that waits on wall-clock time fails under load.** Wait for the event with `eventually`, and give
+generous bounds scaled by `SLOW` (the guard pass's `test-limits/scaled-by-slow` checks a test's own limits).
+Only a test that nothing happens waits for time: `quietFor(ms)` says so (both in `tooling/test-timing.ts`).
+`guard/no-sleeps` reports any other pause in a test, a test helper or e2e. The pauses from before it are counted
+per file in `tooling/guard-exceptions.js`, and the counts only fall: change one, and lower its count.
+
+**A test starts a host through its one starter.** A host process comes from `startHostProcess`
+(`tooling/host-process.test-helpers.ts`), a hub and its links from `hubSide`
+(`packages/agent-host/src/links/linked-pair.test-helpers.ts`): they wait for it to be ready and end it.
+`guard/one-test-host` reports one started by hand.
 
 **Where the keyboard goes is tested by typing the way a person does.** `locator.fill()` and
 `locator.press()` focus their target before they type, so a test written with them cannot see
