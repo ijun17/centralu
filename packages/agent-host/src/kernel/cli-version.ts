@@ -67,6 +67,8 @@ export async function installedCliVersion(name: string, packageName: string, dep
   }
 }
 
+const RELEASE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,64})?$/
+
 export type LatestResult = { ok: true; version: string } | { ok: false; reason: string }
 
 export async function latestOnNpm(name: string, timeoutMs: number): Promise<LatestResult> {
@@ -76,7 +78,7 @@ export async function latestOnNpm(name: string, timeoutMs: number): Promise<Late
     if (!res.ok) return { ok: false, reason: `The registry answered ${res.status}` }
     const body: unknown = await res.json()
     const version = typeof body === 'object' && body !== null && 'version' in body ? body.version : undefined
-    return typeof version === 'string'
+    return typeof version === 'string' && RELEASE.test(version)
       ? { ok: true, version }
       : { ok: false, reason: 'The registry answered in an unexpected shape' }
   } catch {

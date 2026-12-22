@@ -35,6 +35,9 @@ test('Mail in a conversation is a bubble: the side says the direction, the color
   })
   await mailLine(page, sid, [fromPerson, fromAgent, 'mock.m_gone'])
   await mailLine(page, sid, [out], true)
+  const beforeTheMark = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: 'Sent before mails were marked.', needsReply: false })
+  await mailLine(page, sid, [beforeTheMark])
+  await expect(bubble(page, beforeTheMark)).toHaveAttribute('data-sent', 'true')
 
   await expect(bubble(page, fromAgent).locator('strong')).toHaveText('draft')
   await expect(bubble(page, fromPerson)).toContainText('Keep the *old* name.')
@@ -61,7 +64,7 @@ test('Mail in a conversation is a bubble: the side says the direction, the color
   expect(agent.wide).toBeLessThanOrEqual(0.751)
 
   await expect(bubble(page, fromPerson).getByTestId('mail-line-session')).toHaveCount(0)
-  expect(await page.evaluate(() => (window as any).__reads as number)).toBe(4)
+  expect(await page.evaluate(() => (window as any).__reads as number)).toBe(5)
   await bubble(page, out).getByTestId('mail-line-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
 })

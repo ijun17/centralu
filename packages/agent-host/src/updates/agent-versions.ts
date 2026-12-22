@@ -1,7 +1,6 @@
 import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
-import { raceTimeout } from '../timing.js'
 import { CliUpdateRounds, type UpdatedTool } from './cli-update-rounds.js'
 import { MAY_SETTLE, restartDecision, type RestartDecision } from './restart-decision.js'
 
@@ -37,8 +36,6 @@ export type AgentVersionDeps = {
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
 const UPDATE_INTERVAL_MS = 6 * HOUR_MS
-
-const START_WAITS_MS = 2 * 60 * 1000
 
 const FOCUS_FRESH_MS = 30 * 1000
 
@@ -79,13 +76,12 @@ export class AgentVersionService {
     return this.status.installed[tool] ?? null
   }
 
-  async readyToStart(tool: ToolName): Promise<void> {
-    const leftRunning = async () => {
+  readyToStart(tool: ToolName): Promise<void> {
+    return this.rounds.ended(tool, async () => {
       if (!(await this.deps.updateEnded(tool))) return
       await this.inFlight
       await this.check(true)
-    }
-    await raceTimeout(this.rounds.running(tool) ?? leftRunning(), START_WAITS_MS, null).catch(() => {})
+    })
   }
 
   start(): void {

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { openSync } from 'node:fs'
+import { openSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -43,12 +43,18 @@ function runPastHost(m, start) {
 }
 
 function carry({ command, args, out, err }) {
-  const child = spawn(command, args, { stdio: ['ignore', openSync(out, 'w', 0o600), openSync(err, 'w', 0o600)], windowsHide: true })
-  child.on('error', (e) => {
-    process.stderr.write(e.message)
+  const fds = [out, err].map((path) => openSync(path, 'w', 0o600))
+  const notStarted = (e) => {
+    writeFileSync(fds[1], e.message)
     process.exit(127)
-  })
-  child.on('exit', (code) => process.exit(code ?? 1))
+  }
+  try {
+    const child = spawn(command, args, { stdio: ['ignore', ...fds], windowsHide: true })
+    child.on('error', notStarted)
+    child.on('exit', (code) => process.exit(code ?? 1))
+  } catch (e) {
+    notStarted(e)
+  }
 }
 
 export function handle(m, start = spawn) {

@@ -6,7 +6,7 @@ import { MarkLine } from '../../components/MarkLine.jsx'
 import { useStore } from '../../store/store.js'
 import { ConversationMail } from './ConversationMail.jsx'
 
-export function MailMark({ text, delivered = [], sent = false }: { text: string; delivered?: MailDelivered[]; sent?: boolean }) {
+export function MailMark({ text, delivered = [], sent = false, sessionId }: { text: string; delivered?: MailDelivered[]; sent?: boolean; sessionId: string }) {
   const peekMail = useStore((s) => s.peekMail)
   const peeks = useStore(useShallow((s) => delivered.map((d) => s.mailPeeks[d.messageId])))
   const mails = peeks.flatMap((p) => (p?.state === 'read' ? [p.mail] : []))
@@ -17,7 +17,7 @@ export function MailMark({ text, delivered = [], sent = false }: { text: string;
   return (
     <div className="flex flex-col gap-3">
       {mails.map((m) => (
-        <ConversationMail key={m.id} mail={m} sent={sent} arriving={arriving} />
+        <ConversationMail key={m.id} mail={m} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={arriving} />
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine

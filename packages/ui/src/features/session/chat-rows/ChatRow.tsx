@@ -98,7 +98,7 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'mark') {
-    if (item.notice) return <NoticeMark notice={item.notice} />
+    if (item.notice) return <NoticeMark notice={item.notice} sessionId={sessionId} />
     return (
       <MarkLine
         icon={<MarkIcon kind={item.mark} />}

@@ -3,7 +3,7 @@ import { updateItself } from './self-update.js'
 
 const LAUNCH = { command: 'cli', args: ['update'] }
 
-function updated(o: { from: string | null; to: string | null; code?: number; out?: string; err?: string; failedAnyway?: RegExp }) {
+function updated(o: { from: string | null; to: string | null; code?: number | null; out?: string; err?: string; failedAnyway?: RegExp }) {
   let now = o.from
   return updateItself({
     launch: LAUNCH,
@@ -11,7 +11,7 @@ function updated(o: { from: string | null; to: string | null; code?: number; out
     run: async (launch) => {
       expect(launch).toEqual(LAUNCH)
       now = o.to
-      return { code: o.code ?? 0, out: o.out ?? '', err: o.err ?? '' }
+      return { code: o.code === undefined ? 0 : o.code, out: o.out ?? '', err: o.err ?? '' }
     },
     ...(o.failedAnyway ? { failedAnyway: o.failedAnyway } : {}),
   })
@@ -33,6 +33,7 @@ describe('whether a CLI updated itself (#2985; outputs as measured)', () => {
     expect(await updated({ from: '2.1.350', to: '2.1.350', code: 1, out: 'Checking for updates\n', err })).toBe("Failed to install native update EACCES: permission denied, open '/x/2.1.355'")
     expect(await updated({ from: '1', to: '1', code: 1, err: 'x'.repeat(900) })).toBe(`${'x'.repeat(300)}…`)
     expect(await updated({ from: '1', to: '1', code: 7 })).toBe('its update ended with exit code 7')
+    expect(await updated({ from: '1', to: '1', code: null })).toBe('its update ended, and Centralu could not see how')
   })
 
   it('leaves npm’s warnings and a banner drawn with blocks out of the reason', async () => {
@@ -43,6 +44,7 @@ describe('whether a CLI updated itself (#2985; outputs as measured)', () => {
   it('did not when it ended well but printed its failure sentence', async () => {
     const out = '\u001b[90m│\u001b[39m\n\u001b[31m■\u001b[39m  Upgrade failed for npm (exit code 243).\n└  Done\n'
     expect(await updated({ from: '1.19.4', to: '1.19.4', out, failedAnyway: /Upgrade failed.*/ })).toBe('Upgrade failed for npm (exit code 243).')
+    expect(await updated({ from: '1', to: '1', out: `Upgrade failed ${'x'.repeat(5000)}`, failedAnyway: /Upgrade failed.*/ })).toHaveLength(301)
   })
 
   it('did not when its version cannot be read afterwards', async () => {

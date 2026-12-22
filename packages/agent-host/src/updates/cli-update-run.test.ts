@@ -27,6 +27,22 @@ describe('running a CLI update (#2985)', () => {
     await expect(run({ command: join(folder, 'missing'), args: [] })).rejects.toThrow('ENOENT')
   })
 
+  it('waits for an update whose terminal service ended under it, and gives what it wrote', async () => {
+    const alive = new Set([42])
+    let looks = 0
+    const updates = cliUpdates({
+      folder,
+      os: { ...realOs(), processes: { ...realOs().processes, alive: (pid) => alive.has(pid) }, clock: { ...realOs().clock, sleep: async () => void (++looks === 2 && (files.writeFileSync(join(folder, 'codex.out'), 'updated'), alive.delete(42))) } },
+      start: async (r) => {
+        for (const path of [r.out, r.err]) files.writeFileSync(path, '')
+        r.started(42)
+        throw new Error('the terminal service ended (1)')
+      },
+    })
+    expect(await updates.run('codex')({ command: 'codex', args: ['update'] })).toEqual({ code: null, out: 'updated', err: '' })
+    expect(files.readdirSync(folder).sort()).toEqual(['codex.err', 'codex.out'])
+  })
+
   function onFakeProcesses(alive: Set<number>, at: { now: number }) {
     const started: number[] = []
     const sleeps: number[] = []

@@ -60,6 +60,12 @@ describe("each CLI's own update command (#2985)", () => {
     expect(asked.mock.calls[0]?.[0]).toBe('https://registry.npmjs.org/@openai/codex/latest')
   })
 
+  it('Codex whose update ends well and brings nothing was not updated, as a newer one is known', async () => {
+    npmInstalled('codex', '@openai/codex', '0.177.0')
+    registry(async () => Response.json({ version: '0.179.0' }))
+    expect(await codex().update(run({}))).toBe('its update ran, but the copy in use is still 0.177.0')
+  })
+
   it('Codex is left alone while the registry cannot be reached', async () => {
     npmInstalled('codex', '@openai/codex', '0.177.0')
     registry(async () => Promise.reject(new Error('offline')))
@@ -72,6 +78,14 @@ describe("each CLI's own update command (#2985)", () => {
     const out = 'Successfully updated from 2.1.350 to version 2.1.355\n'
     expect(await new ClaudeAdapter({ dataRoot: () => dir }).update(run({ out }))).toBe('its update ran, but the copy in use is still 2.1.350')
     expect(ran).toEqual([['update']])
+  })
+
+  it('Claude Code whose version cannot be read, as its own installer leaves it on Windows, is believed', async () => {
+    npmInstalled('claude', '@anthropic-ai/claude-code', '2.1.350')
+    const claude = new ClaudeAdapter({ dataRoot: () => dir })
+    vi.spyOn(claude, 'installedVersion').mockResolvedValue(null)
+    expect(await claude.update(run({ out: 'Successfully updated from 2.1.350 to version 2.1.355\n' }))).toBeNull()
+    expect(await claude.update(run({ code: 1, err: 'Error: no permission\n' }))).toBe('no permission')
   })
 
   it('OpenCode’s failure ends with exit code 0, and its new version is read at once', async () => {

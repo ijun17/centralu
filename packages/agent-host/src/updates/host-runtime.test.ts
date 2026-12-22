@@ -70,20 +70,21 @@ describe("the hub's linked machines follow its updates", () => {
 })
 
 describe('which hosts update the agent CLIs (#2985)', () => {
-  it.each([
-    ['an installed build', {}, true],
-    ['a build from source', { build: 'dev' }, false],
-    ['a host in CI', { env: { CI: '1' } }, false],
-    ['a host a test started', { env: { CC_UPDATES_OFFLINE: '1' } }, false],
-    ['an installed build with the switch off', { rows: { 'agents.autoApplyVersions': 'false' } }, false],
-  ])('%s', async (_, o, does) => {
-    const update = vi.fn(async () => null)
-    const adapter: Partial<AgentAdapter> = { tool: 'codex', descriptor: CODEX_DESCRIPTOR, update }
-    const h = hostUpdates({ ...o, adapters: new Map([['codex', adapter as AgentAdapter]]) })
-    h.agentVersions.start()
-    await h.agentVersions.check(true)
-    h.agentVersions.stop()
-    expect(update).toHaveBeenCalledTimes(does ? 1 : 0)
+  it('an installed build does while the switch is on; a build from source, a host in CI and one a test started never do', async () => {
+    const updates = async (o: Parameters<typeof hostUpdates>[0]) => {
+      const update = vi.fn(async () => null)
+      const adapter: Partial<AgentAdapter> = { tool: 'codex', descriptor: CODEX_DESCRIPTOR, update }
+      const h = hostUpdates({ ...o, adapters: new Map([['codex', adapter as AgentAdapter]]) })
+      h.agentVersions.start()
+      await h.agentVersions.check(true)
+      h.agentVersions.stop()
+      return update.mock.calls.length
+    }
+    expect(await updates({})).toBe(1)
+    expect(await updates({ rows: { 'agents.autoApplyVersions': 'false' } })).toBe(0)
+    expect(await updates({ build: 'dev' })).toBe(0)
+    expect(await updates({ env: { CI: '1' } })).toBe(0)
+    expect(await updates({ env: { CC_UPDATES_OFFLINE: '1' } })).toBe(0)
   })
 
   it('hands a failed update over under the installed version, so a newer release alone does not wake the Assistant again', async () => {

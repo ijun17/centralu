@@ -53,8 +53,11 @@ export class ToolRegistry {
   ) {}
 
   async detect(adapter: AgentAdapter): Promise<DetectResult> {
-    await this.host.readyToStart(adapter.tool)
-    const d = await adapter.detect()
+    let d = await adapter.detect()
+    if (!d.installed) {
+      await this.host.readyToStart(adapter.tool)
+      d = await adapter.detect()
+    }
     this.found.set(adapter.tool, { d, at: this.now() })
     return d
   }

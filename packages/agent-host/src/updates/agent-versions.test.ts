@@ -321,6 +321,29 @@ describe('the agent version service (#297)', () => {
       expect(ready).toEqual([])
       await advance(1)
       expect(ready).toEqual(['claude', 'codex'])
+      await svc.readyToStart('claude')
+      await svc.readyToStart('codex')
+      svc.stop()
+    })
+
+    it('goes on to the next CLI after an hour of an update that hangs, says so, and has starts wait again for a later one', async () => {
+      answer.claude = () => new Promise<never>(() => {})
+      const svc = updating()
+      svc.start()
+      await advance(0)
+      const waited = svc.readyToStart('claude')
+      await advance(120_000)
+      await waited
+      await advance(60 * 60_000 - 120_001)
+      expect(updates).toEqual(['claude'])
+      await advance(1)
+      expect(updates).toEqual(['claude', 'codex'])
+      expect(published.at(-1)?.notUpdated).toEqual({ claude: 'its update was still running after an hour' })
+      await advance(HOURS_6 - 60 * 60_000)
+      let ready = false
+      void svc.readyToStart('claude').then(() => (ready = true))
+      await advance(119_999)
+      expect(ready).toBe(false)
       svc.stop()
     })
 

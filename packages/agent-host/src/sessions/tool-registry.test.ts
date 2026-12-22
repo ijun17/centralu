@@ -5,12 +5,13 @@ import { ToolRegistry } from './tool-registry.js'
 function tool(name: string) {
   const t = {
     detects: 0,
+    installed: true,
     loggedIn: true,
     adapter: {
       tool: name,
       detect: async () => {
         t.detects++
-        return { tool: name, installed: true, loggedIn: t.loggedIn, detail: '' }
+        return { tool: name, installed: t.installed, loggedIn: t.loggedIn, detail: '' }
       },
     } as unknown as AgentAdapter,
   }
@@ -35,14 +36,18 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
     expect(t.detects).toBe(2)
   })
 
-  it('asks only once a running update of the tool has ended, as the tool can be missing until then (#2985)', async () => {
+  it('answers at once while an update runs, and asks again after it only when the tool is missing meanwhile (#2985)', async () => {
     const t = tool('codex')
     let end = () => {}
-    const found = registry(t, { now: 0 }, () => new Promise((resolve) => (end = resolve))).detect(t.adapter)
+    const r = registry(t, { now: 0 }, () => new Promise((resolve) => (end = resolve)))
+    expect((await r.detect(t.adapter)).installed).toBe(true)
+    t.installed = false
+    const found = r.detect(t.adapter)
     await Promise.resolve()
-    expect(t.detects).toBe(0)
+    t.installed = true
     end()
     expect((await found).installed).toBe(true)
+    expect(t.detects).toBe(3)
   })
 
   it('asks again a tool last found signed out, however recent the answer', async () => {

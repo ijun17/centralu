@@ -41,6 +41,9 @@ export function cliUpdates(o: { folder: string; start: RunPastHost; os?: RunOs }
         pid = p
         files.writeFileSync(running, String(p))
       },
+    }).catch((e: unknown) => {
+      if (pid === undefined) throw e
+      return null
     })
     if (pid !== undefined) await whileAlive(pid, () => true)
     files.rmSync(running, { force: true })

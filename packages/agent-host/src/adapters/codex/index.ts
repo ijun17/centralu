@@ -5,7 +5,7 @@ import { whichTool } from '../../env-path.js'
 import { toolCommand, toolLaunch } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
 import { installedCliVersion, newerOnNpm } from '../../kernel/cli-version.js'
-import { updateItself, type UpdateRun } from '../self-update.js'
+import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
@@ -87,7 +87,8 @@ export class CodexAdapter implements AgentAdapter {
     if (!newer) return null
     if (!newer.ok) return newer.reason
     const { command, args } = toolLaunch('codex')
-    return updateItself({ launch: { command, args: [...args, 'update'] }, run, version: () => this.installedVersion() })
+    const why = await updateItself({ launch: { command, args: [...args, 'update'] }, run, version: () => this.installedVersion() })
+    return why ?? ((await this.installedVersion()) === installed ? stillOld(installed) : null)
   }
 
   async detect(): Promise<DetectResult> {

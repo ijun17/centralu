@@ -43,20 +43,21 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
 
 describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
   const at = 1
-  it.each<[SessionState, Interruption['reason'] | null, ReturnType<typeof inboxListing>]>([
-    ['waiting_approval', null, 'always'],
-    ['error', null, 'always'],
-    ['working', 'reconnecting', 'always'],
-    ['error', 'network', 'unread'],
-    ['limited', 'limit', 'unread'],
-    ['idle', 'quit', 'unread'],
-    ['waiting_input', 'interrupted', 'unread'],
-    ['working', 'network', 'never'],
-    ['waiting_input', null, 'never'],
-    ['limited', null, 'never'],
-    ['idle', null, 'never'],
-  ])('%s with %s: %s', (state, reason, listing) => {
-    expect(inboxListing({ state, interruption: reason && { reason, at } })).toBe(listing)
+  it('is every stop until it is read, an error and a card always, and a session at rest never', () => {
+    const cases: [SessionState, Interruption['reason'] | null, ReturnType<typeof inboxListing>][] = [
+      ['waiting_approval', null, 'always'],
+      ['error', null, 'always'],
+      ['working', 'reconnecting', 'always'],
+      ['error', 'network', 'unread'],
+      ['limited', 'limit', 'unread'],
+      ['idle', 'quit', 'unread'],
+      ['waiting_input', 'interrupted', 'unread'],
+      ['working', 'network', 'never'],
+      ['waiting_input', null, 'never'],
+      ['limited', null, 'never'],
+      ['idle', null, 'never'],
+    ]
+    expect(cases.map(([state, reason]) => [state, reason, inboxListing({ state, interruption: reason && { reason, at } })])).toEqual(cases)
   })
 
   it('the text of an error is one bounded line without the stderr of the tool', () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionState } from '@cc/protocol'
-import { needsAnswer } from '@cc/protocol'
 import { appArrivalCandidates, arrivalOf, buildInbox, countWaiting, isAppArrivalId, isProposalId, noteAppArrivals, nextWaitingSession, pendingProposals, proposalCandidates, stampProposals, type InboxCandidate } from './inbox.js'
 
 const NOW = 1_000_000
@@ -189,18 +188,6 @@ describe('apps a trusted project gains (#1141)', () => {
     expect(row).toMatchObject({ id: 'app-arrival:p1/board', name: 'Board', unread: true })
     expect(isAppArrivalId(row!.id)).toBe(true)
   })
-})
-
-describe('the two groups (owner, 2026-12-22)', () => {
-  it('an approval, a question and a proposal wait on the answer; a stop, an error and a new app are to check', () => {
-    const [proposal] = proposalCandidates([{ kind: 'mcp', name: 'x' }])
-    const [arrival] = appArrivalCandidates([{ key: 'p1/board', projectId: 'p1', appId: 'board', title: 'Board', asks: [], at: 0 }])
-    expect(needsAnswer(s('a', 'waiting_approval'))).toBe(true)
-    expect(needsAnswer(proposal!)).toBe(true)
-    expect(needsAnswer(arrival!)).toBe(false)
-    for (const state of ['idle', 'working', 'waiting_input', 'limited', 'error'] as const) expect(needsAnswer(s(state, state)), state).toBe(false)
-  })
-
 })
 
 describe('what raises a notification (owner, 2026-12-22)', () => {

@@ -269,7 +269,9 @@ describe("a mail a session sends, in its sender's conversation (#2985)", () => {
     expect(toParent.text).toMatch(/^Sent /)
     expect(w.notes[2]).toEqual({ sessionId: 'w', line: line(sentId(toParent.text)) })
   })
+})
 
+describe("a mail to the person, in its sender's conversation", () => {
   it("is answered by the person when they owe it, and is a note otherwise (rule 8)", async () => {
     const w = world()
     const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
