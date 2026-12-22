@@ -46,8 +46,8 @@ export function useCounts(): WaitingCounts {
   return useStore(useShallow(inboxCounts))
 }
 
-export function busyHere(s: Pick<AppState, 'sessions'>): number {
-  return Object.values(s.sessions).filter((x) => !x.machine && !x.unreachable && busyNow(x)).length
+export function busyHere(s: Pick<AppState, 'sessions' | 'resuming'>): number {
+  return Object.values(s.sessions).filter((x) => !x.machine && !x.unreachable && busyNow({ ...x, live: x.live || !!s.resuming[x.id] })).length
 }
 
 export function useSessionsOf(projectId: string): SessionSummary[] {

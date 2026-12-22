@@ -126,11 +126,15 @@ describe("a session's tool on screen", () => {
 
 describe('busyHere: the sessions a quit of this computer would stop (#2953)', () => {
   const s = (over: Partial<SessionSummary>) => ({ state: 'idle', live: true, pendingApproval: null, pendingQuestions: [], backgroundTasks: [], ...over }) as unknown as SessionSummary
-  const count = (...list: SessionSummary[]) => busyHere({ sessions: Object.fromEntries(list.map((x, i) => [`s${i}`, x])) })
+  const count = (...list: SessionSummary[]) => busyHere({ sessions: Object.fromEntries(list.map((x, i) => [`s${i}`, x])), resuming: { waking: true } })
   const task = { id: 't', kind: 'shell' as const, description: 'dev', status: 'running' as const }
 
   it('counts a turn, a card and background work of a session with a process', () => {
     expect(count(s({ state: 'working' }), s({ state: 'waiting_approval' }), s({ backgroundTasks: [task] }), s({ pendingQuestions: [{ requestId: 'q', questions: [] }] }), s({}))).toBe(4)
+  })
+
+  it('counts a sleeping session a message is waking, before its process is up', () => {
+    expect(count(s({ id: 'waking', state: 'working', live: false }), s({ id: 'waking', live: false }))).toBe(1)
   })
 
   it('leaves out a sleeping session that holds a card, and other computers', () => {

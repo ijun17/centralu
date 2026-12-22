@@ -14,10 +14,11 @@ vi.mock('../../store/store.js', async (importOriginal) => {
 const { PartyName } = await import('./PartyName.jsx')
 
 const party = (state: string | null): MailParty => ({ address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state })
-const dot = (state: string | null, held?: object) => {
+const mark = (state: string | null, held?: object) => {
   sessions = held ? { s1: { id: 's1', pendingQuestions: [], lastSeq: 2, lastReadSeq: 1, ...held } as unknown as SessionSummary } : {}
-  return /data-testid="dot-([^"]+)"/.exec(renderToStaticMarkup(<PartyName party={party(state)} />))?.[1] ?? null
+  return renderToStaticMarkup(<PartyName party={party(state)} />)
 }
+const dot = (state: string | null, held?: object) => /data-testid="dot-([^"]+)"/.exec(mark(state, held))?.[1] ?? null
 
 describe('the dot beside a party (#2953)', () => {
   it('is the session’s look as this window holds it, not the state the mail was listed with', () => {
@@ -31,6 +32,11 @@ describe('the dot beside a party (#2953)', () => {
     expect(dot('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toBe('error')
     expect(dot('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toBe('error')
     expect(dot('error', { state: 'error', interruption: { reason: 'network', at: 1 }, lastReadSeq: 2 })).toBeNull()
+  })
+
+  it('names what stopped it in the words the sidebar uses', () => {
+    expect(mark('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toContain('aria-label="Stopped: Centralu quit or restarted"')
+    expect(mark('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toContain('aria-label="Stopped: usage limit"')
   })
 
   it('reads the listed state of a session this window does not hold, and draws none for a party without one', () => {
