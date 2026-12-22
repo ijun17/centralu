@@ -80,6 +80,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 9. Motion
 
 - **Every change on screen is animated**: a fold or unfold, something appearing or leaving, a switch of view, rows added or removed, in about 150–200ms. It never delays or blocks input, and what leaves stays in the DOM until its exit ends, so nothing blinks (`Fold`, `usePresence`).
+- **The sidebar folds in 100ms**: a project, a session's children and the Assistant's children open and close faster than the rest, as the person folds them often while looking for a row (`Fold` `quick`). Reduced motion keeps its short fade.
 - **A layer comes from where it opens and leaves the same way** (`cc-drop`, `cc-hang`, `cc-fade` and their `-out` classes in `index.css`).
 - **An exit is decided during render**, not in an effect (`usePresence`), so a layer does not blink before its exit.
 - **A line that changes its words changes in place** (`.cc-setup-swap`); a progress bar is a transition of its width.

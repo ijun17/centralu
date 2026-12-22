@@ -91,7 +91,7 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
   const row = (s: SessionSummary) => <AssistantChildRow key={s.id} s={s} setConfirming={(on) => setConfirmingId(on ? s.id : null)} />
   return (
     <>
-      <Fold open={shown} className={current.length > 0 || earlier.length > 0 ? 'pt-0.5' : undefined} testId="assistant-fold">
+      <Fold open={shown} quick className={current.length > 0 || earlier.length > 0 ? 'pt-0.5' : undefined} testId="assistant-fold">
         <ul data-testid="assistant-children">
           {current.map(row)}
           {earlier.length > 0 && (

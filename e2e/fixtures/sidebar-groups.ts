@@ -465,6 +465,7 @@ export function sidebarGroupTests(): void {
         .toEqual([`session-row-${PARENT}`, `session-row-${plain}`])
 
       await page.getByTestId(`children-fold-${PARENT}`).click()
+      await expect(page.getByTestId(`children-of-${PARENT}`)).toHaveAttribute('data-fold', 'open')
       await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('draggable', 'false')
 
       await page.evaluate((p: string) => ((window as any).__mock.nextPickedDirectory = p), '/tmp/beta')

@@ -51,27 +51,27 @@ export type TreeRow = {
   s: SessionSummary
   nested: boolean
   depth: number
-  children: SessionSummary[]
+  below: TreeRow[]
   folded: boolean
 }
 
 export function treeRows(sessions: SessionSummary[], isFolded: (parentId: string) => boolean): TreeRow[] {
-  const ordered = orderAsTree(sessions)
-  const rows: TreeRow[] = ordered.map(({ s, nested, depth }) => ({ s, nested, depth, children: [], folded: false }))
+  const roots: TreeRow[] = []
   const open: TreeRow[] = []
-  for (const row of rows) {
-    open.length = row.depth
-    if (row.depth > 0) open[row.depth - 1]?.children.push(row.s)
-    open[row.depth] = row
+  for (const { s, nested, depth } of orderAsTree(sessions)) {
+    const row: TreeRow = { s, nested, depth, below: [], folded: false }
+    open.length = depth
+    const parent = open[depth - 1]
+    if (parent) parent.below.push(row)
+    else roots.push(row)
+    open[depth] = row
   }
-  const out: TreeRow[] = []
-  let hideBelow: number | null = null
-  for (const row of rows) {
-    if (hideBelow !== null && row.depth > hideBelow) continue
-    hideBelow = null
-    const folded = row.children.length > 0 && isFolded(row.s.id)
-    out.push({ ...row, folded })
-    if (folded) hideBelow = row.depth
+  const fold = (rows: TreeRow[]) => {
+    for (const row of rows) {
+      row.folded = row.below.length > 0 && isFolded(row.s.id)
+      fold(row.below)
+    }
   }
-  return out
+  fold(roots)
+  return roots
 }
