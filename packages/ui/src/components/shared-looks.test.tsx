@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Badge } from './Badge.jsx'
 import { Button, buttonClass } from './Button.jsx'
+import { Disclosure } from './Disclosure.jsx'
+import { OptionRow } from './OptionRow.jsx'
 import { Pill } from './Pill.jsx'
 import { Segmented, segmentedTabStop, segmentedTarget } from './Segmented.jsx'
 import { TextField, TextInput } from './TextField.jsx'
@@ -31,6 +33,10 @@ describe('Button', () => {
     expect(buttonClass({ variant: 'danger', shape: 'pill' })).not.toContain('bg-surface-hover')
     for (const variant of ['primary', 'secondary', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
     expect(buttonClass({ variant: 'ghost' }).split(' ')).not.toContain('border')
+  })
+
+  it('as ghost is held filled while it is on, from the same attribute a screen reader hears', () => {
+    expect(buttonClass({ variant: 'ghost' }).split(' ')).toEqual(expect.arrayContaining(['aria-pressed:bg-surface-hover', 'aria-pressed:text-ink']))
   })
 
   it('has one brightness for a framed button that is not the main action, a step under it', () => {
@@ -107,6 +113,52 @@ describe('Button', () => {
     expect(tag(html, 'button')).toContain('data-testid="go"')
     expect(tag(html, 'button')).toContain('type="submit"')
     expect(classes(html, 'button').slice(-2)).toEqual(['mt-3', 'shrink-0'])
+  })
+})
+
+describe('OptionRow', () => {
+  const row = (props: Partial<Parameters<typeof OptionRow>[0]>) =>
+    renderToStaticMarkup(
+      <OptionRow onClick={() => {}} data-testid="r" {...props}>
+        main
+      </OptionRow>,
+    )
+  const fill = (html: string) => classes(html, 'button').filter((c) => c.startsWith('bg-'))
+
+  it('fills for the pick before the keys, and not at rest', () => {
+    expect(fill(row({}))).toEqual([])
+    expect(fill(row({ active: true }))).toEqual(['bg-surface-hover/50'])
+    expect(fill(row({ selected: true, active: true }))).toEqual(['bg-surface-selected'])
+  })
+
+  it('says the pick to a screen reader, and in a listbox the row the keys are on, out of the Tab order', () => {
+    expect(tag(row({ selected: true }), 'button')).toContain('aria-pressed="true"')
+    const option = tag(row({ role: 'option', active: true }), 'button')
+    expect(option).toContain('aria-selected="true"')
+    expect(option).toContain('tabindex="-1"')
+    expect(option).not.toContain('aria-pressed')
+  })
+
+  it('with nothing to press is a line, not a button', () => {
+    const html = row({ onClick: undefined })
+    expect(html).not.toContain('<button')
+    expect(html).toContain('data-testid="r"')
+  })
+})
+
+describe('Disclosure', () => {
+  it('says whether what it folds is open', () => {
+    const at = (open: boolean) =>
+      tag(
+        renderToStaticMarkup(
+          <Disclosure open={open} onToggle={() => {}} data-testid="d">
+            12 steps
+          </Disclosure>,
+        ),
+        'button',
+      )
+    expect(at(false)).toContain('aria-expanded="false"')
+    expect(at(true)).toContain('aria-expanded="true"')
   })
 })
 

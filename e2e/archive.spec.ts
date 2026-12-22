@@ -17,7 +17,7 @@ async function deleteSession(page: Page, id: string) {
   await page.getByTestId(`session-menu-${id}`).click()
   await expect(page.getByTestId(`delete-session-${id}`)).toHaveText('Archive session…')
   await page.getByTestId(`delete-session-${id}`).click()
-  await expect(page.getByTestId('confirm-delete')).toBeVisible()
+  await expect(page.getByTestId('confirm-delete').getByRole('dialog', { name: 'Archive this session?' })).toBeVisible()
   await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)

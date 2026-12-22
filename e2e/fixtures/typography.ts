@@ -138,6 +138,16 @@ export function typographyTests() {
     expect(Math.abs((await sample(4)) - atDefault)).toBeLessThan(1)
   })
 
+  test('the arrow keys move the text size, as in every row of one of several', async ({ page }) => {
+    await openDemo(page)
+    await openAppearance(page)
+    await page.getByTestId('settings-scale-4').click()
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.getByRole('radiogroup', { name: 'Text size' }).getByTestId('settings-scale-3')).toBeFocused()
+    await expect(page.getByTestId('settings-scale-3')).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(() => rootToken(page, '--text-zoom')).not.toBe('1.25')
+  })
+
   for (const lineHeight of ['compact', 'relaxed'] as const) {
     test(`at ${lineHeight} line height, a wrapped line still moves the caret before it recalls history (#38)`, async ({ page }) => {
       await page.goto('/?demo')

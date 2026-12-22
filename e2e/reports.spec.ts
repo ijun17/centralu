@@ -114,6 +114,7 @@ test('Delete asks, moves the folder to the Trash and takes the card away', async
   await expect(page.getByTestId('report-go-session')).toHaveCount(0)
   await page.getByTestId('report-delete-open').click()
   const dialog = page.getByTestId('report-delete')
+  await expect(dialog.getByRole('dialog', { name: 'Delete this report?' })).toBeVisible()
   await expect(dialog).toContainText('Delete this report?')
   await expect(dialog).toContainText('Its folder moves to the Trash.')
   await screenshots(page, 'report-delete')

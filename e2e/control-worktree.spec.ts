@@ -135,7 +135,7 @@ test('Naming the worktree branch becomes the session name', async ({ page }) => 
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('worktree-branch-input')).toHaveCount(0)
   await page.getByTestId('worktree-toggle').locator('input').check()
-  await page.getByTestId('worktree-branch-input').fill('feat/login-fix')
+  await page.getByRole('textbox', { name: 'Branch' }).fill('feat/login-fix')
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('new-session-dialog')).toBeHidden()
 

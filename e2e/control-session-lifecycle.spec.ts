@@ -318,6 +318,7 @@ test('handoff: the note starts a new session and the old one moves to the sessio
     expect(b.height).toBe(boxes[0]!.height)
   }
   await expect(page.getByTestId('handoff-note-source')).toContainText('not asked')
+  await expect(page.getByTestId('confirm-handoff').getByRole('dialog', { name: 'Hand off to a fresh session?' })).toBeVisible()
   await expect(page.getByTestId('handoff-delete-toggle').locator('input')).toBeChecked()
   await expect(page.getByTestId('handoff-warning')).toContainText('is archived')
   await page.getByTestId('handoff-delete-toggle').locator('input').uncheck()
