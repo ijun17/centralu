@@ -26,7 +26,7 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
-export function inboxListing(s: CardFacts & { state: SessionState; interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
+export function inboxListing(s: CardFacts & { interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
   if (s.interruption?.reason === 'reconnecting' || needsAnswer(s)) return 'always'
   if (s.interruption && !isInTurn(s.state)) return 'unread'
   return s.state === 'error' ? 'always' : 'never'

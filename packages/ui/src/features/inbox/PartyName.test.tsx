@@ -21,28 +21,20 @@ const mark = (state: string | null, held?: object) => {
 const dot = (state: string | null, held?: object) => /data-testid="dot-([^"]+)"/.exec(mark(state, held))?.[1] ?? null
 
 describe('the dot beside a party (#2953)', () => {
-  it('is the session’s look as this window holds it, not the state the mail was listed with', () => {
+  it('is the look of the session as this window holds it, a stop until it is read, else that of the state the mail was listed with', () => {
     expect(dot('working', { state: 'idle' })).toBeNull()
     expect(dot('idle', { state: 'working' })).toBe('working')
     expect(dot('idle', { state: 'idle', pendingQuestions: [{ requestId: 'q', questions: [] }] })).toBe('waiting_approval')
     expect(dot('idle', { state: 'error' })).toBe('error')
-  })
-
-  it('marks a session a quit or a limit stopped until it is read, as the sidebar does', () => {
     expect(dot('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toBe('error')
     expect(dot('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toBe('error')
     expect(dot('error', { state: 'error', interruption: { reason: 'network', at: 1 }, lastReadSeq: 2 })).toBeNull()
+    for (const state of ['working', 'error', 'waiting_approval']) expect(dot(state)).toBe(state)
+    for (const state of ['idle', 'waiting_input', 'limited', 'sleeping', null]) expect(dot(state)).toBeNull()
   })
 
   it('names what stopped it in the words the sidebar uses', () => {
     expect(mark('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toContain('aria-label="Stopped: Centralu quit or restarted"')
     expect(mark('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toContain('aria-label="Stopped: usage limit"')
-  })
-
-  it('reads the listed state of a session this window does not hold, and draws none for a party without one', () => {
-    expect(dot('working')).toBe('working')
-    expect(dot('error')).toBe('error')
-    expect(dot('waiting_approval')).toBe('waiting_approval')
-    for (const state of ['idle', 'waiting_input', 'sleeping', null]) expect(dot(state)).toBeNull()
   })
 })

@@ -2,7 +2,7 @@ import { agentLook, inboxListing, needsAnswer, type AgentLook } from '@cc/protoc
 import { isUnread, type ReadTracked } from '../unread/unread.js'
 import type { SessionSummary } from './reducer.js'
 
-type Standing = Pick<SessionSummary, 'state'> & Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'backgroundTasks'>>
+type Standing = { state: unknown } & Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'backgroundTasks'>>
 
 export function waitsFor(s: Standing & ReadTracked): 'answer' | 'look' | null {
   if (needsAnswer(s)) return 'answer'
