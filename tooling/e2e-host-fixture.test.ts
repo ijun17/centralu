@@ -16,7 +16,7 @@ describe('a real host the e2e starts', () => {
       expect(result).toMatchObject({ latest: null, error: 'Updates are off for this host: CC_UPDATES_OFFLINE is set' })
     } finally {
       await host.kill()
-      ws.cleanup()
+      await ws.cleanup()
     }
   }, 90_000 * SLOW)
 })

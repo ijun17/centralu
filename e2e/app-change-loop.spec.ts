@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { inflateSync } from 'node:zlib'
 import { join } from 'node:path'
@@ -17,6 +17,7 @@ import { SessionAppsHub } from '../packages/agent-host/src/apps/session-apps.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 import { startViewServer } from './fixtures/view-server.js'
+import { removeTree } from '../tooling/remove-tree.js'
 
 const APP = 'counter'
 const WATCH_MS = 3000
@@ -132,7 +133,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
       await rt.dispose()
       await server.close()
       store.close()
-      rmSync(root, { recursive: true, force: true })
+      await removeTree(root)
     },
   }
 }

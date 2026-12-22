@@ -73,6 +73,6 @@ test('the UI recovers from a dropped socket and from a host restart, re-reading 
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })

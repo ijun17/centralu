@@ -20,6 +20,7 @@ import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
 import type { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 import { startViewServer } from './view-server.js'
+import { removeTree } from '../../tooling/remove-tree.js'
 
 export type PublicApp = {
   id: string
@@ -207,7 +208,7 @@ export async function startPublicAppsHost(apps: readonly PublicApp[]): Promise<P
       hub.dispose()
       await runtime.dispose()
       await server.close()
-      rmSync(tmp, { recursive: true, force: true })
+      await removeTree(tmp)
     },
   }
 }

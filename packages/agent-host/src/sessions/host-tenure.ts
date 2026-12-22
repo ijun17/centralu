@@ -26,6 +26,9 @@ import type { SessionArchive } from './archive/index.js'
 import type { SessionWorktree } from './worktree/index.js'
 import { quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
+import { raceTimeout } from '../timing.js'
+
+export const LATE_PROCESSES_MS = 3_000
 
 export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'putSession' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
@@ -145,7 +148,7 @@ export class HostTenure {
     const cut = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
     const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     for (const [id, run] of this.host.record.streams) this.host.record.flushStream(id, run)
-    await Promise.allSettled([...[...this.host.handles.values()].map((h) => h.dispose()), ...this.host.merges.mergeChecks, this.modules().projects.deletion.stop()])
+    await Promise.allSettled([...[...this.host.handles.values()].map((h) => h.dispose()), raceTimeout(Promise.allSettled(this.host.processes.changing()), LATE_PROCESSES_MS, undefined), ...this.host.merges.mergeChecks, this.modules().projects.deletion.stop()])
     await Promise.allSettled([...this.host.adapters.values()].map((a) => a.settle?.() ?? Promise.resolve()))
     for (const id of [...this.host.record.streams.keys()]) this.host.record.closeStream(id)
     if ((cut.length || stopped.length) && this.host.keeperOpts.updateResume) {

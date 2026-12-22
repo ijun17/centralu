@@ -48,11 +48,16 @@ export class SessionProcesses {
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
     const going = this.processesClosing.get(sessionId)
     if (going) await going
+    this.host.refuseWhileLettingGo()
     const inflight = this.resuming.get(sessionId)
     if (inflight) return inflight
     const p = this.host.starts.doResumeSession(sessionId).finally(() => this.resuming.delete(sessionId))
     this.resuming.set(sessionId, p)
     return p
+  }
+
+  changing(): Promise<unknown>[] {
+    return [...this.processesClosing.values(), ...this.resuming.values()]
   }
 
   noticeTrustRestart(sessionId: string): void {
@@ -158,16 +163,17 @@ export class SessionProcesses {
     this.running.delete(sessionId)
     this.host.modelWindows.forget(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
-    await this.untilClosed(sessionId, h.dispose().catch(() => {}))
+    await this.closing(sessionId, h.dispose().catch(() => {}).then(() => this.processEnded(sessionId)))
     return true
   }
 
-  private async untilClosed(sessionId: string, disposed: Promise<void>): Promise<void> {
-    const going = disposed.then(() => {
-      this.host.externals.stampExternalSynced(sessionId)
-      this.host.record.closeStream(sessionId)
-      this.endTurnWithProcess(sessionId)
-    })
+  private processEnded(sessionId: string): void {
+    this.host.externals.stampExternalSynced(sessionId)
+    this.host.record.closeStream(sessionId)
+    this.endTurnWithProcess(sessionId)
+  }
+
+  private async closing(sessionId: string, going: Promise<void>): Promise<void> {
     this.processesClosing.set(sessionId, going)
     try {
       await going
@@ -176,12 +182,7 @@ export class SessionProcesses {
     }
   }
 
-  async restartSession(
-    sessionId: string,
-    cause?: RebuildCause,
-  ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
-    this.host.notBeingRemoved(sessionId)
-    this.host.refuseWhileLettingGo()
+  private beginRestart(sessionId: string, cause: RebuildCause | undefined): void {
     if (cause) {
       this.host.restartPolicy.restartReasons.set(sessionId, cause)
       if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
@@ -191,15 +192,29 @@ export class SessionProcesses {
     this.host.restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
     this.noticeTrustRestart(sessionId)
     this.host.restartPolicy.clearBackgroundHold(sessionId)
-    const h = this.processesClosing.has(sessionId) ? undefined : this.host.handles.get(sessionId)
-    if (h) {
-      await this.untilClosed(sessionId, this.host.restartPolicy.disposeForRestart(sessionId, h, cause).then(() => {
-        this.host.dropHandle(sessionId)
-        this.running.delete(sessionId)
-      }))
+  }
+
+  async restartSession(
+    sessionId: string,
+    cause?: RebuildCause,
+  ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
+    this.host.notBeingRemoved(sessionId)
+    this.host.refuseWhileLettingGo()
+    let closed = false
+    const close = async () => {
+      this.beginRestart(sessionId, cause)
+      const h = this.host.handles.get(sessionId)
+      if (!h) return
+      closed = true
+      await this.host.restartPolicy.disposeForRestart(sessionId, h, cause)
+      this.host.dropHandle(sessionId)
+      this.running.delete(sessionId)
+      this.processEnded(sessionId)
     }
+    if (this.processesClosing.has(sessionId)) this.beginRestart(sessionId, cause)
+    else await this.closing(sessionId, this.resuming.get(sessionId)?.then(close, close) ?? close())
     const dropped = (reason: string) => {
-      if (!h || this.host.handles.has(sessionId)) return
+      if (!closed || this.host.handles.has(sessionId)) return
       console.error(`[sessions] restart of ${sessionId.slice(0, 8)} did not bring a process up: ${reason}`)
       this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'restart_failed' })
     }

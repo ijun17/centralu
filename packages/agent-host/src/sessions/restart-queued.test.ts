@@ -8,7 +8,8 @@ import { eventually } from '../../../../tooling/test-timing.js'
 
 type Frame = Record<string, unknown>
 type Run = { model: string | undefined; read: { uuid: string; text: string }[]; closed: boolean; say(...frames: Frame[]): void }
-const cli = vi.hoisted((): { version: string; runs: Run[]; used: number | undefined } => ({ version: '2.1.282', runs: [], used: 150_000 }))
+const RECEIPTS = ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1']
+const cli = vi.hoisted((): { version: string; runs: Run[]; used: number | undefined; receipts: boolean } => ({ version: '2.1.282', runs: [], used: 150_000, receipts: true }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
   ...(await original<object>()),
@@ -25,7 +26,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
       },
     }
     cli.runs.push(run)
-    run.say({ type: 'system', subtype: 'init', session_id: options.resume ?? `conversation-${cli.runs.length}`, claude_code_version: cli.version, capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
+    run.say({ type: 'system', subtype: 'init', session_id: options.resume ?? `conversation-${cli.runs.length}`, claude_code_version: cli.version, capabilities: cli.receipts ? RECEIPTS : [], slash_commands: [] })
     void (async () => {
       for await (const u of prompt) run.read.push({ uuid: u.uuid, text: u.message.content.map((c) => c.text).join('') })
     })()
@@ -72,6 +73,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     cli.version = '2.1.282'
     cli.runs.length = 0
     cli.used = 150_000
+    cli.receipts = true
     store = new Store()
     events = []
     const adapter = offlineClaude(new ClaudeAdapter({ platform: 'linux', executable: () => null }))
@@ -241,5 +243,43 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await eventually(() => said().length === 1)
     expect(owes()).toEqual([asked])
     expect(session().state).not.toBe('error')
+  })
+
+  it('a change of permission hands back a message the CLI had taken and not answered, in the same notice, and not the one its turn answered', async () => {
+    await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
+    const first = run().read.at(-1)!
+    await host.inputs.send(id, 'and the docs', undefined, undefined, true)
+    await reads('and the docs')
+    host.context.compact(id)
+    const before = cli.runs.length
+    ends(first)
+    await eventually(() => cli.runs.length === before + 1)
+    await eventually(() => said().length === 1)
+    expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['and the docs']])
+  })
+
+  it('a message the CLI took in the middle of a turn still holds a restart when the CLI names no input in its results', async () => {
+    cli.receipts = false
+    await host.processes.restartSession(id)
+    await host.inputs.send(id, 'first')
+    await reads('first')
+    const unnamed = () => {
+      run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'done' }] } })
+      run().say({ type: 'result', subtype: 'success', is_error: false, result: '', modelUsage: {}, total_cost_usd: 0 })
+    }
+    await host.inputs.send(id, 'second')
+    await reads('second')
+    await host.sessionSettings.updateSettings(id, { model: 'new' })
+    const before = cli.runs.length
+    const ended = () => events.filter((e) => e.type === 'turn_complete' && e.sessionId === id).length
+    const turns = ended()
+    unnamed()
+    await eventually(() => ended() === turns + 1)
+    await new Promise(setImmediate)
+    expect(cli.runs).toHaveLength(before)
+    unnamed()
+    await eventually(() => cli.runs.length === before + 1)
+    expect(run().model).toBe('new')
+    expect(said()).toEqual([])
   })
 })

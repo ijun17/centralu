@@ -139,7 +139,7 @@ export class RestartPolicy {
   applyDeferredRestart(sessionId: string): void {
     if (this.host.lettingGo) return
     const session = this.host.meta.get(sessionId)
-    if (!session || inTurn(session.state) || this.deferredRestarts.has(sessionId) || !this.restartAfterTurn.has(sessionId)) return
+    if (!session || inTurn(session.state) || this.deferredRestarts.has(sessionId) || !(this.restartAfterTurn.has(sessionId) || this.rightsChanged(sessionId))) return
     const hold = this.backgroundHolds.get(sessionId)
     const holdExpired = !!hold && Date.now() - hold.since >= BACKGROUND_HOLD_MAX_MS
     if (!holdExpired && !this.safetyRestartPending(sessionId) && this.backgroundRunning(sessionId)) {
@@ -167,7 +167,7 @@ export class RestartPolicy {
     return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.host.inputQueued(sessionId))
   }
 
-  private rightsChanged(sessionId: string): boolean {
+  rightsChanged(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
     const live = this.host.running.get(sessionId)
     return this.trustRestartNotice.has(sessionId) || (!!m && !!live && live.permissionPreset !== m.permissionPreset)

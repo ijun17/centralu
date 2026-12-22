@@ -25,12 +25,12 @@
 <! Nothing changed: name has a control or formatting character in it; give it as plain text.
 > centralu {"action":"rename_session","args":{"sessionId":"id1","name":"[Cent­ralu]"}}
 <! Nothing changed: name has a control or formatting character in it; give it as plain text.
-> centralu {"action":"rename_session","args":{"sessionId":"id3","name":"Me"}}
+> centralu {"action":"rename_session","args":{"sessionId":"id2","name":"Me"}}
 <! Nothing changed: This session is the one asking; it does not change itself.
 > centralu {"action":"rename_session","args":{"sessionId":"s-nothing","name":"Me"}}
 <! Not run: a session is named by its id, and no session you can see matches "s-nothing".
-> centralu {"action":"rename_session","args":{"sessionId":"id5","name":"Me"}}
-<! Not run: no session you can see has the id "id5".
+> centralu {"action":"rename_session","args":{"sessionId":"id3","name":"Me"}}
+<! Not run: no session you can see has the id "id3".
 > centralu {"action":"rename_session","args":{"sessionId":"../x","name":"Me"}}
 <! Not run: a session is named by its id, and no session you can see matches "../x".
 

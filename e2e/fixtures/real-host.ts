@@ -1,16 +1,17 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { startHostProcess, type HostProcess } from '../../tooling/host-process.test-helpers.js'
+import { removeTree } from '../../tooling/remove-tree.js'
 
 export const RECOVERY_TOKEN = 'e2e-recovery-token'
 const RECOVERY_UI_ORIGIN = 'http://127.0.0.1:5177'
 export const RECOVERY_RELAY_PORT = 5178
 
-export type Workspace = { dir: string; db: string; home: string; project: string; cleanup(): void }
+export type Workspace = { dir: string; db: string; home: string; project: string; cleanup(): Promise<void> }
 
 export function workspace(): Workspace {
   const dir = mkdtempSync(join(tmpdir(), 'centralu-e2e-recovery-'))
@@ -19,7 +20,7 @@ export function workspace(): Workspace {
   mkdirSync(home)
   mkdirSync(project)
   mkdirSync(join(dir, 'data'))
-  return { dir, db: join(dir, 'data', 'store.db'), home, project, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
+  return { dir, db: join(dir, 'data', 'store.db'), home, project, cleanup: () => removeTree(dir) }
 }
 
 export function withStore(db: string, fn: (store: Store) => void): void {

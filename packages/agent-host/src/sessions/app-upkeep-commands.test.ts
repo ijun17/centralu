@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { removeTree } from '../../../../tooling/remove-tree.js'
 import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
@@ -48,7 +49,7 @@ afterEach(async () => {
   await mgr.tenure.disposeAll()
   await rt.dispose()
   store.close()
-  rmSync(root, { recursive: true, force: true })
+  await removeTree(root)
 })
 
 function userApp(id: string, over: Record<string, unknown> = {}): string {

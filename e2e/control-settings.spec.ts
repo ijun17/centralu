@@ -411,6 +411,52 @@ test('The model list comes from what the tool reports, and effort only appears f
   expect(settings.effort).toBe('xhigh')
 })
 
+test('Opening the menu reads the model list again after a read that failed or came back empty, and not after one that worked', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const w = window as never as { __mock: any; __reads: number; __answer: 'refused' | 'empty' | 'list' }
+    const real = w.__mock.agents.models.bind(w.__mock.agents)
+    w.__reads = 0
+    w.__answer = 'refused'
+    w.__mock.agents.models = async (...a: unknown[]) => {
+      w.__reads++
+      if (w.__answer === 'refused') return { supported: false, reason: 'A running session is required to list models', models: [] }
+      if (w.__answer === 'empty') return { supported: true, models: [] }
+      return real(...a)
+    }
+  })
+  await newSession(page, 'alpha', 'task')
+  const button = page.getByTestId('settings-open')
+  const fable = page.getByTestId('settings-model-fable')
+  const reads = () => page.evaluate(() => (window as any).__reads as number)
+  const openWith = async (answer: string) => {
+    await page.evaluate((a) => ((window as any).__answer = a), answer)
+    const before = await reads()
+    await button.click()
+    await expect(page.getByTestId('settings-menu')).toBeVisible()
+    return before
+  }
+  const close = async () => {
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('settings-menu')).toBeHidden()
+  }
+
+  await expect(button).toHaveAttribute('title', /A running session is required/)
+  const refused = await openWith('empty')
+  await expect.poll(reads).toBe(refused + 1)
+  await expect(button).not.toHaveAttribute('title', /Could not load/)
+  await close()
+
+  const empty = await openWith('list')
+  await expect(fable).toBeVisible()
+  expect(await reads()).toBe(empty + 1)
+  await close()
+
+  const listed = await openWith('list')
+  await expect(fable).toBeVisible()
+  expect(await reads()).toBe(listed)
+})
+
 test('A model held by its full id shows as the list entry, and one not in the list says so and keeps its efforts', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
