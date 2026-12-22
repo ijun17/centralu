@@ -4,6 +4,7 @@ import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protoco
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 class Handle implements SessionHandle {
@@ -40,6 +41,7 @@ class Adapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   created: Handle[] = []
   gate: Promise<void> | null = null
+  starting = false
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
@@ -48,7 +50,10 @@ class Adapter implements AgentAdapter {
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     const gate = this.gate
-    if (gate) await gate
+    if (gate) {
+      this.starting = true
+      await gate
+    }
     const h = new Handle(opts.sessionId, opts, emit)
     this.created.push(h)
     return h
@@ -109,6 +114,7 @@ describe('a host leaving (#839)', () => {
     const live = claude.last
     const release = holdNextStart()
     const waking = mgr.processes.resumeSession(id)
+    await eventually(() => claude.starting)
     const left = leaveHeld(live)
     release()
     const r = await waking
@@ -125,6 +131,7 @@ describe('a host leaving (#839)', () => {
     const release = holdNextStart()
     const creating = mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
     void creating.catch(() => {})
+    await eventually(() => claude.starting)
     const left = leaveHeld(claude.last)
     release()
     await expect(creating).rejects.toThrow(/restarting or quitting/)

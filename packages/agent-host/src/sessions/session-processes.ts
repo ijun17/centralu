@@ -26,7 +26,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   { readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'requested'> } &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ToolRegistry, 'refusal' | 'usable'> & {
-    readonly starts: Pick<SessionStarts, 'doResumeSession' | 'forgetConversation' | 'untrusted'>
+    readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
     refuseWhileLettingGo: () => void
     forgetPlanned: (sessionId: string) => void
   }
@@ -61,7 +61,7 @@ export class SessionProcesses {
   }
 
   changing(): Promise<unknown>[] {
-    return [...this.processesClosing.values(), ...this.resuming.values()]
+    return [...this.processesClosing.values(), ...this.resuming.values(), ...this.host.starts.creating]
   }
 
   noticeTrustRestart(sessionId: string): void {

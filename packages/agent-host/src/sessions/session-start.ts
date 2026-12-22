@@ -72,6 +72,22 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
     readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
 
+type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
+  projectId: string | null
+  tool: ToolName | null
+  kind?: Exclude<SessionInfo['kind'], 'coordinator'>
+  initialFrom?: { sessionId: string; name: string }
+  handedOffBy?: (successorId: string) => HandedOffBy
+  fromScript?: { credential: string }
+  personsPick?: true
+  appId?: string | null
+  askedBy?: string
+  lsp?: boolean
+  onSetupProblems?: (problems: string[]) => void
+  onWorktreeBase?: (note: string) => void
+  startedByHub?: Parameters<typeof recordStartingHub>[2]
+}
+
 type BringUp = {
   adapter: AgentAdapter
   cwd: string
@@ -98,6 +114,8 @@ class WakeWithdrawn extends Error {
 }
 
 export class SessionStarts {
+  readonly creating = new Set<Promise<SessionInfo>>()
+
   constructor(
     private readonly host: SessionStartsHost,
     private readonly modules: () => Pick<SessionsModules, 'preferences' | 'projects' | 'usage'>,
@@ -107,23 +125,17 @@ export class SessionStarts {
     return projectId === null ? null : this.modules().projects.registry.trustGate(null, projectId, 'starting sessions')
   }
 
-  async createSession(
-    params: Omit<CreateSessionParams, 'projectId' | 'tool'> & {
-      projectId: string | null
-      tool: ToolName | null
-      kind?: Exclude<SessionInfo['kind'], 'coordinator'>
-      initialFrom?: { sessionId: string; name: string }
-      handedOffBy?: (successorId: string) => HandedOffBy
-      fromScript?: { credential: string }
-      personsPick?: true
-      appId?: string | null
-      askedBy?: string
-      lsp?: boolean
-      onSetupProblems?: (problems: string[]) => void
-      onWorktreeBase?: (note: string) => void
-      startedByHub?: Parameters<typeof recordStartingHub>[2]
-    },
-  ): Promise<SessionInfo> {
+  createSession(params: NewSession): Promise<SessionInfo> {
+    const creating = this.create(params).finally(() => this.creating.delete(creating))
+    this.creating.add(creating)
+    return creating
+  }
+
+  private async create(params: NewSession): Promise<SessionInfo> {
+    const stillWanted = () => {
+      if (this.host.lettingGo) throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
+    }
+    stillWanted()
     const original = params.handoff?.fromSessionId
     const from = original ? this.host.meta.get(original) : undefined
     const seat = noteSeat(params.projectId, isAssistantKind(params.kind))
@@ -210,9 +222,7 @@ export class SessionStarts {
         noCodeIntelligence,
         inheritsHandoff: !!params.handoff?.fromSessionId,
         cause: params.resumeExternalId ? 'new_process' : 'cold_start',
-        stillWanted: () => {
-          if (this.host.lettingGo) throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
-        },
+        stillWanted,
         record: (taken) => {
           Object.assign(info, taken)
           this.host.putSession(info)
@@ -334,6 +344,7 @@ export class SessionStarts {
     let announced = false
     try {
       await this.host.readyToStart(tool)
+      how.stillWanted()
       this.refuseUntrusted(m)
       const agentVersion = this.host.versionHint(tool)
       this.host.writeSession(m, { agentVersion })

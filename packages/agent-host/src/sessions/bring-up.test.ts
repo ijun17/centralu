@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { eventually } from '../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { FakeHandle } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
@@ -105,6 +106,40 @@ describe('a new session that does not come up leaves nothing', () => {
     w.adapter.resolveLate!()
     await vi.advanceTimersByTimeAsync(1)
     expect(discarded).toHaveBeenCalledTimes(1)
+  })
+
+  it('when the host ends meanwhile, which waits until its process is closed and its worktree is gone', async () => {
+    const w = await world()
+    const discarded = w.discardOnceEnded(() => w.adapter.lateHandle)
+    w.adapter.hangCreate = true
+    const failed = expect(w.start({ worktree: true })).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting', left: [] } })
+    await eventually(() => w.adapter.resolveLate !== null)
+    const leaving = w.mgr.tenure.disposeAll()
+    w.adapter.resolveLate!()
+    await leaving
+    expect(discarded).toHaveBeenCalledTimes(1)
+    await failed
+    w.nothingOf()
+  })
+
+  it('when the host ends before its process starts, none starts, and its worktree goes first', async () => {
+    const w = await world()
+    const discarded = vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockResolvedValue([])
+    const process = vi.spyOn(w.adapter, 'createSession')
+    let made = () => {}
+    const making = vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockImplementation(async () => {
+      await new Promise<void>((r) => (made = r))
+      return { worktree: { path: root, branch: 'cc/new' }, setupProblems: [], base: { note: '' } as never, branchWasThere: false }
+    })
+    const refused = { code: 'refused', data: { reason: 'quitting', left: [] } }
+    const failed = expect(w.start({ worktree: true })).rejects.toMatchObject(refused)
+    const leaving = w.mgr.tenure.disposeAll()
+    const late = expect(w.start({ worktree: true })).rejects.toMatchObject(refused)
+    made()
+    await leaving
+    expect([making, process, discarded].map((f) => f.mock.calls.length)).toEqual([1, 0, 1])
+    await Promise.all([failed, late])
+    w.nothingOf()
   })
 
   it('when the check of its tool throws', async () => {
