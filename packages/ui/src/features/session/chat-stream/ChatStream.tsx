@@ -221,6 +221,7 @@ export function ChatStream({
             if (folds.hidden[v.index]) return null
             const head = folds.heads.get(v.index)
             const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
+            const hit = searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq
             return (
             <div
               key={v.key}
@@ -237,11 +238,9 @@ export function ChatStream({
               } ${v.index === stickyIndex && sticky.stickyCovers ? 'invisible' : ''} ${
                 inMotion ? (mine.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
               } ${
-                searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq
-                  ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted'
-                  : ''
+                hit ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted' : ''
               }`}
-              data-search-hit={searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq ? 'true' : undefined}
+              data-search-hit={hit ? 'true' : undefined}
               style={{ top: v.start }}
             >
               {dayBreaks.has(v.index) && <DayDivider label={dayBreaks.get(v.index)!} />}
@@ -265,6 +264,7 @@ export function ChatStream({
                     projectId={projectId}
                     sessionId={sessionId}
                     leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
+                    hit={hit}
                   />
                 </AnswerBubble>
               )}

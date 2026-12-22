@@ -26,6 +26,26 @@ function failureReason(result: string | undefined): string | null {
   return sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence
 }
 
+export function CentraluCallDetail({ item, call }: { item: ToolItem; call: NonNullable<ToolSummary['centralu']> }) {
+  const title = centraluCallTitle(item, call)
+  const reason = item.ok === false ? failureReason(item.result) : null
+  if (!title && !reason) return null
+  return (
+    <div className="border-t border-line px-3 py-2 text-xs text-ink-muted">
+      {title && (
+        <p className="break-words" data-testid="tool-card-title">
+          {title}
+        </p>
+      )}
+      {reason && (
+        <p className="mt-0.5 break-words" data-testid="centralu-call-reason">
+          {reason}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function CentraluCallHeader({
   item,
   call,
@@ -42,10 +62,8 @@ export function CentraluCallHeader({
   const appName = useStore((s) => (call.app ? (s.externalApps.find((a) => a.appId === call.app)?.name ?? undefined) : undefined))
   const named = useNamedSession(item, call, sessionId)
   const label = centraluCallLabel(call, appName)
-  const title = centraluCallTitle(item, call)
   const focus = useStore((s) => s.focusSession)
   const running = item.result === undefined && item.ok === undefined
-  const reason = item.ok === false ? failureReason(item.result) : null
   return (
     <div className="flex w-full items-center gap-2 py-2 pl-2.5 pr-2">
       <button
@@ -77,16 +95,6 @@ export function CentraluCallHeader({
               </Pill>
             )}
           </span>
-          {title && (
-            <span className="mt-0.5 block truncate text-xs text-ink-muted" title={title} data-testid="tool-card-title">
-              {title}
-            </span>
-          )}
-          {reason && (
-            <span className="mt-0.5 line-clamp-2 block text-xs text-ink-muted" data-testid="centralu-call-reason">
-              {reason}
-            </span>
-          )}
         </span>
       </button>
       {named && (

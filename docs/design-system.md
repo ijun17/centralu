@@ -61,7 +61,7 @@ A capsule is the shared `Pill`.
 - **Only what the agent said goes in the bubble.** Tool calls, reasoning, images, approvals and markers stand outside it, on the page: a card in the bubble reads as a box in a box.
 - **Times** under the person's bubble and under the last bubble of an answer, as clock time; **day dividers** where a day begins, so no time carries a date.
 - **A run of thinking and tool calls between two bubbles is one line**, opened in place by a press or a search hit. Never folded, and each splits a run: anything waiting on the person, every marker, an app's inline view and an image the agent shows. What waits on the person must never be a press away.
-- **A tool card is one title row until opened.** A Centralu call reads as what happened, never the signal.
+- **A tool card is its tool's name until opened**, with its running dot or failed mark: the command or path, the input and the output are inside. A Centralu call reads as what happened, never the signal. A search hit on a card opens it.
 - **A scrollbar is drawn over the content and hidden at rest**: it shows on its own lane, while it is scrolled and while its thumb is dragged (`components/scrollShown.ts`, `e2e/scrollbars.spec.ts`).
 - **Wide code, tables and a grid panel's conversation scroll only under the pointer or with focus inside**: in WebKit every box that can scroll is a composited layer that holds GPU memory.
 - **The pinned message** holds the person's question at the top while its answer scrolls, in the bubble's shape.

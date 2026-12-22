@@ -521,7 +521,7 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'files',
     async shows(page) {
-      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create \S*gone\.txt/), expect.stringMatching(/^Delete \S*gone\.txt/)])
+      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create INPUT \S*gone\.txt/), expect.stringMatching(/^Delete INPUT \S*gone\.txt/)])
     },
   },
   {
@@ -602,8 +602,8 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-agent',
     async shows(page) {
       expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent'])
-      await expect(page.getByTestId('tool-card-title')).toContainText('task: Reply with exactly: pong')
       expect((await cardTexts(page))[0]).toContain('answered, as JSON: "pong"')
+      await expect(page.getByTestId('tool-card-title')).toContainText('task: Reply with exactly: pong')
     },
   },
 ]

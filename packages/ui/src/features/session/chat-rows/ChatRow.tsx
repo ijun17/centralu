@@ -13,7 +13,7 @@ import { NoticeMark } from '../NoticeMark.jsx'
 import { UserAttachment } from './attachments.jsx'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from './bubbleLook.js'
 import { WorktreeProposalRow } from './delegation.jsx'
-import { CentraluCallHeader } from './CentraluCall.jsx'
+import { CentraluCallDetail, CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody } from './CentraluCallBody.jsx'
 import { Badge } from '../../../components/Badge.jsx'
 import { Surface } from '../../../components/Surface.jsx'
@@ -26,6 +26,7 @@ export const ChatRow = memo(function ChatRow({
   sessionId,
   leaving = false,
   nested = false,
+  hit = false,
 }: {
   item: ChatItem
   projectRoot: string | null
@@ -33,6 +34,7 @@ export const ChatRow = memo(function ChatRow({
   sessionId: string
   leaving?: boolean
   nested?: boolean
+  hit?: boolean
 }) {
   if (item.kind === 'user') {
     const relayed = isRelayed(item)
@@ -113,7 +115,7 @@ export const ChatRow = memo(function ChatRow({
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
-      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} />
+      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit} />
       {item.callId && !nested && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
@@ -155,13 +157,20 @@ function ToolCard({
   sessionId,
   projectRoot,
   projectId,
+  hit,
 }: {
   item: Extract<ChatItem, { kind: 'tool' }>
   sessionId: string
   projectRoot: string | null
   projectId: string | null
+  hit: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(hit)
+  const [wasHit, setWasHit] = useState(hit)
+  if (hit !== wasHit) {
+    setWasHit(hit)
+    if (hit) setOpen(true)
+  }
   const read = useMemo(() => centraluCallOf(item), [item])
   const knownApp = useStore(
     (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
@@ -185,6 +194,7 @@ function ToolCard({
           : `rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
       }
       data-testid="tool-card"
+      data-call={item.callId}
       data-centralu-call={call ? (call.app ? 'app' : 'centralu') : undefined}
     >
       {call ? (
@@ -195,65 +205,41 @@ function ToolCard({
           open={open}
           onToggle={() => setOpen((o) => !o)}
         />
-      ) : linked ? (
-        <div className="flex w-full items-center">
-          <button
-            className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            data-testid="tool-card-toggle"
-          >
-            <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
-              {item.tool}
-            </span>
-          </button>
-          <span
-            className="readout min-w-0 truncate py-2 text-xs text-ink-muted"
-            data-testid="tool-card-title"
-            title={item.title}
-          >
-            {pieces.map((p, i) =>
-              p.ref ? (
-                <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-                  {p.text}
-                </FileLink>
-              ) : (
-                <span key={i}>{p.text}</span>
-              ),
-            )}
-          </span>
-          <div
-            className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
-            onClick={() => setOpen((o) => !o)}
-            aria-hidden
-          >
-            {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" />}
-            {item.ok === false && <span className="text-2xs text-ink-muted">failed</span>}
-            <span className="shrink-0 text-ink-faint">
-              <ChevronIcon open={open} />
-            </span>
-          </div>
-        </div>
       ) : (
         <button
           className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           data-testid="tool-card-toggle"
-          title={item.title}
         >
           <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
             {item.tool}
           </span>
-          <span className="readout min-w-0 flex-1 truncate text-xs text-ink-muted">
-            {item.title === item.tool ? '' : item.title}
-          </span>
+          <span className="flex-1" />
           {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
           {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
           <span className="shrink-0 text-ink-faint">
             <ChevronIcon open={open} />
           </span>
         </button>
+      )}
+
+      {call && open && <CentraluCallDetail item={item} call={call} />}
+
+      {!call && open && item.title !== item.tool && !showInput && (
+        <p className="readout break-words border-t border-line px-3 py-2 text-xs text-ink-muted" data-testid="tool-card-title">
+          {linked
+            ? pieces.map((p, i) =>
+                p.ref ? (
+                  <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
+                    {p.text}
+                  </FileLink>
+                ) : (
+                  <span key={i}>{p.text}</span>
+                ),
+              )
+            : item.title}
+        </p>
       )}
 
       {showInput && (
