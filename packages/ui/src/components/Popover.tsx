@@ -56,11 +56,13 @@ export function Popover(props: PopoverProps) {
   return shown ? <Placed {...props} leaving={leaving} /> : null
 }
 
-function Placed({ open, onClose, anchor, trigger = null, side = 'below', align = 'left', leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
+function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left', leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
   const own = useRef<HTMLDivElement>(null)
   const ref = surfaceRef ?? own
   const place = useAnchoredPlacement(anchor, ref, true, { align, side })
-  useDismiss({ open, onClose, refs: [ref, { current: elementOf(anchor) }, { current: trigger }], returnFocusTo: trigger })
+  const anchored = elementOf(anchor)
+  const opener = trigger ?? anchored
+  useDismiss({ open, onClose, refs: [ref, { current: anchored }, { current: opener }], returnFocusTo: opener })
   return createPortal(
     <PopoverSurface
       {...surface}

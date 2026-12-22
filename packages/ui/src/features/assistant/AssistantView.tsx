@@ -52,7 +52,7 @@ export function AssistantView() {
               approveLabel="Install & restart"
               onAnswer={(ok) => void resolveMcpProposal(p.name, ok)}
             >
-              <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted">
+              <p className="mt-1 max-h-40 overflow-y-auto break-all px-3 font-mono text-xs leading-body text-ink-muted">
                 {p.command} {p.args.join(' ')}
               </p>
             </ProposalCard>

@@ -89,11 +89,11 @@ export function remoteMachineToolsTests(): void {
       await test.step("a machine's donut opens that machine's detail", async () => {
         await page.getByTestId('usage-donut-box.claude').click()
         const drop = page.getByTestId('usage-drop')
-        await expect(drop).toHaveAttribute('data-machine', 'box')
+        await expect(page.getByRole('dialog', { name: 'Claude Code usage on Box' })).toBeVisible()
         await expect(page.getByTestId('usage-drop-machine')).toHaveText('on Box')
         await expect(page.getByTestId('usage-window-weekly_all')).toContainText('61%')
         await page.getByTestId('usage-donut-claude').click()
-        await expect(drop).not.toHaveAttribute('data-machine', /.+/)
+        await expect(page.getByRole('dialog', { name: 'Claude Code usage', exact: true })).toBeVisible()
         await expect(page.getByTestId('usage-drop-machine')).toHaveCount(0)
         await expect(page.getByTestId('usage-window-weekly_all')).toContainText('12%')
         await page.keyboard.press('Escape')

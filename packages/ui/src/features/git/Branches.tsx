@@ -86,7 +86,6 @@ function BranchList({
         {branches.map((b) => (
           <li key={b.name}>
             <OptionRow
-              selected={b.current}
               onClick={() => {
                 if (!b.current) void onPick(b.name)
               }}
@@ -95,7 +94,7 @@ function BranchList({
               <span className="w-2.5 shrink-0 text-center text-2xs text-ink-faint">
                 {b.current ? '●' : ''}
               </span>
-              <span className="truncate">{b.name}</span>
+              <span className={`truncate ${b.current ? 'text-ink' : ''}`}>{b.name}</span>
               {b.upstream && (
                 <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">→ {b.upstream}</span>
               )}

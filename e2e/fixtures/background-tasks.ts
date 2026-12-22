@@ -134,6 +134,11 @@ export function backgroundTasksTests(): void {
       await expect(page.getByTestId('background-badge')).toHaveAttribute('data-count', '1')
       await expect(page.getByTestId(`background-mark-${id}`)).toBeVisible()
       await expect(page.getByTestId(`session-row-${id}`).getByTestId('tool-mark-claude')).toHaveAttribute('aria-label', /1 background task running \(keeps/)
+
+      await page.getByRole('dialog', { name: 'Background tasks' }).getByRole('button').first().focus()
+      await page.keyboard.press('Escape')
+      await expect(list).toHaveCount(0)
+      await expect(page.getByTestId('background-badge')).toBeFocused()
     })
 
     test('Stop on the turn says which tasks it stops and which keep running, and the stopped agent stays listed with its steps', async ({ page }) => {

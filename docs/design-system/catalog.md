@@ -274,7 +274,7 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `side` | below, above | below |  |
 | `open` |  |  | Shown while true, and for its exit after; its parts are mounted only while it shows |
 | `anchor` |  |  | The element it hangs off, or the point of a right-click; a null anchor while it closes keeps it in place |
-| `trigger` |  |  | The button that opens it: a press on it is not outside, and Escape gives it the keyboard back |
+| `trigger` |  |  | The button that opens it, when it is not the anchor itself: a press on it is not outside, and Escape gives it the keyboard back |
 | `onClose` |  |  | Escape, a press outside, the window losing focus, or a window opening over the screen |
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
 | `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role |

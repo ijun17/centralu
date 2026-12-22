@@ -59,9 +59,11 @@ function Explanation({ notice }: { notice: NoticeLine }) {
       )}
       {notice.original && (
         <>
-          <Disclosure open={open} onToggle={() => setOpen((o) => !o)} data-testid="notice-original-toggle">
-            {notice.from}'s words
-          </Disclosure>
+          <div className="max-w-full">
+            <Disclosure open={open} onToggle={() => setOpen((o) => !o)} data-testid="notice-original-toggle">
+              {notice.from}'s words
+            </Disclosure>
+          </div>
           <Fold open={open}>
             <pre className="whitespace-pre-wrap break-words border-l border-line pl-2 text-left font-mono text-2xs text-ink-faint" data-testid="notice-original">
               {notice.original}

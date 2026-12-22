@@ -14,7 +14,7 @@ export function Disclosure({
   return (
     <button
       type="button"
-      className="flex min-w-0 max-w-full items-center gap-2 py-1 text-left text-xs text-ink-faint transition-colors hover:text-ink"
+      className="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs text-ink-faint transition-colors hover:text-ink"
       aria-expanded={open}
       onClick={onToggle}
       {...rest}

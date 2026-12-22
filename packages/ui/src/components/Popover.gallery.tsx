@@ -16,7 +16,7 @@ export default entry({
   props: [
     { name: 'open', meaning: 'Shown while true, and for its exit after; its parts are mounted only while it shows' },
     { name: 'anchor', meaning: 'The element it hangs off, or the point of a right-click; a null anchor while it closes keeps it in place' },
-    { name: 'trigger', meaning: 'The button that opens it: a press on it is not outside, and Escape gives it the keyboard back' },
+    { name: 'trigger', meaning: 'The button that opens it, when it is not the anchor itself: a press on it is not outside, and Escape gives it the keyboard back' },
     { name: 'onClose', meaning: 'Escape, a press outside, the window losing focus, or a window opening over the screen' },
     { name: 'align', values: ['left', 'right'], meaning: 'The anchor edge it lines up with; `right` for a button at the right end of a row' },
     { name: 'role, label', meaning: '`dialog` with its name for a popover of controls or figures; a `Menu` sets its own role' },
