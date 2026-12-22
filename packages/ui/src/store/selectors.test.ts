@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { projectLabelOf } from './names.js'
 import { computeInbox } from './inbox.js'
-import { sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
+import { busyHere, sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
 import { evidenceProjectOf, openProjectOf } from './screens.js'
 
 describe('openProjectOf (#1416)', () => {
@@ -111,13 +111,8 @@ describe('computeInbox: a question', () => {
     ({ id: 'q', projectId: 'p', name: 'api', state, waitingSince: null, lastSeq: 3, lastReadSeq: 3, pendingQuestions: [{}], interruption: null, ...over }) as unknown as SessionSummary
   const list = (s: SessionSummary) => computeInbox({ sessions: { [s.id]: s }, mcpProposals: [], skillProposals: [], appArrivals: [] } as never, 0)
 
-  it('is listed as an approval is', () => {
-    expect(list(q('working'))).toMatchObject([{ id: 'q', state: 'waiting_approval' }])
-    expect(list(q('waiting_approval'))).toMatchObject([{ state: 'waiting_approval' }])
-  })
-
-  it('leaves an error as an error', () => {
-    expect(list(q('error'))).toMatchObject([{ state: 'error' }])
+  it('is listed as an approval is, whatever state holds it', () => {
+    for (const state of ['working', 'waiting_input', 'waiting_approval'] as const) expect(list(q(state)).map((i) => i.id)).toEqual(['q'])
   })
 })
 
@@ -126,5 +121,19 @@ describe("a session's tool on screen", () => {
   it('is the host\'s descriptor for a tool it runs, and the stored id with the mark ? for one it does not', () => {
     expect(toolMeta([claude], 'claude')).toBe(claude)
     expect(toolMeta([claude], 'gone')).toEqual({ name: 'gone', label: 'gone', mark: '?', install: '', login: '' })
+  })
+})
+
+describe('busyHere: the sessions a quit of this computer would stop (#2953)', () => {
+  const s = (over: Partial<SessionSummary>) => ({ state: 'idle', live: true, pendingApproval: null, pendingQuestions: [], backgroundTasks: [], ...over }) as unknown as SessionSummary
+  const count = (...list: SessionSummary[]) => busyHere({ sessions: Object.fromEntries(list.map((x, i) => [`s${i}`, x])) })
+  const task = { id: 't', kind: 'shell' as const, description: 'dev', status: 'running' as const }
+
+  it('counts a turn, a card and background work of a session with a process', () => {
+    expect(count(s({ state: 'working' }), s({ state: 'waiting_approval' }), s({ backgroundTasks: [task] }), s({ pendingQuestions: [{ requestId: 'q', questions: [] }] }), s({}))).toBe(4)
+  })
+
+  it('leaves out a sleeping session that holds a card, and other computers', () => {
+    expect(count(s({ state: 'waiting_approval', live: false }), s({ state: 'working', machine: 'm1' }), s({ state: 'working', unreachable: true }))).toBe(0)
   })
 })

@@ -324,7 +324,7 @@ test('A working session has the answering look on its marker', async ({ page }) 
   await page.getByTestId('send').click()
 
   await expect(mark).toHaveAttribute('data-state', 'working')
-  await expect(mark).toHaveAttribute('data-look', 'answering')
+  await expect(mark).toHaveAttribute('data-look', 'working')
 })
 
 test('An image sent by the agent renders in the conversation — a failure states its reason', async ({

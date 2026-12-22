@@ -7,9 +7,9 @@ import {
   explainGridSpan,
   gridPanelKey,
   gridSpanRoom,
-  isUnread,
   packGrid,
   parseAppKey,
+  sessionLook,
   spanClamped,
   visibleGridPanels,
   windowSpanRoom,
@@ -21,7 +21,6 @@ import { SessionPane } from '../session/SessionView.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
-import { lookOf } from '../session/look.js'
 import { APP_MIME, SESSION_MIME, dropsLeft } from '../sidebar/reorder.js'
 import { AppPanel } from '../pinned-app/AppPanel.jsx'
 import { placeSlots } from '../pinned-app/slots.js'
@@ -147,7 +146,7 @@ export function GridView() {
           {visible.map((id) => {
             const panel = byKey.get(id)!
             const session = panel.kind === 'session' ? sessions[id] : undefined
-            const look = session ? lookOf({ ...session, openQuestions: session.pendingQuestions.length, unread: isUnread(session) }) : 'idle'
+            const look = session ? sessionLook(session) : 'finished'
             const cell = cellOf.get(id)
             if (!cell) return null
             const asked = askedOf(id)

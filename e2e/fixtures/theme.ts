@@ -140,7 +140,7 @@ export function presetTests() {
 
   test('a frame edge is its token (the panel) or the line (the bubble), and a custom light theme without them follows its own line and strong line', async ({ page }) => {
     const frames = (p: Page) => [
-      [p.locator('.cc-panel:not([data-look="answering"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
+      [p.locator('.cc-panel:not([data-look="working"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
       [p.locator('[data-bubble]').first(), '--color-line'],
     ] as const
     await page.goto('/?demo=grid')

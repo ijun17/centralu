@@ -28,6 +28,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `base64urlLength` | `(bytes: number): number` | link-wire.ts |
 | `base64urlShape` | `(bytes: number): RegExp` | link-wire.ts |
 | `blockedOnQuestion` | `(s: Pick<SessionInfo, 'state' \| 'pendingApproval' \| 'pendingQuestions'>): boolean` | session-state.ts |
+| `busyNow` | `(s: CardFacts & { live: boolean; backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `busyWith` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): BusyReason \| null` | session-state.ts |
 | `callBudgetMs` | `(method: string): number` | call-budget.ts |
 | `canTransition` | `(from: SessionState, to: SessionState): boolean` | session-state.ts |
@@ -57,7 +58,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |
-| `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | turn-stop.ts |
+| `inboxListing` | `(s: CardFacts & { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | entities/updates.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
@@ -197,6 +198,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `centraluUpdateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'centralu_update' }>): string` | approval/approval.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | grid/layout.ts |
 | `countWaiting` | `(candidates: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
+| `doneMeans` | `(s: Standing & { arrival?: unknown }): 'clearError' \| 'markRead' \| null` | session/attention.ts |
 | `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `explainGridSpan` | `(placement: GridSpan \| undefined, setting: GridSpan \| undefined, recommended: GridSpan \| undefined): { span: GridSpan; from: GridSpanSource }` | grid/span.ts |
 | `findMatchingRule` | `(detail: ApprovalDetail, rules: readonly ApprovalRule[], ctx: { sessionId: string; projectId: string }): ApprovalRule \| null` | approval/approval.ts |
@@ -216,13 +218,11 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `interruptNotice` | `(all: readonly BackgroundTask[]): string \| null` | session/background.ts |
 | `isAppArrivalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isAway` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |
-| `isListedWaiting` | `(s: { state: SessionState; interruption?: Interruption \| null } & ReadTracked): boolean` | inbox/inbox.ts |
 | `isMirrored` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |
 | `isProposalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isUnread` | `(s: ReadTracked): boolean` | unread/unread.ts |
 | `laneCount` | `(rows: GraphRow[]): number` | git/graph.ts |
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` | git/graph.ts |
-| `listedState` | `(s: { state: SessionState; pendingQuestions: { readonly length: number }; pendingApproval?: unknown }): SessionState` | session/state-machine.ts |
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
 | `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
@@ -236,7 +236,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `operationNote` | `(m: Pick<MachineInfo, 'operation'>): string \| null` | machines/machines.ts |
 | `packGrid` | `(spans: readonly GridSpan[], cols: number, room: GridSpan): { rows: number; cells: GridCell[] }` | grid/span.ts |
 | `parsePanelId` | `(id: string): { kind: 'session' \| 'app'; id: string } \| null` | grid/project.ts |
-| `partyLive` | `(p: Pick<MailParty, 'state'>, live?: string \| null): PartyLive \| null` | inbox/mail-party.ts |
 | `partyName` | `(p: Pick<MailParty, 'kind' \| 'name' \| 'address'>): string` | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | usage/cache.ts |
@@ -258,6 +257,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `sanitizeGridPanels` | `(raw: unknown): GridPanel[]` | grid/panels.ts |
 | `sanitizeGridSpan` | `(raw: unknown): GridSpan \| undefined` | grid/span.ts |
 | `sessionGridPanel` | `(sessionId: string): GridPanel` | grid/panels.ts |
+| `sessionLook` | `(s: Standing & ReadTracked): AgentLook` | session/attention.ts |
 | `sessionPanelId` | `(sessionId: string): string` | grid/project.ts |
 | `shouldMarkRead` | `(sig: ReadSignals): boolean` | unread/unread.ts |
 | `spanClamped` | `(asked: GridSpan, cell: GridCell, grid: { cols: number; rows: number }, room: GridSpan): boolean` | grid/span.ts |
@@ -266,6 +266,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `stampProposals` | `<T extends { name: string }>(prev: readonly { name: string; at?: number }[], next: readonly T[], now: number): (T & { at: number })[]` | inbox/inbox.ts |
 | `startNumberedLists` | `(text: string): string` | session/ordered-list-start.ts |
 | `suggestMatcher` | `(command: string): string` | approval/approval.ts |
+| `toolStuck` | `(s: Pick<SessionSummary, 'state' \| 'limit' \| 'interruption'>): boolean` | session/attention.ts |
 | `topUsage` | `(rows: readonly UsageHistoryRow[], count: number): UsageTop[]` | usage/history.ts |
 | `unreadCount` | `(s: ReadTracked): number` | unread/unread.ts |
 | `updateStops` | `(name: string, activity: HostActivity \| null \| undefined): string` | machines/machines.ts |
@@ -273,6 +274,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `versionPrompt` | `(m: Pick<MachineInfo, 'name' \| 'status' \| 'versions'> & Partial<Pick<MachineInfo, 'command' \| 'shell'>>): VersionPrompt \| null` | machines/machines.ts |
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | grid/layout.ts |
+| `waitsFor` | `(s: Standing & ReadTracked): 'answer' \| 'look' \| null` | session/attention.ts |
 | `windowSpanRoom` | `(width: number, height: number): GridSpan` | grid/span.ts |
 | `withOrder` | `(present: readonly string[], saved: ProjectArrangement \| undefined, order: readonly string[]): ProjectArrangement` | grid/project.ts |
 | `withPanel` | `(present: readonly string[], saved: ProjectArrangement \| undefined, id: string, add: boolean): ProjectArrangement` | grid/project.ts |

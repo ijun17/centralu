@@ -1,4 +1,4 @@
-import { backgroundCount, isInTurn, type SessionSummary } from '@cc/core'
+import { backgroundCount, isInTurn, toolStuck, type SessionSummary } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { Modal } from '../../components/Modal.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -23,7 +23,7 @@ export function AssistantDialogs({ session, ask, onDone }: { session: SessionSum
       assistant
       name={session.name}
       tool={session.tool}
-      dead={session.state === 'error' || !!session.limit}
+      toolStuck={toolStuck(session)}
       working={isInTurn(session.state)}
       backgroundTasks={backgroundCount(session.backgroundTasks ?? [])}
       onCancel={onDone}

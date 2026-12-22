@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { backgroundCount, isInTurn } from '@cc/core'
 import { errorMessage, sentenceStart, storeWorkWords } from '@cc/protocol/client'
-import { App, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
+import { App, busyHere, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
 import {
   autoRestart,
   buildBar,
@@ -60,7 +59,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
   const [background, setBackground] = useState<boolean | null>(null)
   const [servesHost, setServesHost] = useState(platform.capabilities.servesHost)
   const [quitError, setQuitError] = useState<string | null>(null)
-  const running = useStore((s) => Object.values(s.sessions).filter((x) => !x.machine && !x.unreachable && (isInTurn(x.state) || backgroundCount(x.backgroundTasks) > 0)).length)
+  const running = useStore(busyHere)
   const [leaving, setLeaving] = useState(false)
   const leavingRef = useRef(false)
   const quit = useCallback(

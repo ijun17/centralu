@@ -1,4 +1,4 @@
-import { atRest, busyWith, isInTurn, type BusyReason, type HostActivity, type SessionInfo, type SessionState } from '@cc/protocol'
+import { busyNow, busyWith, isInTurn, type BusyReason, type HostActivity, type SessionInfo, type SessionState } from '@cc/protocol'
 
 export const inTurn = (state: SessionState): boolean => isInTurn(state)
 
@@ -15,12 +15,8 @@ export function activityOf(parts: { sessions: { listSessions(): IdleActivity[] }
   return () => ({ sessions: parts.sessions.listSessions(), terminals: parts.terminals.liveCount(), commandRuns: parts.commandRuns.liveCount() })
 }
 
-function sessionBusy(s: IdleActivity): boolean {
-  return s.live === true && !atRest(s)
-}
-
 export function hostBusy(s: ActivitySnapshot): boolean {
-  return s.terminals > 0 || s.commandRuns > 0 || s.sessions.some(sessionBusy)
+  return s.terminals > 0 || s.commandRuns > 0 || s.sessions.some(busyNow)
 }
 
 export function hostBusyBesides(s: ActivitySnapshot, sessionId: string): boolean {
@@ -32,15 +28,13 @@ export function updateAtRest(i: { automatic: boolean; draining: boolean; activit
   return !(i.besides === undefined ? hostBusy(i.activity) : hostBusyBesides(i.activity, i.besides))
 }
 
+const COUNTED = { approval: 'approvals', question: 'questions', turn: 'working', background: 'background' } as const satisfies Record<BusyReason, keyof HostActivity>
+
 export function activityCounts(s: ActivitySnapshot): HostActivity {
   const c: HostActivity = { working: 0, approvals: 0, questions: 0, background: 0, terminals: s.terminals, commandRuns: s.commandRuns }
   for (const x of s.sessions) {
-    if (!sessionBusy(x)) continue
-    if (x.pendingApproval) c.approvals++
-    else if ((x.pendingQuestions?.length ?? 0) > 0) c.questions++
-    else if (x.state === 'waiting_approval') c.approvals++
-    else if (inTurn(x.state)) c.working++
-    else c.background++
+    const why = x.live ? busyWith(x) : null
+    if (why) c[COUNTED[why]]++
   }
   return c
 }

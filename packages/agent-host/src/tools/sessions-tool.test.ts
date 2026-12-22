@@ -313,6 +313,13 @@ describe('sessions find', () => {
     )
   })
 
+  it('puts the caller’s own working session with the working ones, though its line ends in "you" (#2953)', async () => {
+    const lines = (await run(CHILD, { action: 'find' })).text.split('\n')
+    const own = lines.findIndex((l) => l.includes('"fix tests" (c2000000) · working · you'))
+    expect(own).toBeGreaterThan(0)
+    expect(own).toBeLessThan(lines.findIndex((l) => l.includes('"docs" (c3000000)')))
+  })
+
   it('lists every session a find matches, however many (owner 12-05 Q5: no count cap)', async () => {
     const ids = Array.from({ length: 30 }, (_, n) => `e${String(n).padStart(7, '0')}`)
     const w = world({ more: ids.map((id, n) => ({ id, name: `batch ${n}`, project: 'p1', state: 'idle', isAssistant: false, startedBy: null })) })

@@ -745,6 +745,33 @@ describe('the next waiting item (#2176)', () => {
   })
 })
 
+describe('a restart shows the state the host says (#2953)', () => {
+  const failed = async (id: string) => {
+    const mock = new MockPlatform()
+    mock.sessions.set(id, sessionInfo(id, { state: 'error', live: false }))
+    await useStore.getState().attach(mock)
+    return mock
+  }
+  const stateOf = (id: string) => useStore.getState().sessions[id]!.state
+
+  it('a restart that fails or is refused leaves the error, which the Inbox goes on listing', async () => {
+    const mock = await failed('rs-no')
+    mock.unresumable.add('rs-no')
+    expect(await useStore.getState().restartSession('rs-no')).toBe(false)
+    expect(stateOf('rs-no')).toBe('error')
+    mock.agents.restartSession = async () => { throw new Error('link down') }
+    expect(await useStore.getState().restartSession('rs-no')).toBe(false)
+    expect(stateOf('rs-no')).toBe('error')
+    expect(useStore.getState().resuming['rs-no']).toBeUndefined()
+  })
+
+  it('a restart that works takes the error away', async () => {
+    await failed('rs-yes')
+    expect(await useStore.getState().restartSession('rs-yes')).toBe(true)
+    await vi.waitFor(() => expect(stateOf('rs-yes')).toBe('idle'))
+  })
+})
+
 describe('a star (#2786)', () => {
   it('shows at once, and a refused one goes back with a toast', async () => {
     const mock = new MockPlatform()

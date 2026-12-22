@@ -33,7 +33,7 @@ test('?demo=grid comes up as a grid with four panels', async ({ page }) => {
   await page.goto('/?demo=grid')
   await expect(page.getByTestId('grid')).toBeVisible()
   await expect(page.locator('[data-testid^="grid-panel-"]')).toHaveCount(4)
-  await expect(page.locator('[data-testid^="grid-panel-"][data-look="answering"]')).toHaveCount(1)
+  await expect(page.locator('[data-testid^="grid-panel-"][data-look="working"]')).toHaveCount(1)
 })
 
 test('?mock=1 is empty — the scene lives only under demo', async ({ page }) => {

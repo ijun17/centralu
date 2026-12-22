@@ -249,7 +249,7 @@ export function inboxDoneTests() {
     expect(await hostStateOf(page, target)).toBe('idle')
     await expect(waitingCount(page)).toContainText('0')
     await expect(page.getByTestId('session-view')).toContainText('app-server exited (code 0)')
-    await expect(mark).toHaveAttribute('data-look', 'idle')
+    await expect(mark).toHaveAttribute('data-look', 'finished')
     await expect(page.getByTestId('stop-note-continue')).toBeVisible()
   })
 

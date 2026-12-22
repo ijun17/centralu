@@ -217,7 +217,7 @@ test('Sidebar: a session paused on its own background work has its own chip afte
   const line = page.getByTestId('fold-summary-alpha')
   const chip = line.locator('[data-state="background"]')
   await expect(chip).toHaveText('1')
-  await expect(chip).toHaveAttribute('data-look', 'idle')
+  await expect(chip).toHaveAttribute('data-look', 'paused')
   await expect(chip.getByTestId('fold-summary-background-dot')).toBeVisible()
   await expect(line.locator('[data-state="working"]')).toHaveCount(0)
   await hoverSummary(page, 'alpha')

@@ -19,7 +19,7 @@ const { ConfirmHandoff, KeepNote, heirOf } = await import('./ConfirmHandoff.jsx'
 
 const render = (over: Partial<Parameters<typeof ConfirmHandoff>[0]> = {}) =>
   renderToStaticMarkup(
-    <ConfirmHandoff name="Fix login" tool="claude" dead={false} backgroundTasks={0} working={false} onConfirm={() => {}} onCancel={() => {}} {...over} />,
+    <ConfirmHandoff name="Fix login" tool="claude" toolStuck={false} backgroundTasks={0} working={false} onConfirm={() => {}} onCancel={() => {}} {...over} />,
   )
 
 const archiveBox = (html: string) => /<input[^>]*type="checkbox"[^>]*>/.exec(html)![0]
@@ -41,12 +41,12 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(html.match(/text-danger/g)).toHaveLength(1)
   })
 
-  it('picks a tool this build runs for a session whose own tool it does not, as for a dead session', () => {
+  it('picks a tool this build runs for a session whose own tool it does not, as for a tool that is stuck', () => {
     const picked = (html: string) => /<[^>]*aria-checked="true"[^>]*data-testid="handoff-tool-([^"]+)"|data-testid="handoff-tool-([^"]+)"[^>]*aria-checked="true"/.exec(html)
     const of = (html: string) => { const m = picked(html); return m?.[1] ?? m?.[2] }
     expect(of(render({ tool: 'gone' }))).toBe('claude')
     expect(of(render({ tool: 'claude' }))).toBe('claude')
-    expect(of(render({ tool: 'claude', dead: true }))).toBe('codex')
+    expect(of(render({ tool: 'claude', toolStuck: true }))).toBe('codex')
   })
 
   it.each(['antigravity', 'gone'])('drops the clause about the conversation file for %s, which has no delete for it, or is not run here', (tool) => {
@@ -76,8 +76,8 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(heirOf([], 'codex', 'claude')).toBeNull()
   })
 
-  it('starts on for a dead session too, with the note from the record', () => {
-    const html = render({ dead: true })
+  it('starts on for a stuck tool too, with the note from the record', () => {
+    const html = render({ toolStuck: true })
     expect(archiveBox(html)).toContain('checked')
     expect(html).toContain('data-testid="handoff-warning"')
   })

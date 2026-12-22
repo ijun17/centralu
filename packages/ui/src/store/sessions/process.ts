@@ -2,7 +2,6 @@ import { errorMessage } from '@cc/protocol/client'
 import { isAway } from '@cc/core'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, omitKey } from '../patch.js'
-import { trackWorkingSince } from '../sessionList.js'
 
 type ProcessActions = Pick<
   AppState,
@@ -82,14 +81,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
   async restartSession(sessionId) {
     const platform = get().platform
     if (!platform || get().resuming[sessionId]) return false
-    set((s) => {
-      const sessions = { ...s.sessions, [sessionId]: { ...s.sessions[sessionId]!, state: 'idle' as const } }
-      return {
-        sessions,
-        workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()),
-        resuming: { ...s.resuming, [sessionId]: true },
-      }
-    })
+    set((s) => ({ resuming: { ...s.resuming, [sessionId]: true } }))
     try {
       const r = await platform.agents.restartSession(sessionId)
       set(

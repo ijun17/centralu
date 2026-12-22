@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextStateFor, type NormalizedEvent, type SessionState } from '@cc/protocol'
-import { canTransition, isWaiting, listedState, needsAnswer, transition } from './state-machine.js'
+import { canTransition, isWaiting, needsAnswer, transition } from './state-machine.js'
 
 const STATES: SessionState[] = ['idle', 'working', 'waiting_approval', 'waiting_input', 'limited', 'error']
 
@@ -110,14 +110,5 @@ describe('needsAnswer', () => {
     for (const state of ['error', 'waiting_input', 'limited', 'working', 'idle'] as const) {
       expect(needsAnswer(q(state))).toBe(false)
     }
-  })
-})
-
-describe('listedState', () => {
-  it('lists every card the person answers as an approval, as needsAnswer reads it; an error outranks the card', () => {
-    expect(listedState({ state: 'working', pendingQuestions: [{}] })).toBe('waiting_approval')
-    expect(listedState({ state: 'working', pendingQuestions: [], pendingApproval: { requestId: 'r1' } })).toBe('waiting_approval')
-    expect(listedState({ state: 'error', pendingQuestions: [{}], pendingApproval: { requestId: 'r1' } })).toBe('error')
-    expect(listedState({ state: 'waiting_input', pendingQuestions: [] })).toBe('waiting_input')
   })
 })

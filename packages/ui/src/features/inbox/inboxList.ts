@@ -1,5 +1,5 @@
-import type { InboxItem } from '@cc/core'
-import { chainRoot, inboxListing, needsAnswer, type Interruption, type MailItem, type MailOpened, type SessionState } from '@cc/protocol/client'
+import { doneMeans, type InboxItem } from '@cc/core'
+import { chainRoot, needsAnswer, type MailItem, type MailOpened } from '@cc/protocol/client'
 import { inboxLine } from '../../store/inboxLine.js'
 
 export type InboxRow = { mail: MailItem; about?: InboxItem }
@@ -20,11 +20,7 @@ const mailAbout = (it: InboxItem, now: number): MailItem => ({
   chainSize: 1,
 })
 
-export function doneable(it: { state: SessionState; interruption?: Interruption | null; arrival?: unknown }): boolean {
-  return it.state === 'error' || it.arrival !== undefined || inboxListing(it) === 'unread'
-}
-
-export const doneByKey = (row: InboxRow | undefined): InboxItem | undefined => (row?.about && doneable(row.about) ? row.about : undefined)
+export const doneByKey = (row: InboxRow | undefined): InboxItem | undefined => (row?.about && doneMeans(row.about) ? row.about : undefined)
 
 export type InboxCursor = { key: string | null; row: number }
 

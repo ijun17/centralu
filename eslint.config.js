@@ -18,6 +18,11 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
+const SESSION_STATE_RULE = {
+  selector: "BinaryExpression[operator=/^[!=]==?$/]:matches([left.property.name='state'], [left.expression.property.name='state'])[right.value=/^(idle|waiting_approval|waiting_input|limited|error)$/]",
+  message: "the UI works out no session state of its own: read sessionLook, waitsFor, doneMeans or toolStuck (@cc/core session/attention.ts, docs/domain-model.md §3)",
+}
+
 export default tseslint.config(
   { ignores: [...IGNORES, '**/*.cjs'] },
   js.configs.recommended,
@@ -176,9 +181,11 @@ export default tseslint.config(
         { selector: "NewExpression[callee.name='WebSocket']", message: 'no direct WS use from ui — go through a port' },
         { selector: "CallExpression[callee.name='fetch']", message: 'no fetch from ui — go through a port' },
         { selector: "MemberExpression[object.name='window'][property.name='fetch']", message: 'no fetch from ui — go through a port' },
+        SESSION_STATE_RULE,
       ],
     },
   },
+  { files: ['apps/*/src/**/*.{ts,tsx}'], rules: { 'no-restricted-syntax': ['error', SESSION_STATE_RULE] } },
   {
     name: 'ui tests run on the mock platform (docs/architecture.md §1)',
     files: ['packages/ui/**/*.test.{ts,tsx}'],

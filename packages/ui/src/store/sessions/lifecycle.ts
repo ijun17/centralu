@@ -1,4 +1,4 @@
-import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
+import { APP_ARRIVAL_ID_PREFIX, doneMeans, isAppArrivalId } from '@cc/core'
 import { NEW_SESSION_PRESET, errorMessage, usableDefaults } from '@cc/protocol/client'
 import { markRead as markReadPure, rename as renamePure, type SessionSummary } from '@cc/core'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
@@ -216,7 +216,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
   async markDone(sessionId) {
     const s = get().sessions[sessionId]
     const platform = get().platform
-    if (s?.state !== 'error' || !platform) return get().markRead(sessionId)
+    if (!s || !platform || doneMeans(s) !== 'clearError') return get().markRead(sessionId)
     let result: { cleared: boolean; newer: boolean }
     try {
       result = await platform.agents.clearError(sessionId, s.lastSeq)

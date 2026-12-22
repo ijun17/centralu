@@ -264,6 +264,7 @@ export class SessionsMock {
         return { session: { ...s }, resumed: false, reason: 'This session cannot be resumed' }
       }
       s.live = true
+      this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
     },
     resumeSession: async (sessionId: string) => {

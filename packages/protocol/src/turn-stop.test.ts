@@ -60,6 +60,11 @@ describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
     expect(cases.map(([state, reason]) => [state, reason, inboxListing({ state, interruption: reason && { reason, at } })])).toEqual(cases)
   })
 
+  it('is always a session with an open card, whatever state and stop it rests in', () => {
+    expect(inboxListing({ state: 'idle', pendingQuestions: [{}], interruption: { reason: 'quit', at } })).toBe('always')
+    expect(inboxListing({ state: 'working', pendingApproval: {} })).toBe('always')
+  })
+
   it('the text of an error is one bounded line without the stderr of the tool', () => {
     expect(failureExcerpt('it broke. stderr: noise')).toBe('it broke.')
     expect(failureExcerpt('x'.repeat(5000))).toHaveLength(600)

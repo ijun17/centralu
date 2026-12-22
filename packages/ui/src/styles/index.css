@@ -1087,7 +1087,7 @@
   padding-top: 0;
   padding-bottom: 1px;
 }
-.cc-mark[data-look='answering'] > .cc-chip {
+.cc-mark[data-look='working'] > .cc-chip {
   border: 2px solid var(--color-ink-muted);
 }
 .cc-mark[data-look='waiting'] > .cc-chip {
@@ -1103,7 +1103,7 @@
   background-color: var(--color-surface-selected);
 }
 
-.cc-panel[data-look='answering'] {
+.cc-panel[data-look='working'] {
   border-color: var(--color-line-answering);
   box-shadow:
     0 0 0 0.5px var(--color-line-answering),

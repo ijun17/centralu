@@ -4,16 +4,18 @@ import { expect, test, type Page, type PageScreenshotOptions } from '@playwright
 import { addSessionPanels, newSession, setup } from './project-screen.js'
 import { screenshots, useScheme } from './screenshots.js'
 
-type Look = 'idle' | 'answering' | 'stopped' | 'waiting'
+type Look = 'finished' | 'working' | 'stopped' | 'waiting'
 
 const CASES: { name: string; look: Look; patch: Record<string, unknown>; approval?: true }[] = [
-  { name: 'idle', look: 'idle', patch: { state: 'idle' } },
-  { name: 'a finished turn (waiting_input)', look: 'idle', patch: { state: 'waiting_input' } },
-  { name: 'working', look: 'answering', patch: { state: 'working' } },
+  { name: 'idle', look: 'finished', patch: { state: 'idle' } },
+  { name: 'a finished turn (waiting_input)', look: 'finished', patch: { state: 'waiting_input' } },
+  { name: 'working', look: 'working', patch: { state: 'working' } },
   { name: 'error', look: 'stopped', patch: { state: 'error' } },
-  { name: 'limited', look: 'stopped', patch: { state: 'limited' } },
+  { name: 'an unread usage limit', look: 'stopped', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'limit', at: 1 } } },
+  { name: 'a read usage limit', look: 'finished', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'limit', at: 1 } } },
+  { name: 'a read network failure', look: 'finished', patch: { state: 'error', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'network', at: 1 } } },
   { name: 'an unread interruption', look: 'stopped', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'quit', at: 1 } } },
-  { name: 'a read interruption', look: 'idle', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
+  { name: 'a read interruption', look: 'finished', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
   { name: 'waiting_approval', look: 'waiting', patch: { state: 'waiting_approval' }, approval: true },
   { name: 'an open question', look: 'waiting', patch: { state: 'idle', pendingQuestions: [{ requestId: 'q-look', questions: [] }] } },
 ]
@@ -22,8 +24,8 @@ const LOOKS: Record<
   Look,
   { width: string; style: string; panelStyle: string; line: 'signal' | 'muted' | 'faint-line'; chip: 'floor' | 'selected' }
 > = {
-  idle: { width: '1px', style: 'solid', panelStyle: 'solid', line: 'faint-line', chip: 'floor' },
-  answering: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'muted', chip: 'floor' },
+  finished: { width: '1px', style: 'solid', panelStyle: 'solid', line: 'faint-line', chip: 'floor' },
+  working: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'muted', chip: 'floor' },
   stopped: { width: '2px', style: 'dashed', panelStyle: 'dashed', line: 'signal', chip: 'selected' },
   waiting: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'signal', chip: 'selected' },
 }
@@ -127,9 +129,9 @@ export function sessionLookTests() {
         await expect(panel).toBeVisible()
         const c = await colours(page)
         const panelLine = (look: Look, tokens: Awaited<ReturnType<typeof colours>>) => {
-          if (scheme === 'light' && look === 'idle') return 'rgb(212, 212, 212)'
-          if (scheme === 'light' && look === 'answering') return 'rgb(158, 158, 158)'
-          return tokens[look === 'idle' ? 'lineStrong' : LOOKS[look].line]
+          if (scheme === 'light' && look === 'finished') return 'rgb(212, 212, 212)'
+          if (scheme === 'light' && look === 'working') return 'rgb(158, 158, 158)'
+          return tokens[look === 'finished' ? 'lineStrong' : LOOKS[look].line]
         }
 
         for (const { name, look, patch } of CASES) {

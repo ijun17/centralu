@@ -9,7 +9,7 @@ import { Segmented } from '../../../components/Segmented.jsx'
 export function ConfirmHandoff({
   name,
   tool,
-  dead,
+  toolStuck,
   backgroundTasks,
   working,
   assistant = false,
@@ -19,7 +19,7 @@ export function ConfirmHandoff({
   name: string
   tool: ToolName
   assistant?: boolean
-  dead: boolean
+  toolStuck: boolean
   backgroundTasks: number
   working: boolean
   onConfirm: (tool: ToolName, deleteOld: boolean) => void
@@ -28,7 +28,7 @@ export function ConfirmHandoff({
   const tools = useTools()
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
   const runs = useRunsTool(tool)
-  const [heirTool, setHeirTool] = useState<ToolName>(dead || !runs ? otherTool : tool)
+  const [heirTool, setHeirTool] = useState<ToolName>(toolStuck || !runs ? otherTool : tool)
   const picked = heirOf(tools, heirTool, tool)
   const [deleteOld, setDeleteOld] = useState(true)
   const deletesFile = useDeletesConversationFile(tool)

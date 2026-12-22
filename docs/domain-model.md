@@ -109,5 +109,6 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 
 Every change of state goes through the transition table in `packages/protocol/src/session-state.ts`, and the host runs the same rules on its copy (`core/session/state-parity.test.ts`).
 
-- The UI never works out a session's state with conditions of its own.
+- The UI never works out a session's state with conditions of its own. Every mark, list, count and button reads `packages/core/src/session/attention.ts`: what waits on the person, how the session looks, what Done does, and whether a hand-off suggests another tool.
+- A stop with a known cause (network, usage limit, quit) waits on the person until it is read, whatever state its turn ended in: its mark goes with its Inbox row, and the note in the session stays. An error with no known cause waits until Done.
 - An approval or question request applies in any state: it is a fact the host received, not an inference.

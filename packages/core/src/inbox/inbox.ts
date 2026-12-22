@@ -1,6 +1,7 @@
-import { inboxListing, needsAnswer, turnStop, type Interruption, type SessionState } from '@cc/protocol/client'
+import { turnStop } from '@cc/protocol/client'
+import { waitsFor } from '../session/attention.js'
 import type { SessionSummary } from '../session/reducer.js'
-import { isUnread, type ReadTracked } from '../unread/unread.js'
+import { isUnread } from '../unread/unread.js'
 
 export type InboxCandidate = Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'state' | 'waitingSince' | 'lastSeq' | 'lastReadSeq'> &
   Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'lastError'>> & {
@@ -76,12 +77,7 @@ export function proposalCandidates(pending: readonly PendingProposal[]): InboxCa
 
 export type InboxItem = InboxCandidate & { waitingSince: number; unread: boolean }
 
-export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null } & ReadTracked): boolean {
-  const listing = inboxListing(s)
-  return listing === 'always' || (listing === 'unread' && isUnread(s))
-}
-
-const isListed = (c: InboxCandidate): boolean => c.arrival !== undefined || isListedWaiting(c)
+const isListed = (c: InboxCandidate): boolean => c.arrival !== undefined || waitsFor(c) !== null
 
 export function buildInbox(candidates: readonly InboxCandidate[], now: number): InboxItem[] {
   return candidates
@@ -94,8 +90,8 @@ export type WaitingCounts = { total: number; answers: number; stops: number }
 
 export function countWaiting(candidates: readonly InboxCandidate[]): WaitingCounts {
   const listed = candidates.filter(isListed)
-  const answers = listed.filter(needsAnswer).length
-  return { total: listed.length, answers, stops: listed.filter((c) => !c.arrival).length - answers }
+  const waiting = (kind: 'answer' | 'look') => listed.filter((c) => waitsFor(c) === kind).length
+  return { total: listed.length, answers: waiting('answer'), stops: waiting('look') }
 }
 
 export type Arrival = { what: string; sharedCause: boolean }
