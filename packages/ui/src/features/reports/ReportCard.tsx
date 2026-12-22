@@ -101,7 +101,7 @@ export function ReportCard({ report, onOpen, leaving = false }: { report: Report
           )}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
-          <span className="line-clamp-2 text-sm font-medium text-ink">{report.title}</span>
+          <span className="line-clamp-2 min-h-[2lh] text-sm font-medium text-ink [overflow-wrap:anywhere]">{report.title}</span>
           <span className="truncate text-xs text-ink-faint">
             <Origin report={report} />
           </span>

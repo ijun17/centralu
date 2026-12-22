@@ -55,6 +55,24 @@ test('a card per report, newest first, opens full size and comes back to all rep
   await expect(page.getByTestId('report-title')).toHaveText('Sales by region')
 })
 
+test('cards are equally tall in every row of the grid, whatever the title and with no picture', async ({ page }) => {
+  await page.setViewportSize({ width: 860, height: 1000 })
+  await start(page, [
+    { id: '2026-12-14-one', title: 'GPU memory', ago: HOUR },
+    { id: '2026-12-14-two', title: 'What the payment retries cost in staging, by store', ago: 2 * HOUR },
+    { id: '2026-12-14-long', title: `Sales, ${'week by week and store by store, '.repeat(6)}with the raw numbers`, ago: 3 * HOUR },
+    { id: '2026-12-14-word', title: 'a-title-that-is-one-single-word-'.repeat(4), ago: 4 * HOUR },
+    { id: '2026-12-14-short', title: 'Costs', ago: 5 * HOUR },
+  ])
+  const cards = page.getByTestId('report-card').getByRole('button', { name: /ago$/ })
+  await expect(cards).toHaveCount(5)
+  await expect(page.getByTestId('report-poster').or(page.getByTestId('report-preview'))).toHaveCount(5)
+  const boxes = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ y, height }) => ({ y: Math.round(y), height: Math.round(height) })))
+  expect(new Set(boxes.map((b) => b.y)).size).toBeGreaterThan(1)
+  expect(new Set(boxes.map((b) => b.height)).size).toBe(1)
+  await screenshots(page, 'report-grid-titles')
+})
+
 const page_ = (title: string, accent: string, bars: number[]) =>
   `<!doctype html><title>${title}</title><body style="margin:0;font:15px system-ui;background:#fbfaf7;color:#1d1d1f"><main style="padding:40px 56px"><h1 style="margin:0">${title}</h1><div style="display:flex;gap:14px;align-items:flex-end;height:240px;margin-top:32px">${bars.map((h) => `<div style="flex:1;height:${h}%;background:${accent};border-radius:6px 6px 0 0"></div>`).join('')}</div></main></body>`
 
