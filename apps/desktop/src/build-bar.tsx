@@ -79,7 +79,7 @@ export function RestartKeeperDialog({ loses, onCancel, onConfirm }: { loses: str
         <Button variant="ghost" onClick={onCancel}>
           Not now
         </Button>
-        <Button variant="danger" data-testid="confirm-restart-keeper-yes" onClick={onConfirm}>
+        <Button variant="primary" data-testid="confirm-restart-keeper-yes" onClick={onConfirm}>
           Restart
         </Button>
       </div>
