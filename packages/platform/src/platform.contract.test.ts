@@ -305,6 +305,12 @@ describe.each([
     expect(found?.name).toBe('my session')
   })
 
+  it('archiving a session nobody waits for loses nothing', async () => {
+    const p = await aProject()
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    expect(await h.platform.agents.archiveLosses(s.id)).toEqual([])
+  })
+
   it('markRead does not move backward', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
