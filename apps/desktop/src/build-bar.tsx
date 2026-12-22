@@ -1,4 +1,4 @@
-import { ShellBanner } from '@cc/ui'
+import { Button, ShellBanner } from '@cc/ui'
 import { DesktopDialog } from './dialog-layer.js'
 import type { ShellHostBuild } from '@cc/platform/tauri'
 import { olderBuildText, type BuildBar } from '../../../packages/platform/src/tauri/switch-plan.js'
@@ -83,13 +83,9 @@ export function RestartKeeperDialog({ loses, onCancel, onConfirm }: { loses: str
         <button className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink" onClick={onCancel}>
           Not now
         </button>
-        <button
-          className="rounded-md border border-line-strong bg-danger-bg px-3 py-1 text-sm text-danger hover:border-danger"
-          data-testid="confirm-restart-keeper-yes"
-          onClick={onConfirm}
-        >
+        <Button variant="danger" data-testid="confirm-restart-keeper-yes" onClick={onConfirm}>
           Restart
-        </button>
+        </Button>
       </div>
     </DesktopDialog>
   )

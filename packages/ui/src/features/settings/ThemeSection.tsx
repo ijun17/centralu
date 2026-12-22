@@ -209,9 +209,9 @@ function ThemeFileRow({
           >
             Show in {fileManager}
           </button>
-          <button type="button" className="text-ink-faint hover:text-danger" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
+          <Button variant="danger" size="sm" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
             Delete
-          </button>
+          </Button>
         </span>
       </div>
       {problems.length > 0 && (

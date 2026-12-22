@@ -27,7 +27,8 @@ describe('Button', () => {
   })
 
   it('wears the danger colour only as danger, and no frame as ghost', () => {
-    expect(buttonClass({ variant: 'danger' })).toContain('text-danger')
+    expect(buttonClass({ variant: 'danger' }).split(' ')).toEqual(expect.arrayContaining(['bg-(--danger-fill)', 'text-white', 'enabled:hover:bg-(--danger-fill-hover)']))
+    expect(buttonClass({ variant: 'danger', shape: 'pill' })).not.toContain('bg-surface-hover')
     for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
     expect(buttonClass({ variant: 'ghost' }).split(' ')).not.toContain('border')
   })

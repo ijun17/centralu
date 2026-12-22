@@ -30,7 +30,7 @@ export function AssistantSkills() {
           <div className="flex items-center gap-2">
             <span className="readout min-w-0 truncate text-sm text-ink">{s.name}</span>
             <Button
-              variant="ghost"
+              variant="danger"
               size="sm"
               className="ml-auto shrink-0"
               data-testid={`delete-skill-${s.name}`}

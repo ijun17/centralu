@@ -12,7 +12,7 @@ const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: strin
   secondary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
   quiet: { rest: 'border border-line text-ink-muted', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
   subtle: { rest: 'border border-line text-ink-faint', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
-  danger: { rest: 'border border-line-strong bg-danger-bg text-danger', hover: 'enabled:hover:border-danger' },
+  danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
   ghost: { rest: 'text-ink-faint', ink: 'enabled:hover:text-ink' },
   choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-pressed:disabled:opacity-100', hover: 'enabled:hover:bg-surface-selected' },
 }
@@ -34,7 +34,7 @@ export function buttonClass({
 }: { variant?: ButtonVariant; size?: ButtonSize; shape?: ButtonShape; onRaised?: boolean } = {}): string {
   const { rest, ink = '', hover = '' } = VARIANT[variant]
   const fill = variant === 'primary' ? (onRaised ? 'bg-surface-floor' : 'bg-surface-raised') : ''
-  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
+  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' || variant === 'danger' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
   return `transition disabled:opacity-50 ${rest} ${ink} ${fill} ${look}`.replace(/\s+/g, ' ').trim()
 }
 

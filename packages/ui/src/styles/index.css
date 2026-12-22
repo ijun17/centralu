@@ -148,6 +148,11 @@
   --tracking-caps: 0.2em;
 }
 
+:root {
+  --danger-fill: #cf222e;
+  --danger-fill-hover: color-mix(in oklab, var(--danger-fill) 82%, #000);
+}
+
 [data-testid='session-view'] {
   --color-surface-floor: var(--color-surface-reading);
   --color-surface-raised: var(--color-surface-reading-raised);
@@ -321,6 +326,7 @@
   --color-diff-add-bg: #d1f5d8;
   --color-diff-del: #a1001f;
   --color-diff-del-bg: #ffe1e1;
+  --danger-fill: #a1001f;
   --color-danger: #a1001f;
   --color-danger-bg: #ffe1e1;
 

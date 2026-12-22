@@ -10,7 +10,7 @@ What every screen of Centralu follows. The values are tokens in `packages/ui/src
 - **An approval has its own fill on the session mark** (`mark-waiting`, a token a theme sets), with its letter in `ink-signal`.
 - **A star and background work are faint marks**: a star after the name, a dot on the session mark, both `ink-faint`, as neither asks anything of the person.
 - **Dashed without white means it failed and nothing waits**: a failed tool call or background task is dashed in gray.
-- **No other hues.** The only colors are the diff's green and red (inside a diff only), `danger` (what destroys something or failed to go through), the focus ring and the selection, the terminal's ANSI palette, file-kind icons and Windows' close button under the pointer. `tooling/styles.test.ts` fails on any other chromatic hex.
+- **No other hues.** The only colors are the diff's green and red (inside a diff only), `danger` (the words for what is lost or failed to go through) with `--danger-fill` (the button that destroys), the focus ring and the selection, the terminal's ANSI palette, file-kind icons and Windows' close button under the pointer. `tooling/styles.test.ts` fails on any other chromatic hex.
 
 Surfaces climb from the floor up: `surface-floor` (the conversation), `surface-side` (sidebar, top bar), `surface-raised` (what rests on the floor), `surface-selected` (a picked option), `surface-hover` (hover, pressed, the person's bubble).
 
@@ -94,6 +94,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 10. States
 
 - **Hover**: a translucent `surface-hover` and the ink one step up, never white.
+- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation, or a delete that does not ask first. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside or takes back something that is not lost.
 - **Pressed, open**: `surface-hover`, held while what it opened is open.
 - **Selected**: `surface-selected` and `ink`; a picked option in a waiting card adds the white edge.
 - **Disabled**: `opacity-50` and no hover, one fade everywhere, held by the shared components.

@@ -94,15 +94,9 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
             >
               Replace
             </button>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink-signal"
-              onClick={() => void write(null)}
-              disabled={busy}
-              data-testid="secret-clear"
-            >
+            <Button variant="danger" size="sm" className="shrink-0" onClick={() => void write(null)} disabled={busy} data-testid="secret-clear">
               Clear
-            </button>
+            </Button>
           </>
         )}
       </div>
