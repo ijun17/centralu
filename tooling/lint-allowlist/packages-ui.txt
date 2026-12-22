@@ -41,7 +41,7 @@ packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/no-misused-promises
 packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/git/diff.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assertion 3
+packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/grid/GridView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/grid/drop.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/inbox/Inbox.tsx @typescript-eslint/no-unsafe-type-assertion 1
@@ -121,12 +121,11 @@ packages/ui/src/features/settings/UpdatesSection.tsx @typescript-eslint/unbound-
 packages/ui/src/features/settings/apply-update.ts @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/settings/apply-update.ts @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/no-non-null-assertion 3
-packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/unbound-method 4
+packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/sidebar/GridButton.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/Sidebar.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/sidebar/apps/AppRow.test.tsx @typescript-eslint/no-unnecessary-type-assertion 3
 packages/ui/src/features/sidebar/apps/AppRow.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/sidebar/apps/UserAppSessions.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/sidebar/layout.ts @typescript-eslint/consistent-type-assertions 1
 packages/ui/src/features/sidebar/layout.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/sidebar/project/ProjectBlock.tsx @typescript-eslint/unbound-method 2
@@ -168,9 +167,8 @@ packages/ui/src/store/sessionList.ts @typescript-eslint/no-unsafe-type-assertion
 packages/ui/src/store/sessions/answers.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/store/sessions/focus.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/sessions/handoff.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/store/sessions/lifecycle.ts @typescript-eslint/no-non-null-assertion 6
-packages/ui/src/store/sessions/process.ts @typescript-eslint/no-non-null-assertion 5
-packages/ui/src/store/sessions/process.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/ui/src/store/sessions/lifecycle.ts @typescript-eslint/no-non-null-assertion 4
+packages/ui/src/store/sessions/process.ts @typescript-eslint/no-non-null-assertion 4
 packages/ui/src/store/sessions/send.ts @typescript-eslint/no-non-null-assertion 6
 packages/ui/src/store/sessions/send.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/ui/src/store/sessions/send.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -188,7 +186,7 @@ packages/ui/src/store/store-projects.test.ts @typescript-eslint/no-unnecessary-t
 packages/ui/src/store/store-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 16
 packages/ui/src/store/store.ts @typescript-eslint/consistent-type-assertions 8
 packages/ui/src/store/store.ts @typescript-eslint/no-unnecessary-type-assertion 10
-packages/ui/src/store/store.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/ui/src/store/store.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/store/transcript.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/ui/src/store/transcript.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/transcript.ts @typescript-eslint/no-unsafe-type-assertion 9

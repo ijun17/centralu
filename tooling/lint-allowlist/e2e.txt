@@ -33,7 +33,6 @@ e2e/fixtures/sidebar-selection.ts @typescript-eslint/no-unnecessary-type-asserti
 e2e/fixtures/virtual-copy.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/inline-views.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/panel-commands.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
-e2e/perf-memory.mts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/perf-typing.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/project-screen.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/public-apps.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
