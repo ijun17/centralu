@@ -248,6 +248,12 @@ describe('ChatRow: tool cards', () => {
     expect(text).toBe('Read')
   })
 
+  it.each(['/repo/src/a.ts', `/repo/packages/${'deep/'.repeat(12)}a.ts`])('links the file an opened card names, however long its path: %s', (path) => {
+    const opened = render(<ChatRow item={tool({ tool: 'Read', title: `Read: ${path}`, paths: [path] })} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    expect(testIds(opened.html)).toContain('file-link')
+    expect(opened.text).toContain(`Read: ${path}`)
+  })
+
   it('puts a closed steps drawer under a card that launched a subagent, and under no other', () => {
     const launch = row(tool({ tool: 'Agent', title: 'Explore the repo', callId: 'c1' }))
     expect(testIds(launch.html)).toEqual(['tool-card', 'tool-card-toggle', 'subagent-steps', 'subagent-steps-toggle'])

@@ -181,7 +181,15 @@ function ToolCard({
     () => titlePieces(item.title, item.paths, projectRoot),
     [item.title, item.paths, projectRoot],
   )
-  const linked = pieces.some((p) => p.ref)
+  const words = pieces.map((p, i) =>
+    p.ref ? (
+      <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
+        {p.text}
+      </FileLink>
+    ) : (
+      <span key={i}>{p.text}</span>
+    ),
+  )
   const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
   const showInput =
     !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
@@ -229,17 +237,7 @@ function ToolCard({
 
       {!call && open && item.title !== item.tool && !showInput && (
         <p className="readout break-words border-t border-line px-3 py-2 text-xs text-ink-muted" data-testid="tool-card-title">
-          {linked
-            ? pieces.map((p, i) =>
-                p.ref ? (
-                  <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-                    {p.text}
-                  </FileLink>
-                ) : (
-                  <span key={i}>{p.text}</span>
-                ),
-              )
-            : item.title}
+          {words}
         </p>
       )}
 
@@ -250,7 +248,7 @@ function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {item.title}
+            {words}
           </pre>
         </div>
       )}
