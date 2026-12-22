@@ -29,7 +29,7 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A framed text button: `Button`: one brightness for every frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
+A text button: `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers or a file offered to add; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -38,6 +38,7 @@ A framed text button: `Button`: one brightness for every frame, and `primary`, a
 | `shape` | frame, pill |  | `pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer |
 | `keyHint` |  |  | A pill’s key, drawn before the label and kept while busy |
 | `onRaised` |  |  | On a raised card: `primary` fills with the floor so it still reads as a button |
+| `aria-pressed` |  |  | A `ghost` that is on is held filled, a `choice` that is picked stays selected |
 | `busy, busyText` |  |  | The action is running: disabled, so a second press cannot start it twice, with `busyText` in place of the label |
 | `className` |  |  | Placement only: a colour or a size there competes with the variant’s |
 
@@ -53,6 +54,72 @@ Don’t:
 - Cancel on a button that halts work in progress (an install, a sign-in): it reads Stop; Cancel belongs to the dialog (design-system.md §11)
 
 Drawn by: design-system.md §11, design-system.md §10, design-system.md §1. A copy of its look fails guard/hand-made-looks (button).
+
+## CheckRow
+
+`packages/ui/src/components/CheckRow.tsx`
+
+A choice to tick: `CheckRow`; `danger` when ticking it destroys something: red only while ticked
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `checked` | false, true |  |  |
+| `danger` | false, true | false |  |
+| `danger` |  |  | Ticking it destroys something: red only while it is ticked |
+| `hint` |  |  | A fainter line under the words: the path it is about, or what follows from it |
+
+States drawn: disabled; hover and focus are live on the page.
+
+Do:
+- What the choice is about stands under its words (design-system.md §11)
+
+Don’t:
+- Red before it is ticked: nothing is at risk yet (design-system.md §11)
+
+Drawn by: design-system.md §11. A copy of its look fails guard/hand-made-looks (input).
+
+## Dialog, DialogPanel
+
+`packages/ui/src/components/Dialog.tsx`
+
+A dialog that asks: `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `error` | undefined, The project could not be renamed. |  |  |
+| `title` |  |  | The question, and the dialog’s accessible name |
+| `action` |  |  | The one button beside Cancel: `primary`, or `danger` when the press destroys something |
+| `error` |  |  | Why the action failed, in the body above the buttons |
+| `onSubmit` |  |  | Enter in a field, with an action of type `submit` |
+| `align` | center, top |  | `top` for a dialog that grows while it is filled in |
+| `DialogPanel` |  |  | Its look alone, without the layer over the window |
+
+Do:
+- The press that destroys is the red fill, and repeats the verb of the title (design-system.md §10, ux-writing.md §1.11)
+
+Don’t:
+- Lines between the title, the body and the buttons: space sets them apart (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §10. A copy of its look fails guard/hand-made-looks (dialog).
+
+## Disclosure
+
+`packages/ui/src/components/Disclosure.tsx`
+
+Words that fold or show what is under them: `Disclosure`, with a `Fold` under it
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `open` | false, true |  |  |
+| `open` |  |  | The chevron turns, and `aria-expanded` says it; what it opens is a `Fold` under it |
+
+Do:
+- The words say what is folded, not only "More" (design-system.md §11)
+
+Don’t:
+- A fold drawn by hand: no `aria-expanded`, and a chevron that does not turn (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails guard/hand-made-looks (button).
 
 ## EmptyState
 
@@ -144,6 +211,32 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails guard/hand-made-looks (menu).
 
+## OptionRow
+
+`packages/ui/src/components/OptionRow.tsx`
+
+A row to pick from a list (a past conversation, a branch, a command, a suggestion): `OptionRow`: one height and corner, a fill for the pointer, for the keys (`active`) and for the pick (`selected`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `selected` | false, true |  |  |
+| `active` | false, true | false |  |
+| `selected` |  |  | The picked one: it stays filled, and says so as `aria-pressed` |
+| `active` |  |  | The row the keys are on, while the keyboard stays in a field |
+| `role` | option |  | In a listbox under a field (the command palette, suggestions): out of the Tab order |
+| `hint` |  |  | A fainter second line |
+| `onClick` |  |  | Left out, the row is a line to read: nothing to press |
+
+States drawn: disabled; hover and focus are live on the page.
+
+Do:
+- When it was, or where it is, stands under the name (design-system.md §11)
+
+Don’t:
+- A row drawn by hand: its fills for the pointer, the keys and the pick drift apart (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §10. A copy of its look fails guard/hand-made-looks (button).
+
 ## Pill
 
 `packages/ui/src/components/Pill.tsx`
@@ -174,7 +267,7 @@ Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A c
 
 `packages/ui/src/components/Popover.tsx`
 
-A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
+A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -184,6 +277,7 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `trigger` |  |  | The button that opens it: a press on it is not outside, and Escape gives it the keyboard back |
 | `onClose` |  |  | Escape, a press outside, the window losing focus, or a window opening over the screen |
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
+| `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role |
 | `className` |  |  | Its width only |
 
 Do:
