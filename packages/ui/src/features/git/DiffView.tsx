@@ -107,7 +107,9 @@ export function DiffView({
         {failure && <LoadFailed className="p-3" what={failure.what} error={failure.error} onRetry={failure.onRetry} testId="diff-failed" />}
         <div ref={rowsRef} className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
           {virtualRows.map((v) => {
-            const { kind, body } = rows[v.index]!
+            const row = rows[v.index]
+            if (!row) return null
+            const { kind, body } = row
             const i = v.index
             if (kind === 'file') {
               const label = diffFileLabel(body)

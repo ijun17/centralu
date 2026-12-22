@@ -16,7 +16,6 @@ import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage } from './Sett
 export function AppsPage() {
   const catalog = useAppCatalog()
   const projects = useStore((s) => s.projects)
-  const projectIds = Object.keys(catalog.byProject)
   return (
     <SettingsPage
       testId="settings-apps"
@@ -30,10 +29,10 @@ export function AppsPage() {
       )}
       {catalog.external.length > 0 && (
         <div className="space-y-6" data-testid="settings-external-apps">
-          {projectIds.map((pid) => (
+          {Object.entries(catalog.byProject).map(([pid, apps]) => (
             <SettingsGroup key={pid} title={projectLabelOf(projects, pid)}>
               <ul className="divide-y divide-line">
-                {catalog.byProject[pid]!.map((a) => (
+                {apps.map((a) => (
                   <ExternalAppRow key={a.key} app={a} />
                 ))}
               </ul>
@@ -48,8 +47,8 @@ export function AppsPage() {
               </ul>
             </SettingsGroup>
           )}
-          {Object.keys(catalog.byMachine).map((machine) => (
-            <MachineAppsGroup key={machine} machine={machine} apps={catalog.byMachine[machine]!} />
+          {Object.entries(catalog.byMachine).map(([machine, apps]) => (
+            <MachineAppsGroup key={machine} machine={machine} apps={apps} />
           ))}
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isRecord } from '@cc/protocol/client'
 import { isCovered, type CoveringLayers } from '../../store/layers.js'
 import { composingKey, letterOf } from '../../app/keys.js'
 
@@ -51,8 +52,8 @@ function approvalComboOf(
 }
 
 export function composerOf(target: EventTarget | null): string | null {
-  const el = target as HTMLElement | null
-  return el?.dataset?.composerSession ?? null
+  const id = isRecord(target) && isRecord(target.dataset) ? target.dataset.composerSession : null
+  return typeof id === 'string' ? id : null
 }
 
 export function useComposerFocused(sessionId: string): boolean {

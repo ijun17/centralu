@@ -73,7 +73,7 @@ function BranchList({
 }: {
   title: string
   branches: GitBranch[]
-  onPick: (b: string) => void
+  onPick: (b: string) => Promise<void>
 }) {
   if (branches.length === 0) return null
   return (
@@ -88,7 +88,9 @@ function BranchList({
               className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-sm transition-colors ${
                 b.current ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
-              onClick={() => !b.current && onPick(b.name)}
+              onClick={() => {
+                if (!b.current) void onPick(b.name)
+              }}
               data-testid={`branch-${b.name}`}
             >
               <span className="w-2.5 shrink-0 text-center text-2xs text-ink-faint">

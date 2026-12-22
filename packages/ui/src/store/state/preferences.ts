@@ -30,7 +30,7 @@ export type PreferencesSlice = {
   loadSleepPolicy(): Promise<void>
   setSleepAfter(afterMinutes: number | null): Promise<void>
   applyAgentVersions(machine?: string | null): Promise<void>
-  setPrefs(patch: UiPreferencesPatch): Promise<void>
+  setPrefs: (patch: UiPreferencesPatch) => Promise<void>
   refreshPrefs(): Promise<void>
   applyUpdate(): Promise<void>
   applyUpdateNow(): Promise<string | null>

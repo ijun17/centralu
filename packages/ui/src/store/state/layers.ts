@@ -27,7 +27,7 @@ export type LayersSlice = {
   settingsOpen: boolean
   settingsRequest: { category: string; at: number } | null
   openSettingsAt(category: string): void
-  openFile(path: string, projectId?: string | null, sessionId?: string | null): void
+  openFile: (path: string, projectId?: string | null, sessionId?: string | null) => void
   revealFile(path: string, projectId?: string | null, sessionId?: string | null): Promise<void>
   openGit(path?: string, staged?: boolean): void
   openCommit(sha: string): void
@@ -37,5 +37,5 @@ export type LayersSlice = {
   togglePalette(open?: boolean): void
   toggleUsage(open?: boolean): void
   toggleSettings(open?: boolean): void
-  setToast(msg: string | null, action?: ToastAction): void
+  setToast: (msg: string | null, action?: ToastAction) => void
 }
