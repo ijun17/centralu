@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toSnap } from './UsageDonuts.jsx'
+import { toSnap } from './useUsageGroups.js'
 
 describe('toSnap — whether a tool reports limits (#1616)', () => {
   it('is never only for the host’s own mark that the tool has no way to report them', () => {
