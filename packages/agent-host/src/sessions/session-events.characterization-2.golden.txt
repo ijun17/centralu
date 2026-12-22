@@ -3,6 +3,7 @@
 cardRests.forget("id1")
 store.sessions.upsertSession("<session id1 idle {\"context\":null,\"externalId\":\"ext-1\"}>")
 emit({"reason":"resumed","sessionId":"id1","state":"idle","type":"state_change"})
+hostCards.raiseHostAsks("id1")
 mail.view.mailPoke("id1")
 ## the set-aside handle speaks
 turnContinue.observe({"decision":"allow","requestId":"r9","sessionId":"id1","type":"approval_resolved"})
@@ -19,6 +20,7 @@ compactEvent({"decision":"allow","requestId":"r9","sessionId":"id1","type":"appr
 contextAtRequest("id1")
 context.contextMeter.observe({"decision":"allow","requestId":"r9","sessionId":"id1","type":"approval_resolved"}, "<session id1 idle {\"context\":null,\"externalId\":\"ext-1\"}>", false)
 mail.view.mailPoke("id1")
+restartPolicy.applyDeferredRestart("id1")
 turnContinue.observe({"ended":[{"description":"task t2","id":"t2","kind":"shell","status":"completed"}],"live":[],"sessionId":"id1","type":"background_tasks"})
 restartPolicy.endingSaid({"ended":[{"description":"task t2","id":"t2","kind":"shell","status":"completed"}],"live":[],"sessionId":"id1","type":"background_tasks"})
 launches.rememberBackgroundTasks("<session id1 idle {\"context\":null,\"externalId\":\"ext-1\"}>")
