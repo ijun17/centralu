@@ -179,6 +179,33 @@ describe('copyTree — the ordinary copy after a clone stops partway (#167)', ()
     await copyTree(project, worktree, { clone: async () => false })
     expect(realpathSync.native(join(worktree, 'linked'))).toBe(realpathSync.native(join(worktree, 'packages', 'a')))
   })
+
+  it('never writes a folder through a link that is already in the copy', async () => {
+    const outside = outsideDir()
+    writeFileSync(join(outside, 'app.conf'), 'theirs')
+    mkdirSync(join(root, 'src', 'local'), { recursive: true })
+    writeFileSync(join(root, 'src', 'local', 'app.conf'), 'mine')
+    mkdirSync(join(root, 'dst'))
+    linkDir(outside, join(root, 'dst', 'local'))
+
+    await expect(copyTree(join(root, 'src'), join(root, 'dst'), { clone: async () => false })).rejects.toThrow(/Cannot overwrite non-directory/)
+    expect(readFileSync(join(outside, 'app.conf'), 'utf8')).toBe('theirs')
+  })
+
+  itSymlink('replaces a link that is already in the copy', async () => {
+    const outside = outsideDir()
+    writeFileSync(join(outside, 'app.conf'), 'theirs')
+    mkdirSync(join(root, 'src'))
+    writeFileSync(join(root, 'src', 'app.conf'), 'mine')
+    symlinkSync('app.conf', join(root, 'src', 'alias.conf'))
+    mkdirSync(join(root, 'dst'))
+    for (const name of ['app.conf', 'alias.conf']) symlinkSync(join(outside, 'app.conf'), join(root, 'dst', name))
+
+    await copyTree(join(root, 'src'), join(root, 'dst'), { clone: async () => false })
+    expect(readFileSync(join(outside, 'app.conf'), 'utf8')).toBe('theirs')
+    expect(lstatSync(join(root, 'dst', 'app.conf')).isFile()).toBe(true)
+    expect(readFileSync(join(root, 'dst', 'alias.conf'), 'utf8')).toBe('mine')
+  })
 })
 
 describe('readTextFile — image previews', () => {
@@ -520,10 +547,11 @@ describe('a project beside a folder whose name differs only in case', () => {
   itApartByCase('Given a path that names the sibling When it is listed, written or moved Then only the project itself is ever used', async ({ project, sibling }) => {
     const listed = await listDir(project, '../Proj').catch(() => [])
     expect(listed.map((e) => e.name)).not.toContain('theirs.txt')
-    await importFile(project, '../Proj', 'planted.txt', Buffer.from('x')).catch(() => undefined)
     await moveEntry(project, '../Proj/theirs.txt', 'sub').catch(() => undefined)
     await moveEntry(project, 'mine.txt', '../Proj').catch(() => undefined)
     await expect(readTextFile(project, '../Proj/theirs.txt')).rejects.toThrow()
+    await expect(importFile(project, '../Proj', 'planted.txt', Buffer.from('x'))).rejects.toThrow(/outside the project/i)
+    expect(readdirSync(project).sort()).toEqual(['mine.txt', 'sub'])
     expect(readdirSync(sibling)).toEqual(['theirs.txt'])
   })
 
@@ -553,6 +581,18 @@ describe('a project beside a folder whose name differs only in case', () => {
     expect((await dropEscapingLinks(project, project)).sort()).toEqual(['away', 'later'])
     expect(lstatSync(join(project, 'kept')).isSymbolicLink()).toBe(true)
     await expect(dropEscapingLinks(project, sibling)).rejects.toThrow(/outside the project/i)
+  })
+
+  itApartByCase('Given a project with links to the sibling When it is copied Then nothing of the sibling comes along', async ({ project, sibling }) => {
+    const copy = outsideDir()
+    mkdirSync(join(sibling, 'sub'))
+    symlinkSync(join(sibling, 'theirs.txt'), join(project, 'file'))
+    linkDir(join(sibling, 'sub'), join(project, 'folder'))
+    await copyTree(project, copy, { clone: async () => false })
+    linkDir(join(sibling, 'sub'), join(copy, 'late'))
+
+    expect(await dropEscapingLinks(copy, copy, project)).toContain('late')
+    expect(readdirSync(copy).sort()).toEqual(['mine.txt', 'sub'])
   })
 })
 
