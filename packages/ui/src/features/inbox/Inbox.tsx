@@ -125,7 +125,7 @@ export function Inbox() {
         role="dialog"
         aria-label="Inbox"
         inert={leaving}
-        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 max-h-[min(37.5rem,calc(100vh/var(--text-zoom)-3.5rem))] focus:outline-none`}
+        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 ${wide || covered ? 'h-[min(47.5rem,80vh/var(--text-zoom),100vh/var(--text-zoom)-3.5rem)]' : 'max-h-[min(37.5rem,calc(100vh/var(--text-zoom)-3.5rem))]'} focus:outline-none`}
         style={room === null ? undefined : { maxWidth: room }}
         data-testid="inbox"
         header={<InboxHeader count={items.length + mailWaiting(mail)} choices={choices} done={doneByKey(onRow) !== undefined} />}

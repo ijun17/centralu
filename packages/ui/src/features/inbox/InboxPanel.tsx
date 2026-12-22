@@ -20,7 +20,7 @@ export function InboxPanel({
   ...rest
 }: { layout: (typeof INBOX_LAYOUTS)[number]; header: ReactNode; list: ReactNode; pane: ReactNode } & Omit<ComponentPropsWithRef<'div'>, 'children'>) {
   const paneBox = (
-    <div className="relative min-h-105 min-w-0 flex-1" data-testid="inbox-right">
+    <div className="relative min-h-0 min-w-0 flex-1" data-testid="inbox-right">
       <div className="absolute inset-0 flex flex-col">{pane}</div>
     </div>
   )
@@ -32,7 +32,7 @@ export function InboxPanel({
     >
       {layout !== 'covered' && header}
       {layout === 'wide' ? (
-        <div className="flex min-h-105 flex-1" data-testid="inbox-split">
+        <div className="flex min-h-0 flex-1" data-testid="inbox-split">
           <div className="flex w-80 shrink-0 flex-col border-r border-line">{list}</div>
           {paneBox}
         </div>

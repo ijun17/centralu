@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 const PARSER = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
@@ -424,22 +425,68 @@ test('Mail: a pile of mail scrolls inside the panel, and nothing else on screen 
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
 })
 
-test('Mail: on a tall window the panel stops at 600px, at any text zoom, and the list scrolls inside it', async ({ page }) => {
+const boxOf = (page: Page, testId: string) => page.getByTestId(testId).evaluate((el) => {
+  const { top, bottom, height } = el.getBoundingClientRect()
+  return { top, bottom, height, view: window.innerHeight }
+})
+
+for (const [width, height, textSize] of [[1400, 1200, 1], [1400, 1200, 1.25], [1400, 800, 1], [1400, 480, 1.25], [800, 720, 1], [800, 300, 1.25]] as const) {
+  test(`Inbox: with its pane open the panel is 80% of the window and at most 760px, however many rows wait, and stays inside the window, at ${width}×${height} and text size ${textSize} (#2985)`, async ({ page }) => {
+    await setup(page)
+    await page.setViewportSize({ width, height })
+    await page.evaluate((z) => (window as any).__store.getState().setPrefs({ textSize: z }), textSize)
+    const wanted = Math.min(760 * textSize, height * 0.8, height - 56 * textSize)
+    const id = await seed(page, { from: PARSER, body: 'Question' })
+    const openPane = async () => {
+      await page.getByTestId('counter').click()
+      if (width < 880 * textSize) await page.getByTestId(`mail-waiting-${id}`).click()
+      await expect(page.getByTestId('mail-reply')).toBeVisible()
+    }
+    const measure = async () => {
+      await expect.poll(async () => Math.abs((await boxOf(page, 'inbox')).height - wanted)).toBeLessThanOrEqual(1)
+      const panel = await boxOf(page, 'inbox')
+      expect(panel.bottom).toBeLessThanOrEqual(panel.view)
+      expect((await boxOf(page, `mail-done-${id}`)).bottom).toBeLessThanOrEqual(panel.bottom)
+    }
+    await openPane()
+    await measure()
+    for (let i = 0; i < 40; i++) await seed(page, { from: PARSER, body: `Question ${i}` })
+    await expect(page.getByTestId('count-waiting')).toHaveText('41')
+    await measure()
+  })
+}
+
+test('Inbox: with its pane open the panel keeps its height as a row leaves, and the list alone follows its rows (#2985)', async ({ page }) => {
   await setup(page)
-  await page.setViewportSize({ width: 1400, height: 1200 })
-  for (let i = 0; i < 40; i++) await seed(page, { from: PARSER, body: `Question ${i}` })
-  for (const zoom of [1, 1.25]) {
-    await page.evaluate((z) => (window as any).__store.getState().setPrefs({ textSize: z }), zoom)
-    await page.getByTestId('counter').click()
-    const list = page.getByTestId('inbox-list')
-    await expect(list).toBeVisible()
-    const height = (await page.getByTestId('inbox').boundingBox())!.height
-    expect(height).toBeLessThanOrEqual(600 * zoom + 1)
-    expect(height).toBeGreaterThan(600 * zoom - 2)
-    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('inbox')).toBeHidden()
-  }
+  await page.setViewportSize({ width: 1400, height: 900 })
+  const first = await seed(page, { from: PARSER, body: 'Question 1' })
+  await seed(page, { from: PARSER, body: 'Question 2' })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId('mail-reply')).toBeVisible()
+  const before = await boxOf(page, 'inbox')
+  expect(before.height).toBeCloseTo(720, 0)
+  await page.evaluate((id) => (window as any).__mock.mail.done(id), first)
+  await expect(page.getByTestId(`mail-waiting-${first}`)).toHaveCount(0)
+  expect((await boxOf(page, 'inbox')).height).toBe(before.height)
+  await page.setViewportSize({ width: 800, height: 900 })
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox-list')).toBeVisible()
+  expect((await boxOf(page, 'inbox')).height).toBeLessThan(300)
+})
+
+test('Inbox: a reply longer than its box leaves the mail above it more than half of the pane (#2985)', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await seed(page, { from: PARSER, body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the mail`).join('\n\n') })
+  await page.getByTestId('counter').click()
+  const reply = page.getByTestId('mail-reply')
+  await reply.fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the reply`).join('\n'))
+  await expect.poll(async () => (await boxOf(page, 'mail-reply')).height).toBe(160)
+  expect(await reply.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  const [body, pane] = [await boxOf(page, 'mail-message'), await boxOf(page, 'inbox-right')]
+  expect(body.height).toBeGreaterThan(pane.height / 2)
+  await screenshots(page, 'inbox-long-reply')
 })
 
 test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under All mail, newest first', async ({ page }) => {
