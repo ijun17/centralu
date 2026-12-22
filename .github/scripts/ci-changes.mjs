@@ -9,7 +9,7 @@ const REMOTE_NODE_READ = [
   /^packages\/(agent-host|protocol|common)\//,
   /^tooling\/(launcher-|key-pairing-vector)/,
   /^packaging\/remote-runtime\.json$/,
-  /^tooling\/(test-shards\.ts|test-durations\.json)$/,
+  /^tooling\/(test-shards\.ts|test-durations\.json|test-host-process\.ts)$/,
   /^vitest\.config\.ts$/,
   /^tooling\/(aliases|vitest-data-dir|vitest-stall-setup|vitest-stall-watch|vitest-tmp-root|test-timing)\.ts$/,
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
@@ -31,7 +31,7 @@ const SCREEN_INPUTS = [
   /^\.centralu\/apps\/project-board\/(ui\/|runtime\/mcp-app\.js$)/,
   /^scripts\/e2e-web-server\.mjs$/,
 ]
-const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout)\.ts$/]
+const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout|test-host-process)\.ts$/]
 const EVERYTHING = [
   /(^|\/)tsconfig[^/]*\.json$/,
   /(^|\/)package\.json$/,

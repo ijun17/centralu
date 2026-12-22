@@ -1,4 +1,3 @@
-import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -11,24 +10,18 @@ import { whichTool } from '../packages/agent-host/src/env-path.js'
 import { toolExecutable } from '../packages/agent-host/src/tool-launch.js'
 import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { rpc } from '../packages/agent-host/src/lifecycle/host-process.test-helpers.js'
-import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
+import { startHostProcess, type HostProcess } from './test-host-process.js'
 import { SLOW } from './test-timing.js'
 
-const ROOT = join(import.meta.dirname, '..')
 const dirs: string[] = []
-const hosts: ChildProcess[] = []
+const hosts: HostProcess[] = []
 const fresh = () => {
   const d = mkdtempSync(join(tmpdir(), 'centralu-store-copy-'))
   dirs.push(d)
   return d
 }
 afterEach(async () => {
-  for (const h of hosts.splice(0)) {
-    if (h.exitCode !== null) continue
-    const exited = new Promise((r) => h.once('exit', r))
-    h.kill('SIGKILL')
-    await exited
-  }
+  for (const h of hosts.splice(0)) await h.kill('SIGKILL')
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -97,23 +90,12 @@ describe('the fence', () => {
     mkdirSync(project.path, { recursive: true })
     const fence = agentFence(join(work, 'fence'), home)
     const token = 'store-copy-token-0123456789abcdef'
-    const host = spawn(process.execPath, ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--db', db, '--port', '0', '--without-user-settings'], {
-      cwd: ROOT,
-      env: { ...fencedEnv(process.env, fence), CC_DATA_DIR: dataDir, HOME: home, CC_HOST_TOKEN: token, ...TEST_HOST_ENV },
-      stdio: ['ignore', 'pipe', 'pipe'],
+    const host = startHostProcess({
+      args: ['--db', db, '--port', '0', '--without-user-settings'],
+      env: { ...fencedEnv(process.env, fence), CC_DATA_DIR: dataDir, HOME: home, CC_HOST_TOKEN: token },
     })
     hosts.push(host)
-    let err = ''
-    host.stderr.on('data', (d: Buffer) => (err += String(d)))
-    const port = await new Promise<number>((resolve, reject) => {
-      let out = ''
-      host.stdout.on('data', (d: Buffer) => {
-        out += String(d)
-        const line = out.split('\n').find((l) => l.includes('"ready":true'))
-        if (line) resolve((JSON.parse(line) as { port: number }).port)
-      })
-      host.once('exit', (code) => reject(new Error(`the host exited (${code}) before its ready line:\n${err}`)))
-    })
+    const port = await host.ready
     await rpc(port, token, 'projects.setTrusted', { projectId: project.id, trusted: true })
     await rpc(port, token, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' }).catch(() => {})
     await expect.poll(() => stubStarts(fence).some((s) => s.name === 'claude' && s.argv.includes('--output-format')), { timeout: 30_000 * SLOW }).toBe(true)

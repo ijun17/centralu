@@ -4,7 +4,8 @@ import { scaffoldApp } from '../../packages/agent-host/src/apps/external/app-tem
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
-import { freePort, homeEnv, spawnHost, type SpawnedHost } from './real-host.js'
+import { freePort, homeEnv, readyHost, type RealHost } from './real-host.js'
+import { fromSource, startHostProcess } from '../../tooling/test-host-process.js'
 
 export const LINKED_TOKEN = 'e2e-linked-token'
 const LINKED_UI_ORIGIN = 'http://127.0.0.1:5179'
@@ -22,16 +23,16 @@ export function side(name: string): Side {
   return s
 }
 
-export type LinkedHost = { port: number } & SpawnedHost
+export type LinkedHost = RealHost
 
 export async function startLinkedHost(s: Side, port: number, link?: { port: number }, opts: { hubVersion?: string; agent?: 'replay'; token?: string; origin?: string; mail?: boolean } = {}): Promise<LinkedHost> {
-  const args = ['--import', 'tsx', 'e2e/fixtures/linked-host-main.ts', '--port', String(port), '--db', s.db, '--token', opts.token ?? LINKED_TOKEN]
+  const args = ['--port', String(port), '--db', s.db, '--token', opts.token ?? LINKED_TOKEN]
   if (link) args.push('--link', JSON.stringify({ id: MACHINE, name: 'Remote box', port: link.port, token: LINKED_TOKEN }))
   if (opts.hubVersion) args.push('--hub-version', opts.hubVersion)
   if (opts.agent) args.push('--agent', opts.agent)
   if (opts.mail) args.push('--mail')
-  const env = { CC_DATA_DIR: join(s.dir, 'data'), ...homeEnv(s.home), CC_HOST_ALLOWED_ORIGINS: opts.origin ?? LINKED_UI_ORIGIN }
-  return { port, ...(await spawnHost(args, env, 'linked host')) }
+  const env = { ...process.env, CC_DATA_DIR: join(s.dir, 'data'), ...homeEnv(s.home), CC_HOST_ALLOWED_ORIGINS: opts.origin ?? LINKED_UI_ORIGIN }
+  return readyHost(startHostProcess({ node: fromSource('e2e/fixtures/linked-host-main.ts'), args, env, what: 'the linked host' }))
 }
 
 export type LinkedPair = { hub: LinkedHost; remote: LinkedHost; hubSide: Side; remoteSide: Side; remotePort: number; cleanup(): Promise<void> }

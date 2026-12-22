@@ -953,6 +953,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
     'tooling/launcher-serve.test.ts': { why: CWD },
     'tooling/launcher-serve-detach.test.ts': { why: CWD },
     'tooling/launcher-serve-run.test.ts': { why: CWD },
+    'tooling/test-host-process.ts': { why: CWD },
   }
   const place = (p: string) => norm(p).replace(/(.)\/$/, '$1')
   const outside = (at: string) => !tracked.has(at) && (at === '.' || at.startsWith('..') || !OWN.test(`${at}/`))

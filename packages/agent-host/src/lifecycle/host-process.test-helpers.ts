@@ -1,4 +1,3 @@
-import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +5,7 @@ import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { startHostProcess, type HostProcess } from '../../../../tooling/test-host-process.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 
@@ -13,15 +13,10 @@ export const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 export const MAIN = 'packages/agent-host/src/main.ts'
 export const posix = process.platform !== 'win32'
 
-const started: ChildProcess[] = []
+const started: HostProcess[] = []
 const dirs: string[] = []
 export async function endHosts(): Promise<void> {
-  for (const p of started.splice(0)) {
-    if (p.exitCode !== null || p.signalCode !== null) continue
-    const exited = new Promise((r) => p.once('exit', r))
-    p.kill('SIGKILL')
-    await exited
-  }
+  for (const host of started.splice(0)) await host.kill('SIGKILL')
   for (const d of dirs.splice(0)) await removeTree(d)
 }
 
@@ -44,7 +39,7 @@ export function setup() {
   }
 }
 
-export function env(s: ReturnType<typeof setup>, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+export function env(s: ReturnType<typeof setup>, extra: Record<string, string> = {}) {
   return { ...withoutPath(process.env), PATH: process.env.PATH, CC_DATA_DIR: s.dir, SHELL: s.shell, APPDATA: s.appData, ...TEST_HOST_ENV, ...extra }
 }
 
@@ -53,28 +48,9 @@ export function withoutPath(e: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}) {
-  const p = spawn(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', ...args], {
-    cwd: ROOT,
-    env: env(s, extra),
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
-  started.push(p)
-  let out = ''
-  let err = ''
-  p.stderr.on('data', (d: Buffer) => (err += String(d)))
-  const exited = new Promise<number | null>((resolve) => p.once('exit', (code) => resolve(code)))
-  const ready = new Promise<number>((resolve, reject) => {
-    p.stdout.on('data', (d: Buffer) => {
-      out += String(d)
-      const line = out
-        .split('\n')
-        .map((l) => l.trim())
-        .find((l) => l.includes('"ready":true') && l.endsWith('}'))
-      if (line) resolve((JSON.parse(line) as { port: number }).port)
-    })
-    void exited.then((code) => reject(new Error(`the host exited (${code}) before its ready line:\n${err}`)))
-  })
-  return { p, ready, exited }
+  const host = startHostProcess({ args: ['--db', s.db, '--port', '0', ...args], env: env(s, extra) })
+  started.push(host)
+  return { p: host.child, ready: host.ready, exited: host.exited }
 }
 
 export const settle = (ms: number) => new Promise((r) => setTimeout(r, ms))

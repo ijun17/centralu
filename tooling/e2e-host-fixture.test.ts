@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { freePort, hostCall, spawnHost, startHost, workspace } from '../e2e/fixtures/real-host.js'
+import { freePort, hostCall, startHost, workspace } from '../e2e/fixtures/real-host.js'
+import { startHostProcess } from './test-host-process.js'
 import { alive } from '../packages/agent-host/src/process.test-helpers.js'
 
 describe('a real host the e2e starts', () => {
@@ -22,11 +23,12 @@ describe('a real host the e2e starts', () => {
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const win = process.platform === 'win32'
-const READY = `console.log(JSON.stringify({ ready: true })); setInterval(() => {}, 1000)`
+const STAND_IN = { node: ['-e', `console.log(JSON.stringify({ ready: true })); setInterval(() => {}, 1000)`], args: [], env: { ...process.env, CC_DATA_DIR: '' } }
 
 describe.skipIf(win)('a host an e2e started and stopped with SIGSTOP', () => {
   it('is ended by kill, which asks for SIGTERM: the stop does not hold it back', async () => {
-    const host = await spawnHost(['-e', READY], {}, 'stand-in host')
+    const host = startHostProcess(STAND_IN)
+    await host.ready
     try {
       host.child.kill('SIGSTOP')
       await host.kill()
@@ -38,8 +40,9 @@ describe.skipIf(win)('a host an e2e started and stopped with SIGSTOP', () => {
 
   it('is ended with the worker that started it, when that worker ends without stopping it', async () => {
     const script = `
-      import { spawnHost } from './e2e/fixtures/real-host.ts'
-      const host = await spawnHost(['-e', ${JSON.stringify(READY)}], {}, 'stand-in host')
+      import { startHostProcess } from './tooling/test-host-process.ts'
+      const host = startHostProcess(${JSON.stringify({ ...STAND_IN, env: {} })})
+      await host.ready
       console.log('host ' + host.child.pid)
       host.child.kill('SIGSTOP')
       process.exit(0)
