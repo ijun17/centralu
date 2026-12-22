@@ -194,6 +194,21 @@ describe('mail to a session whose tool is signed out here (owner, #2813)', () =>
     expect(w.store.mailbox.messages.feedOf(at(B), { limit: 1 })).toEqual([])
   })
 
+  it.each(['ask', 'note'] as const)('a reply of kind %s is refused in the words of a send, the ask stays owed, and an answer still goes in', async (kind) => {
+    const { w, signIns, detects, found } = signedOutWorld()
+    const id = sentId((await w.tool(B, 'send', { to: A, text: 'Which branch?', kind: 'ask' })).text)
+    signIns.observe(outFor(B))
+    found.loggedIn = false
+    expect(await w.tool(A, 'reply', { mailId: id, kind, text: 'main or next?' })).toEqual(await w.tool(A, 'send', { to: B, text: 'main or next?', kind }))
+    expect((await w.tool(A, 'reply', { mailId: 'm_none', kind, text: 'main or next?' })).text).not.toContain('signed out')
+    expect(detects).toEqual([true, false, false])
+    expect(w.store.mailbox.messages.feedOf(at(B), { limit: 5 }).map((m) => m.body)).toEqual(['Which branch?'])
+    expect(w.row(id, at(A))).toMatchObject({ settled: null })
+    expect((await w.tool(A, 'reply', { mailId: id, kind: 'answer', text: 'main' })).isError).toBeFalsy()
+    expect(w.store.mailbox.messages.feedOf(at(B), { limit: 1 })).toMatchObject([{ body: 'main' }])
+    expect(w.row(id, at(A))?.settled).not.toBeNull()
+  })
+
   it('goes when the detect asked again finds the tool signed in, and asks no detect for a tool never found signed out', async () => {
     const { w, signIns, detects } = signedOutWorld()
     expect((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).isError).toBeFalsy()

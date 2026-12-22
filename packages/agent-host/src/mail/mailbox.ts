@@ -171,11 +171,16 @@ export class Mailbox {
     return { target, other, ...said(this.records, from, target, input) }
   }
 
+  replyGoesTo(from: string, input: ReplyInput, other = this.replyOf(from, input).other): string {
+    if (senderKind(other) !== 'app') return this.writable(from, this.heir(other))
+    if (input.kind !== 'answer') throw refused({ why: 'app_takes_answers' })
+    return other
+  }
+
   reply(from: string, input: ReplyInput & { id?: string }): { message: StoredMail; answers: MailRow; to: string } & Ending {
     const r = this.replyOf(from, input)
-    const app = senderKind(r.other) === 'app'
-    if (app && input.kind !== 'answer') throw refused({ why: 'app_takes_answers' })
-    const to = app ? r.other : this.writable(from, this.heir(r.other))
+    const to = this.replyGoesTo(from, input, r.other)
+    const app = senderKind(to) === 'app'
     return this.run(() => {
       const now = this.now()
       const message = this.put(
