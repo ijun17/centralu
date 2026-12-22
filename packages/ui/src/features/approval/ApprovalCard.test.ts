@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApprovalDetail, NO_PATH, MACHINE_CHANGE, ASSISTANT_CHANGE, UNKNOWN_CARD } from '@cc/protocol'
-import { approvalCardCovered, approvalKeyAction, offersAlways } from './ApprovalCard.jsx'
+import { offersAlways } from './ApprovalCard.jsx'
+import { approvalCardCovered, approvalKeyAction } from './approvalKeys.js'
 
 const key = (
   k: string,

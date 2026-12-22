@@ -8,7 +8,7 @@ import {
   type ChatAttachment,
   type Draft,
 } from '../../store/store.js'
-import { approvalCardCovered } from '../approval/ApprovalCard.jsx'
+import { approvalCardCovered } from '../approval/approvalKeys.js'
 import { CloseIcon, PlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { AttachmentStrip } from './chat-rows/attachments.jsx'

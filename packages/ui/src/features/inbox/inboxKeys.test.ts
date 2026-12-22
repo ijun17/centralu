@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
 import { isTextEntry, pressesItself } from '../../app/keys.js'
-import { approvalCardCovered, approvalKeyAction } from '../approval/ApprovalCard.jsx'
+import { approvalCardCovered, approvalKeyAction } from '../approval/approvalKeys.js'
 import { composerFocusAnswer } from '../session/composerFocus.js'
 
 const key = (
