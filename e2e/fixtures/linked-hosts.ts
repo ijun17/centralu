@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { appTemplateDir } from '../../packages/agent-host/src/apps/external/discovery.js'
 import { scaffoldApp } from '../../packages/agent-host/src/apps/external/app-template.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { freePort, homeEnv, spawnHost, type SpawnedHost } from './real-host.js'
+import { removeTree } from '../../tooling/remove-tree.js'
 
 export const LINKED_TOKEN = 'e2e-linked-token'
 const LINKED_UI_ORIGIN = 'http://127.0.0.1:5179'
@@ -63,8 +64,8 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
     async cleanup() {
       await pair.hub.kill()
       await pair.remote.kill()
-      rmSync(hubSide.dir, { recursive: true, force: true })
-      rmSync(remoteSide.dir, { recursive: true, force: true })
+      await removeTree(hubSide.dir)
+      await removeTree(remoteSide.dir)
     },
   }
   return pair

@@ -90,6 +90,6 @@ test('9 sessions streaming over the socket, one of them open', async ({ page, br
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })

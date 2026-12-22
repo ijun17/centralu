@@ -3,6 +3,7 @@ import { realOs } from '../os/real.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { aliases } from '../../../../tooling/aliases.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { shower } from './assistant-commands.test-helpers.js'
 
 const { env, files, paths, processes } = realOs()
 const { join } = paths.path
@@ -27,6 +28,15 @@ let dir: string | undefined
 afterEach(async () => {
   if (dir) await removeTree(dir)
   dir = undefined
+})
+
+it.each([
+  ['the same 100 seconds', '1767000000500', '1767000000900'],
+  ['two sides of a 100 second boundary', '1767000099900', '1767000100300'],
+])('numbers the ids of two versions kept in %s the same (#2870)', (_, first, second) => {
+  const show = shower()
+  expect(show(`${first}-0123456789abcdef`)).toBe('id1-id2')
+  expect(show(`${second}-fedcba9876543210`)).toBe('id3-id4')
 })
 
 it('a name-filtered run with -u leaves the golden file as it was and says to run the whole file', () => {

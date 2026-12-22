@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { Menu } from '../../components/Menu.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
 import {
@@ -22,15 +22,16 @@ export function useModels(
   live: boolean,
   machine: string | null = null,
   agentVersion: string | null = null,
-): { models: ModelOption[]; reason?: string } {
+): { models: ModelOption[]; reason?: string; loading: boolean; reload: () => Promise<void> } {
   const platform = usePlatform()
 
   const read = useLoad(() => platform.agents.models(tool, machine), [platform, tool, machine], [live, agentVersion])
-  return useMemo(() => {
+  const shown = useMemo(() => {
     if (read.error !== null) return { models: read.data?.models ?? [], reason: read.error }
     if (!read.data) return NO_MODELS
     return { models: read.data.models, reason: read.data.supported ? undefined : read.data.reason }
   }, [read.data, read.error])
+  return { ...shown, loading: read.loading, reload: read.reload }
 }
 
 const NO_MODELS: { models: ModelOption[]; reason?: string } = { models: [] }
@@ -119,7 +120,7 @@ export function SessionSettings({
   const compactPlatform = usePlatform()
   const machine = useStore((s) => s.sessions[sessionId]?.machine ?? null)
   const agentVersion = useStore((s) => s.sessions[sessionId]?.agentVersion ?? null)
-  const { models, reason } = useModels(tool, live, machine, agentVersion)
+  const { models, reason, loading, reload } = useModels(tool, live, machine, agentVersion)
   const caps = useCapabilities(tool, machine)
   const verbosities = caps?.verbosities ?? NO_LEVELS
   const toolLabel = useToolMeta(tool).label
@@ -132,6 +133,12 @@ export function SessionSettings({
   useEffect(() => {
     onOpenChange?.(open)
   }, [open, onOpenChange])
+  const readMissingModels = useEffectEvent(() => {
+    if (!loading && (reason !== undefined || models.length === 0)) void reload()
+  })
+  useEffect(() => {
+    if (open) readMissingModels()
+  }, [open])
   const close = useCallback(() => setOpen(false), [])
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
 

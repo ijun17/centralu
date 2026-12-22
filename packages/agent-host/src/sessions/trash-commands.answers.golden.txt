@@ -11,9 +11,9 @@ Sessions (delete_archived deletes one for good):
 Kept app runs (only delete_all_archived deletes these):
 - "Notes · agent 10:00" of the app "Notes": 1 message, 40 B, kept <date>
 Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):
-- "Steps away" [id3]: 2 steps in 1 run, 220 B, moved <date>
+- "Steps away" [id2]: 2 steps in 1 run, 220 B, moved <date>
 Sessions holding subagent steps that archive_subagent_steps can move to the session archive:
-- "Busy one" [id5]: 3 steps in 1 run, 330 B
+- "Busy one" [id3]: 3 steps in 1 run, 330 B
 
 ## restore_subagent_steps and archive_subagent_steps > move a session's subagent steps to the session archive and back, with no card
 > centralu {"action":"archive_subagent_steps","args":{"sessionId":"id1"}}
@@ -37,8 +37,8 @@ Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 ## the Assistant's sessions archive > refuses before moving anything: itself, an id no session has, a bad id
 > sessions {"action":"archive","args":{"sessionId":"id1"}}
 <! Not archived: no session you can see has the id "id1".
-> sessions {"action":"archive","args":{"sessionId":"id3"}}
-<! Not archived: no session you can see has the id "id3".
+> sessions {"action":"archive","args":{"sessionId":"id2"}}
+<! Not archived: no session you can see has the id "id2".
 > sessions {"action":"archive","args":{"sessionId":"../x"}}
 <! Not archived: a session is named by its id, and no session you can see matches "../x".
 
@@ -46,12 +46,12 @@ Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 > sessions {"action":"archive","args":{"sessionId":"id1"}}
 < Archived "Busy" (id1); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
+> sessions {"action":"archive","args":{"sessionId":"id2"}}
+< Archived "Lead" (id2); it stays readable by its id, though find no longer lists or searches it.
+Next: sessions(action="read", args={sessionId: "id2"}) still reads it.
 > sessions {"action":"archive","args":{"sessionId":"id3"}}
-< Archived "Lead" (id3); it stays readable by its id, though find no longer lists or searches it.
+< Archived "Child" (id3); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id3"}) still reads it.
-> sessions {"action":"archive","args":{"sessionId":"id5"}}
-< Archived "Child" (id5); it stays readable by its id, though find no longer lists or searches it.
-Next: sessions(action="read", args={sessionId: "id5"}) still reads it.
 
 ## delete_archived > asks naming the session, what it holds and that it cannot be undone, then deletes it for good on Allow
 > centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
@@ -68,7 +68,7 @@ Next: sessions(action="read", args={sessionId: "id5"}) still reads it.
 < Asked the person to delete "A" from the archive (a card in their window). You are told when they answer; end your turn.
 ? card: Delete the archived session "A" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
 ! notice: centralu(action="delete_archived") ended after the person's card: Deleted "A" [id1] for good.
-> centralu {"action":"delete_archived","args":{"sessionId":"id3"}}
+> centralu {"action":"delete_archived","args":{"sessionId":"id2"}}
 < Asked the person to delete "B" from the archive (a card in their window). You are told when they answer; end your turn.
 ? card: Delete the archived session "B" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
 ! notice: centralu(action="delete_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.

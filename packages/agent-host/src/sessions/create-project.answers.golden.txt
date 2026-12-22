@@ -40,7 +40,7 @@
 > centralu {"action":"create_project","args":{"name":"auto"}}
 < Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 > centralu {"action":"create_project","args":{"name":"ask","parent":"  "}}
-< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/ask". Start work in it with sessions(action="create", args={project: "id3", task: "…"}).
+< Made the project ask (p_id2), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/projects/ask". Start work in it with sessions(action="create", args={project: "id2", task: "…"}).
 
 ## create_project (the Assistant) > auto: create_project follows the caller preset on every call
 > centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}

@@ -61,6 +61,6 @@ test('a written answer in the reply box reaches the session as the answer to tha
   } finally {
     await relay.close()
     if (host) await host.kill('SIGTERM')
-    ws.cleanup()
+    await ws.cleanup()
   }
 })

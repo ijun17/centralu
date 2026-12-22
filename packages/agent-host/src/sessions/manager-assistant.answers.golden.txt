@@ -38,11 +38,11 @@
 > sessions {"action":"stop","args":{"sessionId":"id1"}}
 <! Not stopped: no session you can see has the id "id1".
 > sessions {"action":"find"}
-< ct-XXXXXX (p_s3) · this machine · trusted
-  "New session" (s4) · resting
+< ct-XXXXXX (p_s2) · this machine · trusted
+  "New session" (s3) · resting
 no project · this machine
   "Assistant" (id1) · resting · you
-Next: sessions(action="read", args={sessionId: "s4"}) reads one.
+Next: sessions(action="read", args={sessionId: "s3"}) reads one.
 > centralu {"action":"list_projects"}
 <! Nothing changed: This host has no window calls to make.
 
@@ -81,17 +81,17 @@ Next: sessions(action="read", args={sessionId: "s1", around: 1}) opens it there.
 ## an ordinary session's tools (#320) > answers a name with the sessions it reads of that name, and reads an archived one by its id
 > sessions {"action":"read","args":{"sessionId":"sibling"}}
 <! Not read: a session is named by its id. Sessions matching "sibling":
-- "sibling" (s3) · working · id1
+- "sibling" (s2) · working · id1
 Instead: sessions(action="find", args={words: "sibling"}) lists the sessions you can read.
 > sessions {"action":"read","args":{"sessionId":"other-project"}}
 <! Not read: a session is named by its id. Sessions matching "other-project":
-- "other-project" (s6) · working · id4
+- "other-project" (s4) · working · id3
 Instead: sessions(action="find", args={words: "other-project"}) lists the sessions you can read.
 > sessions {"action":"read","args":{"sessionId":"Assistant"}}
 <! Not read: a session is named by its id, and no session you can see matches "Assistant".
 Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions you can read.
-> sessions {"action":"read","args":{"sessionId":"id7"}}
-< "gone work" (id7), archived:
+> sessions {"action":"read","args":{"sessionId":"id5"}}
+< "gone work" (id5), archived:
 {"ts":"<date>","role":"user","text":"the gone words"}
 {"ts":"<date>","role":"assistant","text":"echo:the gone words"}
 
@@ -118,11 +118,11 @@ Arguments:
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
 Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
 > sessions {"action":"create","args":{"task":"do the work","project":"ct-XXXXXX"}}
-< Started "do the work" (s3) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "s3"}). For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "s3"}).
+< Started "do the work" (s2) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s3.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "s2"}). For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "s2"}).
 
 ## the Assistant > sessions create in a project — runs the model and effort named, with no code intelligence, and takes no difficulty or lsp
 > sessions {"action":"create","args":{"task":"hard work","project":"ct-XXXXXX","model":"opus","effort":"max"}}
-< Started "hard work" (s3) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "s3"}). For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "s3"}).
+< Started "hard work" (s2) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s3.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "s2"}). For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "s2"}).
 > sessions {"action":"create","args":{"task":"typed work","project":"ct-XXXXXX","difficulty":"heavy"}}
 <! Wrong arguments for sessions create: difficulty: not an argument. Nothing ran.
 
@@ -160,7 +160,7 @@ no project · this machine
   "Assistant" (s5) · resting · you
 Next: sessions(action="read", args={sessionId: "s2"}) reads one.
 > mail {"action":"send","args":{"to":"id6","text":"give it a try","kind":"note"}}
-< Sent to "New session" (s4) as hub-s9.m_id7, a note. It needs no answer.
+< Sent to "New session" (s4) as hub-s8.m_id7, a note. It needs no answer.
 
 ## the Assistant's app guide and settings (#30) > app guide — takes no args and gives the whole guide; an argument is answered with its usage
 > app {"action":"guide"}
@@ -340,21 +340,21 @@ Example: app(action="guide")
 ## the Assistant's app guide and settings (#30) > sessions model — a session's change of its child and grandchild names it to the screen and is not the project's choice
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"low"}}
 < Changed: "New session" (id1). The person's window shows it too.
-> sessions {"action":"model","args":{"sessionId":"id3","effort":"low"}}
-< Changed: "New session" (id3). The person's window shows it too.
-> sessions {"action":"model","args":{"sessionId":"id5","effort":"high"}}
-<! Not changed: "New session" (id5) is not below you; the person started it: only the person or the Assistant changes its model.
+> sessions {"action":"model","args":{"sessionId":"id2","effort":"low"}}
+< Changed: "New session" (id2). The person's window shows it too.
+> sessions {"action":"model","args":{"sessionId":"id3","effort":"high"}}
+<! Not changed: "New session" (id3) is not below you; the person started it: only the person or the Assistant changes its model.
 Instead: ask the person.
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
 <! Not changed: a session does not change its own model or effort.
-Instead: mail the session that started you, mail(action="send", args={to: "id5", kind: "ask", text: "…"}), or ask the person.
+Instead: mail the session that started you, mail(action="send", args={to: "id3", kind: "ask", text: "…"}), or ask the person.
 
 ## the Assistant's app guide and settings (#30) > sessions model — a session archived in the middle leaves its starter above its child
 > sessions {"action":"archive","args":{"sessionId":"id1"}}
 < Archived "New session" (id1); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
-> sessions {"action":"model","args":{"sessionId":"id3","effort":"low"}}
-< Changed: "New session" (id3). The person's window shows it too.
+> sessions {"action":"model","args":{"sessionId":"id2","effort":"low"}}
+< Changed: "New session" (id2). The person's window shows it too.
 
 ## the Assistant's app guide and settings (#30) > sessions model — does not interrupt a working session's turn, and applies once it ends (#164)
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"low"}}

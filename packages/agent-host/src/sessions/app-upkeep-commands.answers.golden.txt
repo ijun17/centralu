@@ -1,7 +1,7 @@
 ## list_app_versions and restore_app_version > lists the kept versions of a user-folder app, newest first, and marks the code now
 > centralu {"action":"list_app_versions","args":{"app":"notes"}}
 < 1 kept version of "App notes" (id "notes") in the user folder, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):
-- "id1-id3": <date>, 1 file, <n> bytes; "started" (the code now)
+- "id1-id2": <date>, 1 file, <n> bytes; "started" (the code now)
 
 ## list_app_versions and restore_app_version > says a project app has no snapshots: its history is git, and restoring is done there
 > centralu {"action":"list_app_versions","args":{"app":"inner","project":"id1"}}
@@ -10,11 +10,11 @@
 <! Nothing changed: "App inner" (id "inner") of the project "proj" is a project app: its history is git's, and restoring is done there.
 
 ## list_app_versions and restore_app_version > restores an older version, keeping the code it replaces as a version, with no card; refuses an unknown or current one
-> centralu {"action":"restore_app_version","args":{"app":"notes","id":"id1-id3"}}
+> centralu {"action":"restore_app_version","args":{"app":"notes","id":"id1-id2"}}
 < The code of "App notes" (id "notes") in the user folder is already that version; nothing was done.
 > centralu {"action":"restore_app_version","args":{"app":"notes","id":"nope"}}
 <! Nothing changed: "App notes" (id "notes") in the user folder has no kept version "nope"; list_app_versions names them.
-> centralu {"action":"restore_app_version","args":{"app":"notes","id":"id5-id6"}}
+> centralu {"action":"restore_app_version","args":{"app":"notes","id":"id3-id4"}}
 < Restored "App notes" (id "notes") in the user folder to the version of <date> ("started"). The code it had before is kept as a version, so restoring can be undone; the app restarts on the restored code once any call in progress finishes, and an open screen reopens on it. If that version asks for more than the person allowed, it asks them again.
 
 ## what a linked machine writes, and calls in progress > quotes a kept version's id and reason, and a commit's hash, on one line each: a host that puts a line break in them cannot forge a line

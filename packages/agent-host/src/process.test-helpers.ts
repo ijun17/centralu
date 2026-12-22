@@ -9,8 +9,10 @@ export const pidIn = (file: string, ms?: number): Promise<number> => fileHolding
 
 export const alive = (pid: number): boolean => pidAlive(pid)
 
+const UNTIL_THE_PARENT_IS_NO_SHELL = 'while read -r name < /proc/$$/comm && [ "$name" = sh ]; do :; done'
+
 export async function withZombie<T>(use: (ended: number, parent: number) => T | Promise<T>): Promise<T> {
-  const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  const parent = spawn('sh', ['-c', `${UNTIL_THE_PARENT_IS_NO_SHELL} & echo $!; exec sleep 30`], { stdio: ['ignore', 'pipe', 'ignore'] })
   try {
     const ended = Number((await new Promise<string>((resolve) => parent.stdout.once('data', (d: Buffer) => resolve(d.toString())))).trim())
     await eventually(() => readFileSync(`/proc/${ended}/stat`, 'utf8').split(') ').at(-1)?.[0] === 'Z')
