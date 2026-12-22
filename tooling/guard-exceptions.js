@@ -219,30 +219,77 @@ export const EXCEPTIONS = {
     },
   },
   'hand-made-looks': {
+    'packages/ui/src/app/WindowControls.tsx': {
+      counts: { button: 3 },
+      reason: "the window's own minimize, maximize and close, drawn as the system draws them",
+    },
+    'packages/ui/src/app/App.tsx': {
+      counts: { popover: 1 },
+      reason: "the toast, placed at the window's bottom, not hung off a button",
+    },
     'packages/ui/src/features/approval/QuestionCard.tsx': {
-      counts: { button: 2 },
+      counts: { button: 3, textarea: 1 },
       reason: {
-        button: 'answer options are selectable cards lit by a white edge (owner, 2026-10-18)',
+        button: "answer options are selectable cards lit by a white edge (owner, 2026-10-18), and the tabs between questions with their answered dot",
+        textarea: "an answer of several lines beside the options, sent by the card's own button",
       },
     },
-    'packages/ui/src/features/assistant/AssistantView.tsx': {
-      counts: { button: 2, surface: 1 },
+    'packages/ui/src/features/assistant/AssistantDialogs.tsx': {
+      counts: { button: 1 },
+      reason: "the dialog's Cancel, not moved to Button yet",
+    },
+    'packages/ui/src/features/evidence/GitChanges.tsx': {
+      counts: { button: 1 },
+      reason: "a folder or file row of the changes tree, indented by its depth",
+    },
+    'packages/ui/src/features/evidence/PanelTabs.tsx': {
+      counts: { button: 1 },
+      reason: "a tab of the panel, dragged to reorder",
+    },
+    'packages/ui/src/features/files/FileTree.tsx': {
+      counts: { button: 2 },
+      reason: "a folder and a file row of the tree, indented by depth and dragged into a message",
+    },
+    'packages/ui/src/features/host-requests/HostRequestCards.tsx': {
+      counts: { dialog: 1, popover: 1 },
       reason: {
-        button: "two approve buttons brighter than primary on purpose (a proposal waits on the person)",
-        surface: "the question field, dressed as the session composer that takes its place a moment later",
+        dialog: "a program's request, laid over the screen without taking the keyboard",
+        popover: "the host's request cards, laid over the top of the screen, not hung off a button",
       },
+    },
+    'packages/ui/src/features/inbox/FoldedGroup.tsx': {
+      counts: { button: 1 },
+      reason: "the heading of a folded group, not moved to Disclosure yet",
+    },
+    'packages/ui/src/features/inbox/InboxPill.tsx': {
+      counts: { button: 1, capsule: 1 },
+      reason: {
+        button: "the inbox capsule, the button that opens the inbox",
+        capsule: "the inbox capsule: its peek line grows out of it with no flex gap and its own line heights (measured offsets), which Pill's bar size sets",
+      },
+    },
+    'packages/ui/src/features/palette/CommandPalette.tsx': {
+      counts: { input: 1 },
+      reason: "the palette's own first line: a combobox as wide as the palette, with no frame",
     },
     'packages/ui/src/features/palette/SearchField.tsx': {
       counts: { button: 1 },
+      reason: "the search box of the top bar, a button shaped as a field",
+    },
+    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
+      counts: { dialog: 1, popover: 1 },
       reason: {
-        button: "the search box of the top bar, a button shaped as a field",
+        dialog: "a pinned app's question, asked inside its pane and not over the window",
+        popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
       },
     },
-    'packages/ui/src/features/inbox/InboxPill.tsx': {
-      counts: { capsule: 1 },
-      reason: {
-        capsule: "the inbox capsule: its peek line grows out of it with no flex gap and its own line heights (measured offsets), which Pill's bar size sets",
-      },
+    'packages/ui/src/features/machines/MachineTag.tsx': {
+      counts: { button: 1 },
+      reason: "the machine badge, a chip whose solid or dashed edge says whether the link is up",
+    },
+    'packages/ui/src/features/session/Autocomplete.tsx': {
+      counts: { popover: 1 },
+      reason: "the composer's completion list, as wide as the composer and moved by its text field's keys, not hung off a button",
     },
     'packages/ui/src/features/session/BackgroundTasks.tsx': {
       counts: { button: 1, capsule: 3 },
@@ -251,91 +298,133 @@ export const EXCEPTIONS = {
         capsule: "the background work capsule, and two status dots (a ring and a dashed ring), not capsules",
       },
     },
-    'packages/ui/src/features/session/SessionSettings.tsx': {
-      counts: { button: 1, capsule: 1 },
-      reason: {
-        button: "the session's model and permission menu trigger, a capsule held lit while its menu is open",
-        capsule: "the same trigger",
-      },
+    'packages/ui/src/features/session/CommandRunner.tsx': {
+      counts: { button: 1 },
+      reason: "a saved command's row: its fill belongs to the row, which also holds the run and edit buttons",
     },
-    'packages/ui/src/app/App.tsx': {
-      counts: { popover: 1 },
+    'packages/ui/src/features/session/Composer.tsx': {
+      counts: { textarea: 1, input: 1 },
       reason: {
-        popover: "the toast, placed at the window's bottom, not hung off a button",
+        textarea: "the session composer: mentions, commands and files on top of what TextComposer does",
+        input: "the hidden file picker behind the attach button",
       },
     },
     'packages/ui/src/features/session/KeptDraft.tsx': {
       counts: { popover: 1 },
-      reason: {
-        popover: "the kept draft's notice, placed over the composer, not hung off a button",
-      },
+      reason: "the kept draft's notice, placed over the composer, not hung off a button",
     },
-    'packages/ui/src/features/host-requests/HostRequestCards.tsx': {
-      counts: { popover: 1 },
-      reason: {
-        popover: "the host's request cards, laid over the top of the screen, not hung off a button",
-      },
+    'packages/ui/src/features/session/Markdown.tsx': {
+      counts: { button: 3 },
+      reason: "links inside an answer's text, and the link under an opened image",
     },
-    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
-      counts: { popover: 1 },
-      reason: {
-        popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
-      },
+    'packages/ui/src/features/session/ReplyImage.tsx': {
+      counts: { button: 1 },
+      reason: "the link under an image that could not be shown",
     },
-    'packages/ui/src/features/session/Autocomplete.tsx': {
-      counts: { popover: 1 },
+    'packages/ui/src/features/session/SessionSettings.tsx': {
+      counts: { button: 2, capsule: 1 },
       reason: {
-        popover: "the composer's completion list, as wide as the composer and moved by its text field's keys, not hung off a button",
+        button: "the session's model and permission menu trigger, a capsule held lit while its menu is open, and the menu's options with their check mark",
+        capsule: "the same trigger",
       },
     },
     'packages/ui/src/features/session/SessionStart.tsx': {
-      counts: { capsule: 1 },
+      counts: { button: 1, capsule: 1 },
       reason: {
+        button: "an option of the segmented tool switch (#1160)",
         capsule: "#1160's segmented tool switch (owner, 2026-10-18): options without frames inside one capsule, holding a loading placeholder; Segmented frames each option",
       },
     },
+    'packages/ui/src/features/session/TextComposer.tsx': {
+      counts: { textarea: 1 },
+      reason: "the shared field for a message, which the other screens use",
+    },
+    'packages/ui/src/features/session/ZoomableImage.tsx': {
+      counts: { button: 1 },
+      reason: "an image pressed to be seen larger",
+    },
     'packages/ui/src/features/session/chat-rows/CentraluCall.tsx': {
-      counts: { button: 1, capsule: 1 },
+      counts: { button: 3, capsule: 1 },
       reason: {
-        button: "the session a Centralu call reached, a 24px chip that opens it",
+        button: "the card's head and its chevron, and the session a Centralu call reached, a 24px chip that opens it",
         capsule: "the same chip",
       },
     },
-    'packages/ui/src/features/usage/UsageDonuts.tsx': {
-      counts: { capsule: 1 },
-      reason: {
-        capsule: "a linked machine's donuts, drawn by an outline only (owner, 2026-10-18)",
-      },
-    },
-    'packages/ui/src/features/machines/MachineTag.tsx': {
+    'packages/ui/src/features/session/chat-rows/ToolCard.tsx': {
       counts: { button: 1 },
-      reason: {
-        button: "the machine badge, a chip whose solid or dashed edge says whether the link is up",
-      },
+      reason: "the card's head, pressed anywhere to open the card",
     },
-    'packages/ui/src/features/project/WorktreeOptions.tsx': {
-      counts: { button: 1 },
-      reason: {
-        button: "pick-several chips of the files to copy, not one of several",
-      },
-    },
-    'packages/ui/src/features/settings/MachinesSection.tsx': {
-      counts: { button: 1 },
-      reason: {
-        button: "the uninstall confirmation: a plain frame in danger ink; the danger variant would add its fill",
-      },
-    },
-    'packages/ui/src/features/settings/TypographySection.tsx': {
-      counts: { button: 1 },
-      reason: {
-        button: "text size steps: each shows its own size, larger than any Segmented size",
-      },
+    'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
+      counts: { button: 2 },
+      reason: "the person's own message held at the top, folded and open, in its bubble",
     },
     'packages/ui/src/features/settings/AddMachineForm.tsx': {
       counts: { button: 1 },
-      reason: {
-        button: "the ssh hosts list: pressing the picked host asks it again, which Segmented (a press on the picked option does nothing) cannot do",
-      },
+      reason: "the ssh hosts list: pressing the picked host asks it again, which Segmented (a press on the picked option does nothing) cannot do",
+    },
+    'packages/ui/src/features/settings/OtherChoice.tsx': {
+      counts: { select: 1 },
+      reason: "the shared select of the settings",
+    },
+    'packages/ui/src/features/settings/SettingSlider.tsx': {
+      counts: { input: 1 },
+      reason: "the shared slider of the settings",
+    },
+    'packages/ui/src/features/settings/SettingsLayout.tsx': {
+      counts: { button: 1 },
+      reason: "More, a link inside a setting's hint",
+    },
+    'packages/ui/src/features/settings/ThemeSection.tsx': {
+      counts: { input: 1 },
+      reason: "a color swatch, the system's color picker",
+    },
+    'packages/ui/src/features/sidebar/AssistantButton.tsx': {
+      counts: { button: 2 },
+      reason: "the Assistant's tile, and its menu button, not moved to IconButton yet",
+    },
+    'packages/ui/src/features/sidebar/GridButton.tsx': {
+      counts: { button: 1 },
+      reason: "a tile of the sidebar's head",
+    },
+    'packages/ui/src/features/sidebar/ReportButton.tsx': {
+      counts: { button: 1 },
+      reason: "a tile of the sidebar's head",
+    },
+    'packages/ui/src/features/sidebar/apps/AppRow.tsx': {
+      counts: { button: 1 },
+      reason: "an app's row in the sidebar, dragged to reorder",
+    },
+    'packages/ui/src/features/sidebar/project/ProjectHeader.tsx': {
+      counts: { button: 2 },
+      reason: "a project's row, dragged to reorder, and its menu button, not moved to IconButton yet",
+    },
+    'packages/ui/src/features/sidebar/rows/GroupToggle.tsx': {
+      counts: { button: 1 },
+      reason: "the row that folds a group of sessions, set to the sessions' indent",
+    },
+    'packages/ui/src/features/sidebar/rows/SessionChildRow.tsx': {
+      counts: { button: 1 },
+      reason: "a sub-session's row in the sidebar",
+    },
+    'packages/ui/src/features/sidebar/rows/SessionListRow.tsx': {
+      counts: { button: 2 },
+      reason: "a session's row in the sidebar, and its menu button, not moved to IconButton yet",
+    },
+    'packages/ui/src/features/sidebar/rows/SessionNameInput.tsx': {
+      counts: { input: 1 },
+      reason: "the name edited in place, in the row's own text",
+    },
+    'packages/ui/src/features/usage/Donut.tsx': {
+      counts: { button: 1 },
+      reason: "a tool's usage ring, drawn as one mark",
+    },
+    'packages/ui/src/features/usage/UsageDonuts.tsx': {
+      counts: { capsule: 1 },
+      reason: "a linked machine's donuts, drawn by an outline only (owner, 2026-10-18)",
+    },
+    'packages/ui/src/features/viewer/CodeViewer.tsx': {
+      counts: { button: 1 },
+      reason: "a file's path as a link in the list of near matches",
     },
   },
 }

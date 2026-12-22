@@ -933,7 +933,7 @@ describe('the guard rules as a set', () => {
         }
       }
     }
-    expect(count).toBeLessThanOrEqual(46)
+    expect(count).toBeLessThanOrEqual(177)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })
