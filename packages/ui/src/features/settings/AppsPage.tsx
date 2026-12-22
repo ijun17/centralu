@@ -13,7 +13,7 @@ import { RunsHereLine } from './AppSwitchLines.jsx'
 import { Fold } from '../../components/Fold.jsx'
 import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 
-export function AppsSettings() {
+export function AppsPage() {
   const catalog = useAppCatalog()
   const projects = useStore((s) => s.projects)
   const projectIds = Object.keys(catalog.byProject)

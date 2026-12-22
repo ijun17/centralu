@@ -4,7 +4,7 @@ import { SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { AgentModelsSection } from './AgentModelsSection.jsx'
 
-export function AgentLimits() {
+export function AgentsPage() {
   const depth = useStore((s) => agentDepthOf(s.prefs))
   const setPrefs = useStore((s) => s.setPrefs)
   return (

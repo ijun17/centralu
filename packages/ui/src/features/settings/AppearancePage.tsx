@@ -5,7 +5,7 @@ import { SettingToggle } from './SettingToggle.jsx'
 import { ThemeSection } from './ThemeSection.jsx'
 import { TypographySection } from './TypographySection.jsx'
 
-export function AppearanceSection() {
+export function AppearancePage() {
   const modEnter = useStore((s) => s.prefs.sendWithModifierEnter)
   const setPrefs = useStore((s) => s.setPrefs)
   const sc = useShortcut()

@@ -53,7 +53,7 @@ export function AssistantSkills() {
   )
 }
 
-export function AssistantSettings() {
+export function AssistantPage() {
   const platform = usePlatform()
   const assistantId = useStore((s) => s.assistantId)
   const live = useStore((s) => (s.assistantId ? s.sessions[s.assistantId]?.tool : undefined))
