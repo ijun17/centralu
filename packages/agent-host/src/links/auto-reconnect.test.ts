@@ -5,7 +5,6 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP_VERSION, MachineInfo, PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { createRpcHandler } from '../rpc.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import type { RoutedMachine } from './router.js'
@@ -23,7 +22,7 @@ const remoteHost = (store = new Store()) => pairRemoteHost(0, store, { version: 
 
 async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   await remote.server.close()
-  const server = machineServer(createRpcHandler(remote.mgr, remote.adapters, {}), { port: remote.port })
+  const server = machineServer(remote.onRpc, { port: remote.port })
   await server.listen()
   cleanups.push(() => server.close())
 }

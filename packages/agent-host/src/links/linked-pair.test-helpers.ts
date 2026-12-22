@@ -142,9 +142,8 @@ export async function remoteHost(
     : null
   const mail = hubs ? withMail(mgr, store) : null
   mail?.across.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
-  const server: HostServer = machineServer(
-    without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall),
-    {
+  const onRpc = without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall)
+  const server: HostServer = machineServer(onRpc, {
     port,
     version: o.version ?? RELEASE,
     ...(hubs ? { onClientGone: (client: number) => hubs.gone(client) } : {}),
@@ -173,7 +172,7 @@ export async function remoteHost(
     if (!(claude instanceof ScriptedAdapter)) throw new Error('not scripted')
     return claude.holdAnswer(sessionId)
   }
-  return { server, mgr, adapters, store, port: p, close, release, holdAnswer, mail }
+  return { server, onRpc, mgr, adapters, store, port: p, close, release, holdAnswer, mail }
 }
 
 export function withMail(mgr: TestHost, store: Store): HostMail {
