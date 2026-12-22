@@ -111,8 +111,8 @@ describe('computeInbox: a question', () => {
     ({ id: 'q', projectId: 'p', name: 'api', state, waitingSince: null, lastSeq: 3, lastReadSeq: 3, pendingQuestions: [{}], interruption: null, ...over }) as unknown as SessionSummary
   const list = (s: SessionSummary) => computeInbox({ sessions: { [s.id]: s }, mcpProposals: [], skillProposals: [], appArrivals: [] } as never, 0)
 
-  it('is listed as an approval is, whatever state holds it', () => {
-    for (const state of ['working', 'waiting_input', 'waiting_approval'] as const) expect(list(q(state)).map((i) => i.id)).toEqual(['q'])
+  it('is listed whatever state holds it, and keeps that state', () => {
+    for (const state of ['working', 'waiting_input', 'waiting_approval'] as const) expect(list(q(state))).toMatchObject([{ id: 'q', state }])
   })
 })
 
