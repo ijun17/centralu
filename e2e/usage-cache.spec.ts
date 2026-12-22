@@ -127,6 +127,20 @@ test('the gauge says the cache hit rate on hover, and its dropdown breaks it dow
     await expect(page.getByTestId('usage-cache-write-share')).toHaveText('writes: 82.6% of cache cost')
   })
 
+  await test.step('the keyboard reaches each window and picks it', async () => {
+    const [last5h, today] = [page.getByTestId('usage-cache-window-5h'), page.getByTestId('usage-cache-window-today')]
+    await last5h.focus()
+    await page.keyboard.press('Enter')
+    await expect(last5h).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('usage-cache')).toHaveAttribute('data-window', '5h')
+    await page.keyboard.press('Tab')
+    await expect(today).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(today).toHaveAttribute('aria-pressed', 'true')
+    await expect(last5h).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('usage-cache')).toHaveAttribute('data-window', 'today')
+  })
+
   await test.step('a session that is gone is named, not a button', async () => {
     await expect(page.getByTestId('usage-cache-session-gone')).toContainText('Deleted session')
     await expect(page.locator('button[data-testid="usage-cache-session-gone"]')).toHaveCount(0)
@@ -248,4 +262,11 @@ test('the dropdown shows the last 7 days: the weekly window over time and the se
   await page.getByTestId('usage-history-by-project').click()
   await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-pressed', 'true')
   expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.usageHistoryCalls.map((c: { by: string }) => c.by))).toEqual(['session', 'project'])
+
+  await page.getByTestId('usage-history-by-project').focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByTestId('usage-history-by-session')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('usage-history-by-session')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-pressed', 'false')
 })
