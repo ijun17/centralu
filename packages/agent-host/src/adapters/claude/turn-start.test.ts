@@ -109,6 +109,24 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     expect(handle.queuedInputs!()).toBe(0)
     await handle.dispose()
   })
+
+  it('a session that closes as the messages of the turn are sent again gives each back once', async () => {
+    vi.useFakeTimers()
+    const { handle, events } = await ran('race-close')
+    let lose = () => {}
+    cli.answer = (input, say) => {
+      cli.answer = () => lose()
+      lose = () => say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
+    }
+    handle.send('first', { origin: { kind: 'human' } })
+    await vi.advanceTimersByTimeAsync(0)
+    handle.send('second', { origin: { kind: 'human' } })
+    await vi.advanceTimersByTimeAsync(9)
+    expect(cli.read).toHaveLength(3)
+    vi.advanceTimersByTime(1)
+    await handle.dispose()
+    expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [[...e.undelivered].sort()] : []))).toEqual([['first', 'second']])
+  })
 })
 
 describe('input the CLI starts no turn for (#2377)', () => {
