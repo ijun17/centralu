@@ -77,6 +77,23 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §4.
 
+## ReportIcon, SidebarIcon
+
+`packages/ui/src/components/icons.tsx`
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `icon` | ReportIcon, SidebarIcon |  |  |
+| `size` | 15, 18 |  |  |
+
+Do:
+- The size every icon of the top bar shares (design-system.md §5)
+
+Don’t:
+- A font glyph standing in for an icon (design-system.md §5)
+
+Drawn by: design-system.md §5.
+
 ## ListRow
 
 `packages/ui/src/components/ListRow.tsx`

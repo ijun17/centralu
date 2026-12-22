@@ -32,6 +32,13 @@ export function answerEnds(chat: readonly ChatItem[]): Set<number> {
   return ends
 }
 
+export function finishedAnswers(chat: readonly ChatItem[], running: boolean): Set<number> {
+  const ends = answerEnds(chat)
+  const [last] = ends
+  if (running && last !== undefined && !chat.slice(last).some((item) => item.kind === 'user')) ends.delete(last)
+  return ends
+}
+
 export function lastAnswer(chat: readonly ChatItem[]): readonly ChatItem[] {
   let end = chat.length - 1
   while (end >= 0 && !inBubble(chat[end])) {

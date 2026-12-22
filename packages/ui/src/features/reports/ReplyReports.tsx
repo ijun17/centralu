@@ -4,7 +4,7 @@ import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
 import { PreviewCapture } from './PreviewCapture.jsx'
-import { ReportCard } from './ReportCard.jsx'
+import { ReportRow, ReportRowLoading } from './ReportCard.jsx'
 
 export function linkedOnce(found: readonly (ReportEntry | null)[]): ReportEntry[] {
   const byId = new Map<string, ReportEntry>()
@@ -59,10 +59,10 @@ export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: r
   const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null
   return (
-    <div role="group" aria-label="Reports in this reply" className="cc-fade grid max-w-[36rem] grid-cols-2 gap-3 pt-2" data-testid="reply-reports">
+    <div role="group" aria-label="Reports in this reply" className="cc-fade flex max-w-[36rem] flex-col gap-2.5 pt-2" data-testid="reply-reports">
       {known === null
-        ? written.map((w) => <div key={w} className="aspect-[16/10] rounded-lg border border-line bg-surface-deck" aria-hidden />)
-        : shown.map((r) => <ReportCard key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
+        ? written.map((w) => <ReportRowLoading key={w} />)
+        : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
       {known !== null && <PreviewCapture />}
     </div>
   )
