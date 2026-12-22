@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import {
   alwaysAllowKey,
   isCentraluApply,
@@ -23,6 +23,7 @@ import {
 import { inFlightKey, useStore } from '../../store/store.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { isTextEntry } from '../../app/keys.js'
+import { Button } from '../../components/Button.jsx'
 import { Kbd } from '../../components/primitives.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 import { approvalCardCovered, approvalKeyAction, APPROVAL_COMBOS, composerOf, useComposerFocused, type AnswerKeys, BARE_KEYS } from './approvalKeys.js'
@@ -100,52 +101,31 @@ export function ApprovalCard({
         {detailText(detail)}
       </pre>
 
-      <WaitingFooter>
-        <ActionKey
-          k={keys.allow}
-          label="Allow"
-          onClick={() => void respond(sessionId, requestId, 'allow')}
-          testId="approve-allow"
-          disabled={busy}
-        />
-        <ActionKey
-          k={keys.deny}
-          label="Deny"
-          onClick={() => void respond(sessionId, requestId, 'deny')}
-          testId="approve-deny"
-          disabled={busy}
-        />
-        {canAlways && (
-          <ActionKey
-            k={keys.always}
-            label="Always allow"
-            testId="approve-always"
-            disabled={busy}
-            title={
-              isCentraluApply(detail)
-                ? 'Allow this session to apply Centralu updates while it is running'
-                : detail.kind === 'other' && detail.about === SESSION_HANDOFF
-                  ? 'Allow this session to hand off sessions while it is running'
-                  : detail.kind === 'centralu_update'
-                    ? 'Allow Centralu updates from this session while it is running'
-                    : `Hold ${sc('alt')} and click to apply to the whole project`
-            }
-            onClick={(alt) =>
-              void respond(
-                sessionId,
-                requestId,
-                'always',
-                updateCard ? 'session' : alt ? 'project' : 'session',
-              )
-            }
-          />
-        )}
+      <AnswerFooter
+        keys={keys}
+        busy={busy}
+        alwaysLabel={canAlways ? 'Always allow' : undefined}
+        alwaysTitle={
+          isCentraluApply(detail)
+            ? 'Allow this session to apply Centralu updates while it is running'
+            : detail.kind === 'other' && detail.about === SESSION_HANDOFF
+              ? 'Allow this session to hand off sessions while it is running'
+              : detail.kind === 'centralu_update'
+                ? 'Allow Centralu updates from this session while it is running'
+                : `Hold ${sc('alt')} and click to apply to the whole project`
+        }
+        onAnswer={(decision, alt) =>
+          void (decision === 'always'
+            ? respond(sessionId, requestId, 'always', !updateCard && alt ? 'project' : 'session')
+            : respond(sessionId, requestId, decision))
+        }
+      >
         {!inComposer && !updateCard && canAlways && (
           <span className="ml-auto text-2xs text-ink-faint">
             <Kbd alt /> <Kbd>a</Kbd> whole project
           </span>
         )}
-      </WaitingFooter>
+      </AnswerFooter>
     </WaitingCard>
   )
 }
@@ -181,31 +161,13 @@ function ProjectAccessCard({
           {notes.untrusted}
         </p>
       )}
-      <WaitingFooter>
-        <ActionKey
-          k={keys.allow}
-          label="Allow once"
-          onClick={() => onAnswer('allow')}
-          testId="approve-allow"
-          disabled={busy}
-        />
-        {!detail.to.machine && (
-          <ActionKey
-            k={keys.always}
-            label="Always for this pair"
-            onClick={() => onAnswer('always')}
-            testId="approve-always"
-            disabled={busy}
-          />
-        )}
-        <ActionKey
-          k={keys.deny}
-          label="Deny"
-          onClick={() => onAnswer('deny')}
-          testId="approve-deny"
-          disabled={busy}
-        />
-      </WaitingFooter>
+      <AnswerFooter
+        allowLabel="Allow once"
+        alwaysLabel={detail.to.machine ? undefined : 'Always for this pair'}
+        keys={keys}
+        busy={busy}
+        onAnswer={onAnswer}
+      />
     </WaitingCard>
   )
 }
@@ -219,7 +181,7 @@ function AgentStartCard({
   detail: Extract<ApprovalDetail, { kind: 'agent_start' }>
   busy: boolean
   keys: AnswerKeys
-  onAnswer: (decision: 'allow' | 'deny') => void
+  onAnswer: (decision: 'allow' | 'deny' | 'always') => void
 }) {
   return (
     <WaitingCard
@@ -234,7 +196,7 @@ function AgentStartCard({
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {agentStartNote(detail)}
       </p>
-      <AllowDenyFooter allowLabel="Allow once" keys={keys} busy={busy} onAnswer={onAnswer} />
+      <AnswerFooter allowLabel="Allow once" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -243,7 +205,7 @@ type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
   detail: Extract<ApprovalDetail, { kind: K }>
   busy: boolean
   keys: AnswerKeys
-  onAnswer: (decision: 'allow' | 'deny') => void
+  onAnswer: (decision: 'allow' | 'deny' | 'always') => void
 }
 
 function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
@@ -296,7 +258,7 @@ function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'p
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {text.note}
       </p>
-      <AllowDenyFooter allowLabel="Create" keys={keys} busy={busy} onAnswer={onAnswer} />
+      <AnswerFooter allowLabel="Create" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -338,37 +300,8 @@ function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'proj
         It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
         choose Add.
       </p>
-      <AllowDenyFooter allowLabel="Add" keys={keys} busy={busy} onAnswer={onAnswer} />
+      <AnswerFooter allowLabel="Add" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
-  )
-}
-
-function ActionKey({
-  k,
-  label,
-  onClick,
-  testId,
-  title,
-  disabled,
-}: {
-  k: string
-  label: string
-  onClick: (alt: boolean) => void
-  testId: string
-  title?: string
-  disabled?: boolean
-}) {
-  return (
-    <button
-      className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
-      onClick={(e) => onClick(e.altKey)}
-      disabled={disabled}
-      data-testid={testId}
-      title={title}
-    >
-      <Kbd live>{k}</Kbd>
-      {label}
-    </button>
   )
 }
 
@@ -389,21 +322,41 @@ export function detailText(d: ApprovalDetail): string {
   return d.raw
 }
 
-function AllowDenyFooter({
-  allowLabel,
+function AnswerFooter({
+  allowLabel = 'Allow',
+  alwaysLabel,
+  alwaysTitle,
   keys,
   busy,
   onAnswer,
+  children,
 }: {
-  allowLabel: string
+  allowLabel?: string
+  alwaysLabel?: string
+  alwaysTitle?: string
   keys: AnswerKeys
   busy: boolean
-  onAnswer: (decision: 'allow' | 'deny') => void
+  onAnswer: (decision: 'allow' | 'deny' | 'always', alt: boolean) => void
+  children?: ReactNode
 }) {
+  const answer = (decision: 'allow' | 'deny' | 'always', label: string, title?: string) => (
+    <Button
+      shape="pill"
+      keyHint={<Kbd live>{keys[decision]}</Kbd>}
+      disabled={busy}
+      title={title}
+      onClick={(e) => onAnswer(decision, e.altKey)}
+      data-testid={`approve-${decision}`}
+    >
+      {label}
+    </Button>
+  )
   return (
     <WaitingFooter>
-      <ActionKey k={keys.allow} label={allowLabel} onClick={() => onAnswer('allow')} testId="approve-allow" disabled={busy} />
-      <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" disabled={busy} />
+      {answer('allow', allowLabel)}
+      {answer('deny', 'Deny')}
+      {alwaysLabel && answer('always', alwaysLabel, alwaysTitle)}
+      {children}
     </WaitingFooter>
   )
 }

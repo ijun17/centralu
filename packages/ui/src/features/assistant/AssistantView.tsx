@@ -1,13 +1,13 @@
 import { errorMessage } from '@cc/protocol/client'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { SessionPane } from '../session/SessionView.jsx'
-import { fitComposerHeight } from '../session/composerFit.js'
-import { useSendKey } from '../session/useSendKey.js'
+import { TextComposer } from '../session/TextComposer.jsx'
 import { guiCommandFor } from '../session/guiCommands.js'
 import { Surface } from '../../components/Surface.jsx'
 import { Button } from '../../components/Button.jsx'
+import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 export function AssistantView() {
   const id = useStore((s) => s.assistantId)
@@ -25,72 +25,40 @@ export function AssistantView() {
     )
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
-      {skillProposals.map((p) => (
-        <div
-          key={p.name}
-          className="flex items-start gap-3 border-b border-line bg-surface-raised px-4 py-2.5"
-          data-testid={`skill-proposal-${p.name}`}
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-ink">
-              Assistant proposes skill <span className="readout">{p.name}</span>
-              {p.why && <span className="text-ink-muted"> — {p.why}</span>}
-            </p>
-            <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-floor px-2 py-1.5 font-sans text-xs leading-body text-ink-muted">
-              {p.content}
-            </pre>
-          </div>
-          <button
-            type="button"
-            className="shrink-0 rounded-md border border-line-strong bg-surface-hover px-2.5 py-1 text-xs text-ink transition-colors hover:border-ink-muted"
-            onClick={() => void resolveSkillProposal(p.name, true)}
-            data-testid={`skill-approve-${p.name}`}
-          >
-            Save & restart
-          </button>
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-2 py-1 text-xs text-ink-faint transition-colors hover:text-ink"
-            onClick={() => void resolveSkillProposal(p.name, false)}
-            data-testid={`skill-dismiss-${p.name}`}
-          >
-            Dismiss
-          </button>
+      {(skillProposals.length > 0 || mcpProposals.length > 0) && (
+        <div className="shrink-0 space-y-2 px-conversation pt-3">
+          {skillProposals.map((p) => (
+            <ProposalCard
+              key={p.name}
+              kind="skill"
+              name={p.name}
+              asks="save the skill"
+              why={p.why}
+              approveLabel="Save & restart"
+              onAnswer={(ok) => void resolveSkillProposal(p.name, ok)}
+            >
+              <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words px-3 font-sans text-xs leading-body text-ink-muted">
+                {p.content}
+              </pre>
+            </ProposalCard>
+          ))}
+          {mcpProposals.map((p) => (
+            <ProposalCard
+              key={p.name}
+              kind="mcp"
+              name={p.name}
+              asks="install the MCP server"
+              why={p.why}
+              approveLabel="Install & restart"
+              onAnswer={(ok) => void resolveMcpProposal(p.name, ok)}
+            >
+              <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted">
+                {p.command} {p.args.join(' ')}
+              </p>
+            </ProposalCard>
+          ))}
         </div>
-      ))}
-      {mcpProposals.map((p) => (
-        <div
-          key={p.name}
-          className="flex items-center gap-3 border-b border-line bg-surface-raised px-4 py-2.5"
-          data-testid={`mcp-proposal-${p.name}`}
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-ink">
-              Assistant asks to install MCP server <span className="readout">{p.name}</span>
-              {p.why && <span className="text-ink-muted"> — {p.why}</span>}
-            </p>
-            <p className="readout mt-0.5 truncate text-2xs text-ink-faint">
-              {p.command} {p.args.join(' ')}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="shrink-0 rounded-md border border-line-strong bg-surface-hover px-2.5 py-1 text-xs text-ink transition-colors hover:border-ink-muted"
-            onClick={() => void resolveMcpProposal(p.name, true)}
-            data-testid={`mcp-approve-${p.name}`}
-          >
-            Install & restart
-          </button>
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-2 py-1 text-xs text-ink-faint transition-colors hover:text-ink"
-            onClick={() => void resolveMcpProposal(p.name, false)}
-            data-testid={`mcp-dismiss-${p.name}`}
-          >
-            Dismiss
-          </button>
-        </div>
-      ))}
+      )}
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <SessionPane sessionId={id} />
@@ -104,6 +72,42 @@ export function AssistantView() {
         </div>
       </div>
     </div>
+  )
+}
+
+function ProposalCard({
+  kind,
+  name,
+  asks,
+  why,
+  approveLabel,
+  onAnswer,
+  children,
+}: {
+  kind: 'skill' | 'mcp'
+  name: string
+  asks: string
+  why?: string
+  approveLabel: string
+  onAnswer: (approve: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <WaitingCard testId={`${kind}-proposal-${name}`} subtitle={`The Assistant wants to ${asks}`}>
+      <p className="mt-2 px-3 text-md leading-body text-ink">
+        <span className="readout">{name}</span>
+        {why && <span className="text-ink-muted"> — {why}</span>}
+      </p>
+      {children}
+      <WaitingFooter>
+        <Button shape="pill" onClick={() => onAnswer(true)} data-testid={`${kind}-approve-${name}`}>
+          {approveLabel}
+        </Button>
+        <Button shape="pill" onClick={() => onAnswer(false)} data-testid={`${kind}-dismiss-${name}`}>
+          Dismiss
+        </Button>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 
@@ -182,16 +186,9 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
 function AssistantEmpty() {
   const askAssistant = useStore((s) => s.askAssistant)
   const waking = useStore((s) => s.assistantWaking)
-  const sendKey = useSendKey()
   const [text, setText] = useState('')
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    if (inputRef.current) fitComposerHeight(inputRef.current)
-  }, [text])
 
-  const submit = () => {
-    const t = text.trim()
-    if (!t || waking) return
+  const submit = (t: string) => {
     setText('')
     const gui = guiCommandFor(t, false)
     if (gui) return gui.run({ sessionId: null })
@@ -205,19 +202,16 @@ function AssistantEmpty() {
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <Suggestions ask={(t) => void askAssistant(t)} />
       </div>
-      <div className="shrink-0 px-4 pb-4">
-        <textarea
-          ref={inputRef}
-          rows={1}
-          value={text}
-          disabled={waking}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => sendKey(e) && submit()}
-          placeholder="Ask the Assistant anything…"
-          className="max-h-40 w-full resize-none rounded-lg border border-line bg-surface-raised px-3 py-2.5 text-md text-ink placeholder:text-ink-faint focus:border-line-strong focus:outline-none disabled:opacity-50"
-          data-testid="assistant-input"
-        />
-      </div>
+      <TextComposer
+        text={text}
+        setText={setText}
+        onSend={submit}
+        disabled={waking}
+        label="Your question to the Assistant"
+        placeholder="Ask the Assistant anything…"
+        testId="assistant-input"
+        sendTestId="assistant-send"
+      />
     </div>
   )
 }

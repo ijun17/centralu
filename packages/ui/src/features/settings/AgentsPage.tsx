@@ -1,6 +1,7 @@
 import { MAX_AGENT_DEPTH, MAX_AUTO_COMPACT_SHARE, MAX_NUDGE_SHARE, MIN_AUTO_COMPACT_SHARE, MIN_IDLE_COMPACT_SHARE, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, agentDepthOf, autoCompactOf, hubAutoOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
+import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
+import { SettingSlider } from './SettingSlider.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { AgentModelsSection } from './AgentModelsSection.jsx'
 
@@ -13,27 +14,16 @@ export function AgentsPage() {
       lead="How the agents a session starts behave, for every session, the Assistant's included."
     >
       <SettingsGroup title="Limits">
-        <SettingsRow
-          label={<label htmlFor="settings-agent-depth">How deep agents may start agents</label>}
+        <SettingSlider
+          label="How deep agents may start agents"
           hint="At 1, only the sessions you start can start agents; each step lets the agents below do the same. Auto stays within it."
-          control={
-            <>
-              <input
-                id="settings-agent-depth"
-                type="range"
-                min={1}
-                max={MAX_AGENT_DEPTH}
-                step={1}
-                className="w-24 accent-ink-muted"
-                data-testid="settings-agent-depth"
-                value={depth}
-                onChange={(e) => void setPrefs({ agentDepth: Number(e.target.value) })}
-              />
-              <span className="readout w-3 text-sm text-ink" data-testid="settings-agent-depth-value" aria-hidden>
-                {depth}
-              </span>
-            </>
-          }
+          min={1}
+          max={MAX_AGENT_DEPTH}
+          step={1}
+          value={depth}
+          shown={String(depth)}
+          onChange={(next) => void setPrefs({ agentDepth: next })}
+          testId="settings-agent-depth"
         />
       </SettingsGroup>
       <AgentModelsSection />
@@ -95,49 +85,27 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
         }
       />
       {controlled && (
-        <SettingsRow
-          label={<label htmlFor="settings-auto-compact-share">Compact at</label>}
-          control={
-            <>
-              <input
-                id="settings-auto-compact-share"
-                type="range"
-                min={Math.round(MIN_AUTO_COMPACT_SHARE * 100)}
-                max={Math.round(MAX_AUTO_COMPACT_SHARE * 100)}
-                step={5}
-                className="w-32 accent-ink-muted"
-                data-testid="settings-auto-compact-share"
-                value={percent}
-                onChange={(e) => void setPrefs({ autoCompact: { share: Number(e.target.value) / 100 } })}
-              />
-              <span className="readout w-28 text-sm text-ink" data-testid="settings-auto-compact-share-value" aria-hidden>
-                {percent}% of the window
-              </span>
-            </>
-          }
+        <SettingSlider
+          label="Compact at"
+          min={Math.round(MIN_AUTO_COMPACT_SHARE * 100)}
+          max={Math.round(MAX_AUTO_COMPACT_SHARE * 100)}
+          step={5}
+          value={percent}
+          shown={`${percent}% of the window`}
+          onChange={(next) => void setPrefs({ autoCompact: { share: next / 100 } })}
+          testId="settings-auto-compact-share"
         />
       )}
       {controlled && (
-        <SettingsRow
-          label={<label htmlFor="settings-auto-compact-idle-share">Compact a resting session over</label>}
-          control={
-            <>
-              <input
-                id="settings-auto-compact-idle-share"
-                type="range"
-                min={Math.round(MIN_IDLE_COMPACT_SHARE * 100)}
-                max={Math.round(MAX_AUTO_COMPACT_SHARE * 100)}
-                step={5}
-                className="w-32 accent-ink-muted"
-                data-testid="settings-auto-compact-idle-share"
-                value={idlePercent}
-                onChange={(e) => void setPrefs({ autoCompact: { idleShare: Number(e.target.value) / 100 } })}
-              />
-              <span className="readout w-28 text-sm text-ink" data-testid="settings-auto-compact-idle-share-value" aria-hidden>
-                {idlePercent}% of the window
-              </span>
-            </>
-          }
+        <SettingSlider
+          label="Compact a resting session over"
+          min={Math.round(MIN_IDLE_COMPACT_SHARE * 100)}
+          max={Math.round(MAX_AUTO_COMPACT_SHARE * 100)}
+          step={5}
+          value={idlePercent}
+          shown={`${idlePercent}% of the window`}
+          onChange={(next) => void setPrefs({ autoCompact: { idleShare: next / 100 } })}
+          testId="settings-auto-compact-idle-share"
         />
       )}
       {controlled && (
@@ -158,49 +126,27 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
         />
       )}
       {controlled && nudge && (
-        <SettingsRow
-          label={<label htmlFor="settings-auto-compact-nudge-first">First reminder at</label>}
-          control={
-            <>
-              <input
-                id="settings-auto-compact-nudge-first"
-                type="range"
-                min={Math.round(MIN_NUDGE_SHARE * 100)}
-                max={Math.max(Math.round(MIN_NUDGE_SHARE * 100), secondPercent - Math.round(NUDGE_MARGIN * 100))}
-                step={5}
-                className="w-32 accent-ink-muted"
-                data-testid="settings-auto-compact-nudge-first"
-                value={firstPercent}
-                onChange={(e) => void setPrefs({ autoCompact: { nudgeFirst: Number(e.target.value) / 100 } })}
-              />
-              <span className="readout w-28 text-sm text-ink" data-testid="settings-auto-compact-nudge-first-value" aria-hidden>
-                {firstPercent}% of the window
-              </span>
-            </>
-          }
+        <SettingSlider
+          label="First reminder at"
+          min={Math.round(MIN_NUDGE_SHARE * 100)}
+          max={Math.max(Math.round(MIN_NUDGE_SHARE * 100), secondPercent - Math.round(NUDGE_MARGIN * 100))}
+          step={5}
+          value={firstPercent}
+          shown={`${firstPercent}% of the window`}
+          onChange={(next) => void setPrefs({ autoCompact: { nudgeFirst: next / 100 } })}
+          testId="settings-auto-compact-nudge-first"
         />
       )}
       {controlled && nudge && (
-        <SettingsRow
-          label={<label htmlFor="settings-auto-compact-nudge-second">Second reminder at</label>}
-          control={
-            <>
-              <input
-                id="settings-auto-compact-nudge-second"
-                type="range"
-                min={Math.min(secondMax, Math.max(Math.round(MIN_NUDGE_SECOND * 100), firstPercent + Math.round(NUDGE_MARGIN * 100)))}
-                max={secondMax}
-                step={5}
-                className="w-32 accent-ink-muted"
-                data-testid="settings-auto-compact-nudge-second"
-                value={secondPercent}
-                onChange={(e) => void setPrefs({ autoCompact: { nudgeSecond: Number(e.target.value) / 100 } })}
-              />
-              <span className="readout w-28 text-sm text-ink" data-testid="settings-auto-compact-nudge-second-value" aria-hidden>
-                {secondPercent}% of the window
-              </span>
-            </>
-          }
+        <SettingSlider
+          label="Second reminder at"
+          min={Math.min(secondMax, Math.max(Math.round(MIN_NUDGE_SECOND * 100), firstPercent + Math.round(NUDGE_MARGIN * 100)))}
+          max={secondMax}
+          step={5}
+          value={secondPercent}
+          shown={`${secondPercent}% of the window`}
+          onChange={(next) => void setPrefs({ autoCompact: { nudgeSecond: next / 100 } })}
+          testId="settings-auto-compact-nudge-second"
         />
       )}
     </SettingsGroup>

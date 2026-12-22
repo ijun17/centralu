@@ -54,7 +54,7 @@ describe('CacheSection', () => {
     expect(html).toMatch(/<button[^>]*data-testid="usage-cache-session-here"/)
     expect(html).toMatch(/<div[^>]*data-testid="usage-cache-session-gone"/)
     expect(text).toContain('Deleted session 540k · 1 rebuild')
-    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="usage-cache-window-5h"/)
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="usage-cache-window-5h"/)
     expect(text).not.toContain('reports cache reads only')
   })
 

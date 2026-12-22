@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../../store/store.js'
+import { Button } from '../../components/Button.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 const HOST_REQUEST_ARM_MS = 500
@@ -51,12 +52,12 @@ export function HostRequestCards() {
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>
         <WaitingFooter>
-          <button className={BUTTON} onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
+          <Button shape="pill" onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
             Allow
-          </button>
-          <button className={BUTTON} onClick={() => answer('deny')} disabled={!live} data-testid="host-request-deny">
+          </Button>
+          <Button shape="pill" onClick={() => answer('deny')} disabled={!live} data-testid="host-request-deny">
             Deny
-          </button>
+          </Button>
           {more > 0 && (
             <span className="ml-auto text-xs text-ink-faint" data-testid="host-request-more">
               {more === 1 ? '1 more waits' : `${more} more wait`}
@@ -67,5 +68,3 @@ export function HostRequestCards() {
     </div>
   )
 }
-
-const BUTTON = 'rounded-md px-2 py-1 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50'
