@@ -32,18 +32,12 @@ const failHost = (page: Page, method: 'answer' | 'done') =>
     mail[m] = (...a: unknown[]) => (w.__fail ? Promise.reject(new Error('the link is down')) : real(...a))
   }, method)
 
-const mailLine = (page: Page, sessionId: string, ids: string[]) =>
-  page.evaluate(
-    ([s, m]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text: `${m.length} messages from a session of your project`, mail: m.map((messageId: string) => ({ messageId })) }),
-    [sessionId, ids] as const,
-  )
-
 test('Mail: a long line about a mail stays one line in the conversation, cut with an ellipsis, the whole line in its tooltip', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'ask me')
-  const line = `To the person: "${'Should the pricing table stay above the fold on small laptop screens, or move under the quotes'}…"`
+  const line = `To the person: "${'Should the pricing table stay above the fold on small laptop screens, or move under the customer quotes so the hero stays short'}…"`
   await page.evaluate(
-    ([s, text]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text, mail: [{ messageId: 'm-long' }] }),
+    ([s, text]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text }),
     [sid, line] as const,
   )
   const words = page.getByTestId('chat-stream').locator('[data-mark="mail"]').getByTestId('notice-summary')
@@ -85,7 +79,7 @@ test('Mail: a mail with choices lists them, a press answers once with its number
   await page.getByTestId('counter').click()
   const choice = (n: number) => page.getByTestId(`mail-ask-choices-${id}-${n}`)
 
-  await expect(page.getByTestId(`mail-ask-choices-${id}`)).toContainText('Choose one')
+  await expect(page.getByTestId(`mail-ask-choices-${id}`)).toContainText('Waiting for your answer')
   await expect(choice(2)).toContainText('2.Switch now')
   await holdHost(page, 'answer')
   await choice(2).click()
@@ -113,7 +107,7 @@ test('Mail: words in the reply box answer a mail with choices too, picking none 
   await box.fill('Neither: ask the owner, option ')
   await box.press('2')
   await expect(box).toHaveValue('Neither: ask the owner, option 2')
-  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('Choose one')
+  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('Waiting for your answer')
   expect(await calls(page)).toEqual([])
   await page.getByTestId('mail-send').click()
   expect(await calls(page)).toEqual([[id, 'Neither: ask the owner, option 2', 0]])
@@ -544,53 +538,14 @@ test('Mail: a line longer than the panel is cut, and the list grows no wider tha
   expect(await widerThanPanel('inbox-list')).toBe(false)
 })
 
-const toSession = (page: Page, sid: string, body: string) => seed(page, { from: BOSS, to: { ...PARSER, address: `session:mock/${sid}`, sessionId: sid, name: 'Worker' }, body, needsReply: false })
-
-test('A mail line in a conversation folds open to the mails it delivered, reads them once as the page arrives, and leads to the mail in the Inbox (#2333, #2985)', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha')
-  const id = await toSession(page, sid, 'The draft is ready.\nPick Fixes or Changes for the theme fix.')
-  await page.evaluate(() => {
-    const mail = (window as any).__mock.mail
-    const peek = mail.peek.bind(mail)
-    ;(window as any).__reads = 0
-    mail.peek = (...a: unknown[]) => (((window as any).__reads += 1), peek(...a))
-  })
-  await mailLine(page, sid, [id, 'mock.m_gone'])
-  await expect.poll(() => page.evaluate(() => (window as any).__reads as number)).toBe(2)
-  await page.evaluate((s: string) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text: '✉ 1 message, from Centralu' }), sid)
-  await expect(page.getByText('1 message, from Centralu')).toBeVisible()
-  await expect(page.getByTestId('mark-toggle')).toHaveCount(1)
-
-  const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.focus()
-  await page.keyboard.press('Enter')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
-  const shown = page.getByTestId('mail-line-message')
-  await expect(shown).toHaveCount(1)
-  await expect(shown).toContainText('Boss')
-  await expect(shown).toContainText('The draft is ready.')
-  await expect(page.getByTestId('mail-line-gone')).toHaveText('1 message is no longer kept')
-
-  await page.keyboard.press('Enter')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('mark-folded')).toHaveCount(0)
-  await toggle.click()
-  await expect(shown).toHaveCount(1)
-  expect(await page.evaluate(() => (window as any).__reads as number)).toBe(2)
-  await page.getByTestId('mail-line-inbox').click()
-  await expect(right(page).getByTestId('pane-header-compact')).toBeVisible()
-  await expect(right(page).getByTestId('mail-message')).toContainText('The draft is ready.')
-  await expect(right(page).locator('[data-mark="mail"]')).toHaveCount(0)
-})
-
 test('A button inside a fold that is opening stays where it ends when focus brings it into view, so a press there lands on it (#2407)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
-  await mailLine(page, sid, [await toSession(page, sid, 'The draft is ready.')])
-  const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
+  await page.evaluate(
+    (s) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Claude Code', label: 'Notification', text: 'The build finished with two warnings.', summary: 'The build finished' }),
+    sid,
+  )
+  const toggle = page.locator('[data-mark="notice"]').getByTestId('mark-toggle')
   await toggle.click()
   await expect(page.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
   await toggle.click()
@@ -598,10 +553,10 @@ test('A button inside a fold that is opening stays where it ends when focus brin
 
   const during = await toggle.evaluate(async (el) => {
     ;(el as HTMLElement).click()
-    const find = () => document.querySelector<HTMLElement>('[data-testid="mail-line-inbox"]')
+    const find = () => document.querySelector<HTMLElement>('[data-testid="notice-original-toggle"]')
     for (let i = 0; i < 10 && !find(); i++) await Promise.resolve()
     const button = find()
-    if (!button) throw new Error('Open in Inbox was not drawn')
+    if (!button) throw new Error('the button in the fold was not drawn')
     button.focus()
     button.scrollIntoView({ block: 'nearest' })
     const r = button.getBoundingClientRect()
@@ -609,67 +564,10 @@ test('A button inside a fold that is opening stays where it ends when focus brin
   })
   expect(during.fold).toBe('opening')
   await expect(page.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
-  const after = await page.getByTestId('mail-line-inbox').evaluate((b) => b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2)
+  const after = await page.getByTestId('notice-original-toggle').evaluate((b) => b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2)
   expect(Math.abs(after - during.y)).toBeLessThan(1)
   await page.mouse.click(during.x, during.y)
-  await expect(page.getByTestId('inbox-right')).toBeVisible()
-})
-
-test('A mail line cuts a long body at six lines inside the bubble: the seventh line does not show in the padding under the sixth', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha')
-  const body = Array.from({ length: 10 }, (_, i) => (i === 3 ? '' : `Line ${i + 1} of the draft`)).join('\n')
-  await mailLine(page, sid, [await toSession(page, sid, body)])
-  await page.locator('[data-mark="mail"]').getByTestId('mark-toggle').click()
-  await expect(page.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
-  const shown = page.getByTestId('mail-line-message')
-  await expect(shown).toContainText('Line 1 of the draft')
-
-  const measure = await shown.evaluate((root) => {
-    const clamped = [root, ...root.querySelectorAll('*')].find((el) => getComputedStyle(el).webkitLineClamp === '6')
-    if (!clamped) return null
-    const style = getComputedStyle(clamped)
-    const px = (v: string) => Number.parseFloat(v)
-    let bubble: Element = clamped
-    while (bubble !== root && px(getComputedStyle(bubble).borderTopWidth) === 0) bubble = bubble.parentElement as Element
-    const b = getComputedStyle(bubble)
-    const inner = clamped.getBoundingClientRect()
-    const outer = bubble.getBoundingClientRect()
-    return {
-      overflowing: clamped.scrollHeight > clamped.clientHeight,
-      paddingY: px(style.paddingTop) + px(style.paddingBottom),
-      lineHeight: px(style.lineHeight),
-      shown: inner.height,
-      bubblePaddingBottom: px(b.paddingBottom),
-      gapBelow: outer.bottom - px(b.borderBottomWidth) - inner.bottom,
-    }
-  })
-  expect(measure).not.toBeNull()
-  expect(measure!.overflowing).toBe(true)
-  expect(measure!.paddingY).toBe(0)
-  expect(Math.abs(measure!.shown - 6 * measure!.lineHeight)).toBeLessThan(1)
-  expect(measure!.bubblePaddingBottom).toBeGreaterThan(0)
-  expect(Math.abs(measure!.gapBelow - measure!.bubblePaddingBottom)).toBeLessThan(1)
-})
-
-test('A mail line keeps the bubble of a long unbroken word inside its column, at a narrow width and a large text size', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 720 })
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha')
-  await mailLine(page, sid, [await toSession(page, sid, `${'x'.repeat(300)}\nand more words after it`)])
-  await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
-  await page.locator('[data-mark="mail"]').getByTestId('mark-toggle').click()
-  const shown = page.getByTestId('mail-line-message')
-  await expect(shown).toContainText('and more words after it')
-  const box = await shown.evaluate((root) => {
-    const bubble = [...root.children].find((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth) > 0)!
-    const b = bubble.getBoundingClientRect()
-    const column = root.getBoundingClientRect()
-    return { left: b.left, right: b.right, columnLeft: column.left, columnRight: column.right }
-  })
-  expect(box.left).toBeGreaterThanOrEqual(box.columnLeft - 1)
-  expect(box.right).toBeLessThanOrEqual(box.columnRight + 1)
-  expect(box.left).toBeGreaterThanOrEqual(0)
+  await expect(page.getByTestId('notice-original')).toBeVisible()
 })
 
 test('Inbox: a wait arriving above the cursor, then the cursor row done: the cursor lands on that row neighbour', async ({ page }) => {

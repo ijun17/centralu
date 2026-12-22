@@ -4,6 +4,7 @@ import { centraluCallOf, launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon, FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
 import { MarkLine } from '../../../components/MarkLine.jsx'
+import { growFrom } from '../../../components/grow.js'
 import { ZoomableImage } from '../ZoomableImage.jsx'
 import { FileLink, Markdown } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
@@ -283,25 +284,6 @@ function ToolCard({
   )
 }
 
-function growFrom(el: HTMLElement, height: number): void {
-  if (el.scrollHeight <= height) return
-  el.style.maxHeight = `${height}px`
-  el.classList.add('cc-grow')
-  el.scrollTop = el.scrollHeight
-  void el.offsetHeight
-  el.style.maxHeight = `${el.scrollHeight}px`
-  const settle = (e?: TransitionEvent) => {
-    if (e && e.propertyName !== 'max-height') return
-    el.classList.remove('cc-grow')
-    el.style.maxHeight = ''
-    el.removeEventListener('transitionend', settle)
-    el.removeEventListener('transitioncancel', settle)
-  }
-  if (el.getAnimations().length === 0) return settle()
-  el.addEventListener('transitionend', settle)
-  el.addEventListener('transitioncancel', settle)
-}
-
 function ToolOutput({ text, live }: { text: string; live: boolean }) {
   const ref = useRef<HTMLPreElement>(null)
   const liveHeight = useRef<number | null>(null)
@@ -312,7 +294,7 @@ function ToolOutput({ text, live }: { text: string; live: boolean }) {
       liveHeight.current = el.clientHeight
       el.scrollTop = el.scrollHeight
     } else if (liveHeight.current !== null) {
-      growFrom(el, liveHeight.current)
+      growFrom(el, liveHeight.current, 'bottom')
       liveHeight.current = null
     }
   }, [text, live])

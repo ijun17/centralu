@@ -8,5 +8,5 @@ export function mailStateLabel(m: Pick<MailItem, 'needsReply' | 'answered' | 'to
 export function choicesLabel(answered: boolean, picked: boolean, open: boolean): string {
   if (picked) return 'You chose'
   if (answered) return 'Answered'
-  return open ? 'Choose one' : 'Not answered'
+  return open ? 'Waiting for your answer' : 'Not answered'
 }

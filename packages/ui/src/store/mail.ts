@@ -13,10 +13,18 @@ const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e 
 
 const READING: MailPeek = { state: 'reading' }
 
-function peeked(r: PromiseSettledResult<{ mail: MailItem }>): MailPeek {
-  if (r.status === 'fulfilled') return { state: 'read', mail: r.value.mail }
-  const refused = r.reason instanceof Error && 'code' in r.reason && r.reason.code === 'refused'
-  return refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(r.reason) }
+async function peekEach(platform: Platform, ids: readonly string[]): Promise<Record<string, MailPeek>> {
+  const peeks = await Promise.all(
+    ids.map(async (id): Promise<[string, MailPeek]> => {
+      try {
+        return [id, { state: 'read', mail: (await platform.mail.peek(id)).mail }]
+      } catch (e) {
+        const refused = e instanceof Error && 'code' in e && e.code === 'refused'
+        return [id, refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
+      }
+    }),
+  )
+  return Object.fromEntries(peeks)
 }
 
 function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> {
@@ -41,6 +49,15 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
     const opened = await platform.mail.read(id)
     if (get().platform === platform && get().mailOpen?.mail.id === id) set({ mailOpen: opened })
   } catch {}
+}
+
+async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
+  const { platform, mail, mailPeeks } = get()
+  const waiting = new Set(mail?.waiting.map((m) => m.id))
+  const settled = Object.entries(mailPeeks).flatMap(([id, p]) => (p.state === 'read' && p.mail.needsReply && p.mail.to.kind === 'person' && !waiting.has(p.mail.id) ? [id] : []))
+  if (!platform || settled.length === 0) return
+  const news = Object.entries(await peekEach(platform, settled)).filter(([, p]) => p.state !== 'failed')
+  if (get().platform === platform) set((s) => ({ mailPeeks: { ...s.mailPeeks, ...Object.fromEntries(news) } }))
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
@@ -70,7 +87,10 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
           }
           return read
         },
-        (mail) => void set({ mail }),
+        (mail) => {
+          set({ mail })
+          void rereadSettled(get, set)
+        },
       )
     },
 
@@ -113,11 +133,9 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         return peek === undefined || (failedToo && peek.state === 'failed')
       })
       if (!platform || asked.length === 0) return
-      const write = (peekOf: (i: number) => MailPeek) =>
-        set((s) => ({ mailPeeks: { ...s.mailPeeks, ...Object.fromEntries(asked.map((id, i) => [id, peekOf(i)])) } }))
-      write(() => READING)
-      const read = await Promise.allSettled(asked.map((id) => platform.mail.peek(id)))
-      write((i) => peeked(read[i]!))
+      const write = (peeks: Record<string, MailPeek>) => set((s) => ({ mailPeeks: { ...s.mailPeeks, ...peeks } }))
+      write(Object.fromEntries(asked.map((id) => [id, READING])))
+      write(await peekEach(platform, asked))
     },
 
     peekFailedMail() {

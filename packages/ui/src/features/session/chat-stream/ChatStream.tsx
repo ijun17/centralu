@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
-import { deliveredIds, inlineFrameShown, useStore, type ChatItem } from '../../../store/store.js'
+import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -19,12 +19,13 @@ import { catchDroppedWheel } from './droppedWheel.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
 import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
+import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
 import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
 
 export function ChatStream({
   scrollRef,
-  chat,
+  chat: whole,
   pending,
   questions,
   sessionId,
@@ -47,13 +48,14 @@ export function ChatStream({
   yieldSpace?: boolean
   bottomPad?: number
 }) {
+  const chat = useMemo(() => withoutSentCalls(whole), [whole])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? null)
   const reading = useStore(
     (s) => chat.length === 0 && !s.history[sessionId] && (s.sessions[sessionId]?.lastSeq ?? 0) > 0,
   )
   const gaveUp = useReadGiveUp(reading, sessionId)
   const peekMail = useStore((s) => s.peekMail)
-  useEffect(() => void peekMail(deliveredIds(chat)), [chat, peekMail])
+  useEffect(() => void peekMail(mailIdsIn(chat)), [chat, peekMail])
   const stickToBottom = useRef(true)
   const arrivedAt = useRef(-Infinity)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)

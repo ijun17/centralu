@@ -3,7 +3,6 @@ import type { MailItem } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
-import { ChoiceList } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
 import { IconButton } from '../../components/IconButton.js'
 import { StepIcon } from '../../components/icons.js'
@@ -12,10 +11,9 @@ import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
 import { CompactHeader } from '../session/SessionHeader.js'
 import { Markdown } from '../session/Markdown.js'
-import { choicesLabel } from './mailLabels.js'
+import { MailChoices, pickedIn } from './MailChoices.js'
 import { mailPane } from './inboxList.js'
 import { replyMode } from './replyMode.js'
-import { useMailPick } from './useMailPick.js'
 
 export function MailView({ mail: m, thread, onOpenSession, onBack }: { mail: MailItem; thread: readonly MailItem[]; onOpenSession: (id: string) => void; onBack?: () => void }) {
   const done = useStore((s) => s.doneMail)
@@ -46,11 +44,11 @@ export function MailView({ mail: m, thread, onOpenSession, onBack }: { mail: Mai
         {thread.map((t) =>
           t.id === m.id ? (
             <MailBubble key={t.id} mail={m} opened={thread.length > 1}>
-              {m.choices && <Choices m={m} open={theirs && m.needsReply} replies={thread.filter((r) => r.replyTo === m.id)} />}
+              <MailChoices mail={m} open={theirs && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%]" />
             </MailBubble>
           ) : (
             <MailBubble key={t.id} mail={t}>
-              {t.choices && <Choices m={t} open={false} replies={thread.filter((r) => r.replyTo === t.id)} />}
+              <MailChoices mail={t} open={false} pickedBefore={pickedIn(thread, t.id)} className="w-[85%]" />
             </MailBubble>
           ),
         )}
@@ -83,25 +81,6 @@ function MailBubble({ mail: m, opened = false, children }: { mail: MailItem; ope
         {mine ? m.body : <Markdown text={m.body} projectRoot={null} />}
       </div>
       {children}
-    </div>
-  )
-}
-
-function Choices({ m, open, replies }: { m: MailItem; open: boolean; replies: readonly MailItem[] }) {
-  const { picked: sending, pick } = useMailPick(m)
-  if (!m.choices) return null
-  const pickedBy = replies.find((r) => r.sender.kind === 'person' && r.choice !== null && r.choice.n > 0)?.choice?.n
-  const picked = sending ?? pickedBy ?? null
-  return (
-    <div className="w-[85%]">
-      <ChoiceList
-        choices={m.choices}
-        label={choicesLabel(m.answered, picked !== null, open)}
-        picked={picked === null ? null : picked - 1}
-        locked={sending !== null || !open}
-        onPick={pick}
-        testId={`mail-ask-choices-${m.id}`}
-      />
     </div>
   )
 }

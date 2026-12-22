@@ -10,7 +10,7 @@ function quoted(text: string): ReactNode[] {
 }
 
 export function NoticeMark({ notice }: { notice: NoticeLine }) {
-  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} />
+  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} />
   const shown = audienceShown(notice)
   return (
     <MarkLine

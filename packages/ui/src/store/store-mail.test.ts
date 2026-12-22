@@ -266,6 +266,20 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     expect(asked).toEqual([id, id])
   })
 
+  it('reads a question to the person again once it no longer waits, and not while it does', async () => {
+    const platform = attached()
+    const id = platform.seedMail({ from: worker, body: 'Which branch?', choices: ['main', 'dev'] })
+    const asked = peekWith(platform, () => null)
+    await useStore.getState().peekMail([id])
+    await useStore.getState().loadMail()
+    expect(asked).toEqual([id])
+    await platform.mail.answer(id, 'dev', 2)
+    await vi.waitFor(() => expect(peeks()[id]).toMatchObject({ state: 'read', mail: { needsReply: false, answered: true } }))
+    const settled = asked.length
+    await useStore.getState().loadMail()
+    expect(asked).toHaveLength(settled)
+  })
+
   it("reads a mail again when the window's own connection is back", async () => {
     const platform = new MockPlatform()
     await useStore.getState().attach(platform)

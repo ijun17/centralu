@@ -234,7 +234,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
       return [...items, { kind: 'mark', seq: ++chatSeq, ...stored(e.seq), ...markerParts(e) }]
     case 'conversation_reset':
     case 'notice':
-      if (holds(items, e.seq) || sentLine(e)) return items
+      if (holds(items, e.seq)) return items
       return [...items, { kind: 'mark', seq: ++chatSeq, ...stored(e.seq), ...markerParts(e) }]
     case 'error':
       if (holds(items, e.seq)) return items
@@ -267,9 +267,7 @@ const KNOWN_MARKERS: ReadonlySet<string> = new Set([
 
 type Marker = Extract<NormalizedEvent, { type: 'compaction' | 'error' | 'conversation_reset' | 'notice' }>
 
-const sentLine = (e: Marker): boolean => e.type === 'notice' && e.sent === true
-
-export const deliveredIds = (items: readonly ChatItem[]): string[] =>
+export const mailIdsIn = (items: readonly ChatItem[]): string[] =>
   items.flatMap((it) => (it.kind === 'mark' ? (it.notice?.delivered?.map((d) => d.messageId) ?? []) : []))
 
 function markerText(e: Marker): string {
@@ -301,11 +299,12 @@ export type NoticeLine = {
   from: string
   mail?: true
   delivered?: MailDelivered[]
+  sent?: true
 }
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
-  if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}) }
+  if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}), ...(e.sent ? { sent: true } : {}) }
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,
@@ -409,7 +408,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
       })
     } else if (m.kind === 'marker') {
       const e = m.payload as Marker
-      if (typeof e.type !== 'string' || !KNOWN_MARKERS.has(e.type) || sentLine(e)) return
+      if (typeof e.type !== 'string' || !KNOWN_MARKERS.has(e.type)) return
       items.push({ kind: 'mark', seq: m.seq, storedSeq: m.seq, ...markerParts(e) })
     } else if (m.kind === 'tool_call') {
       const e = m.payload as {

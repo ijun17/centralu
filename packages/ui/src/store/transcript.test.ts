@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent, StoredMessage } from '@cc/protocol'
-import { appendChat, bumpChatKeysAbove, deliveredIds, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
+import { appendChat, bumpChatKeysAbove, mailIdsIn, messagesToChat, nextChatKey, type ChatItem, type NoticeLine } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
 const feed = (events: object[], start: ChatItem[] = []): ChatItem[] =>
@@ -13,12 +13,13 @@ describe('the line of a mail the session sent (#2985)', () => {
   const sent = { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail: [{ messageId: 'm_out' }] }
   const delivered = { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session', mail: [{ messageId: 'm_in' }] }
 
-  it('is not drawn beside the call that sent it, live or stored, while a line of mail delivered is, and only the drawn lines name mails to read', () => {
+  it('is a line of its own, live and stored, marked as sent, and names its mail to read as a line of mail delivered does', () => {
     const live = feed([{ ...sent, seq: 4 }, { ...delivered, seq: 5 }])
     const stored = messagesToChat([row(4, 'marker', { ...sent, sessionId: 's', seq: 4 }), row(5, 'marker', { ...delivered, sessionId: 's', seq: 5 })])
     for (const items of [live, stored]) {
-      expect(items.map((i) => (i as { text: string }).text)).toEqual(['1 message from a session'])
-      expect(deliveredIds(items)).toEqual(['m_in'])
+      expect(items.map((i) => (i as { notice: NoticeLine }).notice)).toMatchObject([{ body: 'Sent a mail', sent: true }, { body: '1 message from a session' }])
+      expect(items[1]).not.toHaveProperty('notice.sent')
+      expect(mailIdsIn(items)).toEqual(['m_out', 'm_in'])
     }
   })
 })
