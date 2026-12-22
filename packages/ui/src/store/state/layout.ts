@@ -9,6 +9,8 @@ export type LayoutSlice = {
   panelSplit: number
   panelWidth: number
   sidebarWidth: number
+  sidebarHidden: boolean
+  over: 'sidebar' | 'panel' | null
   foldedProjects: string[]
   toggleProjectFold(projectId: string): void
   setGroupsFolded(keys: string[], folded: boolean): void
@@ -16,6 +18,8 @@ export type LayoutSlice = {
   foldOtherProjects(projectId: string): void
   saveWorkspace(): void
   togglePanel(open?: boolean): void
+  toggleSidebar(): void
+  closeOver: () => void
   setPanelTab(tab: PanelTab): void
   setPanelLayout(groups: PanelGroup[]): void
   setPanelSplit(share: number): void

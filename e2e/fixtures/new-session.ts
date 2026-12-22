@@ -13,8 +13,15 @@ export async function trustProjects(page: Page, names?: string[]): Promise<void>
   }, names ?? null)
 }
 
+export async function sidebarOpen(page: Page): Promise<void> {
+  const sidebar = page.getByTestId('sidebar')
+  if ((await sidebar.getAttribute('data-shown')) === 'false') await page.getByTestId('sidebar-toggle').click()
+  await expect(sidebar).toHaveAttribute('data-shown', 'true')
+}
+
 export async function startSession(page: Page, projectName: string): Promise<string> {
   await trustProjects(page, [projectName])
+  await sidebarOpen(page)
   const before = new Set(await sessionIds(page))
   await page.getByTestId(`project-menu-${projectName}`).click()
   await page.getByTestId(`new-session-${projectName}`).click()

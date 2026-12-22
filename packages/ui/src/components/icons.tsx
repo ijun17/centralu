@@ -340,6 +340,15 @@ export function BellIcon({ size = 14 }: { size?: number }) {
   )
 }
 
+export function SidebarIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+      <rect x="1.8" y="2.5" width="12.4" height="11" rx="1.8" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  )
+}
+
 export function MonitorIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">

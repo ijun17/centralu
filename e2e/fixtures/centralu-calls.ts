@@ -121,7 +121,9 @@ export function centraluCallTests(): void {
         const pill = card.getByTestId('centralu-call-open')
         await expect(mark).toBeVisible()
         await expect(pill).toBeVisible()
-        const [a, b] = await Promise.all([mark.boundingBox(), pill.boundingBox()])
+        const [a, b] = await card.evaluate((el) =>
+          ['centralu-call-failed', 'centralu-call-open'].map((id) => el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().toJSON() as DOMRect),
+        )
         const apart = a!.x + a!.width <= b!.x + 0.5 || b!.x + b!.width <= a!.x + 0.5 || a!.y + a!.height <= b!.y + 0.5 || b!.y + b!.height <= a!.y + 0.5
         expect(apart, `at ${width}px the failed mark ${JSON.stringify(a)} overlaps the pill ${JSON.stringify(b)}`).toBe(true)
         const cardBox = await card.boundingBox()

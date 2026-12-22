@@ -21,7 +21,7 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
   return (
     <button
       type="button"
-      className="group flex h-7 items-center justify-center rounded-full"
+      className="group flex h-7 min-w-0 items-center justify-center rounded-full"
       onClick={onOpen}
       data-testid="counter"
       title={title}
@@ -31,13 +31,13 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
     >
       <span
         data-testid="counter-capsule"
-        className={`flex h-7 items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
+        className={`flex h-7 min-w-0 items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
         onAnimationIteration={(e) => {
           if (e.target === e.currentTarget && !hops) setHopping(false)
         }}
       >
         <MailIcon size={20} />
-        <span className="readout ml-1.5 translate-y-px text-sm leading-none" data-testid="count-waiting">
+        <span className="readout ml-1.5 shrink-0 translate-y-px text-sm leading-none" data-testid="count-waiting">
           {total}
         </span>
         <PeekLine text={peek ? peekText(peek.notice) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />
@@ -81,7 +81,7 @@ function PeekLine({ text }: { text: string | null }) {
       data-open={open || undefined}
       aria-live="polite"
     >
-      <span ref={inner} className="inline-block">
+      <span ref={inner} className="block truncate">
         {shown ?? ''}
       </span>
     </span>

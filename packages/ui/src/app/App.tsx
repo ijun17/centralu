@@ -35,7 +35,8 @@ import { IconButton } from '../components/IconButton.jsx'
 import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { WindowControls } from './WindowControls.jsx'
-import { CloseIcon, GearIcon, StepIcon } from '../components/icons.jsx'
+import { CloseIcon, GearIcon, SidebarIcon, StepIcon } from '../components/icons.jsx'
+import { overToggles, useNarrow } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
 
@@ -155,6 +156,11 @@ function Body() {
   const zoom = useTextZoom()
   const projectScreen = useStore(projectScreenOf)
   const ready = useStore((s) => s.workspaceReady)
+  const narrow = useNarrow()
+  const closeOver = useStore((s) => s.closeOver)
+  useEffect(() => {
+    if (!narrow) closeOver()
+  }, [narrow, closeOver])
 
   if (!ready) {
     return (
@@ -179,7 +185,7 @@ function Body() {
   const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app' && view !== 'report'
 
   return (
-    <div className="relative flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
       <Notices />
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
@@ -218,14 +224,17 @@ function TopBar() {
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
-      <NavButtons />
+      <span className="flex shrink-0 items-center gap-4">
+        <SidebarToggle />
+        <NavButtons />
+      </span>
 
-      <span className="relative flex">
+      <span className="relative flex min-w-0">
         <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
 
-      <span className="ml-auto flex items-center gap-3 self-stretch" data-tauri-drag-region>
+      <span className="ml-auto flex shrink-0 items-center gap-3 self-stretch" data-tauri-drag-region>
         <UpdateLine waiting={autoApplyWaiting} />
         <UsageDonuts />
         <IconButton
@@ -239,6 +248,24 @@ function TopBar() {
         {windowControls && <WindowControls />}
       </span>
     </DragRegion>
+  )
+}
+
+function SidebarToggle() {
+  const narrow = useNarrow()
+  const shown = useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden))
+  const sc = useShortcut()
+  return (
+    <IconButton
+      ref={overToggles.sidebar}
+      label={`${shown ? 'Hide' : 'Show'} sidebar (${sc('mod', 'B')})`}
+      onClick={() => useStore.getState().toggleSidebar()}
+      lit={shown}
+      expanded={shown}
+      testId="sidebar-toggle"
+    >
+      <SidebarIcon size={18} />
+    </IconButton>
   )
 }
 
@@ -304,7 +331,8 @@ function GlobalKeys() {
       }
       if (mod && letter === 'b') {
         e.preventDefault()
-        useStore.getState().togglePanel()
+        if (e.altKey) useStore.getState().togglePanel()
+        else useStore.getState().toggleSidebar()
         return
       }
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1]

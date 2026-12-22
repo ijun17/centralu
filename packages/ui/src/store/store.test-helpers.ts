@@ -75,6 +75,8 @@ export function resetStore() {
     expandedDirs: {},
     showIgnored: true,
     markdownSource: false,
+    sidebarHidden: false,
+    over: null,
     foldedProjects: [],
     projectPanels: {},
     focusedSessionId: null,

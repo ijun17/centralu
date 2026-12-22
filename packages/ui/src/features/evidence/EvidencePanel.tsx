@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BranchIcon, ChevronIcon } from '../../components/icons.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
@@ -8,6 +8,7 @@ import { PANEL_TABS } from '../../store/panelLayout.js'
 import { DragRegion } from '../../components/DragRegion.jsx'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { PanelGroups } from './PanelTabs.jsx'
+import { OVER_SLIDE, overToggles, useOver } from '../../app/useNarrow.js'
 
 export function EvidencePanel() {
   const open = useStore((s) => s.panelOpen)
@@ -18,6 +19,10 @@ export function EvidencePanel() {
   const zoom = useTextZoom()
   const [resizing, setResizing] = useState(false)
   const isRepo = !!project?.git
+  const overRef = useRef<HTMLElement>(null)
+  const { narrow, over } = useOver('panel', overRef)
+  const [overOnce, setOverOnce] = useState(over)
+  if (over && !overOnce) setOverOnce(true)
 
   useEffect(() => {
     if (projectId) void useStore.getState().loadCommandRuns(projectId)
@@ -39,6 +44,32 @@ export function EvidencePanel() {
   }, [projectId, isRepo])
 
   if (!projectId || !project) return null
+
+  if (narrow) {
+    return (
+      <>
+        <aside className="relative flex h-full shrink-0 flex-col border-l border-line-chrome bg-surface-side" style={{ width: RAIL_W }} data-testid="evidence-rail-shell">
+          <CollapsedRail />
+        </aside>
+        <aside
+          ref={overRef}
+          inert={!over}
+          className={`absolute inset-y-0 right-0 z-30 flex flex-col overflow-hidden border-l border-line-chrome bg-surface-side ${OVER_SLIDE} ${
+            over ? '' : 'translate-x-full opacity-0'
+          }`}
+          style={{ width: `min(${width}px, 100% - 48px)` }}
+          data-testid={over ? 'evidence-panel' : 'evidence-over-closed'}
+        >
+          {overOnce && (
+            <>
+              <PanelHeader projectName={project.name} branch={project.git?.branch ?? null} />
+              <PanelGroups projectId={projectId} project={project} isRepo={isRepo} />
+            </>
+          )}
+        </aside>
+      </>
+    )
+  }
 
   return (
     <aside
@@ -98,7 +129,7 @@ function PanelHeader({ projectName, branch }: { projectName: string; branch: str
       )}
       <span className="ml-auto flex shrink-0">
         <IconButton
-          label={`Collapse panel (${sc('mod', 'B')})`}
+          label={`Collapse panel (${sc('mod', 'alt', 'B')})`}
           onClick={() => togglePanel(false)}
           testId="evidence-close"
           align="right"
@@ -118,7 +149,8 @@ function CollapsedRail() {
     <div className="flex h-full w-8 shrink-0 flex-col items-center" data-testid="evidence-rail">
       <DragRegion className="flex h-10 w-full shrink-0 items-center justify-center">
         <IconButton
-          label={`Expand panel (${sc('mod', 'B')})`}
+          ref={overToggles.panel}
+          label={`Expand panel (${sc('mod', 'alt', 'B')})`}
           onClick={() => togglePanel(true)}
           testId="evidence-open"
           align="right"

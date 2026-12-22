@@ -17,6 +17,10 @@ export const SIDEBAR_MIN = 180
 export const SIDEBAR_MAX = 480
 export const SIDEBAR_DEFAULT = 240
 
+export const NARROW_BELOW = 600
+
+const narrowWindow = (): boolean => typeof window !== 'undefined' && window.innerWidth < NARROW_BELOW
+
 const CENTER_MIN = 360
 
 const CENTER_FLOOR = 300
@@ -36,6 +40,8 @@ type LayoutActions = Pick<
   | 'setAppFocused'
   | 'dismissNotices'
   | 'togglePanel'
+  | 'toggleSidebar'
+  | 'closeOver'
   | 'setPanelTab'
   | 'setPanelLayout'
   | 'setPanelWidth'
@@ -88,12 +94,23 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
   },
 
   togglePanel(open) {
+    if (narrowWindow()) return set((s) => ({ over: (open ?? s.over !== 'panel') ? 'panel' : null }))
     set((s) => ({ panelOpen: open ?? !s.panelOpen }))
     get().saveWorkspace()
   },
 
+  toggleSidebar() {
+    if (narrowWindow()) return set((s) => ({ over: s.over === 'sidebar' ? null : 'sidebar' }))
+    set((s) => ({ sidebarHidden: !s.sidebarHidden }))
+    get().saveWorkspace()
+  },
+
+  closeOver() {
+    set({ over: null })
+  },
+
   setPanelTab(tab) {
-    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true }))
+    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true, ...(narrowWindow() ? { over: 'panel' as const } : {}) }))
     get().saveWorkspace()
   },
 
