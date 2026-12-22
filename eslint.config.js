@@ -290,7 +290,7 @@ export default tseslint.config(
   { name: 'tests read free-form JSON', files: ['**/*.test.{ts,tsx}', 'e2e/**/*'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
   {
     name: 'test helpers hand the tests free-form JSON and state each test types for itself',
-    files: ['tooling/fake-gh.test-helpers.ts', 'tooling/launcher-serve.test-helpers.ts', 'tooling/project-board-contribute.test-helpers.ts', 'tooling/project-board-queue.test-helpers.ts', 'tooling/project-board-release.test-helpers.ts'],
+    files: ['packages/agent-host/src/links/linked-pair.test-helpers.ts', 'tooling/fake-gh.test-helpers.ts', 'tooling/launcher-serve.test-helpers.ts', 'tooling/project-board-contribute.test-helpers.ts', 'tooling/project-board-queue.test-helpers.ts', 'tooling/project-board-release.test-helpers.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {

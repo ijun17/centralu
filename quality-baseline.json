@@ -86,12 +86,12 @@
       "packages/protocol/src/client.ts": 33,
       "packages/protocol/src/index.ts": 33,
       "packages/agent-host/src/main.ts": 31,
-      "packages/agent-host/src/links/links.test.ts": 30,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/adapters/codex/session.ts": 28,
       "packages/agent-host/src/adapters/claude/index.ts": 27,
       "packages/agent-host/src/adapters/opencode/index.ts": 27,
-      "packages/agent-host/src/assembly.ts": 27
+      "packages/agent-host/src/assembly.ts": 27,
+      "packages/agent-host/src/dev-services/store.ts": 27
     },
     "fanIn": {
       "packages/protocol/src/index.ts": 655,

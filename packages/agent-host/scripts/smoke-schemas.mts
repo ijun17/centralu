@@ -135,7 +135,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
 const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.map((m) => [m, why]))
 
 const SKIP: Record<string, string> = {
-  ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links.test.ts)', [
+  ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links-*.test.ts)', [
     ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
     'host.hubOffer',
   ]),
@@ -150,9 +150,9 @@ const SKIP: Record<string, string> = {
     ...['thread', 'reply', 'close', 'reassign', 'unblock', 'held', 'resume', 'wake'].map((m) => `mail.${m}`),
   ]),
   'fs.watch': 'a stream of changes, not a call with an answer',
-  'host.credentials': 'hands out a credential, which only a limited call asks for (links.test.ts)',
+  'host.credentials': 'hands out a credential, which only a limited call asks for (links-credentials.test.ts)',
   'agents.respondApproval': 'needs a pending approval request (covered by smoke.mjs)',
-  'machines.revokeCredential': 'needs a linked machine with another full credential (links.test.ts)',
+  'machines.revokeCredential': 'needs a linked machine with another full credential (links-credentials.test.ts)',
   'requests.answer': 'needs a host request, which only a limited call raises while a window shows them (host-requests.test.ts)',
   'agents.answerQuestion': 'needs a pending question request (same reason as the approval one)',
   'agents.restartSession': 'actually swaps out the process — would shake up the checks that follow',

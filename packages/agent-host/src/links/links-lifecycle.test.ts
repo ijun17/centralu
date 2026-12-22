@@ -472,9 +472,9 @@ describe('a link to a host that can prove it holds the token', () => {
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     const got: string[] = []
-    wss.on('connection', (ws) => ws.on('message', (d) => {
-      got.push(String(d))
-      const f = JSON.parse(String(d)) as { kind: string; nonce?: string }
+    wss.on('connection', (ws) => ws.on('message', (d: Buffer) => {
+      got.push(d.toString())
+      const f = JSON.parse(d.toString()) as { kind: string; nonce?: string }
       ws.send(JSON.stringify(f.kind === 'prove' ? { kind: 'proof', nonce: f.nonce, mac: 'A'.repeat(43) } : { kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0 }))
     }))
     const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port))

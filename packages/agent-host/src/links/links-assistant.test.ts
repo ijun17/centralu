@@ -264,7 +264,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const card = hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     expect(card.detail).toEqual({ kind: 'project_create', name: 'inside', path: join(parent, 'inside'), machine: 'Remote box' })
     expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
-    await hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
+    hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
     expect((await pending).text).toMatch(/did not approve/)
     expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
 
@@ -278,7 +278,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       })
       return hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     }
-    await hub.mgr.inputs.respondApproval(HUB_ORCH, (await projectCard()).requestId, 'deny')
+    hub.mgr.inputs.respondApproval(HUB_ORCH, (await projectCard()).requestId, 'deny')
     expect((await underAuto).text).toMatch(/did not approve/)
 
     await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'ask' })
@@ -286,13 +286,13 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
     const cloneCard = await projectCard()
     expect(cloneCard.detail).toEqual({ kind: 'project_create', name: 'game', path: join(home, 'game'), machine: 'Remote box', source: { git } })
-    await hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
+    hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
     expect((await clone).text).toMatch(/did not approve/)
 
     const late = tool('centralu', 'create_project', { name: 'late', parent, machine: 'Remote box' })
     const lateCard = await projectCard()
     mkdirSync(join(parent, 'late'))
-    await hub.mgr.inputs.respondApproval(HUB_ORCH, lateCard.requestId, 'allow')
+    hub.mgr.inputs.respondApproval(HUB_ORCH, lateCard.requestId, 'allow')
     const lateText = (await late).text
     expect(lateText).toMatch(/^Nothing was made: /)
     expect(lateText).toContain(`Something named "late" is already in ${parent} — choose another name`)

@@ -189,7 +189,8 @@ export async function ui(port: number) {
   const call = (method: string, params: unknown = {}) =>
     new Promise<any>((resolve, reject) => {
       const id = String(++n)
-      pending.set(id, (f) => (f.ok ? resolve(f.result) : reject(Object.assign(new Error(f.error.message), f.error))))
+      const failure = (error: any): Error => Object.assign(new Error(error.message), error)
+      pending.set(id, (f) => (f.ok ? resolve(f.result) : reject(failure(f.error))))
       ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
     })
   const events = () => frames.filter((f) => f.kind === 'event').map((f) => f.event as NormalizedEvent & Record<string, any>)

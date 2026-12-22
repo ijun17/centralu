@@ -1,7 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { PROTOCOL_VERSION, type HostActivity } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -10,7 +7,7 @@ import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { DirectTunnel, type HostStart } from './tunnel.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
-import { cleanups, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, folder, runCleanups } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { RELEASE, remoteHost, type Hub, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
@@ -259,8 +256,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       if (broken || step === 'fail') throw new Error('the host could not count')
       return step ? { ...activity, working: 0, approvals: 0, questions: 0, background: 0, ...step } : activity
     }
-    const folder = memoryUpdateFolder()
-    let running = await remoteHost(0, new Store(), { version: was, updateResume: folder, ...paired, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
+    const resumes = memoryUpdateFolder()
+    let running = await remoteHost(0, new Store(), { version: was, updateResume: resumes, ...paired, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
     let line = lineFor(running.port, { version: was, ...(o.credential ? { token: secret, credential: 'cccc3333' } : {}), ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
     const stops: boolean[] = []
@@ -306,7 +303,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     }
     const startHost = async (): Promise<HostStart> => {
       runs.push('start')
-      running = await remoteHost(0, running.store, { version: RELEASE, updateResume: folder })
+      running = await remoteHost(0, running.store, { version: RELEASE, updateResume: resumes })
       line = { ...lineFor(running.port, { version: RELEASE }), install: { managed: true, current: next, previous: old, node: NODE } }
       return { how: 'detached', note: null }
     }
@@ -568,7 +565,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     it('has the host there list the turn it ends as it stops, one the hub never read included, and the next host continue it', async () => {
       const a = auto(false)
       const { hub, ran, remote } = await waiting({ deps: a.deps, old: a.old })
-      const project = await trustedProject(remote().mgr, mkdtempSync(join(tmpdir(), 'cc-1618-')))
+      const project = await trustedProject(remote().mgr, folder())
       const s = await remote().mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
       await remote().mgr.inputs.send(s.id, 'approve this')
       await eventually(() => remote().mgr.table.listSessions().find((x) => x.id === s.id)?.state === 'waiting_approval')
