@@ -757,7 +757,7 @@ describe('guard/no-sleeps', () => {
   it('holds the pauses that were there before it, and no more', () => {
     const counts = Object.values(EXCEPTIONS['no-sleeps']!)
     expect(counts.every((n) => typeof n === 'number' && n > 0)).toBe(true)
-    expect(counts.reduce<number>((sum, n) => sum + Number(n), 0)).toBeLessThanOrEqual(171)
+    expect(counts.reduce<number>((sum, n) => sum + Number(n), 0)).toBeLessThanOrEqual(168)
   })
 })
 

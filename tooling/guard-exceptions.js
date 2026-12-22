@@ -64,7 +64,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/machines/hub-auto.test.ts': 1,
     'packages/agent-host/src/machines/ssh-config.test.ts': 1,
     'packages/agent-host/src/os/kill-tree.test.ts': 3,
-    'packages/agent-host/src/os/real.test.ts': 4,
+    'packages/agent-host/src/os/real.test.ts': 1,
     'packages/agent-host/src/preferences/themes.test.ts': 1,
     'packages/agent-host/src/process.test-helpers.ts': 1,
     'packages/agent-host/src/project-settings-events.test.ts': 3,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { whichTool } from '../env-path.js'
 import { canSymlink } from '../link.test-helpers.js'
 import { traitsFor } from '../os.js'
@@ -198,8 +198,7 @@ describe('the real OS is made of the layer modules', () => {
       try {
         expect(os.processes.alive(pid)).toBe(true)
         await os.processes.stop(child, 1000)
-        for (let i = 0; i < 50 && os.processes.alive(pid); i++) await new Promise((r) => setTimeout(r, 100))
-        expect(os.processes.alive(pid)).toBe(false)
+        await eventually(() => !os.processes.alive(pid))
       } finally {
         if (os.processes.alive(pid)) os.processes.signal(pid, 'SIGKILL')
       }
@@ -293,8 +292,7 @@ describe('the real OS is made of the layer modules', () => {
       const child = os.processes.start(process.execPath, ['-e', parent], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''
       child.stdout?.on('data', (d: Buffer) => (out += String(d)))
-      for (let i = 0; i < 300 && out === ''; i++) await new Promise((r) => setTimeout(r, 100))
-      const pid = Number(out)
+      const pid = Number(await eventually(() => out, 30_000))
       expect(pid).toBeGreaterThan(0)
       try {
         expect(await os.processes.stop(child, 1000, { sweep: false })).toEqual({ code: null, signal: 'SIGTERM' })
@@ -315,8 +313,7 @@ describe('the real OS is made of the layer modules', () => {
       const child = os.processes.start(process.execPath, ['-e', root], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''
       child.stdout?.on('data', (d: Buffer) => (out += String(d)))
-      for (let i = 0; i < 300 && out === ''; i++) await new Promise((r) => setTimeout(r, 100))
-      const pid = Number(out)
+      const pid = Number(await eventually(() => out, 30_000))
       expect(pid).toBeGreaterThan(0)
       try {
         expect(await os.processes.stop(child, 1000, { sweep: false })).toEqual({ code: null, signal: 'SIGTERM' })

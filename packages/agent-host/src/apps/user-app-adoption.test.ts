@@ -64,7 +64,7 @@ function makeRuntime(): void {
   store.projectRoots.onChanged(() => rt.refresh())
 }
 
-function startHost(): void {
+function makeHost(): void {
   emitted = []
   mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.attachRuntime(rt)
@@ -108,7 +108,7 @@ beforeEach(async () => {
   store.settings.saveWorkspace({ appSpans: { [OLD]: { cols: 3, rows: 2 } }, focusedApp: { projectId: null, appId: 'notes' } })
   mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
-  startHost()
+  makeHost()
   const hub = (mgr as unknown as { apps: { appsHub: { attach(k: AppSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
   liveBuilder = hub.attach({ id: 'builder', kind: 'worker', projectId: null })
   expect(liveBuilder.current().map((x) => x.server)).toEqual([])
