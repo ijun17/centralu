@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
-import { errorMessage, type ExternalSession, type GitBranch } from '@cc/protocol/client'
+import { errorMessage } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { usePlatform } from '../../app/PlatformProvider.jsx'
-import { useLoad } from '../../app/useLoad.js'
 import { formatBytes } from '../../app/format.js'
 import { isTextEntry } from '../../app/keys.js'
 import { useSessionsOf, useTools } from '../../store/selectors.js'
@@ -15,29 +13,16 @@ import { Segmented } from '../../components/Segmented.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { MachineTag } from '../machines/MachineTag.jsx'
+import { usePastConversations } from './usePastConversations.js'
+import { useWorktreeSetup } from './useWorktreeSetup.js'
 import { useToolChoice } from './useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { TrustProjectButton, UNTRUSTED_OFF } from './TrustCard.jsx'
-import { envFilesOf, installCommandFor } from './worktreeSuggestions.js'
-
-type PastState =
-  | { status: 'loading' }
-  | { status: 'ok'; sessions: ExternalSession[] }
-  | { status: 'unsupported'; reason: string }
-
-const splitList = (s: string): string[] =>
-  s
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean)
 
 export function NewSessionDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
-  const platform = usePlatform()
   const project = useStore((s) => s.projects[projectId])
   const createSession = useStore((s) => s.createSession)
-  const saveWorktreeSetup = useStore((s) => s.saveWorktreeSetup)
   const running = useSessionsOf(projectId)
-  const isRepo = !!project?.git
 
   const allTools = useTools()
   const machine = project?.machine ?? null
@@ -47,59 +32,19 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
     { projectTrusted: !!project?.trusted },
   )
   const [busy, setBusy] = useState(false)
-  const [worktree, setWorktree] = useState(useStore.getState().newSessionWorktree)
-  const [branch, setBranch] = useState(useStore.getState().newSessionBranch)
-  const savedSetup = project?.worktreeSetup ?? null
-  const [setupOpen, setSetupOpen] = useState(!savedSetup)
-  const [setupCommand, setSetupCommand] = useState(savedSetup?.command ?? '')
-  const [copyFiles, setCopyFiles] = useState(savedSetup?.copyFiles.join(', ') ?? '')
   const [error, setError] = useState<string | null>(null)
-  const trunk = project?.worktreeManager?.baseBranch || project?.git?.branch || ''
-  const [base, setBase] = useState<string | null>(null)
-  const baseValue = base ?? trunk
-  const branches: GitBranch[] | null =
-    useLoad(
-      () => (isRepo && worktree ? platform.git.branches(projectId).then((list) => list.filter((b) => !b.remote)) : null),
-      [isRepo, worktree, platform, projectId],
-    ).data ?? null
-
-  const ignored: { path: string; bytes: number | null }[] | null =
-    useLoad(() => (isRepo && worktree ? platform.git.ignoredEntries(projectId) : null), [isRepo, worktree, platform, projectId]).data ?? null
-
-  const lockfileNames: string[] | null =
-    useLoad(
-      () =>
-        isRepo && worktree && !savedSetup ? platform.fs.listDir(projectId, '').then((rows) => rows.filter((r) => !r.isDir).map((r) => r.name)) : null,
-      [isRepo, worktree, savedSetup, platform, projectId],
-    ).data ?? null
-  const installCommand = lockfileNames ? installCommandFor(lockfileNames) : null
-  const envFiles = envFilesOf((ignored ?? []).map((e) => e.path))
-
-  const [resume, setResume] = useState<ExternalSession | null>(null)
+  const {
+    isRepo, worktree, setWorktree, branch, setBranch, trunk, baseValue, setBase, branches, ignored, installCommand, envFiles,
+    savedSetup, setupOpen, setSetupOpen, setupCommand, setSetupCommand, copyFiles, setCopyFiles, picks, pickedBytes, saveSetup,
+  } = useWorktreeSetup(projectId)
+  const { past, resume, setResume, step } = usePastConversations(projectId, tool)
   const listRef = useRef<HTMLDivElement>(null)
   const focusSession = useStore((s) => s.focusSession)
   const askComposerFocus = useStore((s) => s.askComposerFocus)
 
-
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [resume?.externalId])
-
-  useEffect(() => setResume(null), [platform, projectId, tool])
-  const listed = useLoad(() => platform.agents.listExternalSessions(projectId, tool), [platform, projectId, tool])
-  const past: PastState =
-    listed.error !== null
-      ? { status: 'unsupported', reason: listed.error }
-      : listed.data === undefined
-        ? { status: 'loading' }
-        : listed.data.supported
-          ? { status: 'ok', sessions: listed.data.sessions }
-          : { status: 'unsupported', reason: listed.data.reason ?? 'Could not list past conversations' }
-
-  const picks = splitList(copyFiles)
-  const pickedBytes = (ignored ?? [])
-    .filter((e) => picks.includes(e.path))
-    .reduce((n, e) => n + (e.bytes ?? 0), 0)
 
   return (
     <Modal onClose={onClose} testId="new-session-dialog" align="top">
@@ -108,10 +53,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         onKeyDown={(e) => {
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && past.status === 'ok' && !isTextEntry(e.target)) {
             e.preventDefault()
-            const rows: (ExternalSession | null)[] = [null, ...past.sessions.filter((s) => !s.importedAs)]
-            const at = rows.findIndex((r) => (r?.externalId ?? null) === (resume?.externalId ?? null))
-            const next = rows[Math.min(Math.max(at + (e.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)]
-            setResume(next ?? null)
+            step(e.key === 'ArrowDown' ? 1 : -1)
           }
         }}
         onSubmit={async (e) => {
@@ -119,14 +61,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
           setBusy(true)
           setError(null)
           try {
-            if (worktree && setupOpen) {
-              const next = { command: setupCommand.trim(), copyFiles: splitList(copyFiles) }
-              const changed =
-                next.command !== (savedSetup?.command ?? '') ||
-                next.copyFiles.join('\n') !== (savedSetup?.copyFiles ?? []).join('\n')
-              if (changed)
-                await saveWorktreeSetup(projectId, next.command || next.copyFiles.length ? next : null)
-            }
+            await saveSetup()
             const created = await createSession(projectId, {
               tool,
               resumeExternalId: resume?.externalId,
