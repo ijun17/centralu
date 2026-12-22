@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -316,6 +316,24 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(codexAdapter.lastOpts?.resumeExternalId).toBe('ext-1')
     expect(fresh).toContain('Alpha project status')
     expect(codexAdapter.lastOpts?.systemPromptAppend).toBe(fresh)
+  })
+
+  it('an Assistant whose tool switch was cut short goes on with its old conversation, handed no past one', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
+    const upsert = store.sessions.upsertSession.bind(store.sessions)
+    const stopped = vi.spyOn(store.sessions, 'upsertSession').mockImplementation((row) => {
+      if (row.externalId === null) throw new Error('the host stopped')
+      upsert(row)
+    })
+    await expect(mgr.processes.switchTool(orc.id, 'codex')).rejects.toThrow('the host stopped')
+    stopped.mockRestore()
+
+    expect(mgr.table.sessionInfo(orc.id)).toMatchObject({ tool: 'claude', externalId: 'ext-1' })
+    const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]]), () => {})
+    await next.processes.resumeSession(orc.id)
+    expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
+    expect(adapter.lastOpts?.systemPromptAppend).not.toContain('Past conversation')
   })
 
   it('an Assistant that never started over is handed no past conversation, resumed or not', async () => {

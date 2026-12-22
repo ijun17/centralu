@@ -131,8 +131,7 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    this.host.starts.forgetConversation(m)
-    this.host.writeSession(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null })
+    this.host.starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null })
     this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }

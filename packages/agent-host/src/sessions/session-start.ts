@@ -418,9 +418,14 @@ export class SessionStarts {
     }
   }
 
-  forgetConversation(m: Readonly<SessionInfo>): void {
-    this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
-    this.host.writeSession(m, { externalId: null, importedFrom: null })
+  forgetConversation(m: Readonly<SessionInfo>, changes: Partial<SessionInfo> = {}): void {
+    const { store } = this.host
+    const fields = { ...changes, externalId: null, importedFrom: null }
+    store.together(() => {
+      store.settings.setAppSetting(freshStartKey(m.id), String(store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
+      store.sessions.upsertSession({ ...m, ...fields })
+    })
+    this.host.writeSession(m, fields)
   }
 
   private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
@@ -428,7 +433,6 @@ export class SessionStarts {
     if (this.host.leaving.has(m.id) || !this.host.meta.has(m.id) || m.tool !== tool) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
     this.forgetConversation(m)
-    this.host.store.sessions.upsertSession(m)
     return this.doResumeSession(m.id, true)
   }
 
