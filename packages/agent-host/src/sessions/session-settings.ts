@@ -69,7 +69,7 @@ export class SessionSettings {
 
     let applied: SettingsApplied = 'saved'
     if (drifted && handle && !handle.updateSettings) {
-      if (inTurn(m.state)) {
+      if (inTurn(m.state) || this.host.restartPolicy.waitsForInput(sessionId, m)) {
         this.host.restartPolicy.restartAfterTurn.add(sessionId)
         applied = 'after_turn'
       } else {

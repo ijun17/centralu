@@ -7,7 +7,7 @@ import type { SessionIdle } from '../idle.js'
 const IDLE: SessionIdle = { idle: true }
 
 describe('whether to restart a session on the installed CLI (#297)', () => {
-  const base = { session: { live: true, agentVersion: '2.1.282' }, installed: '2.1.290', idle: IDLE, quietFor: 60_000, quietMs: 60_000 }
+  const base = { session: { live: true, agentVersion: '2.1.282' }, installed: '2.1.290', idle: IDLE, queued: false, quietFor: 60_000, quietMs: 60_000 }
 
   it('restarts a live, idle, quiet session that runs an older CLI', () => {
     expect(restartDecision(base)).toEqual({ restart: true })
@@ -17,6 +17,10 @@ describe('whether to restart a session on the installed CLI (#297)', () => {
     for (const reason of ['turn', 'approval', 'question', 'background', 'background_unknown'] as const) {
       expect(restartDecision({ ...base, idle: { idle: false, reason } })).toEqual({ restart: false, why: reason })
     }
+  })
+
+  it('leaves a session alone while an input is queued for it', () => {
+    expect(restartDecision({ ...base, queued: true })).toEqual({ restart: false, why: 'queued' })
   })
 
   it('waits out the quiet period after the session last said anything', () => {
@@ -50,6 +54,9 @@ class FakeSessions implements VersionSessions {
   }
   sessionIdle(id: string) {
     return this.idle.get(id) ?? IDLE
+  }
+  inputQueued() {
+    return false
   }
   async restartSession(id: string) {
     this.restarted.push(id)

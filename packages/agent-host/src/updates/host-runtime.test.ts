@@ -41,6 +41,7 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
         sessionIdle: () => {
           throw new Error('no session runs here')
         },
+        inputQueued: () => false,
         restartSession: async () => ({ resumed: false }),
       },
       sessionSettings: { noteAgentMoved: () => {}, noteAgentMoveFailed: () => {} },

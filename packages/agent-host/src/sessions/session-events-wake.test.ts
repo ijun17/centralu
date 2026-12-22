@@ -9,9 +9,10 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
   const stops: [string, string][] = []
   const handles = new Map<string, SessionHandle>([['s1', { sessionId: 's1', ...handle } as SessionHandle]])
   const host = {
-    restartPolicy: { deferredRestarts: new Map() },
+    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
     openSession: () => {},
     resuming: new Set<string>(),
+    processesClosing: new Set<string>(),
     handles,
     resumeSession: async () => ({ resumed: true }),
     notBeingRemoved: () => {},

@@ -2,7 +2,7 @@ import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, withAttachmentPaths, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { stopNotEnded, stopUndelivered, undeliveredError } from '../session-kit.js'
+import { stopNotEnded, undeliveredError, undeliveredNotice } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -209,9 +209,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const turn = this.turn
     if (!turn || this.phase !== 'ready') return
     turn.stopAsked = true
-    const dropped = this.takeQueue('were still queued when the turn stopped')
-    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])))
-    if (said) this.emit(said)
+    this.handBackQueue('were still queued when the turn stopped')
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {
@@ -308,6 +306,12 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (count > 0) this.emit(undeliveredError(this.sessionId, count, when))
   }
 
+  private handBackQueue(when: string): void {
+    const dropped = this.takeQueue(when)
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])))
+    if (said) this.emit(said)
+  }
+
   private takeQueue(when: string): Queued[] {
     const taken = this.queue.splice(0)
     if (taken.length > 0) this.receipts.fail(taken.map((q) => q.input.id), new Error(`${taken.length} message(s) ${when}`))
@@ -319,7 +323,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const turn = this.turn
     this.phase = 'closed'
     this.wire.releaseCards()
-    this.dropQueue('were still queued when the session closed')
+    this.handBackQueue('were still queued when the session closed')
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')

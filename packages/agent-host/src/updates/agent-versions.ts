@@ -10,6 +10,7 @@ export type VersionSessions = {
 
 type VersionProcesses = {
   sessionIdle(sessionId: string): SessionIdle
+  inputQueued(sessionId: string): boolean
   restartSession(sessionId: string): Promise<{ resumed: boolean; reason?: string }>
 }
 
@@ -187,6 +188,7 @@ export class AgentVersionService {
       session: s,
       installed: this.status.installed[s.tool],
       idle,
+      queued: this.deps.processes.inputQueued(s.id),
       quietFor: this.deps.now() - (this.lastEvent.get(s.id) ?? this.since),
       quietMs,
     })

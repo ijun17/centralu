@@ -624,8 +624,8 @@ describe('a turn that lost the sign-in refresh race (#353)', () => {
     raceTurn(cli)
     await tick()
     await handle.dispose()
-    expect(events.filter((e) => e.type === 'error').map((e) => (e as { error: { message: string } }).error.message)).toEqual([
-      '1 message(s) were still queued when the session closed and were not delivered — please resend',
+    expect(events.filter((e) => e.type === 'error' || (e.type === 'notice' && e.level === 'warning'))).toEqual([
+      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the session closed and were not delivered — please resend' },
     ])
   })
 })

@@ -52,12 +52,12 @@ const result = (uuids: string[]) => ({
 })
 const uuidOfLast = () => String(wire.written.at(-1)?.uuid)
 
-async function session(events: NormalizedEvent[]) {
+async function session(events: NormalizedEvent[], said: Record<string, unknown> = init) {
   wire.written.length = 0
   const handle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
   handle.send('start', {})
   await tick()
-  wire.say(init)
+  wire.say(said)
   await tick()
   return handle
 }
@@ -251,6 +251,15 @@ describe('the inputs the CLI holds (`queuedInputs`, #2036)', () => {
     await tick()
     expect(handle.queuedInputs?.()).toBe(0)
     expect(stale).not.toBe(uuidOfLast())
+    await handle.dispose()
+  })
+
+  it('holds nothing after a result of a CLI too old to name the inputs it answered', async () => {
+    const handle = await session([], { ...init, claude_code_version: '2.1.200', capabilities: [] })
+    expect(handle.queuedInputs?.()).toBe(1)
+    wire.say(result([]))
+    await tick()
+    expect(handle.queuedInputs?.()).toBe(0)
     await handle.dispose()
   })
 })

@@ -123,7 +123,7 @@ export class LaunchRecords {
       return
     }
     beforeRestart?.()
-    if (inTurn(session.state)) {
+    if (inTurn(session.state) || this.host.restartPolicy.waitsForInput(session.id, session)) {
       this.host.restartPolicy.restartAfterTurn.add(session.id)
       deferred.add(session.id)
       return

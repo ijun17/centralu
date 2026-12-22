@@ -10,9 +10,10 @@ export type { AutoCompactPlan, CompactOutcome, CompactTexts, ContextDeps, Sessio
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ContextDeps): SessionContext {
-  const { handle, adapter, mailWaiting, note, ...compaction } = deps.compaction
+  const { handle, adapter, mailWaiting, restarting, note, ...compaction } = deps.compaction
   const notice = (id: string, text: string, label: string) => note({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
-  const nudge = (id: string, text: string) => handle(id)?.nudge?.(text) ?? false
+  const nudgeNow = (id: string, text: string) => handle(id)?.nudge?.(text) ?? false
+  const nudge = (id: string, text: string) => restarting(id)?.then(() => nudgeNow(id, text)) ?? nudgeNow(id, text)
   const modelWindows = new ModelWindows(deps.settings)
   const window = (m: Parameters<ModelWindows['of']>[0]) => modelWindows.of(m)
   const selfCompaction = new SelfCompaction({

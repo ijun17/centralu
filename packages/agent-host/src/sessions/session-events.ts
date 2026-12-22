@@ -43,7 +43,7 @@ export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handl
   Pick<SessionRecordHost, 'modelWindows'> &
    { usageFor: (tool: ToolName) => Promise<unknown> } &
   { readonly hostCards: Pick<SessionCards['hostCards'], 'isHostAsk' | 'raiseHostAsks'>; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
-  Pick<WorktreeHost, 'resuming'> &
+  Pick<WorktreeHost, 'resuming'> & { readonly processesClosing: ReadonlyMap<string, Promise<void>> } &
   Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     contextAtRequest(sessionId: string): boolean
     readonly interruptions: InterruptionWatch
@@ -405,10 +405,9 @@ export class SessionEvents {
   }
 
   private async awake(sessionId: string, check: () => void): Promise<{ m: SessionInfo; h: SessionHandle }> {
-    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
-    if (restarting) await restarting
+    this.host.restartPolicy.applyDeferredRestart(sessionId)
+    for (let going = this.replacing(sessionId); going; going = this.replacing(sessionId)) await going
     const m = this.host.openSession(sessionId)
-    if (this.host.resuming.has(sessionId) && this.host.handles.has(sessionId)) await this.host.resumeSession(sessionId)
     if (!this.host.handles.has(sessionId)) {
       const r = await this.host.resumeSession(sessionId)
       if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
@@ -418,6 +417,13 @@ export class SessionEvents {
     const h = this.host.requireHandle(sessionId)
     this.host.record.closeStream(sessionId)
     return { m, h }
+  }
+
+  private replacing(sessionId: string): Promise<unknown> | undefined {
+    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
+    if (restarting) return restarting
+    const between = this.host.resuming.has(sessionId) || this.host.processesClosing.has(sessionId)
+    return between && this.host.handles.has(sessionId) ? this.host.resumeSession(sessionId) : undefined
   }
 
   async deliverMail(
@@ -431,8 +437,7 @@ export class SessionEvents {
       if (!gate.atRest()) throw new (this.modules().mail.MailNotAtRest)()
     }
     if (input.quiet) {
-      const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
-      if (restarting) await restarting
+      for (let going = this.replacing(sessionId); going; going = this.replacing(sessionId)) await going
       this.host.openSession(sessionId)
       const handle = this.host.handles.get(sessionId)
       if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')

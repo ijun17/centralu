@@ -2,7 +2,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { stopNotConfirmed, stopNotEnded, stopUndelivered, undeliveredError } from '../session-kit.js'
+import { stopNotConfirmed, stopNotEnded, undeliveredNotice } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 
@@ -271,9 +271,7 @@ export class MidTurnLedger {
   stopByPerson(): void {
     const tracked = this.receipts.size > 0
     this.interrupt(undefined, tracked)
-    const dropped = this.phase === 'opening' ? [] : this.queue.splice(0)
-    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [q.text] : [])))
-    if (said) this.emit(said)
+    if (this.phase !== 'opening') this.handBackQueue('were still queued when the turn stopped')
     if (this.phase === 'ready' && this.running === null && this.unanswered === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
@@ -299,9 +297,10 @@ export class MidTurnLedger {
     return this.queue.splice(0).length
   }
 
-  private dropQueue(when: string): void {
-    const count = this.takeQueued()
-    if (count > 0) this.emit(undeliveredError(this.sessionId, count, when))
+  private handBackQueue(when: string): void {
+    const dropped = this.queue.splice(0)
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [q.text] : [])))
+    if (said) this.emit(said)
   }
 
   close(why?: Error): void {
@@ -313,7 +312,7 @@ export class MidTurnLedger {
     const opening = this.phase === 'opening'
     this.close(new Error(PROCESS_ENDED))
     this.wire.connectionEnded()
-    if (opening || this.blocking) this.dropQueue(opening ? 'were sent while it was opening' : 'were sent during compaction')
+    if (opening || this.blocking) this.handBackQueue(opening ? 'were sent while it was opening' : 'were sent during compaction')
     this.queue = this.queue.filter((q) => !q.receipt)
     await this.wire.close?.()
   }

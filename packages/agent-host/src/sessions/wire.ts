@@ -311,9 +311,13 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return restartPolicy
     },
     restartSession: (...a) => processes.restartSession(...a),
+    inputQueued: (id) => processes.inputQueued(id),
     resumeSession: (...a) => processes.resumeSession(...a),
     get resuming() {
       return processes.resuming
+    },
+    get processesClosing() {
+      return processes.processesClosing
     },
     get running() {
       return processes.running
@@ -424,6 +428,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       send: (id, text) => events.sendCompact(id, text),
       sendThen: (id, text, line, label) =>
         events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
+      restarting: (id) => restartPolicy.deferredRestarts.get(id),
+      dropped: (id) => restartPolicy.applyDeferredRestart(id),
       mailWaiting: (id) => modules().mail.view.hooks.peek()?.waiting?.(id) ?? false,
       warnCycles: (id, count) => modules().mail.view.hooks.peek()?.compactCycles?.(id, count),
       note: (e) => events.onEvent(e),

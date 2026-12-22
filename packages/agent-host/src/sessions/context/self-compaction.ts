@@ -72,6 +72,7 @@ export type SelfCompactionHost = {
   command(sessionId: string, tool: ToolName, focus: string | null): string | null
   send(sessionId: string, text: string): void
   queued(sessionId: string): boolean | null
+  dropped(sessionId: string): void
   sendThen(sessionId: string, text: string, line: string, label: string): Promise<void>
   keep: ThenKeep
   warnCycles(sessionId: string, count: number): void
@@ -168,6 +169,10 @@ export class SelfCompaction {
   compacts(sessionId: string): boolean {
     const c = this.compacting.get(sessionId)
     return !!c && !c.ended
+  }
+
+  requested(sessionId: string): boolean {
+    return this.pending.has(sessionId)
   }
 
   goesOn(sessionId: string): boolean {
@@ -357,7 +362,7 @@ export class SelfCompaction {
   private drop(id: string, why: string, quiet = false): void {
     const req = this.pending.get(id)
     this.settle(id)
-    if (!req?.then) return
+    if (!req?.then) return this.host.dropped(id)
     if (quiet) this.tell(id, req.then, why)
     else this.refuseRequest(id, req.then, why)
   }
