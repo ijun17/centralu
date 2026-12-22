@@ -239,11 +239,80 @@ export function internalDragTests(): void {
           }
           const e = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })
           field.dispatchEvent(e)
+          window.dispatchEvent(new DragEvent('dragend'))
           return e.defaultPrevented
         }
         return { fromInside: over(true), fromFinder: over(false) }
       })
       expect(blocked).toEqual({ fromInside: false, fromFinder: true })
+    })
+
+    test('words, a link and words around an image dragged out of the conversation land in the composer, its image attaches nothing, and the pane takes only a link from outside (#2985)', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const id = await newSession(page, 'alpha')
+      await page.evaluate((sessionId) => {
+        const m = (window as any).__mock
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 40
+        canvas.getContext('2d')!.fillRect(0, 0, 40, 40)
+        m.emit({ type: 'message_delta', sessionId, role: 'assistant', text: 'retries ran twice, see [the run](https://example.com/a)\n' })
+        m.emit({ type: 'message_image', sessionId, mime: 'image/png', data: canvas.toDataURL('image/png').split(',')[1], path: null })
+        m.emit({ type: 'message_delta', sessionId, role: 'assistant', text: 'second paragraph\n' })
+        const w = window as any
+        w.__drops = 0
+        window.addEventListener('drop', () => setTimeout(() => w.__drops++))
+      }, id)
+      const chat = page.getByTestId('chat-stream')
+      const box = page.getByTestId('input-dropzone').locator('textarea')
+      const first = chat.getByText('retries ran twice')
+      const image = chat.locator('img')
+      await expect(chat.getByText('second paragraph')).toBeVisible()
+      const pick = { position: { x: 15, y: 8 } }
+      let drops = 0
+      const dropped = async () => expect.poll(() => page.evaluate(() => (window as any).__drops)).toBe(++drops)
+      const lands = async (text: RegExp) => {
+        await dropped()
+        await expect(box).toHaveValue(text)
+        await box.fill('')
+      }
+
+      await first.dblclick(pick)
+      await first.dragTo(box, { sourcePosition: pick.position })
+      await lands(/^retries\s+$/)
+
+      await chat.getByRole('link', { name: 'the run' }).dragTo(box)
+      await lands(/https:\/\/example\.com\/a/)
+
+      await image.dragTo(box)
+      await dropped()
+      await expect(box).toHaveValue('')
+      await expect(page.getByTestId('attachment-list')).toHaveCount(0)
+      expect(await saved(page)).toEqual([])
+
+      const from = (await first.boundingBox())!
+      const to = (await chat.getByText('second paragraph').boundingBox())!
+      await page.mouse.move(from.x + 1, from.y + 8)
+      await page.mouse.down()
+      await page.mouse.move(to.x + to.width - 1, to.y + 8, { steps: 8 })
+      await page.mouse.up()
+      await first.dragTo(box, { sourcePosition: pick.position })
+      await lands(/retries ran twice[^]*second paragraph/)
+
+      await chat.getByRole('link', { name: 'the run' }).hover()
+      await page.mouse.down()
+      await image.hover()
+      await image.hover({ position: { x: 5, y: 5 } })
+      await expect(page.getByTestId('pane-drop-target')).toHaveCount(0)
+      await page.mouse.up()
+      await expect(box).toHaveValue('')
+      await page.mouse.move(5, 5)
+
+      await page.evaluate(() => {
+        const dt = new DataTransfer()
+        dt.setData('text/uri-list', 'https://example.com/outside')
+        for (const type of ['dragover', 'drop']) document.querySelector('[data-testid="chat-stream"]')!.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }))
+      })
+      await expect(box).toHaveValue(/example\.com\/outside/)
     })
   })
 }

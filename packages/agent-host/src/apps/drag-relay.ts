@@ -1,12 +1,7 @@
-import { APP_DRAG_NOTIFICATION, APP_DRAG_TEXT_MAX, INTERNAL_DRAG_MIME } from '@cc/protocol'
+import { APP_DRAG_NOTIFICATION, APP_DRAG_TEXT_MAX, INTERNAL_DRAG_MIME, markPictureDrag } from '@cc/protocol'
 
-export const MARK_DRAGS = `window.addEventListener('dragstart', function (e) {
-    var picked = getSelection()
-    var dragged = !picked.isCollapsed && picked.containsNode(e.target, true) ? picked.getRangeAt(0).cloneContents() : e.target
-    var picture = 'img, svg, input[type=image], object, embed'
-    var hasPicture = (dragged.matches && dragged.matches(picture)) || (dragged.querySelector && dragged.querySelector(picture))
-    if (e.dataTransfer && hasPicture) e.dataTransfer.setData('${INTERNAL_DRAG_MIME}', '1')
-  }, true)`
+export const MARK_DRAGS = `${markPictureDrag.toString()}
+  window.addEventListener('dragstart', function (e) { ${markPictureDrag.name}(e, '${INTERNAL_DRAG_MIME}') }, true)`
 
 export const DRAG_RELAY_SCRIPT = `(function () {
   'use strict'

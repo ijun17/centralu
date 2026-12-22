@@ -1,4 +1,4 @@
-import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
+import { INTERNAL_DRAG_MIME, markPictureDrag } from '@cc/protocol/client'
 
 export const PATH_MIME = 'application/x-cc-path'
 
@@ -23,15 +23,32 @@ export function hasDragFiles(dt: DataTransfer): boolean {
 
 const INTERNAL_PREFIX = 'application/x-cc-'
 
+let startedHere = false
+
 export function markInternalDrags(win: Window): () => void {
-  const mark = (e: DragEvent) => e.dataTransfer?.setData(INTERNAL_DRAG_MIME, '1')
+  const start = (e: DragEvent) => {
+    startedHere = true
+    markPictureDrag(e, INTERNAL_DRAG_MIME)
+  }
+  const end = () => {
+    startedHere = false
+  }
+  const move = (e: MouseEvent) => {
+    if (e.buttons === 0 && (e.movementX || e.movementY)) end()
+  }
   const opts = { capture: true } as const
-  win.addEventListener('dragstart', mark, opts)
-  return () => win.removeEventListener('dragstart', mark, opts)
+  win.addEventListener('dragstart', start, opts)
+  win.addEventListener('dragend', end, opts)
+  win.addEventListener('mousemove', move, opts)
+  return () => {
+    win.removeEventListener('dragstart', start, opts)
+    win.removeEventListener('dragend', end, opts)
+    win.removeEventListener('mousemove', move, opts)
+  }
 }
 
 export function isInternalDrag(types: readonly string[]): boolean {
-  return types.some((t) => t.startsWith(INTERNAL_PREFIX))
+  return startedHere || types.some((t) => t.startsWith(INTERNAL_PREFIX))
 }
 
 export function isOsFileDrag(types: readonly string[]): boolean {

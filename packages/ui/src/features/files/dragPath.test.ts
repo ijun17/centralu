@@ -1,15 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
 import {
   appendPath,
   hasDragFiles,
   hasDragPath,
   isFileDrag,
-  isInternalDrag,
   isOsFileDrag,
   markInternalDrags,
   PATH_MIME,
 } from './dragPath.js'
+import { isOutsideLink } from '../session/dragLink.js'
 import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME } from '../sidebar/reorder.js'
 import { PANEL_TAB_MIME } from '../../store/panelLayout.js'
 
@@ -92,7 +92,7 @@ describe('a drag that started inside the app is never a file from the OS', () =>
     }
   })
 
-  it('does not take a marked drag for a file — the drags no handler of ours sets a type on, such as an image or selected text', () => {
+  it('does not take a marked drag for a file — a drag no handler of ours sets a type on, such as an image', () => {
     expect(isFileDrag([INTERNAL_DRAG_MIME, 'text/plain', 'Files'])).toBe(false)
     expect(hasDragFiles(dt([INTERNAL_DRAG_MIME, 'Files']))).toBe(false)
   })
@@ -103,28 +103,48 @@ describe('a drag that started inside the app is never a file from the OS', () =>
     expect(isFileDrag([PATH_MIME, INTERNAL_DRAG_MIME, 'text/plain'])).toBe(true)
   })
 
-  it('marks every drag that starts in the window, in the capture phase, until stopped', () => {
-    type Listener = { type: string; fn: (e: DragEvent) => void; capture: boolean }
-    const listeners: Listener[] = []
+  it('marks a picture dragged in the window, leaves a dragged link its address, and takes neither a link of its own nor a file left on the drag for one from outside until the drag is over (#2985)', () => {
+    class Node {}
+    class Element extends Node {
+      constructor(readonly picture: boolean) {
+        super()
+      }
+      matches = () => this.picture
+      querySelector = () => null
+    }
+    vi.stubGlobal('Node', Node)
+    vi.stubGlobal('Element', Element)
+    vi.stubGlobal('DocumentFragment', class extends Node {})
+    vi.stubGlobal('getSelection', () => null)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const heard = new Map<string, (e: unknown) => void>()
     const win = {
-      addEventListener: (type: string, fn: Listener['fn'], o: { capture: boolean }) =>
-        listeners.push({ type, fn, capture: o.capture }),
-      removeEventListener: (type: string, fn: Listener['fn']) =>
-        listeners.splice(
-          listeners.findIndex((l) => l.type === type && l.fn === fn),
-          1,
-        ),
+      addEventListener: (type: string, fn: (e: unknown) => void, o: { capture: boolean }) => o.capture && heard.set(type, fn),
+      removeEventListener: (type: string, fn: (e: unknown) => void) => heard.get(type) === fn && heard.delete(type),
     } as unknown as Window
     const stop = markInternalDrags(win)
-    expect(listeners).toEqual([expect.objectContaining({ type: 'dragstart', capture: true })])
+    const start = (picture: boolean) => {
+      const types: string[] = []
+      heard.get('dragstart')!({ target: new Element(picture), dataTransfer: { setData: (t: string) => types.push(t) } })
+      return types
+    }
+    const link = ['text/uri-list', 'text/plain']
 
-    const data = new Map<string, string>()
-    const e = { dataTransfer: { setData: (t: string, v: string) => data.set(t, v) } } as unknown as DragEvent
-    listeners[0]!.fn(e)
-    expect(isInternalDrag([...data.keys()])).toBe(true)
-    expect(isFileDrag([...data.keys(), 'Files'])).toBe(false)
+    expect(start(true)).toEqual([INTERNAL_DRAG_MIME])
+    expect(start(false)).toEqual([])
+    expect(isOutsideLink(link)).toBe(false)
+    expect(isOsFileDrag(['Files', ...link])).toBe(false)
+    heard.get('mousemove')!({ buttons: 0, movementX: 0, movementY: 0 })
+    expect(isOutsideLink(link)).toBe(false)
+    heard.get('dragend')!({})
+    expect(isOutsideLink(link)).toBe(true)
+    expect(isOsFileDrag(['Files', ...link])).toBe(true)
+
+    start(false)
+    heard.get('mousemove')!({ buttons: 0, movementX: 3, movementY: 0 })
+    expect(isOutsideLink(link), 'a drag whose source left the page ends without dragend').toBe(true)
 
     stop()
-    expect(listeners).toEqual([])
+    expect(heard.size).toBe(0)
   })
 })

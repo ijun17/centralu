@@ -31,27 +31,39 @@ describe.each([
   ['an app view', DRAG_RELAY_SCRIPT],
   ['a report', LINK_RELAY_SCRIPT],
 ])('the script of %s', (_, script) => {
-  const image = { matches: () => true, querySelector: () => null }
-  const around = { matches: () => false, querySelector: () => image }
-  const plain = { matches: () => false, querySelector: () => null }
-  const text = {}
+  class Node {}
+  class Element extends Node {
+    constructor(readonly picture: boolean, readonly inside: Node | null = null) {
+      super()
+    }
+    matches = () => this.picture
+    querySelector = () => this.inside
+  }
+  class DocumentFragment extends Element {}
+  const image = new Element(true)
+  const plain = new Element(false)
+  const around = new Element(false, image)
+  const text = new Node()
+  const words = new DocumentFragment(false)
+  const wordsAndImage = new DocumentFragment(false, image)
+  const mark = [INTERNAL_DRAG_MIME, '1']
   it.each([
-    ['an image', image, null, true],
-    ['a link around an image', around, null, true],
-    ['a selection with an image in it', text, around, true],
-    ['a text link', plain, null, false],
-    ['selected text', text, plain, false],
-    ['selected text pressed on a block with an image outside the selection', around, plain, false],
-  ])("a drag of %s: carries Centralu's mark before the page hears it only when it holds a picture, since WebKit drops the words of a marked one (#2985)", (_what, pressed, selected, marked) => {
+    ['an image', image, null, [mark]],
+    ['a link around an image', around, null, [mark]],
+    ['a selection with an image in it', text, wordsAndImage, [mark, ['text/plain', 'picked words']]],
+    ['a text link', plain, null, []],
+    ['selected text', text, words, []],
+    ['selected text pressed on a block with an image outside the selection', around, words, []],
+  ])("a drag of %s: carries Centralu's mark before the page hears it only when it holds a picture, and a marked selection sets its words itself, since WebKit drops them (#2985)", (_what, pressed, selected, expected) => {
     const heard: { type: string; fn: (e: unknown) => void; capture: boolean }[] = []
     const target = { addEventListener: (type: string, fn: (e: unknown) => void, capture = false) => heard.push({ type, fn, capture }), parent: { postMessage: () => {} } }
-    const getSelection = () => ({ isCollapsed: selected === null, containsNode: () => true, getRangeAt: () => ({ cloneContents: () => selected }) })
-    runInNewContext(script, { window: target, document: target, getSelection })
+    const getSelection = () => ({ isCollapsed: selected === null, containsNode: () => true, getRangeAt: () => ({ cloneContents: () => selected }), toString: () => 'picked words' })
+    runInNewContext(script, { window: target, document: target, getSelection, Node, Element, DocumentFragment })
     const set: string[][] = []
     const drag = { target: pressed, defaultPrevented: false, dataTransfer: { getData: () => 'words', setData: (type: string, value: string) => set.push([type, value]) }, preventDefault: () => set.push(['prevented']) }
     const starts = heard.filter((h) => h.type === 'dragstart')
     for (const { fn } of starts) fn(drag)
-    expect(set).toEqual(marked ? [[INTERNAL_DRAG_MIME, '1']] : [])
+    expect(set).toEqual(expected)
     expect(starts[0]).toMatchObject({ capture: true })
   })
 })
