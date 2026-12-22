@@ -105,11 +105,12 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
 
+    const asks = vi.spyOn(hub.links.get('m1')!, 'call')
     const holding = live.call('app-board', 'hold', {})
     await hub.answer('allow')
     await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' }).some((r) => r.status === 'running'))
     const runId = machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })[0]!.id
-    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    await eventually(() => asks.mock.calls.filter(([method]) => method === 'host.appCall').length > 1)
     await machine.close()
     const lost = await holding
     expect(lost.isError).toBe(true)

@@ -6,6 +6,7 @@ import { wire as wireArchive, type ArchiveDeps } from './sessions/archive/index.
 import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from './tools/centralu/texts.js'
 import { noModules } from './sessions/other-modules.test-helpers.js'
+import { eventually, quietFor } from '../../../tooling/test-timing.js'
 
 const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
@@ -59,14 +60,7 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
     },
   })
   const raised = (): HostRequest[] => events.flatMap((e) => (e.type === 'host_request' ? [e.request] : []))
-  const nextCard = async (): Promise<HostRequest> => {
-    for (let i = 0; i < 200; i++) {
-      const open = requests.list()
-      if (open.length) return open.at(-1)!
-      await new Promise((r) => setTimeout(r, 5))
-    }
-    throw new Error('no card was raised')
-  }
+  const nextCard = (): Promise<HostRequest> => eventually(() => requests.list().at(-1)!)
   return {
     requests,
     events,
@@ -171,7 +165,7 @@ describe('a host request (#1405)', () => {
     const signal = new AbortController().signal
     const first = h.requests.ask('projects.delete', { projectId: 'p1' }, { client: null }, signal)
     const second = h.requests.ask('projects.delete', { projectId: 'p2' }, { client: null }, signal)
-    await new Promise((r) => setTimeout(r, 10))
+    await eventually(() => h.requests.list().length === 2)
     expect((await caught(h.requests.ask('projects.delete', { projectId: 'p3' }, { client: null }, signal))).data?.refused).toBe('too_many_requests')
     expect(h.raised()).toHaveLength(2)
     h.requests.closeAll()
@@ -268,7 +262,7 @@ describe('a host request (#1405)', () => {
       h.requests.ask('projects.delete', { projectId: 'p3' }, { client: null, session: 'long' }, signal),
       h.requests.ask('projects.delete', { projectId: 'm1.p4' }, { client: null }, signal),
     ]
-    for (let i = 0; i < 200 && h.requests.list().length < 4; i++) await new Promise((r) => setTimeout(r, 5))
+    await eventually(() => h.requests.list().length === 4)
     const cards = h.requests.list()
     expect(cards.map((c) => c.session?.slice(0, 19) ?? null)).toEqual(['"Assistant"', '"unnamed"', '"\\u202e\\u202e\\u202e', null])
     for (const card of cards) expect(HostRequestSchema.safeParse(card).success).toBe(true)
@@ -309,7 +303,8 @@ describe('a host request (#1405)', () => {
     const signal = new AbortController().signal
     const asks = Array.from({ length: 5 }, () => h.requests.ask('trash.purge', { sessionId: 's1' }, { client: null }, signal))
     const settled = Promise.allSettled(asks)
-    await new Promise((r) => setTimeout(r, 30))
+    await eventually(() => h.raised().length === 2)
+    await quietFor(30)
     expect(h.raised()).toHaveLength(2)
     h.requests.closeAll()
     const outcomes = (await settled).map((r) => (r.status === 'rejected' ? (r.reason as { data?: { refused?: string } }).data?.refused : 'ran'))
@@ -334,7 +329,7 @@ describe('a host request (#1405)', () => {
     h.requests.showingChanged(0)
     h.setCanShow(true)
     h.requests.showingChanged(1)
-    await new Promise((r) => setTimeout(r, 80))
+    await quietFor(80)
     expect(h.requests.list()).toHaveLength(1)
     h.setCanShow(false)
     h.requests.showingChanged(0)

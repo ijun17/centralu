@@ -9,6 +9,7 @@ import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import type { TestHost } from './test-host.js'
 import { DevTabs } from './transport/dev-tabs.js'
+import { eventually, quietFor } from '../../../tooling/test-timing.js'
 
 const NO_HOST = { preferences: {}, toolRegistry: { detect: (a: { detect: () => unknown }) => a.detect() } } as unknown as TestHost
 
@@ -38,7 +39,7 @@ describe('host.stop', () => {
     const rpc = await handler({ stopHost: () => void stopped++ })
     await expect(rpc('host.stop', {})).resolves.toEqual({ ok: true })
     expect(stopped).toBe(0)
-    await new Promise((r) => setTimeout(r, 100))
+    await eventually(() => stopped > 0)
     expect(stopped).toBe(1)
   })
 
@@ -47,7 +48,7 @@ describe('host.stop', () => {
     const rpc = await handler({ stopHost: (o) => void asked.push(o) })
     await rpc('host.stop', { forUpdate: true })
     await rpc('host.stop', {})
-    await new Promise((r) => setTimeout(r, 100))
+    await eventually(() => asked.length === 2)
     expect(asked).toEqual([{ forUpdate: true }, { forUpdate: false }])
   })
 
@@ -74,13 +75,13 @@ describe('host.stop', () => {
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: false, busy: { ...idle, working: 1 }, calls: 0 })
     activity = { ...idle, terminals: 1 }
     await expect(call('host.stop', { ifIdle: true })).resolves.toMatchObject({ ok: false })
-    await new Promise((r) => setTimeout(r, 100))
+    await quietFor(100)
     expect(stopped).toBe(0)
 
     activity = { ...idle }
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: true })
     await expect(drain.track('rpc sessions.send', async () => 'started')).rejects.toBeInstanceOf(DrainCut)
-    await new Promise((r) => setTimeout(r, 100))
+    await eventually(() => stopped > 0)
     expect(stopped).toBe(1)
   })
 
@@ -88,7 +89,7 @@ describe('host.stop', () => {
     let stopped = 0
     const rpc = await handler({ stopHost: () => void stopped++, stopGate: createStopGate({ drain: new Drain(), activity: () => ({ ...idle, working: 3 }) }) })
     await expect(rpc('host.stop', {})).resolves.toEqual({ ok: true })
-    await new Promise((r) => setTimeout(r, 100))
+    await eventually(() => stopped > 0)
     expect(stopped).toBe(1)
     const blind = await handler({ stopHost: () => void stopped++ })
     await expect(blind('host.stop', { ifIdle: true })).rejects.toThrow(/cannot tell whether it is idle/)

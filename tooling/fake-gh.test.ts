@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
-import { SLOW } from './test-timing.js'
+import { eventually, SLOW } from './test-timing.js'
 
 const { readState } = createRequire(import.meta.url)('./fake-gh-state.cjs') as { readState: (path: string, options?: { pause?: () => void; now?: () => number }) => unknown }
 
@@ -110,10 +110,8 @@ describe('the shared fake gh', { timeout: 30_000 * SLOW }, () => {
       }
     }
     try {
-      await new Promise((r) => setTimeout(r, 300))
-      expect(endLeftoverFakes()).toContain(mine.pid)
-      await new Promise((r) => setTimeout(r, 300))
-      expect(alive(mine.pid!)).toBe(false)
+      await eventually(() => endLeftoverFakes().includes(mine.pid!), 30_000)
+      await eventually(() => !alive(mine.pid!))
       expect(alive(other.pid!)).toBe(true)
     } finally {
       other.kill()

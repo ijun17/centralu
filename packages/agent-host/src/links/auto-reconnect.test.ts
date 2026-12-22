@@ -13,7 +13,7 @@ import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
 import { storeRegistry } from './stored.js'
 import { hubSide, machineServer, remoteHost as pairRemoteHost, withMachine } from './linked-pair.test-helpers.js'
 import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
-import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
 afterEach(runCleanups)
@@ -77,7 +77,6 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
 }
 
 const WINDOW_MS = 400 * SLOW
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function checkout(url: string): string {
   const dir = folder()
@@ -132,7 +131,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     expect(hub.row().status).toBe('unreachable')
     expect(hub.row().error).toMatch(/ended \(ssh exited\); press Connect to try again$/)
 
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(1)
     expect(hub.row().status).toBe('unreachable')
 
@@ -153,7 +152,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
       },
     })
     await eventually(() => hub.row().status === 'away')
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(tunnel!.opens).toBe(1)
 
     tunnel!.unreachable = false
@@ -191,7 +190,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await eventually(() => hub.row().status === 'connected')
     await remote.server.close()
     await eventually(() => hub.row().status === 'unreachable' && /press Connect to try again$/.test(hub.row().error ?? ''))
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(1)
     expect(hub.row().status).toBe('unreachable')
   })
@@ -220,10 +219,10 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => hub.row().status === 'connected')
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
-    await pause(150)
+    await quietFor(150)
     expect(hub.row().status).toBe('connected')
     hub.tunnel().drop()
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(hub.row().status).toBe('unreachable')
     expect(hub.tunnel().opens).toBe(1)
   })
@@ -261,7 +260,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     expect(hub.row().error).toMatch(/; reconnecting$/)
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
     expect(hub.row().error).toMatch(/; press Connect to try again$/)
-    await pause(600 * SLOW)
+    await quietFor(600 * SLOW)
     expect(hub.tunnel().opens).toBe(1)
   })
 
@@ -270,7 +269,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: false })
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().drop()
-    await pause(150)
+    await quietFor(150)
     expect(hub.tunnel().opens).toBe(1)
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: true })
     await eventually(() => hub.row().status === 'connected')
@@ -289,7 +288,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     expect(hub.row().error).toContain('Auto reconnect is off')
     expect(hub.row().versions).toMatchObject({ compatible: true })
     const opens = hub.tunnel().opens
-    await pause(300)
+    await quietFor(300)
     expect(hub.tunnel().opens).toBe(opens)
     expect(hub.row().status).toBe('unreachable')
     await hub.call('machines.reconnect', { machineId: 'm1' })
@@ -444,7 +443,7 @@ describe('a machine that does not answer (#1398)', () => {
   it('does not keep the time of an attempt it will not make: Disconnect, then Connect', async () => {
     const { hub, tunnel } = await down(NO_ANSWER, { retryMs: [60_000, 60_000] })
     await eventually(() => hub.row().status === 'away' && hub.row().nextAttemptAt !== null)
-    await pause(1_500)
+    await quietFor(1_500)
     await hub.call('machines.disconnect', { machineId: 'm1' })
     tunnel().unreachable = true
     const from = hub.events.length
@@ -479,7 +478,7 @@ describe('a machine that does not answer (#1398)', () => {
     await eventually(() => hub.row().status === 'away')
     expect(hub.row().nextAttemptAt).toBeNull()
     const opens = tunnel().opens
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(tunnel().opens).toBe(opens)
   })
 
@@ -540,7 +539,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
       expect(hub.links.list().map((m) => m.id)).toEqual(['m1'])
       expect(await hub.call('projects.list')).toEqual([expect.objectContaining({ id: `m1.${p.id}`, unreachable: true })])
       const opens = hub.tunnel().opens
-      await pause(300)
+      await quietFor(300)
       expect(hub.tunnel().opens).toBe(opens)
       expect(hub.row().status).toBe('disconnected')
 
@@ -578,7 +577,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
     await hub.call('machines.disconnect', { machineId: 'm1' })
     await expect(hub.call('machines.autostart', { machineId: 'm1' })).rejects.toThrow(/no shell/)
     await eventually(() => hub.row().status === 'connected')
-    await pause(300)
+    await quietFor(300)
     expect(hub.row().status).toBe('connected')
   })
 })
@@ -598,7 +597,7 @@ describe('the backoff after a good connection (#1134)', () => {
     await eventually(() => tunnel!.opens >= 3)
     tunnel!.unreachable = false
     await eventually(() => hub.row().status === 'connected')
-    await pause(100)
+    await eventually(() => (hub.links.get('m1') as unknown as { link: { attempt: number } }).link.attempt === 0)
     const timers = vi.spyOn(globalThis, 'setTimeout')
     try {
       tunnel!.drop()
@@ -674,7 +673,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })
     expect(r).toMatchObject({ state: 'refused', text: askThePerson })
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
-    await pause(WINDOW_MS)
+    await quietFor(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(opens)
     expect(hub.row().status).toBe('unreachable')
   })
@@ -755,7 +754,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.hub.row().status).toBe('connected')
     expect(r.tunnel.opens).toBe(opens + 1)
     await drop(r, { sshAnswers: true })
-    await pause(80)
+    await quietFor(80)
     const read = await r.reader.read('m1.w1', 1)
     expect(JSON.stringify(read)).not.toContain('not reachable')
     expect(r.hub.row().status).toBe('connected')
@@ -795,7 +794,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const opens = r.tunnel.opens
     expect((await r.reader.projects()).away).toEqual([expect.objectContaining({ machineId: 'm1' })])
     expect((await r.reader.projects({ ref: 'no-such-project' })).projects.filter((p) => p.name === 'no-such-project')).toEqual([])
-    await pause(100)
+    await quietFor(100)
     expect(r.tunnel.opens).toBe(opens)
     expect(r.hub.row().status).not.toBe('connected')
   })
@@ -845,11 +844,10 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     await drop(r, { sshAnswers: true })
     r.tunnel.openMs = 2_500 * SLOW
     const first = r.reader.read('m1.w1', 1)
-    await pause(500 * SLOW)
+    await first
     const at = Date.now()
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false })
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
-    await first
   })
 
   it('starts no other attempt within the window: a call after a failed one is answered at once', async () => {
@@ -871,7 +869,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     await drop(r, { sshAnswers: false })
     const opens = r.tunnel.opens
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false })
-    await pause(80)
+    await quietFor(80)
     r.tunnel.unreachable = false
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 2)
@@ -883,7 +881,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const opens = r.tunnel.opens
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
     expect((await r.reader.projects()).away).toEqual([expect.objectContaining({ machineId: 'm1', said: expect.objectContaining({ fact: 'away', waitsForPerson: true }) })])
-    await pause(100)
+    await quietFor(100)
     expect(r.tunnel.opens).toBe(opens)
     expect(r.hub.row().status).not.toBe('connected')
   })
@@ -901,7 +899,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     await drop(r, { sshAnswers: true })
     const opens = r.tunnel.opens
     await expect(r.hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' }, { client: 1 })).rejects.toThrow('not reachable right now')
-    await pause(100)
+    await quietFor(100)
     expect(r.tunnel.opens).toBe(opens)
     await expect(r.hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' })).resolves.toEqual({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 1)
@@ -1021,11 +1019,11 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       callWindowMs: 15_000,
       settled: async () => {
         deadWaits++
-        await pause(400 * SLOW)
+        await quietFor(400 * SLOW)
       },
       reachForCall: async () => {
         deadWaits++
-        await pause(400 * SLOW)
+        await quietFor(400 * SLOW)
       },
       lastKnown: () => null,
     }

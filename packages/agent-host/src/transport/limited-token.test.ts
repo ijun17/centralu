@@ -13,6 +13,7 @@ import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 import { sessionToken } from './session-token.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 import { noModules } from '../sessions/other-modules.test-helpers.js'
+import { eventually, quietFor } from '../../../../tooling/test-timing.js'
 
 const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
@@ -66,21 +67,14 @@ async function hello(port: number, token: string, extra: Record<string, unknown>
   const closed = new Promise<number>((r) => ws.on('close', (code, why) => ((reason = String(why)), r(code))))
   await new Promise<void>((r) => ws.on('open', () => r()))
   ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...extra }))
-  const wait = async (pred: () => boolean, ms = 3000) => {
-    const t0 = Date.now()
-    while (!pred()) {
-      if (Date.now() - t0 > ms) throw new Error('timeout')
-      await new Promise((r) => setTimeout(r, 10))
-    }
-  }
   let n = 0
   const call = async (method: string, params: unknown = {}) => {
     const id = `c${++n}`
     ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
-    await wait(() => frames.some((f) => f.kind === 'res' && f.id === id))
+    await eventually(() => frames.some((f) => f.kind === 'res' && f.id === id))
     return frames.find((f) => f.kind === 'res' && f.id === id) as { ok: boolean; error?: { code: string; message: string; data?: unknown } }
   }
-  return { ws, frames, closed, wait, call, reason: () => reason }
+  return { ws, frames, closed, wait: eventually, call, reason: () => reason }
 }
 
 const ev = (sessionId: string): NormalizedEvent => ({ type: 'turn_started', sessionId, turnId: 't1' }) as unknown as NormalizedEvent
@@ -269,21 +263,14 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     ws.on('message', (d) => frames.push(JSON.parse(text(d))))
     await new Promise<void>((r) => ws.on('open', () => r()))
     ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...(shows ? { shows } : {}) }))
-    const wait = async (pred: () => boolean, ms = 3000) => {
-      const t0 = Date.now()
-      while (!pred()) {
-        if (Date.now() - t0 > ms) throw new Error('timeout')
-        await new Promise((r) => setTimeout(r, 10))
-      }
-    }
-    await wait(() => frames.some((f) => f.kind === 'hello_ok'))
-    return { ws, frames, wait }
+    await eventually(() => frames.some((f) => f.kind === 'hello_ok'))
+    return { ws, frames, wait: eventually }
   }
 
   function send(c: { ws: WebSocket; frames: Record<string, unknown>[] }, id: string, method: string, params: unknown) {
     c.ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
-    return async (wait: (pred: () => boolean, ms?: number) => Promise<void>) => {
-      await wait(() => c.frames.some((f) => f.kind === 'res' && f.id === id))
+    return async () => {
+      await eventually(() => c.frames.some((f) => f.kind === 'res' && f.id === id))
       return c.frames.find((f) => f.kind === 'res' && f.id === id) as { ok: boolean; result?: unknown; error?: { message: string; data?: { refused?: string } } }
     }
   }
@@ -311,7 +298,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     expect(self.error?.data).toEqual({ refused: 'rights', rights: 'window' })
     expect(purged).toEqual([])
     win.ws.send(JSON.stringify({ kind: 'rpc', id: 'a', method: 'requests.answer', params: { requestId: raised.request.requestId, decision: 'allow' } }))
-    expect(await answer(script.wait)).toMatchObject({ ok: true, result: { ok: true } })
+    expect(await answer()).toMatchObject({ ok: true, result: { ok: true } })
     expect(purged).toEqual(['s1'])
   })
 
@@ -323,7 +310,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     await win.wait(() => requests.list().length === 1)
     const other = await hello(port, limitedToken(TOKEN))
     expect((await other.call('requests.list', {})).error?.data).toEqual({ refused: 'rights', rights: 'window' })
-    const listed = await send(win, 'l', 'requests.list', {})(win.wait)
+    const listed = await send(win, 'l', 'requests.list', {})()
     expect(listed.result).toEqual(requests.list())
     expect(listed.result).toHaveLength(1)
   })
@@ -359,10 +346,12 @@ const serveEntry = (id: string, token: string) => ({ id, label: id, verifier: ve
 async function serveHost(full: object[], opts: { credentialSweepMs?: number; path?: string; now?: () => number } = {}) {
   let file: string | null = ''
   let denied = false
+  let reads = 0
   const write = (entries: object[]) => (file = JSON.stringify({ v: 2, key: SERVE_KEY, port: null, full: entries }))
   const remove = () => (file = null)
   const deny = (on = true) => (denied = on)
   const read = () => {
+    reads++
     if (denied) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
     if (file === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
     return file
@@ -377,7 +366,11 @@ async function serveHost(full: object[], opts: { credentialSweepMs?: number; pat
     onRpc: async () => ({ ok: true }),
   })
   const port = await server.listen()
-  return { port, write, remove, deny }
+  const readAgain = () => {
+    const before = reads
+    return eventually(() => reads > before)
+  }
+  return { port, write, remove, deny, readAgain }
 }
 
 async function serveExchange(port: number, first: object): Promise<{ frames: Record<string, unknown>[]; closed: number | null }> {
@@ -388,7 +381,7 @@ async function serveExchange(port: number, first: object): Promise<{ frames: Rec
   ws.on('close', (code) => (closed = code))
   await new Promise<void>((r) => ws.on('open', () => r()))
   ws.send(JSON.stringify(first))
-  for (let i = 0; i < 200 && frames.length === 0 && closed === null; i++) await new Promise((r) => setTimeout(r, 10))
+  await eventually(() => frames.length > 0 || closed !== null)
   ws.close()
   return { frames, closed }
 }
@@ -442,7 +435,7 @@ describe('a centralu serve host takes as full only the credentials serve.json na
     await hub.wait(() => [hub, win, limited].every((c) => c.frames.some((f) => f.kind === 'hello_ok')))
     write([serveEntry('bbbbbbbb', SERVE_WINDOW)])
     expect(await hub.closed).toBe(4001)
-    await new Promise((r) => setTimeout(r, 100))
+    await quietFor(100)
     expect((await win.call('x')).ok).toBe(true)
     expect(limited.ws.readyState).toBe(WebSocket.OPEN)
   })
@@ -467,16 +460,16 @@ describe('a centralu serve host takes as full only the credentials serve.json na
 
   it('refuses a new full hello at once while serve.json cannot be read, and closes the open ones after a few seconds as unreadable, not withdrawn', async () => {
     let t = 1_000_000
-    const { port, write, deny } = await serveHost([serveEntry('aaaaaaaa', SERVE_HUB)], { credentialSweepMs: 20, path: 'denied.json', now: () => t })
+    const { port, write, deny, readAgain } = await serveHost([serveEntry('aaaaaaaa', SERVE_HUB)], { credentialSweepMs: 20, path: 'denied.json', now: () => t })
     const hub = await hello(port, SERVE_HUB)
     await hub.wait(() => hub.frames.some((f) => f.kind === 'hello_ok'))
     write([serveEntry('aaaaaaaa', SERVE_HUB), serveEntry('bbbbbbbb', SERVE_WINDOW)])
-    await new Promise((r) => setTimeout(r, 100))
+    await readAgain()
     deny()
     const fresh = await hello(port, SERVE_WINDOW)
     expect(await fresh.closed).toBe(4001)
     expect(fresh.reason()).toBe(CREDENTIAL_FILE_UNREADABLE)
-    await new Promise((r) => setTimeout(r, 100))
+    await quietFor(100)
     expect(hub.ws.readyState).toBe(WebSocket.OPEN)
     expect((await serveHello(port, limitedToken(SERVE_KEY))).frames[0]).toMatchObject({ kind: 'hello_ok' })
     t += LAST_READ_KEPT_MS + 1
@@ -571,11 +564,11 @@ async function reportConnect(port: number, token: string, extra: Record<string, 
   ws.on('close', (code) => (closed = code))
   await new Promise<void>((r) => ws.on('open', () => r()))
   ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...extra }))
-  for (let i = 0; i < 500 && !frames.some((f) => f.kind === 'hello_ok') && closed === null; i++) await new Promise((r) => setTimeout(r, 10))
+  await eventually(() => frames.some((f) => f.kind === 'hello_ok') || closed !== null)
   return { ws, frames, closed: () => closed, told: () => frames.filter((f) => f.kind === 'event' && f.event.type === 'host_credential_used').map((f) => f.event.credential.id as string) }
 }
 
-const reportSettle = () => new Promise((r) => setTimeout(r, 150))
+const reportSettle = () => quietFor(150)
 
 describe('a full hello, reported as it is let in (#1712)', () => {
   it('tells a hub linked to the host at once, and no window or limited caller', async () => {
@@ -583,7 +576,7 @@ describe('a full hello, reported as it is let in (#1712)', () => {
     const hub = await reportConnect(h.port, REPORT_HUB)
     const window = await reportConnect(h.port, REPORT_WINDOW)
     const limited = await reportConnect(h.port, limitedToken(REPORT_KEY))
-    await reportSettle()
+    await eventually(() => hub.told().includes('cccccccc'))
     const before = hub.told().length
     const script = await reportConnect(h.port, REPORT_OTHER)
     expect(script.frames.some((f) => f.kind === 'hello_ok')).toBe(true)
@@ -647,7 +640,7 @@ describe('a full hello, reported as it is let in (#1712)', () => {
     expect(h.written).toEqual([])
     const hub = await reportConnect(h.port, REPORT_HUB)
     await reportConnect(h.port, REPORT_OTHER)
-    await reportSettle()
+    await eventually(() => hub.told().includes('bbbbbbbb'))
     expect(h.written).toEqual(['aaaaaaaa', 'bbbbbbbb'])
     expect(hub.told()).toContain('bbbbbbbb')
   })
@@ -656,7 +649,7 @@ describe('a full hello, reported as it is let in (#1712)', () => {
     const h = await reportHost()
     await reportConnect(h.port, REPORT_OTHER)
     const late = await reportConnect(h.port, REPORT_HUB)
-    await reportSettle()
+    await eventually(() => late.told().includes('bbbbbbbb'))
     expect(late.told()).toEqual(expect.arrayContaining(['bbbbbbbb']))
   })
 })

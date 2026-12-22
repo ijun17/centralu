@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionInfo, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/apps.test-helpers.js'
@@ -13,6 +13,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> }[],
@@ -58,11 +59,13 @@ let rt: ExternalApps
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
+let events: NormalizedEvent[] = []
 
 beforeEach(async () => {
   state.requests.length = 0
   state.written.clear()
   state.n = 0
+  events = []
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-codex-seats-')))
   repo = join(root, 'repo')
   const dataRoot = join(root, 'data')
@@ -77,7 +80,7 @@ beforeEach(async () => {
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
-  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, (e) => void events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.projects.creation.home.set(() => join(root, 'Centralu'))
   mgr.merges.prLookup = async () => null
   mgr.apps.attachRuntime(rt)
@@ -92,8 +95,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const settle = () => new Promise((r) => setTimeout(r, 10))
 const sent = (method: string) => state.requests.filter((r) => r.method === method)
+const turnsEnded = (n: number) => eventually(() => events.filter((e) => e.type === 'turn_complete').length === n)
 
 describe('a Codex session whose settings change before its first message (#524)', () => {
   it('starts its thread again with the new model, and the first message goes through', async () => {
@@ -102,7 +105,7 @@ describe('a Codex session whose settings change before its first message (#524)'
     expect(r.applied).toBe('restarted')
 
     await rpc('agents.send', { sessionId: s.id, text: 'hello' })
-    await settle()
+    await turnsEnded(1)
 
     expect(sent('thread/resume')).toEqual([])
     const [first, second] = sent('thread/start')
@@ -114,12 +117,12 @@ describe('a Codex session whose settings change before its first message (#524)'
   it('after its first turn, a model change resumes the same thread', async () => {
     const s = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'codex' })) as SessionInfo
     await rpc('agents.send', { sessionId: s.id, text: 'hello' })
-    await settle()
+    await turnsEnded(1)
 
     const r = (await rpc('agents.updateSettings', { sessionId: s.id, model: 'gpt-small' })) as { applied: string }
     expect(r.applied).toBe('restarted')
     await rpc('agents.send', { sessionId: s.id, text: 'again' })
-    await settle()
+    await turnsEnded(2)
 
     expect(sent('thread/start')).toHaveLength(1)
     expect(sent('thread/resume').map((t) => t.params.threadId)).toEqual(['thread-1'])
