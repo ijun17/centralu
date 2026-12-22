@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,9 +18,8 @@ import { MANIFEST_FILE } from '../../packages/agent-host/src/apps/external/manif
 import { InlineViews } from '../../packages/agent-host/src/apps/inline-views.js'
 import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/apps/session-apps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
-import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
-import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
+import type { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
+import { startViewServer } from './view-server.js'
 
 export type PublicApp = {
   id: string
@@ -120,10 +119,7 @@ export type PublicAppsHost = {
   close(): Promise<void>
 }
 
-export async function startPublicAppsHost(
-  apps: readonly PublicApp[],
-  allowedOrigins: readonly string[],
-): Promise<PublicAppsHost> {
+export async function startPublicAppsHost(apps: readonly PublicApp[]): Promise<PublicAppsHost> {
   const tmp = mkdtempSync(join(tmpdir(), 'cc-public-apps-'))
   const projectDir = join(tmp, 'project')
   const dataRoot = join(tmp, 'data')
@@ -167,29 +163,8 @@ export async function startPublicAppsHost(
   })
   runtime.refresh()
 
-  const secret = randomBytes(32).toString('base64url')
-  let port: number | null = null
-  let book: PortBook | null = null
-  const views = new ViewHost({
-    secret,
-    allowedOrigins,
-    source: runtimeViewSource(runtime),
-    ports: new OriginPorts(
-      { load: () => book, save: (b) => void (book = structuredClone(b)) },
-      { log: () => {} },
-    ),
-    hostPort: () => port,
-    log: () => {},
-  })
-  const server = new HostServer({
-    rights: new Map(),
-    port: 0,
-    token: 'e2e-token',
-    onRpc: async () => ({}),
-    http: { secret, routes: views.routes },
-  })
-  port = await server.listen()
-
+  const server = await startViewServer(runtimeViewSource(runtime))
+  const { views } = server
   const hub = new SessionAppsHub(runtime, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
   let send: ((e: NormalizedEvent) => Promise<unknown>) | null = null
   let queue: Promise<unknown> = Promise.resolve()
@@ -231,7 +206,6 @@ export async function startPublicAppsHost(
       inline.dispose()
       hub.dispose()
       await runtime.dispose()
-      await views.dispose()
       await server.close()
       rmSync(tmp, { recursive: true, force: true })
     },
