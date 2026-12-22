@@ -9,6 +9,7 @@ export { DECLARATIONS } from './rpc.js'
 export function wire(deps: WorktreeDeps): SessionWorktree {
   const worktrees = new WorktreeSessions(deps.host, deps.modules)
   const module: SessionWorktree = {
+    root: deps.host.worktreeRoot,
     worktrees,
     stageWorktreeRecoveryRemoval: (sessionId) => stageWorktreeRecoveryRemoval(sessionId),
     worktreeRecoveryBytes: (sessionId) => worktreeRecoveryBytes(sessionId),

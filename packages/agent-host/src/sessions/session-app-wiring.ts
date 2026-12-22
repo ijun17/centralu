@@ -133,6 +133,16 @@ export class SessionAppWiring {
     return this.appsHub
   }
 
+  namesMoved(): void {
+    this.appAccess?.reload()
+    this.appsHub?.reloadNames()
+  }
+
+  userAppFolders(): string[] {
+    const rt = this.appsHub?.rt
+    return rt ? Object.keys(this.host.store.adoption.adopted()).map((appId) => rt.userAppDir(appId)) : []
+  }
+
   recordAppView(e: Extract<NormalizedEvent, { type: 'app_view' }>): void {
     if (!this.host.meta.has(e.sessionId)) return
     this.host.onEvent(e)

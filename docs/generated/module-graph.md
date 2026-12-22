@@ -23,7 +23,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | window | 2 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
-| assembly | base/kernel | 3 |
+| assembly | base/kernel | 4 |
 | assembly | base/lifecycle | 22 |
 | assembly | base/link | 1 |
 | assembly | base/os | 5 |
@@ -100,12 +100,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | sessions | 12 |
 | mcp | sessions/archive | 7 |
 | mcp | sessions/assistant | 3 |
-| mcp | sessions/cards | 1 |
 | mcp | sessions/context | 1 |
 | mcp | sessions/handoff | 2 |
 | mcp | updates | 2 |
 | mcp | usage | 1 |
-| preferences | apps | 1 |
 | preferences | base/agents | 1 |
 | preferences | base/kernel | 6 |
 | preferences | base/link | 2 |
@@ -133,7 +131,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | base/store | 1 |
 | projects/workspace | projects | 1 |
 | projects/workspace | window | 1 |
-| sessions | apps | 5 |
+| sessions | apps | 4 |
 | sessions | base/agents | 28 |
 | sessions | base/kernel | 36 |
 | sessions | base/lifecycle | 19 |
@@ -141,10 +139,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/os | 13 |
 | sessions | base/store | 10 |
 | sessions | base/transport | 4 |
-| sessions | machines | 1 |
-| sessions | mail | 7 |
-| sessions | preferences | 2 |
-| sessions | projects | 3 |
+| sessions | mail | 6 |
+| sessions | preferences | 1 |
+| sessions | projects | 2 |
 | sessions | projects/workspace | 1 |
 | sessions | sessions/archive | 5 |
 | sessions | sessions/assistant | 5 |
@@ -154,7 +151,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 5 |
 | sessions | sessions/worktree | 7 |
-| sessions | updates | 5 |
+| sessions | updates | 4 |
 | sessions | usage | 1 |
 | sessions | window | 3 |
 | sessions/archive | apps | 2 |
@@ -181,7 +178,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/cards | base/lifecycle | 1 |
 | sessions/cards | base/link | 1 |
 | sessions/cards | base/store | 1 |
-| sessions/cards | sessions | 2 |
+| sessions/cards | sessions | 4 |
 | sessions/cards | window | 1 |
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
@@ -356,7 +353,7 @@ other's port is no cycle.
 | mcp | mail port | 8 |
 | mcp | preferences port | 4 |
 | mcp | projects port | 7 |
-| mcp | sessions | 7 |
+| mcp | sessions | 6 |
 | mcp | sessions port | 12 |
 | mcp | sessions/archive port | 1 |
 | mcp | sessions/assistant port | 3 |
@@ -364,7 +361,6 @@ other's port is no cycle.
 | mcp | sessions/handoff port | 2 |
 | mcp | updates port | 2 |
 | mcp | usage | 1 |
-| preferences | apps port | 1 |
 | preferences | machines port | 1 |
 | preferences | preferences port | 1 |
 | preferences | sessions port | 1 |
@@ -380,29 +376,28 @@ other's port is no cycle.
 | projects port | projects | 9 |
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
-| sessions | apps port | 9 |
-| sessions | machines port | 1 |
-| sessions | mail port | 8 |
+| sessions | apps port | 8 |
+| sessions | mail port | 7 |
 | sessions | mcp | 2 |
-| sessions | preferences port | 2 |
-| sessions | projects port | 6 |
+| sessions | preferences port | 1 |
+| sessions | projects port | 5 |
 | sessions | projects/workspace port | 1 |
-| sessions | sessions/archive port | 2 |
-| sessions | sessions/assistant port | 2 |
-| sessions | sessions/cards port | 2 |
+| sessions | sessions/archive port | 3 |
+| sessions | sessions/assistant port | 3 |
+| sessions | sessions/cards port | 4 |
 | sessions | sessions/children port | 2 |
 | sessions | sessions/context port | 8 |
-| sessions | sessions/handoff port | 3 |
+| sessions | sessions/handoff port | 4 |
 | sessions | sessions/remote port | 4 |
 | sessions | sessions/worktree port | 2 |
-| sessions | updates port | 5 |
+| sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
 | sessions port | sessions | 17 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 4 |
-| sessions/cards port | sessions | 3 |
+| sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 5 |
 | sessions/handoff port | sessions | 5 |

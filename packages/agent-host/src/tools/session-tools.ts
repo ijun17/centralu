@@ -1,26 +1,15 @@
 import type { UiPreferenceStore } from '../preferences/port.js'
-import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
-import { isAssistantKind, type MachineInfo, type SessionInfo } from '@cc/protocol'
+import type { AgentTools, AppsPort, SessionsPort, ToolsHost } from '../sessions/port.js'
+import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
-import type { SessionCards } from '../sessions/cards/index.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
 import { changeRefusalIn, roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
-
-export type SessionToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
-  readonly levelsAllowed: LevelsAllowed
-  readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
-  machineList(): MachineInfo[]
-  readonly proposals: ToolContext['proposals']
-  readonly handoffs: ToolContext['handoff']
-  readonly archiveCommands: ToolContext['archive']
-  readonly housekeeping: ToolContext['housekeeping']
-}
 
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
 
@@ -36,7 +25,7 @@ export type ToolModules = {
 
 export class SessionTools implements AgentTools {
   constructor(
-    private readonly host: SessionToolsHost,
+    private readonly host: ToolsHost,
     private readonly ports: { sessions: SessionsPort; apps: AppsPort },
     private readonly modules: () => ToolModules,
   ) {}

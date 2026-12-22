@@ -1,15 +1,16 @@
 import { sessionReads } from './session-reads.js'
+import type { SessionTexts } from './session-texts.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import { windowCalls, type WindowRpc } from './window-rpc.js'
+import { windowCalls, type WindowMethod, type WindowPort, type WindowRpc } from './window-rpc.js'
 import type { Later } from '../kernel/later.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsHost } from './local-ports.js'
 import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type LinkedSessions, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
-import type { AgentTools, AppsPort, SessionReads, SessionsPort } from './ports.js'
+import type { AgentTools, AppsPort, SessionReads, SessionsPort, ToolsHost } from './ports.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import type { SessionsModules } from './other-modules.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
@@ -28,8 +29,7 @@ import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import { autoContinueOf, autoCompactOf, signInStep } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
-import { askChange } from './change-card.js'
-import { levelsAllowed } from './levels.js'
+import { levelsAllowed, type LevelsAllowed } from './levels.js'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { UpdateResumeFolder } from '../updates/port.js'
@@ -38,7 +38,6 @@ import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './ha
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
 import { SessionAccess } from './session-access.js'
-import { moduleHosts, type ModuleHosts, type ModuleHostsSource, type ModuleTexts, type ToolsHost } from './module-hosts.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
@@ -48,7 +47,7 @@ import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 type SessionsWiring<T extends AgentTools = AgentTools> = {
-  texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
 }
 
@@ -104,8 +103,11 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly assistantSlot: SessionAssistant
   readonly sleeper: SessionSleeper
   readonly signIns: ToolSignIns
+  readonly emit: SessionCore['emit']
+  readonly levelsAllowed: LevelsAllowed
+  readonly sessionTexts: SessionTexts
+  readonly window: WindowPort<WindowMethod>
   hear(listener: (e: NormalizedEvent) => void): void
-  readonly hosts: ModuleHosts
   readonly parts: SessionsParts
   sessionReads(callerId: string, hubView?: boolean): SessionReads
 }
@@ -118,7 +120,11 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
   const table = new SessionTable()
   const { handles, meta } = table
-  const parts: SessionsParts & ModuleHostsSource = {
+  const window: WindowPort<WindowMethod> = () => {
+    const rpc = deps.late.window.peek()
+    return rpc ? windowCalls(rpc) : null
+  }
+  const parts: SessionsParts = {
     get adapters() {
       return adapters
     },
@@ -132,9 +138,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return apps
     },
     askHost: (...a) => cards.hostCards.askHost(...a),
-    askChange: (card) => askChange(cards.hostCards, card),
-    levelsAllowed,
-    isAppAgentSession: (m) => apps.isAppAgentSession(m),
     presetAsks: (...a) => access.presetAsks(...a),
     backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
     usageFor: (...a) => toolQueries.usageFor(...a),
@@ -157,10 +160,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get cardRests() {
       return cards.cardRests
     },
-    joinsRunningTurn: (sessionId) => {
-      const tool = meta.get(sessionId)?.tool
-      return tool !== undefined && adapters.get(tool)?.capabilities.midTurnInput === true
-    },
     contextAtRequest: (sessionId) => {
       const tool = meta.get(sessionId)?.tool
       return tool !== undefined && adapters.get(tool)?.contextAtRequest === true
@@ -168,15 +167,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get children() {
       return children.children
     },
-    userAppFolders: () => {
-      const rt = apps.appsHub?.rt
-      return rt ? Object.keys(store.adoption.adopted()).map((appId) => rt.userAppDir(appId)) : []
-    },
     get lettingGo() {
       return tenure.lettingGo()
-    },
-    get closing() {
-      return tenure.disposing
     },
     createSession: (...a) => starts.createSession(...a),
     cwdFor: (...a) => access.cwdFor(...a),
@@ -263,14 +255,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     writeSession: table.writeSession,
     dropSession: table.dropSession,
     orderSessions: table.orderSessions,
-    refreshLaunchSettings: (...a) => launches.refreshLaunchSettings(...a),
-    appSessionMoved: (sessionId, projectId) => apps.appsHub?.sessionMoved(sessionId, projectId),
-    appNamesMoved: () => {
-      apps.appAccess?.reload()
-      apps.appsHub?.reloadNames()
-    },
-    trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
-    forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),
     get trash() {
       return archive.trash
     },
@@ -329,7 +313,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     setStarred: (...a) => archive.star(...a),
     settingFilesFor: (...a) => launchInputs.settingFilesFor(...a),
     settleState: (...a) => events.settleState(...a),
-    linkedChild: (sessionId) => remote.remoteAgents.named(sessionId),
     assistantSkills: () => launchInputs.assistantSkills(),
     stopWatchingReconnect: (...a) => interruptions.stopWatchingReconnect(...a),
     get store() {
@@ -360,21 +343,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return inputs.turnObservers
     },
     untilWakeWithdrawn: (...a) => processes.untilWakeWithdrawn(...a),
-    machineList: () => deps.late.machineList.peek()?.() ?? [],
     seatTarget: (...a) => assistantSlot.target(...a),
-    get handoffs() {
-      return handoffs
-    },
-    get archiveCommands() {
-      return archive.trashFlow
-    },
-    get housekeeping() {
-      return archive.housekeepingFlow
-    },
-    window: () => {
-      const rpc = deps.late.window.peek()
-      return rpc ? windowCalls(rpc) : null
-    },
+    window,
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
     versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
     readyToStart: async (tool) => deps.late.versions.peek()?.readyToStart(tool),
@@ -391,7 +361,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
   }
 
-  const hosts = moduleHosts(parts, deps.texts.modules)
   const tenure = new HostTenure(parts, modules)
   const toolRegistry = new ToolRegistry(parts, modules)
   const launchInputs = new LaunchInputs(parts, modules)
@@ -402,7 +371,24 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const children = wireChildren({ host: parts, modules })
   const handoffs = wireHandoff({ host: parts, modules })
   const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id), ownIds: () => modules().mail.view.ownIds(), hubs: () => modules().mail.view.hubs() })
-  const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts, modules) })
+  const toolsHost: ToolsHost = {
+    meta,
+    rowOf: table.rowOf,
+    levelsAllowed,
+    hostCards: cards.hostCards,
+    machineList: () => deps.late.machineList.peek()?.() ?? [],
+    handoffs,
+    get proposals() {
+      return assistantSlot.proposals
+    },
+    get archiveCommands() {
+      return archive.trashFlow
+    },
+    get housekeeping() {
+      return archive.housekeepingFlow
+    },
+  }
+  const tools = deps.tools(toolsHost, { sessions, apps: localApps(parts, modules) })
   const apps = new SessionAppWiring(parts, modules)
   const access = new SessionAccess({
     store,
@@ -545,8 +531,11 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     assistantSlot,
     sleeper,
     signIns,
+    emit,
+    levelsAllowed,
+    sessionTexts: deps.texts.parts.sessionTexts,
+    window,
     hear: (listener) => out.hear(listener),
-    hosts,
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
   }

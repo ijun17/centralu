@@ -48,7 +48,6 @@ export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'
   readonly events: SessionEvents
   readonly tools: Pick<AgentTools, 'roleOf'>
   linkedChild(sessionId: string): { name: string } | undefined
-  joinsRunningTurn(sessionId: string): boolean
   readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compacts'>
 }
 
@@ -180,9 +179,10 @@ export class MailSessionsView {
     if (!m) return { kind: 'gone' }
     if (this.host.closing) return { kind: 'busy', why: 'turn' }
     const live = this.host.handles.has(id)
-    const quiet = live && this.host.adapters.get(m.tool)?.quietInput === true
+    const adapter = this.host.adapters.get(m.tool)
+    const quiet = live && adapter?.quietInput === true
     if (cardOrTurn(m) !== null) {
-      if (live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
+      if (live && adapter?.capabilities.midTurnInput === true && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
       return { kind: 'busy', why: 'turn' }
     }
     return { kind: 'ready', live, quiet }

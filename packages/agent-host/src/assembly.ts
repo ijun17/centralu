@@ -8,80 +8,13 @@ import { later } from './kernel/later.js'
 import type { LaunchEnv } from './lifecycle/launch-env.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import { hubSelfId } from './links/self-id.js'
-import { wire as wireApps, type HostApps } from './apps/index.js'
-import { wire as wireMachines, type HostMachines } from './machines/index.js'
-import { wire as wireMail, type SessionMail } from './mail/index.js'
-import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'
-import { wire as wireProjects, type SessionProjects } from './projects/index.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
-import { wire as wireSessions } from './sessions/index.js'
-import type { SessionsDeps, SessionsModule } from './sessions/port.js'
 import type { HostTerminal } from './terminal/index.js'
-import { HOST_TEXTS } from './tools/host-texts.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
-import { SessionTools } from './tools/session-tools.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
-import { wire as wireUpdates, type HostUpdates } from './updates/index.js'
-import { wire as wireUsage, type HostUsage } from './usage/index.js'
-
-export type HostDeps = Omit<SessionsDeps<SessionTools>, 'texts' | 'tools' | 'modules'>
-
-export type Host = SessionsModule<SessionTools> & {
-  readonly projects: SessionProjects
-  readonly usage: HostUsage
-  readonly preferences: HostPreferences
-  readonly updates: HostUpdates
-  readonly machines: HostMachines
-  readonly appsModule: HostApps
-  readonly mail: SessionMail
-}
-
-export function wireHost(deps: HostDeps): Host {
-  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, ports) => new SessionTools(host, ports, () => modules), modules: () => modules })
-  const { store, adapters } = deps
-  const { hosts, table, toolRegistry } = sessions
-  const projects = wireProjects({ host: hosts.projects, apps: () => modules.apps, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => hosts.projects.emit(e) } })
-  const modules: HostModules = {
-    projects,
-    usage: wireUsage({
-      billingOf: (tool) => adapters.get(tool)?.cacheBilling ?? 'anthropic',
-      usage: store.usage,
-      accountOf: async (tool) => (await toolRegistry.accountFor(tool)).fingerprint ?? '',
-      names: () => {
-        const projects = new Map(store.projects.listProjects().map((x) => [x.id, x.name]))
-        return { session: (id) => table.meta.get(id)?.name ?? store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) }
-      },
-    }),
-    preferences: wirePreferences({ host: hosts.preferences }),
-    updates: wireUpdates({ host: hosts.updates }),
-    machines: wireMachines({ host: hosts.machines, mail: () => modules.mail }),
-    apps: wireApps({ host: hosts.apps, projects, mail: () => modules.mail }),
-    mail: wireMail({ host: hosts.mail }),
-  }
-  return {
-    ...sessions,
-    projects: modules.projects,
-    usage: modules.usage,
-    preferences: modules.preferences,
-    updates: modules.updates,
-    machines: modules.machines,
-    appsModule: modules.apps,
-    mail: modules.mail,
-  }
-}
-
-export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
-
-export function hostLater(): HostDeps['late'] {
-  return {
-    window: later('the window RPC'),
-    reader: later('the linked machines reader'),
-    machineList: later('the linked machines list'),
-    versions: later('the agent CLI versions'),
-  }
-}
+import { hostLater, wireHost, type HostDeps } from './wire-host.js'
 
 export type AssembleDeps = {
   store: Store
@@ -186,7 +119,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     selfName: o.selfName,
     callClient: (client, method, params, opts) => host.late.door.get().server.call(client, method, params, opts),
     call: (method, params) => host.late.door.get().router.handle(method, params),
-    sessions: { remote: mgr.remote, layout: mgr.layout, texts: HOST_TEXTS.parts.sessionTexts, listedProject: mgr.projects.listedProject },
+    sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.sessionTexts, listedProject: mgr.projects.listedProject },
     mailSwitch: mgr.mail,
     onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
     tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),

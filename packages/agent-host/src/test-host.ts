@@ -1,7 +1,7 @@
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import type { Store } from './dev-services/store.js'
-import { hostLater, wireHost, type Host, type HostDeps } from './assembly.js'
+import { hostLater, wireHost, type Host, type HostDeps } from './wire-host.js'
 
 export type TestHost = Host & { readonly late: HostDeps['late'] }
 

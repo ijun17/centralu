@@ -27,7 +27,7 @@ export type AppsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<
 
 export type AppSessionsHost = {
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean
-  nameOf(sessionId: string): string
+  labelOf(s: SessionInfo): string
   readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
@@ -35,7 +35,7 @@ export type AppSessionsHost = {
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
   listSessions: () => SessionInfo[]
   readonly archiveTexts: { starredByPerson(label: string): string }
-  archive: (callerId: string, sessionId: string) => Promise<{ state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }>
+  archive: (sessionId: string) => Promise<{ state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }>
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   rename: (sessionId: string, name: string) => void
   readonly store: Store
@@ -148,9 +148,9 @@ export class AppSessions {
       return t && startedByApp({ ...t.session, projectId: t.record.projectId }) ? { archived: 'already archived; nothing changed' } : notOurs
     }
     if (!startedByApp(live)) return notOurs
-    const r = await this.host.archive(`app:${ref.appId}`, sessionId)
+    const r = await this.host.archive(sessionId)
     if (r.state === 'done') return { archived: 'archived; it stays readable in the session archive' }
-    return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: this.host.nameOf(live.id) })) : r.text}` }
+    return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: this.host.labelOf(live) })) : r.text}` }
   }
 
 }

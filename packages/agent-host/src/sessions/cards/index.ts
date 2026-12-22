@@ -1,3 +1,4 @@
+import { askChange } from '../change-card.js'
 import { ApprovalRules } from './approval-rules.js'
 import { appSettingRests, CardRests } from './card-rest.js'
 import { HostCards } from './host-cards.js'
@@ -7,8 +8,10 @@ export type { CardsDeps, HostAsk, HostAskAnswer, HostCardsHost, SessionCards } f
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: CardsDeps): SessionCards {
+  const hostCards = new HostCards(deps.host)
   return {
-    hostCards: new HostCards(deps.host),
+    askChange: (card) => askChange(hostCards, card),
+    hostCards,
     cardRests: new CardRests(appSettingRests(deps.host.store.settings)),
     approvalRules: new ApprovalRules(deps.host),
   }

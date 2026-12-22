@@ -5,6 +5,7 @@ import type { SessionsModules } from '../other-modules.js'
 export type { ForkBase, WorktreeHost, WorktreeStatus } from './worktree-sessions.js'
 
 export type SessionWorktree = {
+  readonly root: string
   readonly worktrees: Pick<WorktreeSessions, 'createWorktree' | 'discardNewWorktree' | 'sweepLeftoverWorktrees' | 'worktreeCleanup' | 'worktreeCleanupBlocks' | 'worktreeStatus'>
   stageWorktreeRecoveryRemoval(sessionId: string): Promise<StagedRemoval>
   worktreeRecoveryBytes(sessionId: string): Promise<number>
