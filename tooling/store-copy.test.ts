@@ -10,7 +10,7 @@ import { whichTool } from '../packages/agent-host/src/env-path.js'
 import { toolExecutable } from '../packages/agent-host/src/tool-launch.js'
 import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { rpc } from '../packages/agent-host/src/lifecycle/host-process.test-helpers.js'
-import { startHostProcess, type HostProcess } from './test-host-process.js'
+import { endAll, startHostProcess, type HostProcess } from './test-host-process.js'
 import { SLOW } from './test-timing.js'
 
 const dirs: string[] = []
@@ -21,8 +21,11 @@ const fresh = () => {
   return d
 }
 afterEach(async () => {
-  for (const h of hosts.splice(0)) await h.kill('SIGKILL')
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  try {
+    await endAll(hosts)
+  } finally {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  }
 })
 
 let person: { from: string; sessionId: string }

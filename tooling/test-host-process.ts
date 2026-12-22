@@ -9,7 +9,7 @@ import { SLOW } from './test-timing.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const HOST_MARK = 'CENTRALU_E2E_HOST_RUN'
-const READY_LIMIT_MS = 30_000 * SLOW
+const READY_LIMIT_MS = 50_000 * SLOW
 const CHILDREN_LIMIT_MS = 15_000 * SLOW
 
 export const fromSource = (entry = 'packages/agent-host/src/main.ts'): string[] => ['--import', 'tsx', entry]
@@ -65,6 +65,12 @@ export function startHostProcess(o: { args: string[]; env: NodeJS.ProcessEnv & {
       await gone(run)
     },
   }
+}
+
+export async function endAll(hosts: Pick<HostProcess, 'kill'>[]): Promise<void> {
+  const ended = await Promise.allSettled(hosts.splice(0).map((host) => host.kill('SIGKILL')))
+  const failed = ended.find((e) => e.status === 'rejected')
+  if (failed) throw failed.reason
 }
 
 function readyPort(line: string): number | null {

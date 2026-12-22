@@ -31,7 +31,7 @@ const SCREEN_INPUTS = [
   /^\.centralu\/apps\/project-board\/(ui\/|runtime\/mcp-app\.js$)/,
   /^scripts\/e2e-web-server\.mjs$/,
 ]
-const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout|test-host-process)\.ts$/]
+const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout|test-host-process|test-timing)\.ts$/]
 const EVERYTHING = [
   /(^|\/)tsconfig[^/]*\.json$/,
   /(^|\/)package\.json$/,

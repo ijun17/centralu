@@ -5,7 +5,7 @@ import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { startHostProcess, type HostProcess } from '../../../../tooling/test-host-process.js'
+import { endAll, startHostProcess, type HostProcess } from '../../../../tooling/test-host-process.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 
@@ -16,8 +16,11 @@ export const posix = process.platform !== 'win32'
 const started: HostProcess[] = []
 const dirs: string[] = []
 export async function endHosts(): Promise<void> {
-  for (const host of started.splice(0)) await host.kill('SIGKILL')
-  for (const d of dirs.splice(0)) await removeTree(d)
+  try {
+    await endAll(started)
+  } finally {
+    for (const d of dirs.splice(0)) await removeTree(d)
+  }
 }
 
 export function setup() {

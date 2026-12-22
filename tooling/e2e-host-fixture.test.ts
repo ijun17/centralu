@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { SLOW } from './test-timing.js'
 import { freePort, hostCall, startHost, workspace } from '../e2e/fixtures/real-host.js'
-import { startHostProcess } from './test-host-process.js'
+import { endAll, startHostProcess } from './test-host-process.js'
 import { alive } from '../packages/agent-host/src/process.test-helpers.js'
 
 describe('a real host the e2e starts', () => {
@@ -19,6 +19,22 @@ describe('a real host the e2e starts', () => {
       ws.cleanup()
     }
   }, 90_000 * SLOW)
+})
+
+describe('ending every host a test started', () => {
+  it('ends the others too when one leaves something running, and then fails', async () => {
+    const ended: string[] = []
+    const host = (name: string, left = false) => ({
+      kill: async (signal?: NodeJS.Signals) => {
+        ended.push(`${name} ${signal}`)
+        if (left) throw new Error(`${name} left a child running`)
+      },
+    })
+    const hosts = [host('first', true), host('second')]
+    await expect(endAll(hosts)).rejects.toThrow('first left a child running')
+    expect(ended).toEqual(['first SIGKILL', 'second SIGKILL'])
+    expect(hosts).toEqual([])
+  })
 })
 
 const root = fileURLToPath(new URL('..', import.meta.url))
