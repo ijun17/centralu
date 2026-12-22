@@ -69,7 +69,7 @@ export const EXCEPTIONS = {
       counts: { 'leading-[18px]': 1 },
       reason: "The virtual list's row height: a line height the list's arithmetic depends on",
     },
-    'packages/ui/src/features/git/GitPanel.tsx': {
+    'packages/ui/src/features/git/DiffView.tsx': {
       counts: { 'leading-[1.5]': 1 },
       reason: "The diff's virtual list's ~17px rows depend on it",
     },

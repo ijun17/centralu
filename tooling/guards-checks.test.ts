@@ -131,7 +131,7 @@ describe('guard/ui-type-scale', () => {
     const code = "const c = 'leading-[18px]'"
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', code, 'ui-type-scale')).toEqual([])
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', "const c = 'leading-[19px]'", 'ui-type-scale')).toEqual([1, 1])
-    expect(await lines('packages/ui/src/features/git/GitPanel.tsx', code, 'ui-type-scale')).toEqual([1, 1])
+    expect(await lines('packages/ui/src/features/git/DiffView.tsx', code, 'ui-type-scale')).toEqual([1, 1])
   })
   it('reads the three roots a screen is drawn from, not their tests', async () => {
     const code = "const c = 'text-[9px]'"
