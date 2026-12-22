@@ -194,14 +194,14 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
               size="sm"
               font="mono"
               fieldClassName="mt-2"
-                value={name}
-                onChange={(e) => {
-                  nameTyped.current = true
-                  setName(e.target.value)
-                }}
-                spellCheck={false}
-                data-testid="machines-add-name"
-              />
+              value={name}
+              onChange={(e) => {
+                nameTyped.current = true
+                setName(e.target.value)
+              }}
+              spellCheck={false}
+              data-testid="machines-add-name"
+            />
           )}
         </div>
       )}
@@ -358,25 +358,25 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
         size="sm"
         font="mono"
         fieldClassName="mt-2"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          ref={nameRef}
-          placeholder="Ubuntu server"
-          spellCheck={false}
-          data-testid="machines-add-name"
-        />
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        ref={nameRef}
+        placeholder="Ubuntu server"
+        spellCheck={false}
+        data-testid="machines-add-name"
+      />
       <TextField
         label="ssh target"
         size="sm"
         font="mono"
         fieldClassName="mt-2"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="me@server, or a Host from ~/.ssh/config"
-          spellCheck={false}
-          autoComplete="off"
-          data-testid="machines-add-target"
-        />
+        value={target}
+        onChange={(e) => setTarget(e.target.value)}
+        placeholder="me@server, or a Host from ~/.ssh/config"
+        spellCheck={false}
+        autoComplete="off"
+        data-testid="machines-add-target"
+      />
       <p className="mt-2 text-xs text-ink-muted">It runs</p>
       <Segmented
         label="Remote shell"
@@ -392,12 +392,12 @@ function ManualFields({ name, setName, target, setTarget, shell, setShell, distr
           size="sm"
           font="mono"
           fieldClassName="mt-2"
-            value={distro}
-            onChange={(e) => setDistro(e.target.value)}
-            placeholder="Ubuntu-24.04 (wsl.exe -l -v lists them)"
-            spellCheck={false}
-            data-testid="machines-add-distro"
-          />
+          value={distro}
+          onChange={(e) => setDistro(e.target.value)}
+          placeholder="Ubuntu-24.04 (wsl.exe -l -v lists them)"
+          spellCheck={false}
+          data-testid="machines-add-distro"
+        />
       )}
     </>
   )
