@@ -39,7 +39,7 @@ export function SettingSlider({
             value={value}
             onChange={(e) => onChange(Number(e.target.value))}
           />
-          <span className="readout w-28 text-sm text-ink" data-testid={`${testId}-value`} aria-hidden>
+          <span className="readout text-sm text-ink" data-testid={`${testId}-value`} aria-hidden>
             {shown}
           </span>
         </>

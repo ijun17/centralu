@@ -97,7 +97,6 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
                   return (
                     <li key={e.path}>
                       <Button
-                        variant="choice"
                         size="xs"
                         className="font-mono"
                         aria-pressed={picked}

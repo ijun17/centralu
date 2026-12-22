@@ -17,7 +17,7 @@ export default entry({
     { name: 'shape', values: BUTTON_SHAPES, meaning: '`pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer' },
     { name: 'keyHint', meaning: 'A pill’s key, drawn before the label and kept while busy' },
     { name: 'onRaised', meaning: 'On a raised card: `primary` fills with the floor so it still reads as a button' },
-    { name: 'aria-pressed', meaning: 'A `ghost` that is on is held filled, a `choice` that is picked stays selected' },
+    { name: 'aria-pressed', meaning: 'A framed button that is on is brighter, as a picked `Segmented` option; a `ghost` is held filled; a picked `choice` stays selected' },
     { name: 'busy, busyText', meaning: 'The action is running: disabled, so a second press cannot start it twice, with `busyText` in place of the label' },
     { name: 'className', meaning: 'Placement only: a colour or a size there competes with the variant’s' },
   ],

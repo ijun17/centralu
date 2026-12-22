@@ -29,7 +29,7 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A text button: `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers or a file offered to add; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
+A text button: `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -38,7 +38,7 @@ A text button: `Button`: one brightness for every frame, `ghost` for one with no
 | `shape` | frame, pill |  | `pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer |
 | `keyHint` |  |  | A pill’s key, drawn before the label and kept while busy |
 | `onRaised` |  |  | On a raised card: `primary` fills with the floor so it still reads as a button |
-| `aria-pressed` |  |  | A `ghost` that is on is held filled, a `choice` that is picked stays selected |
+| `aria-pressed` |  |  | A framed button that is on is brighter, as a picked `Segmented` option; a `ghost` is held filled; a picked `choice` stays selected |
 | `busy, busyText` |  |  | The action is running: disabled, so a second press cannot start it twice, with `busyText` in place of the label |
 | `className` |  |  | Placement only: a colour or a size there competes with the variant’s |
 

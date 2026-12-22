@@ -9,7 +9,7 @@ export type ButtonShape = (typeof BUTTON_SHAPES)[number]
 
 const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: string }> = {
   primary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
-  secondary: { rest: 'border border-line text-ink-muted', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
+  secondary: { rest: 'border border-line text-ink-muted aria-pressed:border-ink-muted aria-pressed:bg-surface-hover/40 aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
   danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
   ghost: { rest: 'text-ink-faint aria-pressed:bg-surface-hover aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:bg-surface-hover/60' },
   choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-pressed:disabled:opacity-100', hover: 'enabled:hover:bg-surface-selected' },

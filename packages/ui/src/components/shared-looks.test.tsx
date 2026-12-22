@@ -44,6 +44,13 @@ describe('Button', () => {
     expect(buttonClass({ variant: 'primary' }).split(' ')).toContain('text-ink')
   })
 
+  it('that is on reads as a picked option of a switch, brighter than the ones that are off', () => {
+    const on = buttonClass().split(' ').filter((c) => c.startsWith('aria-pressed:')).map((c) => c.slice('aria-pressed:'.length))
+    const picked = tag(renderToStaticMarkup(<Segmented label="Size" value="a" options={[{ value: 'a', label: 'A' }]} onChange={() => {}} />), 'button')
+    expect(on).toEqual(['border-ink-muted', 'bg-surface-hover/40', 'text-ink'])
+    for (const look of on) expect(picked).toContain(look)
+  })
+
   it('has one padding and one text size per size', () => {
     const pad = (s: 'xs' | 'sm' | 'md') => buttonClass({ size: s }).split(' ').filter((c) => /^(px|py|text-(2xs|xs|sm|md))-?/.test(c) && !c.startsWith('text-ink'))
     expect(pad('md')).toEqual(['px-3', 'py-1', 'text-sm'])
