@@ -1,5 +1,6 @@
+import type { SessionEvents, SessionProcesses } from './port.js'
+import type { SessionAccess } from './session-access.js'
 import { sep } from 'node:path'
-import type { SessionContext } from './context/port.js'
 import {
   appViewRecord,
   continuesStreamRow,
@@ -17,7 +18,6 @@ import {
   type SessionInfo,
   type StoredMessage,
 } from '@cc/protocol'
-import type { Store } from '../dev-services/store.js'
 import {
   mentions,
   readMessageImage,
@@ -27,7 +27,7 @@ import {
   writtenForms,
 } from './message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
-import type { RunningConfig, SessionCore } from './session-core.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
 import type { SessionsModules } from './other-modules.js'
@@ -47,21 +47,18 @@ type StreamRun = OpenStreamRow & {
   indexed: number
 }
 
-export type SessionRecordHost = {
-  readonly modelWindows: SessionContext['modelWindows']
-  readonly emit: (e: NormalizedEvent) => void
-  readonly meta: SessionCore['meta']
-  writeSession: SessionCore['writeSession']
-  observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: Readonly<SessionInfo>) => void
-  readonly running: Map<string, RunningConfig>
-  readonly store: Store
-  cwdFor: (m: SessionInfo) => string
-  sessionOf: (sessionId: string) => Readonly<SessionInfo>
+export type SessionRecordHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 'writeSession'> & Pick<SessionTable, 'sessionOf'>
+
+export type SessionRecordOwn = {
+  readonly access: Pick<SessionAccess, 'cwdFor'>
+  readonly events: Pick<SessionEvents, 'observeCommit'>
+  readonly processes: Pick<SessionProcesses, 'running'>
 }
 
 export class SessionRecord {
   constructor(
     private readonly host: SessionRecordHost,
+    private readonly own: () => SessionRecordOwn,
     private readonly modules: () => Pick<SessionsModules, 'usage'>,
   ) {}
 
@@ -80,7 +77,7 @@ export class SessionRecord {
 
   writtenPath(sessionId: string, written: string): string | null {
     const m = this.host.meta.get(sessionId)
-    return m ? resolveWrittenPath(written, this.host.cwdFor(m)) : null
+    return m ? resolveWrittenPath(written, this.own().access.cwdFor(m)) : null
   }
 
   persistMessage(e: NormalizedEvent, m: Readonly<SessionInfo>): number | null {
@@ -129,7 +126,7 @@ export class SessionRecord {
   recordToolSettings(e: Extract<NormalizedEvent, { type: 'settings_changed' }>): void {
     const m = this.host.meta.get(e.sessionId)
     if (!m) return
-    const live = this.host.running.get(e.sessionId)
+    const live = this.own().processes.running.get(e.sessionId)
     if (e.model !== undefined && e.model !== (live ?? m).model) this.modules().usage.ledger.note(e.sessionId, 'model_change')
     let changed = false
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier'] as const) {
@@ -160,7 +157,7 @@ export class SessionRecord {
     const step = e.step
     if (!keepsSubagentStep(step)) return
     const stepSeq = this.host.store.messages.appendSubagentMessage(m.id, e.parentCallId, { ...subagentStepRow(step), payload: step, ts: Date.now() })
-    if (step.type === 'tool_call' || step.type === 'tool_result') this.host.observeCommit(step, m)
+    if (step.type === 'tool_call' || step.type === 'tool_result') this.own().events.observeCommit(step, m)
     this.host.emit({ ...e, stepSeq })
   }
 
@@ -228,42 +225,34 @@ export class SessionRecord {
     } catch {}
   }
 
-  async messageImage(sessionId: string, written: string): Promise<MessageImage> {
+  messageImage(sessionId: string, written: string): Promise<MessageImage> {
+    return this.atWritten(sessionId, written, 'read', (abs) => readMessageImage(abs))
+  }
+
+  messageFile(sessionId: string, written: string): Promise<MessageFile> {
+    return this.atWritten(sessionId, written, 'opened', resolveMessageFile)
+  }
+
+  private async atWritten<R extends MessageImage | MessageFile>(sessionId: string, written: string, done: 'read' | 'opened', at: (abs: string) => Promise<R>): Promise<R | Extract<MessageFile, { ok: false }>> {
     const m = this.host.sessionOf(sessionId)
     if (!this.repliesName(sessionId, written)) {
-      return { ok: false, reason: 'not_mentioned', message: 'No reply in this session names this path, so it is not read' }
+      return { ok: false, reason: 'not_mentioned', message: `No reply in this session names this path, so it is not ${done}` }
     }
-    const cwd = this.host.cwdFor(m)
+    const cwd = this.own().access.cwdFor(m)
     const abs = resolveWrittenPath(written, cwd)
     if (abs === null) return { ok: false, reason: 'not_found', message: `${written} is not a path on this machine` }
-    const first = await readMessageImage(abs)
+    const first = await at(abs)
     if (first.ok || !shouldRetryWithoutLocation(written, first.reason)) return first
     const stripped = stripFileLocation(written)
     if (!stripped) return first
     const fallbackAbs = resolveWrittenPath(stripped, cwd)
-    return fallbackAbs === null ? first : readMessageImage(fallbackAbs)
+    return fallbackAbs === null ? first : at(fallbackAbs)
   }
 
   searchMessages(query: string, limit?: number) {
     return this.host.store
       .messages.searchMessages(query, limit)
       .map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
-  }
-
-  async messageFile(sessionId: string, written: string): Promise<MessageFile> {
-    const m = this.host.sessionOf(sessionId)
-    if (!this.repliesName(sessionId, written)) {
-      return { ok: false, reason: 'not_mentioned', message: 'No reply in this session names this path, so it is not opened' }
-    }
-    const cwd = this.host.cwdFor(m)
-    const abs = resolveWrittenPath(written, cwd)
-    if (abs === null) return { ok: false, reason: 'not_found', message: `${written} is not a path on this machine` }
-    const first = await resolveMessageFile(abs)
-    if (first.ok || !shouldRetryWithoutLocation(written, first.reason)) return first
-    const stripped = stripFileLocation(written)
-    if (!stripped) return first
-    const fallbackAbs = resolveWrittenPath(stripped, cwd)
-    return fallbackAbs === null ? first : resolveMessageFile(fallbackAbs)
   }
 
   repliesName(sessionId: string, written: string): boolean {

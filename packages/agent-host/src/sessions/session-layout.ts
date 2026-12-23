@@ -1,11 +1,9 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
 import { later } from '../kernel/later.js'
 
-export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & {
-  listSessions: () => SessionInfo[]
-}
+export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & Pick<SessionTable, 'listSessions'>
 
 export class SessionLayout {
   constructor(private readonly host: SessionLayoutHost) {}

@@ -6,7 +6,7 @@ import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-hel
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
-import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
+import { ExternalConversations, type ExternalConversationsHost, type ExternalConversationsOwn } from './external-conversations.js'
 import { SessionTable } from './session-core.js'
 import { modulesOver, noModules } from './other-modules.test-helpers.js'
 
@@ -40,24 +40,22 @@ function host(): ExternalConversationsHost {
       return []
     },
   } as unknown as AgentAdapter
-  const adapters = new Map([['claude', adapter]])
+  return { store, meta, writeSession: new SessionTable().writeSession, handles, adapters: new Map([['claude', adapter]]), emit: () => {} }
+}
+
+function externals(h = host(), modules = gate): ExternalConversations {
   const projectTrusted = (projectId: string | null) => projectId !== null && trusted.has(projectId)
   const refusal = (tool: string, demands: LaunchDemands) => {
-    const a = adapters.get(tool)
+    const a = h.adapters.get(tool)
     return a ? launchRefusal(a.capabilities, a.descriptor.label, demands) : null
   }
   const untrusted = (m: SessionInfo) => (m.projectId !== null && !projectTrusted(m.projectId) ? 'not trusted' : null)
-  return {
-    store,
-    meta,
-    writeSession: new SessionTable().writeSession,
-    handles,
-    adapters,
-    emit: () => {},
-    cwdFor: () => '/p',
-    refusal,
+  const own: ExternalConversationsOwn = {
+    access: { cwdFor: () => '/p' },
+    toolRegistry: { refusal },
     processes: { startRefusal: (m: SessionInfo) => untrusted(m) ?? refusal(m.tool, sessionDemands({ projectTrusted: projectTrusted(m.projectId) })) },
   }
+  return new ExternalConversations(h, () => own, modules)
 }
 
 beforeEach(() => {
@@ -93,7 +91,7 @@ describe('who holds a conversation', () => {
     meta.set('asleep', session('asleep', { externalId: 'x3' }))
     handles.set('a', {} as SessionHandle)
     handles.set('b', {} as SessionHandle)
-    const ext = new ExternalConversations(host(), gate)
+    const ext = externals()
     expect(ext.holderOf('x1')?.id).toBe('a')
     expect(ext.holderOf('x2')?.id).toBe('b')
     expect(ext.holderOf('x1', 'a')).toBeNull()
@@ -103,7 +101,7 @@ describe('who holds a conversation', () => {
 
 describe('whether a conversation is gone (#28)', () => {
   it('gone only when the full list says so; an unreadable or cut-short list never blocks', async () => {
-    const ext = new ExternalConversations(host(), gate)
+    const ext = externals()
     const m = session('a', { externalId: 'x1' })
     listed = [row('other')]
     expect(await ext.externalGone(m, '/one')).toBe(true)
@@ -117,7 +115,7 @@ describe('whether a conversation is gone (#28)', () => {
   })
 
   it('the resumed-from original still there counts, and a folder is listed once within its 30 s', async () => {
-    const ext = new ExternalConversations(host(), gate)
+    const ext = externals()
     listed = [row('orig')]
     expect(await ext.externalGone(session('a', { externalId: 'new', importedFrom: 'orig' }), '/p')).toBe(false)
     expect(await ext.externalGone(session('b', { externalId: 'orig' }), '/p')).toBe(false)
@@ -156,7 +154,7 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     h.adapters.set('opencode', acp)
     store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
     store.projects.addProject({ id: 'p2', path: '/q', name: 'p2' })
-    return { acp, h, ext: () => new ExternalConversations(h, gate) }
+    return { acp, h, ext: () => externals(h) }
   }
 
   const stored = (extra: Partial<SessionInfo>) => storedSession({ createdAt: T0, ...extra })
@@ -249,7 +247,7 @@ describe('catching up in a project that is not trusted (#2643)', () => {
   it("reads no tool's history there, even one that keeps the project's files out", async () => {
     const h = host()
     const claude = h.adapters.get('claude')!
-    const ext = new ExternalConversations(h, noModules)
+    const ext = externals(h, noModules)
     expect(await ext.syncImportedHistory(session('u', { projectId: 'p2', externalId: 'x1' }), claude)).toBe(0)
     expect(reads).toBe(0)
     await ext.syncImportedHistory(session('t', { projectId: 'p1', externalId: 'x1' }), claude)
@@ -261,7 +259,7 @@ describe('the catch-up marker (#162)', () => {
   it('stamped for a tool that writes alone, for a session with a conversation of its own', () => {
     meta.set('a', session('a', { externalId: 'x1' }))
     meta.set('fresh', session('fresh'))
-    const ext = new ExternalConversations(host(), gate)
+    const ext = externals()
     ext.stampExternalSynced('a')
     ext.stampExternalSynced('fresh')
     expect(store.settings.appSetting('external_synced:a')).toMatch(/^\d+$/)

@@ -1,24 +1,28 @@
 import { asksAbout, UNKNOWN_PRESET, type PresetAction, type SessionInfo } from '@cc/protocol'
-import type { Store } from '../dev-services/store.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
 import { realOs } from '../os/real.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { SessionCore } from './session-core.js'
+import type { SessionCore, SessionTable } from './session-core.js'
+import type { SessionsModules } from './other-modules.js'
+import type { SessionWorktree } from './worktree/index.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
-  readonly store: Pick<Store, 'sessions'>
-  cwdOf(projectId: string | null): string
-  cleanupBlocks(sessionId: string): boolean
-  sessionOf(sessionId: string): Readonly<SessionInfo>
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'>
+
+export type SessionAccessOwn = {
+  readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
 
 export class SessionAccess {
-  constructor(private readonly host: SessionAccessHost) {}
+  constructor(
+    private readonly host: SessionAccessHost,
+    private readonly own: () => SessionAccessOwn,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   cwdFor(m: SessionInfo): string {
     const stored = this.host.store.sessions.sessionCwd(m.id)
     if (stored) return stored
-    const derived = m.worktree?.path ?? this.host.cwdOf(m.projectId)
+    const derived = m.worktree?.path ?? this.modules().projects.registry.cwdOf(m.projectId)
     this.host.store.sessions.setSessionCwd(m.id, derived)
     return derived
   }
@@ -42,7 +46,7 @@ export class SessionAccess {
   }
 
   notBeingRemoved(sessionId: string): void {
-    if (this.host.cleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
+    if (this.own().worktree.worktrees.worktreeCleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
   }
 
   openSession(sessionId: string): SessionInfo {

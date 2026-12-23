@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol'
+import { autoCompactOf, errorMessage } from '@cc/protocol'
 import { autoCompactPlan, ModelWindows } from './auto-compact.js'
 import { ContextMeter } from './context-meter.js'
 import { ContextNudges } from './context-nudges.js'
@@ -10,39 +10,47 @@ export type { AutoCompactPlan, CompactOutcome, CompactTexts, ContextDeps, Sessio
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ContextDeps): SessionContext {
-  const { handle, adapter, mailWaiting, restarting, note, ...compaction } = deps.compaction
-  const notice = (id: string, text: string, label: string) => note({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
-  const nudgeNow = (id: string, text: string) => handle(id)?.nudge?.(text) ?? false
-  const nudge = (id: string, text: string) => restarting(id)?.then(() => nudgeNow(id, text)) ?? nudgeNow(id, text)
-  const modelWindows = new ModelWindows(deps.settings)
+  const { host, own, modules, texts } = deps
+  const { settings } = host.store
+  const mail = () => modules().mail.view
+  const setting = () => autoCompactOf(modules().preferences.store.uiPreferences())
+  const session = (id: string) => host.meta.get(id)
+  const notice = (id: string, text: string, label: string) =>
+    own().events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
+  const nudgeNow = (id: string, text: string) => host.handles.get(id)?.nudge?.(text) ?? false
+  const nudge = (id: string, text: string) => own().restartPolicy.deferredRestarts.get(id)?.then(() => nudgeNow(id, text)) ?? nudgeNow(id, text)
+  const modelWindows = new ModelWindows(settings)
   const window = (m: Parameters<ModelWindows['of']>[0]) => modelWindows.of(m)
   const selfCompaction = new SelfCompaction({
-    ...compaction,
+    sessions: host.listSessions,
+    session,
+    idle: (id) => own().processes.sessionIdle(id),
+    running: host.isLive,
+    ready: (id) => mail().takesTurn(id),
     command: (id, tool, focus) => {
-      const h = handle(id)
+      const h = host.handles.get(id)
       if (h?.compactCommand) return h.compactCommand(focus)
-      return adapter(tool)?.compactCommand?.(focus) ?? '/compact'
+      return host.adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
     },
+    send: (id, text) => own().events.sendCompact(id, text),
+    sendThen: (id, text, line, label, stands) =>
+      own().events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) }),
     queued: (id) => {
-      const held = handle(id)?.queuedInputs?.()
-      return mailWaiting(id) || (held === undefined ? null : held > 0)
+      const held = host.handles.get(id)?.queuedInputs?.()
+      const waiting = mail().hooks.peek()?.waiting?.(id) ?? false
+      return waiting || (held === undefined ? null : held > 0)
     },
+    dropped: (id) => own().restartPolicy.applyDeferredRestart(id),
+    warnCycles: (id, count) => mail().hooks.peek()?.compactCycles?.(id, count),
     nudge,
     notice,
-    texts: deps.texts,
+    texts,
     window,
-    setting: () => deps.setting(),
-    keep: settingThenKeep(deps.settings),
+    setting,
+    keep: settingThenKeep(settings),
   })
-  const contextNudges = new ContextNudges({
-    ...deps.nudges,
-    texts: deps.texts,
-    window,
-    setting: () => deps.setting(),
-    nudge,
-    notice,
-  })
-  const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(deps.setting(), modelWindows, m)
+  const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, nudge, notice })
+  const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(setting(), modelWindows, m)
   return {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),
     ceilingOf: (m) => plan(m).tokens,

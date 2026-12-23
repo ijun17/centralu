@@ -1,26 +1,26 @@
+import type { RestartPolicy, SessionProcesses } from './port.js'
+import type { LaunchInputs } from './launch-inputs.js'
 import type { SessionCore } from './session-core.js'
 import type { RebuildCause, SessionInfo } from '@cc/protocol'
-import type { RestartPolicy } from './restart-policy.js'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { inTurn } from '../idle.js'
 import type { AgentTools } from './ports.js'
-import type { RestartHost } from './restart-policy.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
-import type { WorktreeHost } from './worktree/index.js'
 
-export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'> &
-  { readonly restartPolicy: RestartPolicy } &
-  Pick<RestartHost, 'restartSession'> &
-  Pick<WorktreeHost, 'resuming'> &
-  {
-    readonly tools: Pick<AgentTools, 'prefixHash'>
-    settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
-  }
+export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'>
+
+export type LaunchRecordsOwn = {
+  readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
+  readonly processes: Pick<SessionProcesses, 'restartSession' | 'resuming'>
+  readonly restartPolicy: Pick<RestartPolicy, 'definitionsRestartAfterTurn' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'trustRestartNotice' | 'waitsForInput'>
+  readonly tools: Pick<AgentTools, 'prefixHash'>
+}
 
 export class LaunchRecords {
   constructor(
     private readonly host: LaunchRecordsHost,
+    private readonly own: () => LaunchRecordsOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
@@ -47,7 +47,7 @@ export class LaunchRecords {
   }
 
   toolPrefixHash(sessionId: string): string | null {
-    return this.host.tools.prefixHash(sessionId)
+    return this.own().tools.prefixHash(sessionId)
   }
 
   rememberToolPrefix(sessionId: string): void {
@@ -63,7 +63,7 @@ export class LaunchRecords {
       verbosity: session.verbosity ?? undefined,
       serviceTier: session.serviceTier ?? undefined,
       permissionPreset: session.permissionPreset,
-      ...this.host.settingFilesFor(session),
+      ...this.own().launchInputs.settingFilesFor(session),
       ...(this.codeIntelligenceOffFor(session.id) ? { noCodeIntelligence: true } : {}),
     }
   }
@@ -89,7 +89,7 @@ export class LaunchRecords {
   async refreshToolDefinitions(): Promise<void> {
     await this.refreshLaunchSettings()
     for (const session of [...this.host.meta.values()]) {
-      await this.applyWhenChanged(session, this.toolPrefixKey(session.id), this.toolPrefixHash(session.id), this.host.restartPolicy.definitionsRestartAfterTurn, 'instructions')
+      await this.applyWhenChanged(session, this.toolPrefixKey(session.id), this.toolPrefixHash(session.id), this.own().restartPolicy.definitionsRestartAfterTurn, 'instructions')
     }
   }
 
@@ -103,10 +103,10 @@ export class LaunchRecords {
         session,
         this.launchSettingsKey(session.id),
         this.launchSettingsFingerprint(session, cwd),
-        this.host.restartPolicy.launchSettingsRestartAfterTurn,
+        this.own().restartPolicy.launchSettingsRestartAfterTurn,
         'launch_settings',
         () => {
-          if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
+          if (trustChange) this.own().restartPolicy.trustRestartNotice.add(session.id)
         },
         session.projectId !== null && !this.modules().projects.registry.projectTrusted(session.projectId),
       )
@@ -127,16 +127,16 @@ export class LaunchRecords {
   ): Promise<void> {
     if (!next || (!always && this.host.store.settings.appSetting(key) === next)) return
     const live = this.host.handles.has(session.id)
-    if (live || this.host.resuming.has(session.id)) beforeRestart?.()
+    if (live || this.own().processes.resuming.has(session.id)) beforeRestart?.()
     if (!live) {
       this.host.store.settings.setAppSetting(key, next)
       return
     }
-    if (inTurn(session.state) || this.host.restartPolicy.waitsForInput(session.id, session)) {
-      this.host.restartPolicy.restartAfterTurn.add(session.id)
+    if (inTurn(session.state) || this.own().restartPolicy.waitsForInput(session.id, session)) {
+      this.own().restartPolicy.restartAfterTurn.add(session.id)
       deferred.add(session.id)
       return
     }
-    await this.host.restartSession(session.id, cause).catch(() => {})
+    await this.own().processes.restartSession(session.id, cause).catch(() => {})
   }
 }

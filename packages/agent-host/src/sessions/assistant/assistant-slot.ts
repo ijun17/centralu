@@ -1,5 +1,4 @@
-import type { SessionProcesses, SessionStarts } from '../port.js'
-import type { SessionAppWiring } from '../session-app-wiring.js'
+import type { SessionAppWiring, SessionProcesses, SessionStarts } from '../port.js'
 import type { AgentTools } from '../ports.js'
 import type { HostValues, SessionCore } from '../session-core.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'

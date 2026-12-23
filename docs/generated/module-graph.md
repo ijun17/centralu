@@ -132,22 +132,22 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | projects | 1 |
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
-| sessions | base/agents | 28 |
+| sessions | base/agents | 27 |
 | sessions | base/kernel | 37 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |
-| sessions | base/store | 9 |
+| sessions | base/store | 4 |
 | sessions | base/transport | 4 |
 | sessions | mail | 3 |
 | sessions | preferences | 1 |
-| sessions | projects | 1 |
+| sessions | projects | 2 |
 | sessions | projects/workspace | 1 |
 | sessions | sessions/archive | 5 |
-| sessions | sessions/assistant | 5 |
+| sessions | sessions/assistant | 6 |
 | sessions | sessions/cards | 9 |
 | sessions | sessions/children | 4 |
-| sessions | sessions/context | 10 |
+| sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 5 |
 | sessions | sessions/worktree | 6 |
@@ -170,7 +170,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | base/link | 1 |
 | sessions/assistant | base/store | 1 |
 | sessions/assistant | mcp | 2 |
-| sessions/assistant | sessions | 15 |
+| sessions/assistant | sessions | 14 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
 | sessions/cards | base/kernel | 2 |
@@ -183,19 +183,18 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
 | sessions/children | sessions | 18 |
-| sessions/context | base/agents | 1 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
 | sessions/context | base/store | 1 |
-| sessions/context | sessions | 1 |
+| sessions/context | sessions | 7 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
 | sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 1 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 15 |
+| sessions/handoff | sessions | 14 |
 | sessions/handoff | window | 1 |
 | sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |
@@ -379,27 +378,27 @@ other's port is no cycle.
 | sessions | mail port | 4 |
 | sessions | mcp | 2 |
 | sessions | preferences port | 1 |
-| sessions | projects port | 3 |
+| sessions | projects port | 4 |
 | sessions | projects/workspace port | 1 |
-| sessions | sessions port | 10 |
+| sessions | sessions port | 21 |
 | sessions | sessions/archive port | 3 |
 | sessions | sessions/assistant port | 3 |
 | sessions | sessions/cards port | 4 |
 | sessions | sessions/children port | 2 |
-| sessions | sessions/context port | 8 |
+| sessions | sessions/context port | 7 |
 | sessions | sessions/handoff port | 4 |
 | sessions | sessions/remote port | 4 |
 | sessions | sessions/worktree port | 2 |
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 21 |
+| sessions port | sessions | 22 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 4 |
 | sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
-| sessions/context port | sessions | 5 |
+| sessions/context port | sessions | 9 |
 | sessions/handoff port | sessions | 5 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |

@@ -1,3 +1,4 @@
+import type { SessionAppWiring } from './port.js'
 import type { SessionCore } from './session-core.js'
 import { taskMailOf } from './start-facts.js'
 import type { StartAgentOpts } from './children/port.js'
@@ -6,7 +7,6 @@ import { listedSession, type SessionDirectory, type SessionRow } from '../kernel
 import { labelOf } from './transcript-view.js'
 import type { AppAccess } from '../apps/port.js'
 import type { SessionContext } from './context/port.js'
-import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, ChildRunResult, ArchiveHere, SessionReads, SettingsChange, SettingsHand, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { hinted, readable } from './session-reads.js'
