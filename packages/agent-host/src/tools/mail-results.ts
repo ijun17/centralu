@@ -33,6 +33,6 @@ export function replied(r: Replied & Owing, kind: ReplyKind, ops: MailView): str
 
 export function toPerson(sent: { id: string; to: string }, asks: boolean): string {
   if (!isPerson(sent.to)) return ''
-  return ` The person reads it as Markdown.${asks ? ` If they answer in the conversation instead of on its card, close it: ${call('mail', 'handled', { mailId: sent.id })}.` : ''}`
+  return ` The person reads it as Markdown. The person sees this mail in full in this conversation and can answer it there. Do not say it again in your reply: add only what the mail does not say, or end with one short line.${asks ? ` If they answer in the conversation instead of on its card, close it: ${call('mail', 'handled', { mailId: sent.id })}.` : ''}`
 }
 
