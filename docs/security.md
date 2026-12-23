@@ -162,9 +162,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
     a machine and the hub, is refused. Guard: `addons/linked/linked-views.test.ts`, `links/router.test.ts`.
-11. **A session an add-on starts reaches that add-on's tools and no other's**, and so does every session it asks for and
-    the one such a session is handed off to. Its preset is never above the lowest one among the sessions with a call
-    open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
+11. **A session an add-on starts reaches that add-on's tools and no other's**, and so does every session it asks for on
+    the same machine and the one such a session is handed off to. Its preset is never above the lowest one among the
+    sessions with a call open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
 12. **A project's sessions call its add-ons, and a root add-on is called from everywhere.** A notice goes to an address the
     calling session gave, so it belongs to calling. Guard: `addons/rules/reach.test.ts`.
 13. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
