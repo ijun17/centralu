@@ -72,7 +72,7 @@ export function CommandPalette() {
   const asked = query.trim()
   const searching = open && asked.length >= 2
   const search = useLoad<FoundHits<{ sessionId: string; seq: number; snippet: string }>>(
-    () => (searching ? platform.search.messages(asked, 20).then((list) => ({ query: asked, list })) : null),
+    () => (searching ? platform.messages.search({ query: asked, limit: 20 }).then((list) => ({ query: asked, list })) : null),
     [searching, asked, platform],
     [],
     { delayMs: 150, keepLast: true },

@@ -94,8 +94,8 @@ describe('the external app list', () => {
 describe('apps on the grid (#288)', () => {
   const live = async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/grid-apps')
-    mock.sessions.set('ga-s1', sessionInfo('ga-s1', { projectId: p.id }))
+    const p = await mock.projects.add({ path: '/tmp/grid-apps' })
+    mock.heldSessions.set('ga-s1', sessionInfo('ga-s1', { projectId: p.id }))
     mock.externalAppList = [appInfo('slider', { projectId: p.id }), appInfo('notes', { projectId: null })]
     await useStore.getState().attach(mock)
     useStore.setState({ pinnedViews: [], focusedApp: null })
@@ -109,7 +109,7 @@ describe('apps on the grid (#288)', () => {
     const list = [app(null, 'notes'), sessionGridPanel('ga-s1'), app(pid, 'slider')]
     await useStore.getState().setGridPanels(list)
     expect(useStore.getState().gridPanels).toEqual(list)
-    expect(await mock.agents.grid()).toEqual(list)
+    expect(await mock.grid.get({ tagged: true })).toEqual(list)
   })
 
   it('an app on the grid gets a view of its own, apart from its pinned view, and each opens its own instance', async () => {
@@ -164,7 +164,7 @@ describe('apps on the grid (#288)', () => {
 describe('a pinned view', () => {
   const live = async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('pin-s1', sessionInfo('pin-s1'))
+    mock.heldSessions.set('pin-s1', sessionInfo('pin-s1'))
     mock.externalAppList = [appInfo('slider')]
     await useStore.getState().attach(mock)
     useStore.setState({ pinnedViews: [], focusedApp: null })
@@ -315,8 +315,8 @@ describe('a pinned view', () => {
       await gate
       order.push('restart:end')
     })
-    const realOpen = mock.apps.openView
-    vi.spyOn(mock.apps, 'openView').mockImplementation(async (appId, projectId) => {
+    const realOpen = mock.appViews.openView
+    vi.spyOn(mock.appViews, 'openView').mockImplementation(async (appId, projectId) => {
       order.push('open')
       return realOpen(appId, projectId)
     })
@@ -411,7 +411,7 @@ describe('pinned views claimed back after a reconnect (#392)', () => {
 describe('a parked in-conversation view lets go of its call (#392)', () => {
   it('a placeholder keeps neither the input nor the result, and reopening brings both back from the host', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('iv392', sessionInfo('iv392'))
+    mock.heldSessions.set('iv392', sessionInfo('iv392'))
     await useStore.getState().attach(mock)
     const big = 'x'.repeat(200_000)
     const base = { type: 'app_view', sessionId: 'iv392', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
@@ -435,15 +435,15 @@ describe('a parked in-conversation view lets go of its call (#392)', () => {
 describe('a conversation view opening across a host swap', () => {
   it('retries the session/call reopen after a dropped answer without repeating its app tool', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('iv-swap', sessionInfo('iv-swap'))
+    mock.heldSessions.set('iv-swap', sessionInfo('iv-swap'))
     await useStore.getState().attach(mock)
     const base = { type: 'app_view', sessionId: 'iv-swap', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
     mock.emit({ ...base, phase: 'open', instanceId: 'first-inline', toolInput: { once: true } } as NormalizedEvent)
     mock.emit({ ...base, phase: 'result', toolResult: { content: [] }, kept: true } as NormalizedEvent)
     await useStore.getState().closeInlineView('iv-swap', 'c1', 'Scrolled away')
-    const reopen = mock.apps.reopenInlineView
+    const reopen = mock.appViews.reopenInlineView
     let opened: Awaited<ReturnType<typeof reopen>>
-    const retry = vi.spyOn(mock.apps, 'reopenInlineView').mockImplementation(async (...args) => {
+    const retry = vi.spyOn(mock.appViews, 'reopenInlineView').mockImplementation(async (...args) => {
       if (retry.mock.calls.length === 1) {
         opened = await reopen(...args)
         mock.setConnectionState('disconnected')
@@ -464,7 +464,7 @@ describe('a conversation view opening across a host swap', () => {
 describe('an orphaned in-conversation view is remembered only while its close is on its way (#392)', () => {
   it('is closed once while the close is pending, and again if the host still holds it afterwards', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('orph392', sessionInfo('orph392'))
+    mock.heldSessions.set('orph392', sessionInfo('orph392'))
     await useStore.getState().attach(mock)
     vi.spyOn(mock.apps, 'inlineViews').mockResolvedValue([
       { callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show', kept: true, instanceId: 'orphan-392' },

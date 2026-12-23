@@ -36,7 +36,7 @@ const stops = (sessionId: string, seq: number, interruption: Omit<Interruption, 
 
 async function working(...ids: string[]): Promise<MockPlatform> {
   const mock = new MockPlatform()
-  for (const id of ids) mock.sessions.set(id, sessionInfo(id, { state: 'working', name: `Session ${id}` }))
+  for (const id of ids) mock.heldSessions.set(id, sessionInfo(id, { state: 'working', name: `Session ${id}` }))
   await useStore.getState().attach(mock)
   useStore.setState({ appFocused: false })
   return mock
@@ -151,8 +151,8 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
 describe('rows already there raise nothing (owner, 2026-12-22)', () => {
   const waitingHost = async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('a', sessionInfo('a', { state: 'waiting_approval', pendingApproval: { requestId: 'r1', detail: { kind: 'command', command: 'make', cwd: '/' } } }))
-    mock.sessions.set('e', sessionInfo('e', { state: 'error', lastError: 'the API key is not valid' }))
+    mock.heldSessions.set('a', sessionInfo('a', { state: 'waiting_approval', pendingApproval: { requestId: 'r1', detail: { kind: 'command', command: 'make', cwd: '/' } } }))
+    mock.heldSessions.set('e', sessionInfo('e', { state: 'error', lastError: 'the API key is not valid' }))
     mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
     useStore.setState({ appFocused: false })
     await useStore.getState().attach(mock)

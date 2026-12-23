@@ -372,7 +372,7 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
   const [set, setSet] = useState<{ state: 'on' | 'off' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const read = useLoad(() => platform.machines.hubAuto(m.id), [platform, m.id], [m.status])
+  const read = useLoad(() => platform.machines.hubAuto({ machineId: m.id }).then((r) => r.state), [platform, m.id], [m.status])
   const state = (set && set.status === m.status ? set.state : undefined) ?? read.data
   const unread = state === undefined ? read.error : null
   if (state === undefined && !unread) return null
@@ -380,7 +380,8 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
     setPending(true)
     setFailed(null)
     void platform.machines
-      .hubAuto(m.id, allowed)
+      .hubAuto({ machineId: m.id, allowed })
+      .then((r) => r.state)
       .then(
         (next) => setSet({ state: next, status: m.status }),
         (err: unknown) => setFailed(errorMessage(err)),

@@ -32,8 +32,8 @@ test('A failed send is not swallowed silently (regression: waiting on a session 
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const id = [...m.sessions.keys()][0]
-    m.sessions.delete(id)
+    const id = [...m.heldSessions.keys()][0]
+    m.heldSessions.delete(id)
   })
 
   await page.getByTestId('prompt-input').fill('go on')
@@ -52,7 +52,7 @@ test('A dormant session automatically resumes when spoken to', async ({ page }) 
     const store = (window as any).__store
     const st = store.getState()
     const id = st.focusedSessionId
-    m.sessions.get(id).live = false
+    m.heldSessions.get(id).live = false
     store.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], live: false } } })
   })
 
@@ -77,7 +77,7 @@ test('When resuming truly is not possible, the reason is announced (no silent fa
     const st = store.getState()
     const id = st.focusedSessionId
     m.unresumable.add(id)
-    m.sessions.get(id).live = false
+    m.heldSessions.get(id).live = false
     store.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], live: false } } })
   })
 
@@ -133,7 +133,7 @@ test('Creating a session: only the tool is picked — model and permission are s
   await pickSetting(page, 'settings-model-haiku')
   await expect(page.getByTestId('toast')).toContainText('haiku')
   await pickSetting(page, 'settings-preset-ask')
-  const sessions = await page.evaluate(() => [...(window as any).__mock.sessions.values()])
+  const sessions = await page.evaluate(() => [...(window as any).__mock.heldSessions.values()])
   expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
 })
 
@@ -151,7 +151,7 @@ test('Command palette ⌘K: searches sessions and conversation content together'
   await newSession(page, 'alpha', 'auth refactor')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const ids = [...m.sessions.keys()]
+    const ids = [...m.heldSessions.keys()]
     m.searchResults = [{ sessionId: ids[0], seq: 3, snippet: 'Fixed token expiry handling' }]
   })
   await newSession(page, 'alpha', 'deploy script')
@@ -173,7 +173,7 @@ test('Command palette: Enter waits for the search of the latest keystroke instea
   await newSession(page, 'alpha', 'auth refactor')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const ids = [...m.sessions.keys()]
+    const ids = [...m.heldSessions.keys()]
     m.searchResults = [{ sessionId: ids[0], seq: 3, snippet: 'Fixed token expiry handling' }]
   })
   await newSession(page, 'alpha', 'deploy script')
@@ -202,7 +202,7 @@ test('Command palette: a failed message search says so, and Retry asks again (#1
   await newSession(page, 'alpha', 'deploy script')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    m.searchResults = [{ sessionId: [...m.sessions.keys()][0], seq: 3, snippet: 'Fixed token expiry handling' }]
+    m.searchResults = [{ sessionId: [...m.heldSessions.keys()][0], seq: 3, snippet: 'Fixed token expiry handling' }]
     m.searchMessagesError = 'the host did not answer'
   })
 
@@ -242,7 +242,7 @@ test('deleting a session: once confirmed it leaves the list and goes to the sess
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to delete')
-  const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const id = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
@@ -257,7 +257,7 @@ test('deleting a session: once confirmed it leaves the list and goes to the sess
 
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('toast')).toContainText('Archived')
-  expect(await page.evaluate(() => (window as any).__mock.sessions.size)).toBe(0)
+  expect(await page.evaluate(() => (window as any).__mock.heldSessions.size)).toBe(0)
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).not.toContain(id)
   expect(
     await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id),
@@ -269,7 +269,7 @@ test("Deleting a session: by default the original is deleted too — unchecking 
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to keep')
-  const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const id = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
@@ -290,7 +290,7 @@ test("Deleting a session: by default the original is deleted too — unchecking 
 test('handoff: the note starts a new session and the old one moves to the session archive (#204)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to switch to')
-  const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const id = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await expect
     .poll(() => page.evaluate((sid: string) => (window as any).__store.getState().sessions[sid]?.state, id))
     .toBe('working')
@@ -328,7 +328,7 @@ test('handoff: the note starts a new session and the old one moves to the sessio
   await page.getByTestId('confirm-handoff-yes').click()
 
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0, { timeout: 15_000 })
-  const heirId = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const heirId = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await expect(page.getByTestId(`session-row-${heirId}`)).toContainText('session to switch to')
   expect(
     await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id),
@@ -349,7 +349,7 @@ test('Handoff from a dead session: the other tool is preselected, nothing is ask
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session about to die')
-  const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const id = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await page.evaluate((sid: string) => {
     const m = (window as any).__mock
     m.emit({
@@ -371,7 +371,7 @@ test('Handoff from a dead session: the other tool is preselected, nothing is ask
   await page.getByTestId('confirm-handoff-yes').click()
 
   await expect
-    .poll(() => page.evaluate(() => (window as any).__mock.sessions.size), { timeout: 15_000 })
+    .poll(() => page.evaluate(() => (window as any).__mock.heldSessions.size), { timeout: 15_000 })
     .toBe(2)
   await expect(page.getByTestId('chat-stream')).toContainText('Handoff Record')
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(1)
@@ -422,7 +422,7 @@ test('Switching sessions clears whatever was overlaid — the new conversation m
   await page.getByTestId('file-a.ts').click()
   await expect(page.getByTestId('overlay')).toBeVisible()
 
-  const first = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const first = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await page.getByTestId(`session-row-${first}`).click()
   await expect(page.getByTestId('overlay')).toBeHidden()
   await expect(page.getByTestId('chat-stream')).toContainText('first')
@@ -469,9 +469,9 @@ test('While restarting, the icon spins and the button cannot be pressed again', 
   await page.evaluate(() => {
     const m = (window as any).__mock
     const real = m.agents.restartSession.bind(m.agents)
-    m.agents.restartSession = async (id: string) => {
+    m.agents.restartSession = async ({ sessionId: id }: { sessionId: string }) => {
       await new Promise((r) => setTimeout(r, 1200))
-      return real(id)
+      return real({ sessionId: id })
     }
   })
 
@@ -500,7 +500,7 @@ test('When a session cannot be woken, the reason is shown right there with a way
   await page.evaluate((sid) => {
     const m = (window as any).__mock
     const store = (window as any).__store
-    m.sessions.get(sid).live = false
+    m.heldSessions.get(sid).live = false
     m.unresumable.add(sid)
     store.setState({
       sessions: { ...store.getState().sessions, [sid]: { ...store.getState().sessions[sid], live: false } },
@@ -585,7 +585,7 @@ test('a session the host lost stays asleep after a disconnect and reconnect, and
 
   await page.evaluate((sid) => {
     const m = (window as any).__mock
-    const s = m.sessions.get(sid)
+    const s = m.heldSessions.get(sid)
     s.live = false
     s.state = 'idle'
     m.setConnectionState('disconnected')
@@ -600,7 +600,7 @@ test('a session the host lost stays asleep after a disconnect and reconnect, and
     .poll(async () => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].live, id))
     .toBe(false)
   expect(await page.evaluate(() => (window as any).__mock.resumeCalls)).toEqual([])
-  expect(await page.evaluate((sid) => (window as any).__mock.sessions.get(sid).live, id)).toBe(false)
+  expect(await page.evaluate((sid) => (window as any).__mock.heldSessions.get(sid).live, id)).toBe(false)
 })
 
 test('Deleting a project: unlocks only by typing the name, and the file checkbox turns into a warning', async ({

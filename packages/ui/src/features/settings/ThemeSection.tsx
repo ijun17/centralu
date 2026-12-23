@@ -43,7 +43,7 @@ export function ThemeSection() {
     const file = usable.find((f) => f.id === current.id)
     const tokens = file ? { ...file.tokens } : readPresetTokens(current.preset)
     try {
-      const saved = await platform.themes.save(null, { name: `${current.name} copy`, base: current.base, tokens })
+      const saved = await platform.themes.save({ id: null, content: { name: `${current.name} copy`, base: current.base, tokens } })
       await useStore.getState().refreshThemes()
       await setPrefs({ [sideKey(saved.base)]: saved.id })
       setEditing(saved.id)
@@ -56,7 +56,7 @@ export function ThemeSection() {
     const path = await platform.system.pickFile({ title: 'Import a theme', extensions: ['json'] })
     if (!path) return
     try {
-      const saved = await platform.themes.importFile(path)
+      const saved = await platform.themes.import({ path })
       await useStore.getState().refreshThemes()
       setToast(`Imported “${saved.name}”`)
     } catch (e) {
@@ -168,7 +168,7 @@ function ThemeFileRow({
   const breaks = useMemo(() => urgencyOf(shown), [shown])
 
   const remove = async () => {
-    const res = await platform.themes.remove(file.id).catch((e: unknown) => ({ supported: true, reason: errorMessage(e), failed: true }))
+    const res = await platform.desktopFiles.removeTheme(file.id).catch((e: unknown) => ({ supported: true, reason: errorMessage(e), failed: true }))
     if (!res.supported || 'failed' in res) {
       setToast(res.reason ?? 'Could not move the theme to the trash')
       return
@@ -201,7 +201,7 @@ function ThemeFileRow({
             variant="ghost"
             size="sm"
             onClick={() =>
-              void platform.themes.reveal(file.id).then((r) => {
+              void platform.desktopFiles.revealTheme(file.id).then((r) => {
                 if (!r.supported) setToast(r.reason ?? `Could not show it in ${fileManager}`)
               })
             }
@@ -255,7 +255,7 @@ function TokenEditor({ file }: { file: ThemeFileEntry }) {
   }
   const write = async (tokens: Record<string, string>, nextName = file.name) => {
     try {
-      await platform.themes.save(file.id, { name: nextName, base: file.base, tokens })
+      await platform.themes.save({ id: file.id, content: { name: nextName, base: file.base, tokens } })
       await useStore.getState().refreshThemes()
     } catch (e) {
       setToast(`Could not save the theme: ${errorMessage(e)}`)

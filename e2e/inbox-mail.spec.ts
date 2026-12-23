@@ -465,7 +465,7 @@ test('Inbox: with its pane open the panel keeps its height as a row leaves, and 
   await expect(page.getByTestId('mail-reply')).toBeVisible()
   const before = await boxOf(page, 'inbox')
   expect(before.height).toBeCloseTo(720, 0)
-  await page.evaluate((id) => (window as any).__mock.mail.done(id), first)
+  await page.evaluate((id) => (window as any).__mock.mail.done({ id }), first)
   await expect(page.getByTestId(`mail-waiting-${first}`)).toHaveCount(0)
   expect((await boxOf(page, 'inbox')).height).toBe(before.height)
   await page.setViewportSize({ width: 800, height: 900 })

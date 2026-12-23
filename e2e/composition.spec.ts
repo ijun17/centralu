@@ -33,10 +33,10 @@ async function recordFileSearches(page: Page) {
     const w = window as never as { __mock: any; __searches: string[] }
     w.__searches = []
     w.__mock.fsState.entries[''] = [{ name: '한글문서.md', path: '한글문서.md', isDir: false, ignored: false }]
-    const real = w.__mock.fs.search.bind(w.__mock.fs)
-    w.__mock.fs.search = async (projectId: string, query: string, limit?: number) => {
+    const real = w.__mock.files.search.bind(w.__mock.files)
+    w.__mock.files.search = async ({ projectId, query, limit }: { projectId: string; query: string; limit?: number }) => {
       w.__searches.push(query)
-      return real(projectId, query, limit)
+      return real({ projectId, query, limit })
     }
   })
 }

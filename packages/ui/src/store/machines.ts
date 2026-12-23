@@ -84,20 +84,20 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async probeMachine(sshTarget) {
     try {
-      return await get().platform!.machines.probe(sshTarget)
+      return await get().platform!.machines.probe({ sshTarget })
     } catch {
       return null
     }
   },
 
   async removeMachine(machineId) {
-    await get().platform!.machines.remove(machineId)
+    await get().platform!.machines.remove({ machineId })
     set((s) => ({ machines: omitKey(s.machines, machineId), machineAgentVersions: omitKey(s.machineAgentVersions, machineId) }))
   },
 
   async reconnectMachine(machineId) {
     try {
-      const m = await get().platform!.machines.reconnect(machineId)
+      const m = await get().platform!.machines.reconnect({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
       set({ toast: `Could not reconnect: ${errorMessage(e)}` })
@@ -106,7 +106,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async disconnectMachine(machineId) {
     try {
-      const m = await get().platform!.machines.disconnect(machineId)
+      const m = await get().platform!.machines.disconnect({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
       set({ toast: `Could not disconnect: ${errorMessage(e)}` })
@@ -117,7 +117,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      const m = await platform.machines.revokeCredential(machineId, credentialId)
+      const m = await platform.machines.revokeCredential({ machineId, credentialId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
       set({ toast: `Could not withdraw that access: ${errorMessage(e)}` })
@@ -126,7 +126,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async setMachineAutoReconnect(machineId, autoReconnect) {
     try {
-      const m = await get().platform!.machines.setAutoReconnect(machineId, autoReconnect)
+      const m = await get().platform!.machines.setAutoReconnect({ machineId, autoReconnect })
       set((s) => ({ machines: { ...s.machines, [m.id]: { ...(s.machines[m.id] ?? m), autoReconnect: m.autoReconnect } } }))
       return true
     } catch (e) {
@@ -138,7 +138,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
   async changeMachineInstall(machineId, kind, when) {
     const port = get().platform!.machines
     try {
-      const r = kind === 'update' ? await port.update(machineId, when ? { when } : undefined) : await port[kind](machineId)
+      const r = kind === 'update' ? await port.update({ machineId, ...(when ? { when } : undefined) }) : await port[kind](machineId)
       set((s) => ({ machines: withAnswered(s.machines, r.machine) }))
       if (kind === 'update' && 'note' in r && r.note) set({ toast: r.note })
       return true
@@ -154,7 +154,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     const machines = get().platform?.machines
     if (!machines) return
     try {
-      const m = await machines.cancelUpdate(machineId)
+      const m = await machines.cancelUpdate({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
       set({ toast: `Could not cancel the update: ${errorMessage(e)}` })
@@ -163,7 +163,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async setMachineAutostart(machineId, on) {
     try {
-      const r = await get().platform!.machines.autostart(machineId, on)
+      const r = await get().platform!.machines.autostart({ machineId, on })
       set((s) => ({ machines: withAnswered(s.machines, r.machine) }))
       return true
     } catch (e) {
@@ -174,7 +174,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async machineActivity(machineId) {
     try {
-      return await get().platform!.machines.activity(machineId)
+      return (await get().platform!.machines.activity({ machineId })).activity
     } catch {
       return null
     }
@@ -182,7 +182,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async acceptMachineVersions(machineId) {
     try {
-      const m = await get().platform!.machines.acceptVersions(machineId)
+      const m = await get().platform!.machines.acceptVersions({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
       set({ toast: `Could not connect: ${errorMessage(e)}` })
@@ -193,7 +193,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      const v = await platform.agents.versions(force, machineId)
+      const v = await platform.agents.versions({ force, machine: machineId })
       set((s) => ({ machineAgentVersions: { ...s.machineAgentVersions, [machineId]: v } }))
     } catch {}
   },
@@ -206,7 +206,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     const watch = watchLiveEvents()
     const platform = s.platform
     const [fresh, projects] = await Promise.all([
-      platform.agents.listSessions().catch(() => null),
+      platform.sessions.list().catch(() => null),
       platform.projects.list().catch(() => null),
     ]).finally(watch.stop)
     const mirrored = (x: { machine?: string | null; unreachable?: boolean }) => ofMachine(x) && x.unreachable === true

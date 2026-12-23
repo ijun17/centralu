@@ -78,7 +78,7 @@ test('a refresh of the changes that fails keeps the last list, with the error be
   await failing(page, 'git', 'status', 'git did not answer')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    for (const s of [...m.sessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
+    for (const s of [...m.heldSessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
   })
   await expect(page.getByTestId('evidence-git-failed')).toContainText('git did not answer')
   await expect(page.getByTestId('evidence-git').getByText('a.ts')).toBeVisible()

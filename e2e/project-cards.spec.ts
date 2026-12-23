@@ -53,7 +53,7 @@ test('a project the host made on its own joins the sidebar when the host says so
   await start(page)
   await page.evaluate(async () => {
     const m = (window as any).__mock
-    await m.projects.create('shop')
+    await m.projects.create({ name: 'shop' })
     m.emit({ type: 'projects_changed' })
   })
   await expect(page.getByTestId('project-shop')).toBeVisible()
@@ -177,7 +177,7 @@ test('add_project: a folder the host added after Allow is asked about for trust 
   await start(page)
   await page.evaluate(async () => {
     const m = (window as any).__mock
-    const p = await m.projects.add('/Users/you/code/alpha')
+    const p = await m.projects.add({ path: '/Users/you/code/alpha' })
     m.emit({ type: 'projects_changed', added: p.id })
   })
   await expect(page.getByTestId('project-alpha')).toBeVisible()

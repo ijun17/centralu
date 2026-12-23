@@ -238,7 +238,7 @@ export const Composer = memo(function Composer({
       setAppNotice({ text: verdict.text, reason: verdict.reason })
       return true
     }
-    platform.apps.reach(sessionId, appId, appProject).then(
+    platform.apps.reach({ sessionId, appId, projectId: appProject }).then(
       (r) => {
         if (ask !== asked.current || r.reachable) return
         const s = useStore.getState()

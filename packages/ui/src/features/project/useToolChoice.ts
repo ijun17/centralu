@@ -10,7 +10,7 @@ export function useToolChoice(initial: ToolName, machine?: MachineRef, demands?:
   const platform = usePlatform()
   const [tool, setTool] = useState<ToolName>(initial)
   const toolMeta = useToolMeta(tool)
-  const detected = useLoad<ToolStatus[]>(() => platform.agents.detect(machine), [platform, machine])
+  const detected = useLoad<ToolStatus[]>(() => platform.agents.detect({ machine }), [platform, machine])
   const tools = useLiveTools(detected.data ?? null, machine)
   useReloadOnReconnect(detected.reload)
   const refusal = useRefusals(tools, demands, machine)
@@ -43,7 +43,7 @@ export function useRefusals(tools: readonly ToolStatus[] | null, demands: Launch
   const caps = useLoad<Map<ToolName, AdapterCapabilities>>(
     async () =>
       new Map(
-        (await Promise.all((tools ?? []).map((t) => platform.agents.capabilities(t.name, machine).then((c) => [t.name, c] as const, () => null)))).filter(
+        (await Promise.all((tools ?? []).map((t) => platform.agents.capabilities({ tool: t.name, machine }).then((c) => [t.name, c] as const, () => null)))).filter(
           (e): e is readonly [ToolName, AdapterCapabilities] => e !== null,
         ),
       ),

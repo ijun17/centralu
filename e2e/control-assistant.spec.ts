@@ -143,7 +143,7 @@ test("The Assistant's agent is switched from settings", async ({ page }) => {
     .toBe('codex')
 
   const ext = await page.evaluate(
-    (s) => [...(window as any).__mock.sessions.values()].find((x: any) => x.id === s)?.externalId,
+    (s) => [...(window as any).__mock.heldSessions.values()].find((x: any) => x.id === s)?.externalId,
     orcId,
   )
   expect(ext).toBeNull()
@@ -220,14 +220,14 @@ test('When the look for the Assistant fails, settings say so and record no choic
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const w = window as any
-    w.__mock.agents.assistantPeek = async () => {
+    w.__mock.assistant.peek = async () => {
       throw new Error('The host did not answer')
     }
     w.__recorded = 0
-    const configure = w.__mock.agents.configureAssistant
-    w.__mock.agents.configureAssistant = (tool: string) => {
+    const configure = w.__mock.assistant.configure
+    w.__mock.assistant.configure = ({ tool }: { tool: string }) => {
       w.__recorded++
-      return configure(tool)
+      return configure({ tool })
     }
   })
   await settingsAssistant(page)
@@ -324,7 +324,7 @@ test('The Assistant is still the Assistant screen when entered via the inbox', a
   await page.getByTestId('assistant-input').fill('show me the status')
   await page.getByTestId('assistant-input').press('Enter')
   const orc = await page.evaluate(
-    () => [...(window as any).__mock.sessions.values()].find((s: any) => s.projectId === null).id,
+    () => [...(window as any).__mock.heldSessions.values()].find((s: any) => s.projectId === null).id,
   )
   await page.evaluate((id: string) => {
     const m = (window as any).__mock
@@ -349,7 +349,7 @@ async function plantForeman(page: Page, memberId: string, name: string): Promise
   return page.evaluate(
     ({ memberId, name }) => {
       const m = (window as any).__mock
-      const member = m.sessions.get(memberId)
+      const member = m.heldSessions.get(memberId)
       const id = 'coord-foreman-1'
       const session = {
         ...member,
@@ -364,7 +364,7 @@ async function plantForeman(page: Page, memberId: string, name: string): Promise
         roleAppend: 'You are the foreman of the task',
         appId: 'control',
       }
-      m.sessions.set(id, session)
+      m.heldSessions.set(id, session)
       m.emit({ type: 'session_created', sessionId: id, session })
       return id
     },
@@ -375,7 +375,7 @@ async function plantForeman(page: Page, memberId: string, name: string): Promise
 test('A foreman left by the removed control app has no sidebar row and opens from the palette', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session that will become a member')
-  const workerId = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const workerId = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
 
   const foremanId = await plantForeman(page, workerId, 'Implement the skill')
   await expect.poll(() => page.evaluate((id) => !!(window as any).__store.getState().sessions[id], foremanId)).toBe(true)
@@ -395,7 +395,7 @@ test('Opening a coordinator session shows an empty evidence panel — it does no
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session that will become a member')
-  const workerId = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const workerId = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
 
   await expect(page.getByTestId('evidence-panel')).toBeVisible()
 
@@ -415,7 +415,7 @@ test('If the Assistant fails to come to life, the first question returns to the 
 }) => {
   await setup(page)
   await page.evaluate(() => {
-    ;(window as any).__mock.agents.assistant = async () => {
+    ;(window as any).__mock.assistant.get = async () => {
       throw new Error('no tool')
     }
   })
@@ -449,7 +449,7 @@ test('When the Assistant session is deleted, its screen is the start screen agai
 
   await page.evaluate((id) => {
     const mock = (window as any).__mock
-    mock.sessions.delete(id)
+    mock.heldSessions.delete(id)
     mock.emit({ type: 'session_deleted', sessionId: id })
   }, first)
 

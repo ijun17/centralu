@@ -23,7 +23,7 @@ test('a finished turn moves the sidebar changed count, once per burst (#41)', as
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    for (const s of [...m.sessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
+    for (const s of [...m.heldSessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
   })
 
   await expect(page.getByTestId('mark-changed-alpha')).toHaveCount(0)

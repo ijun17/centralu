@@ -51,7 +51,7 @@ export function useOpenInIde(projectId: string, sessionId?: string | null): Open
   const open = async (file: string, line?: number) => {
     if (remote) return remote.open(file, { line })
     try {
-      const { path } = await platform.fs.resolve(projectId, file, sessionId ?? undefined)
+      const { path } = await platform.fs.resolve({ projectId, path: file, sessionId: sessionId ?? undefined })
       await platform.system.openInIde(path, line)
     } catch (e) {
       setToast(`Could not open in IDE: ${errorMessage(e)}`)

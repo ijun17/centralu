@@ -269,7 +269,7 @@ test('A session never opened before still shows its conversation in the grid', a
 
   await page.evaluate((sid) => {
     const m = (window as any).__mock
-    m.messages.set(sid, [
+    m.heldMessages.set(sid, [
       {
         sessionId: sid,
         seq: 1,

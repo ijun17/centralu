@@ -13,7 +13,7 @@ export function usePastConversations(projectId: string, tool: string) {
   const [resume, setResume] = useState<ExternalSession | null>(null)
 
   useEffect(() => setResume(null), [platform, projectId, tool])
-  const listed = useLoad(() => platform.agents.listExternalSessions(projectId, tool), [platform, projectId, tool])
+  const listed = useLoad(() => platform.agents.listExternalSessions({ projectId, tool }), [platform, projectId, tool])
   const past: PastState =
     listed.error !== null
       ? { status: 'unsupported', reason: listed.error }

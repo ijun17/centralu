@@ -49,7 +49,7 @@ test('a conversation read back over two days is divided by day, each message wit
       const info = await m.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
       m.emit({ type: 'session_created', sessionId: info.id, session: info })
       const row = (seq: number, role: string, text: string, ts: number) => ({ sessionId: info.id, seq, role, kind: 'text', payload: { text }, ts })
-      m.messages.set(info.id, [
+      m.heldMessages.set(info.id, [
         row(1, 'user', "Yesterday's question", d1),
         row(2, 'assistant', "Yesterday's answer", d1 + 60_000),
         row(3, 'user', "Today's question", d2),
@@ -73,7 +73,7 @@ test("the person's message stands 24px from its neighbours and its time 4px unde
     const info = await m.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
     m.emit({ type: 'session_created', sessionId: info.id, session: info })
     const row = (seq: number, role: string, text: string, ts: number) => ({ sessionId: info.id, seq, role, kind: 'text', payload: { text }, ts })
-    m.messages.set(info.id, [
+    m.heldMessages.set(info.id, [
       row(1, 'user', 'First question', t),
       row(2, 'assistant', 'First answer', t + 60_000),
       row(3, 'user', 'Second question', t + 120_000),

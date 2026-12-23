@@ -23,7 +23,7 @@ export function Changes({
   const ide = useOpenInIde(projectId)
   const [selected, setSelected] = useState<GitFileStatus | null>(null)
   const diff = useLoad(
-    () => (selected ? platform.git.diff(projectId, selected.path, selected.staged) : null),
+    () => (selected ? platform.git.diff({ projectId, path: selected.path, staged: selected.staged }) : null),
     [platform, projectId, selected],
   )
 
@@ -33,7 +33,7 @@ export function Changes({
     opened.current = pick
     let alive = true
     void platform.git
-      .status(projectId)
+      .status({ projectId })
       .then((files) => {
         if (!alive) return
         const hit = files.find(

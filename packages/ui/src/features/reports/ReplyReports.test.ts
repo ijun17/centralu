@@ -22,7 +22,7 @@ describe('the reports under a reply', () => {
 
   it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {
     const platform = new MockPlatform()
-    const resolve = vi.spyOn(platform.reports, 'resolve').mockImplementation(async (_s, path) => (path === '/r/a/index.html' ? entry('a') : null))
+    const resolve = vi.spyOn(platform.reports, 'resolve').mockImplementation(async ({ path }) => (path === '/r/a/index.html' ? entry('a') : null))
     const written = ['/r/a/index.html', '/r/later/index.html']
     expect(knownLinks('s-cache', written)).toBeNull()
     expect((await resolveLinks(platform, 's-cache', written)).map((r) => r.id)).toEqual(['a'])

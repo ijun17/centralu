@@ -52,9 +52,9 @@ function mockDriver(): Driver {
       for (const m of MAILS) mock.seed({ from, body: m.body, needsReply: m.needsReply, ...('choices' in m ? { choices: [...m.choices] } : {}) })
     },
     inbox: () => mock.mail.inbox(),
-    answer: async (id, text, choice) => void (await mock.mail.answer(id, text, choice)),
-    done: (id) => mock.mail.done(id),
-    read: async (id) => (await mock.mail.read(id)).mail,
+    answer: async (id, text, choice) => void (await mock.mail.answer({ id, text, choice })),
+    done: (id) => mock.mail.done({ id }),
+    read: async (id) => (await mock.mail.read({ id })).mail,
   }
 }
 

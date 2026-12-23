@@ -346,7 +346,7 @@ test('Viewer: a Markdown file opens rendered, and the switch to its source is on
       { name: 'README.md', path: 'README.md', isDir: false, ignored: false },
       { name: 'NOTES.md', path: 'NOTES.md', isDir: false, ignored: false },
     ]
-    m.fs.readFile = async (_project: string, path: string) => {
+    m.fs.readFile = async ({ path }: { path: string }) => {
       const text = `# Title of ${path}\n\nSome **bold** words.\n`
       return { text, truncated: false, binary: false, bytes: text.length }
     }

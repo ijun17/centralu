@@ -42,7 +42,7 @@ async function askBatch(batch: Batch): Promise<void> {
   for (let from = 0; from < paths.length; from += FS_EXISTS_MAX_PATHS) {
     const chunk = paths.slice(from, from + FS_EXISTS_MAX_PATHS)
     try {
-      const { exists } = await batch.fs.exists(batch.projectId, chunk, batch.sessionId ?? undefined)
+      const { exists } = await batch.fs.exists({ projectId: batch.projectId, paths: chunk, sessionId: batch.sessionId ?? undefined })
       answer(batch, chunk, (i) => exists[i] === true)
     } catch {
       answer(batch, chunk, () => true)

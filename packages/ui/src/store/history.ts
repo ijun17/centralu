@@ -28,7 +28,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const msgs = await retryLadder(
       () => {
         held = get().history[sessionId]
-        return platform.agents.loadMessages(sessionId, HISTORY_PAGE)
+        return platform.messages.load({ sessionId, limit: HISTORY_PAGE })
       },
       () => get().platform === platform && !!get().sessions[sessionId],
       () =>
@@ -70,8 +70,8 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     if (!platform) return
     try {
       const [before, after] = await Promise.all([
-        platform.agents.loadMessages(sessionId, HISTORY_PAGE, seq + 1),
-        platform.agents.loadMessages(sessionId, HISTORY_PAGE, seq + HISTORY_PAGE + 1),
+        platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + 1 }),
+        platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + HISTORY_PAGE + 1 }),
       ])
       const msgs = mergeBySeq(before, after)
       if (get().searchTargets[sessionId]?.seq !== seq) return
@@ -102,7 +102,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const stale = () => get().history[sessionId] !== asked
     try {
-      const msgs = await platform.agents.loadMessages(sessionId, HISTORY_PAGE, cur.oldestSeq)
+      const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: cur.oldestSeq })
       if (stale()) return
       const older = messagesToChat(msgs)
       bumpChatKeysAbove(older)
@@ -132,7 +132,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     if (!platform || get().askBefore[sessionId]?.beforeSeq === beforeSeq) return
     const asked = { beforeSeq, row: null }
     set((s) => ({ askBefore: { ...s.askBefore, [sessionId]: asked } }))
-    const msgs = await platform.agents.loadMessages(sessionId, 1, beforeSeq, 'user').catch(() => null)
+    const msgs = await platform.messages.load({ sessionId, limit: 1, beforeSeq, role: 'user' }).catch(() => null)
     set((s) => {
       if (s.askBefore[sessionId] !== asked) return {}
       if (!msgs) return { askBefore: omitKey(s.askBefore, sessionId) }
@@ -169,8 +169,8 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     set((s) => putSubagentSteps(s.subagentSteps, sessionId, callId, { ...cur, loading: true, error: null }))
     try {
       const [page, trashed] = await Promise.all([
-        platform.agents.loadSubagentMessages(sessionId, callId, after, SUBAGENT_STEPS_PAGE),
-        after === 0 ? platform.agents.subagentTrashed(sessionId, callId).then((r) => r.steps, () => cur.trashed) : cur.trashed,
+        platform.messages.subagent({ sessionId, parentCallId: callId, afterSeq: after, limit: SUBAGENT_STEPS_PAGE }),
+        after === 0 ? platform.messages.subagentTrashed({ sessionId, parentCallId: callId }).then((r) => r.steps, () => cur.trashed) : cur.trashed,
       ])
       set((s) => {
         const now = s.subagentSteps[sessionId]?.[callId] ?? cur
@@ -198,7 +198,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const platform = get().platform
     if (!platform) return 'Not connected'
     try {
-      const { steps } = await platform.trash.trashSubagentSteps(sessionId)
+      const { steps } = await platform.subagents.trash({ sessionId })
       rereadSubagentSteps(sessionId, set, get)
       const name = get().sessions[sessionId]?.name ?? 'the session'
       set({
@@ -224,7 +224,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const platform = get().platform
     if (!platform) return 'Not connected'
     try {
-      await platform.trash.restoreSubagentSteps(sessionId)
+      await platform.trash.restoreSubagentSteps({ sessionId })
       rereadSubagentSteps(sessionId, set, get)
       return null
     } catch (e) {

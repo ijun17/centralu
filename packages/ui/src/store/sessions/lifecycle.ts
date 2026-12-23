@@ -73,7 +73,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
       set((s) => ({ startingSessions: t === null ? omitKey(s.startingSessions, projectId) : { ...s.startingSessions, [projectId]: { tool: t, had } } }))
     starting(tool)
     try {
-      const found = await platform.agents.detect(project.machine ?? null).catch(() => [])
+      const found = await platform.agents.detect({ machine: project.machine ?? null }).catch(() => [])
       const usable = (t: string) => {
         const d = found.find((x) => x.name === t)
         return d?.installed === true && d.loggedIn
@@ -98,7 +98,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const platform = get().platform!
     const project = get().projects[projectId]!
     const tool = opts?.tool ?? project.defaultTool ?? get().tools[0]?.name ?? ''
-    const remembered = await usableDefaults(project.defaultModels?.[tool], () => platform.agents.models(tool, project.machine))
+    const remembered = await usableDefaults(project.defaultModels?.[tool], () => platform.agents.models({ tool, machine: project.machine }))
     const info = await writingProject(
       projectId,
       () => void get().refreshProjects(),
@@ -132,7 +132,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     get().focusSession(info.id)
 
     if (opts?.importHistory && opts.resumeExternalId) {
-      const msgs = await platform.agents.loadMessages(info.id)
+      const msgs = await platform.messages.load({ sessionId: info.id })
       if (msgs.length > 0) {
         const restored = messagesToChat(msgs)
         bumpChatKeysAbove(restored)
@@ -149,7 +149,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     if (!platform) return
     const name = get().sessions[sessionId]?.name ?? 'Session'
     try {
-      await platform.agents.deleteSession(sessionId, deleteWorktree, deleteExternal)
+      await platform.agents.deleteSession({ sessionId, deleteWorktree, deleteExternal })
       set({ toast: archivedToast(name) })
     } catch (e) {
       set({ toast: `Could not delete: ${errorMessage(e)}` })
@@ -161,8 +161,8 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const s = get().sessions[sessionId]
     if (!platform || !s) return null
     try {
-      if (deleteWorktree) return await platform.agents.archiveLosses(sessionId)
-      const r = await platform.agents.archiveIfAtRest(sessionId, deleteExternal)
+      if (deleteWorktree) return (await platform.agents.archiveLosses({ sessionId })).asks
+      const r = await platform.agents.archiveIfAtRest({ sessionId, deleteExternal })
       if (r.archived) {
         set({ toast: archivedToast(s.name) })
         return null
@@ -184,14 +184,14 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const platform = get().platform
     if (!platform) return
     const field = sessionField(set, get, sessionId, 'name', (s) => s.name, renamePure, '')
-    await shownFirst(field, next, () => platform.agents.rename(sessionId, next)).catch((e: unknown) => set({ toast: `Could not rename: ${errorMessage(e)}` }))
+    await shownFirst(field, next, () => platform.sessions.rename({ sessionId, name: next })).catch((e: unknown) => set({ toast: `Could not rename: ${errorMessage(e)}` }))
   },
 
   async setStarred(sessionId, starred) {
     const platform = get().platform
     if (!platform) return
     const field = sessionField(set, get, sessionId, 'starred', (s) => s.starred, (s, v) => ({ ...s, starred: v }), false)
-    await shownFirst(field, starred, () => platform.agents.setStarred(sessionId, starred)).catch((e: unknown) =>
+    await shownFirst(field, starred, () => platform.sessions.setStarred({ sessionId, starred })).catch((e: unknown) =>
       set({ toast: `Could not ${starred ? 'star' : 'unstar'} it: ${errorMessage(e)}` }),
     )
   },
@@ -202,7 +202,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const platform = get().platform
     if (!s || !platform || s.lastReadSeq >= s.lastSeq) return
     const field = sessionField(set, get, sessionId, 'lastReadSeq', (x) => x.lastReadSeq, (x, v) => ({ ...x, lastReadSeq: v }), 0)
-    await shownFirst(field, s.lastSeq, () => platform.agents.markRead(sessionId, s.lastSeq)).catch((e: unknown) =>
+    await shownFirst(field, s.lastSeq, () => platform.sessions.markRead({ sessionId, seq: s.lastSeq })).catch((e: unknown) =>
       set({ toast: `Could not mark as read: ${errorMessage(e)}` }),
     )
   },
@@ -210,7 +210,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
   async stopContinue(sessionId) {
     const platform = get().platform
     if (!platform) return
-    await platform.agents.stopContinue(sessionId).catch((e: unknown) => set({ toast: `Could not stop the continue: ${errorMessage(e)}` }))
+    await platform.sessions.stopContinue({ sessionId }).catch((e: unknown) => set({ toast: `Could not stop the continue: ${errorMessage(e)}` }))
   },
 
   async markDone(sessionId) {
@@ -219,7 +219,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     if (!s || !platform || doneMeans(s) !== 'clearError') return get().markRead(sessionId)
     let result: { cleared: boolean; newer: boolean }
     try {
-      result = await platform.agents.clearError(sessionId, s.lastSeq)
+      result = await platform.sessions.clearError({ sessionId, seq: s.lastSeq })
     } catch (e) {
       set({ toast: `Could not clear the error: ${errorMessage(e)}` })
       return
@@ -232,7 +232,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const s = get().sessions[sessionId]
     if (!s?.appId) return
     try {
-      await get().platform!.agents.markRead(sessionId, s.lastReadSeq)
+      await get().platform!.sessions.markRead({ sessionId, seq: s.lastReadSeq })
     } catch {}
   },
 
@@ -248,7 +248,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     for (const id of orderedIds) if (before[id]) reordered[id] = before[id]!
     set({ sessions: reordered })
     try {
-      await platform.agents.reorderSessions(projectId, orderedIds)
+      await platform.sessions.reorder({ projectId, orderedIds })
     } catch (e) {
       set((st) => ({
         ...(stillInOrder(st.sessions, orderedIds)

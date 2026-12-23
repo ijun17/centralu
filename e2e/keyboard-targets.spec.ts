@@ -76,7 +76,7 @@ test('↑/↓ pressed inside a field of the new-session dialog do not select a p
   })
   await page.evaluate(async () => {
     const m = (window as any).__mock
-    for (const p of m.projectsList) await m.projects.setTrusted(p.id, true)
+    for (const p of m.projectsList) await m.projects.setTrusted({ projectId: p.id, trusted: true })
   })
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('past-ext-0')).toBeVisible()

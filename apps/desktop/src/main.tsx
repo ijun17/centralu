@@ -66,7 +66,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
     async (stopAgents = false) => {
       if (leavingRef.current) return
       if (alsoStop && strays.length > 0) {
-        await platform.processes.stop(strays.map((s) => s.pid)).catch(() => {})
+        await platform.processes.stop({ pids: strays.map((s) => s.pid) }).catch(() => {})
       }
       if (stopAgents) {
         await quitAndStopAgents().catch((e: Error) => setQuitError(e.message))
@@ -86,7 +86,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
       await keepRunningThenQuit({
         background: platform.background,
         stopStrays: async () => {
-          if (alsoStop && strays.length > 0) await platform.processes.stop(strays.map((s) => s.pid))
+          if (alsoStop && strays.length > 0) await platform.processes.stop({ pids: strays.map((s) => s.pid) })
         },
         quit: quitApp,
       })

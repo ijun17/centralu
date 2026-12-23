@@ -52,7 +52,7 @@ export class ReportPreviews {
     const key = shotKey(r)
     if (this.asked.has(key)) return
     this.asked.add(key)
-    void platform.reports.preview(r.id, r.machine).then(
+    void platform.reports.preview({ id: r.id, machine: r.machine }).then((answer) => answer.png).then(
       (png) => (png ? this.put(r, png) : this.queue(r)),
       () => this.queue(r),
     )

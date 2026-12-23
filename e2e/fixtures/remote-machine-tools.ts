@@ -172,8 +172,8 @@ export function remoteMachineToolsTests(): void {
         m.machineDetected = { box: [] }
         const real = m.agents.detect.bind(m.agents)
         m.asked = []
-        m.agents.detect = async (machine?: string) => {
-          const out = await real(machine)
+        m.agents.detect = async ({ machine }: { machine?: string } = {}) => {
+          const out = await real({ machine })
           m.asked.push(machine ?? null)
           return out
         }

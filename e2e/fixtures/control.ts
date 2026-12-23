@@ -42,7 +42,7 @@ export async function unstar(page: Page, id: string): Promise<void> {
   await expect(page.getByTestId(`star-session-${id}`)).toHaveText('Unstar')
   await page.getByTestId(`star-session-${id}`).click()
   await expect(page.getByTestId(`star-session-${id}`)).toHaveCount(0)
-  await expect.poll(() => page.evaluate((sid) => (window as any).__mock.sessions.get(sid)?.starred, id)).toBe(false)
+  await expect.poll(() => page.evaluate((sid) => (window as any).__mock.heldSessions.get(sid)?.starred, id)).toBe(false)
 }
 
 export async function pickSetting(page: Page, testId: string, scope?: Locator) {
@@ -58,7 +58,7 @@ export async function injectApproval(page: Page, sessionIdx: number, detail: Rec
   return page.evaluate(
     ({ idx, d }) => {
       const m = (window as any).__mock
-      const sessions = [...(m as any).sessions.values()]
+      const sessions = [...(m as any).heldSessions.values()]
       const s = sessions[idx]
       return m.requestApproval(s.id, d)
     },
@@ -70,7 +70,7 @@ export async function emitEvent(page: Page, sessionIdx: number, event: Record<st
   await page.evaluate(
     ({ idx, e }) => {
       const m = (window as any).__mock
-      const sessions = [...(m as any).sessions.values()]
+      const sessions = [...(m as any).heldSessions.values()]
       m.emit({ ...e, sessionId: sessions[idx].id })
     },
     { idx: sessionIdx, e: event },

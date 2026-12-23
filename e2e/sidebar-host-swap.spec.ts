@@ -20,15 +20,15 @@ test('a background Codex session keeps its answering look when re-attachment ove
   await page.evaluate(async (sessionId) => {
     const { __mock: mock, __store: store } = window as any
     mock.setConnectionState('disconnected')
-    const session = mock.sessions.get(sessionId)
+    const session = mock.heldSessions.get(sessionId)
     session.state = 'idle'
     session.live = false
-    const real = mock.agents.listSessions
+    const real = mock.sessions.list
     let release!: () => void
     let asked!: () => void
     const listed = new Promise<void>((resolve) => { asked = resolve })
-    mock.agents.listSessions = async () => {
-      mock.agents.listSessions = real
+    mock.sessions.list = async () => {
+      mock.sessions.list = real
       const snapshot = await real()
       const gate = new Promise<void>((resolve) => { release = resolve })
       asked()

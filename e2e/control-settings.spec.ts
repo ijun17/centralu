@@ -464,8 +464,8 @@ test('A model held by its full id shows as the list entry, and one not in the li
   await page.evaluate(() => {
     const w = window as never as { __mock: any }
     const real = w.__mock.agents.models.bind(w.__mock.agents)
-    w.__mock.agents.models = async (tool: string) => {
-      const r = await real(tool)
+    w.__mock.agents.models = async ({ tool }: { tool: string }) => {
+      const r = await real({ tool })
       return { ...r, models: r.models.map((m: { id: string }) => (m.id === 'opus' ? { ...m, resolved: 'claude-opus-5-5' } : m)) }
     }
   })
@@ -619,9 +619,9 @@ test('A new session in a trusted project starts under auto, and the person can s
   await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('settings-preset-ask')).toHaveAttribute('aria-checked', 'false')
-  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
+  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
   await pickSetting(page, 'settings-preset-ask')
-  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
+  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
 })
 
 test('Checkboxes do not use native rendering — active and inactive windows produce the same pixels', async ({
@@ -653,11 +653,11 @@ test("Switching sessions does not leave the previous tool's model list behind", 
   await page.evaluate(() => {
     const w = window as never as { __mock: any; __releaseModels?: () => void }
     const real = w.__mock.agents.models.bind(w.__mock.agents)
-    w.__mock.agents.models = async (tool: string) => {
+    w.__mock.agents.models = async ({ tool }: { tool: string }) => {
       await new Promise<void>((r) => {
         w.__releaseModels = r
       })
-      return real(tool)
+      return real({ tool })
     }
   })
 

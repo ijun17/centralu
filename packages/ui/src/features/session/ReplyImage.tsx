@@ -33,7 +33,7 @@ export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string
   useEffect(() => {
     if (!near || !platform) return
     let live = true
-    loadReplyImage((sid, p) => platform.agents.messageImage(sid, p), sessionId, path).then(
+    loadReplyImage((sid, p) => platform.messages.image({ sessionId: sid, path: p }), sessionId, path).then(
       (answer) => live && setShown({ kind: 'answer', answer }),
       (e: unknown) => live && setShown({ kind: 'failed', message: `Could not ask for this image: ${errorMessage(e)}` }),
     )
@@ -120,7 +120,7 @@ function ImageNotShown({
           className="readout mt-1 text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
           data-testid="reply-image-reveal"
           onClick={() => {
-            platform.fs.revealMessageImage(reveal).then(
+            platform.desktopFiles.revealMessageImage(reveal).then(
               (res) => {
                 if (!res.supported) setToast(res.reason ?? 'Showing files is not available here')
               },

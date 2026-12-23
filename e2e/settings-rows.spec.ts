@@ -37,7 +37,7 @@ test('a rule that cannot be deleted says so and stays listed', async ({ page }) 
   await page.evaluate(() => {
     const m = (window as any).__mock
     m.rulesList = [{ id: 7, scope: 'project', matcher: 'Bash(npm test)', decision: 'allow', createdAt: Date.now() }]
-    m.rules.remove = () => Promise.reject(new Error('the host refused'))
+    m.approvals.deleteRule = () => Promise.reject(new Error('the host refused'))
     ;(window as any).__store.getState().toggleSettings(true)
   })
   await page.getByTestId('settings-tab-permissions').click()

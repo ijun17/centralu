@@ -25,7 +25,7 @@ export function useModels(
 ): { models: ModelOption[]; reason?: string; loading: boolean; reload: () => Promise<void> } {
   const platform = usePlatform()
 
-  const read = useLoad(() => platform.agents.models(tool, machine), [platform, tool, machine], [live, agentVersion])
+  const read = useLoad(() => platform.agents.models({ tool, machine }), [platform, tool, machine], [live, agentVersion])
   const shown = useMemo(() => {
     if (read.error !== null) return { models: read.data?.models ?? [], reason: read.error }
     if (!read.data) return NO_MODELS
@@ -40,7 +40,7 @@ const NO_LEVELS: string[] = []
 
 function useCapabilities(tool: ToolName, machine: string | null): AdapterCapabilities | undefined {
   const platform = usePlatform()
-  return useLoad(() => platform.agents.capabilities(tool, machine), [platform, tool, machine]).data
+  return useLoad(() => platform.agents.capabilities({ tool, machine }), [platform, tool, machine]).data
 }
 
 function MenuRow({
@@ -126,7 +126,7 @@ export function SessionSettings({
   const toolLabel = useToolMeta(tool).label
   const [open, setOpen] = useState(false)
   const compact = useLoad(
-    () => (open ? compactPlatform.agents.autoCompact(sessionId) : null),
+    () => (open ? compactPlatform.agents.autoCompact({ sessionId }) : null),
     [compactPlatform, sessionId, open],
     [compactSetting.controlled, compactSetting.share, model],
   )

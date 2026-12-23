@@ -11,7 +11,7 @@ for (const width of [1280, 900, 480, 360]) {
     await setup(page, { projects: ['/tmp/alpha'] })
     await newSession(page, 'alpha')
     await newSession(page, 'alpha')
-    const child = await page.evaluate(() => [...(window as any).__mock.sessions.values()][0].id as string)
+    const child = await page.evaluate(() => [...(window as any).__mock.heldSessions.values()][0].id as string)
     await emitEvent(page, 0, { type: 'session_title', title: LONG_NAME, auto: false })
     await emitEvent(page, 1, { type: 'state_change', state: 'working' })
     await emitEvent(page, 1, {

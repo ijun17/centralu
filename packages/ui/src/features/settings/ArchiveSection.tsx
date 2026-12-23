@@ -31,8 +31,8 @@ export function ArchiveSection() {
   const [heldError, setHeldError] = useState<string | null>(null)
 
   const loadHeld = useCallback(() => {
-    platform.trash
-      .subagentUsage()
+    platform.subagents
+      .usage()
       .then((h) => {
         setHeld(h)
         setHeldError(null)
@@ -65,7 +65,7 @@ export function ArchiveSection() {
     }
   }
   const errorOf = (id: string) => (rowError?.id === id ? rowError.text : null)
-  const purgeStepsOf = (t: TrashedSubagentSteps) => platform.trash.purgeSubagentSteps(t.sessionId, t.deletedAt)
+  const purgeStepsOf = (t: TrashedSubagentSteps) => platform.trash.purgeSubagentSteps({ sessionId: t.sessionId, upTo: t.deletedAt })
   const purgeSteps = (t: TrashedSubagentSteps) =>
     act(`steps:${t.sessionId}`, () =>
       purgeStepsOf(t).then(
@@ -75,7 +75,7 @@ export function ArchiveSection() {
     )
   const purge = (s: TrashedSession) =>
     act(s.id, () =>
-      platform.trash.purge(s.id).then(
+      platform.trash.purge({ sessionId: s.id }).then(
         () => null,
         (e: unknown) => errorMessage(e),
       ),
@@ -83,7 +83,7 @@ export function ArchiveSection() {
   const purgeRunsOf = async (list: readonly TrashedRun[]) => {
     const byMachine = new Map<string | null, string[]>()
     for (const r of list) byMachine.set(r.machine ?? null, [...(byMachine.get(r.machine ?? null) ?? []), r.runId])
-    for (const [machine, runIds] of byMachine) await platform.trash.purgeRuns(runIds, machine)
+    for (const [machine, runIds] of byMachine) await platform.trash.purgeRuns({ runIds, machine })
   }
   const purgeRuns = (list: readonly TrashedRun[], at: string) =>
     act(at, () =>
@@ -323,7 +323,7 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
       if (inFlight.current) return
       inFlight.current = true
       platform.trash
-        .read(session.id, PAGE, beforeSeq)
+        .read({ sessionId: session.id, limit: PAGE, beforeSeq })
         .then((got) => {
           setMsgs((cur) => mergeBySeq(cur ?? [], got))
           setMore(got.length >= PAGE)

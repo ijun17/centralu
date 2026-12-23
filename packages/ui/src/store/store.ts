@@ -233,7 +233,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
       const platform = get().platform
       if (!platform) return
       try {
-        set({ sleepPolicy: await platform.agents.setSleepPolicy(afterMinutes) })
+        set({ sleepPolicy: await platform.agents.setSleepPolicy({ afterMinutes }) })
       } catch (e) {
         set({ toast: `Could not save that: ${errorMessage(e)}` })
       }

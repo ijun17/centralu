@@ -45,9 +45,9 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
     focusSession(id)
   }
 
-  const read = useLoad(() => platform.agents.usage(tool, machine ?? undefined), [platform, tool, machine])
+  const read = useLoad(() => platform.agents.usage({ tool, machine }), [platform, tool, machine])
   const provisional = read.data?.provisional === true
-  const settled = useLoad(() => (provisional ? platform.agents.usage(tool, machine ?? undefined, { settle: true }) : null), [platform, tool, machine, provisional])
+  const settled = useLoad(() => (provisional ? platform.agents.usage({ tool, machine, settle: true }) : null), [platform, tool, machine, provisional])
   const r = settled.data ?? read.data
   const state: { usage: UsageSnapshot | null; reason?: string; cache?: CacheStats; sameAccount?: boolean; notReported?: boolean } = r
     ? {

@@ -156,7 +156,7 @@ export function reachCardsTests(): void {
 
     test("the Assistant's child hangs under its row", async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
-      const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
+      const orc = await page.evaluate(async () => (await (window as any).__mock.assistant.get()) as Record<string, unknown>)
       await page.getByTestId('assistant-button').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().assistantId)).toBe(orc.id)
       await page.evaluate((o) => {
@@ -176,7 +176,7 @@ export function reachCardsTests(): void {
 
     test('a child whose assistant is gone keeps a row, among the earlier ones', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
-      const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
+      const orc = await page.evaluate(async () => (await (window as any).__mock.assistant.get()) as Record<string, unknown>)
       await page.evaluate((o) => {
         const child = { ...o, id: 'orc-child-2', kind: 'worker', name: 'An older lookup', askedBy: 'orc-gone' }
         ;(window as any).__mock.emit({ type: 'session_created', sessionId: child.id, session: child })

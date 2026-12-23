@@ -40,7 +40,7 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
       return
     }
     try {
-      const prefs = parseUiPreferences(await platform.prefs.load())
+      const prefs = parseUiPreferences(await platform.prefs.get())
       if (prefsSaves > 0) {
         prefsRefreshWaiting = true
         return
@@ -61,7 +61,7 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
     const shown = Object.entries(merged).filter(([, v]) => v !== undefined)
     prefsSaves++
     let saving: Promise<unknown> | null = null
-    const save = () => (saving ??= platform.prefs.save(patch))
+    const save = () => (saving ??= platform.prefs.set({ patch }))
     const answers = await Promise.allSettled(
       shown.map(([key, v]) =>
         shownFirst({ key: `prefs:${key}`, read: (): unknown => Reflect.get(get().prefs, key), write: (w) => set((s) => ({ prefs: { ...s.prefs, [key]: w } })) }, v, save),
@@ -97,7 +97,7 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
     if (!platform || Object.keys(changed).length === 0) return
     prefsSaves++
     platform.prefs
-      .save({ notifyPolicy: changed })
+      .set({ patch: { notifyPolicy: changed } })
       .catch((e: unknown) => set({ toast: `Could not save that: ${errorMessage(e)}` }))
       .finally(() => prefsSaved(get))
   },

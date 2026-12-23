@@ -9,7 +9,7 @@ describe('the mock tools say what the real adapters say', () => {
   const mock = new ToolsMock(() => {})
   for (const [tool, adapter] of createAdapters({ git: NO_GIT })) {
     it(`${tool}: the capabilities its mock profile declares`, async () => {
-      const said = (await mock.agents.capabilities(tool)) as Record<string, unknown>
+      const said = (await mock.agents.capabilities({ tool })) as Record<string, unknown>
       const real = adapter.capabilities as Record<string, unknown>
       for (const f of FIELDS) expect([tool, f, said[f] ?? null]).toEqual([tool, f, real[f] ?? null])
     })

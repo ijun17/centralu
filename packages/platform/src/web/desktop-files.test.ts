@@ -21,16 +21,16 @@ const NO_REVEAL = 'A browser cannot open a file manager — use the desktop app'
 const NO_OPEN = 'A browser cannot open a file from this computer — use the desktop app'
 
 const ACTIONS: Action[] = [
-  { name: 'trashing a project file, asked for as the entry itself so a link is trashed and not what it points at (#838)', run: (p) => p.fs.trash('p1', 'link'), asks: ['fs.resolve', { projectId: 'p1', path: 'link', purpose: 'trash' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: "trashing a project's folder", run: (p) => p.fs.trashProjectFolder('p1'), asks: ['fs.resolve', { projectId: 'p1', path: '.', purpose: 'project' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: 'revealing a project file', run: (p) => p.fs.reveal('p1', 'a.txt'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
-  { name: "revealing a file of a session's worktree", run: (p) => p.fs.reveal('p1', 'a.txt', 's1'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal', sessionId: 's1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
-  { name: 'revealing an image of a message, whose path is known already', run: (p) => p.fs.revealMessageImage('/img/a.png'), asks: null, does: 'reveal', path: '/img/a.png', refusal: NO_REVEAL },
-  { name: 'revealing a file a message names', run: (p) => p.fs.revealMessageFile('s1', 'out/a.txt'), asks: ['messages.resolveFile', { sessionId: 's1', path: 'out/a.txt' }], answer: { ok: true, file: '/abs/out/a.txt' }, does: 'reveal', path: '/abs/out/a.txt', refusal: NO_REVEAL },
-  { name: 'trashing a report', run: (p) => p.reports.remove('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: 'opening a report in the browser', run: (p) => p.reports.openInBrowser('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'openReport', path: '/abs/it', refusal: NO_OPEN },
-  { name: 'trashing a theme', run: (p) => p.themes.remove('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: 'revealing a theme', run: (p) => p.themes.reveal('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
+  { name: 'trashing a project file, asked for as the entry itself so a link is trashed and not what it points at (#838)', run: (p) => p.desktopFiles.trash('p1', 'link'), asks: ['fs.resolve', { projectId: 'p1', path: 'link', purpose: 'trash' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
+  { name: "trashing a project's folder", run: (p) => p.desktopFiles.trashProjectFolder('p1'), asks: ['fs.resolve', { projectId: 'p1', path: '.', purpose: 'project' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
+  { name: 'revealing a project file', run: (p) => p.desktopFiles.reveal('p1', 'a.txt'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
+  { name: "revealing a file of a session's worktree", run: (p) => p.desktopFiles.reveal('p1', 'a.txt', 's1'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal', sessionId: 's1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
+  { name: 'revealing an image of a message, whose path is known already', run: (p) => p.desktopFiles.revealMessageImage('/img/a.png'), asks: null, does: 'reveal', path: '/img/a.png', refusal: NO_REVEAL },
+  { name: 'revealing a file a message names', run: (p) => p.desktopFiles.revealMessageFile('s1', 'out/a.txt'), asks: ['messages.resolveFile', { sessionId: 's1', path: 'out/a.txt' }], answer: { ok: true, file: '/abs/out/a.txt' }, does: 'reveal', path: '/abs/out/a.txt', refusal: NO_REVEAL },
+  { name: 'trashing a report', run: (p) => p.desktopFiles.removeReport('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
+  { name: 'opening a report in the browser', run: (p) => p.desktopFiles.openReport('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'openReport', path: '/abs/it', refusal: NO_OPEN },
+  { name: 'trashing a theme', run: (p) => p.desktopFiles.removeTheme('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
+  { name: 'revealing a theme', run: (p) => p.desktopFiles.revealTheme('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
 ]
 
 async function withPlatform(answer: object, nativeFiles: WebPlatformOptions['nativeFiles'], body: (p: Platform, call: ReturnType<typeof vi.fn>) => Promise<void>) {
@@ -67,7 +67,7 @@ describe.each(ACTIONS)('$name', ({ run, asks, answer, does, path, refusal }) => 
 it('a file a message names that the host cannot give is refused in its words, and nothing is revealed', async () => {
   const native = { trash: vi.fn(async () => {}), reveal: vi.fn(async () => {}) }
   await withPlatform({ ok: false, message: 'There is no file at out/a.txt' }, native, async (p) => {
-    await expect(p.fs.revealMessageFile('s1', 'out/a.txt')).rejects.toThrow('There is no file at out/a.txt')
+    await expect(p.desktopFiles.revealMessageFile('s1', 'out/a.txt')).rejects.toThrow('There is no file at out/a.txt')
     expect(native.reveal).not.toHaveBeenCalled()
   })
 })

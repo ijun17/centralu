@@ -49,7 +49,7 @@ describe('the Report view', () => {
     await expect.poll(() => useStore.getState().reports?.length).toBe(2)
     expect(await useStore.getState().removeReport('2026-12-14-old')).toBeNull()
     expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
-    platform.mockReports.reports.remove = async () => ({ supported: false, reason: 'No trash here' })
+    platform.mockReports.desktopFiles.removeReport = async () => ({ supported: false, reason: 'No trash here' })
     expect(await useStore.getState().removeReport('2026-12-15-new')).toBe('No trash here')
     expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
   })
@@ -66,7 +66,7 @@ describe('the Report view', () => {
     platform.mockReports.reports.list = list
     await useStore.getState().refreshReports()
     expect(useStore.getState().reportsTrouble).toBeNull()
-    platform.mockReports.reports.remove = async () => {
+    platform.mockReports.desktopFiles.removeReport = async () => {
       throw new Error('This report is gone')
     }
     expect(await useStore.getState().removeReport('2026-12-14-old')).toBeNull()

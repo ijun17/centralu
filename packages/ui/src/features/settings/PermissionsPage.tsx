@@ -37,7 +37,7 @@ function RuleOwner({ rule }: { rule: Rule }) {
 
 export function PermissionsPage() {
   const platform = usePlatform()
-  const rules = useLoad(() => platform.rules.list(), [platform])
+  const rules = useLoad(() => platform.approvals.rules(), [platform])
   return (
     <SettingsPage title="Permissions" lead="Answers you gave once and can take back here.">
       <SettingsGroup
@@ -61,7 +61,7 @@ export function PermissionsPage() {
             </>
           )}
           dateOf={(r) => r.createdAt}
-          action={{ label: 'Delete', failed: 'Could not delete it', testId: (r) => `delete-rule-${r.id}`, run: (r) => platform.rules.remove(r.id) }}
+          action={{ label: 'Delete', failed: 'Could not delete it', testId: (r) => `delete-rule-${r.id}`, run: (r) => platform.approvals.deleteRule({ id: r.id }) }}
           what="the rules"
           empty="No saved rules"
           testIds={{ list: 'rules-list', empty: 'rules-empty', failed: 'rules-failed', error: 'rules-error' }}

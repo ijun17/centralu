@@ -59,7 +59,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     if (!platform) return
     const answer = ask()
     try {
-      answer.seat(await platform.updates.status(force))
+      answer.seat(await platform.updates.status({ force }))
     } catch (e) {
       if (answer.stale()) return
       set({ toast: `Could not check for updates: ${errorMessage(e)}` })
@@ -71,7 +71,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     if (!platform) return
     const answer = ask()
     try {
-      answer.seat(await platform.updates.setAuto(enabled))
+      answer.seat(await platform.updates.setAuto({ enabled }))
     } catch (e) {
       set({ toast: `Could not save that: ${errorMessage(e)}` })
     }
@@ -82,7 +82,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     if (!platform) return
     const answer = ask()
     try {
-      answer.seat(await platform.updates.setAutoApply(enabled))
+      answer.seat(await platform.updates.setAutoApply({ enabled }))
     } catch (e) {
       set({ toast: `Could not save that: ${errorMessage(e)}` })
     }
@@ -158,7 +158,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     const platform = get().platform
     if (!platform) return
     try {
-      const r = await platform.requests.answer(requestId, decision)
+      const r = await platform.requests.answer({ requestId, decision })
       if (!r.ok) set({ toast: 'That request no longer waits: it was answered in another window, withdrawn by the program, or it expired' })
     } catch (e) {
       set({ toast: errorMessage(e) || 'Could not answer the request' })
@@ -170,7 +170,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     const platform = get().platform
     if (!platform) return
     try {
-      set({ agentVersions: await platform.agents.versions(force) })
+      set({ agentVersions: await platform.agents.versions({ force }) })
     } catch {}
   },
 
@@ -178,7 +178,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     const platform = get().platform
     if (!platform) return
     try {
-      set({ agentVersions: await platform.agents.setAutoApplyVersions(enabled) })
+      set({ agentVersions: await platform.agents.setAutoApplyVersions({ enabled }) })
     } catch (e) {
       set({ toast: `Could not save that: ${errorMessage(e)}` })
     }
@@ -188,7 +188,7 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     const platform = get().platform
     if (!platform) return
     try {
-      const { restarted, busy } = await platform.agents.applyVersions(machine)
+      const { restarted, busy } = await platform.agents.applyVersions({ machine })
       set({ toast: appliedVersionsText(restarted.length, busy.length) })
     } catch (e) {
       set({ toast: `Could not restart the sessions: ${errorMessage(e)}` })

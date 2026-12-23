@@ -30,9 +30,9 @@ export function PastConversations({
   if (sessions.length === 0) return null
 
   const discardEmpty = () =>
-    void platform?.agents
-      .setStarred(sessionId, false)
-      .then(() => platform.agents.deleteSession(sessionId))
+    void platform?.sessions
+      .setStarred({ sessionId, starred: false })
+      .then(() => platform.agents.deleteSession({ sessionId }))
       .catch(() => {})
 
   const pick = async (s: ExternalSession) => {
@@ -96,7 +96,7 @@ function useListsByTool(platform: Platform | null, projectId: string, tools: rea
       if (mark.tools.has(t)) continue
       mark.tools.add(t)
       void platform.agents
-        .listExternalSessions(projectId, t)
+        .listExternalSessions({ projectId, tool: t })
         .catch(() => {
           mark.tools.delete(t)
           return null

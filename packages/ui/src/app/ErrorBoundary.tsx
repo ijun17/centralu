@@ -10,7 +10,7 @@ const cut = (s: string) => s.slice(0, REPORT_FIELD_MAX)
 export function reportCrash(platform: Platform | null | undefined, thrown: unknown, componentStack: string | null | undefined): void {
   try {
     const error = thrown instanceof Error ? thrown : null
-    void platform?.diagnostics
+    void platform?.ui
       .reportCrash({
         message: cut(error ? error.message : String(thrown)),
         stack: cut(error?.stack ?? ''),

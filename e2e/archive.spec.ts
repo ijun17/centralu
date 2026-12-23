@@ -372,10 +372,10 @@ test('pressing "Load earlier messages" twice in a row reads one page and shows e
     const mock = (window as any).__mock
     const read = mock.trash.read
     mock.readsBefore = []
-    mock.trash.read = async (sessionId: string, limit: number, beforeSeq?: number) => {
+    mock.trash.read = async ({ sessionId, limit, beforeSeq }: { sessionId: string; limit: number; beforeSeq?: number }) => {
       mock.readsBefore.push(beforeSeq ?? null)
       await new Promise((r) => setTimeout(r, 300))
-      return read(sessionId, limit, beforeSeq)
+      return read({ sessionId, limit, beforeSeq })
     }
   })
   await openArchive(page)
@@ -399,8 +399,8 @@ test('an earlier page that overlaps what is shown does not draw a message twice'
   await page.evaluate(() => {
     const mock = (window as any).__mock
     const read = mock.trash.read
-    mock.trash.read = async (sessionId: string, limit: number, beforeSeq?: number) =>
-      read(sessionId, limit, beforeSeq === undefined ? undefined : beforeSeq + 5)
+    mock.trash.read = async ({ sessionId, limit, beforeSeq }: { sessionId: string; limit: number; beforeSeq?: number }) =>
+      read({ sessionId, limit, beforeSeq: beforeSeq === undefined ? undefined : beforeSeq + 5 })
   })
   await openArchive(page)
   await page.getByTestId(`trash-read-${id}`).click()

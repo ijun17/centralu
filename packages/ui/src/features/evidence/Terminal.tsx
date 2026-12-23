@@ -26,7 +26,7 @@ export function TerminalPane({ projectId }: { projectId: string }) {
   const early = useRef(new Map<string, string[]>())
   useEffect(
     () =>
-      platform.terminal.onOutput((e) => {
+      platform.events.onTerminalOutput((e) => {
         early.current.get(e.terminalId)?.push(e.data)
       }),
     [platform],
@@ -44,10 +44,10 @@ export function TerminalPane({ projectId }: { projectId: string }) {
   const load = useCallback(async () => {
     const gen = ++loadGen.current
     try {
-      const list = await platform.terminal.list(projectId)
+      const list = (await platform.terminal.list({ projectId })).terminals
       if (gen !== loadGen.current) return
       if (list.length === 0) {
-        const t = await platform.terminal.create(projectId, 80, 24)
+        const t = await platform.terminal.create({ projectId, cols: 80, rows: 24 })
         if (gen !== loadGen.current) return
         holdEarly([t])
         setTerminals([t])
@@ -75,7 +75,7 @@ export function TerminalPane({ projectId }: { projectId: string }) {
 
   const add = async () => {
     try {
-      const t = await platform.terminal.create(projectId, 80, 24)
+      const t = await platform.terminal.create({ projectId, cols: 80, rows: 24 })
       holdEarly([t])
       setTerminals((prev) => [...(prev ?? []), t])
       setError(null)
@@ -85,7 +85,7 @@ export function TerminalPane({ projectId }: { projectId: string }) {
   }
 
   const close = async (terminalId: string) => {
-    await platform.terminal.close(terminalId).catch(() => {})
+    await platform.terminal.close({ terminalId }).catch(() => {})
     await load()
   }
 
@@ -205,20 +205,20 @@ function TerminalView({
       for (const chunk of takeEarly(info.terminalId)) term.write(chunk)
       mounted.add(key)
 
-      const offOutput = platform.terminal.onOutput((e) => {
+      const offOutput = platform.events.onTerminalOutput((e) => {
         if (e.terminalId === idRef.current) term.write(e.data)
       })
-      const offExit = platform.terminal.onExit((e) => {
+      const offExit = platform.events.onTerminalExit((e) => {
         if (e.terminalId !== idRef.current) return
         setDead(true)
         term.write(`\r\n\x1b[2m— shell exited${e.exitCode !== null ? ` (${e.exitCode})` : ''} —\x1b[0m\r\n`)
       })
       const onData = term.onData((data) => {
-        void platform.terminal.input(idRef.current, data).catch(() => {})
+        void platform.terminal.input({ terminalId: idRef.current, data }).catch(() => {})
       })
 
       return {
-        onSize: (cols, rows) => void platform.terminal.resize(idRef.current, cols, rows).catch(() => {}),
+        onSize: (cols, rows) => void platform.terminal.resize({ terminalId: idRef.current, cols, rows }).catch(() => {}),
         dispose: () => {
           onData.dispose()
           offOutput()
@@ -236,7 +236,7 @@ function TerminalView({
     if (!term || restarting.current) return
     restarting.current = true
     try {
-      const next = await platform.terminal.restart(idRef.current, term.cols, term.rows)
+      const next = await platform.terminal.restart({ terminalId: idRef.current, cols: term.cols, rows: term.rows })
       if (termRef.current !== term) return
       idRef.current = next.terminalId
       setDead(!next.alive)

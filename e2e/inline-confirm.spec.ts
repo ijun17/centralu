@@ -75,9 +75,9 @@ test('Settings → Machines: uninstalling Centralu asks first and says what stay
     const w = window as any
     const uninstall = mock.machines.uninstall.bind(mock.machines)
     w.__uninstalled = []
-    mock.machines.uninstall = async (machineId: string) => {
+    mock.machines.uninstall = async ({ machineId }: { machineId: string }) => {
       w.__uninstalled.push(machineId)
-      return uninstall(machineId)
+      return uninstall({ machineId })
     }
     return added.id
   })

@@ -6,8 +6,8 @@ import { useStore, type ChatItem } from './store.js'
 
 export async function trustedProject(via: typeof useStore | Pick<Platform, 'projects'>, path: string, machine?: string): Promise<ProjectInfo> {
   if ('projects' in via) {
-    const p = await via.projects.add(path, machine)
-    await via.projects.setTrusted(p.id, true)
+    const p = await via.projects.add({ path, machine })
+    await via.projects.setTrusted({ projectId: p.id, trusted: true })
     return { ...p, trusted: true }
   }
   const p = await via.getState().addProject(path, machine)
@@ -38,12 +38,12 @@ export async function readAll(id: string): Promise<string[]> {
 }
 
 export function holdList(mock: Pick<Platform, 'agents'>): { asked: Promise<void>; release: () => void } {
-  const real = mock.agents.listSessions
+  const real = mock.sessions.list
   let release!: () => void
   let askedNow!: () => void
   const asked = new Promise<void>((r) => (askedNow = r))
-  mock.agents.listSessions = async () => {
-    mock.agents.listSessions = real
+  mock.sessions.list = async () => {
+    mock.sessions.list = real
     const snapshot = await real()
     const held = new Promise<void>((r) => (release = r))
     askedNow()

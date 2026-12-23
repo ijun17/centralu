@@ -17,7 +17,7 @@ export function History({
   const ide = useOpenInIde(projectId)
   const request = useMemo(() => ({ sha: initialSha, pick }), [initialSha, pick])
   const detail = useLoad(
-    () => (request.sha ? platform.git.commitDetail(projectId, request.sha) : null),
+    () => (request.sha ? platform.git.commitDetail({ projectId, sha: request.sha }) : null),
     [platform, projectId, request],
   )
 

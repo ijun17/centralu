@@ -21,7 +21,7 @@ const BOX: MachineInfo = {
 function attached() {
   const platform = new MockPlatform()
   useStore.setState({ platform })
-  platform.agents.subscribe((e) => useStore.getState().dispatchEvent(e))
+  platform.events.subscribe((e) => useStore.getState().dispatchEvent(e))
   return platform
 }
 
@@ -72,10 +72,10 @@ describe('the list', () => {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
     const real = platform.mail.inbox
-    platform.mail.inbox = async (before) => {
+    platform.mail.inbox = async ({ before }) => {
       reads++
       if (reads === 1) await held
-      return real(before)
+      return real({ before })
     }
     useStore.setState({ platform })
     const first = useStore.getState().loadMail()
@@ -107,7 +107,7 @@ describe('a mail in the Inbox', () => {
     const b = platform.seedMail({ from: worker, body: 'Second' })
     const held = new Map<string, () => void>()
     const read = platform.mail.read.bind(platform.mail)
-    vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => held.set(id, () => resolve(read(id)))))
+    vi.spyOn(platform.mail, 'read').mockImplementation(({ id }) => new Promise((resolve) => held.set(id, () => resolve(read({ id })))))
     const first = useStore.getState().openMail(item(a))
     const second = useStore.getState().openMail(item(b))
     held.get(b)!()
@@ -174,7 +174,7 @@ describe('a mail in the Inbox', () => {
     const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
     let answer: () => void = () => {}
     const read = platform.mail.read.bind(platform.mail)
-    vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => (answer = () => resolve(read(id)))))
+    vi.spyOn(platform.mail, 'read').mockImplementation(({ id }) => new Promise((resolve) => (answer = () => resolve(read({ id })))))
     const opening = useStore.getState().openMail(item(asked))
     expect(useStore.getState().mailOpen).toEqual({ mail: item(asked), answers: null, replies: [], chain: [] })
     answer()
@@ -207,7 +207,7 @@ describe('a mail in the Inbox', () => {
     const b = platform.seedMail({ from: worker, body: 'Second' })
     const read = platform.mail.read.bind(platform.mail)
     let fail: (e: Error) => void = () => {}
-    vi.spyOn(platform.mail, 'read').mockImplementation((id) => (id === b ? read(id) : new Promise((_, reject) => (fail = reject))))
+    vi.spyOn(platform.mail, 'read').mockImplementation(({ id }) => (id === b ? read({ id }) : new Promise((_, reject) => (fail = reject))))
     const first = useStore.getState().openMail(item('mock.m_left'))
     await useStore.getState().openMail(item(b))
     fail(new Error('link down'))
@@ -222,10 +222,10 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
   const peekWith = (platform: MockPlatform, fail: (id: string) => Error | null) => {
     const peek = platform.mail.peek.bind(platform.mail)
     const asked: string[] = []
-    platform.mail.peek = (id) => {
+    platform.mail.peek = ({ id }) => {
       asked.push(id)
       const e = fail(id)
-      return e ? Promise.reject(e) : peek(id)
+      return e ? Promise.reject(e) : peek({ id })
     }
     return asked
   }
@@ -273,7 +273,7 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     await useStore.getState().peekMail([id])
     await useStore.getState().loadMail()
     expect(asked).toEqual([id])
-    await platform.mail.answer(id, 'dev', 2)
+    await platform.mail.answer({ id, text: 'dev', choice: 2 })
     await vi.waitFor(() => expect(peeks()[id]).toMatchObject({ state: 'read', mail: { needsReply: false, answered: true } }))
     const settled = asked.length
     await useStore.getState().loadMail()

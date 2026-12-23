@@ -57,7 +57,7 @@ export function updateResyncTests(): void {
 
   test('a Run command the update started again shows in the open Run panel, with the line saying why', async ({ page }) => {
     const projectId = await openRemoteTerminal(page)
-    await page.evaluate(async (id) => (window as unknown as MockWindow).__mock.commands.run(id, 'pnpm dev', 100, 30), projectId)
+    await page.evaluate(async (id) => (window as unknown as MockWindow).__mock.commands.run({ projectId: id, command: 'pnpm dev', cols: 100, rows: 30 }), projectId)
     await page.evaluate((id) => (window as unknown as MockWindow).__store.getState().loadCommandRuns(id), projectId)
     await expect(page.getByTestId('cmd-term-pnpm dev')).toBeVisible()
     const was = await page.evaluate((id) => (window as unknown as MockWindow).__store.getState().commandRuns[id]['pnpm dev'].runId as string, projectId)
@@ -65,7 +65,7 @@ export function updateResyncTests(): void {
 
     const now = await page.evaluate(async (id) => {
       const mock = (window as unknown as MockWindow).__mock
-      const run = (await mock.commands.run(id, 'pnpm dev', 100, 30)) as { runId: string }
+      const run = (await mock.commands.run({ projectId: id, command: 'pnpm dev', cols: 100, rows: 30 })) as { runId: string }
       mock.commandRuns.get(`${id}\u0000pnpm dev`).history = 'Started again after the update.\r\nready\r\n'
       mock.emit({ type: 'machine_resync', machineId: 'box' })
       return run.runId

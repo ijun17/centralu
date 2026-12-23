@@ -82,7 +82,7 @@ export function inboxDoneTests() {
     expect(after.lastReadSeq).toBe(after.lastSeq)
     await page.evaluate(async () => {
       const st = (window as any).__store.getState()
-      const list = await st.platform.agents.listSessions()
+      const list = await st.platform.sessions.list()
       ;(window as any).__listed = list
     })
     const listed = await page.evaluate((sid) => (window as any).__listed.find((s: any) => s.id === sid), target)
@@ -199,7 +199,7 @@ export function inboxDoneTests() {
       { sid: id, m: message },
     )
   const stateOf = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].state as string, id)
-  const hostStateOf = (page: Page, id: string) => page.evaluate((sid) => (((window as any).__mock).sessions.get(sid).state as string), id)
+  const hostStateOf = (page: Page, id: string) => page.evaluate((sid) => (((window as any).__mock).heldSessions.get(sid).state as string), id)
 
   test('Done on an error row moves the session to idle and takes the row off; the error line stays; a new error marks it again (#1549)', async ({ page }) => {
     const { target } = await twoSessions(page)

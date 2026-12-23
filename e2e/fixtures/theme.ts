@@ -173,7 +173,7 @@ export function presetTests() {
   test('a custom theme named like a preset gets its own id; both are in the picker, and each applies its own tokens (#2214)', async ({ page }) => {
     await openDemo(page)
     const saved = await page.evaluate(() =>
-      (window as any).__store.getState().platform.themes.save(null, { name: 'Dark', base: 'dark', tokens: { 'surface-floor': '#223344' } }),
+      (window as any).__store.getState().platform.themes.save({ id: null, content: { name: 'Dark', base: 'dark', tokens: { 'surface-floor': '#223344' } } }),
     )
     expect(saved.id).toBe('dark-2')
     await openAppearance(page)

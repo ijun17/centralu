@@ -203,8 +203,8 @@ test('the commit screen draws the commit picked last, even when an earlier one a
     w.__mock.gitState.diffs['bbb2222'] = ['@@ -1 +1 @@', '+diff of the quick commit'].join('\n')
     const git = w.__mock.git
     const real = git.commitDetail
-    git.commitDetail = async (projectId: string, sha: string) => {
-      const answer = await real(projectId, sha)
+    git.commitDetail = async ({ projectId, sha }: { projectId: string; sha: string }) => {
+      const answer = await real({ projectId, sha })
       if (sha === 'aaa1111') {
         await new Promise((r) => setTimeout(r, 600))
         w.__slowDone = true
@@ -283,7 +283,7 @@ test('when there is no git repository, the history tab is disabled just like the
   await page.evaluate(async () => {
     const store = (window as never as { __store: any }).__store
     const m = (window as never as { __mock: any }).__mock
-    m.projects.add = async (path: string) => ({
+    m.projects.add = async ({ path }: { path: string }) => ({
       id: 'p-nogit',
       path,
       name: 'nogit',

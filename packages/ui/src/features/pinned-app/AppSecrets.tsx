@@ -64,7 +64,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
     setBusy(true)
     setError(null)
     try {
-      await platform.apps.setSecret(app.appId, app.projectId, name, value, userAppMachine(app.info))
+      await platform.apps.setSecret({ appId: app.appId, projectId: app.projectId, name, value, machine: userAppMachine(app.info) })
       setDraft('')
       setEditing(false)
       setToast(value === null ? `Cleared ${name}` : `Saved ${name}. ${app.title} gets it the next time it starts`)

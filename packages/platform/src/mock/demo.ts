@@ -13,10 +13,10 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
 
   mock.assistantTool = 'claude'
 
-  const centralu = await mock.projects.add('/Users/you/code/centralu')
-  const site = await mock.projects.add('/Users/you/code/landing-site')
-  await mock.projects.setTrusted(centralu.id, true)
-  await mock.projects.setTrusted(site.id, true)
+  const centralu = await mock.projects.add({ path: '/Users/you/code/centralu' })
+  const site = await mock.projects.add({ path: '/Users/you/code/landing-site' })
+  await mock.projects.setTrusted({ projectId: centralu.id, trusted: true })
+  await mock.projects.setTrusted({ projectId: site.id, trusted: true })
 
   mock.usageState = {
     supported: true,
@@ -71,10 +71,10 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     pushed: false,
   }
 
-  await mock.projects.setCommands(centralu.id, [
+  await mock.projects.setCommands({ projectId: centralu.id, commands: [
     { command: 'pnpm dev', label: 'Dev server' },
     { command: 'pnpm exec vitest run', label: 'Unit' },
-  ])
+  ] })
 
   const working = await session(mock, centralu.id, 'claude', 'Finish the collapsed composer')
   talk(mock, working.id, [
@@ -220,12 +220,12 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     const extra = await session(mock, centralu.id, 'claude', 'Put together the release notes')
     talk(mock, extra.id, [['user', "Write release notes from this week's commits."]])
     const panels = [working.id, approving.id, asking.id, extra.id]
-    await mock.agents.setGridView(panels.map((sessionId) => ({ kind: 'session' as const, sessionId })))
+    await mock.grid.set({ panels: panels.map((sessionId) => ({ kind: 'session' as const, sessionId })) })
     const saved = (await mock.workspace.load()) ?? {}
-    await mock.workspace.save({ ...saved, view: 'grid', focusedSessionId: working.id })
+    await mock.workspace.save({ layout: { ...saved, view: 'grid', focusedSessionId: working.id } })
   } else {
     const saved = (await mock.workspace.load()) ?? {}
-    await mock.workspace.save({ ...saved, view: 'focus', focusedSessionId: working.id })
+    await mock.workspace.save({ layout: { ...saved, view: 'focus', focusedSessionId: working.id } })
   }
 }
 
@@ -297,7 +297,7 @@ function demoCache(
 
 async function session(mock: MockPlatform, projectId: string, tool: 'claude' | 'codex', name: string) {
   const info = await mock.agents.createSession({ projectId, cwd: '', tool, permissionPreset: 'ask' })
-  await mock.agents.rename(info.id, name)
+  await mock.sessions.rename({ sessionId: info.id, name })
   return info
 }
 
@@ -322,8 +322,8 @@ function talk(mock: MockPlatform, sessionId: string, lines: ['user' | 'assistant
 
 function installResponder(mock: MockPlatform): void {
   const original = mock.agents.send.bind(mock.agents)
-  mock.agents.send = async (sessionId, text, attachments) => {
-    await original(sessionId, text, attachments)
+  mock.agents.send = async ({ sessionId, text, attachments }) => {
+    await original({ sessionId, text, attachments })
     const steps: [number, () => void][] = [
       [300, () => mock.emit({ type: 'activity', sessionId, activity: null })],
       [
@@ -361,9 +361,9 @@ function installResponder(mock: MockPlatform): void {
     for (const [at, run] of steps) setTimeout(run, at)
   }
   const answer = mock.agents.respondApproval.bind(mock.agents)
-  mock.agents.respondApproval = async (sessionId, requestId, decision, scope, matcher) => {
-    const asked = mock.sessions.get(sessionId)?.pendingApproval?.requestId === requestId
-    await answer(sessionId, requestId, decision, scope, matcher)
+  mock.agents.respondApproval = async ({ sessionId, requestId, decision, scope, matcher }) => {
+    const asked = mock.heldSessions.get(sessionId)?.pendingApproval?.requestId === requestId
+    await answer({ sessionId, requestId, decision, scope, matcher })
     if (!asked || requestId.startsWith('cap-')) return
     const line = decision === 'deny' ? 'Understood — I left that alone.' : 'Done — that went through.'
     setTimeout(() => mock.emit({ type: 'message_delta', sessionId, role: 'assistant', text: line }), 400)

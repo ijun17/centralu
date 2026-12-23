@@ -23,7 +23,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   useEffect(() => {
     let current = true
     const gaveUp = setTimeout(() => current && setOutlook(null), OUTLOOK_WAIT_MS)
-    platform.projects.deleteOutlook(project.id).then(
+    platform.projects.deleteOutlook({ projectId: project.id }).then(
       (r) => current && setOutlook(r.folder),
       () => current && setOutlook(null),
     )

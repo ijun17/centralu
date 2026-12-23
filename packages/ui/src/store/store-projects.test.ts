@@ -82,7 +82,7 @@ describe("a root add-on's project has no project screen (#2880)", () => {
 
   it('closing it while the Assistant cannot open leaves it closed', async () => {
     const mock = new MockPlatform()
-    vi.spyOn(mock.agents, 'assistantPeek').mockRejectedValue(new Error('offline'))
+    vi.spyOn(mock.assistant, 'peek').mockRejectedValue(new Error('offline'))
     await useStore.getState().attach(mock)
     seed()
     useStore.getState().focusProject('p1')
@@ -117,8 +117,8 @@ describe('project trust', () => {
 
   it('only when a running session exists, states in one line that changed trust applies when that session restarts or resumes', async () => {
     const mock = new MockPlatform()
-    const busy = await mock.projects.add('/tmp/trust-busy')
-    mock.sessions.set('trust-live', sessionInfo('trust-live', { projectId: busy.id, live: true }))
+    const busy = await mock.projects.add({ path: '/tmp/trust-busy' })
+    mock.heldSessions.set('trust-live', sessionInfo('trust-live', { projectId: busy.id, live: true }))
     await useStore.getState().attach(mock)
     const quiet = await useStore.getState().addProject('/tmp/trust-quiet')
 
@@ -144,7 +144,7 @@ describe('project trust', () => {
 
   it('a project the host later registers in place from the user folder takes the mark on the next read, so the Delete dialog says what happens (#1301)', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/was-ordinary')
+    const p = await mock.projects.add({ path: '/tmp/was-ordinary' })
     await useStore.getState().attach(mock)
     expect(useStore.getState().projects[p.id]?.fromUserFolder).toBeUndefined()
     const real = mock.projects.list.bind(mock.projects)
@@ -156,17 +156,17 @@ describe('project trust', () => {
   it('a folder the person let the Assistant add is asked about once, as one added from the sidebar (#1220)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const other = await mock.projects.add('/tmp/trust-other')
+    const other = await mock.projects.add({ path: '/tmp/trust-other' })
     useStore.getState().dispatchEvent({ type: 'projects_changed' } as NormalizedEvent)
-    const trusted = await mock.projects.add('/tmp/trust-known')
-    await mock.projects.setTrusted(trusted.id, true)
+    const trusted = await mock.projects.add({ path: '/tmp/trust-known' })
+    await mock.projects.setTrusted({ projectId: trusted.id, trusted: true })
     useStore.getState().dispatchEvent({ type: 'projects_changed', added: trusted.id } as NormalizedEvent)
     await useStore.getState().refreshProjects()
     expect(useStore.getState().projects[other.id]).toBeDefined()
     expect(useStore.getState().projects[trusted.id]).toBeDefined()
     expect(useStore.getState().trustAsk).toBeNull()
 
-    const added = await mock.projects.add('/tmp/trust-assistant')
+    const added = await mock.projects.add({ path: '/tmp/trust-assistant' })
     useStore.getState().dispatchEvent({ type: 'projects_changed', added: added.id } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().trustAsk).toBe(added.id))
     expect(useStore.getState().projects[added.id]?.trusted).toBe(false)
@@ -180,10 +180,10 @@ describe('project trust', () => {
 
 describe('a project\'s default model follows the tool (#107)', () => {
   const withDefaults = async (mock: MockPlatform, path: string, defaults: Record<string, { model: string | null; effort: string | null }>) => {
-    const proj = await mock.projects.add(path)
+    const proj = await mock.projects.add({ path })
     proj.defaultModels = defaults
     proj.defaultTool = 'claude'
-    await mock.projects.setTrusted(proj.id, true)
+    await mock.projects.setTrusted({ projectId: proj.id, trusted: true })
     return { ...proj, trusted: true }
   }
 
@@ -241,10 +241,10 @@ describe('a project\'s default model follows the tool (#107)', () => {
 describe('new projects', () => {
   it('a project the host made (the Assistant, once approved) joins the list on projects_changed, after the ones there', async () => {
     const mock = new MockPlatform()
-    await mock.projects.add('/tmp/old')
+    await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
     const before = useStore.getState().projects
-    const made = await mock.projects.create('shop')
+    const made = await mock.projects.create({ name: 'shop' })
     expect(Object.keys(useStore.getState().projects)).not.toContain(made.id)
 
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
@@ -258,7 +258,7 @@ describe('new projects', () => {
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
     const unheard = vi.spyOn(mock, 'emit').mockImplementation(() => {})
-    const made = await mock.projects.create('shop')
+    const made = await mock.projects.create({ name: 'shop' })
     unheard.mockRestore()
 
     mock.setConnectionState('connected')
@@ -268,9 +268,9 @@ describe('new projects', () => {
 
   it('a setting another client wrote (trust, commands) replaces the listed value on projects_changed, and git stays as the window has it (#719)', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/old')
+    const p = await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
-    const other = await mock.projects.add('/tmp/other')
+    const other = await mock.projects.add({ path: '/tmp/other' })
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().projects[other.id]).toBeDefined())
     const untouched = useStore.getState().projects[other.id]
@@ -278,8 +278,8 @@ describe('new projects', () => {
     useStore.setState((s) => ({ projects: { ...s.projects, [p.id]: { ...s.projects[p.id]!, git } } }))
     expect(useStore.getState().projects[p.id]?.trusted).toBe(false)
 
-    await mock.projects.setTrusted(p.id, true)
-    await mock.projects.setCommands(p.id, [{ command: 'pnpm dev' }])
+    await mock.projects.setTrusted({ projectId: p.id, trusted: true })
+    await mock.projects.setCommands({ projectId: p.id, commands: [{ command: 'pnpm dev' }] })
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
 
     await vi.waitFor(() => {
@@ -306,7 +306,7 @@ describe('new projects', () => {
 
   it('a list read that began before this window saved commands does not take the old list back over them (#719)', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/old')
+    const p = await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
     const list = gatedList(mock)
     const reading = useStore.getState().refreshProjects()
@@ -324,13 +324,13 @@ describe('new projects', () => {
 
   it('a list read answering while this window\'s save is still out leaves the project alone, then reads it when the save is done (#719)', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/old')
+    const p = await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
     const realSet = mock.projects.setCommands.bind(mock.projects)
     let finishSave!: () => void
-    mock.projects.setCommands = async (id, commands) => {
+    mock.projects.setCommands = async ({ projectId: id, commands }) => {
       await new Promise<void>((done) => (finishSave = done))
-      return realSet(id, commands)
+      return realSet({ projectId: id, commands })
     }
     const saving = useStore.getState().setProjectCommands(p.id, [{ command: 'pnpm dev' }])
     await vi.waitFor(() => expect(finishSave).toBeTypeOf('function'))
@@ -351,12 +351,12 @@ describe('new projects', () => {
 
   it('reads of the project list run one at a time, so an older answer cannot land after a newer one (#719)', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/old')
+    const p = await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
     const list = gatedList(mock)
     const first = useStore.getState().refreshProjects()
     await vi.waitFor(() => expect(list.waiting()).toBe(1))
-    await mock.projects.setTrusted(p.id, true)
+    await mock.projects.setTrusted({ projectId: p.id, trusted: true })
     const second = useStore.getState().refreshProjects()
     await new Promise((r) => setTimeout(r, 30))
     expect(list.calls()).toBe(1)
@@ -415,7 +415,7 @@ describe('a failed reorder or command save puts back only what it changed (#842 
   it('a failed session reorder keeps a session created and a state changed while it was out', async () => {
     const platform = new MockPlatform()
     const save = held()
-    vi.spyOn(platform.agents, 'reorderSessions').mockReturnValue(save.p)
+    vi.spyOn(platform.sessions, 'reorder').mockReturnValue(save.p)
     useStore.setState({
       platform,
       sessions: { a: sessionInfo('a') as never, b: sessionInfo('b') as never },
@@ -438,7 +438,7 @@ describe('a failed reorder or command save puts back only what it changed (#842 
   it('a failed session reorder does not undo a later reorder that the host kept', async () => {
     const platform = new MockPlatform()
     const first = held()
-    const spy = vi.spyOn(platform.agents, 'reorderSessions').mockReturnValueOnce(first.p).mockResolvedValueOnce(undefined as never)
+    const spy = vi.spyOn(platform.sessions, 'reorder').mockReturnValueOnce(first.p).mockResolvedValueOnce(undefined as never)
     useStore.setState({ platform, sessions: { a: sessionInfo('a') as never, b: sessionInfo('b') as never, c: sessionInfo('c') as never } })
 
     const failing = useStore.getState().reorderSessions('p1', ['b', 'a', 'c'])
@@ -487,7 +487,7 @@ describe('a failed reorder or command save puts back only what it changed (#842 
 
   it('a failed command save puts back the list and keeps a rename made while it was out', async () => {
     const platform = new MockPlatform()
-    const p = await platform.projects.add('/tmp/cmds')
+    const p = await platform.projects.add({ path: '/tmp/cmds' })
     await useStore.getState().attach(platform)
     const save = held()
     vi.spyOn(platform.projects, 'setCommands').mockReturnValue(save.p)
@@ -504,9 +504,9 @@ describe('a failed reorder or command save puts back only what it changed (#842 
 
   it('a removal the host refuses ends on the list the host holds, also after another edit made while it was out (#2472)', async () => {
     const platform = new MockPlatform()
-    const p = await platform.projects.add('/tmp/cmds-refused')
-    await platform.projects.setCommands(p.id, [{ command: 'pnpm dev' }])
-    await platform.commands.run(p.id, 'pnpm dev', 100, 30)
+    const p = await platform.projects.add({ path: '/tmp/cmds-refused' })
+    await platform.projects.setCommands({ projectId: p.id, commands: [{ command: 'pnpm dev' }] })
+    await platform.commands.run({ projectId: p.id, command: 'pnpm dev', cols: 100, rows: 30 })
     platform.stopDoesNotEnd = true
     await useStore.getState().attach(platform)
     const real = platform.projects.setCommands
@@ -530,7 +530,7 @@ describe('a failed reorder or command save puts back only what it changed (#842 
 
   it('a failed command save does not bring back a project removed while it was out', async () => {
     const platform = new MockPlatform()
-    const p = await platform.projects.add('/tmp/cmds-gone')
+    const p = await platform.projects.add({ path: '/tmp/cmds-gone' })
     await useStore.getState().attach(platform)
     const save = held()
     vi.spyOn(platform.projects, 'setCommands').mockReturnValue(save.p)

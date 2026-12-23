@@ -27,17 +27,17 @@ export function useWorktreeSetup(projectId: string) {
   const baseValue = base ?? trunk
   const branches: GitBranch[] | null =
     useLoad(
-      () => (isRepo && worktree ? platform.git.branches(projectId).then((list) => list.filter((b) => !b.remote)) : null),
+      () => (isRepo && worktree ? platform.git.branches({ projectId }).then((list) => list.filter((b) => !b.remote)) : null),
       [isRepo, worktree, platform, projectId],
     ).data ?? null
 
   const ignored: { path: string; bytes: number | null }[] | null =
-    useLoad(() => (isRepo && worktree ? platform.git.ignoredEntries(projectId) : null), [isRepo, worktree, platform, projectId]).data ?? null
+    useLoad(() => (isRepo && worktree ? platform.git.ignoredEntries({ projectId }) : null), [isRepo, worktree, platform, projectId]).data ?? null
 
   const lockfileNames: string[] | null =
     useLoad(
       () =>
-        isRepo && worktree && !savedSetup ? platform.fs.listDir(projectId, '').then((rows) => rows.filter((r) => !r.isDir).map((r) => r.name)) : null,
+        isRepo && worktree && !savedSetup ? platform.fs.listDir({ projectId, path: '' }).then((rows) => rows.filter((r) => !r.isDir).map((r) => r.name)) : null,
       [isRepo, worktree, savedSetup, platform, projectId],
     ).data ?? null
   const installCommand = lockfileNames ? installCommandFor(lockfileNames) : null

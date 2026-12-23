@@ -8,7 +8,7 @@ describe("the window's memory report", () => {
   it('reads a host without the probe as off, and never rejects', async () => {
     const p = createWebPlatform({ token: 't', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })
     RecordingSocket.last!.ready()
-    const answer = p.diagnostics.reportMemory()
+    const answer = p.ui.reportMemory()
     await turn()
     expect(RecordingSocket.last!.sent.at(-1)).toMatchObject({ method: 'ui.reportMemory', params: {} })
     RecordingSocket.last!.unknown()
@@ -18,7 +18,7 @@ describe("the window's memory report", () => {
   it("passes the host's answer on, with the counts it was given", async () => {
     const p = createWebPlatform({ token: 't', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })
     RecordingSocket.last!.ready()
-    const answer = p.diagnostics.reportMemory({ domElements: 5 })
+    const answer = p.ui.reportMemory({ counts: { domElements: 5 } })
     await turn()
     const call = RecordingSocket.last!.sent.at(-1)!
     expect(call).toMatchObject({ method: 'ui.reportMemory', params: { counts: { domElements: 5 } } })
@@ -28,10 +28,10 @@ describe("the window's memory report", () => {
 
   it('counts the handlers listening on the connection', () => {
     const p = createWebPlatform({ token: 't', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })
-    const before = p.diagnostics.listeners()
-    const off = p.agents.subscribe(() => {})
-    expect(p.diagnostics.listeners().events).toBe(before.events! + 1)
+    const before = p.events.listeners()
+    const off = p.events.subscribe(() => {})
+    expect(p.events.listeners().events).toBe(before.events! + 1)
     off()
-    expect(p.diagnostics.listeners()).toEqual(before)
+    expect(p.events.listeners()).toEqual(before)
   })
 })

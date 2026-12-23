@@ -247,7 +247,7 @@ function ExternalFileLink({
     }
     const id = reqIdRef.current
     revealBusyRef.current = true
-    void platform.fs
+    void platform.desktopFiles
       .revealMessageFile(sessionId, written)
       .then(
         (res) => {
@@ -270,7 +270,7 @@ function ExternalFileLink({
     const id = reqIdRef.current
     busyRef.current = true
     setLoading(true)
-    void loadReplyImage((sid, p) => platform.agents.messageImage(sid, p), sessionId, written)
+    void loadReplyImage((sid, p) => platform.messages.image({ sessionId: sid, path: p }), sessionId, written)
       .then((answer) => {
         if (reqIdRef.current !== id) return
         if (answer.ok) {
@@ -278,7 +278,7 @@ function ExternalFileLink({
           return
         }
         if (!remote && answer.file && (answer.reason === 'too_large' || answer.reason === 'not_an_image')) {
-          void platform.fs.revealMessageImage(answer.file).then(
+          void platform.desktopFiles.revealMessageImage(answer.file).then(
             () => {
               if (reqIdRef.current === id) toast(answer.message)
             },
@@ -346,7 +346,7 @@ function ExternalFileLink({
                 onClick={() => {
                   const target = preview.file
                   if (!target) return
-                  void platform.fs.revealMessageImage(target).then(
+                  void platform.desktopFiles.revealMessageImage(target).then(
                     (res) => {
                       if (!res.supported) toast(res.reason ?? 'Showing files is not available here')
                     },

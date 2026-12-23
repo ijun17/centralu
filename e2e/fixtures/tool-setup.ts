@@ -150,7 +150,7 @@ export function toolSetupTests(): void {
       await antigravity(page, centralu('signed_out'))
       await pickAntigravity(page)
       await page.evaluate(() => {
-        ;(window as unknown as MockWindow).__mock.agents.signInTool = async () => {
+        ;(window as unknown as MockWindow).__mock.agents.signIn = async () => {
           throw new Error('Antigravity is busy')
         }
       })
@@ -176,9 +176,9 @@ export function toolSetupTests(): void {
         const m = (window as unknown as MockWindow).__mock
         m.asked = 0
         const real = m.agents.detect.bind(m.agents)
-        m.agents.detect = (machine?: string) => {
+        m.agents.detect = ({ machine }: { machine?: string } = {}) => {
           m.asked++
-          return real(machine)
+          return real({ machine })
         }
       })
       for (const received of [10, 20, 30, 40]) await told(page, centralu('installing', { progress: { received, total: 100 } }))

@@ -63,10 +63,10 @@ export function startMemoryProbe(diagnostics: Platform['diagnostics'], every = M
     beat++
     if (!on && beat % MEMORY_ASK_EVERY !== 1) return
     const wasOn = on
-    const answer = await diagnostics.reportMemory(on ? counts() : undefined)
+    const answer = await diagnostics.reportMemory({ counts: on ? counts() : undefined })
     if (stopped) return
     on = answer.on
-    if (on && !wasOn) await diagnostics.reportMemory(counts())
+    if (on && !wasOn) await diagnostics.reportMemory({ counts: counts() })
   }
   const timer = setInterval(() => void run().catch(() => {}), every)
   return () => {

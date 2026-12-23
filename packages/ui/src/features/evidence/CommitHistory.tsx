@@ -17,7 +17,7 @@ export function CommitHistory({ projectId }: { projectId: string }) {
   const openCommit = useStore((s) => s.openCommit)
   const openSha = useStore((s) => (s.overlay?.kind === 'git' && s.overlay.sub === 'history' ? (s.overlay.sha ?? null) : null))
   const touched = useGitRefreshKey(projectId)
-  const log = useLoad(() => platform.git.log(projectId, COMMIT_LIMIT), [platform, projectId], [touched])
+  const log = useLoad(() => platform.git.log({ projectId, limit: COMMIT_LIMIT }), [platform, projectId], [touched])
   const commits = log.data
 
   const withAuthor = commits ? hasMultipleAuthors(commits) : false

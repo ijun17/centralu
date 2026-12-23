@@ -67,7 +67,7 @@ describe('a live row says when the window received it', () => {
 
   it('stamps each new row with its arrival, and moves the answer\'s time with each chunk', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('said1', sessionInfo('said1'))
+    mock.heldSessions.set('said1', sessionInfo('said1'))
     await useStore.getState().attach(mock)
 
     vi.setSystemTime(10_000)
@@ -86,7 +86,7 @@ describe('a live row says when the window received it', () => {
 
   it('stamps the message the person sends the moment it is drawn', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('said2', sessionInfo('said2'))
+    mock.heldSessions.set('said2', sessionInfo('said2'))
     await useStore.getState().attach(mock)
 
     let drawn: ChatItem | undefined

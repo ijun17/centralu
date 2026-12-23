@@ -88,7 +88,7 @@ export function useAutocomplete({
     setAsks((n) => n + 1)
   }
   const skills = useLoad<Skills>(
-    () => (askedFor === sessionId ? platform.agents.commands(sessionId).then((r) => ({ sessionId, ...r })) : null),
+    () => (askedFor === sessionId ? platform.agents.commands({ sessionId }).then((r) => ({ sessionId, ...r })) : null),
     [askedFor, sessionId, platform],
     [live, asks],
   )
@@ -106,7 +106,7 @@ export function useAutocomplete({
     () => {
       const { fileKey: key, fileQuery: query } = wanted.current
       if (key === null || query === null) return null
-      return platform.fs.search(projectId, query, 20).then(
+      return platform.files.search({ projectId, query, limit: 20 }).then(
         (list) => ({ key, projectId, query, list, error: null }),
         (e: unknown) => ({ key, projectId, query, list: [], error: loadErrorText(e) }),
       )

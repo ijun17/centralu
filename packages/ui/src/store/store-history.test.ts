@@ -15,9 +15,9 @@ describe('history cursor', () => {
 
   it('leaving a session while shrinking the window also moves the cursor to the trim point', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('h1', sessionInfo('h1'))
-    mock.sessions.set('h2', sessionInfo('h2'))
-    mock.messages.set('h1', many('h1', 120))
+    mock.heldSessions.set('h1', sessionInfo('h1'))
+    mock.heldSessions.set('h2', sessionInfo('h2'))
+    mock.heldMessages.set('h1', many('h1', 120))
     await useStore.getState().attach(mock)
 
     await useStore.getState().focusSession('h1')
@@ -35,7 +35,7 @@ describe('history cursor', () => {
   it('a message tools set aside past an off-screen trim is no fragment: read back, it is whole, once (#2667)', async () => {
     const s = 'h2667'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' })
     say('Running the suite')
@@ -50,8 +50,8 @@ describe('history cursor', () => {
 
   it('a conversation built only from events still has every stored row exactly once when read back to the end', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('h3', sessionInfo('h3'))
-    mock.messages.set('h3', many('h3', 120))
+    mock.heldSessions.set('h3', sessionInfo('h3'))
+    mock.heldMessages.set('h3', many('h3', 120))
     await useStore.getState().attach(mock)
 
     mock.emit({ sessionId: 'h3', type: 'message_delta', role: 'assistant', text: 'message that arrived first' } as never)
@@ -65,8 +65,8 @@ describe('history cursor', () => {
 
   it('opens a search hit outside the newest page with context on both sides (#590)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('h590', sessionInfo('h590', { live: false }))
-    mock.messages.set('h590', many('h590', 260))
+    mock.heldSessions.set('h590', sessionInfo('h590', { live: false }))
+    mock.heldMessages.set('h590', many('h590', 260))
     await useStore.getState().attach(mock)
 
     useStore.getState().openSearchHit('h590', 40)
@@ -88,8 +88,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
   const L = (n: number) => Array.from({ length: n }, (_, i) => `L${i + 1}`)
 
   async function openBigFirst(mock: MockPlatform, id: string) {
-    mock.sessions.set(id, sessionInfo(id))
-    mock.messages.set(id, rows(id, 1000))
+    mock.heldSessions.set(id, sessionInfo(id))
+    mock.heldMessages.set(id, rows(id, 1000))
     useStore.getState().focusSession(id)
     await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())
   }
@@ -99,12 +99,12 @@ describe('the cursor for a session where an event arrives before history (#79)',
     ['an older page', 200],
   ])('A: no gap in the middle even when the render key is lower than the stored number — the key overlapping %s\'s number still leaves the viewed row\'s key untouched', async (_where, over) => {
     const mock = new MockPlatform()
-    mock.sessions.set('a79-probe', sessionInfo('a79-probe'))
-    mock.sessions.set('a79', sessionInfo('a79'))
+    mock.heldSessions.set('a79-probe', sessionInfo('a79-probe'))
+    mock.heldSessions.set('a79', sessionInfo('a79'))
     await useStore.getState().attach(mock)
     mock.emit({ sessionId: 'a79-probe', type: 'tool_call', callId: 'p', summary: { tool: 'Read', title: 'probe' } } as never)
     const n = useStore.getState().chat['a79-probe']![0]!.seq + over
-    mock.messages.set('a79', rows('a79', n))
+    mock.heldMessages.set('a79', rows('a79', n))
 
     mock.emit(delta('a79', 'LIVE-D'))
     const key = useStore.getState().chat['a79']![0]!.seq
@@ -119,8 +119,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('A2: the newest page is not appended twice even when the render key is higher than the stored number', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('a2-79', sessionInfo('a2-79'))
-    mock.messages.set('a2-79', rows('a2-79', 20))
+    mock.heldSessions.set('a2-79', sessionInfo('a2-79'))
+    mock.heldMessages.set('a2-79', rows('a2-79', 20))
     await useStore.getState().attach(mock)
     await openBigFirst(mock, 'a2-big')
 
@@ -133,14 +133,14 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('B: a message arriving mid-read never causes the fetched page to be discarded', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('b79', sessionInfo('b79'))
-    mock.messages.set('b79', rows('b79', 250))
+    mock.heldSessions.set('b79', sessionInfo('b79'))
+    mock.heldMessages.set('b79', rows('b79', 250))
     await useStore.getState().attach(mock)
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = real(...args)
       await gate
       return page
@@ -148,7 +148,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('b79')
     mock.emit(delta('b79', 'LIVE'))
     release()
-    mock.agents.loadMessages = real
+    mock.messages.load = real
 
     expect(await readAll('b79')).toEqual([...L(250), 'LIVE'])
   })
@@ -159,7 +159,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await openBigFirst(mock, 'app79-big')
 
     const info = sessionInfo('app79', { appId: 'notes' })
-    mock.sessions.set('app79', info)
+    mock.heldSessions.set('app79', info)
     mock.emit({ type: 'session_created', sessionId: 'app79', session: info } as never)
     const fromApp = { appId: 'notes', projectId: 'p1', name: 'Notes' }
     mock.emit({ type: 'user_message', sessionId: 'app79', seq: 0, text: 'Make a note', fromApp } as never)
@@ -181,7 +181,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('events replayed by the initial connection each appear exactly once, in their proper place, even overlapping the page', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('r79', sessionInfo('r79'))
+    mock.heldSessions.set('r79', sessionInfo('r79'))
     const approval = { type: 'approval_request', sessionId: 'r79', seq: 30, requestId: 'old', detail: { kind: 'command', command: 'old command' } }
     const resolved = { type: 'approval_resolved', sessionId: 'r79', seq: 31, requestId: 'old', decision: 'allow' }
     const stored = rows('r79', 150).map((r) =>
@@ -189,7 +189,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
       : r.seq === 30 || r.seq === 31 ? { ...r, role: 'system' as const, kind: 'approval' as const, payload: r.seq === 30 ? approval : resolved }
       : r,
     )
-    mock.messages.set('r79', stored as never)
+    mock.heldMessages.set('r79', stored as never)
 
     const replay = [
       { type: 'user_message', sessionId: 'r79', seq: 21, text: 'L21' },
@@ -210,8 +210,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('history stands first, and an event for the same row that follows is never drawn twice', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('q79', sessionInfo('q79'))
-    mock.messages.set('q79', [
+    mock.heldSessions.set('q79', sessionInfo('q79'))
+    mock.heldMessages.set('q79', [
       ...rows('q79', 8),
       { sessionId: 'q79', seq: 9, role: 'system', kind: 'tool_call', payload: { callId: 'c9', summary: { tool: 'Read', title: 'T9' } }, ts: 9 },
       { sessionId: 'q79', seq: 10, role: 'system', kind: 'marker', payload: { type: 'compaction', sessionId: 'q79', failed: false }, ts: 10 },
@@ -231,15 +231,15 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a streaming message is never truncated by merging with history — the screen version is longer than the stored text', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('s79', sessionInfo('s79'))
-    mock.messages.set('s79', rows('s79', 10))
+    mock.heldSessions.set('s79', sessionInfo('s79'))
+    mock.heldMessages.set('s79', rows('s79', 10))
     await useStore.getState().attach(mock)
     mock.emit(delta('s79', 'Hel'))
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = real(...args)
       await gate
       return page
@@ -247,16 +247,16 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('s79')
     mock.emit(delta('s79', 'lo'))
     release()
-    mock.agents.loadMessages = real
+    mock.messages.load = real
 
     expect(await readAll('s79')).toEqual([...L(10), 'Hello'])
   })
 
   it('a tail (a sent message and an image numbered, an error not) already in history shows only once, and an approval row stays in its own place', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('e79', sessionInfo('e79'))
-    mock.sessions.set('e79-other', sessionInfo('e79-other'))
-    mock.messages.set('e79', rows('e79', 5))
+    mock.heldSessions.set('e79', sessionInfo('e79'))
+    mock.heldSessions.set('e79-other', sessionInfo('e79-other'))
+    mock.heldMessages.set('e79', rows('e79', 5))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('e79-other')
 
@@ -265,7 +265,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().send('e79', 'Hi')
     mock.emit({ type: 'message_image', sessionId: 'e79', mime: 'image/png', data: 'aWJs' } as never)
     const error = { type: 'error', sessionId: 'e79', error: { code: 'internal', message: 'boom', retryable: false } }
-    mock.messages.get('e79')!.push({ sessionId: 'e79', seq: 10, role: 'system', kind: 'marker', payload: error, ts: 10 })
+    mock.heldMessages.get('e79')!.push({ sessionId: 'e79', seq: 10, role: 'system', kind: 'marker', payload: error, ts: 10 })
     useStore.getState().dispatchEvent(error as NormalizedEvent)
     expect(useStore.getState().chat['e79']!.map((i) => i.storedSeq)).toEqual([6, 8, 9, undefined])
 
@@ -288,8 +288,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a message that started with an unstored, unnumbered empty chunk still receives the stored number of the chunk that follows — it is never duplicated when merging', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('d79', sessionInfo('d79'))
-    mock.messages.set('d79', rows('d79', 3))
+    mock.heldSessions.set('d79', sessionInfo('d79'))
+    mock.heldMessages.set('d79', rows('d79', 3))
     await useStore.getState().attach(mock)
 
     useStore.getState().dispatchEvent(delta('d79', ''))
@@ -301,9 +301,9 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('when trimming the window, the cursor is still the stored number even if the top row is a live one', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('t79', sessionInfo('t79'))
-    mock.sessions.set('t79-other', sessionInfo('t79-other'))
-    mock.messages.set('t79', rows('t79', 120))
+    mock.heldSessions.set('t79', sessionInfo('t79'))
+    mock.heldSessions.set('t79-other', sessionInfo('t79-other'))
+    mock.heldMessages.set('t79', rows('t79', 120))
     await useStore.getState().attach(mock)
     await openBigFirst(mock, 't79-big')
     useStore.getState().focusSession('t79')
@@ -322,8 +322,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a session that is never on screen does not keep every event it receives', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('off-bg', sessionInfo('off-bg'))
-    mock.sessions.set('off-seen', sessionInfo('off-seen'))
+    mock.heldSessions.set('off-bg', sessionInfo('off-bg'))
+    mock.heldSessions.set('off-seen', sessionInfo('off-seen'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('off-seen')
 
@@ -345,7 +345,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('the conversation on screen is cut to its window while its view is at the bottom, and keeps what arrives once the person scrolled up', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('on-read', sessionInfo('on-read'))
+    mock.heldSessions.set('on-read', sessionInfo('on-read'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-read')
     await vi.waitFor(() => expect(useStore.getState().history['on-read']).toBeDefined())
@@ -362,12 +362,12 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a long run of tool calls on screen keeps the rows above it, and the cut comes once enough is said after it', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('on-tools', sessionInfo('on-tools'))
-    mock.messages.set('on-tools', rows('on-tools', 80))
+    mock.heldSessions.set('on-tools', sessionInfo('on-tools'))
+    mock.heldMessages.set('on-tools', rows('on-tools', 80))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-tools')
     expect(await readAll('on-tools')).toEqual(L(80))
-    const pages = vi.spyOn(mock.agents, 'loadMessages')
+    const pages = vi.spyOn(mock.messages, 'load')
 
     for (let i = 81; i <= 380; i++) {
       mock.emit({ sessionId: 'on-tools', type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}`, paths: [] } })
@@ -383,12 +383,12 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a cut that takes the question keeps it as the question above the window, with no call and no gap, through every later cut', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('on-ask', sessionInfo('on-ask'))
+    mock.heldSessions.set('on-ask', sessionInfo('on-ask'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-ask')
     await vi.waitFor(() => expect(useStore.getState().history['on-ask']).toBeDefined())
     await useStore.getState().send('on-ask', 'Fix the build')
-    const asks = vi.spyOn(mock.agents, 'loadMessages')
+    const asks = vi.spyOn(mock.messages, 'load')
     const asked = () => {
       const st = useStore.getState()
       return [st.askBefore['on-ask']?.beforeSeq === st.history['on-ask']?.oldestSeq, st.askBefore['on-ask']?.row]
@@ -404,8 +404,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a jump to an old row of the conversation on screen is not undone by the next event, and the next one after the reader moves on cuts it', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('on-hit', sessionInfo('on-hit'))
-    mock.messages.set('on-hit', rows('on-hit', 150))
+    mock.heldSessions.set('on-hit', sessionInfo('on-hit'))
+    mock.heldMessages.set('on-hit', rows('on-hit', 150))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-hit')
     expect(await readAll('on-hit')).toEqual(L(150))
@@ -422,8 +422,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
   it('grid panels at the bottom are cut, the focused one among them, and a panel scrolled up keeps its rows', async () => {
     const mock = new MockPlatform()
     for (const id of ['g-a', 'g-b', 'g-c']) {
-      mock.sessions.set(id, sessionInfo(id))
-      mock.messages.set(id, rows(id, 150))
+      mock.heldSessions.set(id, sessionInfo(id))
+      mock.heldMessages.set(id, rows(id, 150))
     }
     await useStore.getState().attach(mock)
     useStore.setState({
@@ -447,16 +447,16 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('the conversation on screen is not cut while a page of its history is on the way, and is once the page has landed', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('on-paging', sessionInfo('on-paging'))
-    mock.messages.set('on-paging', rows('on-paging', 130))
+    mock.heldSessions.set('on-paging', sessionInfo('on-paging'))
+    mock.heldMessages.set('on-paging', rows('on-paging', 130))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-paging')
     await vi.waitFor(() => expect(useStore.getState().history['on-paging']).toMatchObject({ oldestSeq: 31, more: true }))
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = await real(...args)
       await gate
       return page
@@ -465,7 +465,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     emit(mock, 'on-paging', 131, 190)
     release()
     await paging
-    mock.agents.loadMessages = real
+    mock.messages.load = real
     expect(useStore.getState().chat['on-paging']!.map(line)).toEqual(L(190))
 
     emit(mock, 'on-paging', 191, 191)
@@ -474,9 +474,9 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('an off-screen conversation is not cut while a page of its history is on the way', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('off-paging', sessionInfo('off-paging'))
-    mock.sessions.set('off-paging-other', sessionInfo('off-paging-other'))
-    mock.messages.set('off-paging', rows('off-paging', 130))
+    mock.heldSessions.set('off-paging', sessionInfo('off-paging'))
+    mock.heldSessions.set('off-paging-other', sessionInfo('off-paging-other'))
+    mock.heldMessages.set('off-paging', rows('off-paging', 130))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('off-paging')
     await vi.waitFor(() => expect(useStore.getState().history['off-paging']).toBeDefined())
@@ -485,8 +485,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = await real(...args)
       await gate
       return page
@@ -499,15 +499,15 @@ describe('the cursor for a session where an event arrives before history (#79)',
     }
     release()
     await paging
-    mock.agents.loadMessages = real
+    mock.messages.load = real
 
     expect(useStore.getState().chat['off-paging']!.map(line)).toEqual(L(190))
   })
 
   it('a re-read in the middle of reading back keeps the pages already read, and the cursor with them', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('mid-read', sessionInfo('mid-read'))
-    mock.messages.set('mid-read', rows('mid-read', 350))
+    mock.heldSessions.set('mid-read', sessionInfo('mid-read'))
+    mock.heldMessages.set('mid-read', rows('mid-read', 350))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('mid-read')
     await vi.waitFor(() => expect(useStore.getState().history['mid-read']).toBeDefined())
@@ -515,7 +515,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().loadOlder('mid-read')
     expect(useStore.getState().chat['mid-read']!.map(line)[0]).toBe('L51')
 
-    mock.messages.set('mid-read', rows('mid-read', 351))
+    mock.heldMessages.set('mid-read', rows('mid-read', 351))
     useStore.getState().dispatchEvent({ type: 'history_synced', sessionId: 'mid-read', added: 1 } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().chat['mid-read']!.map(line).at(-1)).toBe('L351'))
 
@@ -526,29 +526,29 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
   it('a page of older rows that lands after a re-read moved the cursor is dropped, leaving no gap', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('raced', sessionInfo('raced'))
-    mock.messages.set('raced', rows('raced', 350))
+    mock.heldSessions.set('raced', sessionInfo('raced'))
+    mock.heldMessages.set('raced', rows('raced', 350))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('raced')
     await vi.waitFor(() => expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 251 }))
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = await real(...args)
       if (args[2] !== undefined) await gate
       return page
     }
     const paging = useStore.getState().loadOlder('raced')
 
-    mock.messages.set('raced', rows('raced', 450))
+    mock.heldMessages.set('raced', rows('raced', 450))
     await useStore.getState().loadHistory('raced')
     expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 351 })
 
     release()
     await paging
-    mock.agents.loadMessages = real
+    mock.messages.load = real
 
     expect(await readAll('raced')).toEqual(L(450))
   })
@@ -557,8 +557,8 @@ describe('the cursor for a session where an event arrives before history (#79)',
     'the focused session under the %s is cut to its window when it was left at the bottom, and keeps everything when left scrolled up',
     async (view) => {
       const mock = new MockPlatform()
-      mock.sessions.set('off-kept', sessionInfo('off-kept'))
-      mock.messages.set('off-kept', rows('off-kept', 150))
+      mock.heldSessions.set('off-kept', sessionInfo('off-kept'))
+      mock.heldMessages.set('off-kept', rows('off-kept', 150))
       await useStore.getState().attach(mock)
       useStore.getState().focusSession('off-kept')
       expect(await readAll('off-kept')).toEqual(L(150))
@@ -599,9 +599,9 @@ describe('an event arriving before history', () => {
 
   it.each(quiet)('even if %s arrives first, clicking that session still shows history', async (_name, ev) => {
     const mock = new MockPlatform()
-    mock.sessions.set('a', sessionInfo('a'))
-    mock.sessions.set('b', sessionInfo('b'))
-    mock.messages.set('b', many('b', 50))
+    mock.heldSessions.set('a', sessionInfo('a'))
+    mock.heldSessions.set('b', sessionInfo('b'))
+    mock.heldMessages.set('b', many('b', 50))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('a')
 
@@ -614,14 +614,14 @@ describe('an event arriving before history', () => {
 
   it('a non-conversation event slipping in mid-read never discards history', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('c', sessionInfo('c'))
-    mock.messages.set('c', many('c', 30))
+    mock.heldSessions.set('c', sessionInfo('c'))
+    mock.heldMessages.set('c', many('c', 30))
     await useStore.getState().attach(mock)
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       await gate
       return real(...args)
     }
@@ -636,7 +636,7 @@ describe('an event arriving before history', () => {
 
   it.each(quiet)('%s never creates an empty slot for an unread session', async (_name, ev) => {
     const mock = new MockPlatform()
-    mock.sessions.set('g', sessionInfo('g'))
+    mock.heldSessions.set('g', sessionInfo('g'))
     await useStore.getState().attach(mock)
 
     mock.emit({ sessionId: 'g', ...ev } as unknown as NormalizedEvent)
@@ -647,9 +647,9 @@ describe('an event arriving before history', () => {
 
   it('clicking a session with an empty slot and no cursor still calls history — no matter where the empty slot came from', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('a', sessionInfo('a'))
-    mock.sessions.set('e', sessionInfo('e'))
-    mock.messages.set('e', many('e', 20))
+    mock.heldSessions.set('a', sessionInfo('a'))
+    mock.heldSessions.set('e', sessionInfo('e'))
+    mock.heldMessages.set('e', many('e', 20))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('a')
 
@@ -661,14 +661,14 @@ describe('an event arriving before history', () => {
 
   it('if the slot is still empty by the time history arrives, history fills it — no matter where the empty slot came from', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('f', sessionInfo('f'))
-    mock.messages.set('f', many('f', 25))
+    mock.heldSessions.set('f', sessionInfo('f'))
+    mock.heldMessages.set('f', many('f', 25))
     await useStore.getState().attach(mock)
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       await gate
       return real(...args)
     }
@@ -682,9 +682,9 @@ describe('an event arriving before history', () => {
 
   it('even when a row already exists on screen, it is merged with history rather than cleared (the promise from 09-09, #79)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('a', sessionInfo('a'))
-    mock.sessions.set('d', sessionInfo('d'))
-    mock.messages.set('d', many('d', 40))
+    mock.heldSessions.set('a', sessionInfo('a'))
+    mock.heldSessions.set('d', sessionInfo('d'))
+    mock.heldMessages.set('d', many('d', 40))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('a')
 
@@ -739,8 +739,8 @@ describe('the question a held window starts below (#2792)', () => {
   ]
 
   async function opened(id: string, mock: MockPlatform) {
-    mock.sessions.set(id, sessionInfo(id))
-    mock.messages.set(id, turn(id, 150))
+    mock.heldSessions.set(id, sessionInfo(id))
+    mock.heldMessages.set(id, turn(id, 150))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession(id)
     await vi.waitFor(() => expect(useStore.getState().history[id]?.more).toBe(true))
@@ -760,8 +760,8 @@ describe('the question a held window starts below (#2792)', () => {
   it('is no question when an older host ignores the role and answers its latest row of any kind', async () => {
     const mock = new MockPlatform()
     const before = await opened('q2', mock)
-    const load = mock.agents.loadMessages
-    vi.spyOn(mock.agents, 'loadMessages').mockImplementation((id, limit, beforeSeq) => load(id, limit, beforeSeq))
+    const load = mock.messages.load
+    vi.spyOn(mock.messages, 'load').mockImplementation(({ sessionId: id, limit, beforeSeq }) => load({ sessionId: id, limit, beforeSeq }))
     await useStore.getState().loadAskBefore('q2', before)
     expect(useStore.getState().askBefore['q2']).toEqual({ beforeSeq: before, row: null })
   })
@@ -769,7 +769,7 @@ describe('the question a held window starts below (#2792)', () => {
   it('a call that failed is asked again the next time, not kept as no question', async () => {
     const mock = new MockPlatform()
     const before = await opened('q4', mock)
-    vi.spyOn(mock.agents, 'loadMessages').mockRejectedValueOnce(new Error('host gone'))
+    vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(new Error('host gone'))
     await useStore.getState().loadAskBefore('q4', before)
     expect(useStore.getState().askBefore['q4']).toBeUndefined()
     await useStore.getState().loadAskBefore('q4', before)
@@ -779,11 +779,9 @@ describe('the question a held window starts below (#2792)', () => {
   it('an answer for a window that has since moved is dropped', async () => {
     const mock = new MockPlatform()
     const before = await opened('q3', mock)
-    const load = mock.agents.loadMessages
+    const load = mock.messages.load
     let answerLate = () => {}
-    vi.spyOn(mock.agents, 'loadMessages').mockImplementationOnce(
-      (...a) => new Promise((done) => { answerLate = () => done(load(...a)) }),
-    )
+    vi.spyOn(mock.messages, 'load').mockImplementationOnce((...a) => new Promise((done) => { answerLate = () => done(load(...a)) }))
     const first = useStore.getState().loadAskBefore('q3', before)
     await useStore.getState().loadAskBefore('q3', 2)
     answerLate()

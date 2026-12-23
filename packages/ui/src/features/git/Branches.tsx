@@ -12,13 +12,13 @@ export function Branches({ projectId }: { projectId: string }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const gitCheckout = useStore((s) => s.gitCheckout)
-  const loaded = useLoad<GitBranch[]>(() => platform.git.branches(projectId), [platform, projectId])
+  const loaded = useLoad<GitBranch[]>(() => platform.git.branches({ projectId }), [platform, projectId])
   const branches = loaded.data ?? null
   const load = () => void loaded.reload()
   const [pending, setPending] = useState<{ branch: string; conflicts: string[] } | null>(null)
 
   const attempt = async (branch: string) => {
-    const dry = await platform.git.checkout(projectId, branch, true)
+    const dry = await platform.git.checkout({ projectId, branch, dryRun: true })
     if (!dry.ok && dry.conflicts.length > 0) {
       setPending({ branch, conflicts: dry.conflicts })
       return

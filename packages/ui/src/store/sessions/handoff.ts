@@ -39,7 +39,7 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     if (!markReplacing(set, get, sessionId, 'handoff')) return
     try {
       try {
-        const { heir } = await s.platform.agents.handoff(sessionId, opts)
+        const { heir } = await s.platform.agents.handoff({ sessionId, ...opts })
         if (!project) {
           set((st) => withHeir(st, heir))
         } else {
@@ -65,7 +65,7 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     const { platform, assistantId } = get()
     if (!platform || !assistantId || !markReplacing(set, get, assistantId, 'reset')) return
     try {
-      const heir = await platform.agents.resetAssistant()
+      const heir = await platform.assistant.reset()
       set((st) => ({ ...withHeir(st, heir), toast: 'The Assistant was reset' }))
     } catch (e) {
       set({ toast: `Reset failed: ${errorMessage(e)}` })
@@ -83,7 +83,7 @@ async function handoffInSteps(
   { tool: heirTool, deleteOld }: { tool: ToolName; deleteOld: boolean },
 ): Promise<void> {
   const sessionId = session.id
-  const record = await platform.agents.exportHandoffRecord(sessionId, heirTool)
+  const record = await platform.agents.exportHandoffRecord({ sessionId, toTool: heirTool })
 
   const sameTool = heirTool === session.tool
   const info = await get().createSession(project.id, {
@@ -105,7 +105,7 @@ async function handoffInSteps(
   }
 
   if (deleteOld) {
-    if (session.starred) await platform.agents.setStarred(sessionId, false)
-    await platform.agents.deleteSession(sessionId, false, true)
+    if (session.starred) await platform.sessions.setStarred({ sessionId, starred: false })
+    await platform.agents.deleteSession({ sessionId, deleteWorktree: false, deleteExternal: true })
   }
 }

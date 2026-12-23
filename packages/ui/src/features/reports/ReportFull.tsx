@@ -25,7 +25,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame(report.id, { hostOrigin: window.location.origin, machine: report.machine }).then(
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine }).then(
       (f) => live && setFrame(f),
       (e: unknown) => live && setFailed(errorMessage(e)),
     )

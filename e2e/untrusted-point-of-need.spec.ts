@@ -9,7 +9,7 @@ async function sessionThatLostTrust(page: Page): Promise<void> {
   await newSession(page, 'alpha')
   await page.evaluate(async () => {
     const m = (window as any).__mock
-    for (const p of m.projectsList) await m.projects.setTrusted(p.id, false)
+    for (const p of m.projectsList) await m.projects.setTrusted({ projectId: p.id, trusted: false })
   })
 }
 

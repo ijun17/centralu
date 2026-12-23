@@ -39,8 +39,8 @@ export function HistorySection({
       const now = Date.now()
       const from = now - DAYS * DAY_MS
       const to = now + 3_600_000
-      return platform.agents
-        .usageHistory({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), groupBy: 'day', by, tool }, machine ?? undefined)
+      return platform.usage
+        .history({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), groupBy: 'day', by, tool, machine })
         .then((history) => ({ from, to, history }))
     },
     [platform, tool, machine, by],

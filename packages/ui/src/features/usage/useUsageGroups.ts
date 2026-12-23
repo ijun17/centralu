@@ -72,7 +72,7 @@ export function useUsageGroups() {
           return { ...all, [key]: { ...g, ...(typeof p === 'function' ? p(g) : p) } }
         })
       void platform.agents
-        .detect(on)
+        .detect({ machine: on })
         .then((read) => {
           const found = machine ? read : withLiveSetups(read, useStore.getState().toolSetups)
           const usable = found.filter((t) => t.installed && t.loggedIn).map((t) => t.name)
@@ -86,21 +86,21 @@ export function useUsageGroups() {
               put(toSnap(r))
               if (r.provisional) {
                 void platform.agents
-                  .usage(tool, on, { settle: true })
+                  .usage({ tool, machine: on, settle: true })
                   .then((s) => put(toSnap(s)))
                   .catch(() => {})
               }
             }
             const ask = how.poll && !how.fresh?.includes(tool) ? { poll: true } : undefined
             void platform.agents
-              .usage(tool, on, ask)
+              .usage({ tool, machine: on, ...ask })
               .then(take)
               .catch((e: unknown) => {
                 failed(errorMessage(e))
                 retries.current.push(
                   setTimeout(() => {
                     void platform.agents
-                      .usage(tool, on, ask)
+                      .usage({ tool, machine: on, ...ask })
                       .then(take)
                       .catch(() => {})
                   }, RETRY_MS),

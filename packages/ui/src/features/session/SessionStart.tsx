@@ -35,7 +35,7 @@ function useToolOffer(projectId: string, tool: string) {
   const platform = useStore((s) => s.platform)
   const machine = useProjectMachine(projectId)
   const found = useLoad(
-    () => (platform ? platform.agents.detect(machine ?? undefined) : Promise.resolve([])),
+    () => (platform ? platform.agents.detect({ machine }) : Promise.resolve([])),
     [platform, machine],
   )
   const list = useLiveTools(found.data ?? null, machine)

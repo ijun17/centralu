@@ -22,8 +22,8 @@ describe('the notification switches live in the host (#1306)', () => {
   it("take the snapshot's copy from a host that answers without them, as before", async () => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, done: false } } as never
-    vi.spyOn(mock.prefs, 'load').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
-    const save = vi.spyOn(mock.prefs, 'save').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
+    vi.spyOn(mock.prefs, 'get').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
+    const save = vi.spyOn(mock.prefs, 'set').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
     await useStore.getState().attach(mock)
     await tick()
     expect(notifyPolicyOf(useStore.getState().prefs)).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
@@ -38,12 +38,12 @@ describe('the notification switches live in the host (#1306)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     await tick()
-    const save = vi.spyOn(mock.prefs, 'save')
+    const save = vi.spyOn(mock.prefs, 'set')
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs), sound: false })
     await tick()
     expect(save).toHaveBeenCalledWith({ notifyPolicy: { sound: false } })
     expect((mock.workspaceSnapshot as { notifyPolicy?: unknown } | null)?.notifyPolicy).toBeUndefined()
-    await mock.prefs.save({ notifyPolicy: { error: false } })
+    await mock.prefs.set({ patch: { notifyPolicy: { error: false } } })
     await tick()
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs), allDone: false })
     await tick()
@@ -58,7 +58,7 @@ describe('the notification switches live in the host (#1306)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     await tick()
-    await mock.prefs.save({ notifyPolicy: { whenFocused: true, approval: false } })
+    await mock.prefs.set({ patch: { notifyPolicy: { whenFocused: true, approval: false } } })
     await tick()
     await tick()
     expect(notifyPolicyOf(useStore.getState().prefs)).toEqual({ ...DEFAULT_NOTIFY_POLICY, whenFocused: true, approval: false })
@@ -69,7 +69,7 @@ describe('the notification switches live in the host (#1306)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     await tick()
-    await mock.prefs.save({ textSize: 1.25 })
+    await mock.prefs.set({ patch: { textSize: 1.25 } })
     await tick()
     await tick()
     expect(useStore.getState().prefs.textSize).toBe(1.25)
@@ -81,13 +81,13 @@ describe('the notification switches live in the host (#1306)', () => {
     await tick()
     let release: () => void = () => {}
     const gate = new Promise<void>((r) => (release = r))
-    const realSave = mock.prefs.save
-    vi.spyOn(mock.prefs, 'save').mockImplementation(async (patch) => {
+    const realSave = mock.prefs.set
+    vi.spyOn(mock.prefs, 'set').mockImplementation(async ({ patch }) => {
       await gate
-      return realSave(patch)
+      return realSave({ patch })
     })
     useStore.getState().setNotifyPolicy({ ...DEFAULT_NOTIFY_POLICY, sound: false })
-    const load = vi.spyOn(mock.prefs, 'load')
+    const load = vi.spyOn(mock.prefs, 'get')
     await useStore.getState().refreshPrefs()
     expect(load).not.toHaveBeenCalled()
     expect(notifyPolicyOf(useStore.getState().prefs).sound).toBe(false)
@@ -105,10 +105,10 @@ describe('the notification switches live in the host (#1306)', () => {
     await tick()
     let release: () => void = () => {}
     const gate = new Promise<void>((r) => (release = r))
-    const realSave = mock.prefs.save
-    vi.spyOn(mock.prefs, 'save').mockImplementation(async (patch) => {
+    const realSave = mock.prefs.set
+    vi.spyOn(mock.prefs, 'set').mockImplementation(async ({ patch }) => {
       await gate
-      return realSave(patch)
+      return realSave({ patch })
     })
     const saving = useStore.getState().setPrefs({ foldedGroups: ['session:a'] })
     const savingTwo = useStore.getState().setPrefs({ foldedGroups: ['session:a', 'session:b'] })

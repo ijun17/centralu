@@ -43,10 +43,10 @@ export function useToolSetupActions(tool: ToolName, machine: MachineRef | null |
   return {
     busy,
     error,
-    install: () => run(() => platform.agents.installTool(tool, machine ?? undefined)),
-    cancelInstall: () => run(() => platform.agents.cancelInstallTool(tool, machine ?? undefined)),
-    signIn: () => run(() => platform.agents.signInTool(tool)),
-    cancelSignIn: () => run(() => platform.agents.cancelSignInTool(tool)),
+    install: () => run(() => platform.agents.installTool({ tool, machine })),
+    cancelInstall: () => run(() => platform.agents.cancelInstallTool({ tool, machine })),
+    signIn: () => run(() => platform.agents.signIn({ tool })),
+    cancelSignIn: () => run(() => platform.agents.cancelSignIn({ tool })),
     openVerify: (uri: string) => void platform.system.openUrl(uri).catch((e: unknown) => setError(loadErrorText(e))),
   }
 }

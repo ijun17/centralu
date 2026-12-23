@@ -141,7 +141,7 @@ export function ArchiveRunReader({ run, onBack }: { run: TrashedRun; onBack: () 
   const page = useCallback(
     (beforeSeq?: number) => {
       platform.trash
-        .readRun(run.runId, PAGE, beforeSeq, run.machine)
+        .readRun({ runId: run.runId, limit: PAGE, beforeSeq, machine: run.machine })
         .then((r) => {
           if (beforeSeq === undefined) setHead({ request: r.request, answer: r.answer, ...(r.output !== undefined ? { output: r.output } : {}) })
           setItems((cur) => [...messagesToChat(r.messages), ...(beforeSeq === undefined ? [] : (cur ?? []))])

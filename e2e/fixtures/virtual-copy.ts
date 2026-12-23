@@ -11,7 +11,7 @@ async function openFile(page: Page, names: string[]) {
   await page.evaluate((files) => {
     const m = (window as any).__mock
     m.fsState.entries[''] = files.map((name) => ({ name, path: name, isDir: false, ignored: false }))
-    m.fs.readFile = async (_root: string, path: string) => {
+    m.fs.readFile = async ({ path }: { path: string }) => {
       const text = Array.from({ length: 200 }, (_, i) => `${path} line ${i}`).join('\n')
       return { text, truncated: false, binary: false, bytes: text.length }
     }

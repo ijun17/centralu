@@ -31,7 +31,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     const platform = get().platform
     if (!platform) return false
     try {
-      const res = await platform.agents.resumeSession(sessionId)
+      const res = await platform.agents.resumeSession({ sessionId })
       set(
         ifSessionStill(sessionId, (s, cur) => ({
           sessions: { ...s.sessions, [sessionId]: { ...cur, live: res.resumed } },
@@ -54,7 +54,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
 
     await withResuming(set, sessionId, async () => {
       try {
-        const res = await platform.agents.resumeSession(sessionId)
+        const res = await platform.agents.resumeSession({ sessionId })
         set(
           ifSessionStill(sessionId, (st, cur) => ({
             sessions: { ...st.sessions, [sessionId]: { ...cur, live: res.resumed } },
@@ -83,7 +83,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     if (!platform || get().resuming[sessionId]) return false
     set((s) => ({ resuming: { ...s.resuming, [sessionId]: true } }))
     try {
-      const r = await platform.agents.restartSession(sessionId)
+      const r = await platform.agents.restartSession({ sessionId })
       set(
         ifSessionStill(sessionId, (s, cur) => ({
           sessions: { ...s.sessions, [sessionId]: { ...cur, live: r.resumed } },
@@ -105,7 +105,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
   async interrupt(sessionId) {
     set((s) => ({ stopping: { ...s.stopping, [sessionId]: { turn: s.workingSince[sessionId] } } }))
     try {
-      await get().platform!.agents.interrupt(sessionId)
+      await get().platform!.agents.interrupt({ sessionId })
     } catch (err) {
       set((s) => ({ toast: `Could not stop: ${errorMessage(err)}`, stopping: omitKey(s.stopping, sessionId) }))
     }
@@ -113,7 +113,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
 
   async stopBackgroundTask(sessionId, taskId) {
     try {
-      await get().platform!.agents.stopBackgroundTask(sessionId, taskId)
+      await get().platform!.agents.stopBackgroundTask({ sessionId, taskId })
     } catch (err) {
       set({ toast: `Could not stop the task: ${errorMessage(err)}` })
     }
@@ -121,7 +121,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
 
   async clearBackgroundTasks(sessionId) {
     try {
-      await get().platform!.agents.clearBackgroundTasks(sessionId)
+      await get().platform!.agents.clearBackgroundTasks({ sessionId })
     } catch (err) {
       set({ toast: `Could not clear the list: ${errorMessage(err)}` })
     }
@@ -137,7 +137,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     const shown = { tool, model: null, effort: null, verbosity: null, serviceTier: null }
     set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: { ...cur, ...shown } } })))
     try {
-      const info = await platform.agents.switchTool(sessionId, tool)
+      const info = await platform.agents.switchTool({ sessionId, tool })
       if (!last()) return true
       set(ifSessionStill(sessionId, (st, cur) => ({
         sessions: {
@@ -170,7 +170,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      const info = await platform.agents.updateSettings(sessionId, s)
+      const info = await platform.agents.updateSettings({ sessionId, ...s })
       set(ifSessionStill(sessionId, (st, cur) => ({
         sessions: {
           ...st.sessions,

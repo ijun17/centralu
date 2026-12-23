@@ -14,17 +14,17 @@ describe('sidebar group folding (#666)', () => {
   it('a fold is saved through the screen preferences and survives a restart', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-save')
-    for (const id of ['g-a', 'g-b']) mock.sessions.set(id, sessionInfo(id, { projectId: a.id }))
+    for (const id of ['g-a', 'g-b']) mock.heldSessions.set(id, sessionInfo(id, { projectId: a.id }))
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded(['session:g-a', 'session:g-b'], true)
     useStore.getState().setGroupsFolded(['session:g-a'], true)
     await tick()
     expect(folded()).toEqual(['session:g-a', 'session:g-b'])
-    expect((await mock.prefs.load()).foldedGroups).toEqual(['session:g-a', 'session:g-b'])
+    expect((await mock.prefs.get()).foldedGroups).toEqual(['session:g-a', 'session:g-b'])
 
     useStore.getState().setGroupsFolded(['session:g-a'], false)
     await tick()
-    expect((await mock.prefs.load()).foldedGroups).toEqual(['session:g-b'])
+    expect((await mock.prefs.get()).foldedGroups).toEqual(['session:g-b'])
 
     useStore.setState({ prefs: { ...useStore.getState().prefs, foldedGroups: [] } })
     await useStore.getState().attach(mock)
@@ -34,7 +34,7 @@ describe('sidebar group folding (#666)', () => {
   it('a save that fails is said and undone, and keeps no stale fold', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    mock.prefs.save = async () => {
+    mock.prefs.set = async () => {
       throw new Error('disk full')
     }
     useStore.getState().setGroupsFolded(['session:a'], true)
@@ -47,9 +47,9 @@ describe('sidebar group folding (#666)', () => {
   it('picking a hidden child unfolds its parent’s group, and an app session its app’s', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-go')
-    mock.sessions.set('g-parent', sessionInfo('g-parent', { projectId: a.id }))
-    mock.sessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent', askedBy: 'g-parent' } as never))
-    mock.sessions.set('g-app', sessionInfo('g-app', { projectId: a.id, appId: 'slider' }))
+    mock.heldSessions.set('g-parent', sessionInfo('g-parent', { projectId: a.id }))
+    mock.heldSessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent', askedBy: 'g-parent' } as never))
+    mock.heldSessions.set('g-app', sessionInfo('g-app', { projectId: a.id, appId: 'slider' }))
     mock.setExternalApps([
       { appId: 'slider', projectId: a.id, dir: '/tmp/group-go/.centralu/apps/slider', name: 'Slider', version: '0.1.0', description: null, home: 'home', trusted: true, status: 'stopped', error: null, warnings: [] } as never,
     ])
@@ -62,14 +62,14 @@ describe('sidebar group folding (#666)', () => {
     useStore.getState().focusSession('g-app')
     expect(folded()).toEqual(['session:unrelated'])
     await tick()
-    expect((await mock.prefs.load()).foldedGroups).toEqual(['session:unrelated'])
+    expect((await mock.prefs.get()).foldedGroups).toEqual(['session:unrelated'])
   })
 
   it('picking a child started on another machine opens its own project, and leaves its parent’s project and children folded', async () => {
     const mock = new MockPlatform()
     const hub = await trustedProject(mock,'/tmp/group-hub')
-    mock.sessions.set('g-hub-parent', sessionInfo('g-hub-parent', { projectId: hub.id }))
-    mock.sessions.set('m1.g-far', sessionInfo('m1.g-far', { projectId: 'm1.p-far', machine: 'm1', askedBy: 'g-hub-parent' } as never))
+    mock.heldSessions.set('g-hub-parent', sessionInfo('g-hub-parent', { projectId: hub.id }))
+    mock.heldSessions.set('m1.g-far', sessionInfo('m1.g-far', { projectId: 'm1.p-far', machine: 'm1', askedBy: 'g-hub-parent' } as never))
     await useStore.getState().attach(mock)
     useStore.setState({ foldedProjects: [hub.id, 'm1.p-far'] })
     useStore.getState().setGroupsFolded(['session:g-hub-parent'], true)
@@ -83,8 +83,8 @@ describe('sidebar group folding (#666)', () => {
   it('picking a session of a place opens the project here it was made of and its starter’s group (#2677)', async () => {
     const mock = new MockPlatform()
     const hub = await trustedProject(mock, '/tmp/group-place')
-    mock.sessions.set('g-place-parent', sessionInfo('g-place-parent', { projectId: hub.id }))
-    mock.sessions.set('m1.g-place', sessionInfo('m1.g-place', { projectId: 'm1.pl', machine: 'm1', askedBy: 'g-place-parent' }))
+    mock.heldSessions.set('g-place-parent', sessionInfo('g-place-parent', { projectId: hub.id }))
+    mock.heldSessions.set('m1.g-place', sessionInfo('m1.g-place', { projectId: 'm1.pl', machine: 'm1', askedBy: 'g-place-parent' }))
     await useStore.getState().attach(mock)
     const place = { ...hub, id: 'm1.pl', machine: 'm1', placeOf: { hubId: 'hub', projectId: hub.id } }
     useStore.setState({ projects: { ...useStore.getState().projects, [place.id]: place }, foldedProjects: [hub.id, 'm1.other'] })
@@ -99,7 +99,7 @@ describe('sidebar group folding (#666)', () => {
   it('a removed app does not claim the session, so its fold opens nothing', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-gone')
-    mock.sessions.set('g-orphan', sessionInfo('g-orphan', { projectId: a.id, appId: 'removed' }))
+    mock.heldSessions.set('g-orphan', sessionInfo('g-orphan', { projectId: a.id, appId: 'removed' }))
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded([`app:${a.id}/removed`], true)
 
@@ -111,8 +111,8 @@ describe('sidebar group folding (#666)', () => {
   it('a pick made by clicking a grid panel (reveal: false) leaves a group folded', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-grid')
-    mock.sessions.set('g-parent', sessionInfo('g-parent', { projectId: a.id }))
-    mock.sessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent' }))
+    mock.heldSessions.set('g-parent', sessionInfo('g-parent', { projectId: a.id }))
+    mock.heldSessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent' }))
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded(['session:g-parent'], true)
 
@@ -125,7 +125,7 @@ describe('sidebar group folding (#666)', () => {
   it('a deleted session takes its fold with it, saved too', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-del')
-    for (const id of ['g-parent', 'g-other']) mock.sessions.set(id, sessionInfo(id, { projectId: a.id }))
+    for (const id of ['g-parent', 'g-other']) mock.heldSessions.set(id, sessionInfo(id, { projectId: a.id }))
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded(['session:g-parent', 'session:g-other'], true)
 
@@ -133,21 +133,21 @@ describe('sidebar group folding (#666)', () => {
     await tick()
 
     expect(folded()).toEqual(['session:g-other'])
-    expect((await mock.prefs.load()).foldedGroups).toEqual(['session:g-other'])
+    expect((await mock.prefs.get()).foldedGroups).toEqual(['session:g-other'])
   })
 
   it('the first attach drops folds of groups that are gone, and keeps what it cannot judge', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-stale')
-    mock.sessions.set('g-live', sessionInfo('g-live', { projectId: a.id }))
+    mock.heldSessions.set('g-live', sessionInfo('g-live', { projectId: a.id }))
     const stale = Array.from({ length: 496 }, (_, i) => `session:gone-${i}`)
-    await mock.prefs.save({ foldedGroups: [...stale, 'session:g-live', 'session:m1.far', 'app:m1:_user/far', `app:${a.id}/removed`] })
+    await mock.prefs.set({ patch: { foldedGroups: [...stale, 'session:g-live', 'session:m1.far', 'app:m1:_user/far', `app:${a.id}/removed`] } })
 
     await useStore.getState().attach(mock)
     await tick()
 
     expect(folded()).toEqual(['session:g-live', 'session:m1.far', 'app:m1:_user/far', `app:${a.id}/removed`])
-    expect((await mock.prefs.load()).foldedGroups).toEqual(folded())
+    expect((await mock.prefs.get()).foldedGroups).toEqual(folded())
   })
 
   it('a removed app takes its fold with it, but an empty list does not condemn them all', async () => {
@@ -173,9 +173,9 @@ describe('sidebar group folding (#666)', () => {
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded(['session:a'], true)
     await tick()
-    const save = mock.prefs.save
-    mock.prefs.save = async (patch) => {
-      const { foldedGroups: _unknown, ...known } = await save(patch)
+    const save = mock.prefs.set
+    mock.prefs.set = async ({ patch }) => {
+      const { foldedGroups: _unknown, ...known } = await save({ patch })
       return known as never
     }
 
@@ -190,7 +190,7 @@ describe('sidebar group folding (#666)', () => {
     await useStore.getState().attach(mock)
     const was = useStore.getState().prefs.sessionTools
     const fails: ((e: Error) => void)[] = []
-    mock.prefs.save = () => new Promise((_, reject) => fails.push(reject))
+    mock.prefs.set = () => new Promise((_, reject) => fails.push(reject))
 
     const saving = useStore.getState().setPrefs({ sessionTools: !was, textSize: 1.2 })
     expect(useStore.getState().prefs).toMatchObject({ sessionTools: !was, textSize: 1.2 })
@@ -205,9 +205,9 @@ describe('sidebar group folding (#666)', () => {
   it('a setting whose answer was written before a fold was saved does not bring the old folds back', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const save = mock.prefs.save
+    const save = mock.prefs.set
     let answer: (v: unknown) => void = () => {}
-    mock.prefs.save = (patch) => (patch.sessionTools === undefined ? save(patch) : new Promise((r) => (answer = r)) as never)
+    mock.prefs.set = ({ patch }) => (patch.sessionTools === undefined ? save({ patch }) : new Promise((r) => (answer = r)) as never)
 
     const pending = useStore.getState().setPrefs({ sessionTools: false })
     useStore.getState().setGroupsFolded(['session:a'], true)
@@ -223,7 +223,7 @@ describe('sidebar group folding (#666)', () => {
     useStore.getState().setGroupsFolded(['session:a'], true)
     await tick()
     let fail: (e: Error) => void = () => {}
-    mock.prefs.save = () => new Promise((_, reject) => (fail = reject))
+    mock.prefs.set = () => new Promise((_, reject) => (fail = reject))
     useStore.getState().setGroupsFolded(['session:b'], true)
     useStore.setState((s) => ({ prefs: { ...s.prefs, foldedGroups: [...s.prefs.foldedGroups] } }))
 
@@ -238,7 +238,7 @@ describe('sidebar group folding (#666)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     const fails: ((e: Error) => void)[] = []
-    mock.prefs.save = () => new Promise((_, reject) => fails.push(reject))
+    mock.prefs.set = () => new Promise((_, reject) => fails.push(reject))
     useStore.getState().setGroupsFolded(['session:b'], true)
     useStore.getState().setGroupsFolded(['session:b'], false)
     useStore.getState().setGroupsFolded(['session:b'], true)
@@ -283,7 +283,7 @@ describe('sidebar folding (#205)', () => {
   it('a revived session leaves its folded project folded, and a save mid-revival does not erase the fold', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/fold-restore')
-    mock.sessions.set('fold-r1', sessionInfo('fold-r1', { projectId: a.id }))
+    mock.heldSessions.set('fold-r1', sessionInfo('fold-r1', { projectId: a.id }))
     mock.workspaceSnapshot = { focusedSessionId: 'fold-r1', foldedProjects: [a.id] } as never
 
     await useStore.getState().attach(mock)
@@ -298,7 +298,7 @@ describe('sidebar folding (#205)', () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/fold-go')
     const b = await trustedProject(mock,'/tmp/fold-stay')
-    mock.sessions.set('fold-g1', sessionInfo('fold-g1', { projectId: a.id }))
+    mock.heldSessions.set('fold-g1', sessionInfo('fold-g1', { projectId: a.id }))
     await useStore.getState().attach(mock)
     useStore.getState().toggleProjectFold(a.id)
     useStore.getState().toggleProjectFold(b.id)
@@ -313,7 +313,7 @@ describe('sidebar folding (#205)', () => {
   it('a pick made by clicking a grid panel (reveal: false) does not unfold a folded project', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/fold-grid')
-    mock.sessions.set('fold-q1', sessionInfo('fold-q1', { projectId: a.id }))
+    mock.heldSessions.set('fold-q1', sessionInfo('fold-q1', { projectId: a.id }))
     await useStore.getState().attach(mock)
     useStore.getState().toggleProjectFold(a.id)
 
@@ -367,7 +367,7 @@ describe('sidebar folding (#205)', () => {
     await useStore.getState().attach(mock)
     useStore.setState((s) => ({ projects: { ...s.projects, [a.id]: { ...s.projects[a.id]!, machine: 'm1' } }, machines: { ...s.machines, m1: { ...s.machines.m1!, id: 'm1', name: 'Remote box' } } }))
     mock.folderTrash = { folder: 'stayed', reason: 'something there still holds it' }
-    const removed = vi.spyOn(mock.projects, 'remove')
+    const removed = vi.spyOn(mock.projects, 'delete')
 
     await useStore.getState().deleteProject(a.id, true)
 
@@ -390,7 +390,7 @@ describe('sidebar folding (#205)', () => {
   it('a deleted project takes what was kept for it and its sessions along', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/kept-gone')
-    mock.sessions.set('kept-s', sessionInfo('kept-s', { projectId: a.id }))
+    mock.heldSessions.set('kept-s', sessionInfo('kept-s', { projectId: a.id }))
     await useStore.getState().attach(mock)
     useStore.setState((s) => ({
       gitEpoch: { ...s.gitEpoch, [a.id]: 3 },
@@ -433,14 +433,14 @@ describe('project screen arrangement (#203)', () => {
   it('no save made while restoring writes an empty arrangement over the stored one', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/arr-restore')
-    mock.sessions.set('arr-r1', sessionInfo('arr-r1', { projectId: a.id }))
+    mock.heldSessions.set('arr-r1', sessionInfo('arr-r1', { projectId: a.id }))
     const saved = { [a.id]: { panels: ['session:arr-r1'] } }
     mock.workspaceSnapshot = { focusedSessionId: 'arr-r1', projectPanels: saved } as never
     const written: unknown[] = []
     const save = mock.workspace.save
-    mock.workspace.save = async (snap) => {
+    mock.workspace.save = async ({ layout: snap }) => {
       written.push((snap as { projectPanels?: unknown }).projectPanels)
-      return save(snap)
+      return save({ layout: snap })
     }
 
     await useStore.getState().attach(mock)
@@ -456,7 +456,7 @@ describe('project screen arrangement (#203)', () => {
     async (edit) => {
       const mock = new MockPlatform()
       const project = await trustedProject(mock,`/tmp/arr-offline-edit-${edit}`)
-      for (const id of ['a', 'b', 'c']) mock.sessions.set(id, sessionInfo(id, { projectId: project.id }))
+      for (const id of ['a', 'b', 'c']) mock.heldSessions.set(id, sessionInfo(id, { projectId: project.id }))
       const saved = { panels: ['session:a', 'app:offline', 'session:b'] }
       mock.workspaceSnapshot = { projectPanels: { [project.id]: saved } } as never
       await useStore.getState().attach(mock)
@@ -481,17 +481,17 @@ describe('project screen arrangement (#203)', () => {
   it('explicit session deletion removes its panel without discarding unavailable apps, and trash restore does not re-add it', async () => {
     const mock = new MockPlatform()
     const project = await trustedProject(mock,'/tmp/arr-trash-signal')
-    mock.sessions.set('kept', sessionInfo('kept', { projectId: project.id }))
-    mock.sessions.set('deleted', sessionInfo('deleted', { projectId: project.id }))
+    mock.heldSessions.set('kept', sessionInfo('kept', { projectId: project.id }))
+    mock.heldSessions.set('deleted', sessionInfo('deleted', { projectId: project.id }))
     useStore.getState().arrangeProject(project.id, { panels: ['session:kept', 'app:offline', 'session:deleted'] })
     mock.workspaceSnapshot = { projectPanels: useStore.getState().projectPanels } as never
     await useStore.getState().attach(mock)
-    mock.sessions.delete('deleted')
+    mock.heldSessions.delete('deleted')
     mock.emit({ type: 'session_deleted', sessionId: 'deleted' })
     await tick()
     expect(useStore.getState().projectPanels[project.id]?.panels).toEqual(['session:kept', 'app:offline'])
     expect(stored(mock)?.[project.id]).toMatchObject({ panels: ['session:kept', 'app:offline'] })
-    mock.sessions.set('deleted', sessionInfo('deleted', { projectId: project.id }))
+    mock.heldSessions.set('deleted', sessionInfo('deleted', { projectId: project.id }))
     await useStore.getState().attach(mock)
     expect(useStore.getState().projectPanels[project.id]?.panels).toEqual(['session:kept', 'app:offline'])
   })
@@ -583,7 +583,7 @@ describe('the workspace snapshot has a single writer (U7)', () => {
 
   it('hiding ignored files survives the next run — a way of viewing belongs to the person', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('si-s1', sessionInfo('si-s1'))
+    mock.heldSessions.set('si-s1', sessionInfo('si-s1'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('si-s1')
 
@@ -599,7 +599,7 @@ describe('the workspace snapshot has a single writer (U7)', () => {
 
   it('a setting absent from the snapshot is left at its default — never having chosen is different from having turned it off', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('si-s2', sessionInfo('si-s2'))
+    mock.heldSessions.set('si-s2', sessionInfo('si-s2'))
     mock.workspaceSnapshot = { focusedSessionId: 'si-s2', panelOpen: true }
 
     useStore.setState({ showIgnored: true })
@@ -612,7 +612,7 @@ describe('the workspace snapshot has a single writer (U7)', () => {
 describe('view restoration', () => {
   it('closed in the grid, it comes back in the grid — session restoration cannot overwrite it', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('vw-s1', sessionInfo('vw-s1'))
+    mock.heldSessions.set('vw-s1', sessionInfo('vw-s1'))
     mock.workspaceSnapshot = { focusedSessionId: 'vw-s1', view: 'grid' }
 
     await useStore.getState().attach(mock)
@@ -656,8 +656,8 @@ describe('view restoration', () => {
 
   it('a snapshot that cannot be read opens the Assistant, but not over the intro of a window with nothing yet', async () => {
     const mock = new MockPlatform()
-    const prefs = await mock.prefs.load()
-    mock.prefs.load = async () => prefs
+    const prefs = await mock.prefs.get()
+    mock.prefs.get = async () => prefs
     mock.workspace.load = async () => {
       throw Object.assign(new Error('RPC timed out: workspace.load'), { code: 'timeout', retryable: true })
     }
@@ -668,7 +668,7 @@ describe('view restoration', () => {
 
     useStore.setState({ view: 'focus', introSeen: false, projects: {}, sessions: {} })
     const fresh = new MockPlatform()
-    fresh.prefs.load = async () => prefs
+    fresh.prefs.get = async () => prefs
     fresh.workspace.load = mock.workspace.load
     await useStore.getState().attach(fresh)
     expect(useStore.getState()).toMatchObject({ view: 'focus', introSeen: false })
@@ -690,7 +690,7 @@ describe('restoring the workspace saves nothing until it is done', () => {
   it('settings turned off stay off across two launches, even the ones restored last', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-late')
-    mock.sessions.set('late-r1', sessionInfo('late-r1', { projectId: p.id }))
+    mock.heldSessions.set('late-r1', sessionInfo('late-r1', { projectId: p.id }))
     mock.workspaceSnapshot = {
       focusedSessionId: 'late-r1',
       panelWidth: 300,
@@ -722,7 +722,7 @@ describe('restoring the workspace saves nothing until it is done', () => {
   it('an old snapshot that still carries the control rail\'s width loads in full, and the next save drops it (#97)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-rail')
-    mock.sessions.set('rail-r1', sessionInfo('rail-r1', { projectId: p.id }))
+    mock.heldSessions.set('rail-r1', sessionInfo('rail-r1', { projectId: p.id }))
     const policy: NotifyPolicy = { ...DEFAULT_NOTIFY_POLICY, sound: !DEFAULT_NOTIFY_POLICY.sound }
     mock.workspaceSnapshot = {
       focusedSessionId: 'rail-r1',
@@ -766,7 +766,7 @@ describe('restoring the workspace saves nothing until it is done', () => {
   it('a save made while attach is still reading its lists does not write over the stored snapshot (#2220)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-lists')
-    await mock.workspace.save({ focusedSessionId: null, view: 'grid', foldedProjects: [p.id], sidebarWidth: 301 } as never)
+    await mock.workspace.save({ layout: { focusedSessionId: null, view: 'grid', foldedProjects: [p.id], sidebarWidth: 301 } as never })
     const list = mock.apps.list.bind(mock.apps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
@@ -794,8 +794,8 @@ describe('restoring the workspace saves nothing until it is done', () => {
   it('the host connecting while attach reads its lists does not start a second read of the snapshot (#2220)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-connect')
-    mock.sessions.set('rc-s1', sessionInfo('rc-s1', { projectId: p.id }))
-    await mock.workspace.save({ focusedSessionId: 'rc-s1', view: 'grid', foldedProjects: [p.id] } as never)
+    mock.heldSessions.set('rc-s1', sessionInfo('rc-s1', { projectId: p.id }))
+    await mock.workspace.save({ layout: { focusedSessionId: 'rc-s1', view: 'grid', foldedProjects: [p.id] } as never })
     const list = mock.apps.list.bind(mock.apps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
@@ -840,10 +840,10 @@ describe('a workspace snapshot that could not be read', () => {
 
   it('is said, and a change made meanwhile is not saved over it', async () => {
     const mock = new MockPlatform()
-    await mock.workspace.save(stored)
+    await mock.workspace.save({ layout: stored })
     const load = mock.workspace.load
-    const prefs = await mock.prefs.load()
-    mock.prefs.load = async () => prefs
+    const prefs = await mock.prefs.get()
+    mock.prefs.get = async () => prefs
     mock.workspace.load = async () => {
       throw Object.assign(new Error('RPC timed out: workspace.load'), { code: 'timeout', retryable: true })
     }
@@ -866,10 +866,10 @@ describe('a workspace snapshot that could not be read', () => {
 
   async function failedFirstRead(times: number) {
     const mock = new MockPlatform()
-    await mock.workspace.save(stored)
+    await mock.workspace.save({ layout: stored })
     const load = mock.workspace.load
-    const prefs = await mock.prefs.load()
-    mock.prefs.load = async () => prefs
+    const prefs = await mock.prefs.get()
+    mock.prefs.get = async () => prefs
     let failures = 0
     mock.workspace.load = async () => {
       if (failures < times) {
@@ -988,11 +988,11 @@ describe('a workspace save that fails is sent again', () => {
     const save = mock.workspace.save
     const written: string[][] = []
     let calls = 0
-    mock.workspace.save = async (snap) => {
+    mock.workspace.save = async ({ layout: snap }) => {
       calls++
       if (calls <= times) throw timedOut()
       written.push([...((snap as { foldedProjects?: string[] }).foldedProjects ?? [])])
-      return save(snap)
+      return save({ layout: snap })
     }
     return { written, calls: () => calls }
   }
@@ -1077,10 +1077,10 @@ describe('a workspace save that fails is sent again', () => {
     const written: string[][] = []
     let failFirst!: () => void
     let calls = 0
-    mock.workspace.save = (snap) => {
+    mock.workspace.save = ({ layout: snap }) => {
       if (++calls === 1) return new Promise((_, reject) => (failFirst = () => reject(timedOut())))
       written.push([...((snap as { foldedProjects?: string[] }).foldedProjects ?? [])])
-      return save(snap)
+      return save({ layout: snap })
     }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -1146,9 +1146,9 @@ describe('a workspace save that fails is sent again', () => {
 describe('back and forward between screens (#374)', () => {
   const live = async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('nav-a', sessionInfo('nav-a'))
-    mock.sessions.set('nav-b', sessionInfo('nav-b'))
-    mock.sessions.set('nav-c', sessionInfo('nav-c'))
+    mock.heldSessions.set('nav-a', sessionInfo('nav-a'))
+    mock.heldSessions.set('nav-b', sessionInfo('nav-b'))
+    mock.heldSessions.set('nav-c', sessionInfo('nav-c'))
     mock.externalAppList = [appInfo('slider')]
     useStore.setState({ settingsOpen: false, view: 'focus', focusedApp: null, focusedSessionId: null })
     await useStore.getState().attach(mock)

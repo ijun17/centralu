@@ -42,7 +42,7 @@ export function interruptedSessionTests() {
     await expect
       .poll(() =>
         page.evaluate(
-          (sid) => (((window as any).__mock.messages.get(sid) ?? []) as { role: string; payload: { text?: string } }[]).filter((m) => m.role === 'user').map((m) => m.payload.text),
+          (sid) => (((window as any).__mock.heldMessages.get(sid) ?? []) as { role: string; payload: { text?: string } }[]).filter((m) => m.role === 'user').map((m) => m.payload.text),
           child,
         ),
       )

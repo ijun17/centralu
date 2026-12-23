@@ -218,7 +218,7 @@ async function sessionWithChildren(page: Page): Promise<string> {
   const parent = await newSession(page, 'alpha', 'lead')
   await page.evaluate((p) => {
     const m = (window as any).__mock
-    const base = m.sessions.get(p)
+    const base = m.heldSessions.get(p)
     for (const n of [1, 2, 3]) m.emit({ type: 'session_created', sessionId: `kid-${n}`, session: { ...base, id: `kid-${n}`, name: `kid ${n}`, askedBy: p, parentSessionId: p } })
   }, parent)
   await expect(page.getByTestId('session-row-kid-3')).toBeVisible()
@@ -280,7 +280,7 @@ export function childrenFoldTests() {
 export async function assistantWithChildren(page: Page, opts: { current?: string[]; earlier?: string[] } = { current: ['alpha', 'beta'] }): Promise<Record<string, unknown> & { id: string }> {
   await page.clock.install()
   await setup(page, { projects: ['/tmp/consumer'] })
-  const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
+  const orc = await page.evaluate(async () => (await (window as any).__mock.assistant.get()) as Record<string, unknown>)
   await page.evaluate(
     ([o, current, earlier]) => {
       const add = (name: string, askedBy: string) => {

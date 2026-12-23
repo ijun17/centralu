@@ -652,7 +652,7 @@ test('When a rename fails, the list stays unchanged and the person is told', asy
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
 
   await page.evaluate((sid: string) => {
-    ;(window as any).__mock.sessions.delete(sid)
+    ;(window as any).__mock.heldSessions.delete(sid)
   }, id)
 
   await page.getByTestId(`session-row-${id}`).dblclick()

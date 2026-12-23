@@ -31,8 +31,8 @@ export function machineAutostartTests(): void {
       await page.evaluate(() => {
         const mock = (window as any).__mock
         const real = mock.machines.autostart
-        mock.machines.autostart = async (id: string, on?: boolean) => {
-          const r = await real(id, on)
+        mock.machines.autostart = async ({ machineId: id, on }: { machineId: string; on?: boolean }) => {
+          const r = await real({ machineId: id, on })
           if (!r.autostart.on) return r
           const autostart = { ...r.autostart, linger: false }
           const row = mock.machinesList.find((m: { id: string }) => m.id === id)

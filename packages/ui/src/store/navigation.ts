@@ -120,7 +120,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
     const platform = get().platform
     if (!platform) return 'Not connected'
     try {
-      const done = await platform.reports.remove(id)
+      const done = await platform.desktopFiles.removeReport(id)
       if (!done.supported) return done.reason ?? 'Not supported here'
     } catch (e) {
       if (errorMessage(e) !== REPORT_GONE) return errorMessage(e)
@@ -136,7 +136,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
     const platform = get().platform
     if (!platform) return
     try {
-      const done = await platform.reports.openInBrowser(id)
+      const done = await platform.desktopFiles.openReport(id)
       if (!done.supported) set({ toast: done.reason ?? 'This report cannot be opened here' })
     } catch (e) {
       set({ toast: `Could not open the report: ${errorMessage(e)}` })

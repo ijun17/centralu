@@ -47,12 +47,12 @@ export function FileTree({ projectId }: { projectId: string }) {
   }, [hostResyncs, projectId, refresh])
   useEffect(() => {
     return () => {
-      void platform.fs.watch(projectId, []).catch(() => {})
+      void platform.fs.watch({ projectId, paths: [] }).catch(() => {})
     }
   }, [platform, projectId])
   useEffect(
     () =>
-      platform.agents.subscribe((e) => {
+      platform.events.subscribe((e) => {
         if (e.type === 'fs_changed' && e.projectId === projectId) refresh(...e.dirs)
       }),
     [platform, projectId, refresh],
@@ -135,7 +135,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
     () => ({
       reveal: async (target: MenuTarget) => {
         try {
-          const res = await platform.fs.reveal(projectId, target.path)
+          const res = await platform.desktopFiles.reveal(projectId, target.path)
           if (!res.supported) setToast(res.reason ?? 'Showing files is not available here')
         } catch (e) {
           setToast(`Could not show ${target.name}: ${errorMessage(e)}`)
@@ -143,7 +143,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       },
       trash: async (target: MenuTarget) => {
         try {
-          const res = await platform.fs.trash(projectId, target.path)
+          const res = await platform.desktopFiles.trash(projectId, target.path)
           if (!res.supported) return setToast(res.reason ?? 'Deleting files is not available here')
           refresh(wireParent(target.path))
           setToast(`Moved to Trash: ${target.name} — put it back from there`)
@@ -153,7 +153,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       },
       move: async (from: string, toDir: string) => {
         try {
-          const res = await platform.fs.move(projectId, from, toDir)
+          const res = await platform.fs.move({ projectId, from, toDir })
           if (res.moved) refresh(wireParent(from), toDir)
         } catch (e) {
           setToast(errorMessage(e))
@@ -162,7 +162,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       importFiles: async (files: File[], toDir: string) => {
         for (const file of files) {
           try {
-            await platform.fs.importFile(projectId, toDir, file.name, await readBase64(file))
+            await platform.fs.importFile({ projectId, toDir, name: file.name, dataBase64: await readBase64(file) })
             refresh(toDir)
           } catch (e) {
             setToast(errorMessage(e))
@@ -233,7 +233,7 @@ function Dir({
   const open = defaultOpen
   const stamp = version[path] ?? 0
 
-  const read = useLoad(() => (open ? platform.fs.listDir(projectId, path) : null), [open, platform, projectId, path], [stamp])
+  const read = useLoad(() => (open ? platform.fs.listDir({ projectId, path }) : null), [open, platform, projectId, path], [stamp])
   const entries: FsEntry[] | undefined = read.data
 
   if (!open && depth > 0) return null

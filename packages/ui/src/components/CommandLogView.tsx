@@ -23,16 +23,17 @@ export function CommandLogView({
 
     return mountXterm(el, platform, 'log', { disableStdin: true, scrollback: 5000 }, (term) => {
       const log = logReplay((data) => term.write(data))
-      const offOutput = platform.terminal.onOutput((e) => {
+      const offOutput = platform.events.onTerminalOutput((e) => {
         if (e.terminalId !== runId) return
         log.chunk(e.data)
       })
-      const offExit = platform.terminal.onExit((e) => {
+      const offExit = platform.events.onTerminalExit((e) => {
         if (e.terminalId !== runId) return
         log.exit(e.exitCode)
       })
       void platform.commands
-        .log(projectId, command)
+        .log({ projectId, command })
+        .then((r) => r.run)
         .then((run) => {
           if (!run) return log.fail()
           if (run.runId !== runId) return log.drop()
@@ -41,7 +42,7 @@ export function CommandLogView({
         .catch(() => log.fail())
 
       return {
-        onSize: (cols, rows) => void platform.commands.resize(projectId, command, cols, rows).catch(() => {}),
+        onSize: (cols, rows) => void platform.commands.resize({ projectId, command, cols, rows }).catch(() => {}),
         dispose: () => {
           offOutput()
           offExit()

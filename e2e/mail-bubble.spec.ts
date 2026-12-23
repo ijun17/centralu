@@ -84,7 +84,7 @@ test('A mail to the person can be answered from its bubble while it waits, then 
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
   await expect.poll(() => page.evaluate((id) => (window as any).__store.getState().mail.waiting.some((m: { id: string }) => m.id === id) as boolean, ask)).toBe(false)
 
-  const answer = await page.evaluate((id) => (window as any).__mock.mail.read(id).then((r: any) => r.replies[0].id as string), ask)
+  const answer = await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies[0].id as string), ask)
   await mailLine(page, sid, [answer])
   await expect(bubble(page, answer)).toContainText('From')
   await page.evaluate((s) => (window as any).__store.getState().focusSession(s), other)
@@ -99,7 +99,7 @@ test('A mail answered in the Inbox closes its choices in the conversation (#2985
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?', choices: ['main', 'release'] })
   await mailLine(page, sid, [ask], true)
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeEnabled()
-  await page.evaluate((id) => (window as any).__mock.mail.answer(id, 'neither'), ask)
+  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'neither' }), ask)
   await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Answered')
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
 })
@@ -133,7 +133,7 @@ test('In a narrow window a mail bubble writes its sender in full before the kind
   await page.evaluate(() => {
     const mail = (window as any).__mock.mail
     const peek = mail.peek.bind(mail)
-    mail.peek = async (one: string) => ({ mail: { ...(await peek(one)).mail, kind: 'answer' } })
+    mail.peek = async ({ id: one }: { id: string }) => ({ mail: { ...(await peek({ id: one })).mail, kind: 'answer' } })
   })
   await mailLine(page, sid, [id])
   const name = bubble(page, id).getByTestId('mail-line-session').locator('span').first()

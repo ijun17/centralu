@@ -36,7 +36,7 @@ export function AssistantSkills() {
               data-testid={`delete-skill-${s.name}`}
               onClick={() => {
                 void platform.agents
-                  .deleteAssistantSkill(s.name)
+                  .deleteAssistantSkill({ name: s.name })
                   .then(load)
                   .catch((e: unknown) => setToast(errorMessage(e)))
               }}
@@ -59,7 +59,7 @@ export function AssistantPage() {
   const live = useStore((s) => (s.assistantId ? s.sessions[s.assistantId]?.tool : undefined))
   const chosen = useStore((s) => s.assistantTool)
   const chooseTool = useStore((s) => s.chooseAssistantTool)
-  const peek = useLoad(() => platform.agents.assistantPeek(), [platform], [assistantId])
+  const peek = useLoad(() => platform.assistant.peek(), [platform], [assistantId])
   const [asking, setAsking] = useState<ToolStatus | null>(null)
   const tools = useTools()
 

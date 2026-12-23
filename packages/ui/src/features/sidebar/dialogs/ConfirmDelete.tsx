@@ -30,9 +30,9 @@ export function ConfirmDelete({
   const deletesFile = useDeletesConversationFile(tool)
   const deleteExternal = deletesFile && fileChosen
 
-  const wt = useLoad(() => platform.agents.worktreeStatus(sessionId), [platform, sessionId]).data ?? null
+  const wt = useLoad(() => platform.agents.worktreeStatus({ sessionId }), [platform, sessionId]).data ?? null
   const [deleteWorktree, setDeleteWorktree] = useState(false)
-  const read = useLoad(() => platform.agents.archiveLosses(sessionId), [platform, sessionId]).data
+  const read = useLoad(() => platform.agents.archiveLosses({ sessionId }).then((r) => r.asks), [platform, sessionId]).data
   const [found, setFound] = useState<string[]>([])
   const losses = found.length > 0 ? found : (read ?? [])
   const asking = useRef(false)
