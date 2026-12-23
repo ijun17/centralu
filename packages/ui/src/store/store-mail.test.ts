@@ -341,7 +341,7 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     const send = vi.spyOn(platform.agents, 'send')
     const asked = platform.seedMail({ from: worker, body: 'main or release?', choices: ['main', 'release'] })
     const plain = platform.seedMail({ from: worker, body: 'Anything else?' })
-    const of = (id: string) => ({ id, choices: id === asked ? ['main', 'release'] : undefined })
+    const of = (id: string) => ({ id, sender: worker, choices: id === asked ? ['main', 'release'] : undefined })
     expect(await replyMode(of(asked), useStore.getState().answerMail).send('neither: a hotfix branch')).toBe(true)
     expect(await replyMode(of(plain), useStore.getState().answerMail).send('No')).toBe(true)
     expect(answer.mock.calls).toEqual([

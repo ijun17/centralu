@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { MailItem, MailParty } from '@cc/protocol/client'
+import { closingAttachmentPaths, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
@@ -9,12 +9,13 @@ import { Pill } from '../../components/Pill.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
+import { MailFiles } from './MailFiles.js'
 import { Markdown } from './Markdown.js'
 
 const KIND: Record<NonNullable<MailItem['kind']>, string> = { ask: 'Ask', answer: 'Answer', note: 'Note' }
 
 export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; sent: boolean; arriving: boolean }) {
-  const byPerson = m.sender.kind === 'person'
+  const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
   return (
     <div className={`flex min-w-0 flex-col ${sent ? 'items-start' : 'items-end'} ${arriving ? 'cc-fade' : ''}`} data-testid="mail-line-message" data-mail={m.id} data-sent={sent || undefined}>
       <div className={`min-w-0 max-w-[75%] text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
@@ -28,7 +29,8 @@ export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; 
             {m.kind && `${KIND[m.kind]} · `}<RelativeAge when={m.createdAt} />
           </span>
         </div>
-        <CutBody>{byPerson ? <span className="whitespace-pre-wrap">{m.body}</span> : <Markdown text={m.body} projectRoot={null} />}</CutBody>
+        <CutBody>{byPerson ? <span className="whitespace-pre-wrap">{byPerson.text}</span> : <Markdown text={m.body} projectRoot={null} />}</CutBody>
+        {byPerson && <MailFiles files={byPerson.attachments} sessionId={m.to.sessionId} />}
       </div>
       {m.choices && <Choices mail={m} />}
     </div>

@@ -1,5 +1,5 @@
 import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
-import { isFileDrag, isInternalDrag } from '../files/dragPath.js'
+import { isFileDrag, isInternalDrag, isOsFileDrag } from '../files/dragPath.js'
 
 export type DroppedText = { kind: 'link'; url: string; title: string } | { kind: 'text'; text: string }
 
@@ -54,8 +54,12 @@ export function isOutsideLink(types: readonly string[]): boolean {
   return types.includes('text/uri-list') && !types.includes('Files') && !isInternalDrag(types)
 }
 
-export function composerTakes(types: readonly string[], reply: boolean): boolean {
-  return isTextDrag(types) || (!reply && isFileDrag(types))
+export function composerTakes(types: readonly string[]): boolean {
+  return isTextDrag(types) || isFileDrag(types)
+}
+
+export function replyTakes(types: readonly string[], files: boolean): boolean {
+  return isTextDrag(types) || (files && isOsFileDrag(types))
 }
 
 export function paneTakes(types: readonly string[]): boolean {

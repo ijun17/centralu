@@ -58,7 +58,7 @@ export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string
       <Surface
         as="span"
         ref={box}
-        className="my-1 block h-20 w-full max-w-60"
+        className="my-1 block h-20 w-60 max-w-full"
         data-testid="reply-image-waiting"
         data-path={path}
         aria-label={alt ? `Loading the image ${alt}` : 'Loading an image'}

@@ -43,8 +43,7 @@ export function said(records: Records, from: string, target: MailRow, input: Rep
   const picked = pickedChoice(walked?.ask, target.id, input.choice)
   const text = checkedBody(input.text?.trim() ? input.text : (picked?.text ?? ''))
   const ends = walked?.ends ? walked.ask : null
-  const choice = picked && ends ? picked : undefined
-  return { ends, text, facts: choice ? { choice } : {}, wire: { needsReply: false, replyTo: ends?.id ?? target.id, ends: ends !== null, ...(choice ? { choice: choice.n } : {}) } }
+  return { ends, text, facts: picked ? { choice: picked } : {}, wire: { needsReply: false, replyTo: ends?.id ?? target.id, ends: ends !== null, ...(picked && ends ? { choice: picked.n } : {}) } }
 }
 
 export function asksUnder(records: Records, answerer: string, ended: string): MailRow[] {

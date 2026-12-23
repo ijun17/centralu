@@ -9,9 +9,11 @@ import {
   type Draft,
 } from '../../store/store.js'
 import { approvalCardCovered } from '../approval/approvalKeys.js'
-import { CloseIcon, PlusIcon } from '../../components/icons.jsx'
+import { CloseIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
-import { AttachmentStrip } from './chat-rows/attachments.jsx'
+import { AttachmentStrip } from './attachments.jsx'
+import { pasteFiles, useFileAttach } from './FileAttach.jsx'
+import { AttachButton } from './TextComposer.jsx'
 import { AutocompleteMenu, suggestionId, useAutocomplete, type Suggestion } from './Autocomplete.jsx'
 import { guiCommandFor } from './guiCommands.js'
 import { onFirstLine, onLastLine, sentMessages, stepHistory } from './history.js'
@@ -90,24 +92,15 @@ export const Composer = memo(function Composer({
     [patchDraft, recall],
   )
   const setAttachments = useCallback(
-    (next: ChatAttachment[] | ((prev: ChatAttachment[]) => ChatAttachment[])) => {
-      patchDraft((cur) => ({
-        ...cur,
-        attachments: typeof next === 'function' ? next(cur.attachments) : next,
-      }))
-    },
+    (next: (prev: ChatAttachment[]) => ChatAttachment[]) => patchDraft((cur) => ({ ...cur, attachments: next(cur.attachments) })),
     [patchDraft],
   )
-  const removeAttachment = useCallback(
-    (index: number) => setAttachments((p) => p.filter((_, j) => j !== index)),
-    [setAttachments],
-  )
+  const { uploading, take: takeFiles, remove: removeAttachment } = useFileAttach(sessionId, sessionId, attachments, setAttachments)
   const [caret, setCaret] = useState(0)
   const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const { requestSelection, insertDropped } = useCaretInsert(inputRef, setText, setCaret)
   const pressed = useRef(false)
-  const fileRef = useRef<HTMLInputElement>(null)
   const focusAsked = useStore((s) => s.composerFocusFor === sessionId)
   const focusCovered = useStore((s) => s.composerFocusFor === sessionId && approvalCardCovered(s, sessionId))
   const focusApproval = useStore((s) => s.composerFocusFor === sessionId && !!s.sessions[sessionId]?.pendingApproval)
@@ -126,8 +119,6 @@ export const Composer = memo(function Composer({
     }
     if (useStore.getState().composerFocusFor === sessionId) useStore.getState().askComposerFocus(null)
   }, [sessionId, focusAsked, focusCovered, focusApproval])
-  const attachFile = useStore((s) => s.attachFile)
-  const uploading = useStore((s) => s.uploading[sessionId] ?? 0)
   useLayoutEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -192,19 +183,6 @@ export const Composer = memo(function Composer({
     return true
   }
 
-  const takeFiles = async (files: FileList | File[] | null) => {
-    if (!files || !alive) return false
-    let added = false
-    for (const f of Array.from(files)) {
-      const att = await attachFile(sessionId, f)
-      if (att) {
-        setAttachments((prev) => [...prev, att])
-        added = true
-      }
-    }
-    return added
-  }
-
   const acceptDrop = async (dt: DataTransfer) => {
     const path = readDragPath(dt)
     if (path) {
@@ -216,7 +194,7 @@ export const Composer = memo(function Composer({
       return true
     }
     const types = [...dt.types]
-    if (isOsFileDrag(types)) return takeFiles(dt.files)
+    if (isOsFileDrag(types)) return alive && takeFiles(Array.from(dt.files))
     if (!isTextDrag(types)) return false
     const dropped = droppedText(dt.getData('text/uri-list'), dt.getData('text/plain'))
     if (!dropped) return false
@@ -275,9 +253,7 @@ export const Composer = memo(function Composer({
         void send(sessionId, t, attachments)
       }}
     >
-      {(attachments.length > 0 || uploading > 0) && (
-        <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
-      )}
+      <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
       {appNotice && (
         <div className="mb-2 flex items-start gap-2 text-sm text-ink-muted" role="status" data-testid="composer-app-notice" data-reason={appNotice.reason}>
           <span className="min-w-0 flex-1">{appNotice.text}</span>
@@ -286,7 +262,7 @@ export const Composer = memo(function Composer({
           </IconButton>
         </div>
       )}
-      <ComposerCard takes={(types) => composerTakes(types, false)} onDrop={(dt) => void acceptDrop(dt)}>
+      <ComposerCard takes={(types) => composerTakes(types)} onDrop={(dt) => void acceptDrop(dt)}>
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}
@@ -348,13 +324,7 @@ export const Composer = memo(function Composer({
               e.currentTarget.form?.requestSubmit()
             }
           }}
-          onPaste={(e) => {
-            const files = Array.from(e.clipboardData.files)
-            if (files.length > 0) {
-              e.preventDefault()
-              void takeFiles(files)
-            }
-          }}
+          onPaste={(e) => pasteFiles(e, takeFiles)}
           placeholder={
             target === 'answer'
               ? 'Type your answer to the question'
@@ -369,27 +339,7 @@ export const Composer = memo(function Composer({
           aria-activedescendant={ac.open && ac.items[ac.index] ? suggestionId(suggestionsId, ac.index) : undefined}
           data-composer-session={sessionId}
         />
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          className="hidden"
-          data-testid="attach-input"
-          onChange={(e) => {
-            const files = Array.from(e.currentTarget.files ?? [])
-            e.currentTarget.value = ''
-            void takeFiles(files)
-          }}
-        />
-        <IconButton
-          label="Attach file"
-          onClick={() => fileRef.current?.click()}
-          testId="attach-open"
-          placement="top"
-          className="shrink-0"
-        >
-          <PlusIcon size={15} />
-        </IconButton>
+        <AttachButton take={takeFiles} />
         <SendButton disabled={(!text.trim() && attachments.length === 0) || uploading > 0} testId="send" />
       </ComposerCard>
       <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />

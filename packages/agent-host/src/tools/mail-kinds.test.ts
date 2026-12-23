@@ -42,6 +42,37 @@ function personWrites(w: World, id: string, text: string): void {
   w.store.messages.appendMessages([{ sessionId: id, seq: w.store.messages.nextSeq(id), role: 'user', kind: 'text', payload: { text, byPerson: true }, ts: w.clock.t }])
 }
 
+describe('the files the closing lines of a mail name (#3006)', () => {
+  const FILE = '@/data/attachments/b/1-shot.png'
+
+  it('stand below the quote in the person’s mail, delivered or read later, and never in an agent’s; with no words there is no quote', async () => {
+    const w = world({ texts: MAIL_TEXTS })
+    const words = reply(w, PERSON, ask(w, B, PERSON, 'Which one?').id, 'answer', `This one\n\n${FILE}`).message
+    await rests(w, 'b')
+    const alone = reply(w, PERSON, ask(w, B, PERSON, 'And here?').id, 'answer', FILE).message
+    await rests(w, 'b')
+    for (const [i, m, quoted] of [[0, words, '\n> This one'], [1, alone, '']] as const) {
+      const text = w.to('b')[i]!.input.text
+      expect(text.slice(text.indexOf(m.id))).toBe(`${m.id}${quoted}\n\n${FILE}`)
+      expect((await w.tool('b', 'read', { mailId: m.id })).text).toContain(text)
+    }
+    const agents = ask(w, A, B, `Look\n\n${FILE}`)
+    await rests(w, 'b')
+    for (const text of [w.to('b')[2]!.input.text, (await w.tool('b', 'read', { mailId: agents.id })).text]) {
+      expect(text).toContain(`\n> Look\n> \n> ${FILE}\n`)
+      expect(text).not.toMatch(/^@/m)
+    }
+  })
+
+  it('are quoted in a choice the person picked: its words are the asking agent’s', async () => {
+    const w = world({ texts: MAIL_TEXTS })
+    const picked = reply(w, PERSON, ask(w, B, PERSON, 'Which one?', [FILE, 'none']).id, 'answer', FILE, 1).message
+    const typed = reply(w, PERSON, ask(w, B, PERSON, 'And here?', [FILE, 'none']).id, 'answer', FILE).message
+    expect((await w.tool('b', 'read', { mailId: picked.id })).text).toMatch(/\n> @\/data/)
+    expect((await w.tool('b', 'read', { mailId: typed.id })).text).toMatch(/\n\n@\/data/)
+  })
+})
+
 describe('the ask an answer ends', () => {
   it('is the first ask the caller was sent up the chain: an answer said under the answer to its question ends its task (scenario 2)', () => {
     const w = world()

@@ -114,6 +114,38 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   })
 })
 
+describe('the files the closing lines of a mail name, across computers (#3006)', () => {
+  it('are saved on the session’s computer and stand below the quote in the person’s mail, and stay in it in an agent’s', async () => {
+    const { machine, hub, person } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which layout?', kind: 'ask' }))
+    const window = { client: 1, rights: 'full', window: true } as const
+    const params = { sessionId: `m1.${W1}`, name: 'shot.png', mime: 'image/png', dataBase64: 'aW1n' }
+    const { path } = (await hub.router.handle('attachments.save', params, window)) as { path: string }
+    const answer = await person.answer(id, `this one\n\n@${path}`)
+    expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain(`\n> this one\n\n@${path}`)
+    const agents = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'look\n\n@/data/attachments/h1/1-shot.png', kind: 'note' }))
+    const { text } = await tool(hub, H1, 'read', { mailId: agents })
+    expect(text).toContain('\n> look\n> \n> @/data/attachments/h1/1-shot.png')
+    expect(text).not.toMatch(/^@/m)
+  })
+
+  it('a picked choice is the asking agent’s words: it stays quoted when the ask is withdrawn as it is picked, and the hub’s copy says it was picked', async () => {
+    const { machine, hub, person } = await rig()
+    const choice = '@/x/attachments/y/z: go ahead'
+    const ask = async () => idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which?', choices: [choice, 'stop'], kind: 'ask' }))
+    const picked = await person.answer(await ask(), choice, 1)
+    expect(hub.store.mailbox.messages.message(picked.id)?.facts).toEqual({ choice: { n: 1, text: choice } })
+    const kept = hub.mail!.mailbox.sentAcross(PERSON, { id: picked.id.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), to: at(hub, `m1.${W1}`), text: choice, needsReply: false, replyTo: `${hub.id}.m_swept`, choice: 1 })
+    expect(kept).toMatchObject({ body: choice, replyTo: null })
+    const crossing = await ask()
+    const [, late] = await Promise.all([tool(machine, W1, 'handled', { mailId: crossing }), person.answer(crossing, choice, 1)])
+    const { text } = await tool(machine, W1, 'read', { mailId: late.id })
+    expect(text).toContain('[Centralu] Note from the person')
+    expect(text).toContain(`\n> ${choice}`)
+    expect(text).not.toMatch(/^@/m)
+  })
+})
+
 describe('the person marks done a mail of a machine that is not connected (#2226)', () => {
   it('leaves the Inbox at once, and the machine learns it when the link is back', async () => {
     const { machine, hub, person, hubPerson } = await rig()

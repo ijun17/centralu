@@ -426,7 +426,7 @@ Drawn by: design-system.md §6, design-system.md §8, design-system.md §11.
 
 `packages/ui/src/features/session/SessionView.tsx`
 
-A conversation, on its own screen, or a piece of one inside another: `SessionPane`: the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces only through the session feature's own components (`LastAnswer`, `CompactHeader`, `ReplyBox`), never the stream, its rows or the composer (dependency rule `inbox-draws-conversations-through-session-components`). A reply in `ReplyBox` goes to the mail, never to the session as a turn
+A conversation, on its own screen, or a piece of one inside another: `SessionPane`: the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces only through the session feature's own components (`LastAnswer`, `CompactHeader`, `ReplyBox`), never the stream, its rows or the composer (dependency rule `inbox-draws-conversations-through-session-components`). A reply in `ReplyBox` goes to the mail, its files named by their paths in the text, never to the session as a turn
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|

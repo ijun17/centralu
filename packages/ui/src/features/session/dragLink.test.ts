@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { INTERNAL_DRAG_MIME } from '@cc/protocol/client'
 import { PATH_MIME } from '../files/dragPath.js'
 import { appReachNotice } from './appReachNotice.js'
-import { composerTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
+import { composerTakes, replyTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
 
 const ISSUE = 'https://github.com/ijun17/centralu/issues/306'
 
@@ -77,12 +77,13 @@ describe('which drags the composer and the pane take', () => {
   })
 })
 
-describe('what a reply box takes (ReplyBox): a mail carries no file, and a path’s @ mention is a session’s', () => {
-  it('its card takes text and links, and no OS file or tree path, which the session’s composer takes', () => {
-    for (const types of [['text/plain'], ['text/uri-list', 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([true, true])
-    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([false, true])
+describe('what a reply box takes (ReplyBox): an OS file only where the mail takes files, and a path’s @ mention is a session’s', () => {
+  it('its card takes text and links, an OS file where files go along, and no tree path, which the session’s composer takes', () => {
+    const takes = (types: string[]) => [replyTakes(types, false), replyTakes(types, true), composerTakes(types)]
+    for (const types of [['text/plain'], ['text/uri-list', 'text/plain']]) expect(takes(types)).toEqual([true, true, true])
+    expect(takes(['Files'])).toEqual([false, true, true])
+    expect(takes([PATH_MIME, 'text/plain'])).toEqual([false, false, true])
   })
-
 })
 
 describe('what a session pane takes for its composer', () => {

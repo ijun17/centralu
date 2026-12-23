@@ -252,10 +252,10 @@ export class SessionsMock {
   }
 
   readonly attachments: HostCalls['attachments'] = {
-    save: async ({ name, mime, dataBase64 }) => {
+    save: async ({ sessionId, name, mime, dataBase64 }) => {
       const att = {
         kind: mime.startsWith('image/') ? ('image' as const) : ('file' as const),
-        path: `/tmp/att/${name}`,
+        path: `/tmp/attachments/${sessionId}/${name}`,
         name,
         mime,
         bytes: dataBase64.length,
@@ -327,6 +327,8 @@ export class SessionsMock {
     },
     image: async ({ sessionId, path }) => {
       this.messageImageCalls.push({ sessionId, path })
+      const saved = this.savedAttachments.find((a) => a.path === path && a.kind === 'image')
+      if (saved) return { ok: true, mime: saved.mime ?? '', data: this.attachmentData.get(path) ?? '', file: path }
       return this.messageImages.get(path) ?? { ok: false, reason: 'not_found', message: `There is no file at ${path}` }
     },
     subagent: async ({ sessionId, parentCallId, afterSeq = 0, limit = SUBAGENT_STEPS_PAGE }) => {
