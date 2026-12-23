@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { SessionEvents } from './port.js'
 import { AddonStartTexts, type AddonStartTextsHost } from './addon-start-texts.js'
 import type { SessionAssistant } from './assistant/port.js'
@@ -6,7 +7,7 @@ import type { AgentTools } from './ports.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
-import { isObj } from '../kernel/json-value.js'
+import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
@@ -18,6 +19,9 @@ import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
+
+const onlyAddonKey = (sessionId: string) => `only_addon:${sessionId}`
+const OnlyAddon = z.object({ projectId: z.string().nullable(), appId: z.string() })
 
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & AddonStartTextsHost
 
@@ -161,8 +165,22 @@ export class SessionAppWiring {
   }
 
   private keyOf(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): AppSessionKey {
-    const only = this.isAppAgentSession(m) && m.appId ? { only: { projectId: m.projectId, appId: m.appId } } : {}
-    return { id: m.id, kind: m.kind, projectId: m.projectId, ...only }
+    const only = this.isAppAgentSession(m) && m.appId ? { projectId: m.projectId, appId: m.appId } : this.inheritedOnly(m.id)
+    return { id: m.id, kind: m.kind, projectId: m.projectId, ...(only ? { only } : {}) }
+  }
+
+  private inheritedOnly(sessionId: string): AppRef | undefined {
+    return OnlyAddon.safeParse(tryParseJson(this.host.store.settings.appSetting(onlyAddonKey(sessionId)) ?? '')).data
+  }
+
+  inheritOnly(sessionId: string, from: Readonly<SessionInfo> | undefined): void {
+    const only = from && this.keyOf(from).only
+    if (only) this.host.store.settings.setAppSetting(onlyAddonKey(sessionId), JSON.stringify(only))
+  }
+
+  forgetStart(sessionId: string): void {
+    this.startTexts.forget(sessionId)
+    this.host.store.settings.deleteAppSetting(onlyAddonKey(sessionId))
   }
 
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {

@@ -40,7 +40,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
-  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'startTexts'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules' | 'cardRests'>
   readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
@@ -131,6 +131,7 @@ export class SessionStarts {
       throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
+    const limitedBy = from ?? (askedBy ? this.host.meta.get(askedBy) : undefined)
     if (!params.tool) {
       throw rpcError(NO_AGENT_ADAPTER, 'tool_not_installed')
     }
@@ -195,6 +196,7 @@ export class SessionStarts {
     let handle: SessionHandle
     const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
     start.row = info
+    this.own().apps.inheritOnly(id, limitedBy)
     try {
       this.own().apps.startTexts.keep(id, await this.startTexts(info, params))
       stillWanted()
@@ -229,7 +231,7 @@ export class SessionStarts {
       })
     } catch (err) {
       this.host.starting.delete(id)
-      this.own().apps.startTexts.forget(id)
+      this.own().apps.forgetStart(id)
       if (params.handoff?.fromSessionId) this.own().apps.appsHub?.sessionGone(id)
       if (this.host.meta.has(id)) await this.dropUnheard(id)
       const left = err instanceof StartUnanswered ? [] : await discard()
