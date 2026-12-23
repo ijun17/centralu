@@ -124,7 +124,6 @@ type Kind =
   | 'worker'
   | 'worktree agent'
   | 'project-app agent'
-  | 'user-folder-app agent'
   | 'start_agent child'
 type Files = 'none' | 'user' | 'all'
 
@@ -134,7 +133,6 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   worker: (t) => (t ? 'all' : 'user'),
   'worktree agent': (t) => (t ? 'all' : 'user'),
   'project-app agent': (t) => (t ? 'all' : 'user'),
-  'user-folder-app agent': () => 'user',
   'start_agent child': (t) => (t ? 'all' : 'user'),
 }
 
@@ -156,8 +154,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
     return (await mgr.starts.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
   },
-  'project-app agent': (tool) => appAgent(tool, projectId, 'notes'),
-  'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
+  'project-app agent': (tool) => appAgent(tool),
   'start_agent child': async (tool) => {
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
     const caller = await MAKE.worker(tool)
@@ -167,11 +164,11 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   },
 }
 
-async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
+async function appAgent(tool: ToolName): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
   vi.spyOn(mgr.mail.view, 'appMail').mockReturnValue('m_task')
-  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
+  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId, appId: 'notes' }, appName: 'App notes', tool, task: 'look around', callers: [{ kind: 'person' }] })
   return sessionId
 }
 

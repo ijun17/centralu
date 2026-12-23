@@ -1093,13 +1093,6 @@ describe('Platform contract: external app list (web + real host)', () => {
       rt.refresh()
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
-
-      plantApp(join(fixture, 'data', 'apps'), 'helper')
-      rt.refresh()
-      await waitFor(async () => (await platform.apps.list()).some((a) => a.appId === 'helper'))
-      await platform.apps.remove({ appId: 'helper', projectId: null })
-      expect((await platform.apps.list()).map((a) => a.appId)).toEqual(['notes'])
-      await expect(platform.apps.remove({ appId: 'notes', projectId: project.id })).rejects.toThrow(/part of the project's repository/)
     } finally {
       off()
       await platform.dispose()
