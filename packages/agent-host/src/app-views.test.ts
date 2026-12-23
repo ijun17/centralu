@@ -111,16 +111,16 @@ describe('the view document is what the runtime read from the app', () => {
     const page = await get(frame.url)
     expect(page.status).toBe(200)
     const pid = await servingPid('slider')
-    expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from app process ${pid}</p>`))
+    expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from add-on process ${pid}</p>`))
     expect(page.csp).toContain('connect-src https://api.fixture.test')
 
     const read = (await rpc('apps.readResource', { appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', instanceId })) as { contents: { text: string }[] }
-    expect(read.contents[0]?.text).toContain(`view from app process ${pid}`)
+    expect(read.contents[0]?.text).toContain(`view from add-on process ${pid}`)
   })
 
   it('the view of a nonexistent app does not open', async () => {
     await start()
-    expect(() => views.open(ref('ghost'), 'ui://ghost/main')).toThrow(/There is no such app/)
+    expect(() => views.open(ref('ghost'), 'ui://ghost/main')).toThrow(/There is no such add-on/)
   })
 })
 
@@ -137,7 +137,7 @@ describe("the origin method is decided by the manifest's view.origin", () => {
     expect(appPort).toBeLessThanOrEqual(32767)
     expect(pageConfig(optInPage.body)).toMatchObject({ mode: 'app', appOrigin: `http://127.0.0.1:${appPort}` })
     const doc = await get(pageConfig(optInPage.body).src!)
-    expect(doc.body).toContain('view from app process')
+    expect(doc.body).toContain('view from add-on process')
 
     const plain = views.open(ref('plain'), 'ui://fixture/main')
     const plainPage = await get((await views.frame({ app: ref('plain'), instanceId: plain.instanceId, hostOrigin: HOST_ORIGIN })).url)

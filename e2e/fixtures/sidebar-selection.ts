@@ -199,7 +199,7 @@ export function sidebarSelectionTests(): void {
       ])
       for (const id of [foreman, stray]) await expect(page.getByTestId(`app-session-row-${id}`)).toHaveCount(0)
       await expect(page.getByTestId('sidebar')).not.toContainText('Left by control')
-      await expect(page.getByTestId('sidebar')).not.toContainText('No app')
+      await expect(page.getByTestId('sidebar')).not.toContainText('No add-on')
 
       await list.getByTestId(`app-session-row-${agent}`).click()
       await expect(page.getByTestId('session-view')).toBeVisible()

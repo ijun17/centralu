@@ -243,7 +243,7 @@ describe('a user-folder app becomes a project in place', () => {
     expect(rt.resolve(old)).toEqual(now)
     expect(rt.exists(old)).toBe(true)
     const out = await rt.call(old, 'echo', {}, { kind: 'view' })
-    expect(out.error ?? '').not.toContain('no such app')
+    expect(out.error ?? '').not.toContain('no such add-on')
     expect(rt.runs(old).map((r) => r.id)).toEqual(rt.runs(now).map((r) => r.id))
     expect(rt.resolve({ projectId: null, appId: 'helper' })).toEqual({ projectId: store.projects.listProjects().find((p) => p.name === 'helper')!.id, appId: 'helper' })
     await mgr.projects.deletion.deleteProject(now.projectId)

@@ -264,7 +264,7 @@ export class RpcClient {
     for (const [id, p] of [...this.pending]) {
       if (p.frame !== null) continue
       this.take(id)
-      p.reject(rpcError(p.viewRead ? `${reason} while opening this app screen` : `${reason} before an answer came — the host may or may not have done this; check before trying again`, 'connection_lost', false))
+      p.reject(rpcError(p.viewRead ? `${reason} while opening this add-on screen` : `${reason} before an answer came — the host may or may not have done this; check before trying again`, 'connection_lost', false))
     }
   }
 

@@ -163,7 +163,7 @@ describe('apps.openView', () => {
     const frame = (await rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })) as { url: string }
     const page = await get(frame.url)
     expect(page.status).toBe(200)
-    expect(page.body).toContain(`view from app process ${v.toolResult._meta?.['fixture/served-by']}`)
+    expect(page.body).toContain(`view from add-on process ${v.toolResult._meta?.['fixture/served-by']}`)
   })
 
   it('a client open key shares concurrent requests and reclaims the same instance without calling home twice', async () => {
@@ -196,9 +196,9 @@ describe('apps.openView', () => {
     await start()
     const opened = vi.spyOn(views, 'open')
 
-    await expect(openView('plain')).rejects.toThrow('This app has no screen: its home tool "no_screen" declares no _meta.ui.resourceUri')
-    await expect(openView('nohome')).rejects.toThrow('This app has no screen: its manifest names no home tool')
-    await expect(openView('missing')).rejects.toThrow('This app has no screen: its home tool "nope" is not in its tool list')
+    await expect(openView('plain')).rejects.toThrow('This add-on has no screen: its home tool "no_screen" declares no _meta.ui.resourceUri')
+    await expect(openView('nohome')).rejects.toThrow('This add-on has no screen: its manifest names no home tool')
+    await expect(openView('missing')).rejects.toThrow('This add-on has no screen: its home tool "nope" is not in its tool list')
     await expect(openView('outside')).rejects.toThrow(/must be a ui:\/\/ URI \(got "https:\/\/evil\.test\/view"\)/)
 
     expect(opened).not.toHaveBeenCalled()
@@ -267,7 +267,7 @@ describe('apps.viewDocument (a hub asking for a view it serves, #82)', () => {
       resource: { contents: { text?: string }[] }
     }
     expect(d).toMatchObject({ appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', origin: 'opaque' })
-    expect(d.resource.contents[0]?.text).toContain(`view from app process ${v.toolResult._meta?.['fixture/served-by']}`)
+    expect(d.resource.contents[0]?.text).toContain(`view from add-on process ${v.toolResult._meta?.['fixture/served-by']}`)
 
     await rpc('apps.closeView', { instanceId: v.instanceId })
     await expect(rpc('apps.viewDocument', { instanceId: v.instanceId })).rejects.toThrow(/not open/)

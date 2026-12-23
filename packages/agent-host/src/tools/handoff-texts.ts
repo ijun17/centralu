@@ -15,9 +15,9 @@ function canText(c: MovedChild): string {
     case 'none':
       return 'You did not start it, so you cannot stop or archive it.'
     case 'callApp':
-      return `Its tools are yours: ${call('app', 'find', { app: c.name })} lists them.`
+      return `Its tools are yours: ${call('addon', 'find', { addon: c.name })} lists them.`
     case 'reachApp':
-      return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: c.name })} reaches it again.`
+      return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('addon', 'find', { addon: c.name })} reaches it again.`
     case 'answer':
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
   }
@@ -35,7 +35,7 @@ const STATES: Record<MovedState, string> = {
 }
 
 function movedLabel(c: MovedChild): string {
-  if (c.app) return `app "${displayName(c.name, 120)}"`
+  if (c.app) return `add-on "${displayName(c.name, 120)}"`
   if (c.message) return `mail message "${displayName(c.name, 120)}"`
   return `"${displayName(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
 }
@@ -60,7 +60,7 @@ export function movedWork(moved: readonly MovedChild[]): string {
           ]),
     ...(moved.some((c) => c.app)
       ? [
-          (work ? 'The apps the previous session had attached are listed too.' : 'The previous session had these apps attached.') +
+          (work ? 'The Centralu add-ons the previous session had attached are listed too.' : 'The previous session had these Centralu add-ons attached.') +
             (moved.some((c) => c.can === 'reachApp') ? ' One marked "not attached to you" does not carry over: using it again may ask the person.' : ''),
         ]
       : []),
@@ -129,7 +129,7 @@ export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, pres
   return (
     `Allow the Assistant to hand off the session ${name} to a fresh session of the tool ${trustedJsonText(tool)}? ` +
     'The note is built from its stored conversation; the session is not asked. ' +
-    `${name} stays, the sessions it started move to the new session, the apps it attached are copied to it (one it was allowed only once is not), and the new session runs under the ${preset} preset.` +
+    `${name} stays, the sessions it started move to the new session, the Centralu add-ons it attached are copied to it (one it was allowed only once is not), and the new session runs under the ${preset} preset.` +
     words
   )
 }
@@ -150,7 +150,7 @@ export function handoffRefused(r: HandoffRefused): string {
     case 'running':
       return `${trustedJsonText(r.name)} is already being handed off.`
     case 'notOrdinary':
-      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's agents are not), so it cannot be handed off.`
+      return `${trustedJsonText(r.name)} is not a project's ordinary session (a Centralu add-on's agents are not), so it cannot be handed off.`
     case 'worktree':
       return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
     case 'background':

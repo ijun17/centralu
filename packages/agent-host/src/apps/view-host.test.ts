@@ -175,7 +175,7 @@ describe('ViewHost — opaque origin (default)', () => {
     const source: ViewSource = { readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: 'text/html', text: '<p>' }] }) }
     const { views: v } = await start(source)
     const { instanceId } = v.open(NOTES, 'ui://notes/board')
-    await expect(v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not an app view/)
+    await expect(v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not an add-on view/)
   })
 })
 
@@ -289,7 +289,7 @@ describe('ViewHost — an open view holds the app open', () => {
     const source: ViewSource = {
       readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
       retain(app) {
-        if (app.appId === 'ghost') throw new Error('no such app')
+        if (app.appId === 'ghost') throw new Error('no such add-on')
         bump(app, 1)
         return () => void bump(app, -1)
       },
@@ -313,7 +313,7 @@ describe('ViewHost — an open view holds the app open', () => {
   it('a nonexistent app neither opens nor creates an instance', async () => {
     const { source } = holdingSource()
     const { views: v } = await start(source)
-    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/no such app/)
+    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/no such add-on/)
     expect((v as unknown as { instances: Map<string, unknown> }).instances.size).toBe(0)
   })
 
@@ -382,7 +382,7 @@ describe('ViewHost — a planned hand-over (#280 step 4)', () => {
     const source: ViewSource = {
       readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
       retain(app) {
-        if (app.appId === 'ghost') throw new Error('no such app')
+        if (app.appId === 'ghost') throw new Error('no such add-on')
         held.set(app.appId, (held.get(app.appId) ?? 0) + 1)
         return () => void held.set(app.appId, (held.get(app.appId) ?? 0) - 1)
       },

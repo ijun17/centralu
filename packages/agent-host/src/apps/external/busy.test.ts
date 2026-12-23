@@ -41,7 +41,7 @@ const caller = { kind: 'session' as const, sessionId: 's1' }
 function plant(id: string, { background = true, atStart = false } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} app` })
+  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
   const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8')) as Record<string, unknown>
   if (background) manifest.uses = { background: 'lands queued pull requests' }
   writeFileSync(join(dir, 'centralu.app.json'), JSON.stringify(manifest, null, 2))
@@ -255,7 +255,7 @@ describe('a hold belongs to the process that made it (#1236)', () => {
 
   it("refuses a report from a process older than the app's current one, and ignores a hold once its process is not current", () => {
     const { lifecycle, e, recordedHolds } = world()
-    expect(lifecycle.setBusy(e, 1, 'from the old process')).toMatch(/no longer the app's current one/)
+    expect(lifecycle.setBusy(e, 1, 'from the old process')).toMatch(/no longer the add-on's current one/)
     expect(lifecycle.busyReason(e)).toBe(null)
     expect(recordedHolds).toEqual([])
 

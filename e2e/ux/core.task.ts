@@ -110,7 +110,7 @@ uxTask({
   path: 'mouse',
   access: 'discoverable',
   notes: [
-    'Through the waiting list (the top-bar count), the way the app points to it when the session is not in sight',
+    'Through the waiting list (the top-bar count), the way Centralu points to it when the session is not in sight',
     "Allow on the row, under the command it asks to run (#543): the session is not opened",
   ],
   start: demo,
@@ -373,11 +373,11 @@ const openedNotes = async (page: Page) => {
 
 uxTask({
   id: 'open-remote-app.mouse',
-  task: "Open an app that lives on another machine",
+  task: "Open an add-on that lives on another machine",
   path: 'mouse',
   access: 'discoverable',
   start: linkedMachine,
-  notes: ["Pressing the app's name; the machine badge beside it opens Settings → Machines"],
+  notes: ["Pressing the add-on's name; the machine badge beside it opens Settings → Machines"],
   run: async (u, page) => {
     await u.click(page.getByTestId(`app-row-${NOTES}`).locator('.truncate').first())
   },
@@ -387,16 +387,16 @@ uxTask({
 
 uxTask({
   id: 'open-remote-app.palette',
-  task: 'Open an app that lives on another machine',
+  task: 'Open an add-on that lives on another machine',
   path: 'keyboard',
   access: 'shortcut',
-  notes: ["⌘K / Ctrl+K and the app's name: the palette lists apps (#529)"],
+  notes: ["⌘K / Ctrl+K and the add-on's name: the palette lists add-ons (#529)"],
   start: linkedMachine,
   run: async (u, page) => {
     await u.press('ControlOrMeta+k')
     await u.until('the palette', () => expect(page.getByTestId('palette-input')).toBeFocused())
     await u.type('notes')
-    await u.until('the app', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
+    await u.until('the add-on', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
     await u.press('Enter', { among: page.locator('[data-testid^="palette-item-"]') })
   },
   goal: openedNotes,

@@ -74,7 +74,7 @@ function stepsLine(t: TrashedSubagentSteps): string {
 }
 
 function runLine(r: TrashedRun): string {
-  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${counted(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
+  return `- ${shown(r.sessionName)} of the add-on ${shown(r.app.name)}${where(r)}: ${counted(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
 }
 
 const NOT_ARCHIVED: Record<string, string> = {

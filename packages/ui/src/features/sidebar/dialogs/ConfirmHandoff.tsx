@@ -49,7 +49,7 @@ export function ConfirmHandoff({
       <div>
         <Badge as="p">Handoff note</Badge>
         <p className="mt-1" data-testid="handoff-note-source">
-          The app builds the note from its stored conversation — this session is not asked, so its drift cannot leak into the note.
+          Centralu builds the note from its stored conversation — this session is not asked, so its drift cannot leak into the note.
         </p>
       </div>
       <div>

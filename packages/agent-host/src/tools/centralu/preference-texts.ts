@@ -67,11 +67,11 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       `- Themes to choose from (set_preferences theme): ${choices.map((c) => `${plainQuoted(c.name)} [${c.id}] (${c.base}${c.file ? ', a theme file' : ''})`).join(', ')}`,
       ...(files ? themeFileLines(files, themeFile) : []),
       `- Text size: ${p.textSize} (${TEXT_SIZES.join(', ')}; 1 is the default)`,
-      `- Body font: ${p.bodyFont ? plainQuoted(p.bodyFont, 200) : "the app's own"}; code font: ${p.codeFont ? plainQuoted(p.codeFont, 200) : "the app's own"}`,
+      `- Body font: ${p.bodyFont ? plainQuoted(p.bodyFont, 200) : "Centralu's own"}; code font: ${p.codeFont ? plainQuoted(p.codeFont, 200) : "Centralu's own"}`,
       `- Line height: ${p.lineHeight} (compact, normal, relaxed)`,
       `- Models for the agents a session starts (set_preferences agentModels): ${agentModelsText(p.agentModels)}`,
       'Notifications (set_preferences notifications)',
-      `- New mail in the Inbox (approval): ${onOff(notify.approval)}; even while the app is focused: ${onOff(notify.whenFocused)}; sound: ${onOff(notify.sound)}; turning the first off, or the sound while it notifies, asks the person`,
+      `- New mail in the Inbox (approval): ${onOff(notify.approval)}; even while Centralu is focused: ${onOff(notify.whenFocused)}; sound: ${onOff(notify.sound)}; turning the first off, or the sound while it notifies, asks the person`,
       'Auto compact (set_preferences autoCompact)',
       `- ${autoCompactText(autoCompactOf(p))}`,
       'Background',
@@ -117,8 +117,8 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       parts.push(`theme ${plainQuoted(theme.name)} [${side}] (the ${theme.base} theme, shown now; mode ${now.themeMode})`)
     }
     if (set.includes('textSize')) parts.push(`text size ${now.textSize}`)
-    if (set.includes('bodyFont')) parts.push(`body font ${now.bodyFont ? plainQuoted(now.bodyFont, 200) : "the app's own"}`)
-    if (set.includes('codeFont')) parts.push(`code font ${now.codeFont ? plainQuoted(now.codeFont, 200) : "the app's own"}`)
+    if (set.includes('bodyFont')) parts.push(`body font ${now.bodyFont ? plainQuoted(now.bodyFont, 200) : "Centralu's own"}`)
+    if (set.includes('codeFont')) parts.push(`code font ${now.codeFont ? plainQuoted(now.codeFont, 200) : "Centralu's own"}`)
     if (set.includes('lineHeight')) parts.push(`line height ${now.lineHeight}`)
     if (set.includes('sendWithModifierEnter')) parts.push(`send with ${now.sendWithModifierEnter ? 'Ctrl+Enter (Enter breaks the line)' : 'Enter'}`)
     if (set.includes('agentModels')) parts.push(`models for started agents: ${agentModelsText(now.agentModels)}`)

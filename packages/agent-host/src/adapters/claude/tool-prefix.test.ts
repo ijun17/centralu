@@ -126,8 +126,8 @@ describe('the resident tool prefix of a Claude session', () => {
   it("holds an ordinary session's tools, every one loaded, and no app's", async () => {
     await start()
     const prefix = JSON.parse(await residentPrefix(initial())) as { name: string }[]
-    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__app'])
-    expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
+    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__addon'])
+    expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'addon'])
   })
 
   it('has no app server, and every tool it offers stays byte-identical when an app is attached and detached', async () => {

@@ -98,12 +98,12 @@ let fx: FixtureHost
 const QUEUE = {
   content: [{ type: 'text', text: 'queue' }],
   structuredContent: {
-    summary: 'Merge queue: 1 need attention, 2 in CI, 1 waiting, 1 merged. Driven by the board app.',
+    summary: 'Merge queue: 1 need attention, 2 in CI, 1 waiting, 1 merged. Driven by the board add-on.',
     items: [],
     queue: [
       { repo: REPO, pr: 120, ref: '#120', title: 'fix(ui): keep focus', state: 'attention', lowers: [], reason: { kind: 'dirty', text: '#120 conflicts with main (GitHub: DIRTY) at c0ffee0. Rebase it onto main and push.' }, head: 'c0ffee0000', commit: null },
-      { repo: REPO, pr: 121, ref: '#121', title: 'feat(apps): a stack top', state: 'ci', lowers: [119], reason: null, head: 'beef000000', commit: null },
-      { repo: REPO, pr: 123, ref: '#123', title: 'fix(apps): tested in a batch', state: 'ci', lowers: [], reason: null, head: 'feed000000', commit: null, batch: { id: 3, branch: 'queue/batch-3', state: 'ci' } },
+      { repo: REPO, pr: 121, ref: '#121', title: 'feat(add-ons): a stack top', state: 'ci', lowers: [119], reason: null, head: 'beef000000', commit: null },
+      { repo: REPO, pr: 123, ref: '#123', title: 'fix(add-ons): tested in a batch', state: 'ci', lowers: [], reason: null, head: 'feed000000', commit: null, batch: { id: 3, branch: 'queue/batch-3', state: 'ci' } },
       { repo: REPO, pr: 122, ref: '#122', title: 'docs: a note', state: 'waiting', lowers: [], reason: null, head: null, commit: null },
       { repo: REPO, pr: 118, ref: '#118', title: 'fix(host): a merged one', state: 'merged', lowers: [], reason: null, head: 'abc', commit: 'abcdef1234' },
     ],

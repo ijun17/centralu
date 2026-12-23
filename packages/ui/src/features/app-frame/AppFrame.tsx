@@ -381,12 +381,12 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
           </div>
         ) : (
           <div className="px-3 py-2 text-sm text-ink-muted" data-testid="app-frame-loading">
-            Loading app view…
+            Loading add-on view…
           </div>
         ))}
       {phase === 'error' && !onFailed && (
         <div className="rounded-md border border-line bg-surface-raised px-3 py-2 text-sm text-ink-muted" role="alert" data-testid="app-frame-error">
-          This app view could not be shown: {error}
+          This add-on view could not be shown: {error}
         </div>
       )}
       <iframe
@@ -405,7 +405,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
         <InlineConfirm
           text={
             <>
-              This app wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
+              This add-on wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
             </>
           }
           yesLabel="Open"

@@ -46,13 +46,13 @@ export class AppResources {
     const e = this.require(ref)
     if (!e.manifest) throw new AppUnavailableError(invalidReason(e))
     const home = e.manifest.home
-    if (!home) throw new AppUnavailableError('This app has no screen: its manifest names no home tool')
+    if (!home) throw new AppUnavailableError('This add-on has no screen: its manifest names no home tool')
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
     const found = all.find((t) => t.tool.name === home)
-    if (!found) throw new AppUnavailableError(`This app has no screen: its home tool "${home}" is not in its tool list`)
+    if (!found) throw new AppUnavailableError(`This add-on has no screen: its home tool "${home}" is not in its tool list`)
     const ui = resourceUriOf(found.tool)
-    if (ui.error) throw new AppUnavailableError(`This app's screen is declared wrong: ${ui.error}`)
-    if (!ui.uri) throw new AppUnavailableError(`This app has no screen: its home tool "${home}" declares no _meta.ui.resourceUri`)
+    if (ui.error) throw new AppUnavailableError(`This add-on's screen is declared wrong: ${ui.error}`)
+    if (!ui.uri) throw new AppUnavailableError(`This add-on has no screen: its home tool "${home}" declares no _meta.ui.resourceUri`)
     return { tool: home, resourceUri: ui.uri }
   }
 }

@@ -168,7 +168,7 @@ test('the view\'s ui/message asks before sending it to this conversation, and th
   await expect.poll(sent).toEqual([{ sessionId: sid, instanceId, text: 'hello from the view' }])
   expect(await logged(v, 'msg-result', 1)).toEqual({})
   const said = page.getByTestId('msg-user').filter({ hasText: 'hello from the view' })
-  await expect(said.getByTestId('msg-user-from-app')).toHaveText('Viewer app')
+  await expect(said.getByTestId('msg-user-from-app')).toHaveText('Viewer add-on')
 })
 
 test('Pin opens that app\'s pinned view', async ({ page }) => {
@@ -192,16 +192,16 @@ test('when the host closes a view, it sends teardown then collapses into a place
   const teardowns = () =>
     page.evaluate(() => ((window as any).__mock.appToolCalls as { tool: string }[]).filter((c) => c.tool === 'save-on-teardown').length)
 
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_g', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This app was removed' })
+  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_g', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This add-on was removed' })
   await expect(inline.getByTestId('inline-view-placeholder')).toBeVisible()
   expect(await teardowns()).toBe(1)
-  await expect(inline.getByTestId('inline-view-reason')).toHaveText('· This app was removed')
+  await expect(inline.getByTestId('inline-view-reason')).toHaveText('· This add-on was removed')
   await expect(inline.getByTestId('app-frame')).toHaveCount(0)
 
   await emit(page, toolCall(sid, 'toolu_s', 'mcp__app-viewer__spoof'))
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_s', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This app does not serve ui://other/main' })
+  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_s', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This add-on does not serve ui://other/main' })
   const refused = rowOf(page, 'toolu_s').getByTestId('inline-view')
-  await expect(refused.getByTestId('inline-view-rejected')).toHaveText('This view was not shown: This app does not serve ui://other/main')
+  await expect(refused.getByTestId('inline-view-rejected')).toHaveText('This view was not shown: This add-on does not serve ui://other/main')
   await expect(refused.getByTestId('inline-view-pin')).toHaveCount(0)
   await expect(refused.getByTestId('app-frame')).toHaveCount(0)
 })
@@ -278,7 +278,7 @@ test('up to three views stay alive in one conversation — opening a fourth send
   ids.c4 = await openInline(page, pid, sid, 'c4', { q: 'c4' })
 
   const oldest = rowOf(page, 'c1').getByTestId('inline-view')
-  await expect(oldest.getByTestId('inline-view-placeholder')).toContainText('Only the 3 most recent app views in a conversation stay open')
+  await expect(oldest.getByTestId('inline-view-placeholder')).toContainText('Only the 3 most recent add-on views in a conversation stay open')
   expect(await teardowns(page)).toBe(1)
   expect(await closedViews(page)).toEqual([ids.c1])
   for (const c of ['c2', 'c3', 'c4']) await expect(rowOf(page, c).getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
@@ -293,7 +293,7 @@ test('a view that lost its instance (the host restarted) collapses into a placeh
     instanceId: 'gone-instance-0000000000', toolInput: { q: 'again' },
   })
   const inline = rowOf(page, 'toolu_lost').getByTestId('inline-view')
-  await expect(inline.getByTestId('inline-view-placeholder')).toContainText('This view could not be shown: This app view is not open')
+  await expect(inline.getByTestId('inline-view-placeholder')).toContainText('This view could not be shown: This add-on view is not open')
   await expect(inline.getByTestId('app-frame-error')).toHaveCount(0)
   await inline.getByTestId('inline-view-reopen').click()
   await expect(inline.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
@@ -308,7 +308,7 @@ test('a view that cannot be reopened states the reason and withdraws Reopen — 
     type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'huge' }] }, kept: false,
   })
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This app was removed' })
+  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This add-on was removed' })
   const inline = rowOf(page, 'toolu_big').getByTestId('inline-view')
   await expect(inline.getByTestId('inline-view-placeholder')).toBeVisible()
   await expect(inline.getByTestId('inline-view-reopen')).toHaveCount(0)
@@ -353,7 +353,7 @@ test('UI reopened: when the host is not holding the call (it restarted), only Op
   await emit(page, toolCall(sid, 'toolu_gone', 'mcp__app-viewer__show'))
   await openInline(page, pid, sid, 'toolu_gone', { q: 'x' })
   await emit(page, toolCall(sid, 'toolu_spoof', 'mcp__app-viewer__spoof'))
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_spoof', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This app does not serve ui://other/main' })
+  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_spoof', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This add-on does not serve ui://other/main' })
   await page.evaluate(() => (window as any).__mock.inlineRecords.clear())
 
   await reopenUi(page, sid)
@@ -361,7 +361,7 @@ test('UI reopened: when the host is not holding the call (it restarted), only Op
   await expect(past.getByTestId('inline-view-placeholder')).toContainText("Viewer's view is closed")
   await expect(past.getByTestId('inline-view-reopen')).toHaveCount(0)
   await expect(rowOf(page, 'toolu_spoof').getByTestId('inline-view-rejected')).toHaveText(
-    'This view was not shown: This app does not serve ui://other/main',
+    'This view was not shown: This add-on does not serve ui://other/main',
   )
 
   await past.getByTestId('inline-view-open-app').click()

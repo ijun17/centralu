@@ -112,7 +112,7 @@ describe('discovery', () => {
     plantApp(apps, 'renamed', { id: 'other-id' })
     plantApp(apps, 'control')
     mkdirSync(join(apps, 'half-made'))
-    writeFileSync(join(apps, 'stray-file.txt'), 'not an app')
+    writeFileSync(join(apps, 'stray-file.txt'), 'not an add-on')
     rt.refresh()
 
     expect(byId('broken')).toMatchObject({ status: 'invalid', error: expect.stringContaining('is not JSON') })

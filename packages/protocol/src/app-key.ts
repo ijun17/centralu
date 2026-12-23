@@ -40,5 +40,5 @@ export function appLabel(ref: { projectId: string | null; appId: string }): stri
 }
 
 export function noSuchAppText(ref: { projectId: string | null; appId: string }): string {
-  return `There is no such app: ${ref.projectId ?? 'user'}/${ref.appId}`
+  return `There is no such add-on: ${ref.projectId ?? 'user'}/${ref.appId}`
 }

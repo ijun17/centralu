@@ -69,7 +69,7 @@ export class AppLifecycle {
     const p = (async () => {
       const wait = L.retryAt - Date.now()
       if (wait > 0) await sleep(wait)
-      if (L.epoch !== epoch || this.host.disposed()) throw new AppUnavailableError('The app changed or was stopped, so this start was abandoned')
+      if (L.epoch !== epoch || this.host.disposed()) throw new AppUnavailableError('The add-on changed or was stopped, so this start was abandoned')
       const usedPrior = L.verdict !== undefined
       const pipeId = ++this.pipeSeq
       L.stamp = folderFingerprint(e.dir)
@@ -100,13 +100,13 @@ export class AppLifecycle {
             runId: null,
           })
         }
-        throw new AppUnavailableError(L.epoch === epoch ? (err as Error).message : 'The app changed or was stopped, so this start was abandoned')
+        throw new AppUnavailableError(L.epoch === epoch ? (err as Error).message : 'The add-on changed or was stopped, so this start was abandoned')
       }
       if (L.spawning === proc) L.spawning = null
       if (L.epoch !== epoch || this.host.disposed()) {
         this.remember(proc)
         void proc.stop(this.host.timing.graceMs)
-        throw new AppUnavailableError('The app changed or was stopped, so this start was abandoned')
+        throw new AppUnavailableError('The add-on changed or was stopped, so this start was abandoned')
       }
       this.remember(proc)
       L.verdict = proc.verdict() ?? L.verdict
@@ -171,10 +171,10 @@ export class AppLifecycle {
       L.gaveUp = true
       L.gaveUpStamp = folderFingerprint(e.dir)
       this.host.appsChanged()
-      console.error(`[apps] ${where} stopped after ${L.failures} consecutive failures: ${reason.split('\n')[0]}`)
+      console.error(`[add-ons] ${where} stopped after ${L.failures} consecutive failures: ${reason.split('\n')[0]}`)
     } else {
       L.retryAt = Date.now() + this.host.timing.backoffBaseMs * 2 ** (L.failures - 1)
-      console.error(`[apps] ${where} failed (${L.failures}/${this.host.timing.maxFailures}): ${reason.split('\n')[0]}`)
+      console.error(`[add-ons] ${where} failed (${L.failures}/${this.host.timing.maxFailures}): ${reason.split('\n')[0]}`)
     }
   }
 
@@ -238,10 +238,10 @@ export class AppLifecycle {
 
   setBusy(e: AppEntry, pipeId: number, reason: string | null): string | null {
     if (!e.manifest?.uses.background) {
-      return 'refused: this app does not declare "uses": { "background": "<what it does>" } in centralu.app.json, so it cannot keep running with nothing open'
+      return 'refused: this add-on does not declare "uses": { "background": "<what it does>" } in centralu.app.json, so it cannot keep running with nothing open'
     }
     const L = e.life
-    if (pipeId < L.pipeId) return "refused: this process is no longer the app's current one"
+    if (pipeId < L.pipeId) return "refused: this process is no longer the add-on's current one"
     const was = this.busyReason(e)
     L.busy = reason === null ? null : { pipeId, reason }
     this.host.busyRecorded(e, reason)

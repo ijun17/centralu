@@ -10,3 +10,6 @@ export type ToolOutput = { text: string; isError?: boolean; content?: unknown[];
 export type ServedTool = { name: string; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
 
 export const CENTRALU_MCP_NAME = RESERVED_NAME_PREFIX
+
+export const ADDON_TOOL = 'addon'
+export const OLD_ADDON_TOOL = 'app'

@@ -66,7 +66,7 @@ export class LinkedAppCalls {
       const ref: AppRef = { projectId: p.projectId, appId: p.appId }
       const refused = this.deps.refusal(from, p.session)
       const app = refused ? undefined : this.reachable(from, p.session).find((a) => sameApp(a, ref))
-      if (!app) return rejected(refused ?? this.whyNot(ref) ?? `${from.name} cannot use that app of this computer now: its project is not trusted, or it is gone. Nothing ran.`)
+      if (!app) return rejected(refused ?? this.whyNot(ref) ?? `${from.name} cannot use that add-on of this computer now: its project is not trusted, or it is gone. Nothing ran.`)
       if (p.tool === RUN_STATUS_TOOL) return this.runStatus(from, p.session, ref, p.args)
       open = this.start(key, from, p, ref)
     }

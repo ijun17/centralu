@@ -63,7 +63,7 @@ describe('ChatRow: what the person sent', () => {
   it('names the app that wrote a message', () => {
     const { html, text } = row({ kind: 'user', seq: 1, text: 'Open #12', fromApp: { appId: 'board', projectId: 'p1', name: 'Board' } })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-from-app'])
-    expect(text).toBe('Board app Open #12')
+    expect(text).toBe('Board add-on Open #12')
     expect(html).toContain('bg-surface-raised')
     expect(html).not.toContain('border-dashed')
   })

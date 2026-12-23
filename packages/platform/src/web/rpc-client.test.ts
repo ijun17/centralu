@@ -713,7 +713,7 @@ describe('view reads versus calls with side effects during a swap', () => {
     rpc.connect()
     FakeWebSocket.last.ready()
     const response = rpc.call(method, params)
-    const failure = expect(response).rejects.toThrow(safe ? 'while opening this app screen' : 'may or may not')
+    const failure = expect(response).rejects.toThrow(safe ? 'while opening this add-on screen' : 'may or may not')
     FakeWebSocket.last.drop()
     await failure
     rpc.close()

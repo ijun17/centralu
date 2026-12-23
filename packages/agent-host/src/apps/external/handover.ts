@@ -29,7 +29,7 @@ export class AppHandover {
     try {
       return this.versions.capture(key, dir, reason, stamp)
     } catch (e) {
-      console.error(`[apps] could not keep a version of ${key}: ${(e as Error).message}`)
+      console.error(`[add-ons] could not keep a version of ${key}: ${(e as Error).message}`)
       return null
     }
   }

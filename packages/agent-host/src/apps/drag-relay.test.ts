@@ -28,7 +28,7 @@ describe('the drag relay added to a view (#308)', () => {
 })
 
 describe.each([
-  ['an app view', DRAG_RELAY_SCRIPT],
+  ['an add-on view', DRAG_RELAY_SCRIPT],
   ['a report', LINK_RELAY_SCRIPT],
 ])('the script of %s', (_, script) => {
   class Node {}

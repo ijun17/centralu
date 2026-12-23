@@ -104,7 +104,7 @@ describe('list_archive', () => {
     expect(r.text).toContain('The session archive: 1 session, 1 add-on run, subagent steps of 1 session;')
     expect(r.text).toMatch(new RegExp(`- "Old \\\\"plan\\\\"" \\[${gone.id}\\]: project "proj"; archived \\d{4}-\\d\\d-\\d\\d; 0 messages, `))
     expect(r.text).toContain('Kept add-on runs (only delete_all_archived deletes these):')
-    expect(r.text).toContain('- "Notes · agent 10:00" of the app "Notes"')
+    expect(r.text).toContain('- "Notes · agent 10:00" of the add-on "Notes"')
     expect(r.text).toMatch(new RegExp(`- "Steps away" \\[${moved.id}\\]: 2 steps in 1 run, `))
     expect(r.text).toMatch(new RegExp(`Sessions holding subagent steps that archive_subagent_steps can move to the session archive:\\n- "Busy one" \\[${other.id}\\]: 3 steps in 1 run`))
   })

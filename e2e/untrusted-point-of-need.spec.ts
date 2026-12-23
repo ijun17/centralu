@@ -18,7 +18,7 @@ test("a session of an untrusted project says its sessions can't start, and trust
 
   const notice = page.getByTestId('untrusted-notice')
   await expect(notice).toContainText("alpha is not trusted: its sessions can't start")
-  await expect(notice.locator('span').first()).toHaveAttribute('title', /its sessions can't start and its apps don't run/)
+  await expect(notice.locator('span').first()).toHaveAttribute('title', /its sessions can't start and its add-ons don't run/)
 
   const before = (await trustCalls(page)).length
   await page.getByTestId('untrusted-notice-trust').click()
@@ -44,7 +44,7 @@ test('a trusted project shows no notice', async ({ page }) => {
 
 test("the project row says its sessions can't start while it is not trusted", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'], trusted: false })
-  await expect(page.getByTestId('trust-ask-alpha')).toContainText("its sessions can't start and its apps don't run")
+  await expect(page.getByTestId('trust-ask-alpha')).toContainText("its sessions can't start and its add-ons don't run")
 })
 
 test('a session in an untrusted project is refused before the press, with Trust beside it', async ({ page }) => {

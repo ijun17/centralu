@@ -16,7 +16,7 @@ export function linkedViews(call: RpcHandler): RemoteViews {
       const d = parseTolerant(RpcMethods['apps.viewDocument'].result, answer)
       const projectId: unknown = d?.projectId
       if (typeof d?.appId !== 'string' || typeof d.uri !== 'string' || !(typeof projectId === 'string' || projectId === null) || !Array.isArray(d.resource?.contents)) {
-        throw rpcError("The machine's answer for this app view could not be read. Update Centralu on both computers to the same version.")
+        throw rpcError("The machine's answer for this add-on view could not be read. Update Centralu on both computers to the same version.")
       }
       return { app: { appId: d.appId, projectId: d.projectId }, uri: d.uri, origin: d.origin === 'app' ? 'app' : 'opaque', resource: d.resource }
     },

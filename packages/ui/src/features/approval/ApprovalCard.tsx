@@ -153,7 +153,7 @@ function ProjectAccessCard({
         {projectAccessQuestion(detail)}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        The app's tools attach to this session while it uses them.{' '}
+        The add-on's tools attach to this session while it uses them.{' '}
         {notes.remembered}
       </p>
       {notes.untrusted && (

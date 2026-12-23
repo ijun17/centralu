@@ -236,7 +236,7 @@ describe('a host request (#1405)', () => {
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
     const asked = h.requests.ask('apps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
-    expect((await h.nextCard()).question).toContain('Allow apps.remove for the app "Notes" [notes]?')
+    expect((await h.nextCard()).question).toContain('Allow apps.remove for the add-on "Notes" [notes]?')
     h.requests.closeAll()
     await caught(asked)
   })

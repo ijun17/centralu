@@ -43,7 +43,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
     apps: {
       live: () => apps ?? null,
       find: async () => ({ ok: true, apps: [] }),
-      reach: async () => ({ ok: false, error: 'no such app.' }),
+      reach: async () => ({ ok: false, error: 'no such add-on.' }),
     },
   }
 }

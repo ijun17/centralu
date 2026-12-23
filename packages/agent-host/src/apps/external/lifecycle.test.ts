@@ -141,7 +141,7 @@ describe('the spec generation is remembered per app', () => {
     await rt.tools(ref('notes'))
     await rt.check(ref('notes'))
     const [first, second] = starts('notes')
-    expect(second, 'the check restarted the app').toBeDefined()
+    expect(second, 'the check restarted the add-on').toBeDefined()
     expect(methodsOf(first!.pid)).toContain('server/discover')
     expect(methodsOf(second!.pid)).toContain('server/discover')
   })

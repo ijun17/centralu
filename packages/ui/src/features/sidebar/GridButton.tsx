@@ -24,7 +24,7 @@ export function GridButton() {
       onClick={() => setView('grid')}
       aria-pressed={active}
       data-testid="grid-button"
-      title="See sessions and apps side by side."
+      title="See sessions and add-ons side by side."
       onDragOver={(e) => {
         if (!gridTakes(e.dataTransfer.types)) return
         e.preventDefault()

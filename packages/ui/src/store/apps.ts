@@ -108,7 +108,7 @@ export function capInlineViews(get: () => AppState, sessionId: string, keep: str
   const over = live.length - APP_VIEWS_LIVE_PER_SESSION
   for (const v of live.slice(0, Math.max(0, over))) {
     if (v.callId === keep) continue
-    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent app views in a conversation stay open`)
+    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent add-on views in a conversation stay open`)
   }
 }
 
@@ -259,7 +259,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       await platform.apps.remove({ appId, projectId: null, machine })
       return true
     } catch (e) {
-      set({ toast: `Could not remove the app: ${errorMessage(e)}` })
+      set({ toast: `Could not remove the add-on: ${errorMessage(e)}` })
       return false
     }
   },
@@ -309,7 +309,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       await platform.apps.viewMessage({ sessionId, instanceId, text })
       return true
     } catch (e) {
-      set({ toast: `Could not send the app's message: ${errorMessage(e)}` })
+      set({ toast: `Could not send the add-on's message: ${errorMessage(e)}` })
       return false
     }
   },
@@ -477,8 +477,8 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async reloadInlineView(sessionId, callId) {
     const v = get().inlineViews[sessionId]?.[callId]
     if (!v || v.state !== 'live') return
-    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the app now runs new code')
-    await get().closeInlineView(sessionId, callId, "Reopening with the app's new code")
+    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the add-on now runs new code')
+    await get().closeInlineView(sessionId, callId, "Reopening with the add-on's new code")
     await get().reopenInlineView(sessionId, callId)
     patchInlineView(set, sessionId, callId, { stale: false, updatedAt: Date.now() }, true)
   },

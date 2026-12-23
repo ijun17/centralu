@@ -19,7 +19,7 @@ export function hubAppCalls(rt: Runtime, o: { selfName: () => string; parentProj
     rt,
     reach: (from, session, app) => app.projectId !== null && o.parentProject(qualify(from.id, session)) === app.projectId,
     refusal: (from, session) =>
-      o.parentProject(qualify(from.id, session)) === null ? `Only the agents ${o.selfName()}'s sessions started on ${from.name} use ${o.selfName()}'s apps; other sessions there cannot yet. Nothing ran.` : null,
+      o.parentProject(qualify(from.id, session)) === null ? `Only the agents ${o.selfName()}'s sessions started on ${from.name} use ${o.selfName()}'s add-ons; other sessions there cannot yet. Nothing ran.` : null,
     appRefusal: () => null,
     projectName: o.projectName,
   })
@@ -98,7 +98,7 @@ export function appsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, apps: 
   notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
   approve(machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
 }): void {
-  reverse.onReverse('its apps', {
+  reverse.onReverse('its add-ons', {
     'hub.apps': async (machine, params) => {
       const p = readCall(HubMethods['hub.apps'].params.safeParse(params))
       return { apps: await apps.calls.list(machine, p.session, p.start) }

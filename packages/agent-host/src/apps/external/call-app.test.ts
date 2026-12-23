@@ -76,7 +76,7 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
     const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'stranger', tool: 'echo', args: { text: 'hi' } })
     expect(broker).toMatchObject({
       isError: true,
-      text: 'call_app refused: "stranger" is not in this app\'s "uses.apps" (other) — an app may call only the apps its manifest lists',
+      text: 'call_app refused: "stranger" is not in this add-on\'s "uses.apps" (other) — an add-on may call only the add-ons its manifest lists',
     })
     expect(records('stranger')).toEqual([])
   })
@@ -100,7 +100,7 @@ describe('call_app — the same scoping rule as a session', () => {
     rt.refresh()
     expect((await askCallApp(ref('p1', 'notes'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false, text: 'echo: x' })
     const far = (await askCallApp(ref('p1', 'notes'), { app: 'far', tool: 'echo', args: { text: 'x' } })).broker
-    expect(far).toMatchObject({ isError: true, text: 'call_app: there is no app "far" in this project or in your user folder, and no project is an app called that' })
+    expect(far).toMatchObject({ isError: true, text: 'call_app: there is no add-on "far" in this project or in your user folder, and no project is an add-on called that' })
     expect(records('far')).toEqual([])
   })
 
@@ -122,7 +122,7 @@ describe('call_app — the same scoping rule as a session', () => {
     expect((await askCallApp(ref(null, 'lonely'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false })
     expect((await askCallApp(ref(null, 'lonely'), { app: 'notes', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({
       isError: true,
-      text: 'call_app: there is no app "notes" in your user folder, and no project is an app called that',
+      text: 'call_app: there is no add-on "notes" in your user folder, and no project is an add-on called that',
     })
   })
 })
@@ -190,7 +190,7 @@ describe('call_app — a project that is an app (#1141)', () => {
     p2Trusted = false
     rt.refresh()
     const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
-    expect(broker).toMatchObject({ isError: true, text: expect.stringContaining('no project is an app called that') })
+    expect(broker).toMatchObject({ isError: true, text: expect.stringContaining('no project is an add-on called that') })
     expect(rt.runs(ref('p2', 'kanban'))).toEqual([])
   })
 

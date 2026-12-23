@@ -46,7 +46,7 @@ export class Starred extends Error {
 
 export const isStarred = (err: unknown): boolean => err instanceof Starred || refusedReason(err) === 'starred'
 
-export const NO_EXTERNAL_APPS = 'External apps are unavailable'
+export const NO_EXTERNAL_APPS = 'External add-ons are unavailable'
 
 export function requireService<T>(service: T | null | undefined, unavailable: string): T {
   if (service === undefined || service === null) throw rpcError(unavailable)

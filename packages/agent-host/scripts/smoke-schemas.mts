@@ -145,7 +145,7 @@ const SKIP: Record<string, string> = {
   ...skipped('destructive, or writes outside the temporary store', [
     'agents.archiveIfAtRest', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',
   ]),
-  ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open app view, a shared app, a consent, a mail thread', [
+  ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open add-on view, a shared add-on, a consent, a mail thread', [
     'agents.resolveMcpProposal', 'agents.resolveSkillProposal', 'agents.stopBackgroundTask', 'messages.image', 'sessions.clearError', 'messages.subagent', 'messages.subagentTrashed', 'trash.readRun', 'subagents.trash', 'commands.log', 'commands.resize', 'apps.viewFrame', 'apps.recoverView', 'apps.readResource', 'apps.invoke', 'apps.restart', 'host.send',
     ...['thread', 'reply', 'close', 'reassign', 'unblock', 'held', 'resume', 'wake'].map((m) => `mail.${m}`),
   ]),
@@ -164,19 +164,19 @@ const SKIP: Record<string, string> = {
   'terminal.create': 'already called and checked above',
   'terminal.close': 'called separately at the very end',
   'commands.run': 'runs a slash command — has side effects',
-  'apps.sessionTools': 'Codex-bridge only — needs a live session with an external app attached (covered end-to-end by adapters/codex/apps.test.ts)',
+  'apps.sessionTools': 'Codex-bridge only — needs a live session with an external add-on attached (covered end-to-end by adapters/codex/apps.test.ts)',
   'apps.sessionCall': 'Codex-bridge only — same reason as apps.sessionTools',
-  'apps.remove': 'destructive — moves a user-folder app away (covered by sessions/mcp-apps.test.ts)',
-  'apps.openView': 'needs an external app with a home view in a trusted project (covered by app-home-view.test.ts with a real app)',
+  'apps.remove': 'destructive — moves a user-folder add-on away (covered by sessions/mcp-apps.test.ts)',
+  'apps.openView': 'needs an external add-on with a home view in a trusted project (covered by app-home-view.test.ts with a real add-on)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
-  'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real app, and links/router.test.ts)',
+  'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real add-on, and links/router.test.ts)',
   'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by apps/view-host.test.ts and transport/server.test.ts)',
-  'apps.check': 'actually launches the app — needs a template app (covered by apps/external/check.test.ts)',
-  'apps.viewMessage': 'needs an open inline view from an app tool with a view that the session called (covered by inline-views.test.ts with a real app)',
+  'apps.check': 'actually launches the add-on — needs a template add-on (covered by apps/external/check.test.ts)',
+  'apps.viewMessage': 'needs an open inline view from an add-on tool with a view that the session called (covered by inline-views.test.ts with a real add-on)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
-  'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
-  'apps.versions': 'needs an external app — user-folder apps use a snapshot, project apps use git (covered by app-versions.test.ts with a real repository)',
-  'apps.restoreVersion': 'needs a user-folder app with a saved version — overwrites the app folder (covered by apps/external/versions.test.ts)',
+  'apps.setSecret': 'needs an add-on that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real add-on)',
+  'apps.versions': 'needs an external add-on — user-folder add-ons use a snapshot, project add-ons use git (covered by app-versions.test.ts with a real repository)',
+  'apps.restoreVersion': 'needs a user-folder add-on with a saved version — overwrites the add-on folder (covered by apps/external/versions.test.ts)',
 }
 
 const ok: string[] = []

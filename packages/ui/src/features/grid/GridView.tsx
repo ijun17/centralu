@@ -30,7 +30,7 @@ import { useRealSize } from './real-size.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
 
 export const emptyBoardWords = (whose: string) => ({
-  title: `Drag ${whose}sessions and apps here from the sidebar`,
+  title: `Drag ${whose}sessions and add-ons here from the sidebar`,
   hint: 'They keep running — this is another way to look at them',
 })
 

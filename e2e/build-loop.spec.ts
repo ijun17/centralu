@@ -236,7 +236,7 @@ test.describe('a pinned view\'s ui/message', () => {
     expect(stored).toEqual([expect.objectContaining({ text: 'hello from the view', fromApp: { appId: 'slider', projectId: pid, name: 'Slider' } })])
     await page.getByTestId(`session-row-${sid}`).click()
     const said = page.getByTestId('msg-user').filter({ hasText: 'hello from the view' })
-    await expect(said.getByTestId('msg-user-from-app')).toHaveText('Slider app')
+    await expect(said.getByTestId('msg-user-from-app')).toHaveText('Slider add-on')
   })
 })
 

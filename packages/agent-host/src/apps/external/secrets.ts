@@ -17,7 +17,7 @@ export class SecretStore {
       label: SECRETS_FILE,
       empty: () => ({}),
       valid: (doc): doc is SecretsDoc => isObj(doc),
-      lost: 'Apps start without secrets until they are entered again',
+      lost: 'Add-ons start without secrets until they are entered again',
     })
   }
 

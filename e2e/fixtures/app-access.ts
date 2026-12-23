@@ -89,7 +89,7 @@ export function appAccessTests(): void {
             kind: 'project_access',
             from: { id: from, name: 'website' },
             to: { id: 'p-ops', name: 'ops' },
-            text: 'use its app Counter',
+            text: 'use its add-on Counter',
             app: { appId: 'counter', name: 'Counter' },
           },
           'xp-1',
@@ -98,8 +98,8 @@ export function appAccessTests(): void {
     )
     const card = page.getByTestId('approval-card')
     await expect(card).toHaveAttribute('data-kind', 'project_access')
-    await expect(card.getByTestId('approval-detail')).toHaveText('Let "website" use the app "Counter" from "ops"?')
-    await expect(card).toContainText("The app's tools attach to this session while it uses them.")
+    await expect(card.getByTestId('approval-detail')).toHaveText('Let "website" use the add-on "Counter" from "ops"?')
+    await expect(card).toContainText("The add-on's tools attach to this session while it uses them.")
     await expect(card.getByTestId('approve-allow')).toBeVisible()
     await expect(card.getByTestId('approve-deny')).toBeVisible()
     await page.keyboard.press('a')

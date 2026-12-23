@@ -23,7 +23,7 @@ const manifest = (over: Record<string, unknown> = {}) => ({
   id: 'ver',
   name: 'Versioned',
   version: '1.0.0',
-  description: 'a user-folder app with versions',
+  description: 'a user-folder add-on with versions',
   server: { command: process.execPath, args: [APP] },
   ...over,
 })
@@ -156,8 +156,8 @@ describe('restore', () => {
   it('rejects a missing version and a project app — a project app\'s versions are git', () => {
     make()
     expect(() => rt.restoreVersion(ref, 'nope')).toThrow('That version is no longer kept')
-    expect(() => rt.restoreVersion({ projectId: 'p1', appId: 'ver' }, 'x')).toThrow("A project app's versions are its git history; restore it with git")
-    expect(() => rt.snapshots({ projectId: 'p1', appId: 'ver' })).toThrow('Project apps are versioned by git')
+    expect(() => rt.restoreVersion({ projectId: 'p1', appId: 'ver' }, 'x')).toThrow("A project add-on's versions are its git history; restore it with git")
+    expect(() => rt.snapshots({ projectId: 'p1', appId: 'ver' })).toThrow('Project add-ons are versioned by git')
   })
 })
 

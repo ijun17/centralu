@@ -52,9 +52,9 @@ async function seed(page: Page): Promise<{ plain: string; projectId: string; app
           warnings: [],
         },
       ])
-      emit(ids.appSession, 'app builder', { appId: 'slider' })
-      emit('g-user-app-session', 'user app builder', { projectId: null, appId: 'tool' })
-      emit(ids.appKid, 'app helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
+      emit(ids.appSession, 'add-on builder', { appId: 'slider' })
+      emit('g-user-app-session', 'user add-on builder', { projectId: null, appId: 'tool' })
+      emit(ids.appKid, 'add-on helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
     },
     [projectId, { parent: PARENT, kids: KIDS, appSession: APP_SESSION, appKid: APP_KID }] as const,
   )

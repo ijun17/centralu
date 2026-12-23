@@ -94,7 +94,7 @@ export class AppSessions {
       }
       case 'git.status': {
         const project = this.host.store.projects.listProjects().find((p) => p.id === app.projectId)
-        if (!project) throw new Error('the project of this app is gone')
+        if (!project) throw new Error('the project of this add-on is gone')
         const { git } = this.workspace(project.id, project.path)
         return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
       }
@@ -133,7 +133,7 @@ export class AppSessions {
   async archiveAppAgent(ref: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }> {
     const startedByApp = (s: SessionInfo) =>
       s.appId === ref.appId && s.projectId === ref.projectId && this.host.isAppAgentSession(s)
-    const notOurs = { refused: `archive refused: ${JSON.stringify(sessionId)} is not a session this app started` }
+    const notOurs = { refused: `archive refused: ${JSON.stringify(sessionId)} is not a session this add-on started` }
     const live = this.host.meta.get(sessionId)
     if (!live) {
       const t = this.host.store.trash.trashedSession(sessionId)

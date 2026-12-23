@@ -36,7 +36,7 @@ export class ChangeReflector {
       const found = this.host.find(ref)
       const revive = found !== undefined && found.life.gaveUp && !found.life.revivedBySave && folderFingerprint(found.dir) !== found.life.gaveUpStamp
       if (found && revive) found.life.revivedBySave = true
-      void this.reloadIfChanged(ref, { startIfStopped: revive, why: 'the app folder changed and stayed quiet' })
+      void this.reloadIfChanged(ref, { startIfStopped: revive, why: 'the add-on folder changed and stayed quiet' })
     }, this.host.timing.reloadQuietMs)
     t.unref()
     this.quietTimers.set(key, t)
@@ -61,10 +61,10 @@ export class ChangeReflector {
       this.host.appsChanged()
       try {
         await this.host.lifecycle.use(e, async () => {})
-        console.error(`[apps] ${this.host.label(ref)} reloaded (${opts.why})${pid ? `, was pid ${pid}` : ''}`)
+        console.error(`[add-ons] ${this.host.label(ref)} reloaded (${opts.why})${pid ? `, was pid ${pid}` : ''}`)
         this.host.emitChanged(ref)
       } catch (err) {
-        console.error(`[apps] ${this.host.label(ref)} reload failed: ${(err as Error).message.split('\n')[0]}`)
+        console.error(`[add-ons] ${this.host.label(ref)} reload failed: ${(err as Error).message.split('\n')[0]}`)
       }
       return true
     })().finally(() => this.reloading.delete(key))

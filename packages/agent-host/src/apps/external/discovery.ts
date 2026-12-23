@@ -23,7 +23,7 @@ export function appTemplateDir(): string {
       new URL('./app-template/', import.meta.url),
       new URL('../../../app-template/', import.meta.url),
     ],
-    'app template not found (or its runtime is missing)',
+    'add-on template not found (or its runtime is missing)',
     (d) => REQUIRED.every((f) => existsSync(join(d, f))),
   )
 }
@@ -71,7 +71,7 @@ function scanApps(root: string, rel: string, ancestors: readonly string[]): Scan
       if (!assertExistingPathSync(root, folderRel).isDirectory()) continue
     } catch (err) {
       if (isMissingPathError(err)) continue
-      apps.push(invalid(e.name, dir, 'the app folder is a link that points outside its root — Centralu does not follow it'))
+      apps.push(invalid(e.name, dir, 'the add-on folder is a link that points outside its root — Centralu does not follow it'))
       continue
     }
     apps.push(readApp(root, folderRel, e.name, dir))
@@ -115,7 +115,7 @@ function readApp(root: string, folderRel: string, folder: string, dir: string): 
   if (parsed.manifest.id !== folder) {
     return {
       folder, dir, hash, manifest: null, warnings: parsed.warnings,
-      error: `the folder name (${folder}) and the manifest's id (${parsed.manifest.id}) differ — the folder name is the app's id`,
+      error: `the folder name (${folder}) and the manifest's id (${parsed.manifest.id}) differ — the folder name is the add-on's id`,
     }
   }
   return { folder, dir, manifest: parsed.manifest, error: null, ...withIcon(dir, hash, parsed) }
@@ -164,7 +164,7 @@ function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null 
       hash,
       manifest: null,
       warnings: parsed.warnings,
-      error: `this project already has an app "${id}" in ${PROJECT_APPS_REL}/ — give the manifest at the project's root another id`,
+      error: `this project already has an add-on "${id}" in ${PROJECT_APPS_REL}/ — give the manifest at the project's root another id`,
     })
   }
   return rootApp(id, { manifest: parsed.manifest, error: null, ...withIcon(root, hash, parsed) })

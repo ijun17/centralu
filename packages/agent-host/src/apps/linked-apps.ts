@@ -30,7 +30,7 @@ const START_LIST_MS = TOOL_LIST_WAIT_MS + SLACK_MS
 
 const LOST_KEPT = 500
 
-export const appsNotAsked = (why: string): string => `could not be asked for its apps (${why})`
+export const appsNotAsked = (why: string): string => `could not be asked for its add-ons (${why})`
 
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void
 
@@ -108,10 +108,10 @@ export class LinkedApps {
     if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
-      const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : appsNotAsked(missed)
+      const what = missed === NOT_REACHABLE ? 'did not answer in time with the add-ons it offers this session' : appsNotAsked(missed)
       return `${hub.name} ${what}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
     }
-    return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the app may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`
+    return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the add-on may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`
   }
 
   private peersOf(sessionId: string): AppsPeer[] {
@@ -191,7 +191,7 @@ export class LinkedApps {
     opts: { signal?: AbortSignal; onRun?: (runId: string) => void; notListed?: true; name?: string } = {},
   ): Promise<AppCallOutcome> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return failed('', 'That app is not offered to this session from its computer now. Nothing ran.')
+    if (!hit) return failed('', 'That add-on is not offered to this session from its computer now. Nothing ran.')
     const { peer, app } = hit
     const what = `${app.name} on ${peer.name}`
     if (!peer.reachable || !peer.answers) {
@@ -217,7 +217,7 @@ export class LinkedApps {
           into.until = Date.now() + DETACHED_KEEP_MS
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
-          const status = call('app', 'call', { app: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
+          const status = call('addon', 'call', { addon: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
           return failed(runId, `${lost} Do not call it again: once the link is back, ${status} gives its result.`)
         }
         const r = LinkedAppCallResult.safeParse(raw)
@@ -259,7 +259,7 @@ export class LinkedApps {
 
   async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return { notLookedUp: 'That app is not offered to this session from its computer now.' }
+    if (!hit) return { notLookedUp: 'That add-on is not offered to this session from its computer now.' }
     if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)

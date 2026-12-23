@@ -51,14 +51,27 @@ describe.each([
     expect(summary('centralu', 'mail', { action: 'help' }).centralu).toEqual({ tool: 'mail' })
   })
 
-  it("an app's call through `app` names the app and its tool, titled by its input; an app- server's or another server's tool is not marked", () => {
-    const call = summary('centralu', 'app', { action: 'call', args: { app: 'board', tool: 'list_items', input: { status: 'open' } } })
+  it("an add-on's call through `addon` names the add-on and its tool, titled by its input; an app- server's or another server's tool is not marked", () => {
+    const call = summary('centralu', 'addon', { action: 'call', args: { addon: 'board', tool: 'list_items', input: { status: 'open' } } })
     expect(call.centralu).toEqual({ tool: 'list_items', app: 'board' })
     expect(call.title).toBe('{"status":"open"}')
-    expect(summary('centralu', 'app', { action: 'call', args: {} }).centralu).toEqual({ tool: 'app', label: 'Called an app' })
-    expect(summary('centralu', 'app', { action: 'find' })).toMatchObject({ centralu: { tool: 'app', label: 'Looked for apps' }, title: 'Looked for apps' })
-    expect(summary('centralu', 'app', { action: 'find', args: { app: 'board' } })).toMatchObject({ centralu: { tool: 'app', label: 'Looked for apps' }, title: 'board' })
+    expect(summary('centralu', 'addon', { action: 'call', args: {} }).centralu).toEqual({ tool: 'addon', label: 'Called an add-on' })
+    expect(summary('centralu', 'addon', { action: 'find' })).toMatchObject({ centralu: { tool: 'addon', label: 'Looked for add-ons' }, title: 'Looked for add-ons' })
+    expect(summary('centralu', 'addon', { action: 'find', args: { addon: 'board' } })).toMatchObject({ centralu: { tool: 'addon', label: 'Looked for add-ons' }, title: 'board' })
     expect(summary('app-board', 'list_items', {}).centralu).toBeUndefined()
+  })
+
+  it('reads a call recorded under the old name `app` as the same call', () => {
+    for (const input of [{ action: 'call', args: { app: 'board', tool: 'list_items' } }, { action: 'find', args: { app: 'board' } }, { action: 'check', args: { app: 'board' } }, { action: 'guide' }]) {
+      const args = input.args && Object.fromEntries(Object.entries(input.args).map(([k, v]) => [k === 'app' ? 'addon' : k, v]))
+      const old = summary('centralu', 'app', input)
+      const now = summary('centralu', 'addon', { ...input, ...(args ? { args } : {}) })
+      expect(old.centralu, input.action).toEqual(now.centralu)
+    }
+    expect(summary('centralu', 'app', { action: 'find', args: { app: 'board' } }).title).toBe('board')
+  })
+
+  it("does not mark another server's tool", () => {
     const other = summary('other', 'sessions', { action: 'start', args: { task: 'x' } })
     expect(other.centralu).toBeUndefined()
     expect(other.title).not.toBe('x')

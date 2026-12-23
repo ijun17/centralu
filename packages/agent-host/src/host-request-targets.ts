@@ -73,8 +73,8 @@ export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ o
       const machine = typeof p.machine === 'string' ? p.machine : undefined
       const projectId = typeof p.projectId === 'string' ? p.projectId : null
       const a = (await list('apps.list', AppRow, machine ? { machine } : {})).find((x) => sameApp(x, { appId, projectId, machine }))
-      if (!a) return { ok: false, why: 'it names an app this computer does not have' }
-      parts.push(`the app ${quoted(a.name ?? a.appId)} [${a.appId}]${on(a.machine)}`)
+      if (!a) return { ok: false, why: 'it names an add-on this computer does not have' }
+      parts.push(`the add-on ${quoted(a.name ?? a.appId)} [${a.appId}]${on(a.machine)}`)
       machineNamed ||= !!a.machine
     }
     const machineId = typeof p.machineId === 'string' ? p.machineId : !machineNamed && typeof p.machine === 'string' ? p.machine : null

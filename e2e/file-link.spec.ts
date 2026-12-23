@@ -188,13 +188,13 @@ test('a path written from a subdirectory still opens (#39)', async ({ page }) =>
 
 test('when several files share the tail the viewer asks which one', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  await seedFiles(page, { 'app/Media/ImageSearch.cs': 'the app one', 'cli/Media/ImageSearch.cs': 'the cli one' })
+  await seedFiles(page, { 'app/Media/ImageSearch.cs': 'the add-on one', 'cli/Media/ImageSearch.cs': 'the cli one' })
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     const m = (window as any).__mock
     m.fs.readFile = async ({ path }: { path: string }) => {
       if (path !== 'app/Media/ImageSearch.cs') throw new Error('ENOENT: no such file or directory')
-      return { text: 'the app one', truncated: false, binary: false, bytes: 11 }
+      return { text: 'the add-on one', truncated: false, binary: false, bytes: 11 }
     }
     m.files.search = async () => [
       { path: 'app/Media/ImageSearch.cs', name: 'ImageSearch.cs' },

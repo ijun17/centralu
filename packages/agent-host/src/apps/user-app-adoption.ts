@@ -46,7 +46,7 @@ export class UserAppAdoption {
         await this.adopt(app)
         adopted++
       } catch (e) {
-        console.error(`[apps] could not make user-folder app ${app.appId} a project; it stays in ${app.dir} until the next start: ${errorMessage(e)}`)
+        console.error(`[add-ons] could not make user-folder add-on ${app.appId} a project; it stays in ${app.dir} until the next start: ${errorMessage(e)}`)
       }
     }
     if (adopted > 0) this.deps.changed()
@@ -76,6 +76,6 @@ export class UserAppAdoption {
     writeFileSync(join(app.dir, ...ADOPTION_MARK), `${mark}\n`)
     const moved = this.deps.store.adoption.carry(app.appId, { path, name: basename(path), newId: projectId }, mark)
     this.deps.sessionsMoved(moved.sessions, moved.projectId)
-    console.error(`[apps] user-folder app ${app.appId} is now the app of project ${moved.projectId} (${path})`)
+    console.error(`[add-ons] user-folder add-on ${app.appId} is now the add-on of project ${moved.projectId} (${path})`)
   }
 }

@@ -74,7 +74,7 @@ export class InlineViews {
     this.limits = { ...DEFAULT_INLINE_LIMITS, ...deps.limits }
     this.stops = [
       deps.hub.onCall((c) => {
-        this.onCall(c).catch((err: unknown) => this.log(`[apps] inline view failed: ${(err as Error)?.message ?? String(err)}`))
+        this.onCall(c).catch((err: unknown) => this.log(`[add-ons] inline view failed: ${(err as Error)?.message ?? String(err)}`))
       }),
       deps.hub.onSessionGone((sessionId) => this.dropSession(sessionId)),
       deps.rt.onAppsChanged(() => this.recheckApps()),
@@ -90,12 +90,12 @@ export class InlineViews {
 
   async reopen(sessionId: string, callId: string): Promise<ReopenedView> {
     const v = this.bySession.get(sessionId)?.get(callId)
-    if (!v || !v.kept) refuse("This view's result is no longer kept. Open the app instead")
+    if (!v || !v.kept) refuse("This view's result is no longer kept. Open the add-on instead")
     if (!v.instanceId) {
       const gone = this.unavailable(v.ref)
       if (gone) refuse(gone)
       if (this.deps.rt.list().find((a) => sameApp(a, v.ref))?.status === 'failed') {
-        refuse('This app stopped after failing repeatedly. Restart it, then reopen this view')
+        refuse('This add-on stopped after failing repeatedly. Restart it, then reopen this view')
       }
       const refusal = await this.refusal(v.ref, v.uri)
       if (refusal) refuse(refusal)
@@ -104,7 +104,7 @@ export class InlineViews {
         try {
           instanceId = this.deps.views.open(v.ref, v.uri).instanceId
         } catch {
-          refuse('This app is no longer available')
+          refuse('This add-on is no longer available')
         }
         v.instanceId = instanceId
         v.openedAt = ++this.seq
@@ -168,7 +168,7 @@ export class InlineViews {
     const callId = await c.callId
     const where = `${appLabel(c.ref)} ${c.tool}`
     if (!callId) {
-      this.log(`[apps] ${where}: no conversation card matched this call — its view is not shown`)
+      this.log(`[add-ons] ${where}: no conversation card matched this call — its view is not shown`)
       return
     }
     if (this.disposed) return
@@ -176,7 +176,7 @@ export class InlineViews {
 
     const refusal = await this.refusal(c.ref, ui.uri)
     if (refusal) {
-      this.log(`[apps] ${where}: view rejected — ${refusal}`)
+      this.log(`[add-ons] ${where}: view rejected — ${refusal}`)
       this.deps.emit({ ...base, phase: 'rejected', reason: refusal })
       return
     }
@@ -184,7 +184,7 @@ export class InlineViews {
     try {
       instanceId = this.deps.views.open(c.ref, ui.uri).instanceId
     } catch (err) {
-      this.log(`[apps] ${where}: view not opened — ${(err as Error).message}`)
+      this.log(`[add-ons] ${where}: view not opened — ${(err as Error).message}`)
       return
     }
     const v: InlineView = {
@@ -210,7 +210,7 @@ export class InlineViews {
     const claimed = o.result ? resultViewUri(o.result) : null
     if (claimed !== null && claimed !== ui.uri) {
       const reason = `This call's result points at ${claimed}, not at the screen its tool declares (${ui.uri})`
-      this.log(`[apps] ${where}: view rejected — ${reason}`)
+      this.log(`[add-ons] ${where}: view rejected — ${reason}`)
       this.shut(v)
       this.forget(v)
       this.deps.emit({ ...base, phase: 'rejected', reason })
@@ -230,7 +230,7 @@ export class InlineViews {
       const bytes = jsonLength(v.toolInput) + (v.toolResult ? jsonLength(v.toolResult) : 0) + (v.cancelled?.length ?? 0)
       if (bytes > this.limits.keptCallMax) {
         v.kept = false
-        this.log(`[apps] ${v.ref.appId} ${v.tool}: this call's view is too large to keep for reopening (${bytes} characters)`)
+        this.log(`[add-ons] ${v.ref.appId} ${v.tool}: this call's view is too large to keep for reopening (${bytes} characters)`)
       } else v.bytes = bytes
     }
     if (!v.kept) {
@@ -276,7 +276,7 @@ export class InlineViews {
         projectId: old.ref.projectId,
         tool: old.tool,
         phase: 'closed',
-        reason: `Only the ${n} most recent app views in a conversation stay open`,
+        reason: `Only the ${n} most recent add-on views in a conversation stay open`,
       })
     }
   }
@@ -286,10 +286,10 @@ export class InlineViews {
     try {
       listed = await this.deps.rt.listResources(ref)
     } catch (err) {
-      return `Could not check this app's screens: ${(err as Error).message.split('\n')[0]}`
+      return `Could not check this add-on's screens: ${(err as Error).message.split('\n')[0]}`
     }
     if (listed.some((r) => r.uri === uri)) return null
-    return `This app does not serve ${uri}. A tool may only show its own app's screen`
+    return `This add-on does not serve ${uri}. A tool may only show its own add-on's screen`
   }
 
   private track(v: InlineView): void {
@@ -315,10 +315,10 @@ export class InlineViews {
 
   private unavailable(ref: AppRef): string | null {
     const info = this.deps.rt.list().find((a) => sameApp(a, ref))
-    if (!info) return 'This app was removed'
-    if (info.status === 'untrusted') return "This app's project is no longer trusted"
-    if (info.status === 'invalid') return `This app's manifest is invalid: ${info.error ?? 'unknown error'}`
-    if (info.off === true) return 'This app was turned off on this computer'
+    if (!info) return 'This add-on was removed'
+    if (info.status === 'untrusted') return "This add-on's project is no longer trusted"
+    if (info.status === 'invalid') return `This add-on's manifest is invalid: ${info.error ?? 'unknown error'}`
+    if (info.off === true) return 'This add-on was turned off on this computer'
     return null
   }
 
@@ -373,6 +373,6 @@ export function attachInlineViews(
   opts: { log?: (line: string) => void; limits?: Partial<InlineLimits> } = {},
 ): InlineViews {
   const hub = apps.sessionAppsHub()
-  if (!hub) throw new Error('attachInlineViews: the session manager has no external apps (call attachRuntime first)')
+  if (!hub) throw new Error('attachInlineViews: the session manager has no external add-ons (call attachRuntime first)')
   return new InlineViews({ rt, views, hub, emit: (e) => apps.recordAppView(e), ...opts })
 }

@@ -15,7 +15,7 @@ export class AppVersionsMock {
       return projectId === null ? { kind: 'snapshots', snapshots: [] } : { kind: 'git', repo: true, commits: [] }
     },
     restoreVersion: async ({ appId, projectId, id, machine }) => {
-      if (projectId !== null) throw new Error("A project app's versions are its git history; restore it with git")
+      if (projectId !== null) throw new Error("A project add-on's versions are its git history; restore it with git")
       const key = appKeyOf(null, appId)
       const v = this.appVersions.get(key)
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId: null, machine }))

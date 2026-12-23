@@ -105,7 +105,7 @@ export const SESSION_TEXTS: SessionTexts = {
       `${sessionLabel({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
         `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
     ),
-  rootApps: `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`,
+  rootApps: `Centralu add-ons of a project are no longer attached by default: ${call('addon', 'find')} finds them, and calling one reaches it.`,
   forkNote,
   staleId,
   notReadable: (id) => `Not a session you can read: ${id}`,

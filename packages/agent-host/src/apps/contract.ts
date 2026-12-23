@@ -4,7 +4,7 @@ import { CENTRALU_MCP_NAME } from '../adapters/contract/tool-contract.js'
 function mcpServerNameError(name: string): string | null {
   switch (serverNameProblem(name)) {
     case 'reserved':
-      return `A name starting with "${CENTRALU_MCP_NAME}" is the name this app uses — suggest a different name`
+      return `A name starting with "${CENTRALU_MCP_NAME}" is the name this add-on uses — suggest a different name`
     case 'shape':
       return 'A name must be lowercase letters, digits, and hyphens, 32 characters or fewer (underscores cannot be used — they separate parts of a tool name)'
     case null:

@@ -19,7 +19,7 @@ describe('the app check reads a screen as the renderer does', () => {
 
   it('plain text/html does not render, and is a problem', () => {
     const r = read({ mimeType: 'text/html', text: '<p>hi</p>' })
-    expect(() => viewDocumentFromResource(r, URI)).toThrow(/not an app view/)
+    expect(() => viewDocumentFromResource(r, URI)).toThrow(/not an add-on view/)
     expect(problems(checkScreen(URI, r))).toEqual([
       'its mimeType is "text/html" — a screen must be "text/html;profile=mcp-app" (centralu.uiResource sets it)',
     ])

@@ -26,7 +26,7 @@ describe('the registry', () => {
 
 describe('an app waiting on review (#1172)', () => {
   it('reads as never enabled only for an import not enabled yet; changed after enabling, or held with no import mark, it needs review', () => {
-    const reason = 'This app changed what it runs or what it uses since you enabled it. Review it and enable it again'
+    const reason = 'This add-on changed what it runs or what it uses since you enabled it. Review it and enable it again'
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: null } }))).toMatchObject({ label: 'Not enabled', runnable: false })
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: 2 }, error: reason }))).toMatchObject({ label: 'Needs review', reason })
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', error: reason }))).toMatchObject({ label: 'Needs review', reason, runnable: false })

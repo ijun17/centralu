@@ -185,7 +185,7 @@ export function sidebarDropTests(): void {
       expect(await panels(page)).toEqual([])
 
       const empty = page.getByTestId('project-empty')
-      await expect(empty).toContainText("Drag this project's sessions and apps here from the sidebar")
+      await expect(empty).toContainText("Drag this project's sessions and add-ons here from the sidebar")
       await expect(empty).toContainText('They keep running — this is another way to look at them')
       await expect(empty).not.toContainText('evidence panel')
       await expect(empty).not.toContainText('Every panel is hidden')

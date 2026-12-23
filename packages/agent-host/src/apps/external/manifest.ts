@@ -74,7 +74,7 @@ const ManifestSchema = z.object({
     if (v !== MANIFEST_VERSION) {
       ctx.addIssue({
         code: 'custom',
-        message: `this Centralu reads manifestVersion ${MANIFEST_VERSION} only (got ${v}) — update Centralu, or ask whoever made the app for a version this Centralu reads`,
+        message: `this Centralu reads manifestVersion ${MANIFEST_VERSION} only (got ${v}) — update Centralu, or ask whoever made the add-on for a version this Centralu reads`,
       })
     }
   }),

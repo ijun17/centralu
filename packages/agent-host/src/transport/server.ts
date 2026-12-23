@@ -698,8 +698,8 @@ export function versionMismatchMessage(server: number, client: number, hostVersi
   const which =
     server < client
       ? 'The host is older: update Centralu where the host runs (npm i -g centralu), then restart it.'
-      : 'The app is older: update the Centralu app on this computer.'
-  return `Protocol version mismatch: ${host} speaks protocol ${server}, the app speaks protocol ${client}. ${which}`
+      : 'This window is older: update Centralu on this computer.'
+  return `Protocol version mismatch: ${host} speaks protocol ${server}, this window speaks protocol ${client}. ${which}`
 }
 
 function errorCode(raw: unknown): ProtocolError['code'] {

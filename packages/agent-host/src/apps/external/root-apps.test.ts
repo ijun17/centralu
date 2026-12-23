@@ -28,7 +28,7 @@ function writeManifest(over: Record<string, unknown> = {}, raw?: string): void {
     id: 'board',
     name: 'Board',
     version: '1.0.0',
-    description: 'a project that is an app',
+    description: 'a project that is an add-on',
     server: { command: process.execPath, args: [APP] },
     secrets: ['TOKEN'],
     ...over,
@@ -91,7 +91,7 @@ describe('a manifest at a project root', () => {
     writeManifest()
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ dir: join(projRoot, '.centralu', 'apps', 'board'), status: 'stopped' })
-    expect(root()).toMatchObject({ appId: BROKEN_ROOT_APP_ID, status: 'invalid', error: expect.stringContaining('already has an app "board"') })
+    expect(root()).toMatchObject({ appId: BROKEN_ROOT_APP_ID, status: 'invalid', error: expect.stringContaining('already has an add-on "board"') })
   })
 
   it('the root is watched even when the project has an apps folder, so a manifest appearing there is seen', () => {
@@ -193,7 +193,7 @@ describe('versions of a root app', () => {
     const [v1] = rt.snapshots(ref)
     writeFileSync(join(projRoot, 'version.txt'), 'v2')
     writeFileSync(join(projRoot, 'big.bin'), Buffer.alloc(65 * 1024 * 1024))
-    expect(() => rt.restoreVersion(ref, v1!.id)).toThrow(/Could not keep a copy of the current files first \(the app folder is larger than .*so nothing was restored/)
+    expect(() => rt.restoreVersion(ref, v1!.id)).toThrow(/Could not keep a copy of the current files first \(the add-on folder is larger than .*so nothing was restored/)
     expect(readFileSync(join(projRoot, 'version.txt'), 'utf8')).toBe('v2')
   })
 
@@ -202,6 +202,6 @@ describe('versions of a root app', () => {
     mkdirSync(join(projRoot, '.git'))
     rt.refresh()
     expect(rt.keepsVersions(ref)).toBe(false)
-    expect(() => rt.snapshots(ref)).toThrow('Project apps are versioned by git')
+    expect(() => rt.snapshots(ref)).toThrow('Project add-ons are versioned by git')
   })
 })

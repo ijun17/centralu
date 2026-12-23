@@ -28,9 +28,9 @@ export const LOOKUP_TEXTS: LookupTexts = {
   projectsCalled: (want, places) => `${places.length} projects are called ${shown(want)}: ${places.join(', ')}. Give its id.`,
   noProjectCalled: (want) => `No project is called ${shown(want)}; list_projects names them.`,
   appsListedBy: 'list_app_grants',
-  noAppArg: (listedBy) => `Give app: its id or name, from ${listedBy}.`,
-  noAppCalled: (named, project, listedBy) => `No app is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`,
-  appsCalled: (named, labels) => `${labels.length} apps are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
+  noAppArg: (listedBy) => `Give addon: its id or name, from ${listedBy}.`,
+  noAppCalled: (named, project, listedBy) => `No Centralu add-on is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`,
+  appsCalled: (named, labels) => `${labels.length} Centralu add-ons are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
 }
 
 function proposalRefusal(r: Exclude<ProposalRefused, { why: 'folderName' }>): string {

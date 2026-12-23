@@ -303,8 +303,8 @@ describe('handshake', () => {
 
   it('tells an older app that the app is the side to update, naming the host version', () => {
     const message = versionMismatchMessage(3, 2, '0.2.0')
-    expect(message).toContain('Centralu 0.2.0 speaks protocol 3, the app speaks protocol 2')
-    expect(message).toContain('update the Centralu app on this computer')
+    expect(message).toContain('Centralu 0.2.0 speaks protocol 3, this window speaks protocol 2')
+    expect(message).toContain('update Centralu on this computer')
     expect(message).not.toContain('where the host runs')
   })
 

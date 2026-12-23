@@ -178,7 +178,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               </span>
               <Button variant="ghost" size="sm" className="shrink-0"
                 onClick={() => void onStop()}
-                title="The app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
+                title="The add-on keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
                 data-testid="pinned-stop"
               >
                 Stop
@@ -189,7 +189,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           {pv.phase === 'open' && pv.stale && (
             <Button variant="ghost" size="sm" className="shrink-0"
               onClick={() => void reload(pv.key)}
-              title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
+              title="The add-on now runs new code. It changed several times in a row, so this view was not reopened on its own"
               data-testid="pinned-stale"
             >
               Changed · Reload
@@ -199,7 +199,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
             aria-pressed={runsOpen}
             onClick={() => setRunsOpen((v) => !v)}
             data-testid="pinned-runs-toggle"
-            title="Recent runs of this app — who called which tool, and how it ended"
+            title="Recent runs of this add-on — who called which tool, and how it ended"
           >
             Runs
           </Button>
@@ -208,7 +208,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               aria-pressed={secretsOpen}
               onClick={() => setSecretsOpen((v) => !v)}
               data-testid="pinned-secrets-toggle"
-              title="The secrets this app declares — which are set, and a place to set them"
+              title="The secrets this add-on declares — which are set, and a place to set them"
             >
               {missing ? <span className="text-ink">Secrets · {missing} missing</span> : 'Secrets'}
             </Button>
@@ -218,7 +218,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               aria-pressed={versionsOpen}
               onClick={() => setVersionsOpen((v) => !v)}
               data-testid="pinned-versions-toggle"
-              title={app.projectId ? 'Commits that touched this app (git keeps its versions)' : 'Earlier versions of this app, and a way back to them'}
+              title={app.projectId ? 'Commits that touched this add-on (git keeps its versions)' : 'Earlier versions of this add-on, and a way back to them'}
             >
               Versions
             </Button>
@@ -270,7 +270,7 @@ function Body({
             data-testid="pinned-crashed"
           >
             <div className="min-w-0 flex-1">
-              <p className="text-ink">{app?.info.status === 'failed' ? 'This app stopped after failing repeatedly.' : 'This app stopped.'}</p>
+              <p className="text-ink">{app?.info.status === 'failed' ? 'This add-on stopped after failing repeatedly.' : 'This add-on stopped.'}</p>
               {app?.status.reason && (
                 <p className="mt-0.5 whitespace-pre-wrap break-words text-ink-muted" data-testid="pinned-reason">
                   {app.status.reason}
@@ -300,7 +300,7 @@ function Body({
   if (!app) return null
   if (!app.info.home) {
     return (
-      <Notice testId="pinned-no-screen" title="This app has no screen.">
+      <Notice testId="pinned-no-screen" title="This add-on has no screen.">
         {app.info.description ?? 'Its manifest names no home tool, so there is nothing to show here.'}
       </Notice>
     )
@@ -308,7 +308,7 @@ function Body({
   if (app.info.status === 'untrusted') {
     return (
       <Notice testId="pinned-untrusted" title={app.status.reason ?? ''}>
-        Trusting lets this project&apos;s apps run and its settings apply.
+        Trusting lets this project&apos;s add-ons run and its settings apply.
         {app.projectId && (
           <TrustProjectButton projectId={app.projectId} testId="pinned-trust" className="mt-3 block" />
         )}
@@ -317,7 +317,7 @@ function Body({
   }
   if (app.info.status === 'failed') {
     return (
-      <Notice testId="pinned-failed" title="This app stopped after failing repeatedly.">
+      <Notice testId="pinned-failed" title="This add-on stopped after failing repeatedly.">
         <span className="whitespace-pre-wrap break-words" data-testid="pinned-reason">
           {app.status.reason}
         </span>
@@ -336,7 +336,7 @@ function Body({
   }
   if (pv.phase === 'failed') {
     return (
-      <Notice testId="pinned-open-failed" title="This app's screen could not be opened.">
+      <Notice testId="pinned-open-failed" title="This add-on's screen could not be opened.">
         <span className="whitespace-pre-wrap break-words" data-testid="pinned-reason">
           {pv.error}
         </span>

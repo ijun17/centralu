@@ -66,7 +66,7 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
 }
 
 async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: Record<string, OriginMode>; remote?: RemoteViews; port?: number } = {}) {
-  const router = new Router({ routes: ROUTES, local: async () => Promise.reject(new Error('This app view is not open')), machines: () => [m] })
+  const router = new Router({ routes: ROUTES, local: async () => Promise.reject(new Error('This add-on view is not open')), machines: () => [m] })
   const book = memoryBook()
   let port: number | null = null
   const views = new ViewHost({

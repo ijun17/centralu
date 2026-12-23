@@ -69,7 +69,7 @@ const rootRef = (id: string) => ({ projectId: rt.list().find((a) => a.root === t
 const legacyLeft = (n: number | null) => until(() => store.settings.appSetting(LEGACY_KEY), (v) => (n === null ? v === null : v !== null && (JSON.parse(v) as unknown[]).length === n))
 const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server) ?? []
 const appCall = (sessionId: string, app: string, tool: string, input: Record<string, unknown>) =>
-  mgr.assistantSlot.runCentraluTool(sessionId, 'app', { action: 'call', args: { app, tool, input } })
+  mgr.assistantSlot.runCentraluTool(sessionId, 'addon', { action: 'call', args: { addon: app, tool, input } })
 
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
@@ -206,7 +206,7 @@ describe('migrates an approved server from the legacy registry', () => {
 
     const orc = await askAssistant()
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
-    expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'find' }))).toContain('echoer')
+    expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'addon', { action: 'find' }))).toContain('echoer')
   })
 
   it('once everything is migrated, the legacy key disappears', async () => {

@@ -28,10 +28,10 @@ export function viewHtmlOf(item: Pick<Content, 'text' | 'blob'>): string | null 
 
 export function viewDocumentFromResource(result: unknown, uri: string): ViewDocument {
   const contents = (result as { contents?: unknown } | null)?.contents
-  if (!Array.isArray(contents) || contents.length === 0) throw new Error(`${uri}: the app returned no content for this view`)
+  if (!Array.isArray(contents) || contents.length === 0) throw new Error(`${uri}: the add-on returned no content for this view`)
   const item = (contents.find((c: Content) => c?.uri === uri) ?? contents[0]) as Content
   if (!isViewMimeType(item.mimeType)) {
-    throw new Error(`${uri}: not an app view (mimeType ${JSON.stringify(item.mimeType ?? null)}, expected ${VIEW_MIME_TYPE})`)
+    throw new Error(`${uri}: not an add-on view (mimeType ${JSON.stringify(item.mimeType ?? null)}, expected ${VIEW_MIME_TYPE})`)
   }
   const html = viewHtmlOf(item)
   if (html === null) throw new Error(`${uri}: the view has neither text nor blob`)

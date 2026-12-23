@@ -132,7 +132,7 @@ export class AppCalls {
     try {
       return await this.host.lifecycle.use(e, async (proc) => {
         const found = e.life.tools?.find((t) => t.tool.name === name)
-        if (!found) return done('rejected', null, `This app has no tool named ${name}`)
+        if (!found) return done('rejected', null, `This add-on has no tool named ${name}`)
         const need: Audience = caller.kind === 'view' ? 'app' : 'model'
         if (!found.visibility.includes(need)) {
           return done('rejected', null, `${name} is not open to ${need === 'app' ? 'views' : 'agents'} (visibility: ${JSON.stringify(found.visibility)})`)
@@ -144,7 +144,7 @@ export class AppCalls {
         const asking = madeFor && this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS)
         const refused = madeFor === null ? 'The call that started this chain has ended' : asking && (await asking)
         if (refused) return done('rejected', null, refused)
-        if (upstream.some((sig) => sig.aborted)) return done('cancelled', null, 'Cancelled while the app was starting')
+        if (upstream.some((sig) => sig.aborted)) return done('cancelled', null, 'Cancelled while the add-on was starting')
         const abort = new AbortController()
         const onUp = () => abort.abort(new Error('the caller cancelled this call'))
         for (const sig of upstream) sig.addEventListener('abort', onUp, { once: true })

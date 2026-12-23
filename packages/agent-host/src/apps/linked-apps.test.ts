@@ -118,7 +118,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const lost = await holding
     expect(lost.isError).toBe(true)
     expect(text(lost).match(/may or may not/g)).toHaveLength(1)
-    expect(text(lost)).toContain(`app(action="call", args={app: "board", tool: "run_status", input: {"run_id":"${runId}"}})`)
+    expect(text(lost)).toContain(`addon(action="call", args={addon: "board", tool: "run_status", input: {"run_id":"${runId}"}})`)
 
     await eventually(() => hub.machine().status !== 'connected')
     const r = await live.call('app-board', 'peek', {})
@@ -158,7 +158,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
-    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'addon', { action: 'call', args: { addon: app, tool: 'hold' } })
     await hub.answer('allow')
     const first = await holding
     expect(first.text).toContain('This call is still running (past 3 s).')
@@ -173,7 +173,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
-    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'addon', { action: 'call', args: { addon: app, tool: 'hold' } })
     await hub.answer('allow')
     const runId = ((await holding).structuredContent as { runId: string }).runId
     await machine.close()
@@ -190,7 +190,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
-    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'addon', { action: 'call', args: { addon: app, tool: 'hold' } })
     await hub.answer('allow')
     const runId = ((await holding).structuredContent as { runId: string }).runId
     await machine.bounce(undefined, async () => {

@@ -247,7 +247,7 @@ describe('a pinned view', () => {
     ])
   })
 
-  it.each(['pinned', 'project panel', 'grid', 'linked user app', 'restored window'])(
+  it.each(['pinned', 'project panel', 'grid', 'linked user add-on', 'restored window'])(
     '%s waits for a replacement host after its instance-open answer is dropped', async (path) => {
       const mock = await live()
       if (path === 'restored window') {
@@ -255,7 +255,7 @@ describe('a pinned view', () => {
         await useStore.getState().attach(mock)
       } else if (path === 'grid') useStore.getState().ensureGridAppView('p1', 'slider')
       else if (path === 'project panel') useStore.getState().ensurePinnedView('p1', 'slider')
-      else if (path === 'linked user app') useStore.getState().openApp(null, 'slider', { machine: 'm1' })
+      else if (path === 'linked user add-on') useStore.getState().openApp(null, 'slider', { machine: 'm1' })
       else useStore.getState().openApp('p1', 'slider')
       const key = pinned()[0]!.key
       const keys: (string | undefined)[] = []

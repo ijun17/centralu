@@ -18,7 +18,7 @@ export class AppSettingsMock {
       ),
     setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
-      if (!a) throw new Error(`No such app: ${appId}`)
+      if (!a) throw new Error(`No such add-on: ${appId}`)
       if (off) this.useIn(a, [])
       else if (a.off) this.useIn(a, [projectId])
     },
@@ -27,7 +27,7 @@ export class AppSettingsMock {
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))
       const slot = a.secrets?.find((s) => s.name === name)
       if (value !== null) {
-        if (!slot) throw new Error(`This app does not declare a secret named ${name}`)
+        if (!slot) throw new Error(`This add-on does not declare a secret named ${name}`)
         const problem = secretValueProblem(value)
         if (problem) throw new Error(problem)
       }
