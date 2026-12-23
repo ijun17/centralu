@@ -56,7 +56,7 @@ nothing does, so your own check and the review must catch it.
 | The store or anything stored | [compatibility.md](docs/compatibility.md) "The store", "Stored shapes" | Add first, remove later: a step never breaks the previous build. The step number comes from your brief, or ask | `store-migrations.test.ts`, `store-older-builds.test.ts`, `schema-doc.test.ts`, pre-pr `store-step` |
 | An MCP tool definition, the system prompt or a text an agent reads | [agent-interface.md](docs/agent-interface.md) | Every word rides in every request; one thing in one layer. Raising a `*_BUDGET_CHARS` ceiling is the owner's decision | `tools/runner.test.ts`, `adapters/claude/tool-prefix.test.ts` |
 | Trust, permissions, credentials, keeper, links | [security.md](docs/security.md); [security-known-gaps.md](docs/security-known-gaps.md) | A session's credential is attribution, not proof, and never grants more than the limited credential's rights | `pnpm tier` (deep) |
-| An app or its manifest | [compatibility.md](docs/compatibility.md) "App manifests"; [architecture.md](docs/architecture.md) "One call path" | Every app call goes through `ExternalApps.call`; a change of meaning goes through `manifestVersion` | UNGUARDED |
+| An add-on or its manifest | [compatibility.md](docs/compatibility.md) "Add-on manifests"; [architecture.md](docs/architecture.md) "One call path" | Every add-on call goes through `ExternalApps.call`; a change of meaning goes through `manifestVersion` | UNGUARDED |
 | CI or a release | [releasing.md](docs/releasing.md) "CI runner and action pins", "Releasing a version" | Explicit runner labels, actions pinned by SHA; a release needs a fully green main commit | `workflow-runners.test.ts`, `actions-pinned.test.ts`, `pnpm tier` (deep) |
 | A document | [CONTRIBUTING.md](CONTRIBUTING.md#documentation) "Documentation"; [docs/README.md](docs/README.md) | Rules and procedures only; a fact the code holds lives in code. In the same PR as the code | `tooling/doc-refs.test.ts` (references); each generated doc's test |
 | A commit or pull request | [commit-conventions.md](docs/commit-conventions.md); [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request) | Conventional Commits; `pnpm pre-pr`; the tier's review recorded in Verified | pre-pr, the board's `commit_check` |
@@ -70,7 +70,7 @@ another model reads the diff against the self-check, deep: a separate review ses
 real-environment cases) and record in Verified who reviewed and what they found
 ([how](CONTRIBUTING.md#review-before-you-say-done)).
 
-With the project board app's tools, use them instead of `gh` by hand (`help` says which for what).
+With the project board add-on's tools, use them instead of `gh` by hand (`help` says which for what).
 Close an issue with `close_issue`, never `gh issue close`: it refuses while an item the issue's body plans
 went nowhere (built in a PR, carried by an issue, or "dropped: <why>").
 A change whose tier is auto (docs, fixture data, UI assets) needs no PR of yours: push its branch

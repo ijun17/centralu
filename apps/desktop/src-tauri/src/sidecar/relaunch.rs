@@ -11,7 +11,7 @@ pub(crate) fn relaunch_decision(
         return not("This window does not run from an app bundle, so relaunching would start the same build. Open the installed Centralu to finish.".into());
     }
     let Some(on_disk) = on_disk else {
-        return not(format!("The app at {bundle} is incomplete right now, so relaunching could start nothing. Open Centralu again by hand."));
+        return not(format!("Centralu at {bundle} is incomplete right now, so relaunching could start nothing. Open Centralu again by hand."));
     };
     if on_disk.same_build(app) {
         return not(format!(
@@ -45,7 +45,7 @@ pub(crate) fn direct_info() -> RelaunchInfo {
     let not = |reason: &str| RelaunchInfo { reason: Some(reason.into()), ..Default::default() };
     match DIRECT_APP.get() {
         Some((build, Some(host_dir))) => RelaunchInfo { restarts_host: true, ..relaunch_info(build, Some(host_dir)) },
-        Some((_, None)) => not("This window does not run the host bundled with the app, so relaunching would not start the update."),
+        Some((_, None)) => not("This window does not run the host bundled with Centralu, so relaunching would not start the update."),
         None => not("This window has not started its host yet."),
     }
 }

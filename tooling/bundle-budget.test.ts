@@ -83,7 +83,7 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
   it('fails when the comparison is required and main\'s record is missing or unreadable, naming why', () => {
     const v = judge(MAIN, { missing: 'GitHub did not answer' })
     expect(v.ok).toBe(false)
-    expect(v.problems[0]).toBe(`The app's JS (${MAIN} B) could not be compared with main's: GitHub did not answer. Run the job again once main's verify job has uploaded its bundle-size record.`)
+    expect(v.problems[0]).toBe(`Centralu's JS (${MAIN} B) could not be compared with main's: GitHub did not answer. Run the job again once main's verify job has uploaded its bundle-size record.`)
     expect(judge(MAIN, null).problems[0]).toContain("no record of main's bundle was fetched")
     const local = judge(MAIN, null, [], false)
     expect(local.ok).toBe(true)

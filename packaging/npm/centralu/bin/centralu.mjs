@@ -362,7 +362,7 @@ async function update() {
     console.log(`Updating ${installed} too.`)
     execFileSync(process.execPath, [process.argv[1], 'install'], { stdio: 'inherit' })
   }
-  console.log('Done. If the app is open, please restart it.')
+  console.log('Done. If Centralu is open, please restart it.')
 }
 
 function installedCopyVersion() {

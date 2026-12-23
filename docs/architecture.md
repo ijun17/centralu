@@ -119,8 +119,8 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
 - **A tool's capability is never in `ToolDescriptor`**, which is presentation only. A new tool changes no ui, core,
   platform or protocol code; if it would, the protocol concept is extended first. A removed tool's name stays nowhere
   in code. UNGUARDED.
-- **One call path for apps.** Every call to an app tool, from a view, a session, another app or a linked hub, goes
-  through `ExternalApps.call`; there is no second path. UNGUARDED.
+- **One call path for add-ons.** Every call to an add-on tool, from a view, a session, another add-on or a linked hub,
+  goes through `ExternalApps.call`; there is no second path. UNGUARDED.
 - **A turn that stopped on its own is classified and shown, and continues by itself only for the causes listed** in
   `sessions/turn-continue.ts`, a bounded number of tries each, always through Centralu's own channel; nothing the person
   wrote is sent again. A resent turn can repeat its side effects (a push, a comment). Guard: `turn-continue.test.ts`,
@@ -130,9 +130,9 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
 
 ## 4. Process topology
 
-The window reaches the host over a loopback WebSocket in development and in the app alike: one client, no relay through
-Rust. The host binds loopback only and checks a token made at its start; a browser or webview client must also come
-from an allowed origin, and `Origin: null` is refused. git, files and the store are the host's (Node) in both.
+The window reaches the host over a loopback WebSocket in development and in the packaged Centralu alike: one client, no
+relay through Rust. The host binds loopback only and checks a token made at its start; a browser or webview client must
+also come from an allowed origin, and `Origin: null` is refused. git, files and the store are the host's (Node) in both.
 
 ### 4.1 The keeper
 
@@ -153,7 +153,7 @@ The socket's trust rule: [security.md](security.md) §4.1, §4.3.
   current host, and parses no protocol. It owns the token and hands it to every host; the host still checks it.
 - While no host is ready, a new connection is held, not refused.
 - Every path that opens a view subscribes before its call and waits for a reconnect before retrying a dropped answer. A
-  keyed open never runs the app's home tool twice: recovery reports the outcome as uncertain instead.
+  keyed open never runs the add-on's home tool twice: recovery reports the outcome as uncertain instead.
 
 ### 4.3 The host owns its agents, terminals and commands
 

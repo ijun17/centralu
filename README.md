@@ -19,7 +19,7 @@ out by clicking through all three.
 Centralu shows them together and points at the one that needs you.
 
 - Approve a command or answer a question without leaving the window
-- Get a sound and a dock badge when something starts waiting, even with the app buried behind your editor
+- Get a sound and a dock badge when something starts waiting, even with Centralu buried behind your editor
 - See "blocked on approval" apart from "finished, waiting on you" — the first is costing you time, the second can sit all afternoon
 - Search anything anyone ever said, including from before the last restart
 - Run an Assistant session that reads your other sessions and hands them work
@@ -34,7 +34,7 @@ them it starts up fine and then has nothing to open a session with.
 
 | | |
 |---|---|
-| **Node 22.14 or newer** | the host sidecar runs on it, and the bundled database crashes on an older 22.x. If it's missing, the app says so on startup |
+| **Node 22.14 or newer** | the host sidecar runs on it, and the bundled database crashes on an older 22.x. If it's missing, Centralu says so on startup |
 | **`claude` CLI**, logged in | for Claude Code sessions — `npm i -g @anthropic-ai/claude-code` |
 | **`codex` CLI**, logged in | for Codex sessions — `npm i -g @openai/codex` |
 | **`opencode` CLI** | for OpenCode sessions — `npm i -g opencode-ai` |
@@ -66,7 +66,7 @@ puts it back and leaves your conversations alone.
 ### On Windows
 
 The same commands, in PowerShell or cmd (from 0.1.0-beta.8, x64 only). `centralu install`
-copies the app to `%LOCALAPPDATA%\Programs\Centralu` and adds a Start-menu shortcut — no
+copies Centralu to `%LOCALAPPDATA%\Programs\Centralu` and adds a Start-menu shortcut — no
 admin rights. Quit Centralu before `centralu update` or `npm i -g`: Windows won't replace a
 program while it runs, and the launcher says so if that is what stopped it. On Windows you
 also need Git for Windows on PATH.

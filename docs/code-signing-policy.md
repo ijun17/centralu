@@ -47,7 +47,7 @@ its packages. What it sends over the network, and when:
 
 | What | To | When | Can it be turned off? |
 |---|---|---|---|
-| An update check: a plain request for the newest version's record, with no identifier added | `registry.npmjs.org` | When the host starts, every 6 hours, and when you click "Check now". The `centralu` command checks once each time it starts the app | The host's check: yes, "Automatic updates" in Settings (on by default). The command's check: no |
+| An update check: a plain request for the newest version's record, with no identifier added | `registry.npmjs.org` | When the host starts, every 6 hours, and when you click "Check now". The `centralu` command checks once each time it starts Centralu | The host's check: yes, "Automatic updates" in Settings (on by default). The command's check: no |
 | Installing an update: npm downloads the packages, with npm's own request headers (npm, Node and OS versions) | `registry.npmjs.org` | When you install an update, or by itself when idle with "Automatic updates" on | Yes |
 | Linked machines: everything goes through your own `ssh` to the computers you added | Those computers | While a machine is linked | Yes: unlink it |
 | Installing Centralu on a linked machine: that machine downloads Node and Centralu's packages | `nodejs.org`, `registry.npmjs.org` | When you install or update it, or by itself with "Automatic updates" on | Yes |
@@ -59,7 +59,7 @@ its packages. What it sends over the network, and when:
 programs. Each sends your prompts, the files it reads and its tool results to its vendor, under that vendor's terms
 and your account with it. Centralu does not add anything to that traffic or read it on the way.
 
-**Apps.** An app's server runs with your rights and may use the network as any program you run can. Its window gets
+**Add-ons.** An add-on's server runs with your rights and may use the network as any program you run can. Its window gets
 no network access unless its manifest declares the addresses
 ([security.md](security.md) §6).
 
