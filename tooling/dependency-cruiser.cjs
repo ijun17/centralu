@@ -158,8 +158,8 @@ module.exports = {
       name: 'addons-used-in-is-a-leaf',
       comment: 'The "Used in" list takes the store and the kernel, never another add-on module or the runtime (#2868).',
       severity: 'error',
-      from: { path: `${ADDONS}used-in/`, pathNot: ['/rpc\\.ts$', TEST] },
-      to: { path: `^packages/agent-host/src/(apps|sessions|mail|tools|addons/(?!used-in/))` },
+      from: { path: `${ADDONS}used-in/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(apps|sessions|mail|tools|rpc|addons/(?!used-in/))` },
     },
     {
       name: 'core-no-io',

@@ -120,6 +120,14 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
 
 const OWN_PORT_CYCLE = /^Cycles: (?:(.+) \| \1 port|(.+) port \| \2)$/
 
+function modulesOf(row: string): string[] {
+  return row
+    .slice(row.indexOf(': ') + 2)
+    .split(' | ')
+    .slice(-2)
+    .map((node) => node.replace(/ port$/, ''))
+}
+
 export function rowsPastMain(base: string, doc: string): string[] {
   const rows = (text: string) => {
     let section = ''
@@ -132,7 +140,13 @@ export function rowsPastMain(base: string, doc: string): string[] {
     )
   }
   const before = rows(base)
-  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Findings: ') ? count > (before.get(key) ?? 0) : !before.has(key) && !OWN_PORT_CYCLE.test(key))
+  const mainModules = new Set([...before.keys()].flatMap(modulesOf))
+  const isNew = (id: string) => !id.split('/').some((_, i, parts) => mainModules.has(parts.slice(0, i + 1).join('/')))
+  const past = ([key, count]: readonly [string, number]) => {
+    if (key.startsWith('Findings: ')) return count > (before.get(key) ?? 0)
+    if (before.has(key) || OWN_PORT_CYCLE.test(key)) return false
+    return !(key.startsWith('Imports: ') && modulesOf(key).some(isNew))
+  }
   return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 
