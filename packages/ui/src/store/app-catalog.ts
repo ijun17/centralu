@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { appKeyOf } from '@cc/core'
-import type { ExternalAppInfo } from '@cc/protocol/client'
+import type { MiniappInfo } from '@cc/protocol/client'
 import type { ProjectMiniapp } from './appKeys.js'
 import { isApp, useStore } from './store.js'
 import { appTitleOf, machineNameOf } from './names.js'
@@ -31,7 +31,7 @@ export const UNTRUSTED_REASON = "This project isn't trusted, so its mini apps do
 
 type MachineNames = Readonly<Record<string, { name: string }>>
 
-export function appStatus(info: ExternalAppInfo, machines: MachineNames = {}): AppStatusView {
+export function appStatus(info: MiniappInfo, machines: MachineNames = {}): AppStatusView {
   if (info.off === true && info.status === 'stopped') {
     const where = info.machine ? `${machineNameOf(machines, info.machine)}, so it does not start there` : 'this computer, so it does not start here'
     return { label: 'Off', reason: `It is turned off on ${where}. Turn it on in Settings → Mini apps.`, runnable: false, tone: 'quiet' }
@@ -106,7 +106,7 @@ export function useExternalApp(projectId: string | null, appId: string): Externa
   }, [external, machines, projectId, appId])
 }
 
-export function viewMustClose(info: ExternalAppInfo): boolean {
+export function viewMustClose(info: MiniappInfo): boolean {
   return info.status === 'untrusted' || info.status === 'invalid' || info.status === 'unconfirmed' || info.off === true
 }
 

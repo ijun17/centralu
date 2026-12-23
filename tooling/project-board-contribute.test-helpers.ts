@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeEach } from 'vitest'
 import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import {
   parseConventions,
 } from '../.centralu/apps/project-board/rules.mjs'
@@ -105,11 +105,11 @@ if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+$/.test(args[1])) json({ default_b
 fail('fake gh: unexpected call ' + JSON.stringify(args) + '\n')
 `
 
-export const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
-export const agent: AppCaller = { kind: 'session', sessionId: 's1' }
+export const ref: MiniappRef = { projectId: 'p1', appId: 'project-board' }
+export const agent: MiniappCaller = { kind: 'session', sessionId: 's1' }
 export let root = ''
 export let gitDirs: string[] = []
-export let rt: ExternalApps | null = null
+export let rt: Miniapps | null = null
 export let gh: FakeGh
 
 export type Pr = { number: number; state: string; headRefName: string; baseRefName: string; headRefOid: string; mergeCommit: { oid: string } | null; isCrossRepository: boolean; headRepositoryOwner?: { login: string }; title: string; body: string; isDraft: boolean; mergeable: string; url: string; labels?: { name: string }[]; closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] }
@@ -161,7 +161,7 @@ export function useBoardApp(): void {
 
 
 export function runtime(env: Record<string, string> = {}) {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
@@ -172,7 +172,7 @@ export function runtime(env: Record<string, string> = {}) {
   return rt
 }
 
-export async function call(name: string, args: Record<string, unknown> = {}, caller: AppCaller = agent) {
+export async function call(name: string, args: Record<string, unknown> = {}, caller: MiniappCaller = agent) {
   const out = await rt!.call(ref, name, args, caller)
   if (!out.result) throw new Error(`${name} did not answer: ${out.status} ${out.error}`)
   return { text: resultText(out.result), isError: out.result.isError === true, data: out.result.structuredContent as any }

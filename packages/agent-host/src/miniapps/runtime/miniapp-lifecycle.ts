@@ -1,12 +1,12 @@
 import { appKeyOf } from '@cc/protocol'
-import { AppProcess, AppStartError, type SpawnSpec } from '../process/miniapp-process.js'
+import { MiniappProcess, MiniappStartError, type SpawnSpec } from '../process/miniapp-process.js'
 import { folderFingerprint } from '../found/fingerprint.js'
-import type { AppEntry, AppTool, Blocker } from './miniapp-entry.js'
+import type { MiniappEntry, MiniappTool, Blocker } from './miniapp-entry.js'
 import type { NewError } from './errors.js'
 import { toolNameError } from '../rules/manifest.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
-import { AppUnavailableError } from '../rules/unavailable.js'
+import { MiniappUnavailableError } from '../rules/unavailable.js'
 import { visibilityOf } from '../rules/visibility.js'
 import { sleep } from '../../timing.js'
 
@@ -14,23 +14,23 @@ export type LifecycleHost = {
   readonly timing: RuntimeTiming
   disposed(): boolean
   appsChanged(): void
-  recordError(e: AppEntry, b: NewError, proc?: AppProcess | null): void
-  blocker(e: AppEntry): Blocker | null
-  spawnSpec(e: AppEntry, pipeId: number): SpawnSpec
-  snapshot(e: AppEntry, stamp: string): void
-  find(ref: AppRef): AppEntry | undefined
-  label(ref: AppRef): string
-  busyRecorded(e: AppEntry, reason: string | null): void
+  recordError(e: MiniappEntry, b: NewError, proc?: MiniappProcess | null): void
+  blocker(e: MiniappEntry): Blocker | null
+  spawnSpec(e: MiniappEntry, pipeId: number): SpawnSpec
+  snapshot(e: MiniappEntry, stamp: string): void
+  find(ref: MiniappRef): MiniappEntry | undefined
+  label(ref: MiniappRef): string
+  busyRecorded(e: MiniappEntry, reason: string | null): void
 }
 
-export class AppLifecycle {
+export class MiniappLifecycle {
   constructor(private host: LifecycleHost) {}
 
   private viewHolds = new Map<string, number>()
   private pipeSeq = 0
-  private spawned = new Set<AppProcess>()
+  private spawned = new Set<MiniappProcess>()
 
-  async use<T>(e: AppEntry, fn: (proc: AppProcess) => Promise<T>): Promise<T> {
+  async use<T>(e: MiniappEntry, fn: (proc: MiniappProcess) => Promise<T>): Promise<T> {
     e.life.inflight += 1
     this.clearIdle(e)
     try {
@@ -42,7 +42,7 @@ export class AppLifecycle {
     }
   }
 
-  drain(e: AppEntry, ms: number): Promise<boolean> {
+  drain(e: MiniappEntry, ms: number): Promise<boolean> {
     if (e.life.inflight === 0) return Promise.resolve(true)
     return new Promise((resolve) => {
       const waiter = () => {
@@ -58,10 +58,10 @@ export class AppLifecycle {
     })
   }
 
-  private ensureRunning(e: AppEntry): Promise<AppProcess> {
+  private ensureRunning(e: MiniappEntry): Promise<MiniappProcess> {
     const L = e.life
     const blocked = this.host.blocker(e)
-    if (blocked) throw new AppUnavailableError(blocked.reason)
+    if (blocked) throw new MiniappUnavailableError(blocked.reason)
     if (L.proc?.alive) return Promise.resolve(L.proc)
     if (L.starting) return L.starting
 
@@ -69,14 +69,14 @@ export class AppLifecycle {
     const p = (async () => {
       const wait = L.retryAt - Date.now()
       if (wait > 0) await sleep(wait)
-      if (L.epoch !== epoch || this.host.disposed()) throw new AppUnavailableError('The mini app changed or was stopped, so this start was abandoned')
+      if (L.epoch !== epoch || this.host.disposed()) throw new MiniappUnavailableError('The mini app changed or was stopped, so this start was abandoned')
       const usedPrior = L.verdict !== undefined
       const pipeId = ++this.pipeSeq
       L.stamp = folderFingerprint(e.dir)
       this.host.snapshot(e, L.stamp)
-      let proc: AppProcess
+      let proc: MiniappProcess
       try {
-        proc = await AppProcess.start({
+        proc = await MiniappProcess.start({
           ...this.host.spawnSpec(e, pipeId),
           onSpawn: (spawned) => {
             this.remember(spawned)
@@ -89,7 +89,7 @@ export class AppLifecycle {
         if (L.epoch === epoch) {
           if (usedPrior) L.verdict = undefined
           this.fail(e, (err as Error).message)
-          const started = err instanceof AppStartError ? err : null
+          const started = err instanceof MiniappStartError ? err : null
           this.host.recordError(e, {
             kind: 'start',
             at: Date.now(),
@@ -100,13 +100,13 @@ export class AppLifecycle {
             runId: null,
           })
         }
-        throw new AppUnavailableError(L.epoch === epoch ? (err as Error).message : 'The mini app changed or was stopped, so this start was abandoned')
+        throw new MiniappUnavailableError(L.epoch === epoch ? (err as Error).message : 'The mini app changed or was stopped, so this start was abandoned')
       }
       if (L.spawning === proc) L.spawning = null
       if (L.epoch !== epoch || this.host.disposed()) {
         this.remember(proc)
         void proc.stop(this.host.timing.graceMs)
-        throw new AppUnavailableError('The mini app changed or was stopped, so this start was abandoned')
+        throw new MiniappUnavailableError('The mini app changed or was stopped, so this start was abandoned')
       }
       this.remember(proc)
       L.verdict = proc.verdict() ?? L.verdict
@@ -130,8 +130,8 @@ export class AppLifecycle {
     return p
   }
 
-  readTools(e: AppEntry, proc: AppProcess): void {
-    const kept: AppTool[] = []
+  readTools(e: MiniappEntry, proc: MiniappProcess): void {
+    const kept: MiniappTool[] = []
     const warnings: string[] = []
     const drop = (why: string) => {
       warnings.push(`a tool was dropped — ${why}`)
@@ -157,7 +157,7 @@ export class AppLifecycle {
     for (const [point, name] of Object.entries(e.manifest?.uses.hooks ?? {})) {
       if (!kept.some((t) => t.tool.name === name)) warnings.push(`the hook tool of ${point} (${name}) is not in the tool list`)
     }
-    const forModel = (list: AppTool[] | null) =>
+    const forModel = (list: MiniappTool[] | null) =>
       list === null ? null : JSON.stringify(list.filter((t) => t.visibility.includes('model')).map((t) => t.tool))
     const before = forModel(e.life.known)
     e.life.tools = kept
@@ -166,7 +166,7 @@ export class AppLifecycle {
     if (forModel(kept) !== before) this.host.appsChanged()
   }
 
-  private fail(e: AppEntry, reason: string): void {
+  private fail(e: MiniappEntry, reason: string): void {
     const L = e.life
     L.failures += 1
     L.lastError = reason
@@ -182,7 +182,7 @@ export class AppLifecycle {
     }
   }
 
-  private crashed(e: AppEntry, proc: AppProcess, reason: string): void {
+  private crashed(e: MiniappEntry, proc: MiniappProcess, reason: string): void {
     const L = e.life
     if (L.proc !== proc) return
     L.proc = null
@@ -197,12 +197,12 @@ export class AppLifecycle {
     this.host.appsChanged()
   }
 
-  private remember(proc: AppProcess): void {
+  private remember(proc: MiniappProcess): void {
     for (const p of this.spawned) if (!p.alive) this.spawned.delete(p)
     this.spawned.add(proc)
   }
 
-  async halt(e: AppEntry, why: string, opts: { graceMs?: number; awaitKill?: boolean; awaitTree?: boolean } = {}): Promise<void> {
+  async halt(e: MiniappEntry, why: string, opts: { graceMs?: number; awaitKill?: boolean; awaitTree?: boolean } = {}): Promise<void> {
     const L = e.life
     L.epoch += 1
     L.starting = null
@@ -222,7 +222,7 @@ export class AppLifecycle {
     await Promise.all([proc.stop(graceMs, { awaitKill: opts.awaitKill, awaitTree: opts.awaitTree }), stopping])
   }
 
-  armIdle(e: AppEntry): void {
+  armIdle(e: MiniappEntry): void {
     this.clearIdle(e)
     const L = e.life
     if (L.inflight > 0 || this.viewsOf(e) > 0 || !L.proc || this.busyReason(e) !== null) return
@@ -233,14 +233,14 @@ export class AppLifecycle {
     L.idle.unref()
   }
 
-  busyReason(e: AppEntry): string | null {
+  busyReason(e: MiniappEntry): string | null {
     const L = e.life
     const b = L.busy
     if (!b || !e.manifest?.uses.background || !L.proc?.alive || b.pipeId !== L.pipeId) return null
     return b.reason
   }
 
-  setBusy(e: AppEntry, pipeId: number, reason: string | null): string | null {
+  setBusy(e: MiniappEntry, pipeId: number, reason: string | null): string | null {
     if (!e.manifest?.uses.background) {
       return 'refused: this mini app does not declare "uses": { "background": "<what it does>" } in its manifest, so it cannot keep running with nothing open'
     }
@@ -256,21 +256,21 @@ export class AppLifecycle {
     return null
   }
 
-  private viewsOf(e: AppEntry): number {
+  private viewsOf(e: MiniappEntry): number {
     return this.viewHolds.get(appKeyOf(e.ref)) ?? 0
   }
 
-  async haltWhenDrained(e: AppEntry, why: string): Promise<void> {
+  async haltWhenDrained(e: MiniappEntry, why: string): Promise<void> {
     while (e.life.inflight > 0) await this.drain(e, 60_000)
     await this.halt(e, why)
   }
 
-  clearIdle(e: AppEntry): void {
+  clearIdle(e: MiniappEntry): void {
     if (e.life.idle) clearTimeout(e.life.idle)
     e.life.idle = null
   }
 
-  retainView(e: AppEntry, ref: AppRef): () => void {
+  retainView(e: MiniappEntry, ref: MiniappRef): () => void {
     const key = appKeyOf(e.ref)
     this.viewHolds.set(key, (this.viewHolds.get(key) ?? 0) + 1)
     this.clearIdle(e)
@@ -286,7 +286,7 @@ export class AppLifecycle {
     }
   }
 
-  async stopAll(all: AppEntry[], { awaitTree = false }: { awaitTree?: boolean } = {}): Promise<void> {
+  async stopAll(all: MiniappEntry[], { awaitTree = false }: { awaitTree?: boolean } = {}): Promise<void> {
     const how = { graceMs: 1_000, awaitKill: awaitTree, awaitTree }
     await Promise.allSettled([
       ...all.map((e) => this.halt(e, 'host shutting down', how)),

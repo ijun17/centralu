@@ -25,13 +25,13 @@ const HOST_CAPABILITY = /^[a-z][a-z0-9_.-]{0,63}$/
 
 const AGENT_TOOL = /^[a-z][a-z0-9-]{0,31}$/
 
-export function appIdRefusal(id: string, reservedIds: readonly string[], { newName = false } = {}): string | null {
+export function miniappIdRefusal(id: string, reservedIds: readonly string[], { newName = false } = {}): string | null {
   const problem = newName ? newAppIdProblem(id, reservedIds) : (serverNameProblem(id) ?? (reservedIds.includes(id) ? 'builtin' : null))
   return problem && appIdProblemText(id, problem)
 }
 
-const appIdField = z.string().superRefine((id, ctx) => {
-  const refusal = appIdRefusal(id, [])
+const miniappIdField = z.string().superRefine((id, ctx) => {
+  const refusal = miniappIdRefusal(id, [])
   if (refusal) ctx.addIssue({ code: 'custom', message: refusal })
 })
 
@@ -77,7 +77,7 @@ const ManifestSchema = z.object({
       })
     }
   }),
-  id: appIdField,
+  id: miniappIdField,
   name: z.string().trim().min(1).max(80),
   version: z.string().trim().min(1).max(64),
   description: z.string().trim().min(1).max(2000),
@@ -99,8 +99,8 @@ const ManifestSchema = z.object({
           ),
         ])
         .optional(),
-      miniapps: z.array(appIdField).optional(),
-      apps: z.array(appIdField).optional(),
+      miniapps: z.array(miniappIdField).optional(),
+      apps: z.array(miniappIdField).optional(),
       host: z
         .array(
           z.string().superRefine((h, ctx) => {
@@ -126,10 +126,10 @@ const ManifestSchema = z.object({
     .optional(),
 })
 
-export type AppManifest = z.infer<typeof ManifestSchema>
+export type MiniappManifest = z.infer<typeof ManifestSchema>
 
 export type ManifestResult =
-  | { ok: true; manifest: AppManifest; warnings: string[] }
+  | { ok: true; manifest: MiniappManifest; warnings: string[] }
   | { ok: false; error: string; warnings: string[] }
 
 export function parseManifest(text: string, file: string = MANIFEST_FILE): ManifestResult {

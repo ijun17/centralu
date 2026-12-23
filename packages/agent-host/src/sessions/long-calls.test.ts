@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { BRIDGE_ANSWER_MS, type AppToolResult } from '../adapters/contract.js'
 import * as kit from '../miniapps/runtime/test-helpers.js'
-import { SessionAppsHub } from '../miniapps/miniapps.test-helpers.js'
-import type { AppSessionKey } from '../miniapps/port.js'
+import { SessionMiniappsHub } from '../miniapps/miniapps.test-helpers.js'
+import type { MiniappSessionKey } from '../miniapps/port.js'
 import { attachWorld, type AttachWorld } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 let w: AttachWorld
-let hub: SessionAppsHub
-const WORKER: AppSessionKey = { id: 'long-s1', kind: 'worker', projectId: 'p1' }
+let hub: SessionMiniappsHub
+const WORKER: MiniappSessionKey = { id: 'long-s1', kind: 'worker', projectId: 'p1' }
 const NOTES = { projectId: 'p1', appId: 'notes' }
 const WAIT = BRIDGE_ANSWER_MS
 
@@ -24,7 +24,7 @@ async function untilIo(ok: () => boolean, ms = 15_000): Promise<void> {
   }
 }
 
-async function detach(a: ReturnType<SessionAppsHub['attach']>) {
+async function detach(a: ReturnType<SessionMiniappsHub['attach']>) {
   await a.tools('app-notes')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let settled = false
@@ -42,7 +42,7 @@ beforeEach(() => {
   w = attachWorld(kit)
   w.plant('p1', 'notes')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000 })
+  hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000 })
 })
 
 afterEach(async () => {
@@ -112,7 +112,7 @@ describe('240 seconds — hand back an early result, and the call keeps going', 
 describe('what run_status shows', () => {
   it('appears read-only in every app\'s list, and is called with no approval', async () => {
     const asked: string[] = []
-    const gated = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+    const gated = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       approval: { preset: () => 'ask', ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
     })

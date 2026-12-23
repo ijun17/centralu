@@ -8,7 +8,7 @@ import type { SessionChildren } from './children/port.js'
 import { errorMessage, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
-import type { AppAccess } from '../miniapps/port.js'
+import type { MiniappAccess } from '../miniapps/port.js'
 import type { SessionContext } from './context/port.js'
 import type { ActOutcome, AppsPort, ChildRunResult, SessionReads, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { staleSessionHint } from './stale-session-id.js'
@@ -131,7 +131,7 @@ async function act(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () =
 }
 
 export function localApps(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'apps'>): AppsPort {
-  const access = (): AppAccess => requireService(own().apps.appAccess, NO_EXTERNAL_APPS)
+  const access = (): MiniappAccess => requireService(own().apps.appAccess, NO_EXTERNAL_APPS)
   return {
     live: (caller) => own().apps.appsHub?.liveFor(caller) ?? null,
     find: async (caller, words) => {

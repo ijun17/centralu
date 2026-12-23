@@ -20,7 +20,7 @@ export const MODULES = [
   { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
-  { id: 'apps', home: 'src/miniapps/', also: ['app-runtime/src/'], testDoor: ['src/miniapps/miniapps.test-helpers.ts', 'src/miniapps/linked/miniapps-across.test-helpers.ts', 'src/miniapps/reach/session-miniapps.test-helpers.ts', 'src/miniapps/runtime/miniapp-template.test-helpers.ts', 'src/miniapps/runtime/test-helpers.ts', 'src/miniapps/runtime/zip.test-helpers.ts'] },
+  { id: 'miniapps/main', home: 'src/miniapps/', also: ['app-runtime/src/'], testDoor: ['src/miniapps/miniapps.test-helpers.ts', 'src/miniapps/linked/miniapps-across.test-helpers.ts', 'src/miniapps/reach/session-miniapps.test-helpers.ts', 'src/miniapps/runtime/miniapp-template.test-helpers.ts', 'src/miniapps/runtime/test-helpers.ts', 'src/miniapps/runtime/zip.test-helpers.ts'] },
   { id: 'miniapps/hooks', home: 'src/miniapps/hooks/' },
   { id: 'miniapps/used-in', home: 'src/miniapps/used-in/', testDoor: ['src/miniapps/used-in/used-in.test-helpers.ts'] },
   { id: 'miniapps/resources', home: 'src/miniapps/resources/' },
@@ -34,7 +34,7 @@ export const MODULES = [
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
 ]
 
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'miniapps/main', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
 export const MINIAPP_RUNTIME = ['rules', 'found', 'process', 'runtime', 'broker'].map((f) => `${HOST}src/miniapps/${f}/`)
 export const MINIAPP_CONTRACT = `${HOST}src/miniapps/rules/contract`

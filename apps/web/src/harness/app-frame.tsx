@@ -1,18 +1,18 @@
 import { createRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AppFrame, PlatformProvider, applyTypography, typographyOf, useStore, type AppFrameHandle, type AppFrameProps } from '@cc/ui'
+import { MiniappFrame, PlatformProvider, applyTypography, typographyOf, useStore, type MiniappFrameHandle, type MiniappFrameProps } from '@cc/ui'
 import { createMockPlatform } from '@cc/platform/mock'
 import type { AppViewFrame } from '@cc/platform/ports'
 import '../../../../packages/ui/src/styles/index.css'
 
-type Mounted = { key: string; props: AppFrameProps; ref: RefObject<AppFrameHandle | null> }
+type Mounted = { key: string; props: MiniappFrameProps; ref: RefObject<MiniappFrameHandle | null> }
 
 declare global {
   interface Window {
     __viewFrame?: (appId: string, instanceId: string, opts: { projectId?: string | null; hostOrigin: string }) => Promise<AppViewFrame>
     __appFrame?: {
-      mount(key: string, props: AppFrameProps): void
-      update(key: string, patch: Partial<AppFrameProps>): void
+      mount(key: string, props: MiniappFrameProps): void
+      update(key: string, patch: Partial<MiniappFrameProps>): void
       close(key: string): Promise<string>
       drop(key: string): void
       events: { kind: string; key: string; value: unknown }[]
@@ -38,7 +38,7 @@ const events: { kind: string; key: string; value: unknown }[] = []
 window.__appFrame = {
   events,
   mount(key, props) {
-    frames = [...frames.filter((f) => f.key !== key), { key, props, ref: createRef<AppFrameHandle>() }]
+    frames = [...frames.filter((f) => f.key !== key), { key, props, ref: createRef<MiniappFrameHandle>() }]
     emit()
   },
   update(key, patch) {
@@ -71,7 +71,7 @@ function Harness() {
     <main className="min-h-screen bg-surface-floor p-4 text-ink">
       {list.map((f) => (
         <section key={f.key} data-testid={`frame-${f.key}`} className="mb-4">
-          <AppFrame
+          <MiniappFrame
             ref={f.ref}
             {...f.props}
             onMessage={(m) => {

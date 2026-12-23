@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps } from '../runtime/runtime.js'
-import { PROJECT_APPS, plantApp, until } from '../runtime/test-helpers.js'
+import { Miniapps } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../runtime/test-helpers.js'
 import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -11,12 +11,12 @@ const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import
 
 let fixture = ''
 let projRoot = ''
-let appLogs = ''
+let miniappLogs = ''
 let trusted = false
-let rt: ExternalApps
+let rt: Miniapps
 
 const starts = (id: string): { pid: number }[] => {
-  const f = join(appLogs, `${id}.jsonl`)
+  const f = join(miniappLogs, `${id}.jsonl`)
   if (!existsSync(f)) return []
   return readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { t: string; pid: number }).filter((r) => r.t === 'start')
 }
@@ -25,13 +25,13 @@ const ref = { projectId: 'p1', appId: 'notes' }
 beforeEach(() => {
   fixture = tempRoot('cc-apps-trust-')
   projRoot = join(fixture, 'proj')
-  appLogs = join(fixture, 'fixture-logs')
-  for (const d of [join(fixture, 'data'), projRoot, appLogs]) mkdirSync(d)
+  miniappLogs = join(fixture, 'fixture-logs')
+  for (const d of [join(fixture, 'data'), projRoot, miniappLogs]) mkdirSync(d)
   trusted = false
-  plantApp(join(projRoot, ...PROJECT_APPS), 'notes', {
-    server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, 'notes.jsonl'), '--mode', 'normal'] },
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', {
+    server: { command: process.execPath, args: [FIXTURE, '--log', join(miniappLogs, 'notes.jsonl'), '--mode', 'normal'] },
   })
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted }],
     dataRoot: join(fixture, 'data'),
     reservedIds: [],

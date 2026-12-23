@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { APP_CHANGE_WINDOW_MS, broadcastAppChanges } from './miniapp-change-events.js'
-import type { AppCaller, AppRef } from '../runtime/runtime.js'
+import { MINIAPP_CHANGE_WINDOW_MS, broadcastMiniappChanges } from './miniapp-change-events.js'
+import type { MiniappCaller, MiniappRef } from '../runtime/runtime.js'
 
 type Sent = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
-const notes: AppRef = { projectId: 'p1', appId: 'notes' }
-const frameA: AppCaller = { kind: 'view', instanceId: 'frame-a' }
+const notes: MiniappRef = { projectId: 'p1', appId: 'notes' }
+const frameA: MiniappCaller = { kind: 'view', instanceId: 'frame-a' }
 
 let sent: Sent[] = []
 let stops: (() => void)[] = []
 const make = (onSend: (e: Sent) => void = () => {}) => {
-  const b = broadcastAppChanges((e) => {
+  const b = broadcastMiniappChanges((e) => {
     sent.push(e)
     onSend(e)
   })
@@ -33,7 +33,7 @@ describe('the external app "changed" broadcast — collected per app', () => {
     const b = make()
     for (let i = 0; i < 100; i++) b.emit(notes, frameA)
     expect(sent).toEqual([])
-    vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)
+    vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     expect(sent).toEqual([{ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1', cause: frameA }])
   })
 
@@ -58,10 +58,10 @@ describe('the external app "changed" broadcast — collected per app', () => {
     b.emit(notes, frameA)
     b.emit(notes, { kind: 'session', sessionId: 's1' })
     b.emit(notes, frameA)
-    vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)
+    vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     b.emit(notes, frameA)
     b.emit(notes, { kind: 'view', instanceId: 'frame-b' })
-    vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)
+    vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     expect(sent).toEqual([
       { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
       { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
@@ -73,7 +73,7 @@ describe('the external app "changed" broadcast — collected per app', () => {
     b.emit(notes, frameA)
     b.emit({ projectId: 'p2', appId: 'notes' }, { kind: 'session', sessionId: 's1' })
     b.emit({ projectId: null, appId: 'notes' }, null)
-    vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)
+    vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     expect(sent).toEqual([
       { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1', cause: frameA },
       { type: 'external_app_state_changed', appId: 'notes', projectId: 'p2', cause: { kind: 'session', sessionId: 's1' } },

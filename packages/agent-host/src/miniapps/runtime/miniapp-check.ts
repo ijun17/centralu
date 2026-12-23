@@ -1,18 +1,18 @@
 import { durationText } from '../../timing.js'
 import type { ReadResourceResult } from '@modelcontextprotocol/client'
 import { appLabel } from '@cc/protocol'
-import type { AppLifecycle } from './miniapp-lifecycle.js'
-import { resetLife, type AppEntry, type Blocker } from './miniapp-entry.js'
-import { checkScreen, checkTools, formatReport, type AppCheckReport, type CheckFinding, type CheckedTool } from './check.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappLifecycle } from './miniapp-lifecycle.js'
+import { resetLife, type MiniappEntry, type Blocker } from './miniapp-entry.js'
+import { checkScreen, checkTools, formatReport, type MiniappCheckReport, type CheckFinding, type CheckedTool } from './check.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
 
 export type CheckHost = {
   readonly timing: RuntimeTiming
-  readonly lifecycle: AppLifecycle
-  rescanNow(ref: AppRef): void
-  find(ref: AppRef): AppEntry | undefined
-  blocker(e: AppEntry, opts: { fresh?: boolean }): Blocker | null
+  readonly lifecycle: MiniappLifecycle
+  rescanNow(ref: MiniappRef): void
+  find(ref: MiniappRef): MiniappEntry | undefined
+  blocker(e: MiniappEntry, opts: { fresh?: boolean }): Blocker | null
   appsChanged(): void
 }
 
@@ -23,7 +23,7 @@ const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
   failed: 'start',
 }
 
-export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckReport> {
+export async function checkMiniapp(host: CheckHost, ref: MiniappRef): Promise<MiniappCheckReport> {
   const label = appLabel(ref)
   const findings: CheckFinding[] = []
   const notes: string[] = []

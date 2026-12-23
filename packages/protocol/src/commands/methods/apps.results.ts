@@ -7,7 +7,7 @@ import {
   AppRun,
   AppUsage,
   AppVersions,
-  ExternalAppInfo,
+  MiniappInfo,
 } from '../../entities.js'
 
 const AppHomeViewResult = z.object({
@@ -72,7 +72,7 @@ export const appsResults = {
     runId: z.string().optional(),
     result: z.unknown().optional(),
   }),
-  'apps.list': z.array(ExternalAppInfo),
+  'apps.list': z.array(MiniappInfo),
   'apps.runs': z.array(AppRun),
   'apps.restart': z.object({ ok: z.literal(true) }),
   'apps.remove': z.object({ ok: z.literal(true) }),
@@ -91,5 +91,5 @@ export const appsResults = {
   'apps.setOff': z.object({ ok: z.literal(true) }),
   'apps.setSecret': z.object({ ok: z.literal(true) }),
   'apps.versions': AppVersions,
-  'apps.restoreVersion': ExternalAppInfo,
+  'apps.restoreVersion': MiniappInfo,
 } as const

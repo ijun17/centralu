@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type RuntimeTiming } from './runtime.js'
+import { Miniapps, type RuntimeTiming } from './runtime.js'
 import { SECRETS_FILE } from '../process/secrets.js'
-import { PROJECT_APPS, plantApp, until } from './test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from './test-helpers.js'
 import { ownProcesses } from '../../process.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -17,23 +17,23 @@ const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url
 let fixture = ''
 let dataRoot = ''
 let projRoot = ''
-let appLogs = ''
+let miniappLogs = ''
 let trusted = true
-let rt: ExternalApps
+let rt: Miniapps
 let own = ownProcesses()
 const alive = (pid: number) => own.alive(pid)
 
 type Rec = { t: string; pid: number; at: number; cwd?: string; method?: string; grandchild?: number; env?: Record<string, string | null> }
 const records = (id: string): Rec[] => {
-  const f = join(appLogs, `${id}.jsonl`)
+  const f = join(miniappLogs, `${id}.jsonl`)
   if (!existsSync(f)) return []
   return readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rec)
 }
 const starts = (id: string) => records(id).filter((r) => r.t === 'start')
 
 const plant = (id: string, mode = 'normal', over: Record<string, unknown> = {}) =>
-  plantApp(join(projRoot, ...PROJECT_APPS), id, {
-    server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, `${id}.jsonl`), '--mode', mode] },
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), id, {
+    server: { command: process.execPath, args: [FIXTURE, '--log', join(miniappLogs, `${id}.jsonl`), '--mode', mode] },
     ...over,
   })
 
@@ -45,7 +45,7 @@ const hostLog = (id: string) => {
 }
 
 const make = (timing: Partial<RuntimeTiming> = {}, env?: NodeJS.ProcessEnv) => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted }],
     dataRoot,
     reservedIds: [],
@@ -61,8 +61,8 @@ beforeEach(() => {
   fixture = tempRoot('cc-apps-life-')
   dataRoot = join(fixture, 'data')
   projRoot = join(fixture, 'proj')
-  appLogs = join(fixture, 'fixture-logs')
-  for (const d of [dataRoot, projRoot, appLogs]) mkdirSync(d)
+  miniappLogs = join(fixture, 'fixture-logs')
+  for (const d of [dataRoot, projRoot, miniappLogs]) mkdirSync(d)
   trusted = true
 })
 

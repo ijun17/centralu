@@ -9,7 +9,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CLAUDE_CLI } from '../adapters/claude/recorded.test-helpers.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -79,7 +79,7 @@ let root = ''
 let repo = ''
 let adapters: Map<ToolName, AgentAdapter>
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
@@ -98,7 +98,7 @@ beforeEach(async () => {
     ['claude', offline(new ClaudeAdapter(CLAUDE_CLI))],
     ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
   ])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   openManager()
   projectId = (await trustedProject(rpc, repo)).id

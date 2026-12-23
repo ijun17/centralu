@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { removeDataQuietly, removeDataSync } from '../../dev-services/data-folder.js'
 import { realOs } from '../../os/real.js'
 import { folderFingerprint, walkCode } from '../found/fingerprint.js'
-import { APP_FOLDER_DEPTH } from '../found/folder-walk.js'
+import { MINIAPP_FOLDER_DEPTH } from '../found/folder-walk.js'
 import { HOUR_MS } from '../../kernel/time-constants.js'
 
 export const VERSIONS_KEPT = 5
@@ -32,7 +32,7 @@ export type Snapshot = {
 
 const STALE_TMP_MS = HOUR_MS
 
-export class AppVersions {
+export class MiniappVersions {
   constructor(
     private root: string,
     private remove: (path: string) => void = removeDataSync,
@@ -89,7 +89,7 @@ export class AppVersions {
       }
       const at = Date.now()
       const id = `${at}-${actual.slice(0, 16)}`
-      const snap: Snapshot = { id, at, stamp: actual, files: count, bytes, reason, depth: APP_FOLDER_DEPTH }
+      const snap: Snapshot = { id, at, stamp: actual, files: count, bytes, reason, depth: MINIAPP_FOLDER_DEPTH }
       writeFileSync(join(tmp, 'meta.json'), JSON.stringify(snap, null, 2))
       realOs().files.renameSync(tmp, join(appRoot, id))
       this.prune(appId)

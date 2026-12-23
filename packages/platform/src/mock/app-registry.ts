@@ -1,5 +1,5 @@
 import { appKeyOf } from '@cc/protocol/client'
-import type { AppErrorBundle, AppRun, ExternalAppInfo, NormalizedEvent } from '@cc/protocol/client'
+import type { AppErrorBundle, AppRun, MiniappInfo, NormalizedEvent } from '@cc/protocol/client'
 import type { AppToolResult } from '../ports/index.js'
 import { isAppToolResult } from '../app-tool-result.js'
 import type { Emit } from './event-bus.js'
@@ -26,8 +26,8 @@ export class AppRegistry {
       instanceId: string | null
     }
   >()
-  externalAppList: ExternalAppInfo[] = []
-  setExternalApps(list: ExternalAppInfo[]): void {
+  externalAppList: MiniappInfo[] = []
+  setExternalApps(list: MiniappInfo[]): void {
     this.externalAppList = structuredClone(list)
     this.emit({ type: 'external_apps_changed' })
   }

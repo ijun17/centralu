@@ -10,15 +10,15 @@ import { PROXY_SCRIPT_HASH, proxyPageHtml } from './proxy-page.js'
 import { viewDocumentFromResource, type ViewDocument } from './view-document.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
-export type AppRef = { projectId: string | null; appId: string }
+export type MiniappRef = { projectId: string | null; appId: string }
 
 export type OriginMode = 'opaque' | 'app'
 
 export interface ViewSource {
-  readResource(app: AppRef, uri: string): Promise<unknown>
-  originMode?(app: AppRef): OriginMode
-  retain?(app: AppRef): () => void
-  exists?(app: AppRef): boolean
+  readResource(app: MiniappRef, uri: string): Promise<unknown>
+  originMode?(app: MiniappRef): OriginMode
+  retain?(app: MiniappRef): () => void
+  exists?(app: MiniappRef): boolean
   onAppsChanged?(listener: () => void): () => void
 }
 
@@ -29,11 +29,11 @@ export type ViewFrame = {
 }
 
 type HomeOpen = { key: string; outcome?: HomeView; error?: string }
-export type OpenView = { id: string; app: AppRef; uri: string; leased?: boolean; home?: HomeOpen }
+export type OpenView = { id: string; app: MiniappRef; uri: string; leased?: boolean; home?: HomeOpen }
 
 type Lease = { holder: number | null; orphanSince: number | null }
 
-export type RemoteViewDocument = { app: AppRef; uri: string; origin: OriginMode; resource: unknown }
+export type RemoteViewDocument = { app: MiniappRef; uri: string; origin: OriginMode; resource: unknown }
 
 export interface RemoteViews {
   document(instanceId: string): Promise<RemoteViewDocument>
@@ -41,7 +41,7 @@ export interface RemoteViews {
 
 type Instance = {
   id: string
-  app: AppRef
+  app: MiniappRef
   uri: string
   doc: ViewDocument | null
   release: (() => void) | null
@@ -49,9 +49,9 @@ type Instance = {
   home?: HomeOpen
 }
 
-type Shown = { app: AppRef; uri: string; doc: ViewDocument; mode: OriginMode; key: string; own: boolean }
+type Shown = { app: MiniappRef; uri: string; doc: ViewDocument; mode: OriginMode; key: string; own: boolean }
 
-type Origin = { app: AppRef | null; pending: Promise<{ port: number; server: Server }> }
+type Origin = { app: MiniappRef | null; pending: Promise<{ port: number; server: Server }> }
 
 export type ViewHostOptions = {
   secret: string
@@ -75,7 +75,7 @@ const REMOTE_DOC_TTL_MS = 15_000
 const REMOTE_DOC_CAP = 64
 
 const SANDBOX_OPAQUE = 'allow-scripts allow-forms'
-const SANDBOX_APP = 'allow-scripts allow-same-origin allow-forms'
+const SANDBOX_MINIAPP = 'allow-scripts allow-same-origin allow-forms'
 
 function fail(message: string): never {
   throw rpcError(message)
@@ -101,11 +101,11 @@ export class ViewHost {
     this.unsubscribeApps = opts.source?.onAppsChanged?.(() => this.closeGoneOrigins()) ?? null
   }
 
-  static originKey(app: AppRef): string {
+  static originKey(app: MiniappRef): string {
     return appKeyOf(app.projectId, app.appId)
   }
 
-  open(app: AppRef, uri: string, holder?: number): { instanceId: string } {
+  open(app: MiniappRef, uri: string, holder?: number): { instanceId: string } {
     const ref = { projectId: app.projectId ?? null, appId: app.appId }
     const release = this.opts.source?.retain?.(ref) ?? null
     const id = randomBytes(16).toString('base64url')
@@ -118,7 +118,7 @@ export class ViewHost {
     return { instanceId: id }
   }
 
-  homeOpen(app: AppRef, key: string, holder?: number): Promise<HomeView> | null {
+  homeOpen(app: MiniappRef, key: string, holder?: number): Promise<HomeView> | null {
     const inst = [...this.instances.values()].find((i) => i.home?.key === key)
     if (!inst) return null
     if (!sameApp(inst.app, app)) fail('This open key belongs to another mini app')
@@ -239,12 +239,12 @@ export class ViewHost {
     return opened
   }
 
-  describe(instanceId: string): { app: AppRef; uri: string } | null {
+  describe(instanceId: string): { app: MiniappRef; uri: string } | null {
     const inst = this.instances.get(instanceId)
     return inst ? { app: { ...inst.app }, uri: inst.uri } : null
   }
 
-  async frame(p: { app: AppRef; instanceId: string; hostOrigin: string }): Promise<ViewFrame> {
+  async frame(p: { app: MiniappRef; instanceId: string; hostOrigin: string }): Promise<ViewFrame> {
     const remote = REMOTE_INSTANCE_ID.test(p.instanceId)
     const inst = remote ? undefined : this.instances.get(p.instanceId)
     if (!remote && (!inst || !sameApp(inst.app, p.app))) fail('This mini app view is not open')
@@ -272,11 +272,11 @@ export class ViewHost {
     return { app: { ...inst.app }, uri: inst.uri, origin: this.originMode(inst.app), resource }
   }
 
-  static remoteOriginKey(machine: string, app: AppRef): string {
+  static remoteOriginKey(machine: string, app: MiniappRef): string {
     return app.projectId !== null ? appKeyOf(app.projectId, app.appId) : `${machine}.${USER_APP_SCOPE}/${app.appId}`
   }
 
-  async readResource(app: AppRef, uri: string, instanceId?: string): Promise<unknown> {
+  async readResource(app: MiniappRef, uri: string, instanceId?: string): Promise<unknown> {
     if (instanceId !== undefined) {
       const inst = this.instances.get(instanceId)
       if (!inst || !sameApp(inst.app, app)) fail('This mini app view is not open')
@@ -345,7 +345,7 @@ export class ViewHost {
     return this.opts.source ?? fail('Mini app views are unavailable: the mini app runtime is not running')
   }
 
-  private originMode(app: AppRef): OriginMode {
+  private originMode(app: MiniappRef): OriginMode {
     return this.opts.source?.originMode?.(app) === 'app' ? 'app' : 'opaque'
   }
 
@@ -410,7 +410,7 @@ export class ViewHost {
         body: proxyPageHtml({
           mode: 'app',
           hostOrigin,
-          sandbox: SANDBOX_APP,
+          sandbox: SANDBOX_MINIAPP,
           allow,
           appOrigin,
           src: `${appOrigin}/${this.originSecret(shown.key)}/views/${instanceId}/view`,

@@ -120,7 +120,7 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   platform or protocol code; if it would, the protocol concept is extended first. A removed tool's name stays nowhere
   in code. UNGUARDED.
 - **One call path for mini apps.** Every call to a mini app tool, from a view, a session, another mini app or a linked hub,
-  goes through `ExternalApps.call`; there is no second path. UNGUARDED.
+  goes through `Miniapps.call`; there is no second path. UNGUARDED.
 - **A turn that stopped on its own is classified and shown, and continues by itself only for the causes listed** in
   `sessions/turn-continue.ts`, a bounded number of tries each, always through Centralu's own channel; nothing the person
   wrote is sent again. A resent turn can repeat its side effects (a push, a comment). Guard: `turn-continue.test.ts`,

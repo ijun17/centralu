@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP_CALL, type PermissionPreset, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld
@@ -19,7 +19,7 @@ const capabilityCards = () => w.events.filter((e) => e.type === 'approval_reques
 const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, { kind: 'view' })
 
 beforeEach(async () => {
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS })
 })
 
 afterEach(async () => {

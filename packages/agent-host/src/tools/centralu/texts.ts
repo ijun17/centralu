@@ -1,7 +1,7 @@
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import type { TrustTexts } from '../../projects/port.js'
 import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
-import type { AppUpkeepTexts } from '../../miniapps/port.js'
+import type { MiniappUpkeepTexts } from '../../miniapps/port.js'
 import { APP_TRUST_TEXTS, APP_UPKEEP_TEXTS } from './app-texts.js'
 import type { PreferencesTexts } from '../../preferences/port.js'
 import { PREFERENCES_TEXTS } from './preference-texts.js'
@@ -28,6 +28,6 @@ export const TRUST_TEXTS: TrustTexts = {
   ...LIMIT_TRUST_TEXTS,
 }
 
-export const APP_UPKEEP_ALL_TEXTS: AppUpkeepTexts = { noWindow: CARD_ANSWERS.noWindow, ...LOOKUP_TEXTS, ...APP_UPKEEP_TEXTS }
+export const APP_UPKEEP_ALL_TEXTS: MiniappUpkeepTexts = { noWindow: CARD_ANSWERS.noWindow, ...LOOKUP_TEXTS, ...APP_UPKEEP_TEXTS }
 
 export const PREFERENCES_ALL_TEXTS: PreferencesTexts = { noWindow: CARD_ANSWERS.noWindow, ...PREFERENCES_TEXTS }

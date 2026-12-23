@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppRef } from './runtime.js'
+import { Miniapps, type MiniappRef } from './runtime.js'
 import { resolveCallTarget } from '../broker/desk.js'
-import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, memoryLedger, plantMiniapp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
@@ -13,11 +13,11 @@ let root = ''
 let dataRoot = ''
 let roots: { p1: string; p2: string } = { p1: '', p2: '' }
 let logs = ''
-let rt: ExternalApps
+let rt: Miniapps
 let p2Trusted = true
 
 const plant = (where: 'p1' | 'p2', id: string, uses: Record<string, unknown> = {}) =>
-  plantApp(join(roots[where], ...PROJECT_APPS), id, {
+  plantMiniapp(join(roots[where], ...PROJECT_MINIAPPS), id, {
     server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] },
     uses,
   })
@@ -25,10 +25,10 @@ const records = (id: string): { t: string; runId?: string | null }[] => {
   const f = join(logs, `${id}.jsonl`)
   return existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
 }
-const ref = (projectId: string, appId: string): AppRef => ({ projectId, appId })
+const ref = (projectId: string, appId: string): MiniappRef => ({ projectId, appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
-const askCallApp = async (asker: AppRef, args: Record<string, unknown>, signal?: AbortSignal) => {
+const askCallMiniapp = async (asker: MiniappRef, args: Record<string, unknown>, signal?: AbortSignal) => {
   const out = await rt.call(asker, 'ask_broker', { mode: 'run', tool: 'call_app', args }, SESSION, signal ? { signal } : {})
   return { outcome: out, broker: (out.result?.structuredContent ?? null) as { isError: boolean; text: string; structured: unknown } | null }
 }
@@ -40,7 +40,7 @@ beforeEach(() => {
   roots = { p1: join(root, 'p1'), p2: join(root, 'p2') }
   logs = join(root, 'fixture-logs')
   for (const d of [dataRoot, roots.p1, roots.p2, logs]) mkdirSync(d, { recursive: true })
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [
       { id: 'p1', path: roots.p1, trusted: true },
       { id: 'p2', path: roots.p2, trusted: p2Trusted },
@@ -63,7 +63,7 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
     plant('p1', 'notes', { apps: ['other'] })
     plant('p1', 'other')
     rt.refresh()
-    const { outcome, broker } = await askCallApp(ref('p1', 'notes'), { app: 'other', tool: 'echo', args: { text: 'hi' } })
+    const { outcome, broker } = await askCallMiniapp(ref('p1', 'notes'), { app: 'other', tool: 'echo', args: { text: 'hi' } })
     expect(broker).toEqual({ isError: false, text: 'echo: hi', structured: null })
     const [row] = rt.runs(ref('p1', 'other'))
     expect(row).toMatchObject({ tool: 'echo', callerKind: 'app', parentRunId: outcome.runId, status: 'ok' })
@@ -73,7 +73,7 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
     plant('p1', 'notes', { apps: ['other'] })
     plant('p1', 'stranger')
     rt.refresh()
-    const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'stranger', tool: 'echo', args: { text: 'hi' } })
+    const { broker } = await askCallMiniapp(ref('p1', 'notes'), { app: 'stranger', tool: 'echo', args: { text: 'hi' } })
     expect(broker).toMatchObject({
       isError: true,
       text: 'call_app refused: "stranger" is not in this mini app\'s "uses.miniapps" (other) — a mini app may call only the mini apps its manifest lists',
@@ -85,10 +85,10 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
     plant('p1', 'notes', { apps: ['other'] })
     plant('p1', 'other')
     rt.refresh()
-    const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'other', tool: 'app_only' })
+    const { broker } = await askCallMiniapp(ref('p1', 'notes'), { app: 'other', tool: 'app_only' })
     expect(broker!.isError).toBe(true)
     expect(broker!.text).toMatch(/^call_app: other\.app_only was refused — app_only is not open to agents/)
-    expect((await askCallApp(ref('p1', 'notes'), { app: 'other', tool: 'model_only' })).broker).toMatchObject({ isError: false, text: 'model_only ran' })
+    expect((await askCallMiniapp(ref('p1', 'notes'), { app: 'other', tool: 'model_only' })).broker).toMatchObject({ isError: false, text: 'model_only ran' })
   })
 })
 
@@ -98,8 +98,8 @@ describe('call_app — the same scoping rule as a session', () => {
     plant('p1', 'shared')
     plant('p2', 'far')
     rt.refresh()
-    expect((await askCallApp(ref('p1', 'notes'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false, text: 'echo: x' })
-    const far = (await askCallApp(ref('p1', 'notes'), { app: 'far', tool: 'echo', args: { text: 'x' } })).broker
+    expect((await askCallMiniapp(ref('p1', 'notes'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false, text: 'echo: x' })
+    const far = (await askCallMiniapp(ref('p1', 'notes'), { app: 'far', tool: 'echo', args: { text: 'x' } })).broker
     expect(far).toMatchObject({ isError: true, text: 'call_app: there is no mini app "far" in this project, and no project is a mini app called that' })
     expect(records('far')).toEqual([])
   })
@@ -111,7 +111,7 @@ describe('call_app — cancellation propagates down the chain', () => {
     plant('p1', 'other')
     rt.refresh()
     const ac = new AbortController()
-    const pending = askCallApp(ref('p1', 'notes'), { app: 'other', tool: 'slow' }, ac.signal)
+    const pending = askCallMiniapp(ref('p1', 'notes'), { app: 'other', tool: 'slow' }, ac.signal)
     await until(() => records('other').some((r) => r.t === 'method' && (r as { method?: string }).method === 'tools/call'), (x) => x)
     ac.abort()
     expect((await pending).outcome.status).toBe('cancelled')
@@ -123,10 +123,10 @@ describe('call_app — cancellation propagates down the chain', () => {
 describe('call_app — the called app\'s "changed"', () => {
   it('a called app\'s write tool notifies that app\'s open screens, attributed to the run that requested it (the caller app) — a read-only tool does not notify', async () => {
     plant('p1', 'notes', { apps: ['board'] })
-    plantApp(join(roots.p1, ...PROJECT_APPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
+    plantMiniapp(join(roots.p1, ...PROJECT_MINIAPPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
     await rt.dispose()
-    const changed: { ref: AppRef; cause: unknown }[] = []
-    rt = new ExternalApps({
+    const changed: { ref: MiniappRef; cause: unknown }[] = []
+    rt = new Miniapps({
       projects: () => [{ id: 'p1', path: roots.p1, trusted: true }],
       dataRoot,
       reservedIds: [],
@@ -138,9 +138,9 @@ describe('call_app — the called app\'s "changed"', () => {
     rt.attachBrokerHost(fakeBrokerHost({}))
     const board = () => changed.filter((c) => c.ref.appId === 'board')
 
-    expect((await askCallApp(ref('p1', 'notes'), { app: 'board', tool: 'peek' })).broker?.isError).toBe(false)
+    expect((await askCallMiniapp(ref('p1', 'notes'), { app: 'board', tool: 'peek' })).broker?.isError).toBe(false)
     expect(board()).toEqual([])
-    const poke = await askCallApp(ref('p1', 'notes'), { app: 'board', tool: 'poke', args: { to: 3 } })
+    const poke = await askCallMiniapp(ref('p1', 'notes'), { app: 'board', tool: 'poke', args: { to: 3 } })
     expect(poke.broker?.isError).toBe(false)
     expect(board()).toEqual([{ ref: ref('p1', 'board'), cause: { kind: 'app', parentRunId: poke.outcome.runId } }])
   })
@@ -148,13 +148,13 @@ describe('call_app — the called app\'s "changed"', () => {
 
 describe('call_app — a project that is an app (#1141)', () => {
   const plantRoot = (where: 'p1' | 'p2', id: string) =>
-    plantApp(root, where, { id, server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] } })
+    plantMiniapp(root, where, { id, server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] } })
 
   it("another project's root app is reached by its id", async () => {
     plant('p1', 'notes', { apps: ['kanban'] })
     plantRoot('p2', 'kanban')
     rt.refresh()
-    const fromProject = await askCallApp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
+    const fromProject = await askCallMiniapp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
     expect(fromProject.broker).toEqual({ isError: false, text: 'echo: hi', structured: null })
     expect(rt.runs(ref('p2', 'kanban'))[0]).toMatchObject({ tool: 'echo', callerKind: 'app', status: 'ok' })
   })
@@ -164,7 +164,7 @@ describe('call_app — a project that is an app (#1141)', () => {
     plantRoot('p2', 'kanban')
     p2Trusted = false
     rt.refresh()
-    const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
+    const { broker } = await askCallMiniapp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
     expect(broker).toMatchObject({ isError: true, text: expect.stringContaining('no project is a mini app called that') })
     expect(rt.runs(ref('p2', 'kanban'))).toEqual([])
   })

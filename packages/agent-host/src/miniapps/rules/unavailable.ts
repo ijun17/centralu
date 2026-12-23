@@ -1,3 +1,3 @@
-export class AppUnavailableError extends Error {
+export class MiniappUnavailableError extends Error {
   readonly code = 'internal'
 }

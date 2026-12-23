@@ -1,19 +1,19 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PriorDiscovery, Tool } from '@modelcontextprotocol/client'
-import type { AppProcess } from '../process/miniapp-process.js'
-import type { ScannedApp } from '../found/discovery.js'
-import { appIdRefusal, type AppManifest } from '../rules/manifest.js'
-import type { AppRef } from '../rules/ref.js'
-import type { AppCaller } from './runtime-types.js'
+import type { MiniappProcess } from '../process/miniapp-process.js'
+import type { ScannedMiniapp } from '../found/discovery.js'
+import { miniappIdRefusal, type MiniappManifest } from '../rules/manifest.js'
+import type { MiniappRef } from '../rules/ref.js'
+import type { MiniappCaller } from './runtime-types.js'
 import type { Audience } from '../rules/visibility.js'
 
 export type Scope = { key: string; projectId: string; root: string; trusted: boolean }
 
 export type Life = {
-  proc: AppProcess | null
-  starting: Promise<AppProcess> | null
-  spawning: AppProcess | null
+  proc: MiniappProcess | null
+  starting: Promise<MiniappProcess> | null
+  spawning: MiniappProcess | null
   failures: number
   retryAt: number
   lastError: string | null
@@ -27,14 +27,14 @@ export type Life = {
   stamp: string | null
   loaded: string | null
   idle: NodeJS.Timeout | null
-  tools: AppTool[] | null
+  tools: MiniappTool[] | null
   toolWarnings: string[]
-  known: AppTool[] | null
+  known: MiniappTool[] | null
   pipeId: number
   busy: { pipeId: number; reason: string } | null
 }
 
-export type AppTool = { tool: Tool; visibility: Audience[] }
+export type MiniappTool = { tool: Tool; visibility: Audience[] }
 
 export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string }
 
@@ -43,35 +43,35 @@ export function resetLife(L: Life): void {
 }
 
 export type OpenRun = {
-  entry: AppEntry
+  entry: MiniappEntry
   pipeId: number
   tool: string
-  caller: AppCaller
+  caller: MiniappCaller
   abort: AbortController
 }
 
-export type AppEntry = {
-  ref: AppRef
+export type MiniappEntry = {
+  ref: MiniappRef
   scope: Scope
-  found: ScannedApp
+  found: ScannedMiniapp
   dir: string
-  manifest: AppManifest | null
+  manifest: MiniappManifest | null
   error: string | null
   warnings: string[]
   life: Life
 }
 
-export const miniappOf = (e: AppEntry) => ({ ...e.ref, root: e.found.root === true })
+export const miniappOf = (e: MiniappEntry) => ({ ...e.ref, root: e.found.root === true })
 
-export function keepsVersions(e: AppEntry): boolean {
+export function keepsVersions(e: MiniappEntry): boolean {
   return e.found.root === true && !existsSync(join(e.dir, '.git'))
 }
 
 export const invalidReason = (e: { error?: string | null }): string => `This mini app's manifest is invalid: ${e.error ?? 'unknown error'}`
 
-export function newEntry(scope: Scope, found: ScannedApp, reservedIds: readonly string[]): AppEntry {
+export function newEntry(scope: Scope, found: ScannedMiniapp, reservedIds: readonly string[]): MiniappEntry {
   let { manifest, error } = found
-  const refusal = manifest && appIdRefusal(manifest.id, reservedIds)
+  const refusal = manifest && miniappIdRefusal(manifest.id, reservedIds)
   if (refusal) {
     error = refusal
     manifest = null

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { ExternalAppInfo } from '@cc/protocol/client'
+import type { MiniappInfo } from '@cc/protocol/client'
 import { droppedAppTitle } from './appReachNotice.js'
 
-const app = (name: string, projectId: string): ExternalAppInfo => ({ appId: 'notes', projectId, name }) as ExternalAppInfo
+const app = (name: string, projectId: string): MiniappInfo => ({ appId: 'notes', projectId, name }) as MiniappInfo
 
 describe('the app a link was dragged from (#2173)', () => {
   const apps = [app('Notes here', 'p1'), app('Notes there', 'm1.p1')]

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { errorMessage, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld | null = null
@@ -25,7 +25,7 @@ function markRead(world: BrokerWorld, sessionId: string, outcomes: string[]): vo
 
 describe('the broker world and the fake agent\'s timers (#1354)', () => {
   it('an answer still to come when the world is disposed lands while the store is open', async () => {
-    const world = (w = await brokerWorld({ plantApp, PROJECT_APPS }))
+    const world = (w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS }))
     world.claude.answerDelayMs = 300
     const s = await session(world)
     const outcomes: string[] = []
@@ -40,7 +40,7 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
   })
 
   it('an answer that starts another agent\'s answer is waited for too', async () => {
-    const world = (w = await brokerWorld({ plantApp, PROJECT_APPS }))
+    const world = (w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS }))
     world.claude.answerDelayMs = 100
     world.codex.answerDelayMs = 100
     const first = await session(world, 'claude')
@@ -57,7 +57,7 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
   })
 
   it('a send after the world was disposed fails by name instead of reaching a closed store', async () => {
-    const world = (w = await brokerWorld({ plantApp, PROJECT_APPS }))
+    const world = (w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS }))
     const s = await session(world)
     const handle = world.claude.handles.get(s.id)!
     await world.dispose()

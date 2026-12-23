@@ -5,7 +5,7 @@ import { useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { useAppCatalog, type ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
-import { AppSecrets, missingSecrets } from '../pinned-miniapp/MiniappSecrets.jsx'
+import { MiniappSecrets, missingSecrets } from '../pinned-miniapp/MiniappSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { RunsHereLine } from './AppSwitchLines.jsx'
 import { UsedInLine } from './UsedInLine.jsx'
@@ -130,7 +130,7 @@ function SecretsLine({ app }: { app: ExternalCatalogApp }) {
         {missing ? <span className="text-ink">Secrets · {missing} of {count} missing</span> : `Secrets · ${count} set`}
       </Disclosure>
       <Fold open={open}>
-        <AppSecrets app={app} />
+        <MiniappSecrets app={app} />
       </Fold>
     </div>
   )

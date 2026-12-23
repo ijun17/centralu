@@ -4,11 +4,11 @@ export type HeldErrorBundle = AppErrorBundle
 
 export type NewError = Omit<HeldErrorBundle, 'text' | 'denied'>
 
-type AppErrorKind = AppErrorBundle['kind']
+type MiniappErrorKind = AppErrorBundle['kind']
 
 export const ERRORS_KEPT = 10
 
-const KIND_LABEL: Record<AppErrorKind, string> = {
+const KIND_LABEL: Record<MiniappErrorKind, string> = {
   start: 'the mini app could not start',
   crash: "the mini app's process ended",
   tool: 'a tool call failed',

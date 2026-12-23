@@ -22,7 +22,7 @@ import { CloseIcon } from '../../components/icons.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { APP_MIME, SESSION_MIME, dropsLeft } from '../sidebar/reorder.js'
-import { AppPanel } from '../pinned-miniapp/MiniappPanel.jsx'
+import { MiniappPanel } from '../pinned-miniapp/MiniappPanel.jsx'
 import { placeSlots } from '../pinned-miniapp/slots.js'
 import { GRID_GAP, wholePixelTracks } from './tracks.js'
 import { panelClass, usePanelDrag } from './panelCards.js'
@@ -188,7 +188,7 @@ export function GridView() {
                 }}
               >
                 {panel.kind === 'app' ? (
-                  <AppPanel
+                  <MiniappPanel
                     app={appsByKey.get(appKeyOf(panel.projectId, panel.appId))}
                     appId={panel.appId}
                     viewKey={gridAppViewKey(panel.projectId, panel.appId)}

@@ -3,7 +3,7 @@ import { GitCommit } from './git.js'
 import { GridSpan } from './grid.js'
 import { AppId } from './ids.js'
 
-export const ExternalAppStatus = z.enum([
+export const MiniappStatus = z.enum([
   'invalid',
   'untrusted',
   'unconfirmed',
@@ -13,7 +13,7 @@ export const ExternalAppStatus = z.enum([
   'crashed',
   'failed',
 ])
-export type ExternalAppStatus = z.infer<typeof ExternalAppStatus>
+export type MiniappStatus = z.infer<typeof MiniappStatus>
 
 export const HookPoint = z.enum(['session.start', 'turn.start', 'compact'])
 export type HookPoint = z.infer<typeof HookPoint>
@@ -31,7 +31,7 @@ export type AppUses = z.infer<typeof AppUses>
 export const MiniappIcon = z.object({ mime: z.string(), data: z.string() })
 export type MiniappIcon = z.infer<typeof MiniappIcon>
 
-export const ExternalAppInfo = z.object({
+export const MiniappInfo = z.object({
   appId: AppId,
   projectId: z.string().nullable(),
   dir: z.string(),
@@ -40,7 +40,7 @@ export const ExternalAppInfo = z.object({
   description: z.string().nullable(),
   home: z.string().nullable(),
   trusted: z.boolean(),
-  status: ExternalAppStatus,
+  status: MiniappStatus,
   error: z.string().nullable(),
   warnings: z.array(z.string()),
   codeStamp: z.string().optional(),
@@ -59,7 +59,7 @@ export const ExternalAppInfo = z.object({
   uses: AppUses.optional(),
   busy: z.string().optional(),
 })
-export type ExternalAppInfo = z.infer<typeof ExternalAppInfo>
+export type MiniappInfo = z.infer<typeof MiniappInfo>
 
 export const AppRun = z.object({
   id: z.string(),

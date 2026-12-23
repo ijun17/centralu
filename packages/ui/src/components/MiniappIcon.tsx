@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import type { ExternalAppInfo } from '@cc/protocol/client'
+import type { MiniappInfo } from '@cc/protocol/client'
 import { AppIcon } from './icons.jsx'
 
-export function MiniappIcon({ miniapp, size = 13 }: { miniapp: Pick<ExternalAppInfo, 'icon'> | undefined; size?: number }) {
+export function MiniappIcon({ miniapp, size = 13 }: { miniapp: Pick<MiniappInfo, 'icon'> | undefined; size?: number }) {
   const icon = miniapp?.icon
   const src = useMemo(() => (icon ? `data:${icon.mime};base64,${icon.data}` : null), [icon])
   const [unreadable, setUnreadable] = useState<string | null>(null)

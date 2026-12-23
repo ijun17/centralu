@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { registerInlineFrame, useStore, type InlineView as InlineViewState } from '../../store/store.js'
 import { useExternalApp } from '../../store/app-catalog.js'
-import { AppFrame, type AppFrameHandle } from '../miniapp-frame/MiniappFrame.jsx'
+import { MiniappFrame, type MiniappFrameHandle } from '../miniapp-frame/MiniappFrame.jsx'
 import { useMessageAsk } from '../pinned-miniapp/useMessageAsk.js'
 import { UpdatedCue } from '../pinned-miniapp/UpdatedCue.jsx'
 import { MiniappIcon } from '../../components/MiniappIcon.jsx'
@@ -18,7 +18,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
   const app = useExternalApp(view.projectId, view.appId)
   const pinnable = !!app?.info.home
   const title = app?.title ?? view.appId
-  const frame = useRef<AppFrameHandle>(null)
+  const frame = useRef<MiniappFrameHandle>(null)
   const close = useStore((s) => s.closeInlineView)
   const reopen = useStore((s) => s.reopenInlineView)
   const openApp = useStore((s) => s.openApp)
@@ -97,7 +97,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
       </div>
       <div className="px-2 pb-2">
         {showFrame ? (
-          <AppFrame
+          <MiniappFrame
             ref={frame}
             key={view.instanceId}
             appId={view.appId}

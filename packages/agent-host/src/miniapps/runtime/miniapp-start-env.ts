@@ -1,28 +1,28 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { USER_APP_SCOPE, appKeyOf, type ExternalAppInfo } from '@cc/protocol'
-import type { AppCalls } from './miniapp-calls.js'
-import { miniappOf, type AppEntry } from './miniapp-entry.js'
-import type { AppLifecycle } from './miniapp-lifecycle.js'
+import { USER_APP_SCOPE, appKeyOf, type MiniappInfo } from '@cc/protocol'
+import type { MiniappCalls } from './miniapp-calls.js'
+import { miniappOf, type MiniappEntry } from './miniapp-entry.js'
+import type { MiniappLifecycle } from './miniapp-lifecycle.js'
 import type { SpawnSpec } from '../process/miniapp-process.js'
 import { serveBroker } from '../broker/broker.js'
 import type { BrokerDesk } from '../broker/desk.js'
-import type { AppRef } from '../rules/ref.js'
-import type { ExternalAppsDeps, RuntimeTiming } from './runtime-types.js'
+import type { MiniappRef } from '../rules/ref.js'
+import type { MiniappsDeps, RuntimeTiming } from './runtime-types.js'
 import { redactor, type Redact, type SecretStore } from '../process/secrets.js'
-import { AppUnavailableError } from '../rules/unavailable.js'
+import { MiniappUnavailableError } from '../rules/unavailable.js'
 
-export class AppStartEnv {
+export class MiniappStartEnv {
   constructor(
-    private readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'env' | 'resources'>,
+    private readonly deps: Pick<MiniappsDeps, 'dataRoot' | 'env' | 'resources'>,
     private readonly timing: RuntimeTiming,
     private readonly secrets: SecretStore,
-    private readonly calls: Pick<AppCalls, 'openRuns'>,
+    private readonly calls: Pick<MiniappCalls, 'openRuns'>,
     private readonly desk: Pick<BrokerDesk, 'refused' | 'handle' | 'notice' | 'answers' | 'archive' | 'hostData'>,
-    private readonly lifecycle: Pick<AppLifecycle, 'setBusy'>,
+    private readonly lifecycle: Pick<MiniappLifecycle, 'setBusy'>,
   ) {}
 
-  spawnSpec(e: AppEntry, pipeId: number): SpawnSpec {
+  spawnSpec(e: MiniappEntry, pipeId: number): SpawnSpec {
     const m = e.manifest!
     const scopeDir = this.scopeDir(e.ref)
     const dataDir = this.dataDirOf(e.ref)
@@ -74,28 +74,28 @@ export class AppStartEnv {
     }
   }
 
-  dataDirOf(ref: AppRef): string {
+  dataDirOf(ref: MiniappRef): string {
     return join(this.deps.dataRoot, 'app-data', this.scopeDir(ref), ref.appId)
   }
 
-  private pathSafe(ref: AppRef): AppRef {
-    if (ref.projectId !== null && !/^[A-Za-z0-9-]+$/.test(ref.projectId)) throw new AppUnavailableError(`This project id cannot be used in a path: ${ref.projectId}`)
+  private pathSafe(ref: MiniappRef): MiniappRef {
+    if (ref.projectId !== null && !/^[A-Za-z0-9-]+$/.test(ref.projectId)) throw new MiniappUnavailableError(`This project id cannot be used in a path: ${ref.projectId}`)
     return ref
   }
 
-  private scopeDir(ref: AppRef): string {
+  private scopeDir(ref: MiniappRef): string {
     return this.pathSafe(ref).projectId ?? USER_APP_SCOPE
   }
 
-  masker(ref: AppRef): Redact {
+  masker(ref: MiniappRef): Redact {
     return redactor(this.secrets.all(this.appKey(ref)))
   }
 
-  appKey(ref: AppRef): string {
+  appKey(ref: MiniappRef): string {
     return appKeyOf(this.pathSafe(ref))
   }
 
-  secretSlots(e: AppEntry): Pick<ExternalAppInfo, 'secrets' | 'secretsUnreadable'> {
+  secretSlots(e: MiniappEntry): Pick<MiniappInfo, 'secrets' | 'secretsUnreadable'> {
     const declared = e.manifest?.secrets ?? []
     if (declared.length === 0) return {}
     const stored = this.secrets.names(this.appKey(e.ref))

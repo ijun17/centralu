@@ -26,7 +26,7 @@ export type PanelSpan = {
   onPick: (span: GridSpan | null) => void
   testId: string
 }
-export function AppPanel({
+export function MiniappPanel({
   app,
   appId,
   viewKey,

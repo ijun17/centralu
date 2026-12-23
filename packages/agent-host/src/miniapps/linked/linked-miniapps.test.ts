@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as kit from '../runtime/test-helpers.js'
 import { insideProjectRefusal } from '../runtime/runtime.js'
 import { sessionAddress } from '../../kernel/address.js'
-import { LinkedApps, type LinkedTool } from './linked-miniapps.js'
+import { LinkedMiniapps, type LinkedTool } from './linked-miniapps.js'
 
 import { runCleanups } from '../../links/links-world.test-helpers.js'
 import { hubHost, machineHost, H1 } from '../../links/reverse-link.test-helpers.js'
@@ -66,7 +66,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       { projectId: 'p', project: 'remote-project', appId: 'secret', name: 'Secret', description: '', tools: null },
       { projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null },
     ] }
-    const linked = new LinkedApps()
+    const linked = new LinkedMiniapps()
     linked.peers.set({
       machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: false, call: async () => answer }],
       startedBy: () => null,
@@ -77,7 +77,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it("names a machine's app with no joiner in its name", async () => {
     const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Bo\u00adard', description: '', root: true, tools: null }] }
-    const linked = new LinkedApps()
+    const linked = new LinkedMiniapps()
     linked.peers.set({
       machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: false, call: async () => answer }],
       startedBy: () => null,
@@ -209,7 +209,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('answers a run_status lookup the machine drops or never answers that the run cannot be looked up, never with the link error (#2940)', async () => {
     const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }
-    const linked = new LinkedApps()
+    const linked = new LinkedMiniapps()
     const call = async (method: string) => {
       if (method === 'apps') return answer
       throw new Error('The machine did not answer host.appCall in time')
@@ -236,7 +236,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 describe('a session whose mail was refused while its computer was away hears once that it is back (#2891)', () => {
   const host = { id: 'm1', name: 'Box' }
   const rig = () => {
-    const linked = new LinkedApps()
+    const linked = new LinkedMiniapps()
     const told: [string, string][] = []
     linked.tell.set((id, body) => void told.push([id, body]))
     return { linked, told }
@@ -278,7 +278,7 @@ describe('a session whose app call was refused while its host was away hears onc
       get answers() { return answers },
       call: async () => ({ apps: [{ ...app('board'), tools }, app('notes')] }),
     })
-    const linked = new LinkedApps()
+    const linked = new LinkedMiniapps()
     linked.peers.set({ machines: () => [peer('m1', 'Box'), peer('m2', 'Other box')], startedBy: () => null })
     linked.tell.set((id, body) => void told.push([id, body]))
     const ref = (appId: string, host = 'm1') => ({ projectId: `${host}.p`, appId })

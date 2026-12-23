@@ -1,5 +1,5 @@
 import type { MachineInfo } from '@cc/protocol'
-import type { HostApps } from '../miniapps/port.js'
+import type { HostMiniapps } from '../miniapps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
 import type { HostMachines } from '../machines/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
@@ -23,14 +23,14 @@ export type ToolContext = {
   machines: { list(): MachineInfo[]; osOf: HostMachines['osOf'] }
   machineFlow: HostMachines['flow']
   usage: Pick<HostUsage, 'addRow' | 'tokensOf' | 'historyFor'>
-  appsModule: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'>
+  appsModule: Pick<HostMiniapps, 'namedMiniapp' | 'miniappsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'miniappPlaces' | 'RUN_STATUS_TOOL'>
   updates: Pick<UpdatesAsked, 'updateCentraluAsked'>
   proposals: Pick<SessionAssistant['proposals'], 'proposeMcpServer' | 'proposeSkill'>
   handoff: Pick<SessionHandoff, 'handoffSession'>
   projects: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>
   trust: TrustFlow
   preferences: HostPreferences['flow']
-  appUpkeep: HostApps['upkeep']
+  appUpkeep: HostMiniapps['upkeep']
   archive: ArchiveCommands
   housekeeping: HousekeepingFlow
   sessions: SessionsPort

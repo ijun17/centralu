@@ -7,15 +7,15 @@ import { MANIFEST_FILE } from '../rules/manifest.js'
 import * as kit from '../runtime/test-helpers.js'
 import { qualify } from '../../links/machine-ids.js'
 import { later, type Later } from '../../kernel/later.js'
-import { SessionAppsHub, type AppSessionKey, type LinkedApprove } from './session-miniapps.js'
+import { SessionMiniappsHub, type MiniappSessionKey, type LinkedApprove } from './session-miniapps.js'
 import { attachWorld, type AttachWorld } from './session-miniapps.test-helpers.js'
 
 let w: AttachWorld
-let hub: SessionAppsHub
+let hub: SessionMiniappsHub
 
-const worker = (projectId: string | null, id = 'w1'): AppSessionKey => ({ id, kind: 'worker', projectId })
-const ORCH: AppSessionKey = { id: 'o1', kind: 'orchestrator', projectId: null }
-const servers = (key: AppSessionKey) => hub.attach(key).current().map((a) => a.server)
+const worker = (projectId: string | null, id = 'w1'): MiniappSessionKey => ({ id, kind: 'worker', projectId })
+const ORCH: MiniappSessionKey = { id: 'o1', kind: 'orchestrator', projectId: null }
+const servers = (key: MiniappSessionKey) => hub.attach(key).current().map((a) => a.server)
 
 beforeEach(() => {
   w = attachWorld(kit, { maxFailures: 1 })
@@ -24,7 +24,7 @@ beforeEach(() => {
   w.plant('p2', 'other')
   w.plant('itself', 'helper')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {
@@ -236,7 +236,7 @@ describe('joining a call to its card id', () => {
 
   it('is null if a match never arrives — the call still finishes normally', async () => {
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
     const calls = heard()
     const a = hub.attach(worker('p1'))
     a.noteCall('item-x', 'app-notes', 'peek', {})
@@ -260,7 +260,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     preset = 'ask'
     hub.dispose()
     linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 100,
       linkedApprovals,

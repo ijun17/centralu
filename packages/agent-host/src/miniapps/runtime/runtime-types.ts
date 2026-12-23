@@ -3,21 +3,21 @@ import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MiniappResources } from '../resources/port.js'
 import { BROKER_KEEPALIVE_MS } from '../broker/broker.js'
 import type { HandoverOptions } from './handover.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { MiniappIdent, UsedIn } from '../used-in/port.js'
 import type { RunLedger } from './runs.js'
 
-export type AppCaller =
+export type MiniappCaller =
   | { kind: 'view'; instanceId?: string; sessionId?: string }
   | { kind: 'session'; sessionId: string }
   | { kind: 'app'; parentRunId: string }
   | { kind: 'hook'; sessionId: string | null }
 
-export type AppRunStatus = 'ok' | 'error' | 'cancelled' | 'rejected'
+export type MiniappRunStatus = 'ok' | 'error' | 'cancelled' | 'rejected'
 
-export type AppCallOutcome = {
+export type MiniappCallOutcome = {
   runId: string
-  status: AppRunStatus
+  status: MiniappRunStatus
   result: CallToolResult | null
   error: string | null
   durationMs: number
@@ -59,7 +59,7 @@ export const DEFAULT_TIMING: RuntimeTiming = {
 
 export type MiniappHook = { miniapp: MiniappIdent; name: string; tool: string }
 
-export type ExternalAppsDeps = {
+export type MiniappsDeps = {
   projects(): readonly { id: string; path: string; trusted: boolean }[]
   dataRoot: string
   resources?: Pick<MiniappResources, 'open'>
@@ -67,9 +67,9 @@ export type ExternalAppsDeps = {
   watchFlushMs?: number
   timing?: Partial<RuntimeTiming>
   env?: NodeJS.ProcessEnv
-  emitChanged?: (ref: AppRef, cause?: AppCaller | null) => void
+  emitChanged?: (ref: MiniappRef, cause?: MiniappCaller | null) => void
   runs?: RunLedger
-  emitRunsChanged?: (ref: AppRef) => void
+  emitRunsChanged?: (ref: MiniappRef) => void
   handover?: HandoverOptions
   usedIn?: Pick<UsedIn, 'projectsOf' | 'forgetProject' | 'onChanged'>
   adoptedProjectOf?: (appId: string) => string | undefined

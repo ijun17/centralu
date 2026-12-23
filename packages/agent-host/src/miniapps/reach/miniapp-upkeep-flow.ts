@@ -1,5 +1,5 @@
-import type { ExternalAppInfo, RpcResult } from '@cc/protocol'
-import { onMachine, type FindApp, type LookupTexts } from './miniapp-lookup.js'
+import type { MiniappInfo, RpcResult } from '@cc/protocol'
+import { onMachine, type FindMiniapp, type LookupTexts } from './miniapp-lookup.js'
 import type { Projects, SessionProjects } from '../../projects/port.js'
 import { appPlaceLabel } from '../../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../../sessions/window-rpc.js'
@@ -7,7 +7,7 @@ import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
 type Snapshot = Extract<RpcResult<'apps.versions'>, { kind: 'snapshots' }>['snapshots'][number]
 
-export type AppUpkeepTexts = LookupTexts & {
+export type MiniappUpkeepTexts = LookupTexts & {
   noWindow: string
   findHint: string
   busy(label: string, calls: number, tools: readonly string[]): string
@@ -24,7 +24,7 @@ export type AppUpkeepTexts = LookupTexts & {
   usage(label: string, u: RpcResult<'apps.usage'>): string
 }
 
-export type AppUpkeepMethod =
+export type MiniappUpkeepMethod =
   | 'projects.list'
   | 'machines.list'
   | 'apps.list'
@@ -35,24 +35,24 @@ export type AppUpkeepMethod =
   | 'apps.runs'
   | 'apps.errors'
   | 'apps.usage'
-type Calls = WindowCalls<AppUpkeepMethod>
+type Calls = WindowCalls<MiniappUpkeepMethod>
 
-export type AppsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
+export type MiniappsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
 
-export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly appUpkeepTexts: AppUpkeepTexts }
+export type MiniappUpkeepFlowHost = { readonly window: WindowPort<MiniappUpkeepMethod>; readonly appUpkeepTexts: MiniappUpkeepTexts }
 
 type Ref = { appId: string; projectId: string | null; machine?: string }
 
-type Found = { app: ExternalAppInfo; all: Projects; label: string; ref: Ref }
+type Found = { app: MiniappInfo; all: Projects; label: string; ref: Ref }
 
-export class AppUpkeepFlow {
+export class MiniappUpkeepFlow {
   constructor(
-    private readonly host: AppUpkeepFlowHost,
-    private readonly projects: AppsProjects,
-    private readonly findApp: FindApp,
+    private readonly host: MiniappUpkeepFlowHost,
+    private readonly projects: MiniappsProjects,
+    private readonly findApp: FindMiniapp,
   ) {}
 
-  private get texts(): AppUpkeepTexts {
+  private get texts(): MiniappUpkeepTexts {
     return this.host.appUpkeepTexts
   }
 

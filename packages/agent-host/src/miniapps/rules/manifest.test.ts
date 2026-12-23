@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MANIFEST_VERSION, appIdRefusal, parseManifest, toolNameError } from './manifest.js'
+import { MANIFEST_VERSION, miniappIdRefusal, parseManifest, toolNameError } from './manifest.js'
 
-const APP_ID_SHAPE = `a mini app id is lowercase letters, digits and hyphens (up to 32), starting with a letter or digit, with no underscores ("__" separates names in a session's tool names)`
+const MINIAPP_ID_SHAPE = `a mini app id is lowercase letters, digits and hyphens (up to 32), starting with a letter or digit, with no underscores ("__" separates names in a session's tool names)`
 
 const base = {
   manifestVersion: MANIFEST_VERSION,
@@ -205,20 +205,20 @@ describe('tool naming rule', () => {
 
 describe('the refusal of an app id (#2173)', () => {
   it('words the shape, the centralu prefix and a reserved id once, with the id', () => {
-    expect(appIdRefusal('notes', ['control'])).toBeNull()
-    expect(appIdRefusal('bad_id', [])).toBe(`"bad_id" cannot be a mini app id: ${APP_ID_SHAPE}. Pick another.`)
-    expect(appIdRefusal('centralu-x', [])).toBe('"centralu-x" cannot be a mini app id: ids starting with "centralu" belong to Centralu itself. Pick another.')
-    expect(appIdRefusal('control', ['control'])).toBe('"control" is reserved. Pick another mini app id.')
+    expect(miniappIdRefusal('notes', ['control'])).toBeNull()
+    expect(miniappIdRefusal('bad_id', [])).toBe(`"bad_id" cannot be a mini app id: ${MINIAPP_ID_SHAPE}. Pick another.`)
+    expect(miniappIdRefusal('centralu-x', [])).toBe('"centralu-x" cannot be a mini app id: ids starting with "centralu" belong to Centralu itself. Pick another.')
+    expect(miniappIdRefusal('control', ['control'])).toBe('"control" is reserved. Pick another mini app id.')
   })
 
   it('refuses the app- prefix only for a name that is being made', () => {
-    expect(appIdRefusal('app-store', [])).toBeNull()
-    expect(appIdRefusal('app-store', [], { newName: true })).toBe('"app-store" cannot be a mini app id: ids starting with "app-" are how mini apps attach to sessions. Pick another.')
+    expect(miniappIdRefusal('app-store', [])).toBeNull()
+    expect(miniappIdRefusal('app-store', [], { newName: true })).toBe('"app-store" cannot be a mini app id: ids starting with "app-" are how mini apps attach to sessions. Pick another.')
   })
 
   it('is the wording a manifest’s id is refused with', () => {
     const r = parse({ id: 'bad_id' })
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.error).toContain(`"bad_id" cannot be a mini app id: ${APP_ID_SHAPE}. Pick another.`)
+    if (!r.ok) expect(r.error).toContain(`"bad_id" cannot be a mini app id: ${MINIAPP_ID_SHAPE}. Pick another.`)
   })
 })

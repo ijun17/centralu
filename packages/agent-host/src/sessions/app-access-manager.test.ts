@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
 import { UsedIn } from '../miniapps/used-in/used-in.test-helpers.js'
-import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
+import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_MINIAPP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -42,7 +42,7 @@ class CapturingAdapter extends BaseAdapter {
 
 let root = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let claude: CapturingAdapter
 let codex: CapturingAdapter
 let mgr: TestHost
@@ -59,8 +59,8 @@ function repo(name: string): string {
   return dir
 }
 
-const appServer = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
-const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test mini app ${id}` })
+const appServer = { server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'attach'] } }
+const plantRoot = (project: string, id: string) => plantMiniapp(root, project, { ...appServer, id, name: `App ${id}`, description: `test mini app ${id}` })
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
@@ -77,7 +77,7 @@ beforeEach(async () => {
   const a = repo('alpha')
   const b = repo('beta')
   plantRoot('beta', 'board')
-  plantApp(join(b, ...PROJECT_APPS), 'secret', appServer)
+  plantMiniapp(join(b, ...PROJECT_MINIAPPS), 'secret', appServer)
 
   store = new Store()
   claude = new CapturingAdapter('claude')
@@ -89,7 +89,7 @@ beforeEach(async () => {
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   const usedIn = new UsedIn(store.settings)
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], usedIn })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], usedIn })
   mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })
   store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt, usedIn })

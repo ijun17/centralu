@@ -3,23 +3,23 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MANIFEST_FILE, MANIFEST_VERSION } from '../rules/manifest.js'
-import { BROKEN_ROOT_APP_ID, scanProject } from '../found/discovery.js'
+import { BROKEN_ROOT_MINIAPP_ID, scanProject } from '../found/discovery.js'
 import { usesLines } from '@cc/protocol'
-import { ExternalApps, type AppRef } from './runtime.js'
-import { PROJECT_APPS, plantApp } from './test-helpers.js'
+import { Miniapps, type MiniappRef } from './runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from './test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
+const MINIAPP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
 
 let fixture = ''
 let dataRoot = ''
 let projRoot = ''
 let projects: { id: string; path: string; trusted: boolean }[] = []
-let rt: ExternalApps
+let rt: Miniapps
 
 const root = () => rt.list().find((a) => a.projectId === 'p1' && a.root === true)
-const ref: AppRef = { projectId: 'p1', appId: 'board' }
+const ref: MiniappRef = { projectId: 'p1', appId: 'board' }
 const deliverRoot = () => (rt as unknown as { watchers: { onChange: (key: string, dirs: string[]) => void } }).watchers.onChange('p1', [''])
 
 function writeManifest(over: Record<string, unknown> = {}, raw?: string): void {
@@ -29,7 +29,7 @@ function writeManifest(over: Record<string, unknown> = {}, raw?: string): void {
     name: 'Board',
     version: '1.0.0',
     description: 'a project that is a mini app',
-    server: { command: process.execPath, args: [APP] },
+    server: { command: process.execPath, args: [MINIAPP] },
     secrets: ['TOKEN'],
     ...over,
   }
@@ -43,7 +43,7 @@ beforeEach(() => {
   mkdirSync(dataRoot)
   mkdirSync(projRoot)
   projects = [{ id: 'p1', path: projRoot, trusted: true }]
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => projects,
     dataRoot,
     reservedIds: ['control'],
@@ -62,7 +62,7 @@ describe('a manifest at a project root', () => {
     writeManifest()
     rt.refresh()
     expect(root()).toMatchObject({ appId: 'board', projectId: 'p1', root: true, dir: projRoot, status: 'stopped', trusted: true, error: null })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'notes')).not.toHaveProperty('root')
   })
@@ -83,19 +83,19 @@ describe('a manifest at a project root', () => {
     expect(root()).toMatchObject({ appId: 'board', status: 'invalid' })
     writeManifest({}, '{ nope')
     rt.refresh()
-    expect(root()).toMatchObject({ appId: BROKEN_ROOT_APP_ID, status: 'invalid', error: expect.stringContaining('is not JSON') })
+    expect(root()).toMatchObject({ appId: BROKEN_ROOT_MINIAPP_ID, status: 'invalid', error: expect.stringContaining('is not JSON') })
   })
 
   it('an inner app with the same id keeps it, and the root app says why it does not run', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'board')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'board')
     writeManifest()
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ dir: join(projRoot, '.centralu', 'miniapps', 'board'), status: 'stopped' })
-    expect(root()).toMatchObject({ appId: BROKEN_ROOT_APP_ID, status: 'invalid', error: expect.stringContaining('already has a mini app "board"') })
+    expect(root()).toMatchObject({ appId: BROKEN_ROOT_MINIAPP_ID, status: 'invalid', error: expect.stringContaining('already has a mini app "board"') })
   })
 
   it('the root is watched even when the project has an apps folder, so a manifest appearing there is seen', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     expect(scanProject(projRoot).watch).toContain('')
     writeManifest()
     mkdirSync(join(projRoot, 'ui'))
@@ -103,7 +103,7 @@ describe('a manifest at a project root', () => {
   })
 
   it('adding the manifest makes the app, removing it ends it, and adding it back finds what was kept under its key', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     rt.refresh()
     expect(root()).toBeUndefined()
 
@@ -142,8 +142,8 @@ describe('a manifest at a project root', () => {
 describe('what an app declares, for its project trust card (#1141)', () => {
   it("an untrusted project's apps, root and inner alike, carry what their manifests declare they may ask for; one declaring nothing carries an empty declaration, and an invalid one none (#1219: absent is 'not known')", () => {
     writeManifest({ uses: { agent: true, host: ['sessions.list'] } })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes', { uses: { apps: ['board'] } })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'plain')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', { uses: { apps: ['board'] } })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'plain')
     projects = [{ ...projects[0]!, trusted: false }]
     rt.refresh()
     expect(root()).toMatchObject({ status: 'untrusted', uses: { agent: true, host: ['sessions.list'] } })
@@ -151,7 +151,7 @@ describe('what an app declares, for its project trust card (#1141)', () => {
     const plain = rt.list().find((a) => a.appId === 'plain')!
     expect(plain.uses).toBeDefined()
     expect(usesLines(plain.uses!)).toEqual([])
-    plantApp(join(projRoot, ...PROJECT_APPS), 'broken', { name: '' })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'broken', { name: '' })
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'broken')).toMatchObject({ status: 'invalid' })
     expect(rt.list().find((a) => a.appId === 'broken')).not.toHaveProperty('uses')

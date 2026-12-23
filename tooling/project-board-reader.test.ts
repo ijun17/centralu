@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import { buildViewCsp } from '../packages/agent-host/src/miniapps/views/csp.js'
 import { ALLOWED, decisionSummary, renderInline, renderMarkdown } from '../.centralu/apps/project-board/markdown.mjs'
 import { ANSWERS_MAX, answerFor, commentIdOf, markRecorded, saveAnswer, unrecorded } from '../.centralu/apps/project-board/answers.mjs'
@@ -326,10 +326,10 @@ function state() {
   }
 }
 
-const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
-const screen: AppCaller = { kind: 'view' }
+const ref: MiniappRef = { projectId: 'p1', appId: 'project-board' }
+const screen: MiniappCaller = { kind: 'view' }
 let root = ''
-let rt: ExternalApps | null = null
+let rt: Miniapps | null = null
 let gh: FakeGh
 
 beforeEach(() => {
@@ -350,7 +350,7 @@ afterAll(() => {
 }, 60_000 * SLOW)
 
 function runtime() {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
@@ -361,8 +361,8 @@ function runtime() {
   return rt
 }
 
-const agent: AppCaller = { kind: 'session', sessionId: 's1' }
-async function call(name: string, args: Record<string, unknown> = {}, caller: AppCaller = screen) {
+const agent: MiniappCaller = { kind: 'session', sessionId: 's1' }
+async function call(name: string, args: Record<string, unknown> = {}, caller: MiniappCaller = screen) {
   const out = await rt!.call(ref, name, args, caller)
   if (!out.result) throw new Error(`${name} did not answer: ${out.status} ${out.error}`)
   return { text: resultText(out.result), isError: out.result.isError === true, data: out.result.structuredContent as any }

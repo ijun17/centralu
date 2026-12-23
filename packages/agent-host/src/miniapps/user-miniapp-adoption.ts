@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { RESERVED_APP_IDS, errorMessage } from '@cc/protocol'
-import { leftUserApps, type LeftUserApp } from './found/discovery.js'
-import { hasManifest, type ExternalApps } from './runtime/runtime.js'
+import { leftUserMiniapps, type LeftUserMiniapp } from './found/discovery.js'
+import { hasManifest, type Miniapps } from './runtime/runtime.js'
 import type { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
 
@@ -11,7 +11,7 @@ const {
 } = realOs()
 
 export type AdoptionDeps = {
-  rt: Pick<ExternalApps, 'carryAppState' | 'sweepCarryLeftovers' | 'resumeAdopted'>
+  rt: Pick<Miniapps, 'carryAppState' | 'sweepCarryLeftovers' | 'resumeAdopted'>
   dataRoot: string
   store: Store
   sessionsMoved(sessionIds: readonly string[], projectId: string): void
@@ -34,7 +34,7 @@ export function adoptedProjectOf(store: Pick<Store, 'adoption'>, appId: string):
 
 const spelled = (path: string) => host.resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
 
-export class UserAppAdoption {
+export class UserMiniappAdoption {
   constructor(private readonly deps: AdoptionDeps) {}
 
   async run(): Promise<number> {
@@ -60,9 +60,9 @@ export class UserAppAdoption {
     return adopted
   }
 
-  private waiting(): LeftUserApp[] {
+  private waiting(): LeftUserMiniapp[] {
     const records = this.deps.store.adoption.adopted()
-    return leftUserApps(this.deps.dataRoot, RESERVED_APP_IDS).filter(({ appId, dir }) => {
+    return leftUserMiniapps(this.deps.dataRoot, RESERVED_APP_IDS).filter(({ appId, dir }) => {
       const record = records[appId]
       if (!record || adoptionMark(dir) !== record.mark) return true
       if (!this.deps.store.projects.findProjectByPath(spelled(dir)))
@@ -71,7 +71,7 @@ export class UserAppAdoption {
     })
   }
 
-  private async adopt(app: LeftUserApp): Promise<void> {
+  private async adopt(app: LeftUserMiniapp): Promise<void> {
     const path = spelled(app.dir)
     let projectId = this.deps.store.projects.findProjectByPath(path)?.id ?? randomUUID()
     for (;;) {

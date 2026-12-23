@@ -1,18 +1,18 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BrokerDesk, type DeskApps } from '../broker/desk.js'
-import type { AppManifest } from '../rules/manifest.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from './runtime.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { BrokerDesk, type DeskMiniapps } from '../broker/desk.js'
+import type { MiniappManifest } from '../rules/manifest.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from './runtime.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { fakeBrokerHost, memoryLedger, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps | null = null
+let rt: Miniapps | null = null
 
 beforeEach(() => {
   root = tempRoot('cc-app-notices-')
@@ -28,13 +28,13 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
-const session: AppCaller = { kind: 'session', sessionId: 's1' }
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
+const session: MiniappCaller = { kind: 'session', sessionId: 's1' }
 
 function plant(id: string, { notices = true } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
   const manifest = JSON.parse(readFileSync(join(dir, 'centralu.miniapp.json'), 'utf8')) as Record<string, unknown>
   if (notices) manifest.uses = { notices: true }
   writeFileSync(join(dir, 'centralu.miniapp.json'), JSON.stringify(manifest, null, 2))
@@ -55,9 +55,9 @@ serveStdio(() => {
   )
 }
 
-function runtime(): { rt: ExternalApps; told: { sessionId: string; text: string; app: { appId: string; name: string } }[] } {
+function runtime(): { rt: Miniapps; told: { sessionId: string; text: string; app: { appId: string; name: string } }[] } {
   const told: { sessionId: string; text: string; app: { appId: string; name: string } }[] = []
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -76,7 +76,7 @@ function runtime(): { rt: ExternalApps; told: { sessionId: string; text: string;
   return { rt, told }
 }
 
-async function call(r: ExternalApps, appId: string, tool: string, args: Record<string, unknown> = {}, caller: AppCaller = session): Promise<string> {
+async function call(r: Miniapps, appId: string, tool: string, args: Record<string, unknown> = {}, caller: MiniappCaller = session): Promise<string> {
   const out = await r.call(ref(appId), tool, args, caller)
   expect(out.status).toBe('ok')
   return resultText(out.result!)
@@ -112,7 +112,7 @@ describe("an app's notice into a session that called it (#1161 item 1)", () => {
     plant('queue')
     plant('quiet', { notices: false })
     const { rt: r, told } = runtime()
-    expect(await call(r, 'queue', 'address', {}, { kind: 'view', instanceId: 'v1' } as AppCaller)).toBe('null')
+    expect(await call(r, 'queue', 'address', {}, { kind: 'view', instanceId: 'v1' } as MiniappCaller)).toBe('null')
     expect(await call(r, 'quiet', 'address')).toBe('null')
     const forQueue = await call(r, 'queue', 'address')
     await call(r, 'quiet', 'later', { to: forQueue, text: 'hello' })
@@ -156,10 +156,10 @@ describe("an app's notice into a session that called it (#1161 item 1)", () => {
 describe("the desk's own checks on a notice (#1161 item 1)", () => {
   function desk() {
     const told: string[] = []
-    const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskApps
+    const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskMiniapps
     const d = new BrokerDesk(apps, memoryLedger())
     d.attach(fakeBrokerHost({ appNotice: async (_sessionId, text) => void told.push(text) }))
-    const app = (uses: AppManifest['uses']) => ({ ref: ref('queue'), name: 'queue', manifest: { uses } as AppManifest })
+    const app = (uses: MiniappManifest['uses']) => ({ ref: ref('queue'), name: 'queue', manifest: { uses } as MiniappManifest })
     return { d, told, app }
   }
 

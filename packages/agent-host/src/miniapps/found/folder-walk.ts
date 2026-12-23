@@ -1,20 +1,20 @@
 import { readdirSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
 
-export const APP_FOLDER_DEPTH = 16
+export const MINIAPP_FOLDER_DEPTH = 16
 
 export function hiddenName(name: string): boolean {
   return name.startsWith('.') || name === '__MACOSX'
 }
 
-export function outsideAppCode(name: string): boolean {
+export function outsideMiniappCode(name: string): boolean {
   return hiddenName(name) || name === 'node_modules'
 }
 
 export const STOP = 'stop'
 type Next = void | typeof STOP
 
-export type AppFolderVisit = {
+export type MiniappFolderVisit = {
   file(rel: string): Next
   dir?(rel: string): Next
   skipped?(rel: string, isDir: boolean): Next
@@ -24,7 +24,7 @@ export type AppFolderVisit = {
   unreadable?(rel: string, err: unknown): Next
 }
 
-export function walkAppFolder(root: string, v: AppFolderVisit, maxDepth = APP_FOLDER_DEPTH, skip: (name: string) => boolean = outsideAppCode): void {
+export function walkMiniappFolder(root: string, v: MiniappFolderVisit, maxDepth = MINIAPP_FOLDER_DEPTH, skip: (name: string) => boolean = outsideMiniappCode): void {
   let stopped = false
   const walk = (rel: string, depth: number): void => {
     let entries: Dirent[]

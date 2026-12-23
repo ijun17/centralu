@@ -1,6 +1,6 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type MiniappInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import type { LookupTexts, HostApps } from '../miniapps/port.js'
+import type { LookupTexts, HostMiniapps } from '../miniapps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
@@ -28,7 +28,7 @@ export type TrustTexts = LookupTexts & {
   rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
   noRule(id: number): string
   ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
-  grants(f: { apps: readonly ExternalAppInfo[]; more: number; all: Projects }): string
+  grants(f: { apps: readonly MiniappInfo[]; more: number; all: Projects }): string
   limitsAsAsked(limits: readonly LimitValue[]): string
   limitsChanged(limits: readonly LimitValue[]): string
 }
@@ -52,11 +52,11 @@ export type TrustFlowHost = {
   readonly trustTexts: TrustTexts
 }
 
-export type ProjectApps = Pick<HostApps, 'findApp'>
+export type ProjectApps = Pick<HostMiniapps, 'findApp'>
 
 const manifestText = (text: string, max = 2000): string => plainQuoted(text, max).slice(1, -1)
 
-function canLines(a: ExternalAppInfo, indent: string): string[] {
+function canLines(a: MiniappInfo, indent: string): string[] {
   if (!a.uses) {
     if (a.status === 'invalid') return [`${indent}What it can do is not known: its manifest could not be read (${manifestText(a.error ?? 'invalid', 300)}).`]
     if (a.machine) return [`${indent}What it can do is not known: its machine did not say (it runs an older Centralu).`]
@@ -64,7 +64,7 @@ function canLines(a: ExternalAppInfo, indent: string): string[] {
   return appCanLines(a.uses ? usesLines(a.uses) : []).map((l) => `${indent}${manifestText(l)}`)
 }
 
-function appLines(a: ExternalAppInfo): string[] {
+function appLines(a: MiniappInfo): string[] {
   const title = a.name?.trim() ? a.name : a.appId
   const description = a.description?.trim() ? `: ${plainQuoted(a.description.trim(), 2000)}` : ''
   const out = [`- ${shown(title)} (id ${shown(a.appId)})${description}`]
@@ -111,7 +111,7 @@ export class TrustFlow {
     return this.windowed(async (call) => ({ ok: true, text: this.texts.projects(await readProjects(call)) }))
   }
 
-  private async appsOf(call: Calls, p: ProjectInfo): Promise<ExternalAppInfo[] | null> {
+  private async appsOf(call: Calls, p: ProjectInfo): Promise<MiniappInfo[] | null> {
     try {
       const apps = await call('apps.list', p.machine ? { machine: p.machine } : {})
       return apps.filter((a) => a.projectId === p.id && (a.machine ?? null) === (p.machine ?? null))

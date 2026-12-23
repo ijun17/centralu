@@ -16,7 +16,7 @@ import { TOKEN, cleanups, folder, lineFor as worldLine, seedSession } from './li
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
 import { mailPeers, mailReverse, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
-import { appsReverse } from '../miniapps/miniapps.test-helpers.js'
+import { miniappsReverse } from '../miniapps/miniapps.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import type { MachineRecord, ReverseCalls } from './link-deps.js'
 import { recordStartingHub } from './starting-hub.js'
@@ -99,10 +99,10 @@ export function hubSide(store: Store) {
   return { store, adapters, mgr, server, link }
 }
 
-export function reverseTable(o: { across?: Parameters<typeof mailReverse>[1]; apps?: Parameters<typeof appsReverse>[1] }): ReverseCalls {
+export function reverseTable(o: { across?: Parameters<typeof mailReverse>[1]; apps?: Parameters<typeof miniappsReverse>[1] }): ReverseCalls {
   const table = new ReverseCallTable()
   if (o.across) mailReverse(table, o.across)
-  if (o.apps) appsReverse(table, o.apps)
+  if (o.apps) miniappsReverse(table, o.apps)
   return table.answer
 }
 

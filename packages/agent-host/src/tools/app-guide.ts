@@ -1,5 +1,5 @@
 
-import type { AppPlaces } from '../miniapps/port.js'
+import type { MiniappPlaces } from '../miniapps/port.js'
 
 const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
@@ -165,7 +165,7 @@ Rules to follow (the mini app folder's AGENTS.md has the detailed rules — read
   finishes. To confirm something right away, use miniapp check — it restarts the mini app from the files as
   they are now.`
 
-function appsTopic(places: AppPlaces): string {
+function appsTopic(places: MiniappPlaces): string {
   return `# Centralu mini apps
 A Centralu mini app is a small tool built where it is used: a folder with a manifest (centralu.miniapp.json) and an
 MCP server. A person uses it through its screen, and agents call the same tools.
@@ -184,7 +184,7 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 - Settings → Mini apps lists every mini app with its status and, when something is wrong, why.`
 }
 
-export function appGuide(seats: GuideSeats, places: AppPlaces): string {
+export function appGuide(seats: GuideSeats, places: MiniappPlaces): string {
   const topic = (k: AppGuideTopic) => (k === 'assistant' ? assistantTopic(seats) : k === 'apps' ? appsTopic(places) : STATIC[k])
   return [BUILD_RULES, ...APP_GUIDE_TOPICS.map(topic)].join('\n\n')
 }

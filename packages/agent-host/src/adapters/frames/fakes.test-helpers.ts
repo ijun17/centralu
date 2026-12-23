@@ -3,7 +3,7 @@ import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
 import { bodyRefusal } from '../../mail/mail.test-helpers.js'
-import { TOOL_APPS } from '../../miniapps/miniapps.test-helpers.js'
+import { TOOL_MINIAPPS } from '../../miniapps/miniapps.test-helpers.js'
 import { osOf } from '../../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../../sessions/port.js'
@@ -88,7 +88,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     role: 'session',
     served: () => servedTools('session'),
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, projects: { createProjectWhere: async () => ({ ok: false, error: '' }), addFolderWhere: async () => ({ ok: false, error: '' }) }, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions, apps, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, projects: { createProjectWhere: async () => ({ ok: false, error: '' }), addFolderWhere: async () => ({ ok: false, error: '' }) }, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_MINIAPPS, sessions, apps, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
 }
 

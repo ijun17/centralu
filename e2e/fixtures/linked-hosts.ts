@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { appTemplateDir } from '../../packages/agent-host/src/miniapps/found/discovery.js'
-import { scaffoldApp } from '../../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
+import { miniappTemplateDir } from '../../packages/agent-host/src/miniapps/found/discovery.js'
+import { scaffoldMiniapp } from '../../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
@@ -76,7 +76,7 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
 function seedApps(hub: Side, remote: Side): void {
   const app = (dir: string, id: string, name: string, origin?: 'app') => {
     mkdirSync(dirname(dir), { recursive: true })
-    scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} for the linked-hosts e2e` })
+    scaffoldMiniapp(miniappTemplateDir(), dir, { id, name, description: `${name} for the linked-hosts e2e` })
     if (!origin) return
     const file = join(dir, 'centralu.miniapp.json')
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), view: { origin } }, null, 2))

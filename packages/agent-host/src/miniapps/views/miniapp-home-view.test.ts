@@ -9,8 +9,8 @@ import { WebSocket } from 'ws'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { storeRunLedger } from '../miniapp-run-ledger.js'
 import { runtimeViewSource } from './miniapp-view-source.js'
-import { ExternalApps, type RuntimeTiming } from '../runtime/runtime.js'
-import { PROJECT_APPS, plantApp, until } from '../runtime/test-helpers.js'
+import { Miniapps, type RuntimeTiming } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../runtime/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
 import { testHost } from '../../test-host.js'
@@ -25,29 +25,29 @@ const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 let fixture = ''
 let projRoot = ''
-let appLogs = ''
+let miniappLogs = ''
 let trusted = true
-let rt: ExternalApps
+let rt: Miniapps
 let views: ViewHost
 let server: HostServer
 let store: Store
 let rpc: ReturnType<typeof createRpcHandler>
 
 const plant = (id: string, over: Record<string, unknown> = {}) =>
-  plantApp(join(projRoot, ...PROJECT_APPS), id, {
-    server: { command: process.execPath, args: [FIXTURE, '--mode', 'view', '--log', join(appLogs, `${id}.jsonl`)] },
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), id, {
+    server: { command: process.execPath, args: [FIXTURE, '--mode', 'view', '--log', join(miniappLogs, `${id}.jsonl`)] },
     ...over,
   })
 
 const homeCalls = (id: string) => {
-  const f = join(appLogs, `${id}.jsonl`)
+  const f = join(miniappLogs, `${id}.jsonl`)
   if (!existsSync(f)) return 0
   return readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('"t":"home"')).length
 }
 
 async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number) {
   store = new Store()
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted }],
     dataRoot: join(fixture, 'data'),
     reservedIds: [],
@@ -135,8 +135,8 @@ function get(url: string) {
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-app-home-')))
   projRoot = join(fixture, 'proj')
-  appLogs = join(fixture, 'fixture-logs')
-  for (const d of [join(fixture, 'data'), projRoot, appLogs]) mkdirSync(d)
+  miniappLogs = join(fixture, 'fixture-logs')
+  for (const d of [join(fixture, 'data'), projRoot, miniappLogs]) mkdirSync(d)
   trusted = true
 })
 
@@ -149,7 +149,7 @@ afterEach(async () => {
 })
 
 describe('apps.openView', () => {
-  it('calls home once with the view as caller, and opens the view that tool declares — the answer has everything AppFrame needs', async () => {
+  it('calls home once with the view as caller, and opens the view that tool declares — the answer has everything MiniappFrame needs', async () => {
     plant('slider', { home: 'home' })
     await start()
 

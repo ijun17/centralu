@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { AppToolResult } from '../adapters/contract.js'
-import type { ExternalApps } from '../miniapps/port.js'
-import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import type { Miniapps } from '../miniapps/port.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostMail } from '../mail/port.js'
 import type { createRpcHandler } from '../rpc.js'
@@ -17,7 +17,7 @@ let w: BrokerWorld
 let mail: HostMail
 let repo = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let claude: FakeAdapter
 let codex: FakeAdapter
 let mgr: TestHost
@@ -42,7 +42,7 @@ const answers = async (appId: string, mailId: string) => {
 }
 
 beforeEach(async () => {
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS })
   ;({ repo, store, rt, claude, codex, mgr, mail, rpc, events, projectId } = w)
 })
 

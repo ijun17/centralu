@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CHANGE, type SessionInfo } from '@cc/protocol'
 import { MANIFEST_FILE } from '../miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { commandRig } from './assistant-commands.test-helpers.js'
@@ -15,7 +15,7 @@ let w: BrokerWorld
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  w = await brokerWorld({ plantApp, PROJECT_APPS }, { backoffBaseMs: 1 })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS }, { backoffBaseMs: 1 })
   w.store.projectRoots.onChanged(() => w.rt.refresh())
   wireMiniapps(w.mgr, { externalApps: w.rt, usedIn: w.usedIn }, w.mgr.late)
 })
@@ -132,7 +132,7 @@ describe('a mini app with hooks, in a host', () => {
     const s = await start()
     expect(startText()).toContain(label('Own'))
     if (by !== 'the Assistant') {
-      if (by !== 'the window') plantApp(w.root, 'own', { name: 'Own, changed' })
+      if (by !== 'the window') plantMiniapp(w.root, 'own', { name: 'Own, changed' })
       await w.rpc('projects.setTrusted', { projectId: miniapp.projectId, trusted: false })
     } else {
       w.mgr.late.window.set(w.rpc)
@@ -152,8 +152,8 @@ describe('a mini app with hooks, in a host', () => {
 
   it.each([
     ['no manifest', () => removeTree(`${w.root}/own/${MANIFEST_FILE}`)],
-    ['a manifest that is not JSON', () => plantApp(w.root, 'own', {}, '{')],
-    ['another id', () => plantApp(w.root, 'own', { id: 'renamed' })],
+    ['a manifest that is not JSON', () => plantMiniapp(w.root, 'own', {}, '{')],
+    ['another id', () => plantMiniapp(w.root, 'own', { id: 'renamed' })],
   ])('has its start text given only while its project is trusted, also with %s by then', async (_what, change) => {
     w.plantHooks('own', 'answers', ['session.start'], w.root)
     const miniapp = await own()

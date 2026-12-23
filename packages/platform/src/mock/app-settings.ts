@@ -1,6 +1,6 @@
 import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
-import type { AppUsage, ExternalAppInfo } from '@cc/protocol/client'
+import type { AppUsage, MiniappInfo } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
@@ -45,7 +45,7 @@ export class AppSettingsMock {
     },
   }
 
-  private useIn(a: ExternalAppInfo, projects: string[]): void {
+  private useIn(a: MiniappInfo, projects: string[]): void {
     a.usedIn = projects
     if (projects.length === 0) Object.assign(a, { off: true, status: 'stopped' })
     else delete a.off

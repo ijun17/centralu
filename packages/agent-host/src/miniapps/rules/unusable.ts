@@ -1,9 +1,9 @@
-import type { ExternalAppInfo } from '@cc/protocol'
+import type { MiniappInfo } from '@cc/protocol'
 import { call, FILL } from '../../kernel/call-shape.js'
 
-const UNUSABLE_STATUS = new Set<ExternalAppInfo['status']>(['invalid', 'untrusted', 'unconfirmed', 'failed'])
+const UNUSABLE_STATUS = new Set<MiniappInfo['status']>(['invalid', 'untrusted', 'unconfirmed', 'failed'])
 
-export function unusableAs(a: Pick<ExternalAppInfo, 'status' | 'off'>): string | null {
+export function unusableAs(a: Pick<MiniappInfo, 'status' | 'off'>): string | null {
   if (a.off === true) return 'off'
   return UNUSABLE_STATUS.has(a.status) ? a.status : null
 }

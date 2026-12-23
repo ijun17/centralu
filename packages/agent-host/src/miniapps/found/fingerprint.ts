@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { APP_FOLDER_DEPTH, STOP, walkAppFolder } from './folder-walk.js'
+import { MINIAPP_FOLDER_DEPTH, STOP, walkMiniappFolder } from './folder-walk.js'
 
 const CONTENT_MAX_BYTES = 1024 * 1024
 const MAX_FILES = 2_000
@@ -15,7 +15,7 @@ export type CodeVisit = {
 
 export function walkCode(dir: string, v: CodeVisit): void {
   let files = 0
-  walkAppFolder(
+  walkMiniappFolder(
     dir,
     {
       unreadable: (rel) => v.unreadable(rel),
@@ -30,7 +30,7 @@ export function walkCode(dir: string, v: CodeVisit): void {
         v.file(rel)
       },
     },
-    APP_FOLDER_DEPTH,
+    MINIAPP_FOLDER_DEPTH,
   )
 }
 

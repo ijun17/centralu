@@ -1,4 +1,4 @@
-import type { ExternalAppInfo, ProjectInfo } from '@cc/protocol'
+import type { MiniappInfo, ProjectInfo } from '@cc/protocol'
 import { projectLabel, projectShortId } from './session-ref.js'
 import { plainQuoted } from './tool-answers.js'
 
@@ -14,7 +14,7 @@ export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, ma
   return `${projectLabel(p)}${whereText(p, machines)}`
 }
 
-export function appPlaceLabel(a: ExternalAppInfo, all: { projects: readonly Pick<ProjectInfo, 'id' | 'name'>[]; machines: ReadonlyMap<string, string> }): string {
+export function appPlaceLabel(a: MiniappInfo, all: { projects: readonly Pick<ProjectInfo, 'id' | 'name'>[]; machines: ReadonlyMap<string, string> }): string {
   const title = a.name?.trim() ? a.name : a.appId
   const project = a.projectId ? all.projects.find((p) => p.id === a.projectId) : undefined
   const home = a.projectId ? (project ? `of the project ${shown(project.name)}` : `of the project (${projectShortId({ id: a.projectId })})`) : 'in the user folder'

@@ -3,23 +3,23 @@ import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { HOST_DATA_TOOL, NOTICE_TOOL, type BrokerCall, type BrokerToolName, type CallerTool } from './broker.js'
 import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability } from '../rules/capabilities.js'
-import type { AppManifest } from '../rules/manifest.js'
+import type { MiniappManifest } from '../rules/manifest.js'
 import { mayCall } from '../rules/reach.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { ResourceDoor } from '../resources/port.js'
 import type { MiniappIdent } from '../used-in/port.js'
 import { RunRow, type RunLedger } from '../runtime/runs.js'
 import { errorMessage, sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
-export type DeskApp = {
-  ref: AppRef
+export type DeskMiniapp = {
+  ref: MiniappRef
   name: string
-  manifest: AppManifest
+  manifest: MiniappManifest
 }
 
 export type AgentRunRequest = {
-  app: AppRef
+  app: MiniappRef
   appName: string
   tool: string
   task: string
@@ -31,16 +31,16 @@ export type AgentCaller = { kind: 'session'; sessionId: string } | { kind: 'pers
 
 export type AgentRunResult = { sessionId: string; mailId: string }
 
-export type DeskApps = {
+export type DeskMiniapps = {
   called(id: string): MiniappIdent[]
-  name(ref: AppRef): string
-  redactor(ref: AppRef): (text: string) => string
-  chain(runId: string): { ref: AppRef; tool: string }[]
-  agentCallers(ref: AppRef): AgentCaller[]
-  noticeSession(ref: AppRef, address: string): string | null
-  resources(ref: AppRef): ResourceDoor | null
+  name(ref: MiniappRef): string
+  redactor(ref: MiniappRef): (text: string) => string
+  chain(runId: string): { ref: MiniappRef; tool: string }[]
+  agentCallers(ref: MiniappRef): AgentCaller[]
+  noticeSession(ref: MiniappRef, address: string): string | null
+  resources(ref: MiniappRef): ResourceDoor | null
   call(
-    ref: AppRef,
+    ref: MiniappRef,
     tool: string,
     args: Record<string, unknown>,
     caller: { kind: 'app'; parentRunId: string },
@@ -48,26 +48,26 @@ export type DeskApps = {
   ): Promise<{ status: string; result: CallToolResult | null; error: string | null }>
 }
 
-export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: AppRef }
+export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: MiniappRef }
 
 export type BrokerHost = {
   defaultAgentTool(projectId: string | null): string | null
   startAgent(req: AgentRunRequest): Promise<AgentRunResult>
   agentLabel(tool: string): string
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
-  appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
-  appArchive?(app: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }>
+  appAnswers?(app: MiniappRef, mailId: string): Record<string, unknown> | null
+  appArchive?(app: MiniappRef, sessionId: string): Promise<{ archived: string } | { refused: string }>
 }
 
 const CHAIN_DEPTH_MAX = 3
 
-const CallAppArgs = z.object({
+const CallMiniappArgs = z.object({
   app: z.string(),
   tool: z.string(),
   args: z.record(z.string(), z.unknown()).optional(),
 })
 
-export function resolveCallTarget(asker: AppRef, called: readonly MiniappIdent[]): AppRef | 'none' | 'several' {
+export function resolveCallTarget(asker: MiniappRef, called: readonly MiniappIdent[]): MiniappRef | 'none' | 'several' {
   const within = called.filter((a) => mayCall(a, asker.projectId))
   const target = within.find((a) => a.projectId === asker.projectId) ?? within[0]
   if (!target) return 'none'
@@ -91,7 +91,7 @@ const refuse = (text: string): Settled => ({ status: 'rejected', result: { conte
 const fail = (text: string): Settled => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
 const firstText = (r: CallToolResult): string => r.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')?.text ?? ''
 
-function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
+function brokerRow(ledger: RunLedger | null, app: MiniappRef, tool: BrokerToolName, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
   return new RunRow(
     ledger,
     {
@@ -133,7 +133,7 @@ function pickAgentTool(declared: boolean | string[] | undefined, requested: stri
 export class BrokerDesk {
   private host: BrokerHost | null = null
   constructor(
-    private apps: DeskApps,
+    private apps: DeskMiniapps,
     private ledger: RunLedger | null = null,
   ) {}
 
@@ -141,7 +141,7 @@ export class BrokerDesk {
     this.host = host
   }
 
-  async handle(app: DeskApp, tool: CallerTool, args: Record<string, unknown>, call: BrokerCall): Promise<CallToolResult> {
+  async handle(app: DeskMiniapp, tool: CallerTool, args: Record<string, unknown>, call: BrokerCall): Promise<CallToolResult> {
     const row = brokerRow(this.ledger, app.ref, tool, args, call.parentRunId, this.apps.redactor(app.ref))
     if (tool !== 'call_app') row.open()
     try {
@@ -154,7 +154,7 @@ export class BrokerDesk {
     }
   }
 
-  async hostData(app: DeskApp, args: Record<string, unknown>, parentRunId: string | null): Promise<CallToolResult> {
+  async hostData(app: DeskMiniapp, args: Record<string, unknown>, parentRunId: string | null): Promise<CallToolResult> {
     const row = parentRunId === null ? null : brokerRow(this.ledger, app.ref, HOST_DATA_TOOL, args, parentRunId, this.apps.redactor(app.ref))
     row?.open()
     const a = await this.readHostData(app, args).catch((e: unknown) => fail(`host_data failed: ${errorMessage(e)}`))
@@ -162,11 +162,11 @@ export class BrokerDesk {
     return a.result
   }
 
-  refused(app: DeskApp, tool: CallerTool, args: Record<string, unknown>, why: string): void {
+  refused(app: DeskMiniapp, tool: CallerTool, args: Record<string, unknown>, why: string): void {
     brokerRow(this.ledger, app.ref, tool, args, null, this.apps.redactor(app.ref)).close('rejected', why)
   }
 
-  async notice(app: DeskApp, address: string, text: string): Promise<string | null> {
+  async notice(app: DeskMiniapp, address: string, text: string): Promise<string | null> {
     const sessionId = this.apps.noticeSession(app.ref, address)
     const row = brokerRow(this.ledger, app.ref, NOTICE_TOOL, { session: sessionId, text }, null, this.apps.redactor(app.ref))
     const refuse = (why: string) => {
@@ -189,18 +189,18 @@ export class BrokerDesk {
     return null
   }
 
-  async archive(app: DeskApp, sessionId: string): Promise<{ archived: string } | { refused: string }> {
+  async archive(app: DeskMiniapp, sessionId: string): Promise<{ archived: string } | { refused: string }> {
     const declared = app.manifest.uses.agent
     if (!declared || (Array.isArray(declared) && declared.length === 0)) return { refused: `archive refused: ${NOT_DECLARED}` }
     return (await this.host?.appArchive?.(app.ref, sessionId)) ?? { refused: 'archive is unavailable: this Centralu has no agent sessions' }
   }
 
-  answers(ref: AppRef, mailId: string): { answers: Record<string, unknown> } | { refused: string } {
+  answers(ref: MiniappRef, mailId: string): { answers: Record<string, unknown> } | { refused: string } {
     const answers = this.host?.appAnswers?.(ref, mailId)
     return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this mini app sent` }
   }
 
-  private async readHostData(app: DeskApp, raw: Record<string, unknown>): Promise<Settled> {
+  private async readHostData(app: DeskMiniapp, raw: Record<string, unknown>): Promise<Settled> {
     const parsed = HostDataArgs.safeParse(raw)
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { name } = parsed.data
@@ -219,7 +219,7 @@ export class BrokerDesk {
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }
   }
 
-  private async runAgent(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall, row: RunRow): Promise<Answer> {
+  private async runAgent(app: DeskMiniapp, raw: Record<string, unknown>, call: BrokerCall, row: RunRow): Promise<Answer> {
     const parsed = RunAgentArgs.safeParse(raw)
     if (!parsed.success) return fail(`run_agent: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { task, choices, tool: requested } = parsed.data
@@ -238,8 +238,8 @@ export class BrokerDesk {
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out } }
   }
 
-  private async callApp(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall): Promise<Answer> {
-    const parsed = CallAppArgs.safeParse(raw)
+  private async callApp(app: DeskMiniapp, raw: Record<string, unknown>, call: BrokerCall): Promise<Answer> {
+    const parsed = CallMiniappArgs.safeParse(raw)
     if (!parsed.success) return fail(`call_app: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { app: id, tool, args } = parsed.data
     const listed = app.manifest.uses.apps ?? []

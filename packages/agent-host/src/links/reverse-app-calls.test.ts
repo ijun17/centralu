@@ -5,7 +5,7 @@ import { appAddress, sessionAddress } from '../kernel/address.js'
 import { qualify } from './machine-ids.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
-import { appsPeers, linkedNotices } from '../miniapps/miniapps.test-helpers.js'
+import { miniappsPeers, linkedNotices } from '../miniapps/miniapps.test-helpers.js'
 import type { AppsPeer } from './linked-hubs.js'
 import { recordStartingHub } from './starting-hub.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
@@ -34,7 +34,7 @@ async function world(o: { hubApps?: boolean; mail?: true } = {}) {
 type World = Awaited<ReturnType<typeof world>>
 
 function watchHubCalls(machine: World['machine'], holdFrom: number) {
-  const real = appsPeers({ hubs: machine.hubs, settings: machine.store.settings })
+  const real = miniappsPeers({ hubs: machine.hubs, settings: machine.store.settings })
   const sent: LinkedAppCallParams[] = []
   let reached = () => {}
   const held = new Promise<void>((resolve) => (reached = resolve))
@@ -180,7 +180,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
   it('tells nothing when its hub offers again of an app that hub withheld while reachable: it was never away', async () => {
     const { machine, hub, attach } = await world()
     const told: [string, string][] = []
-    machine.apps!.linked.peers.set(appsPeers({ hubs: machine.hubs, settings: machine.store.settings }))
+    machine.apps!.linked.peers.set(miniappsPeers({ hubs: machine.hubs, settings: machine.store.settings }))
     machine.apps!.linked.tell.set((id, body) => void told.push([id, body]))
     const r = await attach(W2).call('app-board', 'peek', {})
     expect(text(r)).toMatch(/Hub mac does not offer board to this session now/)
@@ -208,7 +208,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
     const { machine, hub, attach } = await world()
     machine.apps!.linked.forget(W1)
     machine.store.settings.setAppSetting(`started_from_hub_by:${W1}`, record.replace('HUB', hub.id))
-    machine.apps!.linked.peers.set(appsPeers({ settings: machine.store.settings }))
+    machine.apps!.linked.peers.set(miniappsPeers({ settings: machine.store.settings }))
     const r = await attach(W1).call('app-board', 'peek', {})
     if (then === 'runs') {
       expect(text(r)).toBe('peeked')

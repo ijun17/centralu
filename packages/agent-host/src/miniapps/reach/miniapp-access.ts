@@ -1,12 +1,12 @@
 import { find } from '../../kernel/find.js'
-import { APP_SERVER_PREFIX, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
-import { unusableAs, type AppRef } from '../runtime/runtime.js'
+import { APP_SERVER_PREFIX, type MiniappInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { unusableAs, type MiniappRef } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
 import { TOOL_LIST_WAIT_MS } from './miniapp-call-bounds.js'
-import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-miniapps.js'
+import type { MiniappSessionKey, OnDemandMiniapps, SessionMiniappsHub } from './session-miniapps.js'
 import { withTimeout } from '../../timing.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
-import { LinkedApps } from '../linked/linked-miniapps.js'
+import { LinkedMiniapps } from '../linked/linked-miniapps.js'
 import type { ProjectChoice, SessionProjects } from '../../projects/port.js'
 
 type Record_ = {
@@ -17,7 +17,7 @@ type Record_ = {
   at: number
 }
 
-export type AppAccessStore = {
+export type MiniappAccessStore = {
   settings: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>
 }
 
@@ -28,18 +28,18 @@ export type AttachTexts = {
   appProjectAmbiguous(project: string, choices: readonly ProjectChoice[]): string
 }
 
-export type AppAccessDeps = {
-  hub: SessionAppsHub
+export type MiniappAccessDeps = {
+  hub: SessionMiniappsHub
   texts: AttachTexts
   trustGate(sessionId: string, projectId: string, boundary: string): string | null
-  store: AppAccessStore
-  session(sessionId: string): AppSessionKey | null
+  store: MiniappAccessStore
+  session(sessionId: string): MiniappSessionKey | null
   projects(): readonly { id: string; name: string }[]
   matchProjects: SessionProjects['matchProjects']
   toolListWaitMs?: number
 }
 
-export type FoundApp = {
+export type FoundMiniapp = {
   ref: string
   name: string
   project: string | null
@@ -59,19 +59,19 @@ export type AttachOutcome = { ok: true; server: string; tools: string[]; already
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
 
-export class AppAccess implements OnDemandApps {
+export class MiniappAccess implements OnDemandMiniapps {
   private cache = new Map<string, Record_[]>()
   private stopGone: () => void
 
-  constructor(private deps: AppAccessDeps) {
+  constructor(private deps: MiniappAccessDeps) {
     this.stopGone = deps.hub.onSessionGone((id) => this.forget(id))
   }
 
-  attached(sessionId: string): readonly { ref: AppRef; server: string }[] {
+  attached(sessionId: string): readonly { ref: MiniappRef; server: string }[] {
     return this.records(sessionId).map((r) => ({ ref: { projectId: r.projectId, appId: r.appId }, server: r.server }))
   }
 
-  allowed(session: AppSessionKey, app: ExternalAppInfo): boolean {
+  allowed(session: MiniappSessionKey, app: MiniappInfo): boolean {
     if (session.only) return false
     const from = session.projectId
     if (!isAssistantKind(session.kind) && (from === null || this.deps.trustGate(session.id, from, 'attaching mini apps'))) return false
@@ -82,7 +82,7 @@ export class AppAccess implements OnDemandApps {
     return (await this.deps.hub.opts.linked?.refresh(sessionId))?.away ?? []
   }
 
-  find(sessionId: string, words?: readonly string[]): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
+  find(sessionId: string, words?: readonly string[]): { ok: true; apps: FoundMiniapp[] } | { ok: false; error: string } {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
     const reachable = this.candidates(gate.session)
@@ -99,7 +99,7 @@ export class AppAccess implements OnDemandApps {
     const named = this.resolve(session, ref)
     if (!named.ok) return named
     const app = named.app
-    const target: AppRef = { projectId: app.projectId, appId: app.appId }
+    const target: MiniappRef = { projectId: app.projectId, appId: app.appId }
     const has = already.find((h) => sameApp(h.ref, target))
     if (has) return { ok: true, server: has.server, tools: await this.toolNames(sessionId, target), already: true }
     if (!this.candidates(session).some((a) => sameApp(a, app))) {
@@ -144,7 +144,7 @@ export class AppAccess implements OnDemandApps {
     this.stopGone()
   }
 
-  private gate(sessionId: string): { ok: true; session: AppSessionKey } | { ok: false; error: string } {
+  private gate(sessionId: string): { ok: true; session: MiniappSessionKey } | { ok: false; error: string } {
     const session = this.deps.session(sessionId)
     if (!session) return { ok: false, error: this.deps.texts.cannotAttach }
     if (isAssistantKind(session.kind)) return { ok: true, session }
@@ -153,7 +153,7 @@ export class AppAccess implements OnDemandApps {
     return untrusted ? { ok: false, error: untrusted } : { ok: true, session }
   }
 
-  private candidates(session: AppSessionKey): ExternalAppInfo[] {
+  private candidates(session: MiniappSessionKey): MiniappInfo[] {
     if (session.only) return []
     const have = this.deps.hub.refsFor(session)
     return this.deps.hub
@@ -164,7 +164,7 @@ export class AppAccess implements OnDemandApps {
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
 
-  private whyNot(session: AppSessionKey, app: ExternalAppInfo): NotAttachable {
+  private whyNot(session: MiniappSessionKey, app: MiniappInfo): NotAttachable {
     const ref = this.refOf(app)
     if (session.only && !sameApp(app, session.only)) return { ref, why: 'other' }
     if (app.off === true) return { ref, why: 'off' }
@@ -175,12 +175,12 @@ export class AppAccess implements OnDemandApps {
     return { ref, why: 'other' }
   }
 
-  private resolve(session: AppSessionKey, ref: string): { ok: true; app: ExternalAppInfo } | AttachRefused {
+  private resolve(session: MiniappSessionKey, ref: string): { ok: true; app: MiniappInfo } | AttachRefused {
     const sessionId = session.id
     const want = ref.trim()
     const all = this.deps.hub.appsOf(sessionId)
     const slash = want.lastIndexOf('/')
-    let app: ExternalAppInfo | undefined
+    let app: MiniappInfo | undefined
     if (slash === -1) {
       const id = want.startsWith(APP_SERVER_PREFIX) && !all.some((a) => a.appId === want) ? want.slice(APP_SERVER_PREFIX.length) : want
       const have = this.deps.hub.refsFor(session)
@@ -206,7 +206,7 @@ export class AppAccess implements OnDemandApps {
     return { ok: true, app }
   }
 
-  private describe(sessionId: string, a: ExternalAppInfo, among: readonly ExternalAppInfo[]): FoundApp {
+  private describe(sessionId: string, a: MiniappInfo, among: readonly MiniappInfo[]): FoundMiniapp {
     const known = this.deps.hub.knownTools(sessionId, { projectId: a.projectId, appId: a.appId })
     const there = this.linkedMachine(a.projectId)
     const line = (a.description ?? '').split('\n')[0]!.trim()
@@ -225,16 +225,16 @@ export class AppAccess implements OnDemandApps {
   }
 
   private projectName(id: string): string {
-    return this.deps.projects().find((p) => p.id === id)?.name ?? (LinkedApps.owns({ projectId: id }) ? this.deps.hub.opts.linked?.label(id) : undefined) ?? id
+    return this.deps.projects().find((p) => p.id === id)?.name ?? (LinkedMiniapps.owns({ projectId: id }) ? this.deps.hub.opts.linked?.label(id) : undefined) ?? id
   }
 
   private linkedMachine(projectId: string | null): { name: string; project: string } | undefined {
-    const label = projectId !== null && LinkedApps.owns({ projectId }) ? this.deps.hub.opts.linked?.label(projectId) : undefined
+    const label = projectId !== null && LinkedMiniapps.owns({ projectId }) ? this.deps.hub.opts.linked?.label(projectId) : undefined
     const slash = label?.indexOf('/') ?? -1
     return label && slash > 0 ? { name: label.slice(0, slash), project: label.slice(slash + 1) } : undefined
   }
 
-  private async toolNames(sessionId: string, ref: AppRef): Promise<string[]> {
+  private async toolNames(sessionId: string, ref: MiniappRef): Promise<string[]> {
     const known = this.deps.hub.knownTools(sessionId, ref)
     if (known) return known.map((t) => t.name)
     try {
@@ -268,7 +268,7 @@ export class AppAccess implements OnDemandApps {
   }
 }
 
-const attachable = (session: AppSessionKey, app: ExternalAppInfo): boolean => mayCall(app, session.projectId) && app.projectId !== session.projectId
+const attachable = (session: MiniappSessionKey, app: MiniappInfo): boolean => mayCall(app, session.projectId) && app.projectId !== session.projectId
 
 function isUsableRecord(x: Record<string, unknown>): boolean {
   return (

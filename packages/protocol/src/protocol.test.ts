@@ -11,7 +11,7 @@ import {
   turnsRunning,
   type HostActivity,
   ProjectInfo,
-  ExternalAppInfo,
+  MiniappInfo,
   CENTRALU_APPLY,
   isUnknownCard,
   parseRpcResult,
@@ -1291,13 +1291,13 @@ describe('an app row from an older host', () => {
   const row = { appId: 'board', projectId: null, dir: '/apps/board', name: null, version: null, description: null, home: null, trusted: false, error: null, warnings: [] }
 
   it('reads with no declaration, no secrets and no unreadable-file note as not known, never as empty (docs/compatibility.md "The wire")', () => {
-    const read = ExternalAppInfo.parse({ ...row, status: 'stopped' })
+    const read = MiniappInfo.parse({ ...row, status: 'stopped' })
     expect(read.uses).toBeUndefined()
     expect(read.secrets).toBeUndefined()
     expect(read.secretsUnreadable).toBeUndefined()
   })
 
   it('still parses the unconfirmed status that only an older host sends, because the protocol only grows', () => {
-    expect(ExternalAppInfo.parse({ ...row, status: 'unconfirmed' }).status).toBe('unconfirmed')
+    expect(MiniappInfo.parse({ ...row, status: 'unconfirmed' }).status).toBe('unconfirmed')
   })
 })

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeEach } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
@@ -360,10 +360,10 @@ export const ghState = (patch: Gh = {}): Gh => ({
   ...patch,
 })
 
-export const appRef: AppRef = { projectId: 'p1', appId: 'project-board' }
-export const agent: AppCaller = { kind: 'session', sessionId: 's1' }
+export const appRef: MiniappRef = { projectId: 'p1', appId: 'project-board' }
+export const agent: MiniappCaller = { kind: 'session', sessionId: 's1' }
 export let root = ''
-export let rt: ExternalApps | null = null
+export let rt: Miniapps | null = null
 export let fake: FakeGh
 
 beforeEach(() => {
@@ -396,7 +396,7 @@ export const NO_CODE_CHECK = { PROJECT_BOARD_CODE_DIR: '' }
 
 export function runtime(state?: Gh, env: Record<string, string> = {}, path: string[] = []) {
   if (state) fake.setState(state)
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],

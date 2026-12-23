@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { removeTree } from '../../../../tooling/remove-tree.js'
 import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
-import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
+import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -23,7 +23,7 @@ let root: string
 let data: string
 let store: Store
 let mgr: TestHost
-let rt: ExternalApps
+let rt: Miniapps
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ beforeEach(() => {
   data = join(root, 'data')
   mkdirSync(data)
   store = new Store()
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot: data,
     reservedIds: ['control'],
@@ -55,7 +55,7 @@ afterEach(async () => {
 const rootAppProjects = new Map<string, string>()
 
 async function rootApp(id: string, over: Record<string, unknown> = {}): Promise<string> {
-  const dir = plantApp(join(root, 'own'), id, { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, `${id}.jsonl`), '--mode', 'normal'] }, ...over })
+  const dir = plantMiniapp(join(root, 'own'), id, { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, `${id}.jsonl`), '--mode', 'normal'] }, ...over })
   rootAppProjects.set(id, (await trustedProject(rpc, dir)).id)
   rt.refresh()
   return dir
@@ -79,7 +79,7 @@ describe('list_miniapp_versions and restore_miniapp_version', () => {
 
   it('says a project app has no snapshots: its history is git, and restoring is done there', async () => {
     const dir = join(root, 'proj')
-    plantApp(join(dir, ...PROJECT_APPS), 'inner')
+    plantMiniapp(join(dir, ...PROJECT_MINIAPPS), 'inner')
     const p = (await rpc('projects.add', { path: dir })) as ProjectInfo
     rt.refresh()
     const orc = await mgr.assistantSlot.assistant()
@@ -154,7 +154,7 @@ describe('what a linked machine writes, and calls in progress', () => {
 
   it('quotes the hash of a commit on one line', async () => {
     const dir = join(root, 'proj')
-    plantApp(join(dir, ...PROJECT_APPS), 'inner')
+    plantMiniapp(join(dir, ...PROJECT_MINIAPPS), 'inner')
     const p = (await rpc('projects.add', { path: dir })) as ProjectInfo
     rt.refresh()
     answeringWith((method) =>
@@ -237,7 +237,7 @@ describe('restart_miniapp, check_miniapp and the reads', () => {
   it('names an app it cannot find, or finds under two names, before doing anything', async () => {
     await rootApp('notes')
     const other = join(root, 'proj')
-    plantApp(join(other, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(other, ...PROJECT_MINIAPPS), 'notes')
     const p = (await rpc('projects.add', { path: other })) as ProjectInfo
     rt.refresh()
     const orc = await mgr.assistantSlot.assistant()

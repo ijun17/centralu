@@ -1,4 +1,4 @@
-import type { ExternalAppInfo } from '@cc/protocol'
+import type { MiniappInfo } from '@cc/protocol'
 import { appPlaceLabel } from '../../kernel/place-labels.js'
 import type { ProjectFindTexts, Projects, SessionProjects } from '../../projects/port.js'
 
@@ -9,9 +9,9 @@ export type LookupTexts = ProjectFindTexts & {
   appsCalled(named: string, labels: readonly string[]): string
 }
 
-export type FindApp = (apps: readonly ExternalAppInfo[], all: Projects, named: string, project: string | undefined, texts: LookupTexts, listedBy?: string) => { app: ExternalAppInfo } | { error: string }
+export type FindMiniapp = (apps: readonly MiniappInfo[], all: Projects, named: string, project: string | undefined, texts: LookupTexts, listedBy?: string) => { app: MiniappInfo } | { error: string }
 
-export const appFinder = (find: SessionProjects['findProject']): FindApp => (apps, all, named, project, texts, listedBy = texts.appsListedBy) => {
+export const miniappFinder = (find: SessionProjects['findProject']): FindMiniapp => (apps, all, named, project, texts, listedBy = texts.appsListedBy) => {
   const want = named.trim().toLowerCase()
   if (!want) return { error: texts.noAppArg(listedBy) }
   let pool = apps
@@ -28,6 +28,6 @@ export const appFinder = (find: SessionProjects['findProject']): FindApp => (app
   return { error: texts.appsCalled(named.trim(), matches.map((a) => appPlaceLabel(a, all))) }
 }
 
-export function onMachine(a: ExternalAppInfo): { machine?: string } {
+export function onMachine(a: MiniappInfo): { machine?: string } {
   return a.machine ? { machine: a.machine } : {}
 }

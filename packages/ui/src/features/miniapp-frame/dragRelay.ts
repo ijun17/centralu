@@ -1,8 +1,8 @@
 import { AppDragMessage, type AppId } from '@cc/protocol/client'
 
-export const APP_LINK_DROP_EVENT = 'cc-app-link-drop'
+export const MINIAPP_LINK_DROP_EVENT = 'cc-app-link-drop'
 
-export type AppLinkDrop = {
+export type MiniappLinkDrop = {
   uri: string
   text: string
   from: { appId: AppId; projectId: string | null }
@@ -37,12 +37,12 @@ export class DragRelay {
 
   constructor(
     private readonly frame: () => HTMLIFrameElement | null,
-    private readonly from: () => AppLinkDrop['from'],
+    private readonly from: () => MiniappLinkDrop['from'],
     private readonly endInPage: boolean,
     private readonly now: () => number = Date.now,
   ) {}
 
-  take(params: unknown): AppLinkDrop | null {
+  take(params: unknown): MiniappLinkDrop | null {
     const parsed = AppDragMessage.safeParse(params)
     if (!parsed.success) return null
     const m = parsed.data
@@ -61,8 +61,8 @@ export class DragRelay {
     if (inside(at, box)) return null
     const target = doc.elementFromPoint(at.x, at.y)
     if (!target || target instanceof HTMLIFrameElement) return null
-    const drop: AppLinkDrop = { uri: started.uri, text: started.text, from: this.from(), landed: false }
-    target.dispatchEvent(new CustomEvent<AppLinkDrop>(APP_LINK_DROP_EVENT, { bubbles: true, detail: drop }))
+    const drop: MiniappLinkDrop = { uri: started.uri, text: started.text, from: this.from(), landed: false }
+    target.dispatchEvent(new CustomEvent<MiniappLinkDrop>(MINIAPP_LINK_DROP_EVENT, { bubbles: true, detail: drop }))
     return drop
   }
 }

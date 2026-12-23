@@ -17,11 +17,11 @@ import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
 import { ThemeFiles } from '../../agent-host/src/preferences/themes.js'
 import { ViewHost } from '../../agent-host/src/miniapps/views/view-host.js'
 import { OriginPorts } from '../../agent-host/src/miniapps/views/origin-ports.js'
-import { ExternalApps } from '../../agent-host/src/miniapps/runtime/runtime.js'
-import { PROJECT_APPS, plantApp } from '../../agent-host/src/miniapps/runtime/test-helpers.js'
+import { Miniapps } from '../../agent-host/src/miniapps/runtime/runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../../agent-host/src/miniapps/runtime/test-helpers.js'
 import { runtimeViewSource } from '../../agent-host/src/miniapps/views/miniapp-view-source.js'
-import { onExternalAppListChanged } from '../../agent-host/src/miniapps/rpc/miniapp-list-events.js'
-import { broadcastAppChanges } from '../../agent-host/src/miniapps/rpc/miniapp-change-events.js'
+import { onMiniappListChanged } from '../../agent-host/src/miniapps/rpc/miniapp-list-events.js'
+import { broadcastMiniappChanges } from '../../agent-host/src/miniapps/rpc/miniapp-change-events.js'
 import { storeRunLedger } from '../../agent-host/src/miniapps/miniapp-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
@@ -991,7 +991,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-apps-')))
     const projRoot = join(fixture, 'proj')
     mkdirSync(join(fixture, 'data'))
-    plantApp(join(projRoot, ...PROJECT_APPS), 'slider', {
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'slider', {
       server: {
         command: process.execPath,
         args: [fileURLToPath(new URL('../../agent-host/src/miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
@@ -1002,8 +1002,8 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
-    const changes = broadcastAppChanges((e) => server.broadcast(e))
-    const rt = new ExternalApps({
+    const changes = broadcastMiniappChanges((e) => server.broadcast(e))
+    const rt = new Miniapps({
       projects: () => store.projects.projectRoots(),
       dataRoot: join(fixture, 'data'),
       reservedIds: ['control'],
@@ -1072,15 +1072,15 @@ describe('Platform contract: external app list (web + real host)', () => {
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-applist-')))
     const projRoot = join(fixture, 'proj')
     mkdirSync(join(fixture, 'data'))
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
-    const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
+    const rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
+    onMiniappListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const heard: string[] = []
@@ -1114,14 +1114,14 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       command: process.execPath,
       args: [fileURLToPath(new URL('../../agent-host/src/miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
     }
-    plantApp(join(projRoot, ...PROJECT_APPS), 'slider', { server: server0, home: 'home' })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'slider', { server: server0, home: 'home' })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'plain', { server: server0, home: 'no_screen' })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
-    const rt = new ExternalApps({
+    const rt = new Miniapps({
       projects: () => store.projects.projectRoots(),
       dataRoot: join(fixture, 'data'),
       reservedIds: ['control'],
@@ -1182,16 +1182,16 @@ describe('Platform contract: app secrets (web + real host)', () => {
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-secrets-')))
     const projRoot = join(fixture, 'proj')
     mkdirSync(join(fixture, 'data'))
-    plantApp(join(projRoot, ...PROJECT_APPS), 'keys', { secrets: ['API_KEY'] })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'keys', { secrets: ['API_KEY'] })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
-    const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
+    const rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
+    onMiniappListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const heard: string[] = []

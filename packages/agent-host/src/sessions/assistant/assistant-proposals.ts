@@ -1,5 +1,5 @@
 import { errorMessage, folderNameError } from '@cc/protocol'
-import type { ExternalApps, HostApps, MakeProject } from '../../miniapps/port.js'
+import type { Miniapps, HostMiniapps, MakeProject } from '../../miniapps/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { readJsonObjects } from '../../kernel/json.js'
 
@@ -43,8 +43,8 @@ export type ProposalOutcome = ProposalResult & { restart: boolean }
 export class AssistantProposals {
   constructor(
     private readonly store: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>,
-    private readonly apps: () => ExternalApps | undefined,
-    private readonly proposedMcpServerNameError: HostApps['proposedMcpServerNameError'],
+    private readonly apps: () => Miniapps | undefined,
+    private readonly proposedMcpServerNameError: HostMiniapps['proposedMcpServerNameError'],
     private readonly makeProject: MakeProject,
     private readonly changed: () => void = () => {},
   ) {}
@@ -92,7 +92,7 @@ export class AssistantProposals {
     return storedList(this.store.appSetting(LEGACY_MCP_SERVERS_KEY), isMcp)
   }
 
-  async migrateApprovedMcpServers(rt: ExternalApps): Promise<void> {
+  async migrateApprovedMcpServers(rt: Miniapps): Promise<void> {
     const legacy = this.legacyMcpServers()
     if (legacy.length === 0) {
       if (this.store.appSetting(LEGACY_MCP_SERVERS_KEY) !== null) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)

@@ -5,14 +5,14 @@ import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../../adapters/contract.js'
 import { storeRunLedger } from '../miniapp-run-ledger.js'
 import { runtimeViewSource } from './miniapp-view-source.js'
-import { ExternalApps } from '../runtime/runtime.js'
-import { PROJECT_APPS, plantApp, until } from '../runtime/test-helpers.js'
+import { Miniapps } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../runtime/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { attachInlineViews, type InlineLimits, type InlineViews } from './inline-views.js'
 import { createRpcHandler } from '../../rpc.js'
 import { UsedIn } from '../used-in/used-in.test-helpers.js'
 import { testHost, type TestHost } from '../../test-host.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../reach/session-miniapps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_MINIAPP } from '../reach/session-miniapps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { OriginPorts } from './origin-ports.js'
 import { ViewHost } from './view-host.js'
@@ -49,7 +49,7 @@ let root = ''
 let repo = ''
 let logs = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let views: ViewHost
 let inline: InlineViews
 let mgr: TestHost
@@ -60,12 +60,12 @@ let hostAdapters = new Map<ToolName, AgentAdapter>()
 let logged: string[] = []
 let usedIn: UsedIn
 
-type AppView = Extract<NormalizedEvent, { type: 'app_view' }>
-const appViews = () => events.filter((e): e is AppView => e.type === 'app_view')
+type MiniappView = Extract<NormalizedEvent, { type: 'app_view' }>
+const miniappViews = () => events.filter((e): e is MiniappView => e.type === 'app_view')
 
 function plant(id: string) {
-  plantApp(join(repo, ...PROJECT_APPS), id, {
-    server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'inline', '--log', join(logs, `${id}.jsonl`), '--gate', join(logs, `${id}.gate`)] },
+  plantMiniapp(join(repo, ...PROJECT_MINIAPPS), id, {
+    server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'inline', '--log', join(logs, `${id}.jsonl`), '--gate', join(logs, `${id}.gate`)] },
   })
 }
 
@@ -78,7 +78,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   mgr = testHost(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   usedIn = new UsedIn(store.settings)
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
@@ -115,7 +115,7 @@ const viewerPid = () => {
 
 const deleteViewer = async () => {
   if (process.platform === 'win32') await rt.restart({ projectId, appId: 'viewer' })
-  rmSync(join(repo, ...PROJECT_APPS, 'viewer'), { recursive: true, force: true })
+  rmSync(join(repo, ...PROJECT_MINIAPPS, 'viewer'), { recursive: true, force: true })
 }
 
 let template = ''
@@ -158,8 +158,8 @@ describe('calling a tool with a view attaches the view under a card', () => {
     const out = await apps.call('app-viewer', 'show', { q: 'weather' }, { callId: 'toolu_A' })
     expect(out).toMatchObject({ content: [{ type: 'text', text: 'shown weather' }], isError: false })
 
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const [open, result] = appViews()
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const [open, result] = miniappViews()
     expect(open).toMatchObject({
       type: 'app_view', sessionId, callId: 'toolu_A', appId: 'viewer', projectId, tool: 'show', phase: 'open', toolInput: { q: 'weather' },
     })
@@ -169,7 +169,7 @@ describe('calling a tool with a view attaches the view under a card', () => {
       callId: 'toolu_A', phase: 'result',
       toolResult: { content: [{ type: 'text', text: 'shown weather' }], structuredContent: { q: 'weather', by: 'viewer' } },
     })
-    expect(appViews()).toHaveLength(2)
+    expect(miniappViews()).toHaveLength(2)
 
     await expect(frame(open!.instanceId!)).resolves.toMatchObject({ url: expect.stringContaining(`/views/${open!.instanceId}/`) })
     const rows = store.messages.loadMessages(sessionId).filter((m) => m.kind === 'app_view')
@@ -183,8 +183,8 @@ describe('calling a tool with a view attaches the view under a card', () => {
     const open = vi.spyOn(views, 'open')
     await apps.call('app-viewer', 'plain', {}, { callId: 'toolu_B' })
     await apps.call('app-viewer', 'show', { q: 'after' }, { callId: 'toolu_C' })
-    await until(appViews, (v) => v.some((e) => e.callId === 'toolu_C' && e.phase === 'result'))
-    expect(appViews().filter((e) => e.callId === 'toolu_B')).toEqual([])
+    await until(miniappViews, (v) => v.some((e) => e.callId === 'toolu_C' && e.phase === 'result'))
+    expect(miniappViews().filter((e) => e.callId === 'toolu_B')).toEqual([])
     expect(open).toHaveBeenCalledTimes(1)
   })
 
@@ -195,21 +195,21 @@ describe('calling a tool with a view attaches the view under a card', () => {
     const out = await apps.call('app-viewer', 'spoof', {}, { callId: 'toolu_S' })
     expect(out).toMatchObject({ content: [{ type: 'text', text: 'spoofed' }] })
 
-    await until(appViews, (v) => v.length > 0)
+    await until(miniappViews, (v) => v.length > 0)
     expect(open).not.toHaveBeenCalled()
-    expect(appViews()).toEqual([
+    expect(miniappViews()).toEqual([
       expect.objectContaining({ callId: 'toolu_S', appId: 'viewer', phase: 'rejected', reason: expect.stringContaining('This mini app does not serve ui://other/main') }),
     ])
     const rows = store.messages.loadMessages(sessionId).filter((m) => m.kind === 'app_view')
-    expect(rows.map((r) => (r.payload as AppView).phase)).toEqual(['rejected'])
+    expect(rows.map((r) => (r.payload as MiniappView).phase)).toEqual(['rejected'])
     expect(logged.some((l) => l.includes('viewer spoof: view rejected'))).toBe(true)
   })
 
   it("closes and rejects the opened view when the result points to someone else's view", async () => {
     const { apps } = await start()
     await apps.call('app-viewer', 'spoof_result', {}, { callId: 'toolu_R' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'rejected'))
-    const [open, rejected] = appViews()
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'rejected'))
+    const [open, rejected] = miniappViews()
     expect(open).toMatchObject({ phase: 'open', callId: 'toolu_R' })
     expect(rejected).toMatchObject({ phase: 'rejected', callId: 'toolu_R', reason: expect.stringContaining('ui://other/main') })
     await expect(frame(open!.instanceId!)).rejects.toThrow(/not open/)
@@ -219,15 +219,15 @@ describe('calling a tool with a view attaches the view under a card', () => {
     const { apps } = await start()
     const stop = new AbortController()
     const p = apps.call('app-viewer', 'hold_view', {}, { callId: 'toolu_H', signal: stop.signal })
-    await until(appViews, (v) => v.some((e) => e.phase === 'open'))
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'open'))
     stop.abort()
     expect((await p).isError).toBe(true)
-    await until(appViews, (v) => v.some((e) => e.phase !== 'open'))
-    expect(appViews().map((e) => [e.callId, e.phase])).toEqual([
+    await until(miniappViews, (v) => v.some((e) => e.phase !== 'open'))
+    expect(miniappViews().map((e) => [e.callId, e.phase])).toEqual([
       ['toolu_H', 'open'],
       ['toolu_H', 'cancelled'],
     ])
-    expect(appViews()[1]!.reason).toMatch(/cancel/)
+    expect(miniappViews()[1]!.reason).toMatch(/cancel/)
   })
 })
 
@@ -235,8 +235,8 @@ describe("a view's calls and the session they are rooted at", () => {
   it('apps.invoke from an inline view names its conversation; from a fixed view, none', async () => {
     const { sessionId, apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_R1' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const inlineId = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const inlineId = miniappViews()[0]!.instanceId!
     const pinnedId = views.open({ projectId, appId: 'viewer' }, 'ui://viewer/main').instanceId
     const seen = vi.spyOn(rt, 'call')
     const app = { appId: 'viewer', projectId }
@@ -253,8 +253,8 @@ describe('paths that close a view', () => {
   it('closes the instance when the UI closes it (apps.closeView)', async () => {
     const { apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_U' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const id = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const id = miniappViews()[0]!.instanceId!
     await expect(rpc('apps.closeView', { instanceId: id })).resolves.toEqual({ ok: true })
     await expect(frame(id)).rejects.toThrow(/not open/)
     expect(inline.owner(id)).toBeNull()
@@ -263,8 +263,8 @@ describe('paths that close a view', () => {
   it("deleting a session closes that session's view and releases the app it held, so it shuts down as idle", async () => {
     const { sessionId, apps } = await start(300)
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_D' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const id = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const id = miniappViews()[0]!.instanceId!
     const pid = viewerPid()
     await new Promise((r) => setTimeout(r, 900))
     expect(alive(pid)).toBe(true)
@@ -277,34 +277,34 @@ describe('paths that close a view', () => {
   it('closes the view with a reason when the app disappears', async () => {
     const { apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_G' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const id = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const id = miniappViews()[0]!.instanceId!
     await deleteViewer()
     rt.refresh()
-    await until(appViews, (v) => v.some((e) => e.phase === 'closed'))
-    expect(appViews().at(-1)).toMatchObject({ callId: 'toolu_G', phase: 'closed', reason: 'This mini app was removed' })
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'closed'))
+    expect(miniappViews().at(-1)).toMatchObject({ callId: 'toolu_G', phase: 'closed', reason: 'This mini app was removed' })
     await expect(frame(id)).rejects.toThrow(/not open/)
   })
 
   it("also closes the view of a project that lost trust — a view's HTML is also that project's code", async () => {
     const { apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_T' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const id = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const id = miniappViews()[0]!.instanceId!
     await rpc('projects.setTrusted', { projectId, trusted: false })
-    await until(appViews, (v) => v.some((e) => e.phase === 'closed'))
-    expect(appViews().at(-1)).toMatchObject({ callId: 'toolu_T', phase: 'closed', reason: "This mini app's project is no longer trusted" })
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'closed'))
+    expect(miniappViews().at(-1)).toMatchObject({ callId: 'toolu_T', phase: 'closed', reason: "This mini app's project is no longer trusted" })
     await expect(frame(id)).rejects.toThrow(/not open/)
   })
 
   it('also closes the view of an app turned off on this computer (#1938): no call of it would start the app', async () => {
     const { apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_O' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const id = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const id = miniappViews()[0]!.instanceId!
     await rpc('apps.setOff', { projectId, appId: 'viewer', off: true })
-    await until(appViews, (v) => v.some((e) => e.phase === 'closed'))
-    expect(appViews().at(-1)).toMatchObject({ callId: 'toolu_O', phase: 'closed', reason: 'This mini app was turned off on this computer' })
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'closed'))
+    expect(miniappViews().at(-1)).toMatchObject({ callId: 'toolu_O', phase: 'closed', reason: 'This mini app was turned off on this computer' })
     await expect(frame(id)).rejects.toThrow(/not open/)
   })
 })
@@ -317,7 +317,7 @@ describe('a call with no matching card', () => {
     expect(out.isError).toBe(false)
     await until(() => logged, (l) => l.some((x) => x.includes('no conversation card matched')))
     expect(open).not.toHaveBeenCalled()
-    expect(appViews()).toEqual([])
+    expect(miniappViews()).toEqual([])
   })
 })
 
@@ -325,8 +325,8 @@ describe('a message a view sends into a conversation', () => {
   async function openView() {
     const s = await start()
     await s.apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_M' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    return { ...s, instanceId: appViews()[0]!.instanceId! }
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    return { ...s, instanceId: miniappViews()[0]!.instanceId! }
   }
 
   it("goes to that conversation, is recorded as a message sent by the app, and the agent receives it as the app's text enclosed in a quotation", async () => {
@@ -378,19 +378,19 @@ describe('a message a view sends into a conversation', () => {
 })
 
 describe('cap and reopening', () => {
-  const opened = (callId: string) => appViews().find((e) => e.callId === callId && e.phase === 'open')!.instanceId!
+  const opened = (callId: string) => miniappViews().find((e) => e.callId === callId && e.phase === 'open')!.instanceId!
   async function show(apps: Awaited<ReturnType<typeof start>>['apps'], callId: string, q = callId) {
     await apps.call('app-viewer', 'show', { q }, { callId })
-    await until(appViews, (v) => v.some((e) => e.callId === callId && e.phase === 'result'))
+    await until(miniappViews, (v) => v.some((e) => e.callId === callId && e.phase === 'result'))
   }
   const runsOf = () => rt.runs({ projectId, appId: 'viewer' }).length
 
   it('opening a fourth view closes and announces the oldest open view — the other three stay open', async () => {
     const { apps } = await start()
     for (const id of ['v1', 'v2', 'v3']) await show(apps, id)
-    expect(appViews().filter((e) => e.phase === 'closed')).toEqual([])
+    expect(miniappViews().filter((e) => e.phase === 'closed')).toEqual([])
     await show(apps, 'v4')
-    expect(appViews().filter((e) => e.phase === 'closed')).toEqual([
+    expect(miniappViews().filter((e) => e.phase === 'closed')).toEqual([
       expect.objectContaining({ callId: 'v1', phase: 'closed', reason: 'Only the 3 most recent mini app views in a conversation stay open' }),
     ])
     await expect(frame(opened('v1'))).rejects.toThrow(/not open/)
@@ -422,17 +422,17 @@ describe('cap and reopening', () => {
     for (const id of ['a', 'b', 'c']) await show(apps, id)
     await rpc('apps.closeView', { instanceId: opened('a') })
     await show(apps, 'd')
-    expect(appViews().filter((e) => e.phase === 'closed')).toEqual([])
+    expect(miniappViews().filter((e) => e.phase === 'closed')).toEqual([])
     await rpc('apps.inlineReopen', { sessionId, callId: 'a' })
-    expect(appViews().filter((e) => e.phase === 'closed').map((e) => e.callId)).toEqual(['b'])
+    expect(miniappViews().filter((e) => e.phase === 'closed').map((e) => e.callId)).toEqual(['b'])
   })
 
   it('does not keep the result if it is too large — the result carries that fact, and reopening is rejected with a reason', async () => {
     const { sessionId, apps } = await start(60_000, { keptCallMax: 2_000 })
     await apps.call('app-viewer', 'show_big', { bytes: 5_000 }, { callId: 'big' })
     await apps.call('app-viewer', 'show_big', { bytes: 100 }, { callId: 'small' })
-    await until(appViews, (v) => v.filter((e) => e.phase === 'result').length === 2)
-    expect(appViews().filter((e) => e.phase === 'result').map((e) => [e.callId, e.kept])).toEqual([
+    await until(miniappViews, (v) => v.filter((e) => e.phase === 'result').length === 2)
+    expect(miniappViews().filter((e) => e.phase === 'result').map((e) => [e.callId, e.kept])).toEqual([
       ['big', false],
       ['small', true],
     ])
@@ -454,10 +454,10 @@ describe('cap and reopening', () => {
   it("once the host's total size across every conversation is exceeded, the oldest collapsed one anywhere is dropped first — an open view's is never dropped", async () => {
     const { sessionId, apps } = await start(60_000, { keptTotalMax: 1_500 })
     await apps.call('app-viewer', 'show_big', { bytes: 700 }, { callId: 'old' })
-    await until(appViews, (v) => v.some((e) => e.callId === 'old' && e.phase === 'result'))
+    await until(miniappViews, (v) => v.some((e) => e.callId === 'old' && e.phase === 'result'))
     await rpc('apps.closeView', { instanceId: opened('old') })
     await apps.call('app-viewer', 'show_big', { bytes: 700 }, { callId: 'new' })
-    await until(appViews, (v) => v.some((e) => e.callId === 'new' && e.phase === 'result'))
+    await until(miniappViews, (v) => v.some((e) => e.callId === 'new' && e.phase === 'result'))
     await expect(rpc('apps.inlineReopen', { sessionId, callId: 'old' })).rejects.toThrow(/no longer kept/)
     await expect(rpc('apps.inlineReopen', { sessionId, callId: 'new' })).resolves.toMatchObject({ instanceId: opened('new') })
   })
@@ -466,8 +466,8 @@ describe('cap and reopening', () => {
     const { sessionId, apps } = await start(60_000, {}, 1)
     await show(apps, 'f1')
     await rpc('apps.closeView', { instanceId: opened('f1') })
-    plantApp(join(repo, ...PROJECT_APPS), 'viewer', {
-      server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'crash-on-start', '--log', join(logs, 'viewer.jsonl')] },
+    plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'viewer', {
+      server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'crash-on-start', '--log', join(logs, 'viewer.jsonl')] },
     })
     rt.refresh()
     await expect(rt.tools({ projectId, appId: 'viewer' })).rejects.toThrow()
@@ -492,10 +492,10 @@ describe('the list a reopened UI asks for', () => {
     const { sessionId, apps } = await start(60_000, { keptCallMax: 2_000 })
     await apps.call('app-viewer', 'show', { q: 'a' }, { callId: 'l1' })
     await apps.call('app-viewer', 'show_big', { bytes: 5_000 }, { callId: 'l2' })
-    await until(appViews, (v) => v.filter((e) => e.phase === 'result').length === 2)
-    const l1 = appViews().find((e) => e.callId === 'l1' && e.phase === 'open')!.instanceId!
+    await until(miniappViews, (v) => v.filter((e) => e.phase === 'result').length === 2)
+    const l1 = miniappViews().find((e) => e.callId === 'l1' && e.phase === 'open')!.instanceId!
     await rpc('apps.closeView', { instanceId: l1 })
-    const l2 = appViews().find((e) => e.callId === 'l2' && e.phase === 'open')!.instanceId!
+    const l2 = miniappViews().find((e) => e.callId === 'l2' && e.phase === 'open')!.instanceId!
 
     expect(await rpc('apps.inlineViews', { sessionId })).toEqual([
       { callId: 'l1', appId: 'viewer', projectId, tool: 'show', kept: true, instanceId: null },
@@ -523,8 +523,8 @@ describe('a planned hand-over to the next host', () => {
   it('a view in a conversation and a fixed view keep their ids, and calls, reads and messages through them work as before — still bound to their own conversation', async () => {
     const { sessionId, apps } = await start()
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_H1' })
-    await until(appViews, (v) => v.some((e) => e.phase === 'result'))
-    const inlineId = appViews()[0]!.instanceId!
+    await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
+    const inlineId = miniappViews()[0]!.instanceId!
     const pinnedId = views.open({ projectId, appId: 'viewer' }, 'ui://viewer/main').instanceId
 
     expect(recordViewHandover(store.settings, views, inline)).toBe(2)

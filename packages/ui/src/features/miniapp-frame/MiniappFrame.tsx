@@ -10,15 +10,15 @@ import { DragRelay } from './dragRelay.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
-export type AppFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
+export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
 
-export type AppFrameHandle = {
-  teardown(): Promise<AppFrameTeardown>
+export type MiniappFrameHandle = {
+  teardown(): Promise<MiniappFrameTeardown>
 }
 
-export type AppFrameMessage = { role: 'user'; content: unknown[] }
+export type MiniappFrameMessage = { role: 'user'; content: unknown[] }
 
-export type AppFrameProps = {
+export type MiniappFrameProps = {
   appId: AppId
   projectId?: string | null
   instanceId: string
@@ -27,7 +27,7 @@ export type AppFrameProps = {
   toolCancelled?: string
   changeSignal?: number
   held?: boolean
-  onMessage?: (message: AppFrameMessage) => void | boolean | Promise<void | boolean>
+  onMessage?: (message: MiniappFrameMessage) => void | boolean | Promise<void | boolean>
   fill?: boolean
   onFailed?: (message: string) => void
   loading?: ReactNode
@@ -90,7 +90,7 @@ function fillDimensions(el: Element | null): McpUiHostContext['containerDimensio
 type Phase = 'loading' | 'reconnecting' | 'ready' | 'error' | 'closed'
 type LinkAsk = { url: string; answer: (open: boolean) => void }
 
-export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFrame(
+export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(function MiniappFrame(
   { appId, projectId = null, instanceId, toolInput, toolResult, toolCancelled, changeSignal, held = false, onMessage, onFailed, fill = false, loading, className },
   ref,
 ) {
@@ -347,7 +347,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
       async teardown() {
         const b = bridgeRef.current
         if (!b || phase !== 'ready') return 'not-connected'
-        let outcome: AppFrameTeardown
+        let outcome: MiniappFrameTeardown
         try {
           await b.teardownResource({}, { timeout: TEARDOWN_WAIT_MS })
           outcome = 'answered'

@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/EmptyState.jsx'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
-import { APP_LINK_DROP_EVENT, type AppLinkDrop } from '../miniapp-frame/dragRelay.js'
+import { MINIAPP_LINK_DROP_EVENT, type MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
@@ -83,14 +83,14 @@ export function SessionPane({
     const pane = paneRef.current
     if (!pane) return
     const onAppDrop = (e: Event) => {
-      const drop = (e as CustomEvent<AppLinkDrop>).detail
+      const drop = (e as CustomEvent<MiniappLinkDrop>).detail
       e.stopPropagation()
       if (!composerDrop.current?.acceptAppLink(drop)) return
       drop.landed = true
       setDroppedIn(true)
     }
-    pane.addEventListener(APP_LINK_DROP_EVENT, onAppDrop)
-    return () => pane.removeEventListener(APP_LINK_DROP_EVENT, onAppDrop)
+    pane.addEventListener(MINIAPP_LINK_DROP_EVENT, onAppDrop)
+    return () => pane.removeEventListener(MINIAPP_LINK_DROP_EVENT, onAppDrop)
   }, [])
   const composerRef = useRef<HTMLDivElement>(null)
   const away = useSessionAway(sessionId)

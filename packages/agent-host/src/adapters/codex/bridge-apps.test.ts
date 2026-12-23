@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
-import { storeRunLedger, ExternalApps } from '../../miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../../miniapps/runtime/test-helpers.js'
+import { storeRunLedger, Miniapps } from '../../miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../../miniapps/runtime/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
 import { testHost, type TestHost } from '../../test-host.js'
-import { FIXTURE_APP } from '../../miniapps/reach/session-miniapps.test-helpers.js'
+import { FIXTURE_MINIAPP } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import { trustedProject } from '../../sessions/trusted-project.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
@@ -51,7 +51,7 @@ const TOKEN = 'bridge-test-token-0123'
 const handedBridge = new Map<string, { url: string; token: string }>()
 let root = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let mgr: TestHost
 let server: HostServer
 let port = 0
@@ -94,13 +94,13 @@ beforeEach(async () => {
   mkdirSync(proj)
   mkdirSync(dataRoot)
   gate = join(root, 'notes.gate')
-  plantApp(join(proj, ...PROJECT_APPS), 'notes', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach', '--gate', gate] } })
-  plantApp(join(root, 'own'), 'helper', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } })
+  plantMiniapp(join(proj, ...PROJECT_MINIAPPS), 'notes', { server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'attach', '--gate', gate] } })
+  plantMiniapp(join(root, 'own'), 'helper', { server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'attach'] } })
 
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
   mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
   mgr.apps.attachRuntime(rt)
   store.projectRoots.onChanged(() => rt.refresh())
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

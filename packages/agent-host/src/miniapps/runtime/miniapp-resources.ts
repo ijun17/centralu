@@ -1,20 +1,20 @@
 import type { ListResourcesResult, ReadResourceResult } from '@modelcontextprotocol/client'
-import { invalidReason, type AppEntry } from './miniapp-entry.js'
-import type { AppLifecycle } from './miniapp-lifecycle.js'
-import type { AppRef } from '../rules/ref.js'
+import { invalidReason, type MiniappEntry } from './miniapp-entry.js'
+import type { MiniappLifecycle } from './miniapp-lifecycle.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
 import { maskedError } from '../process/secrets.js'
-import { AppUnavailableError } from '../rules/unavailable.js'
+import { MiniappUnavailableError } from '../rules/unavailable.js'
 import { resourceUriOf } from '../rules/visibility.js'
 
-export class AppResources {
+export class MiniappResources {
   constructor(
     private readonly timing: RuntimeTiming,
-    private readonly lifecycle: AppLifecycle,
-    private readonly require: (ref: AppRef) => AppEntry,
+    private readonly lifecycle: MiniappLifecycle,
+    private readonly require: (ref: MiniappRef) => MiniappEntry,
   ) {}
 
-  async readResource(ref: AppRef, uri: string): Promise<ReadResourceResult> {
+  async readResource(ref: MiniappRef, uri: string): Promise<ReadResourceResult> {
     const e = this.require(ref)
     return this.lifecycle.use(e, async (proc) => {
       try {
@@ -25,7 +25,7 @@ export class AppResources {
     })
   }
 
-  async listResources(ref: AppRef, maxPages = 20): Promise<ListResourcesResult['resources']> {
+  async listResources(ref: MiniappRef, maxPages = 20): Promise<ListResourcesResult['resources']> {
     const e = this.require(ref)
     return this.lifecycle.use(e, async (proc) => {
       const out: ListResourcesResult['resources'] = []
@@ -42,17 +42,17 @@ export class AppResources {
     })
   }
 
-  async homeView(ref: AppRef): Promise<{ tool: string; resourceUri: string }> {
+  async homeView(ref: MiniappRef): Promise<{ tool: string; resourceUri: string }> {
     const e = this.require(ref)
-    if (!e.manifest) throw new AppUnavailableError(invalidReason(e))
+    if (!e.manifest) throw new MiniappUnavailableError(invalidReason(e))
     const home = e.manifest.home
-    if (!home) throw new AppUnavailableError('This mini app has no screen: its manifest names no home tool')
+    if (!home) throw new MiniappUnavailableError('This mini app has no screen: its manifest names no home tool')
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
     const found = all.find((t) => t.tool.name === home)
-    if (!found) throw new AppUnavailableError(`This mini app has no screen: its home tool "${home}" is not in its tool list`)
+    if (!found) throw new MiniappUnavailableError(`This mini app has no screen: its home tool "${home}" is not in its tool list`)
     const ui = resourceUriOf(found.tool)
-    if (ui.error) throw new AppUnavailableError(`This mini app's screen is declared wrong: ${ui.error}`)
-    if (!ui.uri) throw new AppUnavailableError(`This mini app has no screen: its home tool "${home}" declares no _meta.ui.resourceUri`)
+    if (ui.error) throw new MiniappUnavailableError(`This mini app's screen is declared wrong: ${ui.error}`)
+    if (!ui.uri) throw new MiniappUnavailableError(`This mini app has no screen: its home tool "${home}" declares no _meta.ui.resourceUri`)
     return { tool: home, resourceUri: ui.uri }
   }
 }

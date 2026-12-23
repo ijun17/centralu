@@ -5,7 +5,7 @@ import { startedByHubKey } from './starting-hub.js'
 import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
-import { appsPeers, LinkedApps } from '../miniapps/miniapps.test-helpers.js'
+import { miniappsPeers, LinkedMiniapps } from '../miniapps/miniapps.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -313,9 +313,9 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     s.setAppSetting(startedByHubKey('s1'), JSON.stringify({ id: 'hub-a', name: 'Desk', apps: true }))
     const h = hubs(s)
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false]])
-    expect(appsPeers({ hubs: h, settings: s }).startedBy('s1')).toEqual({ hub: { id: 'hub-a', name: 'Desk', apps: true }, link: undefined })
-    const apps = new LinkedApps()
-    apps.peers.set(appsPeers({ hubs: h, settings: s }))
+    expect(miniappsPeers({ hubs: h, settings: s }).startedBy('s1')).toEqual({ hub: { id: 'hub-a', name: 'Desk', apps: true }, link: undefined })
+    const apps = new LinkedMiniapps()
+    apps.peers.set(miniappsPeers({ hubs: h, settings: s }))
     expect(apps.givingHub('s1')).toMatchObject({ id: 'hub-a', reachable: false, answers: true })
   })
 

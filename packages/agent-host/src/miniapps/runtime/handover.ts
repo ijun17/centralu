@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { removeDataQuietly } from '../../dev-services/data-folder.js'
 import { errnoCode } from '../../os/errors.js'
 import { folderFingerprint } from '../found/fingerprint.js'
-import { AppVersions, VERSIONS_REL, type Snapshot } from './versions.js'
+import { MiniappVersions, VERSIONS_REL, type Snapshot } from './versions.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
 export type HandoverOptions = {
@@ -17,11 +17,11 @@ export function discard(dir: string, remove?: (path: string) => void): void {
   removeDataQuietly(dir, '[apps]', remove)
 }
 
-export class AppHandover {
-  private versions: AppVersions
+export class MiniappHandover {
+  private versions: MiniappVersions
 
   constructor(dataRoot: string, opts: HandoverOptions = {}) {
-    this.versions = new AppVersions(join(dataRoot, VERSIONS_REL), opts.remove)
+    this.versions = new MiniappVersions(join(dataRoot, VERSIONS_REL), opts.remove)
     discard(join(dataRoot, STAGING_REL), opts.remove)
   }
 

@@ -5,22 +5,22 @@ import { fileURLToPath } from 'node:url'
 import type { AdapterCapabilities, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../adapters/contract.js'
 import { storeRunLedger } from '../miniapp-run-ledger.js'
-import { ExternalApps, type RuntimeTiming } from '../runtime/runtime.js'
+import { Miniapps, type RuntimeTiming } from '../runtime/runtime.js'
 import { Store } from '../../dev-services/store.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 
 export type PlantKit = {
-  plantApp(parentDir: string, id: string, over?: Record<string, unknown>): string
-  PROJECT_APPS: readonly string[]
+  plantMiniapp(parentDir: string, id: string, over?: Record<string, unknown>): string
+  PROJECT_MINIAPPS: readonly string[]
 }
 
-export const FIXTURE_APP = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
+export const FIXTURE_MINIAPP = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
 
-export function plantAttachApp(kit: PlantKit, projectPath: string, id: string, logs: string, o: { root?: boolean } = {}): { open(): void } {
+export function plantAttachMiniapp(kit: PlantKit, projectPath: string, id: string, logs: string, o: { root?: boolean } = {}): { open(): void } {
   const gate = join(logs, `${id}.gate`)
-  const server = { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', gate, '--mode', 'attach'] }
-  if (o.root) kit.plantApp(dirname(projectPath), basename(projectPath), { id, server })
-  else kit.plantApp(join(projectPath, ...kit.PROJECT_APPS), id, { server })
+  const server = { command: process.execPath, args: [FIXTURE_MINIAPP, '--log', join(logs, `${id}.jsonl`), '--gate', gate, '--mode', 'attach'] }
+  if (o.root) kit.plantMiniapp(dirname(projectPath), basename(projectPath), { id, server })
+  else kit.plantMiniapp(join(projectPath, ...kit.PROJECT_MINIAPPS), id, { server })
   return { open: () => writeFileSync(gate, '') }
 }
 
@@ -32,7 +32,7 @@ export type AttachWorld = {
   roots: { p1: string; p2: string }
   trust: { p1: boolean; p2: boolean }
   store: Store
-  rt: ExternalApps
+  rt: Miniapps
   plant(where: 'p1' | 'p2' | 'itself', id: string, args?: string[]): string
   plantRoot(where: 'p1' | 'p2', id: string, args?: string[]): string
   records(id: string): Rec[]
@@ -49,7 +49,7 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}):
   const trust = { p1: true, p2: false }
   const store = new Store()
   const ownProjects: { id: string; path: string; trusted: boolean }[] = []
-  const rt = new ExternalApps({
+  const rt = new Miniapps({
     projects: () => [
       { id: 'p1', path: roots.p1, trusted: trust.p1 },
       { id: 'p2', path: roots.p2, trusted: trust.p2 },
@@ -70,16 +70,16 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}):
     store,
     rt,
     plant(where, id, args = ['--mode', 'attach']) {
-      const parent = where === 'itself' ? join(root, 'own') : join(roots[where], ...kit.PROJECT_APPS)
+      const parent = where === 'itself' ? join(root, 'own') : join(roots[where], ...kit.PROJECT_MINIAPPS)
       if (where === 'itself') ownProjects.push({ id, path: join(parent, id), trusted: true })
-      return kit.plantApp(parent, id, {
-        server: { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', world.gate(id), ...args] },
+      return kit.plantMiniapp(parent, id, {
+        server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--log', join(logs, `${id}.jsonl`), '--gate', world.gate(id), ...args] },
       })
     },
     plantRoot(where, id, args = ['--mode', 'attach']) {
-      return kit.plantApp(root, where, {
+      return kit.plantMiniapp(root, where, {
         id,
-        server: { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}-${where}.jsonl`), '--gate', world.gate(id), ...args] },
+        server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--log', join(logs, `${id}-${where}.jsonl`), '--gate', world.gate(id), ...args] },
       })
     },
     records(id) {

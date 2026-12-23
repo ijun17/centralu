@@ -1,9 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps } from '../runtime/runtime.js'
+import { Miniapps } from '../runtime/runtime.js'
 import { MANIFEST_FILE } from '../rules/manifest.js'
-import { PROJECT_APPS, plantApp } from '../runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../runtime/test-helpers.js'
 import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { linkDir } from '../../link.test-helpers.js'
@@ -12,7 +12,7 @@ let fixture = ''
 let dataRoot = ''
 let projRoot = ''
 let projects: { id: string; path: string; trusted: boolean }[] = []
-let rt: ExternalApps
+let rt: Miniapps
 
 const byId = (id: string) => rt.list().find((a) => a.appId === id)
 
@@ -23,7 +23,7 @@ beforeEach(() => {
   mkdirSync(dataRoot)
   mkdirSync(projRoot)
   projects = [{ id: 'p1', path: projRoot, trusted: false }]
-  rt = new ExternalApps({ projects: () => projects, dataRoot, reservedIds: ['control'], watchFlushMs: 40 })
+  rt = new Miniapps({ projects: () => projects, dataRoot, reservedIds: ['control'], watchFlushMs: 40 })
 })
 
 afterEach(async () => {
@@ -33,9 +33,9 @@ afterEach(async () => {
 
 describe('discovery', () => {
   it('finds a project\'s inner apps and its root app, each with its project\'s trust, and none in the data folder', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
-    projects.push({ id: 'p2', path: plantApp(join(fixture, 'own'), 'timer'), trusted: true })
-    plantApp(join(dataRoot, 'apps'), 'left')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
+    projects.push({ id: 'p2', path: plantMiniapp(join(fixture, 'own'), 'timer'), trusted: true })
+    plantMiniapp(join(dataRoot, 'apps'), 'left')
     rt.refresh()
 
     expect(byId('notes')).toMatchObject({ projectId: 'p1', trusted: false, status: 'untrusted', name: 'App notes', error: null })
@@ -45,9 +45,9 @@ describe('discovery', () => {
   })
 
   it('the panel span an app recommends on the grid is in the list, clamped, and absent when the manifest has none', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'board', { view: { span: { cols: 2, rows: 1 } } })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'wide', { view: { span: { cols: 12, rows: 1 } } })
-    plantApp(join(projRoot, ...PROJECT_APPS), 'timer')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'board', { view: { span: { cols: 2, rows: 1 } } })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'wide', { view: { span: { cols: 12, rows: 1 } } })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'timer')
     rt.refresh()
     expect(byId('board')?.span).toEqual({ cols: 2, rows: 1 })
     expect(byId('wide')?.span).toEqual({ cols: 4, rows: 1 })
@@ -56,7 +56,7 @@ describe('discovery', () => {
   })
 
   it('turning trust on and rescanning makes the app startable — turning it off blocks it again', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     rt.refresh()
     expect(byId('notes')?.status).toBe('untrusted')
 
@@ -70,10 +70,10 @@ describe('discovery', () => {
   })
 
   it('a broken app is not hidden — it shows up with its reason', () => {
-    const apps = join(projRoot, ...PROJECT_APPS)
-    plantApp(apps, 'broken', {}, '{ nope')
-    plantApp(apps, 'renamed', { id: 'other-id' })
-    plantApp(apps, 'control')
+    const apps = join(projRoot, ...PROJECT_MINIAPPS)
+    plantMiniapp(apps, 'broken', {}, '{ nope')
+    plantMiniapp(apps, 'renamed', { id: 'other-id' })
+    plantMiniapp(apps, 'control')
     mkdirSync(join(apps, 'half-made'))
     writeFileSync(join(apps, 'stray-file.txt'), 'not a mini app')
     rt.refresh()
@@ -87,8 +87,8 @@ describe('discovery', () => {
 
   it('does not follow an app folder link that points outside its root — what watching rejects is not discovered either', () => {
     const outside = join(fixture, 'outside')
-    plantApp(outside, 'escapee')
-    const apps = join(projRoot, ...PROJECT_APPS)
+    plantMiniapp(outside, 'escapee')
+    const apps = join(projRoot, ...PROJECT_MINIAPPS)
     mkdirSync(apps, { recursive: true })
     linkDir(join(outside, 'escapee'), join(apps, 'escapee'))
     rt.refresh()
@@ -98,7 +98,7 @@ describe('discovery', () => {
   })
 
   it('an app in a project no longer registered also drops out of the list', () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
     rt.refresh()
     expect(byId('notes')).toBeDefined()
     projects = []
@@ -134,28 +134,28 @@ describe('folder watching', () => {
     watcher().onChange = (key, dirs) => {
       if (key === 'p1') heard.push(dirs)
     }
-    const apps = join(projRoot, ...PROJECT_APPS)
+    const apps = join(projRoot, ...PROJECT_MINIAPPS)
 
     rt.refresh()
-    await expectHeard(heard, '', () => plantApp(apps, 'notes'), () => rmSync(join(projRoot, '.centralu'), { recursive: true }))
+    await expectHeard(heard, '', () => plantMiniapp(apps, 'notes'), () => rmSync(join(projRoot, '.centralu'), { recursive: true }))
 
     rt.refresh()
-    await expectHeard(heard, '.centralu/miniapps/notes', () => plantApp(apps, 'notes', { name: 'Renamed notes' }))
-    await expectHeard(heard, '.centralu/miniapps', () => rmSync(join(apps, 'notes'), { recursive: true }), () => plantApp(apps, 'notes'))
+    await expectHeard(heard, '.centralu/miniapps/notes', () => plantMiniapp(apps, 'notes', { name: 'Renamed notes' }))
+    await expectHeard(heard, '.centralu/miniapps', () => rmSync(join(apps, 'notes'), { recursive: true }), () => plantMiniapp(apps, 'notes'))
   }, (3 * EVENT_DEADLINE_MS + 5_000) * SLOW)
 
   it('the list follows once an event is received — injects the exact event watching would deliver and checks it with no waiting', () => {
     const deliver = watcher().onChange
-    const apps = join(projRoot, ...PROJECT_APPS)
+    const apps = join(projRoot, ...PROJECT_MINIAPPS)
     rt.refresh()
     expect(rt.list().filter((a) => a.projectId === 'p1')).toEqual([])
 
-    plantApp(apps, 'notes')
+    plantMiniapp(apps, 'notes')
     expect(byId('notes')).toBeUndefined()
     deliver('p1', [''])
     expect(byId('notes')?.name).toBe('App notes')
 
-    plantApp(apps, 'notes', { name: 'Renamed notes' })
+    plantMiniapp(apps, 'notes', { name: 'Renamed notes' })
     expect(byId('notes')?.name).toBe('App notes')
     deliver('p1', ['.centralu/miniapps/notes'])
     expect(byId('notes')?.name).toBe('Renamed notes')

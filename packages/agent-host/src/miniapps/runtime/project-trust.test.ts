@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps } from './runtime.js'
-import { PROJECT_APPS, plantApp } from './test-helpers.js'
+import { Miniapps } from './runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from './test-helpers.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const { env, files, paths } = realOs()
 const { join } = paths.path
-const APP = paths.fromFileUrl(new URL('./test-fixtures/env-app.mjs', import.meta.url))
-const server = { server: { command: env.execPath, args: [APP, '--env', 'API_KEY'] } }
+const MINIAPP = paths.fromFileUrl(new URL('./test-fixtures/env-app.mjs', import.meta.url))
+const server = { server: { command: env.execPath, args: [MINIAPP, '--env', 'API_KEY'] } }
 
 let root = ''
 let dataRoot = ''
-let rt: ExternalApps | undefined
+let rt: Miniapps | undefined
 
-function make(projects: { id: string; path: string; trusted: boolean }[]): ExternalApps {
-  rt = new ExternalApps({
+function make(projects: { id: string; path: string; trusted: boolean }[]): Miniapps {
+  rt = new Miniapps({
     projects: () => projects,
     dataRoot,
     reservedIds: ['control'],
@@ -40,8 +40,8 @@ describe('an app inside a project', () => {
   it("a project app follows its project's trust: untrusted, it does not start; trusted, it runs", async () => {
     const untrusted = join(root, 'p-untrusted')
     const trusted = join(root, 'p-trusted')
-    plantApp(join(untrusted, ...PROJECT_APPS), 'held', server)
-    plantApp(join(trusted, ...PROJECT_APPS), 'runs', server)
+    plantMiniapp(join(untrusted, ...PROJECT_MINIAPPS), 'held', server)
+    plantMiniapp(join(trusted, ...PROJECT_MINIAPPS), 'runs', server)
     const apps = make([
       { id: 'p1', path: untrusted, trusted: false },
       { id: 'p2', path: trusted, trusted: true },

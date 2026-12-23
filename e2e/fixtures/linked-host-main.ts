@@ -14,10 +14,10 @@ import { scriptedAdapters } from '../../packages/agent-host/src/links/scripted-a
 import { replayAdapters } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
 import { projectsHome } from '../../packages/agent-host/src/projects/project-folder.js'
 import { linkedViews } from '../../packages/agent-host/src/miniapps/linked/linked-views.js'
-import { ExternalApps } from '../../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps } from '../../packages/agent-host/src/miniapps/runtime/runtime.js'
 import { storeRunLedger } from '../../packages/agent-host/src/miniapps/miniapp-run-ledger.js'
 import { runtimeViewSource } from '../../packages/agent-host/src/miniapps/views/miniapp-view-source.js'
-import { onExternalAppListChanged } from '../../packages/agent-host/src/miniapps/rpc/miniapp-list-events.js'
+import { onMiniappListChanged } from '../../packages/agent-host/src/miniapps/rpc/miniapp-list-events.js'
 import { ViewHost } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/miniapps/views/origin-ports.js'
 import { randomBytes } from 'node:crypto'
@@ -94,7 +94,7 @@ const links = new Links({
 })
 mgr.layout.links.set(links)
 const allowedOrigins = (process.env.CC_HOST_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean)
-const externalApps = new ExternalApps({
+const externalApps = new Miniapps({
   projects: () => store.projects.projectRoots(),
   dataRoot: process.env.CC_DATA_DIR!,
   reservedIds: [],
@@ -103,7 +103,7 @@ const externalApps = new ExternalApps({
   emitRunsChanged: () => {},
 })
 externalApps.refresh()
-onExternalAppListChanged(externalApps, () => {
+onMiniappListChanged(externalApps, () => {
   if (up) server.broadcast({ type: 'external_apps_changed' })
 })
 mgr.apps.attachRuntime(externalApps)

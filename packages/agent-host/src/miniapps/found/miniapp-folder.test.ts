@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { MANIFEST_FILE, MAX_ICON_BYTES, OLD_MANIFEST_FILE } from '../rules/manifest.js'
-import { ExternalApps } from '../runtime/runtime.js'
-import { OLD_PROJECT_APPS, PROJECT_APPS, plantApp } from '../runtime/test-helpers.js'
+import { Miniapps } from '../runtime/runtime.js'
+import { OLD_PROJECT_MINIAPPS, PROJECT_MINIAPPS, plantMiniapp } from '../runtime/test-helpers.js'
 import { scanProject } from './discovery.js'
 
 const { files, paths } = realOs()
@@ -13,13 +13,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
 
 let projRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 
 const byId = (id: string) => rt.list().find((a) => a.appId === id)
 
 beforeEach(() => {
   projRoot = tempRoot('cc-miniapp-folder-')
-  rt = new ExternalApps({ projects: () => [{ id: 'p1', path: projRoot, trusted: false }], dataRoot: join(projRoot, 'data'), reservedIds: [] })
+  rt = new Miniapps({ projects: () => [{ id: 'p1', path: projRoot, trusted: false }], dataRoot: join(projRoot, 'data'), reservedIds: [] })
 })
 
 afterEach(async () => {
@@ -29,9 +29,9 @@ afterEach(async () => {
 
 describe('the names a mini app had as an app', () => {
   it('still finds a mini app by the names it had as an app: its folder and its manifest file', () => {
-    const inner = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    const inner = plantMiniapp(join(projRoot, ...OLD_PROJECT_MINIAPPS), 'notes')
     files.renameSync(join(inner, MANIFEST_FILE), join(inner, OLD_MANIFEST_FILE))
-    plantApp(join(projRoot, ...PROJECT_APPS), 'board')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'board')
     files.writeFileSync(join(projRoot, OLD_MANIFEST_FILE), JSON.stringify({ manifestVersion: 1, id: 'rooted', name: 'Rooted', version: '1', description: 'x', server: { command: 'node' } }))
     rt.refresh()
     expect(rt.list().map((a) => [a.appId, a.error])).toEqual([['board', null], ['notes', null], ['rooted', null]])
@@ -43,32 +43,32 @@ describe('the names a mini app had as an app', () => {
   })
 
   it('takes the new name where both are there, in one folder and between the two folders', () => {
-    const inner = plantApp(join(projRoot, ...PROJECT_APPS), 'notes', { name: 'New file' })
+    const inner = plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', { name: 'New file' })
     files.writeFileSync(join(inner, OLD_MANIFEST_FILE), '{ nope')
-    plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes', { name: 'Old folder' })
+    plantMiniapp(join(projRoot, ...OLD_PROJECT_MINIAPPS), 'notes', { name: 'Old folder' })
     rt.refresh()
     expect(rt.list().map((a) => [a.appId, a.name, a.dir])).toEqual([['notes', 'New file', inner]])
   })
 
   it('keeps the mini app in the old place while its folder in the new place has no manifest', () => {
-    const old = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
-    files.mkdirSync(join(projRoot, ...PROJECT_APPS, 'notes', 'data'), { recursive: true })
+    const old = plantMiniapp(join(projRoot, ...OLD_PROJECT_MINIAPPS), 'notes')
+    files.mkdirSync(join(projRoot, ...PROJECT_MINIAPPS, 'notes', 'data'), { recursive: true })
     rt.refresh()
     expect(rt.list().map((a) => [a.appId, a.dir, a.error])).toEqual([['notes', old, null]])
   })
 
   it('watches the mini app folders in the old place and in the new one', () => {
-    plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
-    plantApp(join(projRoot, ...PROJECT_APPS), 'board')
+    plantMiniapp(join(projRoot, ...OLD_PROJECT_MINIAPPS), 'notes')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'board')
     expect(scanProject(projRoot).watch).toEqual(expect.arrayContaining(['.centralu/apps', '.centralu/apps/notes', '.centralu/miniapps', '.centralu/miniapps/board']))
   })
 
   it('follows a mini app whose folder moves from the old place to the new one unchanged', () => {
-    const old = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    const old = plantMiniapp(join(projRoot, ...OLD_PROJECT_MINIAPPS), 'notes')
     rt.refresh()
     expect(byId('notes')?.dir).toBe(old)
-    files.mkdirSync(join(projRoot, ...PROJECT_APPS), { recursive: true })
-    const moved = join(projRoot, ...PROJECT_APPS, 'notes')
+    files.mkdirSync(join(projRoot, ...PROJECT_MINIAPPS), { recursive: true })
+    const moved = join(projRoot, ...PROJECT_MINIAPPS, 'notes')
     files.renameSync(old, moved)
     rt.refresh()
     expect(byId('notes')?.dir).toBe(moved)
@@ -77,7 +77,7 @@ describe('the names a mini app had as an app', () => {
 
 describe('the icon a manifest names', () => {
   it('the image a manifest names as its icon is in the list, and a new image replaces it', () => {
-    const inner = plantApp(join(projRoot, ...PROJECT_APPS), 'notes', { icon: 'art/icon.png' })
+    const inner = plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', { icon: 'art/icon.png' })
     files.mkdirSync(join(inner, 'art'))
     files.writeFileSync(join(inner, 'art', 'icon.png'), PNG)
     files.writeFileSync(join(projRoot, MANIFEST_FILE), JSON.stringify({ manifestVersion: 1, id: 'rooted', name: 'Rooted', version: '1', description: 'a root mini app', server: { command: 'node' }, icon: 'icon.gif' }))
@@ -102,7 +102,7 @@ describe('the icon a manifest names', () => {
       away: { icon: '../../../outside.png', why: 'Path is outside the project' },
     }
     for (const [id, { icon, bytes }] of Object.entries(bad)) {
-      const dir = plantApp(join(projRoot, ...PROJECT_APPS), id, { icon })
+      const dir = plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), id, { icon })
       if (bytes !== undefined) files.writeFileSync(join(dir, icon), bytes)
     }
     rt.refresh()

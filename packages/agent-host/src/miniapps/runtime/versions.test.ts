@@ -2,33 +2,33 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ExternalAppInfo } from '@cc/protocol'
+import type { MiniappInfo } from '@cc/protocol'
 import { MANIFEST_FILE, MANIFEST_VERSION } from '../rules/manifest.js'
-import { ExternalApps, type AppRef } from './runtime.js'
-import { AppVersions, VERSIONS_KEPT, VERSIONS_REL } from './versions.js'
+import { Miniapps, type MiniappRef } from './runtime.js'
+import { MiniappVersions, VERSIONS_KEPT, VERSIONS_REL } from './versions.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
+const MINIAPP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
 
 let root = ''
 let dataRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 
-const ref: AppRef = { projectId: 'ver', appId: 'ver' }
-const appDir = () => join(root, 'own', 'ver')
-const info = () => (rt.list() as ExternalAppInfo[]).find((a) => a.appId === 'ver')
+const ref: MiniappRef = { projectId: 'ver', appId: 'ver' }
+const miniappDir = () => join(root, 'own', 'ver')
+const info = () => (rt.list() as MiniappInfo[]).find((a) => a.appId === 'ver')
 const manifest = (over: Record<string, unknown> = {}) => ({
   manifestVersion: MANIFEST_VERSION,
   id: 'ver',
   name: 'Versioned',
   version: '1.0.0',
   description: 'a root mini app with versions',
-  server: { command: process.execPath, args: [APP] },
+  server: { command: process.execPath, args: [MINIAPP] },
   ...over,
 })
 const write = (rel: string, text: string) => {
-  const p = join(appDir(), rel)
+  const p = join(miniappDir(), rel)
   mkdirSync(join(p, '..'), { recursive: true })
   writeFileSync(p, text)
 }
@@ -42,8 +42,8 @@ const startAgain = async () => {
 }
 
 function make() {
-  rt = new ExternalApps({
-    projects: () => [{ id: 'ver', path: appDir(), trusted: true }],
+  rt = new Miniapps({
+    projects: () => [{ id: 'ver', path: miniappDir(), trusted: true }],
     dataRoot,
     reservedIds: [],
     timing: { idleMs: 60_000, graceMs: 500, backoffBaseMs: 10, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
@@ -56,8 +56,8 @@ beforeEach(() => {
   root = tempRoot('cc-apps-versions-')
   dataRoot = join(root, 'data')
   mkdirSync(dataRoot)
-  mkdirSync(appDir(), { recursive: true })
-  writeFileSync(join(appDir(), MANIFEST_FILE), JSON.stringify(manifest(), null, 2))
+  mkdirSync(miniappDir(), { recursive: true })
+  writeFileSync(join(miniappDir(), MANIFEST_FILE), JSON.stringify(manifest(), null, 2))
   write('version.txt', 'v1')
 })
 
@@ -94,7 +94,7 @@ describe('a version is captured when the code changes and starts', () => {
     const versions: string[] = []
     for (const s of kept) {
       rt.restoreVersion(ref, s.id)
-      versions.push(readFileSync(join(appDir(), 'version.txt'), 'utf8'))
+      versions.push(readFileSync(join(miniappDir(), 'version.txt'), 'utf8'))
     }
     expect(versions).toEqual(['v7', 'v6', 'v5', 'v4', 'v3'])
   })
@@ -108,7 +108,7 @@ describe('a version is captured when the code changes and starts', () => {
     const [snap] = rt.snapshots(ref)
     const files = join(dataRoot, VERSIONS_REL, 'ver', 'ver', snap!.id, 'files')
     expect(readdirSync(files, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/')).sort()).toEqual([MANIFEST_FILE, 'ui', 'ui/index.html', 'version.txt'])
-    expect(readdirSync(appDir())).not.toContain(VERSIONS_REL)
+    expect(readdirSync(miniappDir())).not.toContain(VERSIONS_REL)
   })
 })
 
@@ -126,17 +126,17 @@ describe('restore', () => {
 
     const back = rt.restoreVersion(ref, v1.id)
     expect(back.appId).toBe('ver')
-    expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v1')
-    expect(existsSync(join(appDir(), 'extra.mjs'))).toBe(true)
-    expect(readFileSync(join(appDir(), '.keep'), 'utf8')).toBe('not code')
-    expect(existsSync(join(appDir(), 'node_modules', 'dep', 'index.js'))).toBe(true)
+    expect(readFileSync(join(miniappDir(), 'version.txt'), 'utf8')).toBe('v1')
+    expect(existsSync(join(miniappDir(), 'extra.mjs'))).toBe(true)
+    expect(readFileSync(join(miniappDir(), '.keep'), 'utf8')).toBe('not code')
+    expect(existsSync(join(miniappDir(), 'node_modules', 'dep', 'index.js'))).toBe(true)
     await until(() => info()?.status, (s) => s === 'running')
     expect(await running()).toBe('v1')
 
     const after = rt.snapshots(ref)
     expect(after.find((s) => s.reason === 'before restore')).toBeDefined()
     rt.restoreVersion(ref, after.find((s) => s.reason === 'before restore')!.id)
-    expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v3')
+    expect(readFileSync(join(miniappDir(), 'version.txt'), 'utf8')).toBe('v3')
     expect(await running()).toBe('v3')
   })
 
@@ -144,7 +144,7 @@ describe('restore', () => {
     make()
     expect(await running()).toBe('v1')
     const good = rt.snapshots(ref)[0]!
-    writeFileSync(join(appDir(), MANIFEST_FILE), JSON.stringify(manifest({ server: { command: process.execPath, args: [APP, '--require-env'] } })))
+    writeFileSync(join(miniappDir(), MANIFEST_FILE), JSON.stringify(manifest({ server: { command: process.execPath, args: [MINIAPP, '--require-env'] } })))
     rt.refresh()
     for (let i = 0; i < 3; i++) await running()
     await until(() => info()?.status, (s) => s === 'failed')
@@ -175,8 +175,8 @@ describe('version records another build left (#384)', () => {
       put('v3', 'null')
       put('v4', JSON.stringify({ stamp: 's' }))
       put('v5', '{')
-      expect(new AppVersions(root).list('app').map((v) => v.id)).toEqual(['v2', 'v1'])
-      expect(new AppVersions(root).list('app')[0]).toEqual(newer)
+      expect(new MiniappVersions(root).list('app').map((v) => v.id)).toEqual(['v2', 'v1'])
+      expect(new MiniappVersions(root).list('app')[0]).toEqual(newer)
     } finally {
       await removeTree(root)
     }

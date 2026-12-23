@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { gridScreenAppKeys, projectScreenAppKeys, registerPinnedFrame, returnsToPanel, useStore, type PinnedView } from '../../store/store.js'
 import { type ExternalCatalogApp, useExternalApp, viewMustClose } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
-import { AppFrame, type AppFrameHandle, type AppFrameMessage } from '../miniapp-frame/MiniappFrame.jsx'
+import { MiniappFrame, type MiniappFrameHandle, type MiniappFrameMessage } from '../miniapp-frame/MiniappFrame.jsx'
 import { Button } from '../../components/Button.jsx'
 import { MiniappIcon } from '../../components/MiniappIcon.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
@@ -22,7 +22,7 @@ type Mode = 'full' | 'slot' | 'hidden'
 
 const OUT_OF_SIGHT = 'absolute inset-y-0 -left-[200vw] flex w-full min-h-0 min-w-0 flex-col'
 
-export function PinnedApps() {
+export function PinnedMiniapps() {
   const pinned = useStore((s) => s.pinnedViews)
   const showing = useStore((s) => s.view === 'app')
   const focusedKey = useStore((s) => (s.focusedApp ? appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) : null))
@@ -32,13 +32,13 @@ export function PinnedApps() {
   return (
     <div className={showing ? 'flex min-h-0 min-w-0 flex-1' : 'contents'} data-testid="pinned-apps">
       {pinned.map((pv) => (
-        <PinnedAppView key={pv.key} pv={pv} mode={modeOf(pv.key)} />
+        <PinnedMiniappView key={pv.key} pv={pv} mode={modeOf(pv.key)} />
       ))}
     </div>
   )
 }
 
-function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
+function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   const visible = mode === 'full'
   const section = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -61,7 +61,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     window.focus()
   }, [mode])
   const app = useExternalApp(pv.projectId, pv.appId)
-  const frame = useRef<AppFrameHandle>(null)
+  const frame = useRef<MiniappFrameHandle>(null)
   const start = useStore((s) => s.startPinnedView)
   const release = useStore((s) => s.releasePinnedView)
   const close = useStore((s) => s.closeApp)
@@ -253,9 +253,9 @@ function Body({
   app: ExternalCatalogApp | undefined
   pv: PinnedView
   held: boolean
-  frame: React.RefObject<AppFrameHandle | null>
+  frame: React.RefObject<MiniappFrameHandle | null>
   onRestart: () => void
-  onMessage: (m: AppFrameMessage) => Promise<boolean>
+  onMessage: (m: MiniappFrameMessage) => Promise<boolean>
 }) {
   const connection = useStore((s) => s.connection)
   const title = app?.title ?? pv.appId
@@ -280,7 +280,7 @@ function Body({
             <RestartButton onClick={onRestart} />
           </div>
         )}
-        <AppFrame
+        <MiniappFrame
           ref={frame}
           fill
           appId={pv.appId}

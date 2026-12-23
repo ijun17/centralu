@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeEach } from 'vitest'
 import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import {
   nextVersion,
 } from '../.centralu/apps/project-board/versions.mjs'
@@ -186,11 +186,11 @@ export function registryServer() {
 }
 export const published = (sha: string, names = REGISTRY_NAMES) => patchState((st) => (st.registry = Object.fromEntries(names.map((n) => [n, sha]))))
 
-export const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
-export const agent: AppCaller = { kind: 'session', sessionId: 's1' }
+export const ref: MiniappRef = { projectId: 'p1', appId: 'project-board' }
+export const agent: MiniappCaller = { kind: 'session', sessionId: 's1' }
 export let root = ''
 export let gitDirs: string[] = []
-export let rt: ExternalApps | null = null
+export let rt: Miniapps | null = null
 export let gh: FakeGh
 export let registry: { url: string; close: () => Promise<void> } | null = null
 let registryHold: Promise<void> | null = null
@@ -204,7 +204,7 @@ export function holdRegistry(hold: Promise<void> | null, asked: (() => void) | n
 export function runtime() {
   const projectPath = join(root, 'project')
   cpSync(APP, join(projectPath, '.centralu/apps/project-board'), { recursive: true })
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projectPath, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
@@ -216,7 +216,7 @@ export function runtime() {
 }
 
 type Answer = any
-export async function call(name: string, args: Record<string, unknown> = {}, caller: AppCaller = agent, signal?: AbortSignal) {
+export async function call(name: string, args: Record<string, unknown> = {}, caller: MiniappCaller = agent, signal?: AbortSignal) {
   const out = await rt!.call(ref, name, args, caller, signal ? { signal } : {})
   if (signal?.aborted) return { text: out.status, isError: true, data: { status: out.status } as Answer }
   if (!out.result) throw new Error(`${name} did not answer: ${out.status} ${out.error}`)

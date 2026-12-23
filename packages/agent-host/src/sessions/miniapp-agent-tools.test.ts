@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: BrokerWorld
 
 beforeEach(async () => {
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS })
 })
 afterEach(async () => {
   await w.dispose()
@@ -26,7 +26,7 @@ describe("the session a mini app's own agent runs in", () => {
   beforeEach(async () => {
     w.plant('notes', { agent: true })
     w.plant('helper', { agent: true })
-    await trustedProject(w.rpc, plantApp(`${w.root}/own`, 'mine'))
+    await trustedProject(w.rpc, plantMiniapp(`${w.root}/own`, 'mine'))
     w.rt.refresh()
   })
 
@@ -71,7 +71,7 @@ describe('a session such an agent asks for', () => {
   beforeEach(async () => {
     w.plant('notes', { agent: true })
     w.plant('helper', { agent: true })
-    await trustedProject(w.rpc, plantApp(`${w.root}/own`, 'mine'))
+    await trustedProject(w.rpc, plantMiniapp(`${w.root}/own`, 'mine'))
     w.rt.refresh()
     w.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
   })

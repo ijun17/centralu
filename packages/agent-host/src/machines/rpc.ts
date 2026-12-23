@@ -5,7 +5,7 @@ import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from '../mail/port.js'
 import type { UiPreferenceStore } from '../preferences/port.js'
-import type { AppsAcrossDoor } from '../miniapps/port.js'
+import type { MiniappsAcrossDoor } from '../miniapps/port.js'
 import type { MachinesPort } from './port.js'
 
 type MachinesContext = {
@@ -13,7 +13,7 @@ type MachinesContext = {
   machines?: MachinesPort
   hubs?: { offer(client: number, o: HubOffer): void; appsOn?(client: number): { id: string; name: string } | undefined }
   mailAcross?: Pick<MailAcross, 'hostId'>
-  appsAcross?: AppsAcrossDoor
+  appsAcross?: MiniappsAcrossDoor
 }
 
 const NO_MACHINES = 'Linked machines are unavailable on this host'

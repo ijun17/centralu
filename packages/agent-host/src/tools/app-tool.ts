@@ -20,12 +20,12 @@ async function findApps(args: { words?: string | string[]; miniapp?: string }, c
   await live?.ready?.()
   const own = live?.current() ?? []
   if (args.miniapp) {
-    const reached = ctx.appsModule.namedApp(own, args.miniapp) ?? (await attached(args.miniapp, ctx))
+    const reached = ctx.appsModule.namedMiniapp(own, args.miniapp) ?? (await attached(args.miniapp, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
     if (!entry || !live) return unusable('found', args.miniapp, reached, ctx)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
-    const here = ctx.appsModule.namedApp(own, args.miniapp) ? ' (this project)' : ''
+    const here = ctx.appsModule.namedMiniapp(own, args.miniapp) ? ' (this project)' : ''
     return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
       next: `${appCall('call', { miniapp: entry.name, tool: help ? 'help' : '…' })}.`,
     })
@@ -37,7 +37,7 @@ async function findApps(args: { words?: string | string[]; miniapp?: string }, c
     ...others.map((a) => ({ name: a.ref, what: [a.name, a.description].filter(Boolean).join(': '), where: a.project === null ? "the person's own" : `project ${a.project}${a.machine ? ` on ${a.machine}` : ''}` })),
   ]
   const listed = find(words, rows, (r) => [r.name, r.what, r.where])
-  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${ctx.appsModule.appsNotAsked(m.why)}.`) : [more.error]
+  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${ctx.appsModule.miniappsNotAsked(m.why)}.`) : [more.error]
   const [first] = listed
   if (!first) return toolDone(['No Centralu mini app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
   return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { miniapp: first.name })} lists its tools.` })
@@ -64,7 +64,7 @@ async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
   if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable, ctx) : r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
-  return ctx.appsModule.namedApp(now, app) ?? now.find((a) => a.server === r.server)
+  return ctx.appsModule.namedMiniapp(now, app) ?? now.find((a) => a.server === r.server)
 }
 
 async function unusable(verb: string, app: string, reached: { error: string } | object | undefined, ctx: ToolContext): Promise<ToolOutput> {
@@ -82,7 +82,7 @@ const stillRunningText = (waitMs: number, app: string, runId: string, runStatusT
 async function callApp(args: { miniapp: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
-  const reached = ctx.appsModule.namedApp(live?.current() ?? [], args.miniapp) ?? (await attached(args.miniapp, ctx))
+  const reached = ctx.appsModule.namedMiniapp(live?.current() ?? [], args.miniapp) ?? (await attached(args.miniapp, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
   if (!entry || !live) return unusable('called', args.miniapp, reached, ctx)
   const out = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
@@ -127,7 +127,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'guide',
     summary: 'how to build or change a mini app.',
     args: z.object({}),
-    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.appsModule.appPlaces()) }),
+    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.appsModule.miniappPlaces()) }),
   }),
   action({
     name: 'check',

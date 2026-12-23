@@ -6,7 +6,7 @@ import { realOs } from '../../os/real.js'
 import type { Os } from '../../os/port.js'
 import { VERSIONS_REL } from './versions.js'
 
-export async function carryAppFiles(dataRoot: string, fromKey: string, toKey: string, { os = realOs(), stepMs = CARRY_STEP_MS }: { os?: Os; stepMs?: number } = {}): Promise<void> {
+export async function carryMiniappFiles(dataRoot: string, fromKey: string, toKey: string, { os = realOs(), stepMs = CARRY_STEP_MS }: { os?: Os; stepMs?: number } = {}): Promise<void> {
   const copy = (from: string, to: string) => copyFolderOnce(os, stepMs, from, to)
   await copy(join(dataRoot, 'app-data', fromKey), join(dataRoot, 'app-data', toKey))
   for (const suffix of ['.log', '.log.1']) copyFileOnce(join(dataRoot, 'app-logs', fromKey + suffix), join(dataRoot, 'app-logs', toKey + suffix))

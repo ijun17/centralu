@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalAppInfo, NormalizedEvent, ToolName } from '@cc/protocol'
+import type { MiniappInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { onExternalAppListChanged, storeRunLedger, ExternalApps, SECRETS_FILE } from './miniapps/miniapps.test-helpers.js'
-import type { AppRef } from './miniapps/port.js'
-import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
+import { onMiniappListChanged, storeRunLedger, Miniapps, SECRETS_FILE } from './miniapps/miniapps.test-helpers.js'
+import type { MiniappRef } from './miniapps/port.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
@@ -19,15 +19,15 @@ let root = ''
 let dataRoot = ''
 let projRoot = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[] = []
 let broadcasts = 0
-let changedRefs: AppRef[] = []
+let changedRefs: MiniappRef[] = []
 let consoleText: string[] = []
 
-const ref: AppRef = { projectId: 'p1', appId: 'keys' }
-const info = () => (rt.list() as ExternalAppInfo[]).find((a) => a.appId === 'keys')!
+const ref: MiniappRef = { projectId: 'p1', appId: 'keys' }
+const info = () => (rt.list() as MiniappInfo[]).find((a) => a.appId === 'keys')!
 const setSecret = (name: string, value: string | null) => rpc('apps.setSecret', { appId: 'keys', projectId: 'p1', name, value })
 const envSeen = async () => {
   const out = await rt.call(ref, 'env', {}, { kind: 'session', sessionId: 's1' })
@@ -36,7 +36,7 @@ const envSeen = async () => {
 }
 
 function plant(args: string[], secrets = ['API_KEY']) {
-  plantApp(join(projRoot, ...PROJECT_APPS), 'keys', {
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'keys', {
     server: { command: process.execPath, args: [APP, '--env', 'API_KEY', ...args] },
     secrets,
   })
@@ -46,7 +46,7 @@ function make(timing: Record<string, number> = {}) {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   const mgr = testHost(store, adapters, (e) => events.push(e))
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -55,7 +55,7 @@ function make(timing: Record<string, number> = {}) {
     emitChanged: (r) => changedRefs.push(r),
   })
   rt.refresh()
-  onExternalAppListChanged(rt, () => {
+  onMiniappListChanged(rt, () => {
     broadcasts++
     events.push({ type: 'external_apps_changed' })
   })

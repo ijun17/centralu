@@ -11,7 +11,7 @@ import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { AppAccess, AppCallTexts, AppRef, AppSessionKey, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../miniapps/port.js'
+import type { MiniappAccess, MiniappCallTexts, MiniappRef, MiniappSessionKey, AttachTexts, BrokerHost, Miniapps, LinkedApprove, SessionMiniappsHub } from '../miniapps/port.js'
 import { later } from '../kernel/later.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
@@ -23,7 +23,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 const onlyMiniappKey = (sessionId: string) => `only_miniapp:${sessionId}`
 const OnlyMiniapp = z.object({ projectId: z.string().nullable(), appId: z.string() })
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: MiniappCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost
 
 export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
@@ -43,8 +43,8 @@ export class SessionAppWiring {
   }
 
   readonly startTexts: MiniappStartTexts
-  appsHub: SessionAppsHub | null = null
-  appAccess: AppAccess | null = null
+  appsHub: SessionMiniappsHub | null = null
+  appAccess: MiniappAccess | null = null
 
   private brokerHost(): BrokerHost {
     return {
@@ -80,11 +80,11 @@ export class SessionAppWiring {
     this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
-  attachRuntime(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
+  attachRuntime(rt: Miniapps, opts?: Omit<ConstructorParameters<typeof SessionMiniappsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     const settings = this.host.store.settings
-    this.appsHub = new (this.modules().apps.SessionAppsHub)(rt, {
+    this.appsHub = new (this.modules().apps.SessionMiniappsHub)(rt, {
       ...opts,
       linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
@@ -95,10 +95,10 @@ export class SessionAppWiring {
       },
       names: {
         load: (id) => {
-          const raw = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`))
+          const raw = parseJson(settings.appSetting(`${this.modules().apps.MINIAPP_NAMES_PREFIX}${id}`))
           return isObj(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
         },
-        save: (id, names) => settings.setAppSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
+        save: (id, names) => settings.setAppSetting(`${this.modules().apps.MINIAPP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
       },
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
@@ -106,7 +106,7 @@ export class SessionAppWiring {
         allowed: (session, app) => this.own().tools.roleOf(session.id) !== null && (this.appAccess?.allowed(session, app) ?? false),
       },
     })
-    this.appAccess = new (this.modules().apps.AppAccess)({
+    this.appAccess = new (this.modules().apps.MiniappAccess)({
       texts: this.host.attachTexts,
       trustGate: (...a) => this.modules().projects.registry.trustGate(...a),
       hub: this.appsHub,
@@ -126,13 +126,13 @@ export class SessionAppWiring {
     this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[mini apps] moving approved MCP servers into root mini apps failed: ${errorMessage(err)}`))
   }
 
-  appReach(sessionId: string, ref: AppRef): AppReach {
+  appReach(sessionId: string, ref: MiniappRef): AppReach {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
     return this.appsHub.reach(this.keyOf(m), ref)
   }
 
-  sessionAppsHub(): SessionAppsHub | null {
+  sessionAppsHub(): SessionMiniappsHub | null {
     return this.appsHub
   }
 
@@ -153,7 +153,7 @@ export class SessionAppWiring {
     const key = `${ROOT_APPS_NOTICE_PREFIX}${sessionId}`
     if (settings.appSetting(key) !== null) return null
     settings.setAppSetting(key, '1')
-    const book = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${sessionId}`))
+    const book = parseJson(settings.appSetting(`${this.modules().apps.MINIAPP_NAMES_PREFIX}${sessionId}`))
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
@@ -164,12 +164,12 @@ export class SessionAppWiring {
     return this.appsHub?.attach(this.keyOf(m)) ?? undefined
   }
 
-  private keyOf(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): AppSessionKey {
+  private keyOf(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): MiniappSessionKey {
     const only = this.isAppAgentSession(m) && m.appId ? { projectId: m.projectId, appId: m.appId } : this.inheritedOnly(m.id)
     return { id: m.id, kind: m.kind, projectId: m.projectId, ...(only ? { only } : {}) }
   }
 
-  private inheritedOnly(sessionId: string): AppRef | undefined {
+  private inheritedOnly(sessionId: string): MiniappRef | undefined {
     return OnlyMiniapp.safeParse(tryParseJson(this.host.store.settings.appSetting(onlyMiniappKey(sessionId)) ?? '')).data
   }
 

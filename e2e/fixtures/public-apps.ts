@@ -4,19 +4,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ExternalAppInfo, NormalizedEvent } from '@cc/protocol'
+import type { MiniappInfo, NormalizedEvent } from '@cc/protocol'
 import { runtimeViewSource } from '../../packages/agent-host/src/miniapps/views/miniapp-view-source.js'
 import {
-  ExternalApps,
+  Miniapps,
   resultText,
-  type AppCallOutcome,
-  type AppRef,
-  type AppRunRow,
+  type MiniappCallOutcome,
+  type MiniappRef,
+  type MiniappRunRow,
   type RunLedger,
 } from '../../packages/agent-host/src/miniapps/runtime/runtime.js'
 import { MANIFEST_FILE } from '../../packages/agent-host/src/miniapps/rules/manifest.js'
 import { InlineViews } from '../../packages/agent-host/src/miniapps/views/inline-views.js'
-import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/miniapps/reach/session-miniapps.js'
+import { SessionMiniappsHub, type SessionMiniappAttachment } from '../../packages/agent-host/src/miniapps/reach/session-miniapps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
 import type { ViewHost } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { startViewServer } from './view-server.js'
@@ -105,18 +105,18 @@ function wrapperManifest(app: PublicApp, pkgDir: string): Record<string, unknown
   }
 }
 
-export type Run = AppRunRow
-export type ToolResult = NonNullable<AppCallOutcome['result']>
+export type Run = MiniappRunRow
+export type ToolResult = NonNullable<MiniappCallOutcome['result']>
 
 export type PublicAppsHost = {
   views: ViewHost
-  runtime: ExternalApps
+  runtime: Miniapps
   useProject(projectId: string): void
-  list(): ExternalAppInfo[]
-  session(sessionId: string, projectId: string): SessionAppAttachment
-  callAsView(ref: AppRef, tool: string, args: Record<string, unknown>): Promise<ToolResult>
+  list(): MiniappInfo[]
+  session(sessionId: string, projectId: string): SessionMiniappAttachment
+  callAsView(ref: MiniappRef, tool: string, args: Record<string, unknown>): Promise<ToolResult>
   forwardTo(send: ((e: NormalizedEvent) => Promise<unknown>) | null): void
-  runs(ref: AppRef): Run[]
+  runs(ref: MiniappRef): Run[]
   close(): Promise<void>
 }
 
@@ -156,7 +156,7 @@ export async function startPublicAppsHost(apps: readonly PublicApp[]): Promise<P
   }
 
   let project: { id: string; path: string; trusted: boolean } | null = null
-  const runtime = new ExternalApps({
+  const runtime = new Miniapps({
     projects: () => (project ? [project] : []),
     dataRoot,
     reservedIds: ['control'],
@@ -166,7 +166,7 @@ export async function startPublicAppsHost(apps: readonly PublicApp[]): Promise<P
 
   const server = await startViewServer(runtimeViewSource(runtime))
   const { views } = server
-  const hub = new SessionAppsHub(runtime, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
+  const hub = new SessionMiniappsHub(runtime, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
   let send: ((e: NormalizedEvent) => Promise<unknown>) | null = null
   let queue: Promise<unknown> = Promise.resolve()
   const inline = new InlineViews({

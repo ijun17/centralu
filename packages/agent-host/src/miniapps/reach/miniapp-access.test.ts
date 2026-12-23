@@ -3,30 +3,30 @@ import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as kit from '../runtime/test-helpers.js'
 import { MANIFEST_FILE } from '../rules/manifest.js'
-import { AppAccess, type AppAccessStore } from './miniapp-access.js'
+import { MiniappAccess, type MiniappAccessStore } from './miniapp-access.js'
 import type { Obj } from '../../kernel/json-value.js'
-import { SessionAppsHub, type AppSessionKey } from './session-miniapps.js'
+import { SessionMiniappsHub, type MiniappSessionKey } from './session-miniapps.js'
 import { attachWorld, type AttachWorld } from './session-miniapps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 
 let w: AttachWorld
-let hub: SessionAppsHub
-let access: AppAccess
+let hub: SessionMiniappsHub
+let access: MiniappAccess
 const projects = [
   { id: 'p1', name: 'Alpha', trusted: true },
   { id: 'p2', name: 'Beta', trusted: true },
 ]
-const sessions = new Map<string, AppSessionKey>()
+const sessions = new Map<string, MiniappSessionKey>()
 
-const session = (id: string, projectId: string | null): AppSessionKey => {
-  const key: AppSessionKey = { id, kind: 'worker', projectId }
+const session = (id: string, projectId: string | null): MiniappSessionKey => {
+  const key: MiniappSessionKey = { id, kind: 'worker', projectId }
   sessions.set(id, key)
   return key
 }
 
-function newAccess(boundaryOpen?: () => boolean): AppAccess {
-  const store: AppAccessStore = {
+function newAccess(boundaryOpen?: () => boolean): MiniappAccess {
+  const store: MiniappAccessStore = {
     settings: {
       appSetting: (k) => w.store.settings.appSetting(k),
       setAppSetting: (k, v) => w.store.settings.setAppSetting(k, v),
@@ -34,7 +34,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
       list: <T extends object>(key: string, has: (x: Obj) => boolean) => w.store.settings.list<T>(key, has),
     },
   }
-  return new AppAccess({
+  return new MiniappAccess({
     hub,
     texts: ATTACH_TEXTS,
     store,
@@ -56,7 +56,7 @@ beforeEach(() => {
   w.plant('itself', 'helper')
   w.rt.refresh()
   sessions.clear()
-  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+  hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
     toolListWaitMs: 10_000,
     callJoinWaitMs: 300,
     onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) },
@@ -242,7 +242,7 @@ describe('a project that is an app (#1141)', () => {
     w.rt.refresh()
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 300,
       onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) },
@@ -251,7 +251,7 @@ describe('a project that is an app (#1141)', () => {
     session('w1', 'p1')
     expect(refs('w1')).toEqual(['helper'])
     expect(await access.attach('w1', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
-    const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
+    const assistant: MiniappSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
     expect(refs('o')).toEqual(['helper'])
     expect(await access.attach('o', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
@@ -286,7 +286,7 @@ describe('a project that is an app (#1141)', () => {
     w.plantRoot('p1', 'kit')
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
-    const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
+    const assistant: MiniappSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
     expect(hub.refsFor(assistant)).toEqual([])
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kit' })).toEqual({ reachable: true })
@@ -310,7 +310,7 @@ describe('stable app names (#1141)', () => {
     const projectName = (id: string) => projects.find((p) => p.id === id)?.name
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 300,
       names,
@@ -318,7 +318,7 @@ describe('stable app names (#1141)', () => {
       onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) },
     })
     access = newAccess()
-    const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
+    const assistant: MiniappSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
@@ -330,7 +330,7 @@ describe('stable app names (#1141)', () => {
     w.rt.refresh()
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
-    const next = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
+    const next = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
     expect(Object.fromEntries(next.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-kit': 'p2', 'app-kit-2': 'p1' })
     next.dispose()
   })
@@ -341,7 +341,7 @@ describe('stable app names (#1141)', () => {
     projects[1]!.name = 'A project whose name goes on and on'
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       projectName: (pid) => projects.find((p) => p.id === pid)?.name,
       onDemand: { attached: (sid) => access.attached(sid), allowed: (s, a) => access.allowed(s, a) },
     })
@@ -350,7 +350,7 @@ describe('stable app names (#1141)', () => {
       w.plantRoot('p1', id)
       w.plantRoot('p2', id)
       w.rt.refresh()
-      const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
+      const assistant: MiniappSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
       sessions.set('o', assistant)
       expect(await access.attach('o', `Alpha/${id}`)).toMatchObject({ ok: true })
       expect(await access.attach('o', `A project whose name goes on and on/${id}`)).toMatchObject({ ok: true })

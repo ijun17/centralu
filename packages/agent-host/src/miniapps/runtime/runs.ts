@@ -8,7 +8,7 @@ export const RUN_RETENTION_MS = 30 * DAY_MS
 const FAILURES_KEPT = 20
 const SUMMARY_CHARS = 200
 
-export type AppRunRow = {
+export type MiniappRunRow = {
   id: string
   projectId: string | null
   appId: string
@@ -28,7 +28,7 @@ export type AppRunRow = {
 
 export type AgentTokens = NonNullable<AgentUse['tokens']>
 
-export type AppRunListed = Omit<AppRunRow, 'callerKind' | 'status' | 'kind'> & {
+export type MiniappRunListed = Omit<MiniappRunRow, 'callerKind' | 'status' | 'kind'> & {
   callerKind: string
   status: string
   kind: string
@@ -42,11 +42,11 @@ export type AgentRunKept = { request: string; answer: string | null; output: str
 export type { AgentUse }
 
 export type RunLedger = {
-  begin(row: AppRunRow): void
-  end(id: string, end: { status: AppRunRow['status']; durationMs: number; error: string | null; tokens?: AgentTokens | null; agent?: AgentRunKept | null }): void
+  begin(row: MiniappRunRow): void
+  end(id: string, end: { status: MiniappRunRow['status']; durationMs: number; error: string | null; tokens?: AgentTokens | null; agent?: AgentRunKept | null }): void
   link(id: string, sessionId: string): void
   keepFailure(f: { runId: string; projectId: string | null; appId: string; args: string; result: string | null; createdAt: number }, keep: number): void
-  list(projectId: string | null, appId: string, limit: number): AppRunListed[]
+  list(projectId: string | null, appId: string, limit: number): MiniappRunListed[]
   agentUse(projectId: string | null, appId: string, since: number): AgentUse
   prune(before: number): number
   settleUnfinished(error: string): number
@@ -89,7 +89,7 @@ export class RunRow {
 
   constructor(
     private ledger: RunLedger | null,
-    private head: Pick<AppRunRow, 'id' | 'projectId' | 'appId' | 'kind' | 'tool' | 'callerKind' | 'callerSessionId' | 'parentRunId' | 'createdAt'>,
+    private head: Pick<MiniappRunRow, 'id' | 'projectId' | 'appId' | 'kind' | 'tool' | 'callerKind' | 'callerSessionId' | 'parentRunId' | 'createdAt'>,
     private args: unknown,
     private redact: (text: string) => string,
   ) {
@@ -119,7 +119,7 @@ export class RunRow {
     return (this.described ?? describeArgs(this.args, this.redact)).summary
   }
 
-  close(status: Exclude<AppRunRow['status'], 'running'>, error: string | null, result: CallToolResult | null = null): void {
+  close(status: Exclude<MiniappRunRow['status'], 'running'>, error: string | null, result: CallToolResult | null = null): void {
     if (this.closed || !this.ledger) return
     this.closed = true
     this.open()

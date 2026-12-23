@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import type { AppRef, OriginMode, ViewSource } from '../../packages/agent-host/src/miniapps/views/view-host.js'
+import type { MiniappRef, OriginMode, ViewSource } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/miniapps/views/view-document.js'
 import { startViewServer, type ViewServer } from './view-server.js'
 
@@ -96,7 +96,7 @@ export function appScreenHtml(appDir: URL, fill: Record<string, string> = {}): s
 
 type Served = { html: string }
 
-export type FixtureHost = ViewServer & { open(app: AppRef, uri: string): string }
+export type FixtureHost = ViewServer & { open(app: MiniappRef, uri: string): string }
 
 export async function startFixtureHost(docs: Record<string, Served>): Promise<FixtureHost> {
   const source: ViewSource = {

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import * as kit from '../../miniapps/runtime/test-helpers.js'
-import { SessionAppsHub } from '../../miniapps/miniapps.test-helpers.js'
-import type { AppSessionKey } from '../../miniapps/port.js'
+import { SessionMiniappsHub } from '../../miniapps/miniapps.test-helpers.js'
+import type { MiniappSessionKey } from '../../miniapps/port.js'
 import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
@@ -42,16 +42,16 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importActual) => ({
 const { ClaudeAdapter } = await import('./index.js')
 
 let w: AttachWorld
-let hub: SessionAppsHub
+let hub: SessionMiniappsHub
 let handle: SessionHandle | null = null
 
-const WORKER: AppSessionKey = { id: 'claude-s1', kind: 'worker', projectId: 'p1' }
+const WORKER: MiniappSessionKey = { id: 'claude-s1', kind: 'worker', projectId: 'p1' }
 const servers = () => (captured.options?.mcpServers ?? {}) as Record<string, { type?: string; name?: string; instance?: unknown }>
 
 let notices: string[] = []
 let toolCalls: string[] = []
 
-async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) {
+async function start(key: MiniappSessionKey, over: Partial<CreateSessionOpts> = {}) {
   notices = []
   toolCalls = []
   const centraluTools = toolCallsOver(
@@ -104,7 +104,7 @@ beforeEach(() => {
   w.plant('p1', 'tasks')
   w.plant('itself', 'helper')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {

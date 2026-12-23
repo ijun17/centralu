@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps, appTemplateDir } from '../miniapps/miniapps.test-helpers.js'
-import { scaffoldApp } from '../miniapps/runtime/miniapp-template.test-helpers.js'
+import { Miniapps, miniappTemplateDir } from '../miniapps/miniapps.test-helpers.js'
+import { scaffoldMiniapp } from '../miniapps/runtime/miniapp-template.test-helpers.js'
 import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -47,7 +47,7 @@ let repo = ''
 let dataRoot = ''
 let appsFolder = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let claude: FakeAdapter
 let codex: FakeAdapter
 let mgr: TestHost
@@ -70,7 +70,7 @@ beforeEach(async () => {
   ])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: namedFolder(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
@@ -90,7 +90,7 @@ afterEach(async () => {
 })
 
 function projectApp(id: string): void {
-  scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} mini app` })
+  scaffoldMiniapp(miniappTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} mini app` })
   rt.refresh()
 }
 

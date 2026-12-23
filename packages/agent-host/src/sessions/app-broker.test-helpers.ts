@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storeRunLedger, ExternalApps, appNameOf, wireResources, wireUsedIn } from '../miniapps/miniapps.test-helpers.js'
+import { storeRunLedger, Miniapps, miniappNameOf, wireResources, wireUsedIn } from '../miniapps/miniapps.test-helpers.js'
 import type { RuntimeTiming } from '../miniapps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { FIXTURE_APP, type PlantKit } from '../miniapps/reach/session-miniapps.test-helpers.js'
+import { FIXTURE_MINIAPP, type PlantKit } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 
@@ -124,7 +124,7 @@ export type BrokerWorld = {
   repo: string
   dataRoot: string
   store: Store
-  rt: ExternalApps
+  rt: Miniapps
   usedIn: ReturnType<typeof wireUsedIn>
   claude: FakeAdapter
   codex: FakeAdapter
@@ -182,7 +182,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   const usedIn = wireUsedIn(store.settings)
-  const rt = new ExternalApps({
+  const rt = new Miniapps({
     usedIn,
     resources: wireResources({ reader: mgr.appsModule.sessions.reader, usedIn }),
     projects: () => store.projects.projectRoots(),
@@ -213,15 +213,15 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     events,
     projectId,
     plant(id, uses) {
-      return kit.plantApp(join(repo, ...kit.PROJECT_APPS), id, {
-        server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'mediation'] },
+      return kit.plantMiniapp(join(repo, ...kit.PROJECT_MINIAPPS), id, {
+        server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'mediation'] },
         uses,
       })
     },
-    plantHooks(id, hook, points, folder = join(repo, ...kit.PROJECT_APPS)) {
-      kit.plantApp(folder, id, {
+    plantHooks(id, hook, points, folder = join(repo, ...kit.PROJECT_MINIAPPS)) {
+      kit.plantMiniapp(folder, id, {
         name: id[0]!.toUpperCase() + id.slice(1),
-        server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'hooks', '--hook', hook, '--log', join(root, `${id}.jsonl`), '--dead-if', join(root, `${id}.dead`)] },
+        server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'hooks', '--hook', hook, '--log', join(root, `${id}.jsonl`), '--dead-if', join(root, `${id}.dead`)] },
         uses: { hooks: Object.fromEntries(points.map((p) => [p, 'on_hook'])) },
       })
       rt.refresh()
@@ -232,7 +232,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { t: string }) : []
     },
     appCall(session, server, tool, args, opts = {}) {
-      const start = `${appNameOf(server)}: ${tool} `
+      const start = `${miniappNameOf(server)}: ${tool} `
       const open = openCalls.get(session.id) ?? []
       openCalls.set(session.id, open)
       open.push(start)

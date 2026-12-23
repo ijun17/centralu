@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppCaller, type AppRef } from '../runtime/runtime.js'
-import { PROJECT_APPS, fakeBrokerHost, fakeResources, memoryLedger, plantApp } from '../runtime/test-helpers.js'
+import { Miniapps, type MiniappCaller, type MiniappRef } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, fakeResources, memoryLedger, plantMiniapp } from '../runtime/test-helpers.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -9,20 +9,20 @@ const { join } = paths.path
 const FIXTURE = paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
-let rt: ExternalApps
+let rt: Miniapps
 
 const plant = (id: string, uses: Record<string, unknown>) =>
-  plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: env.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
-const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
+  plantMiniapp(join(root, 'p1', ...PROJECT_MINIAPPS), id, { server: { command: env.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
+const SESSION: MiniappCaller = { kind: 'session', sessionId: 's1' }
 
-const ask = async (appId: string, tool: string, args: Record<string, unknown>, caller: AppCaller = SESSION, extra: Record<string, unknown> = {}) => {
+const ask = async (appId: string, tool: string, args: Record<string, unknown>, caller: MiniappCaller = SESSION, extra: Record<string, unknown> = {}) => {
   const out = await rt.call(ref(appId), 'ask_broker', { mode: 'run', tool, args, ...extra }, caller)
   return out.result!.structuredContent as { isError: boolean; text: string; structured: unknown }
 }
 
 const make = () => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
