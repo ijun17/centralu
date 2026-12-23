@@ -104,25 +104,42 @@ test('A mail answered in the Inbox closes its choices in the conversation (#2985
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
 })
 
-const LONG = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the draft`)
+const LONG = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the draft`)
 for (const [what, body] of [
   ['paragraphs', LONG.join('\n\n')],
   ['a table', `| Part | State |\n| --- | --- |\n${LONG.map((l) => `| ${l} | done |`).join('\n')}`],
 ] as const) {
-  test(`A long mail of ${what} is cut in its bubble, and Show all opens the rest (#2985)`, async ({ page }) => {
-    const { other, sid } = await twoSessions(page)
-    const id = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body, needsReply: false })
-    const short = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'One line.', needsReply: false })
-    await mailLine(page, sid, [id, short])
-    await expect(bubble(page, short).getByTestId('mail-line-all')).toHaveCount(0)
-    const text = bubble(page, id).getByTestId('mail-line-body')
-    const lines = () => text.evaluate((el) => el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight))
-    await expect(bubble(page, id).getByTestId('mail-line-all')).toBeVisible()
-    expect(await lines()).toBeLessThanOrEqual(9.01)
-    await bubble(page, id).getByTestId('mail-line-all').click()
-    await expect(bubble(page, id).getByTestId('mail-line-all')).toHaveCount(0)
-    await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
-    expect(await lines()).toBeGreaterThan(10)
+  test(`A long mail of ${what} to or from the person stands whole in the conversation, with no button to open the rest (#3013)`, async ({ page }) => {
+    const { sid } = await twoSessions(page)
+    const toPerson = await seed(page, { from: party(sid, 'this'), body, needsReply: false })
+    const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body, needsReply: false })
+    await mailLine(page, sid, [toPerson], true)
+    await mailLine(page, sid, [fromPerson])
+    for (const id of [toPerson, fromPerson]) {
+      const text = bubble(page, id).getByTestId('mail-line-body')
+      await expect(text).toContainText('Line 40 of the draft')
+      expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+      expect(await text.evaluate((el) => el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight))).toBeGreaterThan(30)
+      await expect(bubble(page, id).getByRole('button', { name: 'Show all' })).toHaveCount(0)
+    }
+  })
+}
+
+for (const width of [1280, 360]) {
+  test(`At ${width} px a mail to the person is as wide as the agent's message, its choices too, and the person's own mail as wide as their messages (#3013)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    const { sid } = await twoSessions(page)
+    const words = 'A sentence long enough to fill the whole line of any bubble in this window. '.repeat(4)
+    const toPerson = await seed(page, { from: party(sid, 'this'), body: 'Which one?', choices: ['main', 'release'] })
+    const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: words, needsReply: false })
+    await page.evaluate(([s, text]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text }), [sid, words] as const)
+    await mailLine(page, sid, [toPerson], true)
+    await mailLine(page, sid, [fromPerson])
+    const wide = (at: ReturnType<Page['locator']>) => at.evaluate((el) => el.getBoundingClientRect().width)
+    const agents = await wide(page.locator('[data-bubble]').last())
+    expect(Math.abs((await wide(bubble(page, toPerson).locator('[data-mail-by]'))) - agents)).toBeLessThan(1)
+    expect(Math.abs((await wide(page.getByTestId(`mail-ask-choices-${toPerson}`))) - agents)).toBeLessThan(1)
+    expect(Math.abs((await wide(bubble(page, fromPerson).locator('[data-mail-by]'))) - agents * 0.75)).toBeLessThan(2)
   })
 }
 
