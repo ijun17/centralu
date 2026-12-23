@@ -57,6 +57,11 @@ export function registerPinnedFrame(key: string, frame: InlineFrame): () => void
   }
 }
 
+function withPinnedView(views: PinnedView[], key: string, projectId: string, appId: string): PinnedView[] {
+  if (views.some((p) => p.key === key)) return views
+  return [...views, { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null }]
+}
+
 const AUTO_RELOADS = 3
 const AUTO_RELOAD_WINDOW_MS = 60_000
 const autoReloads = reloadBudget(AUTO_RELOADS, AUTO_RELOAD_WINDOW_MS)
@@ -321,36 +326,19 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       overlay: null,
       introSeen: true,
       focusedProjectId: projectId,
-      pinnedViews: s.pinnedViews.some((p) => p.key === key)
-        ? s.pinnedViews
-        : [
-            ...s.pinnedViews,
-            { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-          ],
+      pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId),
     }))
     get().saveWorkspace()
   },
 
   ensurePinnedView(projectId, appId) {
     const key = appKeyOf(projectId, appId)
-    if (get().pinnedViews.some((p) => p.key === key)) return
-    set((s) => ({
-      pinnedViews: [
-        ...s.pinnedViews,
-        { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-      ],
-    }))
+    set((s) => ({ pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId) }))
   },
 
   ensureGridAppView(projectId, appId) {
     const key = gridAppViewKey(projectId, appId)
-    if (get().pinnedViews.some((p) => p.key === key)) return
-    set((s) => ({
-      pinnedViews: [
-        ...s.pinnedViews,
-        { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-      ],
-    }))
+    set((s) => ({ pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId) }))
   },
 
   async dismissPinnedView(key) {
