@@ -16,6 +16,8 @@ test('a host request names what goes and who asked, and Allow answers it', async
   await expect(card).toBeVisible()
   await expect(page.getByTestId('host-request-detail')).toHaveText(QUESTION)
   await expect(page.getByTestId('host-request-from')).toContainText('"host-rpc"')
+  await expect(page.getByTestId('host-request-allow')).toHaveCSS('border-top-width', '0px')
+  await expect(page.getByTestId('host-request-deny')).toHaveCSS('border-top-width', '0px')
   await page.getByTestId('host-request-allow').click()
   await expect(card).toBeHidden()
   expect(await answers(page)).toEqual([{ requestId: id, decision: 'allow' }])

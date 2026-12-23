@@ -52,10 +52,10 @@ export function HostRequestCards() {
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>
         <WaitingFooter>
-          <Button shape="pill" onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
+          <Button shape="answer" onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
             Allow
           </Button>
-          <Button shape="pill" onClick={() => answer('deny')} disabled={!live} data-testid="host-request-deny">
+          <Button shape="answer" onClick={() => answer('deny')} disabled={!live} data-testid="host-request-deny">
             Deny
           </Button>
           {more > 0 && (
