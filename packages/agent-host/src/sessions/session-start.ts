@@ -1,6 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import { hookSession, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
+import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './session-core.js'
@@ -40,7 +40,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
-  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'startTexts'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'sendFirst' | 'settleState'>
@@ -198,7 +198,9 @@ export class SessionStarts {
     start.row = info
     this.own().apps.inheritOnly(id, limitedBy)
     try {
-      this.own().apps.startTexts.keep(id, await this.startTexts(info, params))
+      const { parts, late } = await this.startTexts(info, params)
+      this.own().apps.startTexts.keep(id, parts)
+      this.own().apps.lateTexts.wait(id, late, { project: info.projectId, hadInput: false })
       stillWanted()
       if (params.handoff?.fromSessionId) this.own().apps.appAccess?.carry(params.handoff.fromSessionId, id)
       const noCodeIntelligence = codeIntelligenceOff({
@@ -334,18 +336,18 @@ export class SessionStarts {
     return info
   }
 
-  private async startTexts(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
-    if (params.fromHub?.startTexts) return params.fromHub.startTexts
-    const parts = params.startTexts ?? (await this.askedAtStart(info, params))
-    return parts.filter((p) => this.host.hookOn('session.start', p.miniapp, info.projectId))
+  private async startTexts(info: SessionInfo, params: NewSession): Promise<Pick<HookAnswer, 'parts' | 'late'>> {
+    if (params.fromHub?.startTexts) return { parts: params.fromHub.startTexts, late: [] }
+    const { parts, late } = params.startTexts ? { parts: params.startTexts, late: [] } : await this.askedAtStart(info, params)
+    return { parts: parts.filter((p) => this.host.hookOn('session.start', p.miniapp, info.projectId)), late }
   }
 
-  private async askedAtStart(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
+  private async askedAtStart(info: SessionInfo, params: NewSession): Promise<Pick<HookAnswer, 'parts' | 'late'>> {
     const assistant = params.handedOffBy ? (params.initialFrom?.sessionId ?? null) : null
     const by = params.appId ? 'miniapp' : params.fromHub || assistant ? 'agent' : 'person'
     const said = await this.host.hook('session.start', hookSession(info), { by, askedBy: assistant ?? info.askedBy ?? null, worktree: info.worktree != null, machine: null })
     if (said?.refused) throw new Error(said.refused)
-    return said?.parts ?? []
+    return said ?? { parts: [], late: [] }
   }
 
   private async bringUp(m: SessionInfo, how: BringUp): Promise<SessionHandle> {

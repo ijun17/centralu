@@ -1,5 +1,5 @@
 export type { AskChange } from './change-card.js'
-export type { MiniappHookPort, HookAnswer, HookGiven, HookPart, HookPort, HookSession } from './hooks.js'
+export type { MiniappHookPort, HookAnswer, HookGiven, HookLate, HookPart, HookPort, HookSession } from './hooks.js'
 export type { MiniappStartTexts } from './miniapp-start-texts.js'
 export type { HostTenure } from './host-tenure.js'
 export type { StopWhy } from './interruptions.js'

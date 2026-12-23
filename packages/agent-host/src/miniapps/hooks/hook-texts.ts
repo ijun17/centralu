@@ -4,4 +4,8 @@ export const refusedText = (miniapp: string, reason: string): string => `the min
 
 export const missedText = (miniapp: string): string => `The mini app "${miniapp}" did not answer in time, so it was not asked.`
 
+export const lateText = (miniapp: string, text: string): string => `the mini app "${miniapp}" answered late. This is its text for your start.\n\n${labeled(miniapp, text)}`
+
+export const unreachedText = (miniapp: string): string => `the mini app "${miniapp}" could not be reached. You started without its text.`
+
 export const offText = (miniapp: string): string => `the mini app "${miniapp}" no longer adds to this project; what it added at your start no longer applies.`

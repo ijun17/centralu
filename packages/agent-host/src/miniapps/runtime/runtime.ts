@@ -227,12 +227,12 @@ export class Miniapps {
     return out
   }
 
-  hooksAt(point: HookPoint): MiniappHook[] {
+  hooksAt(point: HookPoint, opts: { fresh?: boolean } = {}): MiniappHook[] {
     const hooked: MiniappHook[] = []
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) {
         const tool = e.manifest?.uses.hooks?.[point]
-        if (e.manifest && tool !== undefined && !this.blocker(e)) hooked.push({ miniapp: miniappOf(e), name: e.manifest.name, tool })
+        if (e.manifest && tool !== undefined && !this.blocker(e, opts)) hooked.push({ miniapp: miniappOf(e), name: e.manifest.name, tool })
       }
     }
     return hooked

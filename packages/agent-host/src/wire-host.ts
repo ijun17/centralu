@@ -1,5 +1,5 @@
 import { appKeyOf } from '@cc/protocol'
-import { wire as wireMiniappHooks } from './miniapps/hooks/index.js'
+import { wire as wireMiniappHooks, type MiniappHooks } from './miniapps/hooks/index.js'
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
 import { wire as wireApps, type HostMiniapps } from './miniapps/index.js'
@@ -139,11 +139,12 @@ export function wireHost(deps: HostDeps): Host {
 
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostMiniapps }
 
-export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostMiniapps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
+export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostMiniapps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): MiniappHooks {
   const hooks = wireMiniappHooks({ miniapps: externalApps, usedIn })
   late.hooks.set(hooks)
   usedIn.onChanged(({ miniapp, removed }) => host.apps.startTexts.withdraw(appKeyOf(miniapp), removed, hooks.offText))
   host.apps.startTexts.followTrust(hooks.offText)
+  return hooks
 }
 
 export function hostLater(): HostDeps['late'] {

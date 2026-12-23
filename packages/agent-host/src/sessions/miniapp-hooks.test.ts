@@ -9,7 +9,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 const root = tempRoot('cc-miniapp-hooks-')
 afterAll(() => removeTree(root))
 
-const says = (text: string): HookAnswer => ({ parts: [{ miniapp: 'p1/memory', name: 'Memory', text }], refused: null, missed: [] })
+const says = (text: string): HookAnswer => ({ parts: [{ miniapp: 'p1/memory', name: 'Memory', text }], refused: null, missed: [], late: [] })
 const offText = (name: string) => `${name} is off.`
 const OFF = '[Centralu] Notice: Memory is off.'
 
@@ -90,7 +90,7 @@ describe('what a mini app adds at a start', () => {
     const { id } = await start({ fromHub: { callerPreset: 'ask' } })
     expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: null }])
     expect(kept(id)).not.toBeNull()
-    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [] })
+    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [], late: [] })
     await expect(start({ fromHub: { callerPreset: 'ask' } })).rejects.toThrow('Could not start claude session: the mini app "Queue" said: full')
     expect(w.mgr.table.listSessions()).toHaveLength(1)
   })
@@ -199,7 +199,7 @@ describe('the first message of a session that was handed off', () => {
     expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: 'the-assistant' }])
     await heir()
     expect(at('session.start').map((a) => a.given)[1]).toMatchObject({ by: 'person', askedBy: null })
-    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [] })
+    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [], late: [] })
     await expect(heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })).rejects.toThrow('the mini app "Queue" said: full')
   })
 })
@@ -288,7 +288,7 @@ describe('what a mini app adds to a turn', () => {
   it("comes after the person's words in a tool that does not, and they are not stamped human", async () => {
     const { id } = await start()
     await w.rpc('agents.send', { sessionId: id, text: 'hello' })
-    answer = () => Promise.resolve({ parts: [], refused: null, missed: [] })
+    answer = () => Promise.resolve({ parts: [], refused: null, missed: [], late: [] })
     await w.rpc('agents.send', { sessionId: id, text: 'again' })
     expect(w.adapter.last!.sent).toEqual(['hello\n\nnote at turn.start', 'again'])
     expect(w.adapter.last!.origins).toEqual([undefined, { kind: 'human' }])

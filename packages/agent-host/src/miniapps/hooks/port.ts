@@ -9,4 +9,5 @@ export type HooksDeps = {
 
 export type MiniappHooks = MiniappHookPort & {
   readonly offText: (miniappName: string) => string
+  readonly unreachedText: (miniappName: string) => string
 }

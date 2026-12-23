@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SessionEvents } from './port.js'
+import { MiniappLateTexts, type MiniappLateTextsHost } from './miniapp-late-texts.js'
 import { MiniappStartTexts, type MiniappStartTextsHost } from './miniapp-start-texts.js'
 import type { SessionAssistant } from './assistant/port.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -23,7 +24,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 const onlyMiniappKey = (sessionId: string) => `only_miniapp:${sessionId}`
 const OnlyMiniapp = z.object({ projectId: z.string().nullable(), appId: z.string() })
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: MiniappCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: MiniappCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost & MiniappLateTextsHost
 
 export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
@@ -40,9 +41,15 @@ export class SessionAppWiring {
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {
     this.startTexts = new MiniappStartTexts(host)
+    this.lateTexts = new MiniappLateTexts(host, {
+      startTexts: this.startTexts,
+      notice: (...mail) => this.modules().mail.view.notice(...mail),
+      linkedChild: (sessionId) => this.modules().mail.view.onLinkedMachine(sessionId),
+    })
   }
 
   readonly startTexts: MiniappStartTexts
+  readonly lateTexts: MiniappLateTexts
   appsHub: SessionMiniappsHub | null = null
   appAccess: MiniappAccess | null = null
 
@@ -180,6 +187,7 @@ export class SessionAppWiring {
 
   forgetStart(sessionId: string): void {
     this.startTexts.forget(sessionId)
+    this.lateTexts.forget(sessionId)
     this.host.store.settings.deleteAppSetting(onlyMiniappKey(sessionId))
   }
 

@@ -172,8 +172,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 13. **Trust lets a mini app run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
     list only closes that door; its switch turns the mini app off. Guard: `miniapps/used-in/used-in.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
 14. **A hook fails open.** A mini app that is late, broken or gone is gone on without, also when it would have refused a
-    start; a refusal counts only for a start an agent asked for. Only the host calls a hook tool, and what comes back
-    is cut and labeled as information. Guard: `miniapps/hooks/fire.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
+    start; a refusal counts only for a start an agent asked for. A late start text is mailed only while the mini app
+    is trusted, on and listed for the project. Only the host calls a hook tool, and what comes back
+    is cut and labeled as information. Guard: `miniapps/hooks/fire.test.ts`, `sessions/miniapp-hooks-host.test.ts`,
+    `sessions/miniapp-late-texts.test.ts`.
 
 ## 7. Containment
 

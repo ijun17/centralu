@@ -16,7 +16,7 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
   }
   const own = () => ({
     access: { openSession: () => {}, notBeingRemoved: () => {} },
-    apps: { rootAppsNotice: () => null, startTexts: { takeOff: () => [] } },
+    apps: { rootAppsNotice: () => null, startTexts: { takeOff: () => [] }, lateTexts: { hadInput: () => {} } },
     cards: { cardRests: { turnAsked: () => {} } },
     context: { selfCompaction: { takeHeld: () => [] } },
     processes: { resuming: new Set<string>(), processesClosing: new Set<string>(), resumeSession: async () => ({ resumed: true }) },

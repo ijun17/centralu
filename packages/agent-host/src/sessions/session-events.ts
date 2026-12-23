@@ -36,7 +36,7 @@ export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'e
 
 export type SessionEventsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
-  readonly apps: Pick<SessionAppWiring, 'rootAppsNotice' | 'startTexts'>
+  readonly apps: Pick<SessionAppWiring, 'lateTexts' | 'rootAppsNotice' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'contextMeter' | 'modelWindows' | 'observe' | 'selfCompaction'>
@@ -407,6 +407,7 @@ export class SessionEvents {
       if (sendInput) sendInput(h, joined, inputId)
       else if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
       else h.send(joined, { id: inputId, ...toAgent })
+      this.own().apps.lateTexts.hadInput(sessionId)
     })
   }
 
@@ -449,6 +450,7 @@ export class SessionEvents {
     const give = (h: SessionHandle, added: string) => {
       this.own().cards.cardRests.turnAsked(sessionId)
       h.send(withHookText(toAgent, added))
+      this.own().apps.lateTexts.hadInput(sessionId)
     }
     if (!asked) return give(this.host.requireHandle(sessionId), '')
     try {
@@ -485,7 +487,9 @@ export class SessionEvents {
         this.own().cards.cardRests.turnAsked(sessionId)
         const id = input.id ?? centraluInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
-        return this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
+        const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
+        this.own().apps.lateTexts.hadInput(sessionId)
+        return taken
       })
     }
     if (input.skipLine?.()) return

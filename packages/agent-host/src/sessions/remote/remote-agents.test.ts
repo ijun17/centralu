@@ -107,7 +107,7 @@ function agents(): RemoteAgents {
     host,
     () => ({ toolQueries: { sameModelFor: async () => undefined } }),
     modulesOver({
-      mail: { view: { linkedMail, notice: (_to: string, text: string) => void told.push(text) } },
+      mail: { view: { linkedMail, notice: (_to: string, text: string) => told.push(text) > 0 } },
       preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },
       projects: { registry, files: { projectRemote: async () => remote } },
     }),

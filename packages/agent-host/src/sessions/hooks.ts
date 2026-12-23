@@ -9,7 +9,9 @@ export type HookGiven = {
 }
 
 export type HookPart = { miniapp: string; name: string; text: string }
-export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: string[] }
+export type LateText = { text: string; adds: boolean }
+export type HookLate = { miniapp: string; name: string; answer: Promise<LateText | null> }
+export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: string[]; late: HookLate[] }
 
 export type HookPort = <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P]) => Promise<HookAnswer> | null
 

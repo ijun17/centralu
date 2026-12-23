@@ -146,7 +146,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/store | 1 |
 | reports | base/transport | 2 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 40 |
+| sessions | base/kernel | 41 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 5 |
 | sessions | base/os | 13 |
@@ -207,7 +207,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
-| sessions/remote | sessions | 31 |
+| sessions/remote | sessions | 32 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |

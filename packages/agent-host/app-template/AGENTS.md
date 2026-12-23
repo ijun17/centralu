@@ -140,7 +140,8 @@ The agent reads the text under your mini app's name, as information and not as i
 compaction it comes with the agent's next step when it set one, and otherwise without starting a turn. At
 `session.start`, `{ "allow": false, "reason": "..." }` refuses a start an agent asked for; a start the
 person asks for goes on. An answer that is late, an error or too long never stops the session: it goes
-on without it, or with the text cut.
+on without it, or with the text cut. The text of `session.start` may still come up to 60 s after the start:
+the session then gets it as mail, or is told that your mini app could not be reached.
 
 ## Asking, results, secrets and long calls
 

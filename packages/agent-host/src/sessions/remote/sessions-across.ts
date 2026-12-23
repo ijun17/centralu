@@ -8,8 +8,11 @@ import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
 import type { SessionsModules } from '../other-modules.js'
+import type { SessionAppWiring } from '../session-app-wiring.js'
 import { agentStartGateError } from '../agent-start-gates.js'
 import { ASSISTANT_PLACE } from '../start-agent-terms.js'
+
+export type AcrossOwn = LocalPortsOwn & { readonly apps: Pick<SessionAppWiring, 'lateTexts'> }
 
 export type AcrossHost = { readonly hook: HookPort } & { readonly startTexts: StartTexts } & {
   readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
@@ -18,7 +21,7 @@ export type AcrossHost = { readonly hook: HookPort } & { readonly startTexts: St
   readonly projectLookupTexts: ProjectLookupTexts
 }
 
-export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
+export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => AcrossOwn, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
   const local = localSessions(host, own, modules)
   const remote = remoteSessions(remoteHost)
   const of = (sessionId: string) => (host.linkedReader()?.machineOf(sessionId) ? remote : local)
@@ -50,15 +53,17 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => Loc
       const place = ref ? await namedPlace(host, modules, ref) : ownPlace(host, caller)
       if ('state' in place) return place
       const machine = o.machine?.trim() || (place.there?.machine ?? null)
+      const project = place.here?.id ?? place.there?.id ?? null
       const asking = host.hook(
         'session.start',
-        { id: null, project: place.here?.id ?? place.there?.id ?? null, kind: 'worker', tool: o.tool ?? null },
+        { id: null, project, kind: 'worker', tool: o.tool ?? null },
         { by: 'agent', askedBy: caller, worktree: o.worktree === true, machine },
       )
       const said = asking ? await asking : null
       if (said?.refused) return { state: 'refused', text: said.refused }
       const r = await (machine !== null || place.there ? remote : local).start(caller, { ...o, startTexts: said?.parts ?? [] }, place)
       if (r.state !== 'started') return r
+      own().apps.lateTexts.wait(r.session.id, said?.late ?? [], { project, hadInput: true })
       const note = [r.note, ...(said?.missed ?? [])].filter(Boolean).join(' ')
       return { ...r, ...(note ? { note } : {}), ...(ref ? { top: true } : {}) }
     },

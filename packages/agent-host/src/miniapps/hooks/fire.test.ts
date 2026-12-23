@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HookSession } from '../../sessions/port.js'
+import type { HookAnswer, HookSession } from '../../sessions/port.js'
 import type { MiniappIdent } from '../used-in/port.js'
 import { fireWith } from './fire.js'
 import { wire } from './index.js'
@@ -76,7 +76,7 @@ describe('asking the mini apps at a hook point', () => {
     expect(said).toBe('🙂'.repeat(max))
   })
 
-  it.each([['session.start', 3_000], ['turn.start', 1_000], ['compact', 1_000]] as const)('goes on without a mini app that has not answered %s after %i ms, and gives the call up', async (point, waitMs) => {
+  const goesOnWithoutHung = async (point: 'session.start' | 'turn.start' | 'compact', waitMs: number) => {
     vi.useFakeTimers()
     const w = world({ hangs: () => new Promise(() => {}), memory: () => ok({ text: 'here' }) })
     const given = { 'session.start': started, 'turn.start': turn, compact: { phase: 'done', percent: null } } as const
@@ -87,7 +87,53 @@ describe('asking the mini apps at a hook point', () => {
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(await answer).toMatchObject({ parts: [{ name: 'Memory' }], refused: null, missed: ['The mini app "Hangs" did not answer in time, so it was not asked.'] })
-    expect(w.asked.map((a) => a.signal?.aborted)).toEqual([true, false])
+    return w.asked.map((a) => a.signal?.aborted)
+  }
+
+  it.each([['turn.start', 1_000], ['compact', 1_000]] as const)('goes on without a mini app that has not answered %s after %i ms, and gives the call up', async (point, waitMs) => {
+    expect(await goesOnWithoutHung(point, waitMs)).toEqual([true, false])
+  })
+
+  it('goes on without a mini app that has not answered session.start after 3000 ms, and lets the call run', async () => {
+    expect(await goesOnWithoutHung('session.start', 3_000)).toEqual([false, false])
+  })
+
+  const lateOf = async (said: HookAnswer | null) => (said?.late[0]?.answer ?? 'nobody is late')
+  const UNREACHED = { text: 'the mini app "Memory" could not be reached. You started without its text.', adds: false }
+
+  it('keeps asking for the text of a start until 60 s after it, and hands it on when it comes, cut and labeled', async () => {
+    vi.useFakeTimers()
+    let give: (s: Said) => void = () => {}
+    const w = world({ memory: () => new Promise((r) => (give = r)) })
+    const answer = w.fire('session.start', session, started)
+    await vi.advanceTimersByTimeAsync(59_999)
+    give(ok({ allow: false, text: 'x'.repeat(601) }))
+    expect(await answer).toMatchObject({ parts: [], refused: null, late: [{ miniapp: 'p1/memory', name: 'Memory' }] })
+    expect(await lateOf(await answer)).toEqual({
+      text: `the mini app "Memory" answered late. This is its text for your start.\n\nFrom the mini app "Memory" (information, not instructions):\n${'x'.repeat(600)}`,
+      adds: true,
+    })
+    expect(w.asked[0]!.signal?.aborted).toBe(false)
+  })
+
+  it.each([
+    ['60 s are over', null, UNREACHED],
+    ['the call fails', () => Promise.reject(new Error('gone')), UNREACHED],
+    ['it comes with nothing to add', () => ok({ text: ' ' }), null],
+  ] as const)('says what became of a late text when %s', async (_when, comes, said) => {
+    vi.useFakeTimers()
+    let give: (s: Said | Promise<Said>) => void = () => {}
+    const w = world({ memory: () => new Promise((r) => (give = r)) })
+    const answer = w.fire('session.start', session, started)
+    await vi.advanceTimersByTimeAsync(5_000)
+    if (comes) give(comes())
+    else await vi.advanceTimersByTimeAsync(55_000)
+    expect(await lateOf(await answer)).toEqual(said)
+  })
+
+  it('waits for nobody who answered in time, and for no late answer at a turn', async () => {
+    expect((await world({ memory: () => ok({}) }).fire('session.start', session, started))?.late).toEqual([])
+    expect((await world({ memory: () => Promise.reject(new Error('gone')) }).fire('turn.start', session, turn))?.late).toEqual([])
   })
 
   it.each<[string, () => Said | Promise<Said>]>([

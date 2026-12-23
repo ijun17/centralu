@@ -74,9 +74,9 @@ export function answersGolden(mgr: () => TestHost, golden: string): void {
       return r
     }
     const notice = m.mail.view.notice.bind(m.mail.view)
-    m.mail.view.notice = (sessionId, text) => {
+    m.mail.view.notice = (sessionId, text, dedupeKey) => {
       if (text.startsWith('centralu(')) noted?.(`! notice: ${text}`)
-      notice(sessionId, text)
+      return notice(sessionId, text, dedupeKey)
     }
   })
   it('answers as the golden file holds them (B16)', async ({ task }) => {

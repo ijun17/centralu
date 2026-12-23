@@ -63,7 +63,7 @@ export function assemble(deps: AssembleDeps) {
     data: mgr.appsModule.sessions,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
-  wireMiniapps(mgr, apps, late)
+  const hooks = wireMiniapps(mgr, apps, late)
   const reports = wireReports({
     page: mgr.appsModule.opaquePage,
     dataRoot: deps.dataRoot,
@@ -102,7 +102,7 @@ export function assemble(deps: AssembleDeps) {
   })
   late.versions.set(hostUpdates.agentVersions)
   const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity, allowedOrigins, late: { ...late, door } }
+  return { mgr, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity, allowedOrigins, late: { ...late, door } }
 }
 
 export type LinkDeps = {
