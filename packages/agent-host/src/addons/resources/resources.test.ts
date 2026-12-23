@@ -165,16 +165,12 @@ describe.each(['modern', 'legacy'] as const)('a change reaches a subscribed add-
 
 const BOARD_SERVER = `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'
 const names = []
-let stop = null
 const reread = async () => void names.push((await centralu.read('centralu://sessions')).sessions.map((s) => s.name))
+const stop = await centralu.subscribe('centralu://sessions', reread)
+await reread()
 serveStdio(() => {
   const server = new McpServer({ name: 'watcher', version: '0' }, { capabilities: { tools: {} } })
   const say = (t) => ({ content: [{ type: 'text', text: JSON.stringify(t) }] })
-  centralu.tool(server, 'watch', { description: 'Watch' }, async () => {
-    stop = await centralu.subscribe('centralu://sessions', reread)
-    await reread()
-    return say(names)
-  })
   centralu.tool(server, 'seen', { description: 'Seen' }, async () => say(names))
   centralu.tool(server, 'stop', { description: 'Stop' }, async () => say(await stop() ?? null))
   centralu.tool(server, 'none', { description: 'None' }, async () => say(await centralu.read('centralu://sessions/none/transcript')))
@@ -196,7 +192,7 @@ describe('the helpers an add-on author has', () => {
     }
     const seen = async () => JSON.parse((await call('seen')).text) as string[][]
     const s = await session(here)
-    expect(JSON.parse((await call('watch')).text)).toEqual([[s.name]])
+    expect((await seen())[0]).toEqual([s.name])
     mgr.sessionSettings.rename(s.id, 'renamed')
     await eventually(async () => (await seen()).at(-1)?.[0] === 'renamed')
     expect(await call('none')).toMatchObject({ failed: true, text: expect.stringMatching(/refused resources\/read/) as string })

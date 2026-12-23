@@ -84,6 +84,7 @@ function open() {
         clearTimeout(idle)
         clearTimeout(total)
         signal?.removeEventListener('abort', onAbort)
+        if (pending.size === 0) sock.unref()
       }
       const giveUp = (why) => {
         if (!pending.delete(id)) return
@@ -97,6 +98,7 @@ function open() {
         idle.unref?.()
       }
       const onAbort = () => giveUp(`${what} was cancelled because the tool call that asked was cancelled`)
+      sock.ref()
       pending.set(id, {
         method: what,
         resolve,
