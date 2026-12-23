@@ -157,7 +157,7 @@ describe('manifest', () => {
     expect(parse({ uses: { [field]: ['Other_App'] } }).ok).toBe(false)
   })
 
-  it('reads uses.addons and the older uses.apps as one list, the new name first, without a warning', () => {
+  it('reads the older uses.apps, and uses.addons in its place when both are there, without a warning', () => {
     const listed = (uses: Record<string, unknown>) => {
       const r = parse({ uses })
       return r.ok && [r.manifest.uses, r.warnings]

@@ -63,7 +63,7 @@ pub(super) fn node_missing_message(looked: &[String]) -> String {
     format!(
         "Could not find Node.js. Centralu requires {}.\n\
          Check with `node --version` in a terminal, and if it is missing, install it with \
-         {} or from https://nodejs.org, then restart the app.\n\
+         {} or from https://nodejs.org, then restart Centralu.\n\
          Looked in: {}",
         min_node().map_or_else(|_| "a newer Node".to_string(), |f| format!("Node {} or newer", floor_text(f))),
         install_node_hint(Os::current()),
@@ -262,7 +262,7 @@ pub(super) fn check_node_version(path: &str) -> Result<String, String> {
         return Err(format!(
             "Node {floor} or newer is required, but {path} is {}: older than that, the bundled database \
              crashes on its first use.\n\
-             {}, or switch to {floor} or newer with nvm or mise, then restart the app.",
+             {}, or switch to {floor} or newer with nvm or mise, then restart Centralu.",
             raw.trim(),
             upgrade_node_hint(Os::current())
         ));
