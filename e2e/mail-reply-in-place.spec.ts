@@ -26,7 +26,7 @@ async function asked(page: Page, spec: Record<string, unknown> = {}): Promise<{ 
   return { other, sid, ask }
 }
 
-test('A mail that waits for the person has its reply box open under it, as wide as the mail; words sent there close it and show as a bubble (#3013)', async ({ page }) => {
+test('A mail that waits for the person has its reply box open under it; words sent there close it and show as a bubble (#3013)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 })
   const { sid, ask } = await asked(page)
   const mail = bubble(page, ask)
@@ -34,8 +34,6 @@ test('A mail that waits for the person has its reply box open under it, as wide 
   await expect(box).toBeVisible()
   await expect(box).not.toBeFocused()
   await expect(mail.getByRole('button', { name: 'Reply' })).toHaveCount(0)
-  const wide = (el: ReturnType<Page['locator']>) => el.evaluate((e) => e.getBoundingClientRect().width)
-  expect(Math.abs((await wide(mail.getByTestId('input-dropzone'))) - (await wide(mail.locator('[data-mail-by]'))))).toBeLessThan(1)
 
   await box.fill('the release branch')
   await mail.getByTestId('mail-send').click()

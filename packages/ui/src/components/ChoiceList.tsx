@@ -16,7 +16,7 @@ export function ChoiceList({
   testId?: string
 }) {
   return (
-    <div className="flex flex-col gap-1.5 pt-2" data-testid={testId}>
+    <div className="flex flex-col gap-1.5" data-testid={testId}>
       <span key={label} className="cc-setup-swap text-xs text-ink-muted" data-testid={testId && `${testId}-label`}>
         {label}
       </span>

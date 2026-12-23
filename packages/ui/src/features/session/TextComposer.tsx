@@ -53,7 +53,7 @@ export function TextComposer({
 
   return (
     <form
-      className={framed ? 'border-t border-line-chrome px-conversation py-3' : 'pt-2'}
+      className={framed ? 'border-t border-line-chrome px-conversation py-3' : undefined}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)

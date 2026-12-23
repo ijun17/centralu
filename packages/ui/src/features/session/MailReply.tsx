@@ -31,8 +31,8 @@ export function MailReply({ mail: m, waits }: { mail: MailItem; waits: boolean }
   }
   return (
     <div className="w-full">
-      <Fold open={!waits}>
-        <Button variant="ghost" size="xs" className="mt-1" aria-pressed={asked} onClick={toggle} data-testid="mail-line-reply">
+      <Fold open={!waits} className="pb-1">
+        <Button variant="ghost" size="xs" aria-pressed={asked} onClick={toggle} data-testid="mail-line-reply">
           Reply
         </Button>
       </Fold>

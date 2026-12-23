@@ -15,7 +15,7 @@ export function MailMark({ text, delivered = [], sent = false, sessionId }: { te
   const gone = peeks.filter((p) => p?.state === 'gone').length
   const unread = delivered.length - mails.length - gone
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 has-[[data-mail-whole]]:gap-6">
       {mails.map((m) => (
         <ConversationMail key={m.id} mail={m} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={arriving} />
       ))}

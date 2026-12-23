@@ -18,11 +18,11 @@ const KIND: Record<NonNullable<MailItem['kind']>, string> = { ask: 'Ask', answer
 export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; sent: boolean; arriving: boolean }) {
   const withPerson = m.sender.kind === 'person' || m.to.kind === 'person'
   return (
-    <div className={arriving ? 'cc-fade' : ''} data-testid="mail-line-message" data-mail={m.id} data-sent={sent || undefined}>
+    <div className={arriving ? 'cc-fade' : ''} data-testid="mail-line-message" data-mail={m.id} data-mail-whole={withPerson || undefined} data-sent={sent || undefined}>
       {withPerson ? (
         <WholeMail mail={m} sent={sent} />
       ) : (
-        <MarkLine icon={<MailIcon />} data-mark="mail" folded={<WholeMail mail={m} sent={sent} />}>
+        <MarkLine icon={<MailIcon />} data-mark="mail" folded={<div className="pb-3 pt-1.5"><WholeMail mail={m} sent={sent} /></div>}>
           <Summary mail={m} sent={sent} />
         </MarkLine>
       )}
@@ -48,7 +48,7 @@ function WholeMail({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
   const toPerson = m.to.kind === 'person'
   const waits = useStore((s) => toPerson && (!!s.mail?.waiting.some((w) => w.id === m.id) || (m.needsReply && !s.mail?.feed.some((f) => f.id === m.id))))
   return (
-    <div className={`flex min-w-0 flex-col ${sent ? 'items-start' : 'items-end'}`}>
+    <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
       <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
           <span className="flex min-w-0 items-center gap-1.5">

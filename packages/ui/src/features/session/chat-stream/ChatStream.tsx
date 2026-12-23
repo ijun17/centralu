@@ -235,7 +235,7 @@ export function ChatStream({
               key={v.key}
               ref={virtualizer.measureElement}
               data-index={v.index}
-              className={`absolute left-0 w-full min-w-0 ${
+              className={`absolute left-0 w-full min-w-0 has-[[data-mail-whole]]:pb-6 ${
                 chat[v.index]?.kind === 'user'
                   ? 'pb-6 pt-3'
                   : joinsNext(bubbleOf(chat, v.index))

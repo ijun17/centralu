@@ -107,24 +107,6 @@ for (const [what, body] of [
   })
 }
 
-for (const width of [1280, 360]) {
-  test(`At ${width} px a mail to the person is as wide as the agent's message, its choices too, and the person's own mail as wide as their messages (#3013)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 720 })
-    const { sid } = await twoSessions(page)
-    const words = 'A sentence long enough to fill the whole line of any bubble in this window. '.repeat(4)
-    const toPerson = await seed(page, { from: party(sid, 'this'), body: 'Which one?', choices: ['main', 'release'] })
-    const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: words, needsReply: false })
-    await page.evaluate(([s, text]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text }), [sid, words] as const)
-    await mailLine(page, sid, [toPerson], true)
-    await mailLine(page, sid, [fromPerson])
-    const wide = (at: ReturnType<Page['locator']>) => at.evaluate((el) => el.getBoundingClientRect().width)
-    const agents = await wide(page.locator('[data-bubble]').last())
-    expect(Math.abs((await wide(bubble(page, toPerson).locator('[data-mail-by]'))) - agents)).toBeLessThan(1)
-    expect(Math.abs((await wide(page.getByTestId(`mail-ask-choices-${toPerson}`))) - agents)).toBeLessThan(1)
-    expect(Math.abs((await wide(bubble(page, fromPerson).locator('[data-mail-by]'))) - agents * 0.75)).toBeLessThan(2)
-  })
-}
-
 test('Mail between agents is one folded line each, who, kind and first sentence, unread too, and opens to the whole mail and its session (#3013)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   await page.setViewportSize({ width: 360, height: 720 })

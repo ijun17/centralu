@@ -49,11 +49,11 @@ export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onB
         {thread.map((t) =>
           t.id === m.id ? (
             <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
-              <MailChoices mail={m} open={theirs && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%]" />
+              <MailChoices mail={m} open={theirs && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%] pt-2" />
             </MailBubble>
           ) : (
             <MailBubble key={t.id} mail={t}>
-              <MailChoices mail={t} open={false} pickedBefore={pickedIn(thread, t.id)} className="w-[85%]" />
+              <MailChoices mail={t} open={false} pickedBefore={pickedIn(thread, t.id)} className="w-[85%] pt-2" />
             </MailBubble>
           ),
         )}
