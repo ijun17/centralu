@@ -8,20 +8,20 @@
       "files": 5,
       "ftaOver60": 1,
       "clones": 1,
-      "duplicatedPercent": 2.11,
+      "duplicatedPercent": 2.14,
       "similarFunctions": 0,
       "sameNameHelpers": 0,
       "prosePairs": 0,
-      "classListPairs": 3
+      "classListPairs": 2
     },
     "packages/agent-host": {
-      "files": 695,
-      "ftaOver60": 69,
+      "files": 715,
+      "ftaOver60": 68,
       "clones": 12,
-      "duplicatedPercent": 0.29,
+      "duplicatedPercent": 0.26,
       "similarFunctions": 3,
       "sameNameHelpers": 56,
-      "prosePairs": 59,
+      "prosePairs": 58,
       "classListPairs": 0
     },
     "packages/common": {
@@ -35,7 +35,7 @@
       "classListPairs": 0
     },
     "packages/core": {
-      "files": 22,
+      "files": 23,
       "ftaOver60": 1,
       "clones": 0,
       "duplicatedPercent": 0,
@@ -48,31 +48,31 @@
       "files": 64,
       "ftaOver60": 5,
       "clones": 2,
-      "duplicatedPercent": 0.31,
+      "duplicatedPercent": 0.35,
       "similarFunctions": 0,
       "sameNameHelpers": 6,
-      "prosePairs": 16,
+      "prosePairs": 15,
       "classListPairs": 0
     },
     "packages/protocol": {
-      "files": 85,
+      "files": 89,
       "ftaOver60": 3,
       "clones": 4,
-      "duplicatedPercent": 1.07,
+      "duplicatedPercent": 1.05,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
       "prosePairs": 0,
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 381,
-      "ftaOver60": 36,
+      "files": 415,
+      "ftaOver60": 35,
       "clones": 6,
-      "duplicatedPercent": 0.23,
+      "duplicatedPercent": 0.2,
       "similarFunctions": 1,
       "sameNameHelpers": 20,
       "prosePairs": 9,
-      "classListPairs": 210
+      "classListPairs": 201
     }
   },
   "hubs": {
@@ -81,34 +81,34 @@
       "packages/ui/src/app/App.tsx": 40,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/ui/src/features/settings/Settings.tsx": 17,
-      "packages/agent-host/src/addons/runtime/runtime.ts": 33,
+      "packages/agent-host/src/addons/runtime/runtime.ts": 32,
       "packages/protocol/src/client.ts": 33,
       "packages/protocol/src/index.ts": 33,
       "packages/agent-host/src/main.ts": 31,
+      "packages/agent-host/src/sessions/session-events.ts": 29,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/adapters/codex/session.ts": 28,
       "packages/agent-host/src/adapters/claude/index.ts": 27,
       "packages/agent-host/src/adapters/opencode/index.ts": 27,
-      "packages/agent-host/src/assembly.ts": 17,
-      "packages/agent-host/src/dev-services/store.ts": 27
+      "packages/agent-host/src/dev-services/store.ts": 27,
+      "packages/agent-host/src/mail/host-mail.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 654,
-      "packages/protocol/src/client.ts": 250,
+      "packages/protocol/src/index.ts": 671,
+      "packages/protocol/src/client.ts": 255,
       "packages/agent-host/src/adapters/contract.ts": 244,
-      "packages/agent-host/src/dev-services/store.ts": 178,
-      "packages/ui/src/store/store.ts": 147,
-      "packages/agent-host/src/kernel/json-value.ts": 137,
-      "packages/agent-host/src/test-host.ts": 97,
-      "packages/core/src/index.ts": 97,
-      "packages/agent-host/src/os/real.ts": 94,
-      "packages/agent-host/src/temp-dir.test-helpers.ts": 94,
-      "packages/agent-host/src/kernel/rpc-error.ts": 84,
+      "packages/agent-host/src/dev-services/store.ts": 181,
+      "packages/ui/src/store/store.ts": 159,
+      "packages/agent-host/src/kernel/json-value.ts": 141,
+      "packages/agent-host/src/test-host.ts": 100,
+      "packages/agent-host/src/temp-dir.test-helpers.ts": 99,
+      "packages/agent-host/src/os/real.ts": 97,
+      "packages/core/src/index.ts": 95,
+      "packages/agent-host/src/kernel/rpc-error.ts": 86,
       "packages/agent-host/src/rpc.ts": 82,
-      "packages/platform/src/ports/index.ts": 65,
-      "packages/agent-host/src/kernel/address.ts": 58,
-      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 57
+      "packages/ui/src/components/Button.tsx": 76,
+      "packages/platform/src/ports/index.ts": 73,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 70
     }
   }
 }
