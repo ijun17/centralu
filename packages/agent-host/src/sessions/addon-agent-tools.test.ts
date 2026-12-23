@@ -3,7 +3,6 @@ import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { join } from 'node:path'
 
 let w: BrokerWorld
 
@@ -27,7 +26,7 @@ describe("the session an add-on's own agent runs in", () => {
   beforeEach(async () => {
     w.plant('notes', { agent: true })
     w.plant('helper', { agent: true })
-    await trustedProject(w.rpc, plantApp(join(w.root, 'own'), 'mine'))
+    await trustedProject(w.rpc, plantApp(`${w.root}/own`, 'mine'))
     w.rt.refresh()
   })
 

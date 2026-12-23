@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { RESERVED_APP_IDS, errorMessage } from '@cc/protocol'
 import { leftUserApps, type LeftUserApp } from './external/discovery.js'
