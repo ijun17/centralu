@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
-type Input = { uuid: string; message: { content: { text: string }[] } }
+type Input = { uuid: string; shouldQuery?: boolean; message: { content: { text: string }[] } }
 const cli = vi.hoisted(() => ({
   version: '2.1.296',
   read: [] as Input[],
@@ -111,6 +111,32 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     await handle.dispose()
   })
 
+  it('a Stop while the CLI runs the resent message waits for the end of its turn', async () => {
+    const { handle, events } = await session('race-stop-late')
+    const states = () => events.flatMap((e) => (e.type === 'state_change' ? [e.reason ?? e.state] : []))
+    let end = () => {}
+    cli.answer = (first, say) => {
+      cli.answer = (second) => {
+        cli.answer = (resent) => (end = () => say({ type: 'result', subtype: 'error_during_execution', is_error: true, user_message_uuids: [resent.uuid], modelUsage: {} }))
+        say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [second.uuid], modelUsage: {} })
+      }
+      say({ type: 'system', subtype: 'init', claude_code_version: cli.version, capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'] })
+      say({ type: 'result', subtype: 'success', is_error: false, result: 'done', user_message_uuids: [first.uuid], modelUsage: {} })
+      say({ type: 'assistant', parent_tool_use_id: null, message: { id: 'own', role: 'assistant', content: [{ type: 'text', text: 'a task finished' }] } })
+    }
+    handle.send('first', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(states()).toEqual(['working', 'working']))
+    handle.send('second', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    handle.interrupt()
+    await new Promise((r) => setImmediate(r))
+    expect(states()).not.toContain('interrupted')
+    end()
+    await vi.waitFor(() => expect(states()).toContain('interrupted'))
+    expect(events.some((e) => e.type === 'error')).toBe(false)
+    await handle.dispose()
+  })
+
   it('a session that closes as the messages of the turn are sent again gives each back once', async () => {
     vi.useFakeTimers()
     const { handle, events } = await ran('race-close')
@@ -127,6 +153,94 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     vi.advanceTimersByTime(1)
     await handle.dispose()
     expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [[...e.undelivered].sort()] : []))).toEqual([['first', 'second']])
+  })
+})
+
+describe('a message with a text ahead of it', () => {
+  const told = (input: Input) => ({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: '', user_message_uuid: input.uuid, user_message_uuids: [input.uuid], modelUsage: {} })
+  const texts = () => cli.read.map((r) => r.message.content[0]!.text)
+  const HELLO = { origin: { kind: 'human' }, ahead: 'a note' } as const
+
+  it('is written after it, and only the message asks for an answer', async () => {
+    const { handle } = await ran('ahead')
+    handle.send('hello', HELLO)
+    await vi.waitFor(() => expect(texts()).toEqual(['hello', 'a note', 'hello']))
+    expect(cli.read.map((r) => r.shouldQuery)).toEqual([undefined, false, undefined])
+    await handle.dispose()
+  })
+
+  it.each([
+    ['a message alone', undefined, 'nothing'],
+    ['its text answered before the Stop', 'a note', 'before'],
+    ['its text answered after the Stop', 'a note', 'after'],
+    ['its text withdrawn with it', 'a note', 'nothing'],
+  ])('a Stop before its turn began ends the turn and gives the message back once: %s', async (_how, ahead, answered) => {
+    const { handle, events } = await ran('ahead-stop')
+    let late = () => {}
+    cli.answer = (input, say) => {
+      if (input.shouldQuery !== false) return void cli.cancelled.push(input.uuid)
+      if (answered === 'nothing') cli.cancelled.push(input.uuid)
+      else if (answered === 'before') say(told(input))
+      else late = () => say(told(input))
+    }
+    const written = cli.read.length + (ahead ? 2 : 1)
+    handle.send('hello', { origin: { kind: 'human' }, ...(ahead ? { ahead } : {}) })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(written))
+    handle.interrupt()
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' }))
+    late()
+    cli.answer = null
+    await handle.sendTracked!('next')
+    expect(texts().slice(written)).toEqual(['next'])
+    expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']])
+    expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2)
+    await handle.dispose()
+  })
+
+  it('goes again alone when its turn lost the sign-in refresh race', async () => {
+    const { handle, events } = await ran('ahead-race')
+    cli.answer = (input, say) => {
+      if (input.shouldQuery === false) return say(told(input))
+      cli.answer = null
+      say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
+    }
+    handle.send('hello', HELLO)
+    await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2))
+    expect(texts()).toEqual(['hello', 'a note', 'hello', 'hello'])
+    expect(events.some((e) => e.type === 'error')).toBe(false)
+    await handle.dispose()
+  })
+
+  it('is said not delivered when the CLI read the text and starts no turn', async () => {
+    vi.useFakeTimers()
+    const { handle, events } = await ran('ahead-silent')
+    cli.answer = (input, say) => {
+      if (input.shouldQuery === false) say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'queued' })
+    }
+    handle.send('hello', HELLO)
+    await vi.advanceTimersByTimeAsync(TURN_START_MS)
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/) } })
+    await handle.dispose()
+  })
+
+  it('leaves nothing for a later answer to be taken for, in a CLI that names no input', async () => {
+    cli.version = '2.1.263'
+    const { handle, events } = await session('ahead-older')
+    const init = { type: 'system', subtype: 'init', claude_code_version: cli.version }
+    const unnamed = (turns: number) => ({ type: 'result', subtype: 'success', is_error: false, num_turns: turns, result: '', modelUsage: {} })
+    cli.answer = (input, say) => {
+      if (input.shouldQuery === false) return
+      say(init)
+      if (input.message.content[0]!.text === '/compact') return say(unnamed(0))
+      say({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'done' }] } })
+      say(unnamed(1))
+    }
+    const turns = () => events.filter((e) => e.type === 'turn_complete')
+    handle.send('hello', HELLO)
+    await vi.waitFor(() => expect(turns()).toHaveLength(1))
+    handle.send('/compact')
+    await vi.waitFor(() => expect(turns()).toHaveLength(2))
+    await handle.dispose()
   })
 })
 

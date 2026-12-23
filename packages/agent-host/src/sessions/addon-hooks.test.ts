@@ -111,8 +111,9 @@ describe('what an add-on adds to a turn', () => {
     const { id } = await start()
     Object.assign(w.adapter, { quietInput: true })
     await w.rpc('agents.send', { sessionId: id, text: 'hello' })
-    expect(w.adapter.last!.sent).toEqual(['note at turn.start', 'hello'])
-    expect(w.adapter.last!.origins).toEqual([{ kind: 'channel', server: 'centralu' }, { kind: 'human' }])
+    expect(w.adapter.last!.sent).toEqual(['hello'])
+    expect(w.adapter.last!.aheads).toEqual(['note at turn.start'])
+    expect(w.adapter.last!.origins).toEqual([{ kind: 'human' }])
   })
 
   it("comes after the person's words in a tool that does not, and they are not stamped human", async () => {
