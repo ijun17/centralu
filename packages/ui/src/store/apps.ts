@@ -207,6 +207,7 @@ type AppActions = Pick<
   | 'refreshExternalApps'
   | 'dismissAppArrival'
   | 'setAppOff'
+  | 'setUsedIn'
   | 'removeUserApp'
   | 'closeInlineView'
   | 'reopenInlineView'
@@ -249,6 +250,17 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     } catch (e) {
       const info = get().externalApps.find((a) => isApp(a, projectId, appId))
       set({ toast: `Could not turn ${info ? appTitleOf(info) : appId} ${off ? 'off' : 'on'}: ${errorMessage(e)}` })
+    }
+  },
+
+  async setUsedIn(projectId, addonId, projects) {
+    const platform = get().platform
+    if (!platform) return
+    try {
+      await platform.addons.setUsedIn({ addonId, projectId, projects })
+    } catch (e) {
+      const info = get().externalApps.find((a) => isApp(a, projectId, addonId))
+      set({ toast: `Could not change where ${info ? appTitleOf(info) : addonId} is used: ${errorMessage(e)}` })
     }
   },
 

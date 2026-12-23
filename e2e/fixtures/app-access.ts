@@ -14,6 +14,8 @@ type AppInfo = {
   status: string
   error: string | null
   warnings: string[]
+  root?: boolean
+  usedIn?: string[]
 }
 
 function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
@@ -50,6 +52,33 @@ async function newSession(page: Page, project: string): Promise<string> {
 }
 
 export function appAccessTests(): void {
+  test('an add-on for every project shows the projects it is used in as chips: one leaves with a click, another comes from the menu, and none is off (#2868)', async ({ page }) => {
+    await openMock(page)
+    const memory = await addProject(page, '/tmp/memory')
+    const shop = await addProject(page, '/tmp/shop')
+    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('memory', memory, { name: 'Memory', root: true, usedIn: [memory] })])
+    await page.getByTestId('open-settings').click()
+    await page.getByTestId('settings-tab-apps').click()
+
+    const row = page.getByTestId(`external-app-${memory}/memory`)
+    const chip = (id: string) => row.getByTestId(`external-app-used-in-${id}`)
+    await expect(chip(memory)).toHaveText('memory')
+    await expect(chip(shop)).toHaveCount(0)
+    await expect(row.getByTestId('external-app-runs-here')).toHaveCount(0)
+
+    await row.getByTestId('external-app-used-in-add').click()
+    await page.getByTestId(`external-app-used-in-add-${shop}`).click()
+    await expect(chip(shop)).toHaveText('shop')
+    await expect(row.getByTestId('external-app-used-in-add')).toHaveCount(0)
+
+    await chip(memory).click()
+    await expect(chip(memory)).toHaveCount(0)
+    await expect(row.getByTestId('external-app-status')).not.toHaveText('Off')
+    await chip(shop).click()
+    await expect(row.getByTestId('external-app-used-in')).toContainText('no project')
+    await expect(row.getByTestId('external-app-status')).toHaveText('Off')
+  })
+
   test('a project app runs on this computer until its switch in Settings → Add-ons is turned off (#1938): then it reads Off with why', async ({ page }) => {
     await openMock(page)
     const pid = await addProject(page, '/tmp/ops')
