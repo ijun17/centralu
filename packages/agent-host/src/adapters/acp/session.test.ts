@@ -840,6 +840,52 @@ describe('model and effort selection in ACP session', () => {
       await running.dispose()
     })
 
+    const refusing = (now: typeof STANDARD, refused: string[]): PeerScript => {
+      const accepts = agent(now)
+      return (method, params, peer) => {
+        if (!refused.length || params.value !== refused[0]) return accepts(method, params, peer)
+        refused.shift()
+        return { error: { code: -32602, message: 'not now' } }
+      }
+    }
+
+    it('a move back refused while opening says nothing about a later pick: the record keeps the picked model', async () => {
+      const now = { ...PICKED }
+      const refused: string[] = []
+      const accepts = refusing(now, refused)
+      const w = world((method, params, peer) => {
+        if (params.value === 'standard') refused.push('picked')
+        return accepts(method, params, peer)
+      }, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      expect(now.model).toBe('standard')
+      s.updateSettings!({ effort: 'high' })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(now.effort).toBe('high')
+      expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+      await s.dispose()
+    })
+
+    it('refused once while opening is not asked for again, nor is a refused model reset', async () => {
+      for (const model of [undefined, 'picked']) {
+        const now = model ? { ...STANDARD, effort: 'high' } : { ...PICKED }
+        const w = world(refusing(now, [model ?? 'standard']), { resumeExternalId: SID, model, ...openedOn(STANDARD) }, modelProfile)
+        const s = await w.start()
+        expect(sentTo(w.peers[0]!)).toEqual([model ?? 'standard'])
+        await s.dispose()
+      }
+    })
+
+    it('for the effort, refused live, puts the record back on the effort that runs', async () => {
+      const now = { ...STANDARD, effort: 'high' }
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ ...now, by: 'tool' })
+      await s.dispose()
+    })
+
     it('for the effort is back live when the model picked is the one that runs, and a move to another model asks nothing more', async () => {
       const now = { ...STANDARD }
       const w = world(agent(now), { effort: 'high' }, modelProfile)

@@ -316,7 +316,8 @@ class AcpWire implements ToolWire {
           const value = settings[key]
           if (value) this.refusedSincePutBack[key] = !(await this.setConfigOption(key, value))
         }
-        if (keepsModel && settings.effort === null) await this.resetEffort(this.openedWith)
+        const refused = keepsModel && settings.effort === null ? await this.resetEffort(this.openedWith) : null
+        if (refused) this.refusedSincePutBack[refused] = true
         if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
           this.refusedSincePutBack = { model: false, effort: false }
           this.putBackSettings()
@@ -331,23 +332,23 @@ class AcpWire implements ToolWire {
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.current.model, effort: this.current.effort, verbosity: null, by: 'tool' })
   }
 
-  private async resetEffort(start: OpenedWith | null): Promise<void> {
+  private async resetEffort(start: OpenedWith | null): Promise<keyof ToolSettings | null> {
     const { model, effort } = this.current
-    if (!start || !model || !effort) return
-    if (model !== start.model) {
-      if (await this.setConfigOption('model', start.model)) this.refusedSincePutBack.model = !(await this.setConfigOption('model', model))
-    } else if (start.effort && start.effort !== effort) await this.setConfigOption('effort', start.effort)
+    if (!start || !model || !effort) return null
+    if (model === start.model) return !start.effort || start.effort === effort || (await this.setConfigOption('effort', start.effort)) ? null : 'effort'
+    if (!(await this.setConfigOption('model', start.model))) return 'effort'
+    return (await this.setConfigOption('model', model)) ? null : 'model'
   }
 
   private async applySettings(start: OpenedWith | null): Promise<void> {
     const { model, effort } = this.opts
     const first = model || (start?.model === this.current.model ? null : start?.model)
-    if (first) await this.setConfigOption('model', first)
+    const moved = !first || (await this.setConfigOption('model', first))
     if (effort) await this.setConfigOption('effort', effort)
-    else await this.resetEffort(start)
+    const refused = !effort && moved ? await this.resetEffort(start) : null
     if (!this.openedSettings || !start) return
     if (!effort) this.openedSettings.effort = null
-    if (this.refusedSincePutBack.model || (!model && this.current.model === start.model)) this.openedSettings.model = model ?? null
+    if (refused === 'model' || (!model && this.current.model === start.model)) this.openedSettings.model = model ?? null
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {

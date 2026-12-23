@@ -186,6 +186,18 @@ describe('a setting changed on a running session of an ACP tool', () => {
     expect(now()).toEqual({ model: 'newer', effort: 'low' })
   })
 
+  it('an effort cleared in a turn is left to the restart at its end: the running process is not moved off the picked model', async () => {
+    await change({ model: 'new', effort: 'high' })
+    const peer = await works()
+    expect((await change({ model: 'new', effort: null })).applied).toBe('after_turn')
+    await change({ model: 'newer' })
+    await eventually(() => now().model === 'newer')
+    expect(modelsSet(peer)).toEqual(['old', 'new', 'new', 'newer'])
+    ends(peer)
+    await eventually(() => peers.length === 2 && session().live && session().state === 'idle')
+    expect(session()).toMatchObject({ model: 'newer', effort: null })
+  })
+
   it('an untouched session keeps its model after another opened with a new default, and goes back to it from a pick', async () => {
     standard = { model: 'new', effort: 'high' }
     id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })).id
