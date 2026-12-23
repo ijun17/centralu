@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { listedModel, type AgentDifficulty, type ModelOption } from '@cc/protocol'
 import { gitSummary } from '../../dev-services/git.js'
 import { gitValidBranchName } from '../../dev-services/git-worktree.js'
+import type { AskedStart } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { StartTexts } from '../start-facts.js'
 import type { ToolQueries } from '../tool-queries.js'
@@ -20,7 +21,7 @@ export type StartAgentOpts = {
   lsp?: boolean
   name?: string
   project?: { id: string }
-}
+} & AskedStart
 
 export type AgentChoicesHost = Pick<SessionCore, 'adapters'> & { readonly startTexts: StartTexts }
 

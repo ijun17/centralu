@@ -1,4 +1,6 @@
 export type { AskChange } from './change-card.js'
+export type { HookAnswer, HookGiven, HookPart, HookPort, HookSession } from './hooks.js'
+export type { AddonStartTexts } from './addon-start-texts.js'
 export type { HostTenure } from './host-tenure.js'
 export type { StopWhy } from './interruptions.js'
 export type { LevelsAllowed } from './levels.js'

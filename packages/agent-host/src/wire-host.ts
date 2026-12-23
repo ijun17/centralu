@@ -145,5 +145,6 @@ export function hostLater(): HostDeps['late'] {
     reader: later('the linked machines reader'),
     machineList: later('the linked machines list'),
     versions: later('the agent CLI versions'),
+    hooks: later('the add-on hooks'),
   }
 }

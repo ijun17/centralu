@@ -169,6 +169,20 @@ module.exports = {
       to: { path: `^packages/agent-host/src/(apps|sessions|projects|mail|tools|dev-services|addons/(?!resources/|used-in/))` },
     },
     {
+      name: 'addons-hooks-reach',
+      comment: 'The hooks take the runtime, the "Used in" list and the port the sessions declare, and only the assembly wires them (#2868).',
+      severity: 'error',
+      from: { path: `${ADDONS}hooks/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(mail|tools|rpc|sessions/(?!port\\.ts$)|addons/(?!hooks/|used-in/port\\.ts$))` },
+    },
+    {
+      name: 'only-the-assembly-takes-addon-hooks',
+      comment: 'Nothing but the assembly wires the hooks to the port (#2868).',
+      severity: 'error',
+      from: { path: '^packages/agent-host/src/', pathNot: [`${ADDONS}hooks/`, '/assembly\\.ts$', TEST] },
+      to: { path: `${ADDONS}hooks/` },
+    },
+    {
       name: 'core-no-io',
       comment: 'core is a pure domain — no IO.',
       severity: 'error',

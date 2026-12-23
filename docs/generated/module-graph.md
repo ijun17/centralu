@@ -9,16 +9,18 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| addons/resources | addons/used-in | 2 |
+| addons/hooks | addons/used-in | 1 |
+| addons/hooks | apps | 1 |
+| addons/hooks | base/lifecycle | 1 |
+| addons/hooks | sessions | 3 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
-| apps | addons/resources | 5 |
-| apps | addons/used-in | 3 |
+| apps | addons/used-in | 4 |
 | apps | base/agents | 7 |
-| apps | base/kernel | 36 |
+| apps | base/kernel | 37 |
 | apps | base/lifecycle | 11 |
 | apps | base/link | 16 |
-| apps | base/os | 24 |
+| apps | base/os | 23 |
 | apps | base/store | 7 |
 | apps | base/transport | 5 |
 | apps | mail | 3 |
@@ -26,6 +28,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | projects/workspace | 1 |
 | apps | sessions | 3 |
 | apps | window | 2 |
+| assembly | addons/hooks | 1 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
 | assembly | base/kernel | 4 |
@@ -44,9 +47,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 48 |
+| base/agents | base/os | 47 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -93,7 +96,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 106 |
+| mcp | base/kernel | 105 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -138,7 +141,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 38 |
+| sessions | base/kernel | 40 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |
@@ -184,12 +187,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 20 |
+| sessions/children | sessions | 21 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
 | sessions/context | base/store | 1 |
-| sessions/context | sessions | 7 |
+| sessions/context | sessions | 9 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
@@ -202,7 +205,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 3 |
 | sessions/remote | projects | 2 |
-| sessions/remote | sessions | 30 |
+| sessions/remote | sessions | 31 |
 | sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
@@ -260,6 +263,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | Rule | From | To | Imports |
 |---|---|---|---|
 | module-front-door | (none) | window | 8 |
+| module-front-door | addons/hooks | sessions | 1 |
 | module-front-door | apps | assembly | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
@@ -306,8 +310,6 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| addons/resources | addons/resources port | 3 |
-| addons/resources port | addons/resources | 5 |
 | addons/used-in | addons/used-in port | 2 |
 | addons/used-in port | addons/used-in | 1 |
 | apps | apps port | 3 |
@@ -317,9 +319,9 @@ other's port is no cycle.
 | apps | sessions port | 3 |
 | apps | window | 2 |
 | apps port | apps | 22 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 48 |
+| base/agents | base/os | 47 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -398,13 +400,13 @@ other's port is no cycle.
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 22 |
+| sessions port | sessions | 24 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
-| sessions/context port | sessions | 9 |
+| sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |

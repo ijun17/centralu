@@ -249,7 +249,7 @@ export function linkedSessions(
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
           ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
-          ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset } } : {}),
+          ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset, ...(opts.startTexts ? { startTexts: opts.startTexts } : {}) } } : {}),
         }),
       }))
       if (!made.ok) return made

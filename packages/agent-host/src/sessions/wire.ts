@@ -4,6 +4,8 @@ import type { RemoteStartTexts, StartTexts } from './start-facts.js'
 import type { ProjectLookupTexts } from '../projects/port.js'
 import { InterruptionWatch } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
+import { AddonStartTexts } from './addon-start-texts.js'
+import type { HookPort } from './hooks.js'
 import { LaunchRecords } from './launch-records.js'
 import { MergeChecks } from './merge-checks.js'
 import { windowCalls, type WindowMethod, type WindowPort, type WindowRpc } from './window-rpc.js'
@@ -70,6 +72,7 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
     reader: Later<LinkedSessions>
     machineList: Later<() => MachineInfo[]>
     versions: Later<InstalledVersions>
+    hooks: Later<HookPort>
   }
   sleepAfterMs?: string
 }
@@ -87,6 +90,7 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly handoffs: SessionHandoff
   readonly turnContinue: TurnContinue
   readonly launches: LaunchRecords
+  readonly addonStartTexts: AddonStartTexts
   readonly merges: MergeChecks
   readonly apps: SessionAppWiring
   readonly tools: T
@@ -137,6 +141,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     keeperOpts,
     endpoint: deps.endpoint,
     versions: deps.late.versions,
+    hook: ((point, session, given) => deps.late.hooks.peek()?.(point, session, given) ?? null) satisfies HookPort,
     linkedReader: () => deps.late.reader.peek() ?? null,
     machineList: () => deps.late.machineList.peek()?.() ?? [],
   }
@@ -156,8 +161,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const access = new SessionAccess(core, own, modules)
   const merges = new MergeChecks(core, own, modules)
   const launches = new LaunchRecords(core, own, modules)
+  const addonStartTexts = new AddonStartTexts(core)
   const interruptions = new InterruptionWatch(core, own)
-  const context = wireContext({ host: core, own, modules, texts: deps.texts.compact })
+  const context = wireContext({ host: core, own, modules, texts: deps.texts.compact, hook: core.hook })
   const externals = new ExternalConversations(core, own, modules)
   const record = new SessionRecord(core, own, modules)
   const signIns = new ToolSignIns(
@@ -211,6 +217,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     handoffs,
     turnContinue,
     launches,
+    addonStartTexts,
     merges,
     apps,
     tools,

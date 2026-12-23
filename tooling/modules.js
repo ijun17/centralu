@@ -21,6 +21,7 @@ export const MODULES = [
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
+  { id: 'addons/hooks', home: 'src/addons/hooks/' },
   { id: 'addons/used-in', home: 'src/addons/used-in/', testDoor: ['src/addons/used-in/used-in.test-helpers.ts'] },
   { id: 'addons/resources', home: 'src/addons/resources/' },
   { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
@@ -33,7 +34,7 @@ export const MODULES = [
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
 ]
 
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'addons/used-in', 'addons/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'addons/hooks', 'addons/used-in', 'addons/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
 export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', 'base/link']
 

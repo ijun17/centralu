@@ -15,12 +15,16 @@ export const ExternalAppStatus = z.enum([
 ])
 export type ExternalAppStatus = z.infer<typeof ExternalAppStatus>
 
+export const HookPoint = z.enum(['session.start', 'turn.start', 'compact'])
+export type HookPoint = z.infer<typeof HookPoint>
+
 export const AppUses = z.object({
   agent: z.union([z.boolean(), z.array(z.string())]).optional(),
   apps: z.array(z.string()).optional(),
   host: z.array(z.string()).optional(),
   background: z.string().optional(),
   notices: z.boolean().optional(),
+  hooks: z.record(z.string(), z.string()).optional(),
 })
 export type AppUses = z.infer<typeof AppUses>
 

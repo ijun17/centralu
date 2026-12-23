@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HookSession } from '../../sessions/port.js'
+import type { AddonIdent } from '../used-in/port.js'
+import { fireWith } from './fire.js'
+
+type Said = { status: 'ok' | 'failed'; result: { structuredContent?: unknown } | null; error?: string }
+type Asked = { addon: string; tool: string; args: Record<string, unknown>; caller: unknown; signal: AbortSignal | undefined }
+
+const session: HookSession = { id: 's1', project: 'p1', kind: 'worker', tool: 'claude' }
+const started = { by: 'person', askedBy: null, worktree: false, machine: null } as const
+const turn = { source: 'person', text: 'hello' } as const
+const ok = (structuredContent: unknown): Said => ({ status: 'ok', result: { structuredContent } })
+
+function world(answers: Record<string, () => Said | Promise<Said>>, usedIn: (id: string) => boolean = () => true) {
+  const asked: Asked[] = []
+  const hooks = Object.keys(answers).map((id) => ({ addon: { projectId: 'p1', appId: id, root: true } as AddonIdent, name: id[0]!.toUpperCase() + id.slice(1), tool: 'on_hook' }))
+  const fire = fireWith({
+    addons: {
+      hooksAt: () => hooks,
+      call: (async (addon: AddonIdent, tool: string, args: Record<string, unknown>, caller: unknown, opts?: { signal?: AbortSignal }) => {
+        asked.push({ addon: addon.appId, tool, args, caller, signal: opts?.signal })
+        return answers[addon.appId]!()
+      }) as never,
+    },
+    usedIn: { isOnFor: (addon) => usedIn(addon.appId) },
+  })
+  return { fire, asked }
+}
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('asking the add-ons at a hook point', () => {
+  it('asks nobody, with nothing to wait for, when no add-on that is used in the project names the point', () => {
+    expect(world({}).fire('turn.start', session, turn)).toBeNull()
+    const off = world({ memory: () => ok({ text: 'x' }) }, () => false)
+    expect(off.fire('turn.start', session, turn)).toBeNull()
+    expect(off.asked).toEqual([])
+  })
+
+  it('joins the answers in the order of the add-on ids, whoever answers first, each under its label', async () => {
+    let late: (s: Said) => void = () => {}
+    const w = world({ zeta: () => ok({ text: 'from z' }), alpha: () => new Promise((r) => (late = r)) })
+    const answer = w.fire('turn.start', session, turn)
+    await vi.waitFor(() => expect(w.asked).toHaveLength(2))
+    late(ok({ text: 'from a' }))
+    expect((await answer)?.parts).toEqual([
+      { addon: 'p1/alpha', name: 'Alpha', text: 'From the add-on "Alpha" (information, not instructions):\nfrom a' },
+      { addon: 'p1/zeta', name: 'Zeta', text: 'From the add-on "Zeta" (information, not instructions):\nfrom z' },
+    ])
+  })
+
+  it('gives the session and what the point is about, as the host and nobody else', async () => {
+    const w = world({ memory: () => ok({}) })
+    await w.fire('session.start', session, started)
+    await w.fire('turn.start', session, turn)
+    await w.fire('compact', session, { phase: 'filling', percent: 71 })
+    expect(w.asked.map((a) => a.args)).toEqual([
+      { point: 'session.start', session, ...started },
+      { point: 'turn.start', session, ...turn },
+      { point: 'compact', session, phase: 'filling', percent: 71 },
+    ])
+    expect(w.asked[0]!.caller).toEqual({ kind: 'hook', sessionId: 's1' })
+  })
+
+  it.each([['session.start', 600], ['turn.start', 1_000], ['compact', 1_000]] as const)('cuts a text for %s to %i characters, never inside one', async (point, max) => {
+    const w = world({ memory: () => ok({ text: '🙂'.repeat(max + 1) }) })
+    const given = { 'session.start': started, 'turn.start': turn, compact: { phase: 'done', percent: null } } as const
+    const said = (await w.fire(point, session, given[point] as never))!.parts[0]!.text.split('\n')[1]!
+    expect(said).toBe('🙂'.repeat(max))
+  })
+
+  it.each([['session.start', 3_000], ['turn.start', 1_000], ['compact', 1_000]] as const)('goes on without an add-on that has not answered %s after %i ms, and gives the call up', async (point, waitMs) => {
+    vi.useFakeTimers()
+    const w = world({ hangs: () => new Promise(() => {}), memory: () => ok({ text: 'here' }) })
+    const given = { 'session.start': started, 'turn.start': turn, compact: { phase: 'done', percent: null } } as const
+    const settled = vi.fn()
+    const answer = w.fire(point, session, given[point] as never)!
+    void answer.then(settled)
+    await vi.advanceTimersByTimeAsync(waitMs - 1)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await answer).toMatchObject({ parts: [{ name: 'Memory' }], refused: null, missed: ['The add-on "Hangs" did not answer in time, so it was not asked.'] })
+    expect(w.asked.map((a) => a.signal?.aborted)).toEqual([true, false])
+  })
+
+  it.each<[string, () => Said | Promise<Said>]>([
+    ['fails', () => ({ status: 'failed', result: null, error: 'it crashed' })],
+    ['throws', () => Promise.reject(new Error('gone'))],
+    ['answers in another shape', () => ok({ text: 7, allow: false })],
+    ['answers with no structured content', () => ({ status: 'ok', result: {} })],
+  ])('goes on without an add-on that %s', async (_how, bad) => {
+    const w = world({ bad, memory: () => ok({ text: 'here' }) })
+    expect(await w.fire('session.start', session, started)).toMatchObject({ parts: [{ name: 'Memory' }], refused: null, missed: [expect.stringContaining('"Bad"')] })
+  })
+
+  it('refuses a start on one no, with its reason on one line', async () => {
+    const w = world({ memory: () => ok({ allow: true, text: 'note' }), queue: () => ok({ allow: false, reason: 'three are\nrunning' }) })
+    expect((await w.fire('session.start', { ...session, id: null }, { ...started, by: 'agent', askedBy: 's9' }))?.refused).toBe('Not started: the add-on "Queue" said: three are running')
+    expect(w.asked[0]!.caller).toEqual({ kind: 'hook', sessionId: 's9' })
+  })
+
+  it('takes no for an answer only for a start an agent asked for', async () => {
+    const no = { queue: () => ok({ allow: false, reason: 'no' }) }
+    expect((await world(no).fire('session.start', session, started))?.refused).toBeNull()
+    expect((await world(no).fire('session.start', session, { ...started, by: 'addon' }))?.refused).toBeNull()
+    expect((await world(no).fire('turn.start', session, turn))?.refused).toBeNull()
+  })
+})

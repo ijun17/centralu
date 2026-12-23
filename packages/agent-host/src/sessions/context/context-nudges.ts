@@ -8,7 +8,7 @@ export type ContextNudgesHost = {
   window(session: SessionInfo): number | null
   setting(): AutoCompact
   hasCompactTool(sessionId: string): boolean
-  nudge(sessionId: string, text: string): boolean | Promise<boolean>
+  nudge(sessionId: string, text: string, percent: number): boolean | Promise<boolean>
   notice(sessionId: string, text: string, label: string): void
 }
 
@@ -108,7 +108,7 @@ export class ContextNudges {
     }
     let took: boolean | Promise<boolean>
     try {
-      took = this.host.nudge(id, text)
+      took = this.host.nudge(id, text, percent)
     } catch (err) {
       failed(err)
       return

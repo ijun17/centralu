@@ -1,4 +1,6 @@
 import type { RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
+import type { AddonStartTexts } from './addon-start-texts.js'
+import { hookSession, hookText, isCommand, withHookText, type HookGiven, type HookPort } from './hooks.js'
 import type { SessionAccess } from './session-access.js'
 import type { LaunchRecords } from './launch-records.js'
 import type { ToolQueries } from './tool-queries.js'
@@ -28,10 +30,11 @@ import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts }
+export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort }
 
 export type SessionEventsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
+  readonly addonStartTexts: Pick<AddonStartTexts, 'takeOff'>
   readonly apps: Pick<SessionAppWiring, 'rootAppsNotice'>
   readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
@@ -351,6 +354,7 @@ export class SessionEvents {
       const refused = stillAllowed?.()
       if (refused) throw rpcError(refused)
     }
+    const added = await this.askedOfAddons(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text)
     await this.awake(sessionId, allowed, (m, h) => {
       const seq = this.host.store.messages.nextSeq(sessionId)
       const inputId = centraluInputId()
@@ -390,10 +394,10 @@ export class SessionEvents {
           : null
       const files = adapterText === null && attachments?.length ? attachments : undefined
       const toAgent = files ? { attachments: files } : {}
-      const { input, notice } = this.withRootAppsNotice(sessionId, adapterText ?? text)
+      const { input, told } = this.withNotices(sessionId, withHookText(adapterText ?? text, added))
       this.own().cards.cardRests.turnAsked(sessionId)
       if (sendInput) sendInput(h, input, inputId)
-      else if (fromPerson && !notice) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
+      else if (fromPerson && !told && !added) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
       else h.send(input, { id: inputId, ...toAgent })
     })
   }
@@ -447,11 +451,12 @@ export class SessionEvents {
         handle.send(input.text, { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
       })
     } else {
+      const added = await this.askedOfAddons(sessionId, input.by ? 'mail' : 'centralu', input.text)
       await this.awake(sessionId, clear, (_, handle) => {
         this.own().cards.cardRests.turnAsked(sessionId)
         const id = input.id ?? centraluInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
-        return this.modules().mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
+        return this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
       })
     }
     if (input.skipLine?.()) return
@@ -459,9 +464,24 @@ export class SessionEvents {
     if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
   }
 
-  private withRootAppsNotice(sessionId: string, text: string): { input: string; notice: string | null } {
-    const notice = this.own().apps.rootAppsNotice(sessionId)
-    return { input: notice ? `${noticeHead(notice)}\n\n${text}` : text, notice }
+  private readonly asking = new Map<string, Promise<string>>()
+
+  private askedOfAddons(sessionId: string, source: HookGiven['turn.start']['source'], text: string): Promise<string> | string {
+    const m = this.host.meta.get(sessionId)
+    const answer = m && !isCommand(text) ? this.host.hook('turn.start', hookSession(m), { source, text }) : null
+    const before = this.asking.get(sessionId)
+    if (!answer && !before) return ''
+    const turn = Promise.all([answer?.then((a) => hookText(a.parts)) ?? '', before]).then(([added]) => added)
+    this.asking.set(sessionId, turn)
+    return turn.finally(() => {
+      if (this.asking.get(sessionId) === turn) this.asking.delete(sessionId)
+    })
+  }
+
+  private withNotices(sessionId: string, text: string): { input: string; told: boolean } {
+    const rootApps = this.own().apps.rootAppsNotice(sessionId)
+    const notices = [...(rootApps ? [rootApps] : []), ...this.own().addonStartTexts.takeOff(sessionId)].map(noticeHead)
+    return { input: [...notices, text].join('\n\n'), told: notices.length > 0 }
   }
 
   sendCompact(sessionId: string, text: string): void {
