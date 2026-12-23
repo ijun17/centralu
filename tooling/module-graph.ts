@@ -118,6 +118,8 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
   ].join('\n')
 }
 
+const OWN_PORT_CYCLE = /^Cycles: (?:(.+) \| \1 port|(.+) port \| \2)$/
+
 export function rowsPastMain(base: string, doc: string): string[] {
   const rows = (text: string) => {
     let section = ''
@@ -130,7 +132,7 @@ export function rowsPastMain(base: string, doc: string): string[] {
     )
   }
   const before = rows(base)
-  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Findings: ') ? count > (before.get(key) ?? 0) : !before.has(key))
+  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Findings: ') ? count > (before.get(key) ?? 0) : !before.has(key) && !OWN_PORT_CYCLE.test(key))
   return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 
