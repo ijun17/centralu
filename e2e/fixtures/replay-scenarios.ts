@@ -522,7 +522,7 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'files',
     async shows(page) {
-      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create INPUT \S*gone\.txt/), expect.stringMatching(/^Delete INPUT \S*gone\.txt/)])
+      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create \S*gone\.txt/), expect.stringMatching(/^Delete \S*gone\.txt/)])
     },
   },
   {

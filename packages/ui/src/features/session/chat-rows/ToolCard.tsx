@@ -5,7 +5,7 @@ import { ChevronIcon } from '../../../components/icons.jsx'
 import { growFrom } from '../../../components/grow.js'
 import { FileLink } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
-import { CentraluCallDetail, CentraluCallHeader } from './CentraluCall.jsx'
+import { CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody } from './CentraluCallBody.jsx'
 import { shownCall } from './callName.js'
 import { Badge } from '../../../components/Badge.jsx'
@@ -38,19 +38,26 @@ export function ToolCard({
     () => titlePieces(item.title, item.paths, projectRoot),
     [item.title, item.paths, projectRoot],
   )
-  const words = pieces.map((p, i) =>
-    p.ref ? (
-      <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-        {p.text}
-      </FileLink>
-    ) : (
-      <span key={i}>{p.text}</span>
-    ),
-  )
+  const linked = pieces.some((p) => p.ref)
   const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
   const showInput =
     !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
   const running = item.result === undefined && item.ok === undefined
+  const toggle = () => setOpen((o) => !o)
+  const name = (
+    <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
+      {item.tool}
+    </span>
+  )
+  const marks = (
+    <>
+      {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
+      {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
+      <span className="shrink-0 text-ink-faint">
+        <ChevronIcon open={open} />
+      </span>
+    </>
+  )
 
   return (
     <div
@@ -69,33 +76,51 @@ export function ToolCard({
           call={call}
           sessionId={sessionId}
           open={open}
-          onToggle={() => setOpen((o) => !o)}
+          onToggle={toggle}
         />
+      ) : linked ? (
+        <div className="flex w-full items-center">
+          <button
+            className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
+            onClick={toggle}
+            aria-expanded={open}
+            data-testid="tool-card-toggle"
+          >
+            {name}
+          </button>
+          <span className="readout min-w-0 truncate py-2 text-xs text-ink-muted" data-testid="tool-card-title" title={item.title}>
+            {pieces.map((p, i) =>
+              p.ref ? (
+                <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
+                  {p.text}
+                </FileLink>
+              ) : (
+                <span key={i}>{p.text}</span>
+              ),
+            )}
+          </span>
+          <div
+            className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
+            onClick={toggle}
+            aria-hidden
+          >
+            {marks}
+          </div>
+        </div>
       ) : (
         <button
           className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
           aria-expanded={open}
           data-testid="tool-card-toggle"
+          title={item.title}
         >
-          <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
-            {item.tool}
+          {name}
+          <span className="readout min-w-0 flex-1 truncate text-xs text-ink-muted" data-testid="tool-card-title">
+            {item.title === item.tool ? '' : item.title}
           </span>
-          <span className="flex-1" />
-          {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
-          {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
-          <span className="shrink-0 text-ink-faint">
-            <ChevronIcon open={open} />
-          </span>
+          {marks}
         </button>
-      )}
-
-      {call && open && <CentraluCallDetail item={item} call={call} />}
-
-      {!call && open && item.title !== item.tool && !showInput && (
-        <p className="readout break-words border-t border-line px-3 py-2 text-xs text-ink-muted" data-testid="tool-card-title">
-          {words}
-        </p>
       )}
 
       {showInput && (
@@ -105,7 +130,7 @@ export function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {words}
+            {item.title}
           </pre>
         </div>
       )}

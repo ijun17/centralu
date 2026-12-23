@@ -287,10 +287,6 @@ test('the path in a tool card opens the file; a path outside the project stays t
 
   await openFolds(page)
   await expect(page.getByTestId('tool-card')).toHaveCount(2)
-  await expect(page.getByTestId('tool-card').first()).toHaveText('Read')
-  await expect(page.getByTestId('tool-card').first().getByTestId('file-link')).toHaveCount(0)
-  await page.getByTestId('tool-card-toggle').first().click()
-  await page.getByTestId('tool-card-toggle').nth(1).click()
   const link = page.getByTestId('tool-card').first().getByTestId('file-link')
   await expect(link).toHaveText('/tmp/alpha/src/a.ts')
   await expect(page.getByTestId('tool-card').first().getByTestId('tool-card-title')).toHaveText('Read: /tmp/alpha/src/a.ts')
@@ -310,8 +306,10 @@ test('the path in a tool card opens the file; a path outside the project stays t
   await expect(page.getByTestId('viewer-path')).toHaveText('src/a.ts')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('overlay')).toHaveCount(0)
-  await expect(page.getByTestId('tool-card-toggle').first()).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('tool-card-toggle').first()).toHaveAttribute('aria-expanded', 'false')
 
+  await page.getByTestId('tool-card-toggle').first().click()
+  await expect(page.getByTestId('tool-card-toggle').first()).toHaveAttribute('aria-expanded', 'true')
   await page.getByTestId('tool-card-toggle').first().press('Enter')
   await expect(page.getByTestId('tool-card-toggle').first()).toHaveAttribute('aria-expanded', 'false')
 })

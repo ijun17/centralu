@@ -455,7 +455,7 @@ test('When the screen breaks, it shows what happened instead of a blank page', a
   await expect(page.getByTestId('app-crashed-reload')).toBeVisible()
 })
 
-test('Tool cards appear collapsed, as the tool name alone, and show the command once opened', async ({ page }) => {
+test('Tool cards appear collapsed, as the tool name and its command on one line', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
@@ -476,11 +476,10 @@ test('Tool cards appear collapsed, as the tool name alone, and show the command 
   const card = page.getByTestId('tool-card').first()
   await expect(card).toBeVisible()
   await expect(card.getByTestId('tool-card-toggle')).toHaveAttribute('aria-expanded', 'false')
-  await expect(card).toHaveText('Bash')
+  await expect(card.getByTestId('tool-card-title')).toHaveText('npm run build')
 
   await card.getByTestId('tool-card-toggle').click()
   await expect(card.getByTestId('tool-card-toggle')).toHaveAttribute('aria-expanded', 'true')
-  await expect(card.getByTestId('tool-card-title')).toHaveText('npm run build')
   expect(id).toBeTruthy()
 })
 

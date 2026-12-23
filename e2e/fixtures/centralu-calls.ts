@@ -48,8 +48,6 @@ export function centraluCallTests(): void {
       await expect(centralu).toHaveAttribute('data-centralu-call', 'centralu')
       await expect(centralu.getByTestId('centralu-call-mark')).toBeVisible()
       await expect(centralu.getByTestId('centralu-call-label')).toHaveText('Started a session')
-      await expect(centralu.getByTestId('tool-card-title')).toHaveCount(0)
-      await centralu.getByTestId('tool-card-toggle').click()
       await expect(centralu.getByTestId('tool-card-title')).toHaveText('write the parser (codex, heavy)')
       const ordinary = cards.nth(1)
       await expect(ordinary).not.toHaveAttribute('data-centralu-call', /.*/)
@@ -71,7 +69,7 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    test('a mail send to a child says "Sent mail", its words once opened, and opens the child', async ({ page }) => {
+    test('a mail send to a child says "Sent mail" with its words, and opens the child', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')
       const parent = await newSession(page, 'consumer')
@@ -84,7 +82,6 @@ export function centraluCallTests(): void {
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
       await expect(card.getByTestId('centralu-call-label')).toHaveText('Sent mail')
-      await card.getByTestId('tool-card-toggle').click()
       await expect(card.getByTestId('tool-card-title')).toHaveText('and the linter …')
       await card.getByTestId('centralu-call-open').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
@@ -114,7 +111,7 @@ export function centraluCallTests(): void {
       })
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
-      await card.getByTestId('tool-card-toggle').click()
+      await expect(card.getByTestId('tool-card-toggle')).toHaveAttribute('aria-expanded', 'false')
       for (const width of [1280, 900, 480]) {
         await page.setViewportSize({ width, height: 800 })
         const mark = card.getByTestId('centralu-call-failed')

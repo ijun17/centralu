@@ -103,7 +103,7 @@ uxTask({
   task: 'Open a file the agent named',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007); a folded card shows only its name, so opening it is another (#2985)'],
+  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007)'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(
@@ -122,11 +122,10 @@ uxTask({
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('fold-line').last())
-    await u.click(page.getByTestId('tool-card').getByTestId('tool-card-toggle'))
     await u.click(page.getByTestId('tool-card').getByTestId('file-link'))
   },
   goal: viewing,
-  budget: { operators: 13, M: 3, seconds: 8.4 },
+  budget: { operators: 9, M: 2, seconds: 5.6 },
 })
 
 uxTask({

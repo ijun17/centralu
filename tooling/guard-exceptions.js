@@ -343,8 +343,8 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/session/chat-rows/ToolCard.tsx': {
-      counts: { button: 1 },
-      reason: "the card's head, pressed anywhere to open the card",
+      counts: { button: 2 },
+      reason: "the card's head, pressed anywhere to open the card; where its title holds a file's link, the tool's name alone, since a button holds no button",
     },
     'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
       counts: { button: 2 },

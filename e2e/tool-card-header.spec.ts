@@ -39,6 +39,11 @@ for (const width of [1280, 900, 480, 360]) {
       expect(Math.abs(c.y + c.height / 2 - (box.y + box.height / 2)), `card ${i} chevron level with the header`).toBeLessThanOrEqual(3)
       expect(box.height, `card ${i} is one row`).toBeLessThanOrEqual(i === 0 ? 62 : 42)
     }
+    for (const i of [1, 2]) {
+      const title = cards.nth(i).getByTestId('tool-card-title')
+      await expect(title).toHaveText(LONG_PATH)
+      expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'), `card ${i} cuts its title with an ellipsis`).toBe(true)
+    }
     await expect(cards.nth(0).getByTestId('centralu-call-open')).toHaveAttribute('title', `Open ${LONG_NAME}`)
   })
 }

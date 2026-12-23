@@ -132,7 +132,7 @@ export function reachCardsTests(): void {
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
       await expect(card.getByTestId('centralu-call-label')).toHaveText('Started a session')
-      await expect(card.getByTestId('tool-card-title')).toHaveCount(0)
+      await expect(card.getByTestId('tool-card-title')).toHaveText('Export sprites')
       await expect(card.getByTestId('centralu-call-running')).toBeVisible()
       await expect(card.getByTestId('centralu-call-open')).toHaveCount(0)
 
@@ -145,7 +145,6 @@ export function reachCardsTests(): void {
       await expect(card.getByTestId('centralu-call-running')).toHaveCount(0)
       await expect(card.getByTestId('tool-card-output')).toHaveCount(0)
       await card.getByTestId('tool-card-toggle').click()
-      await expect(card.getByTestId('tool-card-title')).toHaveText('Export sprites')
       await expect(card.getByTestId('tool-card-output')).toContainText('Started "Sprites"')
       await card.getByTestId('centralu-call-open').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(asked)
