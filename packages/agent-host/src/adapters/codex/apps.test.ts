@@ -78,7 +78,7 @@ beforeEach(() => {
   w.plant('p1', 'notes')
   w.plant('p1', 'tasks')
   w.plant('p2', 'other')
-  w.plant('user', 'helper')
+  w.plant('itself', 'helper')
   w.rt.refresh()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })

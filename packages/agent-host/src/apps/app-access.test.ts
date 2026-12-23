@@ -53,7 +53,7 @@ beforeEach(() => {
   w.plant('p1', 'notes')
   w.plantRoot('p2', 'board')
   w.plant('p2', 'secret')
-  w.plant('user', 'helper')
+  w.plant('itself', 'helper')
   w.rt.refresh()
   sessions.clear()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
@@ -161,7 +161,7 @@ describe('attaching', () => {
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board-2' })
   })
 
-  it("a user-folder app attaches without a card", async () => {
+  it("a root app of a project of its own attaches without a card", async () => {
     const a = hub.attach(session('w1', 'p1'))
     expect(await access.attach('w1', 'helper')).toMatchObject({ ok: true, server: 'app-helper' })
     expect(a.current().map((x) => x.server)).toEqual(['app-notes', 'app-helper'])
@@ -226,7 +226,7 @@ describe('how long an attachment lasts', () => {
 })
 
 describe('a project that is an app (#1141)', () => {
-  it("another project's root app is found and attached without a card, as a user-folder app is, and its tools work", async () => {
+  it("another project's root app is found and attached without a card, and its tools work", async () => {
     w.plantRoot('p2', 'kanban')
     w.rt.refresh()
     const a = hub.attach(session('w1', 'p1'))
@@ -253,15 +253,15 @@ describe('a project that is an app (#1141)', () => {
     expect(await access.attach('w1', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
     const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
-    expect(refs('o')).toEqual([])
+    expect(refs('o')).toEqual(['helper'])
     expect(await access.attach('o', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
-    expect(hub.refsFor(assistant).map((h) => h.server)).toEqual(['app-helper'])
+    expect(hub.refsFor(assistant)).toEqual([])
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
     expect(hub.refsFor(session('w2', 'p2')).map((h) => h.server)).toEqual([])
     expect(hub.reach(session('w2', 'p2'), { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
   })
 
-  it('two root apps of one id and no user-folder app: the id alone is refused, naming each by a ref that attaches it', async () => {
+  it('two root apps of one id: the id alone is refused, naming each by a ref that attaches it', async () => {
     w.plantRoot('p1', 'kit')
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
@@ -272,29 +272,21 @@ describe('a project that is an app (#1141)', () => {
     expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu add-on is called "kit": Alpha/kit, Beta/kit. Name it as project/add-on.' })
   })
 
-  it("the Assistant is given the user-folder apps and attaches a root app itself, never a project's inner app; its own project's sessions get it; two of one id are named apart", async () => {
-    w.plant('user', 'kit')
+  it("the Assistant is given no app and attaches a root app itself, never a project's inner app; its own project's sessions get it; two of one id are named apart", async () => {
     w.plantRoot('p1', 'kit')
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
-    expect(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId])).toEqual([
-      ['app-helper', null],
-      ['app-kit', null],
-    ])
+    expect(hub.refsFor(assistant)).toEqual([])
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kit' })).toEqual({ reachable: true })
-    expect(refs('o')).toEqual(['Alpha/kit', 'Beta/kit'])
-    expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
-    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
-    expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit-3' })
-    expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
-    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2', already: true })
+    expect(refs('o')).toEqual(['Alpha/kit', 'Beta/kit', 'helper'])
+    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit' })
+    expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
+    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
     expect(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId])).toEqual([
-      ['app-helper', null],
-      ['app-kit', null],
-      ['app-kit-2', 'p1'],
-      ['app-kit-3', 'p2'],
+      ['app-kit', 'p1'],
+      ['app-kit-2', 'p2'],
     ])
     expect(await access.attach('o', 'Beta/secret')).toEqual({ ok: false, notAttachable: { ref: 'Beta/secret', why: 'insideProject' } })
     expect(hub.refsFor(session('w1', 'p1')).map((h) => h.server)).toEqual(['app-kit', 'app-notes'])
@@ -324,12 +316,12 @@ describe('stable app names (#1141)', () => {
     w.store.settings.setAppSetting('session_apps:o', '[]')
     access.dispose()
     access = newAccess()
-    w.plant('user', 'kit')
+    w.plantRoot('p1', 'kit')
     w.rt.refresh()
-    expect(Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit-user': null })
+    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
     const next = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
-    expect(Object.fromEntries(next.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit': 'p2', 'app-kit-user': null })
+    expect(Object.fromEntries(next.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-kit': 'p2', 'app-kit-2': 'p1' })
     next.dispose()
   })
 
@@ -345,7 +337,6 @@ describe('stable app names (#1141)', () => {
     })
     access = newAccess()
     try {
-      w.plant('user', id)
       w.plantRoot('p1', id)
       w.plantRoot('p2', id)
       w.rt.refresh()
@@ -354,9 +345,9 @@ describe('stable app names (#1141)', () => {
       expect(await access.attach('o', `Alpha/${id}`)).toMatchObject({ ok: true })
       expect(await access.attach('o', `A project whose name goes on and on/${id}`)).toMatchObject({ ok: true })
       const longest = Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))
-      expect(longest).toEqual({ 'app-helper': null, [`app-${id}`]: null, [`app-${id}-2`]: 'p1', [`app-${id}-3`]: 'p2' })
+      expect(longest).toEqual({ [`app-${id}`]: 'p1', [`app-${id}-2`]: 'p2' })
       const shorter = 'kit-for-team'
-      w.plant('user', shorter)
+      w.plant('itself', shorter)
       w.rt.refresh()
       const own = session('w2', 'p2')
       expect(await access.attach('w2', shorter)).toMatchObject({ ok: true, server: `app-${shorter}` })

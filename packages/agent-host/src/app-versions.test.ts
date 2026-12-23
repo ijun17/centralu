@@ -6,6 +6,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { ExternalApps, MANIFEST_FILE, MANIFEST_VERSION } from './apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
+import { trustedProject } from './sessions/trusted-project.test-helpers.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost, type TestHost } from './test-host.js'
 import { fixtureGit, removeTree, tempRoot } from './temp-dir.test-helpers.js'
@@ -68,15 +69,15 @@ describe('apps.versions', () => {
     )
   })
 
-  it('a non-repository project is repo: false with an empty list, and a user-folder app is snapshots', async () => {
+  it('a non-repository project is repo: false with an empty list, and a root app outside a repository is snapshots', async () => {
     rmSync(join(repo, '.git'), { recursive: true, force: true })
     plantApp(join(repo, ...PROJECT_APPS), 'notes')
-    plantApp(join(root, 'data', 'apps'), 'mine')
+    const mine = (await trustedProject(rpc, plantApp(join(root, 'own'), 'mine'))).id
     rt.refresh()
     expect(await rpc('apps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
-    expect(await rpc('apps.versions', { appId: 'mine', projectId: null })).toEqual({ kind: 'snapshots', snapshots: [] })
-    await rt.call({ projectId: null, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
-    const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: null })) as AppVersions
+    expect(await rpc('apps.versions', { appId: 'mine', projectId: mine })).toEqual({ kind: 'snapshots', snapshots: [] })
+    await rt.call({ projectId: mine, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
+    const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: mine })) as AppVersions
     expect(RpcMethods['apps.versions'].result.safeParse(snaps).success).toBe(true)
     if (snaps.kind === 'snapshots') for (const s of snaps.snapshots) expect(Object.keys(s).sort()).toEqual(['at', 'bytes', 'current', 'files', 'id', 'reason'])
   })

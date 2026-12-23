@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
+import { trimmed } from '../../kernel/json-value.js'
 import { flowAnswer, command, proposal } from './command.js'
 
 const APP = z.string().describe('Its id or name.')

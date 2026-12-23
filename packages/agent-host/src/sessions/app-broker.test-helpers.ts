@@ -133,7 +133,7 @@ export type BrokerWorld = {
   events: NormalizedEvent[]
   projectId: string
   answerAppCalls: 'allow' | 'deny' | null
-  plant(where: 'project' | 'user', id: string, uses: Record<string, unknown>): string
+  plant(id: string, uses: Record<string, unknown>): string
   appCall(session: SessionInfo, server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
   callFromSession(session: SessionInfo, server: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<AppToolResult>
   agentSessions(): SessionInfo[]
@@ -204,8 +204,8 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     rpc,
     events,
     projectId,
-    plant(where, id, uses) {
-      return kit.plantApp(where === 'project' ? join(repo, ...kit.PROJECT_APPS) : join(dataRoot, 'apps'), id, {
+    plant(id, uses) {
+      return kit.plantApp(join(repo, ...kit.PROJECT_APPS), id, {
         server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'mediation'] },
         uses,
       })

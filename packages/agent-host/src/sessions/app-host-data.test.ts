@@ -23,7 +23,7 @@ const read = async (caller: SessionInfo, server: string, name: string) => broker
 
 describe('sessions.list', () => {
   it('a project app receives only that project\'s sessions — a name and state, but no conversation content', async () => {
-    w.plant('project', 'notes', { host: ['sessions.list'] })
+    w.plant('notes', { host: ['sessions.list'] })
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
@@ -39,16 +39,6 @@ describe('sessions.list', () => {
     expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'branch', 'createdAt', 'id', 'kind', 'live', 'name', 'project', 'state', 'tool', 'waitingSince'])
     expect(sessions[0]!.name).toBe('plan the launch — the codename is BLUEBI…')
     expect(JSON.stringify(r.structured)).not.toContain('BLUEBIRD')
-  })
-
-  it('a user-folder app receives every session — a user-folder app belongs to the Assistant', async () => {
-    w.plant('user', 'timer', { host: ['sessions.list'] })
-    w.rt.refresh()
-    const assistant = await w.mgr.assistantSlot.assistant()
-    const worker = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
-    const r = await read(assistant, 'app-timer', 'sessions.list')
-    const ids = (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
-    expect(ids).toEqual([assistant.id, worker.id].sort())
   })
 })
 
@@ -79,7 +69,7 @@ describe('sessions.list for a project that is an app (#1141)', () => {
 
 describe('git.status', () => {
   it('a project app receives that project\'s branch and changed files', async () => {
-    w.plant('project', 'notes', { host: ['git.status'] })
+    w.plant('notes', { host: ['git.status'] })
     w.rt.refresh()
     mkdirSync(join(w.repo, 'docs'))
     writeFileSync(join(w.repo, 'docs', 'plan.md'), 'draft\n')
@@ -90,16 +80,6 @@ describe('git.status', () => {
     expect(status.isRepo).toBe(true)
     expect(status.branch).toBe('main')
     expect(status.files.map((f) => [f.path, f.status])).toContainEqual(['docs/plan.md', '?'])
-  })
-
-  it('a user-folder app has no project to pick — refused, with a reason', async () => {
-    w.plant('user', 'timer', { host: ['git.status'] })
-    w.rt.refresh()
-    const assistant = await w.mgr.assistantSlot.assistant()
-    expect(await read(assistant, 'app-timer', 'git.status')).toMatchObject({
-      isError: true,
-      text: 'host_data failed: git.status needs a project — this add-on lives in your user folder, so there is no project to read',
-    })
   })
 })
 

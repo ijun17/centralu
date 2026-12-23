@@ -15,15 +15,15 @@ let root = ''
 let dataRoot = ''
 let rt: ExternalApps
 
-const ref: AppRef = { projectId: null, appId: 'ver' }
-const appDir = () => join(dataRoot, 'apps', 'ver')
-const info = () => (rt.list() as ExternalAppInfo[]).find((a) => a.appId === 'ver' && a.projectId === null)
+const ref: AppRef = { projectId: 'ver', appId: 'ver' }
+const appDir = () => join(root, 'own', 'ver')
+const info = () => (rt.list() as ExternalAppInfo[]).find((a) => a.appId === 'ver')
 const manifest = (over: Record<string, unknown> = {}) => ({
   manifestVersion: MANIFEST_VERSION,
   id: 'ver',
   name: 'Versioned',
   version: '1.0.0',
-  description: 'a user-folder add-on with versions',
+  description: 'a root add-on with versions',
   server: { command: process.execPath, args: [APP] },
   ...over,
 })
@@ -43,7 +43,7 @@ const startAgain = async () => {
 
 function make() {
   rt = new ExternalApps({
-    projects: () => [],
+    projects: () => [{ id: 'ver', path: appDir(), trusted: true }],
     dataRoot,
     reservedIds: [],
     timing: { idleMs: 60_000, graceMs: 500, backoffBaseMs: 10, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
@@ -55,7 +55,8 @@ function make() {
 beforeEach(() => {
   root = tempRoot('cc-apps-versions-')
   dataRoot = join(root, 'data')
-  mkdirSync(join(dataRoot, 'apps', 'ver'), { recursive: true })
+  mkdirSync(dataRoot)
+  mkdirSync(appDir(), { recursive: true })
   writeFileSync(join(appDir(), MANIFEST_FILE), JSON.stringify(manifest(), null, 2))
   write('version.txt', 'v1')
 })
@@ -89,7 +90,7 @@ describe('a version is captured when the code changes and starts', () => {
     }
     const kept = rt.snapshots(ref)
     expect(kept).toHaveLength(VERSIONS_KEPT)
-    expect(readdirSync(join(dataRoot, VERSIONS_REL, '_user', 'ver')).filter((n) => !n.startsWith('.'))).toHaveLength(VERSIONS_KEPT)
+    expect(readdirSync(join(dataRoot, VERSIONS_REL, 'ver', 'ver')).filter((n) => !n.startsWith('.'))).toHaveLength(VERSIONS_KEPT)
     const versions: string[] = []
     for (const s of kept) {
       rt.restoreVersion(ref, s.id)
@@ -105,14 +106,14 @@ describe('a version is captured when the code changes and starts', () => {
     make()
     await running()
     const [snap] = rt.snapshots(ref)
-    const files = join(dataRoot, VERSIONS_REL, '_user', 'ver', snap!.id, 'files')
+    const files = join(dataRoot, VERSIONS_REL, 'ver', 'ver', snap!.id, 'files')
     expect(readdirSync(files, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/')).sort()).toEqual([MANIFEST_FILE, 'ui', 'ui/index.html', 'version.txt'])
     expect(readdirSync(appDir())).not.toContain(VERSIONS_REL)
   })
 })
 
 describe('restore', () => {
-  it('writes the version\'s files back (a code file not in the version is deleted), a running app starts again with that code, and the code right before the restore is also kept as a version', async () => {
+  it('writes the version\'s files back (a file not in the version stays: a root add-on\'s folder may hold the person\'s own), a running app starts again with that code, and the code right before the restore is also kept as a version', async () => {
     make()
     expect(await running()).toBe('v1')
     const v1 = rt.snapshots(ref)[0]!
@@ -126,7 +127,7 @@ describe('restore', () => {
     const back = rt.restoreVersion(ref, v1.id)
     expect(back.appId).toBe('ver')
     expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v1')
-    expect(existsSync(join(appDir(), 'extra.mjs'))).toBe(false)
+    expect(existsSync(join(appDir(), 'extra.mjs'))).toBe(true)
     expect(readFileSync(join(appDir(), '.keep'), 'utf8')).toBe('not code')
     expect(existsSync(join(appDir(), 'node_modules', 'dep', 'index.js'))).toBe(true)
     await until(() => info()?.status, (s) => s === 'running')
@@ -134,7 +135,6 @@ describe('restore', () => {
 
     const after = rt.snapshots(ref)
     expect(after.find((s) => s.reason === 'before restore')).toBeDefined()
-    expect(after.find((s) => s.id === v1.id)?.current).toBe(true)
     rt.restoreVersion(ref, after.find((s) => s.reason === 'before restore')!.id)
     expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v3')
     expect(await running()).toBe('v3')

@@ -33,7 +33,7 @@ export type AttachWorld = {
   trust: { p1: boolean; p2: boolean }
   store: Store
   rt: ExternalApps
-  plant(where: 'p1' | 'p2' | 'user', id: string, args?: string[]): string
+  plant(where: 'p1' | 'p2' | 'itself', id: string, args?: string[]): string
   plantRoot(where: 'p1' | 'p2', id: string, args?: string[]): string
   records(id: string): Rec[]
   gate(id: string): string
@@ -48,10 +48,12 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}):
   for (const d of [dataRoot, roots.p1, roots.p2, logs]) mkdirSync(d)
   const trust = { p1: true, p2: false }
   const store = new Store()
+  const ownProjects: { id: string; path: string; trusted: boolean }[] = []
   const rt = new ExternalApps({
     projects: () => [
       { id: 'p1', path: roots.p1, trusted: trust.p1 },
       { id: 'p2', path: roots.p2, trusted: trust.p2 },
+      ...ownProjects,
     ],
     dataRoot,
     reservedIds: ['control'],
@@ -68,7 +70,8 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}):
     store,
     rt,
     plant(where, id, args = ['--mode', 'attach']) {
-      const parent = where === 'user' ? join(dataRoot, 'apps') : join(roots[where], ...kit.PROJECT_APPS)
+      const parent = where === 'itself' ? join(root, 'own') : join(roots[where], ...kit.PROJECT_APPS)
+      if (where === 'itself') ownProjects.push({ id, path: join(parent, id), trusted: true })
       return kit.plantApp(parent, id, {
         server: { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', world.gate(id), ...args] },
       })

@@ -1,8 +1,8 @@
-import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
+import { type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AskChange } from '../sessions/port.js'
 import { onMachine, type FindApp, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
-import { appPlaceLabel, shown } from '../kernel/place-labels.js'
+import { appPlaceLabel } from '../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
 

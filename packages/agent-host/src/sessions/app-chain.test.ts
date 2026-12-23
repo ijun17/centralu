@@ -15,8 +15,8 @@ afterEach(async () => {
 
 describe('the record for a chain', () => {
   it('every row of the chain is linked to its parent, down to the session the last app started, which a stop of the caller leaves running', async () => {
-    w.plant('project', 'notes', { apps: ['helper'] })
-    w.plant('project', 'helper', { agent: true })
+    w.plant('notes', { apps: ['helper'] })
+    w.plant('helper', { agent: true })
     w.rt.refresh()
     w.claude.onSend = () => {}
     const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo

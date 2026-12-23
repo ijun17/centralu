@@ -35,20 +35,22 @@ afterEach(async () => {
 })
 
 describe('discovery', () => {
-  it('finds project apps and user-folder apps — a user-folder app is trusted by default, a project app is not', () => {
+  it('finds a project\'s inner apps and its root app, each with its project\'s trust, and none in the data folder', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
-    plantApp(join(dataRoot, 'apps'), 'timer')
+    projects.push({ id: 'p2', path: plantApp(join(fixture, 'own'), 'timer'), trusted: true })
+    plantApp(join(dataRoot, 'apps'), 'left')
     rt.refresh()
 
     expect(byId('notes')).toMatchObject({ projectId: 'p1', trusted: false, status: 'untrusted', name: 'App notes', error: null })
-    expect(byId('timer')).toMatchObject({ projectId: null, trusted: true, status: 'stopped' })
+    expect(byId('timer')).toMatchObject({ projectId: 'p2', root: true, trusted: true, status: 'stopped' })
+    expect(byId('left')).toBeUndefined()
     expect(byId('notes')?.dir).toBe(join(projRoot, '.centralu', 'apps', 'notes'))
   })
 
   it('the panel span an app recommends on the grid is in the list, clamped, and absent when the manifest has none', () => {
-    plantApp(join(dataRoot, 'apps'), 'board', { view: { span: { cols: 2, rows: 1 } } })
-    plantApp(join(dataRoot, 'apps'), 'wide', { view: { span: { cols: 12, rows: 1 } } })
-    plantApp(join(dataRoot, 'apps'), 'timer')
+    plantApp(join(projRoot, ...PROJECT_APPS), 'board', { view: { span: { cols: 2, rows: 1 } } })
+    plantApp(join(projRoot, ...PROJECT_APPS), 'wide', { view: { span: { cols: 12, rows: 1 } } })
+    plantApp(join(projRoot, ...PROJECT_APPS), 'timer')
     rt.refresh()
     expect(byId('board')?.span).toEqual({ cols: 2, rows: 1 })
     expect(byId('wide')?.span).toEqual({ cols: 4, rows: 1 })

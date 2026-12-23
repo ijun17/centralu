@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
@@ -12,7 +12,6 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import type { AppSessionKey } from './session-apps.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
 import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf } from './user-app-adoption.js'
 
 let root = ''
@@ -280,8 +279,8 @@ describe('what is not moved, and when', () => {
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
     const log = said.mock.calls.map((c) => String(c[0]))
-    expect(log.find((l) => l.includes('user-folder app notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
-    expect(log.some((l) => l.includes('user-folder app broken'))).toBe(true)
+    expect(log.find((l) => l.includes('user-folder add-on notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
+    expect(log.some((l) => l.includes('user-folder add-on broken'))).toBe(true)
     for (const id of ['notes-copy', 'broken']) expect(existsSync(join(dataRoot, 'apps', id, MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
   })

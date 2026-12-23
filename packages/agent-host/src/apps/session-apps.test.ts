@@ -22,7 +22,7 @@ beforeEach(() => {
   w.plant('p1', 'notes')
   w.plant('p1', 'tasks')
   w.plant('p2', 'other')
-  w.plant('user', 'helper')
+  w.plant('itself', 'helper')
   w.rt.refresh()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
@@ -33,11 +33,11 @@ afterEach(async () => {
 })
 
 describe('decision 4 — which apps attach', () => {
-  it('a project session receives only its own trusted project\'s apps, and the Assistant receives only user-folder apps', () => {
+  it('a project session receives only its own trusted project\'s apps, and the Assistant none until it attaches one', () => {
     expect(servers(worker('p1'))).toEqual(['app-notes', 'app-tasks'])
     expect(servers({ id: 'c1', kind: 'coordinator', projectId: 'p1' })).toEqual(['app-notes', 'app-tasks'])
     expect(servers(worker('p2'))).toEqual([])
-    expect(servers(ORCH)).toEqual(['app-helper'])
+    expect(servers(ORCH)).toEqual([])
     expect(servers(worker(null))).toEqual([])
   })
 
@@ -61,12 +61,11 @@ describe('whether a session can reach an app, and why not (#308, apps.reach)', (
 
   it('a session reaches the apps decision 4 gives it, and is told an app it is never given belongs elsewhere', () => {
     expect(hub.reach(worker('p1'), notes)).toEqual({ reachable: true })
-    expect(hub.reach(ORCH, { projectId: null, appId: 'helper' })).toEqual({ reachable: true })
 
     const elsewhere = { reachable: false, reason: 'other-project' }
     expect(hub.reach(worker('p1'), { projectId: 'p2', appId: 'other' })).toEqual(elsewhere)
     expect(hub.reach(ORCH, notes)).toEqual(elsewhere)
-    expect(hub.reach(worker(null), { projectId: null, appId: 'helper' })).toEqual(elsewhere)
+    expect(hub.reach(worker(null), { projectId: 'helper', appId: 'helper' })).toEqual(elsewhere)
     expect(hub.reach(null, notes)).toEqual(elsewhere)
     expect(hub.reach(worker('p1'), { projectId: 'p1', appId: 'gone' })).toEqual({ reachable: false, reason: 'unavailable' })
   })
@@ -178,7 +177,7 @@ describe('calling', () => {
       expect(JSON.stringify(out.content)).toContain('This session has no Centralu add-on named')
     }
     expect(w.rt.runs({ projectId: 'p2', appId: 'other' })).toEqual([])
-    expect(w.rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
+    expect(w.rt.runs({ projectId: 'helper', appId: 'helper' })).toEqual([])
   })
 
   it('a call after trust is lost is blocked — checked again on every call, not only when it attached', async () => {

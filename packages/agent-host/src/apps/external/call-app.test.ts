@@ -16,8 +16,8 @@ let logs = ''
 let rt: ExternalApps
 let p2Trusted = true
 
-const plant = (where: 'p1' | 'p2' | 'user', id: string, uses: Record<string, unknown> = {}) =>
-  plantApp(where === 'user' ? join(dataRoot, 'apps') : join(roots[where], ...PROJECT_APPS), id, {
+const plant = (where: 'p1' | 'p2', id: string, uses: Record<string, unknown> = {}) =>
+  plantApp(join(roots[where], ...PROJECT_APPS), id, {
     server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] },
     uses,
   })
@@ -25,7 +25,7 @@ const records = (id: string): { t: string; runId?: string | null }[] => {
   const f = join(logs, `${id}.jsonl`)
   return existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
 }
-const ref = (projectId: string | null, appId: string): AppRef => ({ projectId, appId })
+const ref = (projectId: string, appId: string): AppRef => ({ projectId, appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
 const askCallApp = async (asker: AppRef, args: Record<string, unknown>, signal?: AbortSignal) => {
@@ -93,37 +93,15 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
 })
 
 describe('call_app — the same scoping rule as a session', () => {
-  it('a project app can reach apps in its own project and the user folder, but not an app in a different project even with the same name', async () => {
+  it('a project app can reach apps in its own project, but not an inner app of a different project', async () => {
     plant('p1', 'notes', { apps: ['shared', 'far'] })
-    plant('user', 'shared')
+    plant('p1', 'shared')
     plant('p2', 'far')
     rt.refresh()
     expect((await askCallApp(ref('p1', 'notes'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false, text: 'echo: x' })
     const far = (await askCallApp(ref('p1', 'notes'), { app: 'far', tool: 'echo', args: { text: 'x' } })).broker
-    expect(far).toMatchObject({ isError: true, text: 'call_app: there is no add-on "far" in this project or in your user folder, and no project is an add-on called that' })
+    expect(far).toMatchObject({ isError: true, text: 'call_app: there is no add-on "far" in this project, and no project is an add-on called that' })
     expect(records('far')).toEqual([])
-  })
-
-  it('when the same name exists in both the project and the user folder, the project app wins', async () => {
-    plant('p1', 'notes', { apps: ['twin'] })
-    plant('p1', 'twin')
-    plant('user', 'twin')
-    rt.refresh()
-    await askCallApp(ref('p1', 'notes'), { app: 'twin', tool: 'echo', args: { text: 'x' } })
-    expect(rt.runs(ref('p1', 'twin'))).toHaveLength(1)
-    expect(rt.runs(ref(null, 'twin'))).toHaveLength(0)
-  })
-
-  it('a user-folder app can call only other user-folder apps — there is no basis for picking any one project\'s app', async () => {
-    plant('user', 'lonely', { apps: ['shared', 'notes'] })
-    plant('user', 'shared')
-    plant('p1', 'notes')
-    rt.refresh()
-    expect((await askCallApp(ref(null, 'lonely'), { app: 'shared', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({ isError: false })
-    expect((await askCallApp(ref(null, 'lonely'), { app: 'notes', tool: 'echo', args: { text: 'x' } })).broker).toMatchObject({
-      isError: true,
-      text: 'call_app: there is no add-on "notes" in your user folder, and no project is an add-on called that',
-    })
   })
 })
 
@@ -172,16 +150,13 @@ describe('call_app — a project that is an app (#1141)', () => {
   const plantRoot = (where: 'p1' | 'p2', id: string) =>
     plantApp(root, where, { id, server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] } })
 
-  it("another project's root app is reached by its id, from a project app and from a user-folder app", async () => {
+  it("another project's root app is reached by its id", async () => {
     plant('p1', 'notes', { apps: ['kanban'] })
-    plant('user', 'lonely', { apps: ['kanban'] })
     plantRoot('p2', 'kanban')
     rt.refresh()
     const fromProject = await askCallApp(ref('p1', 'notes'), { app: 'kanban', tool: 'echo', args: { text: 'hi' } })
     expect(fromProject.broker).toEqual({ isError: false, text: 'echo: hi', structured: null })
     expect(rt.runs(ref('p2', 'kanban'))[0]).toMatchObject({ tool: 'echo', callerKind: 'app', status: 'ok' })
-    const fromUser = await askCallApp(ref(null, 'lonely'), { app: 'kanban', tool: 'echo', args: { text: 'yo' } })
-    expect(fromUser.broker).toEqual({ isError: false, text: 'echo: yo', structured: null })
   })
 
   it("an untrusted project's root app is not reached by its id: its project's trust is what lets it reach beyond", async () => {
@@ -194,14 +169,12 @@ describe('call_app — a project that is an app (#1141)', () => {
     expect(rt.runs(ref('p2', 'kanban'))).toEqual([])
   })
 
-  it('the rule, in order: own project, then the user folder, then the one root app of that id — two of one id reach neither', () => {
-    const present = new Set(['p1/own', '_user/mine', 'p2/kanban', 'p2/twin', 'p3/twin'])
-    const has = (r: AppRef) => present.has(`${r.projectId ?? '_user'}/${r.appId}`)
-    const roots = (id: string): AppRef[] => [...present].filter((k) => !k.startsWith('_user') && k.endsWith(`/${id}`) && id !== 'own').map((k) => ref(k.split('/')[0]!, id))
+  it('the rule, in order: own project, then the one root app of that id — two of one id reach neither', () => {
+    const present = new Set(['p1/own', 'p2/kanban', 'p2/twin', 'p3/twin'])
+    const has = (r: AppRef) => present.has(`${r.projectId}/${r.appId}`)
+    const roots = (id: string): AppRef[] => [...present].filter((k) => k.endsWith(`/${id}`) && id !== 'own').map((k) => ref(k.split('/')[0]!, id))
     expect(resolveCallTarget(ref('p1', 'notes'), 'own', has, roots)).toEqual(ref('p1', 'own'))
-    expect(resolveCallTarget(ref('p1', 'notes'), 'mine', has, roots)).toEqual(ref(null, 'mine'))
     expect(resolveCallTarget(ref('p1', 'notes'), 'kanban', has, roots)).toEqual(ref('p2', 'kanban'))
-    expect(resolveCallTarget(ref(null, 'lonely'), 'kanban', has, roots)).toEqual(ref('p2', 'kanban'))
     expect(resolveCallTarget(ref('p1', 'notes'), 'twin', has, roots)).toBeNull()
   })
 })

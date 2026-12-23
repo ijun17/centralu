@@ -66,7 +66,6 @@
         "packages/agent-host/src/adapters/always-allow.ts",
         "packages/agent-host/src/adapters/claude/permissions.ts",
         "packages/agent-host/src/adapters/codex/launch-config.ts",
-        "packages/agent-host/src/apps/app-permission-book.ts",
         "packages/agent-host/src/dev-services/path-guard.ts",
         "packages/agent-host/src/apps/external/{secrets,capabilities,broker}.ts",
         "apps/desktop/src-tauri/src/path_safety.rs"

@@ -149,7 +149,6 @@ packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-non-nul
 packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/external/app-check.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/app-check.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/apps/external/app-folders.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/app-lifecycle.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/apps/external/app-lifecycle.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/apps/external/app-process.ts @typescript-eslint/no-non-null-assertion 1
@@ -185,8 +184,7 @@ packages/agent-host/src/apps/inline-views.ts @typescript-eslint/no-unsafe-type-a
 packages/agent-host/src/apps/origin-ports.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/apps/session-apps.ts @typescript-eslint/no-non-null-assertion 9
 packages/agent-host/src/apps/session-apps.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/apps/user-app-adoption.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
-packages/agent-host/src/apps/user-app-adoption.ts @typescript-eslint/no-unsafe-type-assertion 4
+packages/agent-host/src/apps/user-app-adoption.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/apps/view-document.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/view-host.ts @typescript-eslint/no-non-null-assertion 8
 packages/agent-host/src/apps/view-host.ts @typescript-eslint/no-unnecessary-type-assertion 1

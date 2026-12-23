@@ -3,7 +3,7 @@ import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../projects/port.js'
 import { awayLine } from './words.js'
 import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
-import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../kernel/tool-answers.js'
+import { plainQuoted, counted } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 
 export const APP_TRUST_TEXTS = {

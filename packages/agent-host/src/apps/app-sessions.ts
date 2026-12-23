@@ -1,4 +1,3 @@
-import { assistantHome } from '../data-dir.js'
 import type { SessionAppsHub } from './session-apps.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from './external/runtime.js'

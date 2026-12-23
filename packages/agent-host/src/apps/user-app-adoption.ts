@@ -37,7 +37,7 @@ export class UserAppAdoption {
     try {
       this.deps.rt.sweepCarryLeftovers()
     } catch (e) {
-      console.error(`[apps] could not sweep half copies an interrupted move left: ${errorMessage(e)}`)
+      console.error(`[add-ons] could not sweep half copies an interrupted move left: ${errorMessage(e)}`)
     }
     let adopted = 0
     for (const app of this.waiting()) {

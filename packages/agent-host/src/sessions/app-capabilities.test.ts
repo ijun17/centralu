@@ -28,7 +28,7 @@ afterEach(async () => {
 
 describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)', () => {
   it('a session under any preset: the app runs its agent with no card, and nothing is remembered', async () => {
-    w.plant('project', 'notes', { agent: true })
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     for (const preset of ['ask', 'auto'] as const) {
@@ -39,7 +39,7 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
   })
 
   it('a screen the person opened, with no session calling in: no question', async () => {
-    w.plant('project', 'notes', { agent: true })
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     expect((await viewAsksForAgent()).status).toBe('ok')
@@ -47,7 +47,7 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
   })
 
   it('a deny an earlier build remembered refuses nothing, is not listed, and its row stays (#2868)', async () => {
-    w.plant('project', 'notes', { agent: true })
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     const { db } = w.store as unknown as { db: Database.Database }
