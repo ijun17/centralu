@@ -31,6 +31,7 @@ import type { Audience } from './visibility.js'
 
 export type { AppRef } from './ref.js'
 export { MANIFEST_FILE } from './manifest.js'
+export { invalidReason } from './app-entry.js'
 export { hasManifest } from './discovery.js'
 
 export type { AppCheckReport } from './check.js'

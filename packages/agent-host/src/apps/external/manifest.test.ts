@@ -84,7 +84,7 @@ describe('manifest', () => {
     expect(empty.ok && empty.manifest.view).toEqual({ origin: 'opaque' })
     const app = parse({ view: { origin: 'app' } })
     expect(app.ok && app.manifest.view).toEqual({ origin: 'app' })
-    for (const origin of ['per-app', 'Add-on', true, null]) {
+    for (const origin of ['per-app', 'App', true, null]) {
       const r = parse({ view: { origin } })
       expect(r.ok, String(origin)).toBe(false)
       if (!r.ok) expect(r.error).toMatch(/^view\.origin: /)

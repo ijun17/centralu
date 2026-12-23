@@ -1,6 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { APP_VIEWS_LIVE_PER_SESSION, appLabel, type NormalizedEvent, sameApp } from '@cc/protocol'
-import { resourceUriOf, type AppRef, type ExternalApps } from './external/runtime.js'
+import { invalidReason, resourceUriOf, type AppRef, type ExternalApps } from './external/runtime.js'
 import type { SessionAppCall, SessionAppsHub } from './session-apps.js'
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -317,7 +317,7 @@ export class InlineViews {
     const info = this.deps.rt.list().find((a) => sameApp(a, ref))
     if (!info) return 'This add-on was removed'
     if (info.status === 'untrusted') return "This add-on's project is no longer trusted"
-    if (info.status === 'invalid') return `This add-on's manifest is invalid: ${info.error ?? 'unknown error'}`
+    if (info.status === 'invalid') return invalidReason(info)
     if (info.off === true) return 'This add-on was turned off on this computer'
     return null
   }

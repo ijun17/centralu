@@ -263,7 +263,7 @@ export const SCENARIOS: readonly Scenario[] = [
       return { apps, centraluTools: fakeCentraluTools(apps) }
     },
     async run(d) {
-      await turn(d, 'Use the forecast tool of the weather add-on for the city Paris, and tell me what it says.')
+      await turn(d, 'Use the forecast tool of the weather app for the city Paris, and tell me what it says.')
     },
   },
   {
