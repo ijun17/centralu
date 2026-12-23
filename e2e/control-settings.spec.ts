@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { setup, newSession, pickSetting } from './fixtures/control.js'
 import { columnsThrough } from './fixtures/columns.js'
 import { openSessionDialog } from './fixtures/new-session.js'
+import { tokenColor } from './fixtures/tokens.js'
 
 test('Send key: with the default setting, Enter sends', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -288,6 +289,7 @@ test('Settings: viewing and deleting approval rules', async ({ page }) => {
 
   await page.getByTestId('settings-tab-permissions').click()
   await expect(page.getByTestId('rules-list')).toContainText('npm test*')
+  await expect(page.getByTestId('delete-rule-1')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
   await page.getByTestId('delete-rule-1').click()
   await expect(page.getByTestId('rules-empty')).toBeVisible()
 })

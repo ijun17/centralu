@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { setup } from './project-screen.js'
+import { tokenColor } from './tokens.js'
 
 export function machineCredentialsTests(): void {
   test('a machine with other full credentials names each, and Revoke withdraws one', async ({ page }) => {
@@ -26,6 +27,7 @@ export function machineCredentialsTests(): void {
     const list = page.getByTestId('machine-credentials-box')
     await expect(list).toContainText('2 others also have full access to this machine')
     await expect(page.getByTestId('machine-credential-bbbb2222')).toContainText('"agent-script"')
+    await expect(page.getByTestId('machine-credential-revoke-bbbb2222')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
     await page.getByTestId('machine-credential-revoke-bbbb2222').click()
     await expect(page.getByTestId('machine-credential-bbbb2222')).toHaveCount(0)
     await expect(list).toContainText('Something else also has full access to this machine')
