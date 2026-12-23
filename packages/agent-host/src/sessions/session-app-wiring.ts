@@ -9,7 +9,7 @@ import { isObj } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { AppAccess, AppCallTexts, AppRef, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
+import type { AppAccess, AppCallTexts, AppRef, AppSessionKey, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
 import { later } from '../kernel/later.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
@@ -106,8 +106,7 @@ export class SessionAppWiring {
       store: this.host.store,
       session: (id) => {
         const m = this.host.meta.get(id)
-        if (!m || this.isAppAgentSession(m)) return null
-        return { id: m.id, kind: m.kind, projectId: m.projectId }
+        return m ? this.keyOf(m) : null
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
       matchProjects: this.modules().projects.matchProjects,
@@ -123,8 +122,7 @@ export class SessionAppWiring {
   appReach(sessionId: string, ref: AppRef): AppReach {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
-    const key = this.isAppAgentSession(m) ? null : { id: m.id, kind: m.kind, projectId: m.projectId }
-    return this.appsHub.reach(key, ref)
+    return this.appsHub.reach(this.keyOf(m), ref)
   }
 
   sessionAppsHub(): SessionAppsHub | null {
@@ -161,8 +159,12 @@ export class SessionAppWiring {
   }
 
   appsFor(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): SessionApps | undefined {
-    if (this.isAppAgentSession(m)) return undefined
-    return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId }) ?? undefined
+    return this.appsHub?.attach(this.keyOf(m)) ?? undefined
+  }
+
+  private keyOf(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): AppSessionKey {
+    const only = this.isAppAgentSession(m) && m.appId ? { only: { projectId: m.projectId, appId: m.appId } } : {}
+    return { id: m.id, kind: m.kind, projectId: m.projectId, ...only }
   }
 
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {

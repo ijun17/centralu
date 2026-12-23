@@ -54,8 +54,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 10. **Giving the agent work**: inside a tool handler, `const { sessionId, mailId } = await
     centralu.agent('task', { choices, tool })` starts a session of the person's agent under this add-on
     (the person can read it) and returns at once. Its work is a mail from this add-on that needs its
-    reply; give `choices` (a list of sentences) when the answer is one of them. The agent cannot call
-    this add-on's tools (it gets no add-ons): it answers by replying, and your code applies the answer.
+    reply; give `choices` (a list of sentences) when the answer is one of them. The agent can call
+    this add-on's own tools and no other add-on's; it answers by replying, and your code applies the answer.
     Read the replies with
     `await centralu.answers(mailId)`, anywhere (a timer included): `state` is "waiting", "answered" or
     "handled" (closed without a reply, with `why`), and `replies` lists every reply, oldest first, each
