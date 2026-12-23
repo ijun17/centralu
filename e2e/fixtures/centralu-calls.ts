@@ -87,6 +87,29 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
+    test('an add-on call cuts long arguments in its row, and shows them whole once opened', async ({ page }) => {
+      await setup(page, ['/tmp/consumer'])
+      const id = await newSession(page, 'consumer')
+      const args = `{"status":"Ready","words":"${'boundary '.repeat(14)}"}`
+      await emit(page, id, { type: 'state_change', state: 'working' })
+      await emit(page, id, {
+        type: 'tool_call',
+        callId: 'call-addon',
+        summary: { tool: 'mcp__centralu__app', title: args, paths: [], centralu: { tool: 'list_items', app: 'board' } },
+      })
+      await emit(page, id, { type: 'tool_result', callId: 'call-addon', ok: true, summary: 'No item.' })
+      await openFolds(page)
+      const card = page.getByTestId('tool-card').first()
+      const cut = (el: Element) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'
+      expect(await card.getByTestId('tool-card-title').evaluate(cut)).toBe(true)
+      await expect(card.getByTestId('tool-card-input')).toHaveCount(0)
+      await card.getByTestId('tool-card-toggle').click()
+      const input = card.getByTestId('tool-card-input').locator('pre')
+      await expect(input).toHaveText(args)
+      expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+      await expect(card.getByTestId('tool-card-output')).toHaveText('No item.')
+    })
+
     test('a failed send says why, and its mark never overlaps the session pill (#1544)', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')

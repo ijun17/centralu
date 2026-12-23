@@ -1,12 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { centraluCallOf } from '@cc/protocol/client'
+import { centraluCallOf, centraluCallTitle } from '@cc/protocol/client'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon } from '../../../components/icons.jsx'
 import { growFrom } from '../../../components/grow.js'
 import { FileLink } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
 import { CentraluCallHeader } from './CentraluCall.jsx'
-import { CentraluCallBody } from './CentraluCallBody.jsx'
+import { CentraluCallBody, answerRepeats } from './CentraluCallBody.jsx'
 import { shownCall } from './callName.js'
 import { Badge } from '../../../components/Badge.jsx'
 
@@ -40,8 +40,10 @@ export function ToolCard({
   )
   const linked = pieces.some((p) => p.ref)
   const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
+  const ownTitle = item.title === item.tool ? '' : item.title
+  const title = call ? centraluCallTitle(item, call) : ownTitle
   const showInput =
-    !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
+    open && (title.includes('\n') || title.length > 60) && !(call && answerRepeats(output, title))
   const running = item.result === undefined && item.ok === undefined
   const toggle = () => setOpen((o) => !o)
   const name = (
@@ -117,7 +119,7 @@ export function ToolCard({
         >
           {name}
           <span className="readout min-w-0 flex-1 truncate text-xs text-ink-muted" data-testid="tool-card-title">
-            {item.title === item.tool ? '' : item.title}
+            {title}
           </span>
           {marks}
         </button>
@@ -130,7 +132,7 @@ export function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {item.title}
+            {title}
           </pre>
         </div>
       )}

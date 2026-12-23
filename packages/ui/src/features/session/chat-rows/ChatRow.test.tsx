@@ -458,6 +458,43 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     expect(row(tool({ ...call, result: 'No item has that status. Ask for list_columns.', ok: false })).text).toBe('Project board: list items Failed {"status":"Ready"} No item has that status.')
   })
 
+  describe('the title in an opened card', () => {
+    const opened = (over: Partial<Extract<ChatItem, { kind: 'tool' }>>) =>
+      render(<ChatRow item={tool(over)} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    const times = (text: string, part: string) => text.split(part).length - 1
+    const args = `{"status":"Ready","words":"${'boundary '.repeat(8)}"}`
+    const addonCall = (title: string) => ({ tool: 'list_items', title: `app-board: list_items ${title}`, centralu: { tool: 'list_items', app: 'board' }, ok: true, result: 'No item.' })
+    const mail = { tool: 'mcp__centralu__mail', title: `Merge the release and ${'then '.repeat(10)}tell me`, centralu: { tool: 'mail', label: 'Sent mail' }, ok: true }
+
+    it('shows long add-on arguments whole under Input, and only cut in the row while closed', () => {
+      const closed = row(tool(addonCall(args)))
+      expect(closed.html).toMatch(/class="[^"]*\btruncate\b[^"]*"[^>]*data-testid="tool-card-title"/)
+      expect(testIds(closed.html)).not.toContain('tool-card-input')
+      const { html, text } = opened(addonCall(args))
+      expect(testIds(html)).toContain('tool-card-input')
+      expect(text).toBe(`board: list items ${args} Input ${args} No item.`)
+    })
+
+    it('goes by the length of the title the row shows, not of the name Codex puts before it', () => {
+      const atLimit = 'x'.repeat(60)
+      expect(times(opened(addonCall(atLimit)).text, atLimit)).toBe(1)
+      expect(testIds(opened(addonCall(`${atLimit}x`)).html)).toContain('tool-card-input')
+      expect(testIds(opened(addonCall('a\nb')).html)).toContain('tool-card-input')
+    })
+
+    it('shows a Centralu call under Input beside its answer, unless the answer holds the same words', () => {
+      const sent = opened({ ...mail, result: 'Sent to "Parser" as m_1, a note.' })
+      expect(sent.text).toBe(`Sent mail ${mail.title} Input ${mail.title} Sent to "Parser" as m_1, a note.`)
+      const repeated = opened({ ...mail, result: `Sent: ${mail.title}` })
+      expect(testIds(repeated.html)).not.toContain('tool-card-input')
+      expect(repeated.text).toBe(`Sent mail ${mail.title} Sent: ${mail.title}`)
+    })
+
+    it('keeps Input when the answer is drawn as fields, which cut the same words', () => {
+      expect(testIds(opened({ ...mail, result: JSON.stringify({ text: mail.title }) }).html)).toContain('tool-card-input')
+    })
+  })
+
   it("links a session from the answer only for a start; a list's first id is no one's, nor one two sessions share", () => {
     const [a, b] = ['c1a2b3c4-0000-4000-8000-000000000001', 'c1a2b3c4-0000-4000-8000-000000000002']
     state = { sessions: { [a]: session(a), [b]: session(b) } }
