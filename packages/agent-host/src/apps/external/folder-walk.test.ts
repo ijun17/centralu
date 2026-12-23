@@ -78,7 +78,7 @@ describe('one walk over an app folder', () => {
   })
 
   it("the fingerprint measures the app's own code, as deep as an app nests it, never the node_modules, a dot-name or __MACOSX", () => {
-    write('centralu.app.json', '{}')
+    write('centralu.addon.json', '{}')
     write('server.mjs', '// server')
     write('ui/index.html', '<p>hi</p>')
     write(DEEP, 'export const v = 1')
@@ -86,6 +86,6 @@ describe('one walk over an app folder', () => {
     write('__MACOSX/._server.mjs', '')
     write('node_modules/dep/index.js', '// installed')
     write('lib/node_modules/nested/index.js', '// installed')
-    expect(measured(app)).toEqual(['a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs', 'centralu.app.json', 'server.mjs', 'ui/index.html'])
+    expect(measured(app)).toEqual(['a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs', 'centralu.addon.json', 'server.mjs', 'ui/index.html'])
   })
 })

@@ -61,7 +61,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const manifestPath = (id: string) => join(projectsHome, id, 'centralu.app.json')
+const manifestPath = (id: string) => join(projectsHome, id, 'centralu.addon.json')
 const readManifest = (id: string) => JSON.parse(readFileSync(manifestPath(id), 'utf8')) as Record<string, unknown>
 const userApps = () => rt.list().filter((a) => a.projectId === null).map((a) => a.appId)
 const rootApps = () => rt.list().filter((a) => a.root === true).map((a) => a.appId)
@@ -104,7 +104,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
     expect(m).toMatchObject({ manifestVersion: 1, id: 'echoer', name: 'echoer', description: 'test server', server: SERVER })
     expect(m).not.toHaveProperty('home')
     expect(rt.list().find((a) => a.appId === 'echoer')).toMatchObject({ root: true, dir: join(projectsHome, 'echoer'), status: 'stopped', trusted: true, error: null })
-    expect(readdirSync(join(projectsHome, 'echoer'))).toEqual(['centralu.app.json'])
+    expect(readdirSync(join(projectsHome, 'echoer'))).toEqual(['centralu.addon.json'])
     expect(existsSync(join(dataRoot, 'apps'))).toBe(false)
     expect(store.settings.appSetting(LEGACY_KEY)).toBeNull()
 

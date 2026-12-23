@@ -48,7 +48,7 @@ function app(id: string, server: string, manifest?: (m: Record<string, unknown>)
   scaffoldApp(appTemplateDir(), dir, { id, name: `App ${id}`, description: id })
   writeFileSync(join(dir, 'server.mjs'), `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'\n${server}\n`)
   if (manifest) {
-    const f = join(dir, 'centralu.app.json')
+    const f = join(dir, 'centralu.addon.json')
     const m = JSON.parse(readFileSync(f, 'utf8'))
     manifest(m)
     writeFileSync(f, JSON.stringify(m, null, 2))

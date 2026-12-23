@@ -78,7 +78,7 @@ function seedApps(hub: Side, remote: Side): void {
     mkdirSync(dirname(dir), { recursive: true })
     scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} for the linked-hosts e2e` })
     if (!origin) return
-    const file = join(dir, 'centralu.app.json')
+    const file = join(dir, 'centralu.addon.json')
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), view: { origin } }, null, 2))
   }
   app(join(remote.project, '.centralu', 'apps', 'board'), 'board', 'Remote board')

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { RESERVED_APP_IDS, errorMessage } from '@cc/protocol'
 import { leftUserApps, type LeftUserApp } from './external/discovery.js'
-import { MANIFEST_FILE, type ExternalApps } from './external/runtime.js'
+import { hasManifest, type ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
 
 export type AdoptionDeps = {
@@ -66,7 +66,7 @@ export class UserAppAdoption {
     let projectId = this.deps.store.projects.findProjectByPath(path)?.id ?? randomUUID()
     for (;;) {
       await this.deps.rt.carryAppState({ projectId: null, appId: app.appId }, { projectId, appId: app.appId })
-      if (!existsSync(join(app.dir, MANIFEST_FILE))) throw new Error('its folder was removed while its files were carried')
+      if (!hasManifest(app.dir)) throw new Error('its folder was removed while its files were carried')
       const now = this.deps.store.projects.findProjectByPath(path)?.id
       if (!now || now === projectId) break
       projectId = now

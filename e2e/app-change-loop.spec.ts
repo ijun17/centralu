@@ -58,7 +58,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   }))
 `
     writeFileSync(file, src.replace(end, tool + end))
-    const mf = join(dir, 'centralu.app.json')
+    const mf = join(dir, 'centralu.addon.json')
     writeFileSync(mf, JSON.stringify({ ...JSON.parse(readFileSync(mf, 'utf8')), uses: { agent: true } }, null, 2))
   }
 

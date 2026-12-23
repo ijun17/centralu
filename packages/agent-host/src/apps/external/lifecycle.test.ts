@@ -353,6 +353,8 @@ describe('what an app receives', () => {
     const env = starts('notes')[0]!.env!
     const dataDir = join(dataRoot, 'app-data', 'p1', 'notes')
     expect(env).toMatchObject({
+      CENTRALU_ADDON_ID: 'notes',
+      CENTRALU_ADDON_DATA: dataDir,
       CENTRALU_APP_ID: 'notes',
       CENTRALU_APP_DATA: dataDir,
       FIXTURE_SECRET: 's3cret-value',

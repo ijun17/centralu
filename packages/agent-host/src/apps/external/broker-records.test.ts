@@ -105,7 +105,7 @@ describe('one row per request — under the run that triggered it', () => {
 
     const outside = await ask('notes', 'call_app', { app: 'third', tool: 'echo' })
     expect(brokerRows()).toMatchObject([{ appId: 'notes', tool: 'call_app', status: 'rejected', parentRunId: outside.parent }])
-    expect(brokerRows()[0]!.error).toContain(`call_app refused: "third" is not in this add-on's "uses.apps"`)
+    expect(brokerRows()[0]!.error).toContain(`call_app refused: "third" is not in this add-on's "uses.addons"`)
   })
 
   it('when a request is cancelled, its row closes as cancelled', async () => {

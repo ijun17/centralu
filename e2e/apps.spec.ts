@@ -68,7 +68,7 @@ test('the settings app list: every app shows in one list, and status and reason 
 
   await setApps(page, [
     app('notes', pid, { status: 'running' }),
-    app('broken', pid, { name: null, status: 'invalid', error: 'centralu.app.json is not JSON' }),
+    app('broken', pid, { name: null, status: 'invalid', error: 'centralu.addon.json is not JSON' }),
     app('timer', null),
   ])
 
@@ -82,7 +82,7 @@ test('the settings app list: every app shows in one list, and status and reason 
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
   const broken = page.getByTestId(`external-app-${pid}/broken`)
   await expect(broken.getByTestId('external-app-status')).toHaveText('Invalid')
-  await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.app.json is not JSON')
+  await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.addon.json is not JSON')
   await expect(page.getByTestId('external-app-_user/timer')).toBeVisible()
 
   await setApps(page, [
@@ -858,13 +858,13 @@ test.describe('pinned views', () => {
 
   test('a root app that cannot run says why on its mark, dimmed, and the manifest going takes the mark away', async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
-    await setApps(page, [app('board', pid, { name: 'Board', dir: '/tmp/board', root: true, status: 'invalid', error: 'centralu.app.json is not JSON' })])
+    await setApps(page, [app('board', pid, { name: 'Board', dir: '/tmp/board', root: true, status: 'invalid', error: 'centralu.addon.json is not JSON' })])
     const mark = page.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'invalid')
     await expect(mark).toHaveClass(/opacity-50/)
-    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the add-on — invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the add-on — invalid: centralu.addon.json is not JSON')
     await page.getByTestId('project-header-board').hover()
-    await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.addon.json is not JSON')
     await setApps(page, [])
     await expect(page.getByTestId('project-app-mark-board')).toHaveCount(0)
     await expect(page.getByTestId('project-board')).toBeVisible()

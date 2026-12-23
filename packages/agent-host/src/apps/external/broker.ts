@@ -41,7 +41,7 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
     }),
   },
   call_app: {
-    description: "Call a tool of another add-on that this add-on's manifest lists in uses.apps (its tools open to agents only)",
+    description: "Call a tool of another add-on that this add-on's manifest lists in uses.addons (its tools open to agents only)",
     input: z.object({ app: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
   },
   host_data: {

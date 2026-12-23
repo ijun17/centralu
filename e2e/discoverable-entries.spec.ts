@@ -12,7 +12,7 @@ test('the Search button opens the palette and says its key', async ({ page }) =>
   await expect(search).toContainText('⌘K')
   await search.click()
   await expect(page.getByTestId('palette-input')).toBeFocused()
-  await expect(page.getByTestId('palette-input')).toHaveAttribute('placeholder', /apps/)
+  await expect(page.getByTestId('palette-input')).toHaveAttribute('placeholder', /add-ons/)
 })
 
 test("a project row carries no +, and its menu holds the one New session", async ({ page }) => {

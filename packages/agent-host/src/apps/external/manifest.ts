@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { GRID_SPAN_MAX, appIdProblemText, newAppIdProblem, serverNameProblem, type GridSpan } from '@cc/protocol'
 import { HOST_CAPABILITIES, isHostCapability } from './capabilities.js'
 
-export const MANIFEST_FILE = 'centralu.app.json'
+export const MANIFEST_FILE = 'centralu.addon.json'
+export const OLD_MANIFEST_FILE = 'centralu.app.json'
+export const MANIFEST_FILES = [MANIFEST_FILE, OLD_MANIFEST_FILE] as const
 
 export const MANIFEST_VERSION = 1
 
@@ -46,9 +48,6 @@ const secretNameField = z.string().superRefine((name, ctx) => {
   }
 })
 
-const CSP_KEYS = ['connectDomains', 'resourceDomains', 'frameDomains', 'baseUriDomains'] as const
-const cspField = z.object(Object.fromEntries(CSP_KEYS.map((k) => [k, z.array(z.string()).optional()])))
-
 const VIEW_ORIGINS = ['opaque', 'app'] as const
 const VIEW_KEYS = ['origin', 'span'] as const
 const SPAN_KEYS = ['cols', 'rows'] as const
@@ -66,7 +65,7 @@ function readViewSpan(raw: unknown): { span?: GridSpan; warning?: string } {
   return { span, warning: `view.span: each side is 1 to ${GRID_SPAN_MAX} cells — read as ${span.cols} × ${span.rows}` }
 }
 
-const USES_KEYS = ['agent', 'apps', 'host', 'background', 'notices'] as const
+const USES_KEYS = ['agent', 'addons', 'apps', 'host', 'background', 'notices'] as const
 const SERVER_KEYS = ['command', 'args'] as const
 
 const ManifestSchema = z.object({
@@ -100,6 +99,7 @@ const ManifestSchema = z.object({
           ),
         ])
         .optional(),
+      addons: z.array(appIdField).optional(),
       apps: z.array(appIdField).optional(),
       host: z
         .array(
@@ -111,9 +111,9 @@ const ManifestSchema = z.object({
       background: z.string().trim().min(1).max(200).optional(),
       notices: z.boolean().optional(),
     })
-    .default({}),
+    .default({})
+    .transform(({ addons, ...uses }) => (addons ? { ...uses, apps: addons } : uses)),
   secrets: z.array(secretNameField).optional(),
-  csp: cspField.optional(),
   view: z
     .object({
       origin: z.enum(VIEW_ORIGINS).default('opaque'),
@@ -131,15 +131,15 @@ export type ManifestResult =
   | { ok: true; manifest: AppManifest; warnings: string[] }
   | { ok: false; error: string; warnings: string[] }
 
-export function parseManifest(text: string): ManifestResult {
+export function parseManifest(text: string, file: string = MANIFEST_FILE): ManifestResult {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch (e) {
-    return { ok: false, error: `${MANIFEST_FILE} is not JSON: ${(e as Error).message}`, warnings: [] }
+    return { ok: false, error: `${file} is not JSON: ${(e as Error).message}`, warnings: [] }
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: `${MANIFEST_FILE} must be a JSON object`, warnings: [] }
+    return { ok: false, error: `${file} must be a JSON object`, warnings: [] }
   }
   const warnings = unknownFields(raw as Record<string, unknown>)
   const view = (raw as { view?: unknown }).view
@@ -169,7 +169,6 @@ function unknownFields(raw: Record<string, unknown>): string[] {
   check(raw, TOP_KEYS, '')
   check(raw.server, SERVER_KEYS, 'server.')
   check(raw.uses, USES_KEYS, 'uses.')
-  check(raw.csp, CSP_KEYS, 'csp.')
   check(raw.view, VIEW_KEYS, 'view.')
   check((raw.view as { span?: unknown } | undefined)?.span, SPAN_KEYS, 'view.span.')
   return out

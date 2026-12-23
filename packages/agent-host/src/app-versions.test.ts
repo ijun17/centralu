@@ -50,7 +50,7 @@ describe('apps.versions', () => {
     writeFileSync(join(repo, 'README.md'), 'unrelated\n')
     git('add', '.')
     git('commit', '-qm', 'Unrelated change')
-    writeFileSync(join(repo, '.centralu', 'apps', 'notes', 'server.mjs'), '// tweak\n')
+    writeFileSync(join(repo, '.centralu', 'addons', 'notes', 'server.mjs'), '// tweak\n')
     git('add', '.')
     git('commit', '-qm', 'Tweak the notes add-on')
     rt.refresh()

@@ -67,7 +67,7 @@ export function keepsVersions(e: AppEntry): boolean {
   return e.found.root === true && !existsSync(join(e.dir, '.git'))
 }
 
-export const invalidReason = (e: AppEntry): string => `This add-on's manifest is invalid: ${e.error ?? 'unknown error'}`
+export const invalidReason = (e: { error?: string | null }): string => `This add-on's manifest is invalid: ${e.error ?? 'unknown error'}`
 
 export function newEntry(scope: Scope, found: ScannedApp, reservedIds: readonly string[]): AppEntry {
   let { manifest, error } = found

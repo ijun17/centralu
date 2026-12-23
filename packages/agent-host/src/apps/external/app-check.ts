@@ -17,7 +17,7 @@ export type CheckHost = {
 }
 
 const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
-  invalid: 'centralu.app.json',
+  invalid: 'manifest',
   untrusted: 'trust',
   off: 'app',
   failed: 'start',
@@ -39,7 +39,7 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
     findings.push({ level: 'problem', where: 'app', message: 'there is no such add-on — its folder was removed or renamed' })
     return report(null)
   }
-  for (const w of e.warnings) findings.push({ level: 'warning', where: 'centralu.app.json', message: w })
+  for (const w of e.warnings) findings.push({ level: 'warning', where: 'manifest', message: w })
   const blocked = host.blocker(e, { fresh: true })
   if (blocked) {
     findings.push({ level: 'problem', where: CHECK_WHERE[blocked.kind], message: blocked.kind === 'invalid' ? (e.error ?? 'the manifest is invalid') : blocked.reason })

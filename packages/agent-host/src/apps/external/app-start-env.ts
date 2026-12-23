@@ -34,7 +34,12 @@ export class AppStartEnv {
       if (k.startsWith('CC_') || k.startsWith('CENTRALU_')) continue
       env[k] = v
     }
-    Object.assign(env, secrets, { CENTRALU_APP_ID: e.ref.appId, CENTRALU_APP_DATA: dataDir })
+    Object.assign(env, secrets, {
+      CENTRALU_ADDON_ID: e.ref.appId,
+      CENTRALU_ADDON_DATA: dataDir,
+      CENTRALU_APP_ID: e.ref.appId,
+      CENTRALU_APP_DATA: dataDir,
+    })
     return {
       command: m.server.command,
       args: m.server.args,

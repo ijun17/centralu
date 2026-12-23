@@ -238,7 +238,7 @@ export class AppLifecycle {
 
   setBusy(e: AppEntry, pipeId: number, reason: string | null): string | null {
     if (!e.manifest?.uses.background) {
-      return 'refused: this add-on does not declare "uses": { "background": "<what it does>" } in centralu.app.json, so it cannot keep running with nothing open'
+      return 'refused: this add-on does not declare "uses": { "background": "<what it does>" } in its manifest, so it cannot keep running with nothing open'
     }
     const L = e.life
     if (pipeId < L.pipeId) return "refused: this process is no longer the add-on's current one"

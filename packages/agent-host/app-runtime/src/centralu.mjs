@@ -7,14 +7,14 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@model
 import { BrokerError, RUN_META, callBroker } from './broker.mjs'
 
 const BRIDGE_TAG = '<script src="centralu:mcp-app.js"></script>'
-const APP_ID = process.env.CENTRALU_APP_ID ?? basename(process.cwd())
+const APP_ID = process.env.CENTRALU_ADDON_ID ?? process.env.CENTRALU_APP_ID ?? basename(process.cwd())
 const runs = new AsyncLocalStorage()
 
-let dataDir = process.env.CENTRALU_APP_DATA ?? null
+let dataDir = process.env.CENTRALU_ADDON_DATA ?? process.env.CENTRALU_APP_DATA ?? null
 function ensureDataDir() {
   if (!dataDir) {
     dataDir = join(tmpdir(), 'centralu-app-data', APP_ID)
-    console.error(`[centralu] CENTRALU_APP_DATA is not set (running outside Centralu?) — using ${dataDir}`)
+    console.error(`[centralu] CENTRALU_ADDON_DATA is not set (running outside Centralu?) — using ${dataDir}`)
   }
   mkdirSync(dataDir, { recursive: true })
   return dataDir

@@ -121,7 +121,7 @@ function open() {
     await request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: process.env.CENTRALU_APP_ID ?? 'centralu-app', version: '1' },
+      clientInfo: { name: process.env.CENTRALU_ADDON_ID ?? process.env.CENTRALU_APP_ID ?? 'centralu-addon', version: '1' },
     })
     send({ method: 'notifications/initialized' })
   })()

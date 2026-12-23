@@ -4,9 +4,9 @@ import { VERBATIM_DIR } from './discovery.js'
 import { walkAppFolder } from './folder-walk.js'
 import { MANIFEST_FILE, parseManifest, type AppManifest } from './manifest.js'
 
-const ID = '{{APP_ID}}'
-const NAME = '{{APP_NAME}}'
-const DESCRIPTION = '{{APP_DESCRIPTION}}'
+const ID = '{{ADDON_ID}}'
+const NAME = '{{ADDON_NAME}}'
+const DESCRIPTION = '{{ADDON_DESCRIPTION}}'
 
 const RENAMED: Record<string, string> = { gitattributes: '.gitattributes' }
 

@@ -76,7 +76,7 @@ describe('call_app — only the agent-facing tools of listed apps', () => {
     const { broker } = await askCallApp(ref('p1', 'notes'), { app: 'stranger', tool: 'echo', args: { text: 'hi' } })
     expect(broker).toMatchObject({
       isError: true,
-      text: 'call_app refused: "stranger" is not in this add-on\'s "uses.apps" (other) — an add-on may call only the add-ons its manifest lists',
+      text: 'call_app refused: "stranger" is not in this add-on\'s "uses.addons" (other) — an add-on may call only the add-ons its manifest lists',
     })
     expect(records('stranger')).toEqual([])
   })

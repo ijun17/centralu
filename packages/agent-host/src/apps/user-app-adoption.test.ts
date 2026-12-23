@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { ExternalApps, MANIFEST_FILE } from './external/runtime.js'
-import { MANIFEST_VERSION } from './external/manifest.js'
+import { ExternalApps } from './external/runtime.js'
+import { MANIFEST_VERSION, OLD_MANIFEST_FILE } from './external/manifest.js'
 import { plantImportedApp } from './external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.js'
@@ -31,7 +31,7 @@ function plantUserApp(id: string, over: Record<string, unknown> = {}): string {
   const dir = join(dataRoot, 'apps', id)
   mkdirSync(dir, { recursive: true })
   const manifest = { manifestVersion: MANIFEST_VERSION, id, name: `App ${id}`, version: '1.0.0', description: 'd', server: { command: 'node', args: ['server.mjs'] }, ...over }
-  writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(manifest))
+  writeFileSync(join(dir, OLD_MANIFEST_FILE), JSON.stringify(manifest))
   return dir
 }
 
@@ -261,7 +261,7 @@ describe('a project made from the user folder is deleted like any project', () =
     await door('projects.delete', { projectId: pid })
     await door('trash.empty', {})
     rt.refresh()
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
+    expect(existsSync(join(appDir(), OLD_MANIFEST_FILE))).toBe(true)
     expect(readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(existsSync(join(dataRoot, 'app-trash'))).toBe(false)
@@ -281,7 +281,7 @@ describe('what is not moved, and when', () => {
     const log = said.mock.calls.map((c) => String(c[0]))
     expect(log.find((l) => l.includes('user-folder add-on notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
     expect(log.some((l) => l.includes('user-folder add-on broken'))).toBe(true)
-    for (const id of ['notes-copy', 'broken']) expect(existsSync(join(dataRoot, 'apps', id, MANIFEST_FILE))).toBe(true)
+    for (const id of ['notes-copy', 'broken']) expect(existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
   })
 
@@ -295,7 +295,7 @@ describe('what is not moved, and when', () => {
     expect(store.projects.listProjects()).toHaveLength(before)
     expect(existsSync(join(dataRoot, 'apps', 'slow', ...ADOPTION_MARK))).toBe(false)
     expect((JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY) ?? '{}') as Record<string, unknown>).slow).toBeUndefined()
-    expect(existsSync(join(dataRoot, 'apps', 'slow', MANIFEST_FILE))).toBe(true)
+    expect(existsSync(join(dataRoot, 'apps', 'slow', OLD_MANIFEST_FILE))).toBe(true)
     carry.mockRestore()
     expect(await adoption.run()).toBe(1)
   })

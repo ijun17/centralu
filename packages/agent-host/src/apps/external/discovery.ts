@@ -3,15 +3,15 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, type
 import { join } from 'node:path'
 import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
-import { MANIFEST_FILE, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from './manifest.js'
+import { MANIFEST_FILE, MANIFEST_FILES, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
 import { judgeImage } from '../../dev-services/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
 
-const PROJECT_APPS_REL = '.centralu/apps'
+const PROJECT_ADDONS_REL = '.centralu/addons'
+const OLD_PROJECT_ADDONS_REL = '.centralu/apps'
 const LEFT_USER_APPS_REL = 'apps'
-export const PROJECT_APPS_PARTS = ['.centralu', 'apps'] as const
 
 export const VERBATIM_DIR = 'runtime'
 
@@ -94,23 +94,28 @@ function subfoldersOf(root: string, appRel: string): string[] {
   }
 }
 
-export function readManifestFile(root: string, manifestRel: string): { text: string } | { missing: true } | { error: string } {
-  try {
-    if (!assertExistingPathSync(root, manifestRel).isFile()) return { error: `${MANIFEST_FILE} is not a file` }
-    return { text: readCapped(join(root, manifestRel), MAX_MANIFEST_BYTES).toString('utf8') }
-  } catch (err) {
-    if (isMissingPathError(err) || isFsMissing(err)) return { missing: true }
-    return { error: `could not read ${MANIFEST_FILE}: ${(err as Error).message}` }
+export const hasManifest = (dir: string): boolean => MANIFEST_FILES.some((file) => existsSync(join(dir, file)))
+
+function readManifestFile(root: string, folderRel: string): { text: string; file: string } | { missing: true } | { error: string } {
+  for (const file of MANIFEST_FILES) {
+    const rel = folderRel ? `${folderRel}/${file}` : file
+    try {
+      if (!assertExistingPathSync(root, rel).isFile()) return { error: `${file} is not a file` }
+      return { file, text: readCapped(join(root, rel), MAX_MANIFEST_BYTES).toString('utf8') }
+    } catch (err) {
+      if (!isMissingPathError(err) && !isFsMissing(err)) return { error: `could not read ${file}: ${errorMessage(err)}` }
+    }
   }
+  return { missing: true }
 }
 
 function readApp(root: string, folderRel: string, folder: string, dir: string): ScannedApp {
-  const read = readManifestFile(root, `${folderRel}/${MANIFEST_FILE}`)
+  const read = readManifestFile(root, folderRel)
   if ('missing' in read) return invalid(folder, dir, `there is no ${MANIFEST_FILE}`)
   if ('error' in read) return invalid(folder, dir, read.error)
   const { text } = read
   const hash = createHash('sha256').update(text).digest('hex')
-  const parsed = parseManifest(text)
+  const parsed = parseManifest(text, read.file)
   if (!parsed.ok) return { folder, dir, hash, manifest: null, error: parsed.error, warnings: parsed.warnings }
   if (parsed.manifest.id !== folder) {
     return {
@@ -143,7 +148,7 @@ function readIcon(dir: string, rel: string): AddonIcon | { problem: string } {
 export const BROKEN_ROOT_APP_ID = 'centralu-root'
 
 function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null {
-  const read = readManifestFile(root, MANIFEST_FILE)
+  const read = readManifestFile(root, '')
   if ('missing' in read) return null
   const rootApp = (id: string, rest: Omit<ScannedApp, 'folder' | 'dir' | 'root'>): ScannedApp => ({
     folder: id,
@@ -153,7 +158,7 @@ function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null 
   })
   if ('error' in read) return rootApp(BROKEN_ROOT_APP_ID, { hash: null, manifest: null, error: read.error, warnings: [] })
   const hash = createHash('sha256').update(read.text).digest('hex')
-  const parsed = parseManifest(read.text)
+  const parsed = parseManifest(read.text, read.file)
   if (!parsed.ok) {
     const id = rawId(read.text)
     return rootApp(id !== null && !taken.includes(id) ? id : BROKEN_ROOT_APP_ID, { hash, manifest: null, error: parsed.error, warnings: parsed.warnings })
@@ -164,7 +169,7 @@ function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null 
       hash,
       manifest: null,
       warnings: parsed.warnings,
-      error: `this project already has an add-on "${id}" in ${PROJECT_APPS_REL}/ — give the manifest at the project's root another id`,
+      error: `this project already has an add-on "${id}" in its .centralu folder — give the manifest at the project's root another id`,
     })
   }
   return rootApp(id, { manifest: parsed.manifest, error: null, ...withIcon(root, hash, parsed) })
@@ -176,7 +181,11 @@ function rawId(text: string): string | null {
 }
 
 export function scanProject(root: string): ScanResult {
-  const inner = scanApps(root, PROJECT_APPS_REL, ['', '.centralu'])
+  const current = scanApps(root, PROJECT_ADDONS_REL, ['', '.centralu'])
+  const old = scanApps(root, OLD_PROJECT_ADDONS_REL, ['', '.centralu'])
+  const taken = new Set(current.apps.map((a) => a.folder))
+  const apps = [...current.apps, ...old.apps.filter((a) => !taken.has(a.folder))].sort((a, b) => a.folder.localeCompare(b.folder))
+  const inner = { apps, watch: [...current.watch, ...old.watch] }
   const rootApp = scanRootApp(root, inner.apps.map((a) => a.folder))
   if (!rootApp) return { apps: inner.apps, watch: [...new Set(['', ...inner.watch])] }
   return {

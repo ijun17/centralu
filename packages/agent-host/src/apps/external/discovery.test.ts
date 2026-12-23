@@ -1,9 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps } from './runtime.js'
-import { MANIFEST_FILE, MAX_ICON_BYTES } from './manifest.js'
-import { PROJECT_APPS, plantApp } from './test-helpers.js'
+import { MANIFEST_FILE, OLD_MANIFEST_FILE, MAX_ICON_BYTES } from './manifest.js'
+import { OLD_PROJECT_APPS, PROJECT_APPS, plantApp } from './test-helpers.js'
 import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { linkDir } from '../../link.test-helpers.js'
@@ -44,7 +44,40 @@ describe('discovery', () => {
     expect(byId('notes')).toMatchObject({ projectId: 'p1', trusted: false, status: 'untrusted', name: 'App notes', error: null })
     expect(byId('timer')).toMatchObject({ projectId: 'p2', root: true, trusted: true, status: 'stopped' })
     expect(byId('left')).toBeUndefined()
-    expect(byId('notes')?.dir).toBe(join(projRoot, '.centralu', 'apps', 'notes'))
+    expect(byId('notes')?.dir).toBe(join(projRoot, '.centralu', 'addons', 'notes'))
+  })
+
+  it('still finds an add-on by the names it had as an app: its folder and its manifest file', () => {
+    const inner = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    renameSync(join(inner, MANIFEST_FILE), join(inner, OLD_MANIFEST_FILE))
+    plantApp(join(projRoot, ...PROJECT_APPS), 'board')
+    writeFileSync(join(projRoot, OLD_MANIFEST_FILE), JSON.stringify({ manifestVersion: 1, id: 'rooted', name: 'Rooted', version: '1', description: 'x', server: { command: 'node' } }))
+    rt.refresh()
+    expect(rt.list().map((a) => [a.appId, a.error])).toEqual([['board', null], ['notes', null], ['rooted', null]])
+    expect(byId('notes')?.dir).toBe(inner)
+
+    writeFileSync(join(inner, OLD_MANIFEST_FILE), '{ nope')
+    rt.refresh()
+    expect(byId('notes')?.error).toContain('centralu.app.json is not JSON')
+  })
+
+  it('takes the new name where both are there, in one folder and between the two folders', () => {
+    const inner = plantApp(join(projRoot, ...PROJECT_APPS), 'notes', { name: 'New file' })
+    writeFileSync(join(inner, OLD_MANIFEST_FILE), '{ nope')
+    plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes', { name: 'Old folder' })
+    rt.refresh()
+    expect(rt.list().map((a) => [a.appId, a.name, a.dir])).toEqual([['notes', 'New file', inner]])
+  })
+
+  it('follows an add-on whose folder moves from the old place to the new one unchanged', () => {
+    const old = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    rt.refresh()
+    expect(byId('notes')?.dir).toBe(old)
+    mkdirSync(join(projRoot, ...PROJECT_APPS), { recursive: true })
+    const moved = join(projRoot, ...PROJECT_APPS, 'notes')
+    renameSync(old, moved)
+    rt.refresh()
+    expect(byId('notes')?.dir).toBe(moved)
   })
 
   it('the panel span an app recommends on the grid is in the list, clamped, and absent when the manifest has none', () => {
@@ -179,8 +212,8 @@ describe('folder watching', () => {
     await expectHeard(heard, '', () => plantApp(apps, 'notes'), () => rmSync(join(projRoot, '.centralu'), { recursive: true }))
 
     rt.refresh()
-    await expectHeard(heard, '.centralu/apps/notes', () => plantApp(apps, 'notes', { name: 'Renamed notes' }))
-    await expectHeard(heard, '.centralu/apps', () => rmSync(join(apps, 'notes'), { recursive: true }), () => plantApp(apps, 'notes'))
+    await expectHeard(heard, '.centralu/addons/notes', () => plantApp(apps, 'notes', { name: 'Renamed notes' }))
+    await expectHeard(heard, '.centralu/addons', () => rmSync(join(apps, 'notes'), { recursive: true }), () => plantApp(apps, 'notes'))
   }, (3 * EVENT_DEADLINE_MS + 5_000) * SLOW)
 
   it('the list follows once an event is received — injects the exact event watching would deliver and checks it with no waiting', () => {
@@ -196,12 +229,12 @@ describe('folder watching', () => {
 
     plantApp(apps, 'notes', { name: 'Renamed notes' })
     expect(byId('notes')?.name).toBe('App notes')
-    deliver('p1', ['.centralu/apps/notes'])
+    deliver('p1', ['.centralu/addons/notes'])
     expect(byId('notes')?.name).toBe('Renamed notes')
 
     rmSync(join(apps, 'notes'), { recursive: true })
     expect(byId('notes')).toBeDefined()
-    deliver('p1', ['.centralu/apps'])
+    deliver('p1', ['.centralu/addons'])
     expect(byId('notes')).toBeUndefined()
   })
 })

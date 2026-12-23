@@ -1,13 +1,13 @@
-# {{APP_NAME}} — a Centralu app
+# {{ADDON_NAME}} — a Centralu add-on
 
-This folder is one app. Centralu runs `server.mjs` as an MCP server; people use it through its
+This folder is one Centralu add-on. Centralu runs `server.mjs` as an MCP server; people use it through its
 screen (`ui/index.html`) and agents call the same tools as functions. Same tools, one code path.
 
 ## Files
 
-- `centralu.app.json` — the manifest. `id` is `{{APP_ID}}` and must stay equal to this folder's
+- `centralu.addon.json` — the manifest. `id` is `{{ADDON_ID}}` and must stay equal to this folder's
   name. `home` is the tool Centralu calls to open the screen. Optionally,
-  `"view": { "span": { "cols": 2, "rows": 1 } }` recommends how many grid cells the app's panel takes
+  `"view": { "span": { "cols": 2, "rows": 1 } }` recommends how many grid cells the add-on's panel takes
   on Centralu's grid (each side 1 to 4; a session panel is 1 × 1). It is only a default: the person's
   own choice, from the panel's top bar or in Settings, comes first, and the window may give the panel
   less. The screen must still work at whatever size it gets. `"icon": "icon.png"` names an image in
@@ -21,7 +21,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 ## Rules
 
 1. **No installs.** No `npm install`, no `package.json`, no imports other than Node built-ins
-   (`node:*`) and the runtime. The app must start with `node server.mjs` alone.
+   (`node:*`) and the runtime. The add-on must start with `node server.mjs` alone.
 2. **Tool names** use letters, digits, `_` or `-`. **Never `__`** (two underscores separate names
    in agent sessions; Centralu drops such tools).
 3. **Register tools with `centralu.tool(server, name, config, handler)`** (same arguments as
@@ -30,65 +30,65 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 4. **Annotate every tool**: `annotations: { readOnlyHint: true }` if it only reads,
    `readOnlyHint: false` if it changes anything. Read-only tools run without asking the person;
    the others follow the session's approval setting. The same hint decides refreshes: every call to
-   a tool that is not `readOnlyHint: true` tells this app's open screens to read again (rule 8). A
+   a tool that is not `readOnlyHint: true` tells this add-on's open screens to read again (rule 8). A
    read tool left unannotated costs a refresh cycle each time it is called, and screens that re-read
    with it keep refreshing each other.
 5. **Visibility**: by default a tool is visible to agents and to the screen. A tool only the screen
    should call gets `_meta: { ui: { visibility: ['app'] } }`; one only agents should call gets
    `['model']`.
-6. **A tool with a screen** gets `_meta: { ui: { resourceUri: 'ui://{{APP_ID}}/…' } }`, and the
+6. **A tool with a screen** gets `_meta: { ui: { resourceUri: 'ui://{{ADDON_ID}}/…' } }`, and the
    resource is registered with `centralu.uiResource(server, name, uri, new URL('./ui/…', import.meta.url))`.
    The `home` tool must have one and must be visible to the screen.
 7. **State lives in the server, never in the screen.** Keep it in memory and save it in the data
    folder with `await centralu.readJson(file, fallback)` / `await centralu.writeJson(file, value)`
-   (or any file under `centralu.dataDir`). **Never write files into this folder** — a project app's
+   (or any file under `centralu.dataDir`). **Never write files into this folder** — a project add-on's
    folder is committed to git and shared with the team. The screen may not use browser storage
    (it runs in an isolated frame), unless the manifest sets `"view": { "origin": "app" }`: only for
    a screen that cannot work without it.
-8. **The screen re-reads, it does not remember.** When anyone calls one of this app's tools that
+8. **The screen re-reads, it does not remember.** When anyone calls one of this add-on's tools that
    is not `readOnlyHint: true`, Centralu sends open screens `centralu/notifications/changed` (the
    screen that made the call does not get it: it already has the answer); the template's screen
    then calls `show` again. Keep that handler, and keep `show` read-only.
 9. **stdout is the MCP channel.** `console.log` is redirected to stderr for you; never write to
-   `process.stdout` yourself. stderr is shown to the person when the app fails.
+   `process.stdout` yourself. stderr is shown to the person when the add-on fails.
 10. **Giving the agent work**: inside a tool handler, `const { sessionId, mailId } = await
-    centralu.agent('task', { choices, tool })` starts a session of the person's agent under this app
-    (the person can read it) and returns at once. Its work is a mail from this app that needs its
+    centralu.agent('task', { choices, tool })` starts a session of the person's agent under this add-on
+    (the person can read it) and returns at once. Its work is a mail from this add-on that needs its
     reply; give `choices` (a list of sentences) when the answer is one of them. The agent cannot call
-    this app's tools (it gets no apps): it answers by replying, and your code applies the answer.
+    this add-on's tools (it gets no add-ons): it answers by replying, and your code applies the answer.
     Read the replies with
     `await centralu.answers(mailId)`, anywhere (a timer included): `state` is "waiting", "answered" or
     "handled" (closed without a reply, with `why`), and `replies` lists every reply, oldest first, each
     with `text` and, when the mail had choices, `choice: { n, text }` (compare by `text`; 0 is "None of
-    these"). Nothing is delivered to your app: read again later. The session stays until your code
+    these"). Nothing is delivered to your add-on: read again later. The session stays until your code
     archives it with `await centralu.archive(sessionId)` (once its work is done; it stays readable) or
     the person does. It runs under `auto`, but never above the lowest approval setting among
-    the sessions calling into the app. It runs under `ask` when nothing says who asked: no call is
+    the sessions calling into the add-on. It runs under `ask` when nothing says who asked: no call is
     open, the calling session is gone, or the chain of calls can no longer be followed. Under `ask`
     the agent runs with the person's own permission settings for that tool, which may let a file
     write or command run without asking: never count on the person checking its work. Declare `"uses": { "agent": true }` in the manifest for the person's default
     agent, or a list such as `["codex"]` to pick one with `tool`. The task reaches the agent marked as
-    mail from this app, not from the person, so say plainly what you need.
-11. **Calling another app**: inside a tool handler, `await centralu.callApp('other-app', 'tool', args)`
-    calls a tool of another app and returns its answer (JSON if the tool returns structured
-    content, else text). Declare the app in `"uses": { "apps": ["other-app"] }`. Only tools open to
-    agents (visibility `model`) can be called. An app reaches its own project's app of that id first,
-    else the one root app with that id.
-    A chain of apps calling apps stops at 3 calls deep, and an app tool already in the chain cannot
+    mail from this add-on, not from the person, so say plainly what you need.
+11. **Calling another add-on**: inside a tool handler, `await centralu.callApp('other-addon', 'tool', args)`
+    calls a tool of another add-on and returns its answer (JSON if the tool returns structured
+    content, else text). Declare the add-on in `"uses": { "addons": ["other-addon"] }`. Only tools open to
+    agents (visibility `model`) can be called. An add-on reaches its own project's add-on of that id first,
+    else the one root add-on with that id.
+    A chain of add-ons calling add-ons stops at 3 calls deep, and an add-on tool already in the chain cannot
     be called again from inside it.
 12. **Reading Centralu's data**: inside a tool handler, `await centralu.host('sessions.list')` or
     `await centralu.host('git.status')` returns JSON. These two names are the whole list; declare
     each one you use in `"uses": { "host": [...] }`. `sessions.list` gives this project's sessions
     (the names shown in the sidebar and their states, never the conversations); `git.status` gives this project's branch and changed
-    files (project apps only).
+    files (project add-ons only).
 
 All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
-with no question: the person trusted the app with it. A call to another app's tool is decided as the
+with no question: the person trusted the add-on with it. A call to another add-on's tool is decided as the
 session that started the chain decides its own: under `ask` a tool that changes something waits on a card
 in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
 show it plainly instead of retrying.
 
-**Background work.** Centralu stops an app with no open screen and no call for 5 minutes. An app
+**Background work.** Centralu stops an add-on with no open screen and no call for 5 minutes. An add-on
 with work on its own clock (a timer that polls, a queue it drives) declares it in the manifest,
 `"uses": { "background": "what it does, in a few words" }`, and calls `centralu.busy('what it is
 doing now')` while there is work and `centralu.busy(false)` once there is none: anywhere, a timer
@@ -100,28 +100,28 @@ there is work.
 finished, something needs it), declare `"uses": { "notices": true }`, keep
 `centralu.noticeAddress()` (inside the tool handler of that session's call) with the work, and when
 it is done call `await centralu.notify(address, 'what happened')`: anywhere, a timer included. The
-session receives it as mail from your app that needs no reply. It resolves false (said on stderr)
+session receives it as mail from your add-on that needs no reply. It resolves false (said on stderr)
 when Centralu did not take it: the session is gone.
 The address is null when a view called, or the manifest does not declare it.
 
 ## Asking, results, secrets and long calls
 
 - **A write can say how risky it is**, or every call to it asks the person. In the tool's `_meta`:
-  `"centralu/risk": "local"` (it writes only this app's own data and can be undone; only next to
+  `"centralu/risk": "local"` (it writes only this add-on's own data and can be undone; only next to
   `annotations: { destructiveHint: false }`) never asks; `"routine"` (an ordinary write its project
-  would do anyway, never a merge or a release) does not ask in the app's own project. A `routine` tool
+  would do anyway, never a merge or a release) does not ask in the add-on's own project. A `routine` tool
   asks by argument with `"centralu/askWhen": { "push": true }` (asks when an argument holds that
   value; `"*"`: is set at all) or `"centralu/askUnless"` (asks unless one does). `check` warns about a
   declaration Centralu ignores.
 - **Results**: keep `content` and `structuredContent` saying the same thing, and put any sentence the
   model must read inside `structuredContent`: Claude Code shows the model only that part.
-- **Secrets**: list their names in the manifest's `secrets`; the person enters the values, and the app
+- **Secrets**: list their names in the manifest's `secrets`; the person enters the values, and the add-on
   gets them as environment variables. `CENTRALU_*` and `CC_*` are reserved.
 - **A screen's network**: none, unless the resource's contents entry carries `_meta.ui.csp`
   (`uiResource` adds none: register the resource yourself to declare one). This machine's addresses
   are dropped even when declared.
 - **Long calls**: a call through Codex answers "still running" with a run id after 240 s; the call
-  goes on, and the agent follows it with `run_status`, which Centralu adds to every app (a tool of
+  goes on, and the agent follows it with `run_status`, which Centralu adds to every add-on (a tool of
   yours with that name is hidden).
 
 ## Dragging an item out of the screen
@@ -142,7 +142,7 @@ Dropped on a session, it goes into the message at the caret as a Markdown link,
 `[#12 Fix login](https://…)`; with no address, the text goes in as it is. Nothing else is needed:
 the browser does not hand a drag from the screen's frame to Centralu, so Centralu carries it out
 itself. Keep your own types next to these two for drags inside the screen (a card moved between
-columns), and keep the title to one line. If the session cannot use this app's tools (another
+columns), and keep the title to one line. If the session cannot use this add-on's tools (another
 project's session, an untrusted project), the link still goes in and Centralu tells the person why.
 
 ## The screen's look
@@ -175,10 +175,10 @@ when they switch. The template's `ui/index.html` already uses it; keep these whe
 
 ## Checking your work
 
-- Call Centralu's **`check`** tool after changes. It validates the manifest, starts the app, lists
+- Call Centralu's **`addon`** tool with action `check` after changes. It validates the manifest, starts the add-on, lists
   its tools for real, reads every screen the tools point to, and reports problems (tool names,
-  visibility, missing annotations, a `home` without a screen) with the app's stderr.
-- A running app restarts once its folder has changed and stayed quiet, after any call in progress
+  visibility, missing annotations, a `home` without a screen) with the add-on's stderr.
+- A running add-on restarts once its folder has changed and stayed quiet, after any call in progress
   finishes. Agents in other sessions see changed tools from their next turn (Claude) or next
   thread (Codex).
 - Errors in `server.mjs` are printed with file and line. A failure inside `runtime/` is almost always

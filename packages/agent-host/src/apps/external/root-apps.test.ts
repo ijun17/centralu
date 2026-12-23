@@ -90,7 +90,7 @@ describe('a manifest at a project root', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'board')
     writeManifest()
     rt.refresh()
-    expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ dir: join(projRoot, '.centralu', 'apps', 'board'), status: 'stopped' })
+    expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ dir: join(projRoot, '.centralu', 'addons', 'board'), status: 'stopped' })
     expect(root()).toMatchObject({ appId: BROKEN_ROOT_APP_ID, status: 'invalid', error: expect.stringContaining('already has an add-on "board"') })
   })
 
@@ -99,7 +99,7 @@ describe('a manifest at a project root', () => {
     expect(scanProject(projRoot).watch).toContain('')
     writeManifest()
     mkdirSync(join(projRoot, 'ui'))
-    expect(scanProject(projRoot).watch).toEqual(expect.arrayContaining(['', 'ui', '.centralu/apps/notes']))
+    expect(scanProject(projRoot).watch).toEqual(expect.arrayContaining(['', 'ui', '.centralu/addons/notes']))
   })
 
   it('adding the manifest makes the app, removing it ends it, and adding it back finds what was kept under its key', () => {
