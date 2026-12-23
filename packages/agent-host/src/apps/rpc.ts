@@ -257,7 +257,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     },
   }),
   declare('apps.setOff', {
-    rights: { asks: notSwitchedOn('off'), when: 'it turns the app back on' },
+    rights: { asks: notSwitchedOn('off'), when: 'it turns the add-on back on' },
     route: project(),
     handler: async ({ appId, projectId, off }, ctx) => {
       const { addon, list } = listOf({ appId, projectId }, ctx)

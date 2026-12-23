@@ -22,8 +22,8 @@ describe('the host modules', () => {
     expect(folders.filter((f, i) => folders.indexOf(f) !== i)).toEqual([])
   })
 
-  it('put the kernel at its 24 small files, which every layer uses', () => {
-    expect(tracked.filter((f) => !isTest(f) && MAP.moduleOf(f) === 'base/kernel')).toHaveLength(24)
+  it('put the kernel at its 25 small files, which every layer uses', () => {
+    expect(tracked.filter((f) => !isTest(f) && MAP.moduleOf(f) === 'base/kernel')).toHaveLength(25)
   })
 })
 

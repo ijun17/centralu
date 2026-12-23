@@ -76,6 +76,8 @@ Last 30 days: 0 agent runs, 0 seconds
 <! Nothing changed: No Centralu add-on is called "ghost"; addon(action="find") or centralu(action="list_app_grants") names them.
 > centralu {"action":"restart_app","args":{"app":"notes"}}
 <! Nothing changed: 2 Centralu add-ons are called "notes": "App notes" (id "notes") in the user folder, "App notes" (id "notes") of the project "proj". Give project too.
+> centralu {"action":"restart_app","args":{"app":"notes","project":"id1"}}
+< Restarted "App notes" (id "notes") of the project "proj": it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.
 
 ## remove_app > asks, saying the folder moves to app-trash/ and the app is detached from every session, and removes it only on Allow
 > centralu {"action":"remove_app","args":{"app":"notes"}}
