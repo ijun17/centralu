@@ -14,7 +14,7 @@ describe('navigation history (#374)', () => {
   })
 
   it('tells apps apart by project and id', () => {
-    expect(sameScreen({ kind: 'app', projectId: 'p', appId: 'x' }, { kind: 'app', projectId: null, appId: 'x' })).toBe(false)
+    expect(sameScreen({ kind: 'app', projectId: 'p', appId: 'x' }, { kind: 'app', projectId: 'q', appId: 'x' })).toBe(false)
     expect(sameScreen({ kind: 'app', projectId: 'p', appId: 'x' }, { kind: 'app', projectId: 'p', appId: 'x' })).toBe(true)
   })
 

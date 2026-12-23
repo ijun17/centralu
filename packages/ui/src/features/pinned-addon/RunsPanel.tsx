@@ -9,17 +9,17 @@ import { Badge } from '../../components/Badge.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { Button } from '../../components/Button.jsx'
 
-export function RunsPanel({ appId, projectId, machine }: { appId: string; projectId: string | null; machine?: string | null }) {
+export function RunsPanel({ appId, projectId }: { appId: string; projectId: string }) {
   const platform = usePlatform()
   const changed = useStore((s) => s.externalAppRunChanges[appKeyOf(projectId, appId)] ?? 0)
   const sessions = useStore((s) => s.sessions)
   const apps = useStore((s) => s.externalApps)
   const focusSession = useStore((s) => s.focusSession)
-  const read = useLoad(() => platform.apps.runs({ appId, projectId, limit: 100, machine }), [platform, appId, projectId, machine], [changed])
+  const read = useLoad(() => platform.apps.runs({ appId, projectId, limit: 100 }), [platform, appId, projectId], [changed])
   const runs = read.data ?? null
   const error = read.error
   const load = read.reload
-  const nameOf = (r: AppRun) => appTitleOf(apps.find((a) => isApp(a, r.projectId, r.appId, machine)) ?? r)
+  const nameOf = (r: AppRun) => appTitleOf(apps.find((a) => isApp(a, r.projectId, r.appId)) ?? r)
 
   return (
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="runs-panel" aria-label="Runs">
@@ -33,7 +33,7 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <AgentUseSection appId={appId} projectId={projectId} machine={machine} runs={runs} />
+        <AgentUseSection appId={appId} projectId={projectId} runs={runs} />
         {error && (
           <p className="px-3 py-2 text-xs text-ink-muted" role="alert">
             Could not read runs: {error}
@@ -59,9 +59,9 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
   )
 }
 
-function AgentUseSection({ appId, projectId, machine, runs }: { appId: string; projectId: string | null; machine?: string | null; runs: AppRun[] | null }) {
+function AgentUseSection({ appId, projectId, runs }: { appId: string; projectId: string; runs: AppRun[] | null }) {
   const platform = usePlatform()
-  const use: AppUsage | undefined = useLoad(() => platform.apps.usage({ appId, projectId, machine }), [platform, appId, projectId, machine], [runs]).data
+  const use: AppUsage | undefined = useLoad(() => platform.apps.usage({ appId, projectId }), [platform, appId, projectId], [runs]).data
   if (!use || use.month.runs === 0) return null
   return (
     <section className="border-b border-line px-3 py-2" data-testid="runs-agent-use">

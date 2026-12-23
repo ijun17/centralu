@@ -50,7 +50,7 @@ export function ProjectHeader({
   const askTrust = useStore((s) => s.askTrust)
   const appShown = useStore(
     (s) =>
-      !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === rootApp.key,
+      !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === rootApp.key,
   )
   const selected = rootApp ? appShown : projectShown
   const appBlocked = rootApp && !rootApp.status.runnable && rootApp.status.reason ? `${rootApp.status.label}: ${rootApp.status.reason}` : undefined

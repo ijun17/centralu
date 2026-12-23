@@ -1,8 +1,8 @@
 import { usePresence } from '../../components/presence.js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
-import { isRemoteUserApp, useAppCatalog } from '../../store/app-catalog.js'
-import { machineNameOf, projectLabelOf } from '../../store/names.js'
+import { useAppCatalog } from '../../store/app-catalog.js'
+import { projectLabelOf } from '../../store/names.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from '../../app/shortcut.js'
 import { Kbd } from '../../components/primitives.jsx'
@@ -25,7 +25,7 @@ type Item =
   | { kind: 'project'; id: string; label: string; sub: string }
   | { kind: 'action'; id: string; label: string; sub: string; run: () => void; keepOpen?: boolean }
   | { kind: 'message'; id: string; sessionId: string; seq: number; label: string; sub: string }
-  | { kind: 'app'; id: string; label: string; sub: string; projectId: string | null; appId: string; machine: string | null }
+  | { kind: 'app'; id: string; label: string; sub: string; projectId: string; appId: string }
 
 const FALLBACK_ANCHOR = { left: 8, bottom: 72 }
 const NO_SESSIONS: AppState['sessions'] = {}
@@ -58,7 +58,6 @@ export function CommandPalette() {
   const toggleInbox = useStore((s) => s.toggleInbox)
   const openNewSession = useStore((s) => s.openNewSession)
   const openApp = useStore((s) => s.openApp)
-  const machines = useStore((s) => s.machines)
   const newSessionIn = useStore((s) => newSessionProjectOf(s))
   const catalog = useAppCatalog()
   const platform = usePlatform()
@@ -136,15 +135,7 @@ export function CommandPalette() {
         ? catalog.external
             .filter((a) => match(a.title))
             .slice(0, 5)
-            .map<Item>((a) => {
-              const machine = isRemoteUserApp(a.info) ? (a.info.machine ?? null) : null
-              const sub = a.projectId
-                ? projectLabelOf(projects, a.projectId)
-                : machine
-                  ? machineNameOf(machines, machine)
-                  : 'Other add-ons'
-              return { kind: 'app', id: a.key, label: a.title, sub, projectId: a.projectId, appId: a.appId, machine }
-            })
+            .map<Item>((a) => ({ kind: 'app', id: a.key, label: a.title, sub: projectLabelOf(projects, a.projectId), projectId: a.projectId, appId: a.appId }))
         : []),
       ...actions.filter((a) => match(a.label)),
       ...hits.slice(0, 10).map<Item>((h) => ({
@@ -162,7 +153,6 @@ export function CommandPalette() {
     projects,
     hits,
     catalog,
-    machines,
     newSessionIn,
     openNewSession,
     openGit,
@@ -188,7 +178,7 @@ export function CommandPalette() {
         if (first) go(first.id)
         else focusProject(item.id)
       } else if (item.kind === 'app') {
-        openApp(item.projectId, item.appId, { machine: item.machine })
+        openApp(item.projectId, item.appId)
       } else {
         item.run()
         if (item.keepOpen) return

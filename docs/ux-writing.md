@@ -79,6 +79,6 @@ A new string follows sections 1 and 3, and copies the nearest existing string th
 | Trash and archive | "the Trash" for the OS's; "archive" for Centralu's, never "trash" (`guard/archive-wording`) | "Chat history stays in Centralu's session archive" |
 | Labels that open a place | A toggle that opens a panel may be its noun; an action is a verb | "Runs" (toggle); "Open in VS Code" (action) |
 | One word per state | The state label on marks and cards; a sentence with the session's name in the capsule's peek | "Awaiting approval"; "api asks for approval" |
-| Add-on or app | "Add-on" for what runs inside Centralu, "Centralu" for Centralu itself; "app" only for another product's | "Other add-ons" |
+| Add-on or app | "Add-on" for what runs inside Centralu, "Centralu" for Centralu itself; "app" only for another product's | "No add-ons yet." |
 | Language | English only; Korean appears only in what the person and the agents write | |
 | Internal words | Never on screen; say what the person sees | "Centralu is reconnecting — nothing can start until it is back" |

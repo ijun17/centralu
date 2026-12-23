@@ -1,20 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { ExternalAppInfo } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import type { ExternalCatalogApp } from '../../store/app-catalog.js'
+import type { ProjectAddon } from '../../store/appKeys.js'
 import { AppSecrets } from './AddonSecrets.jsx'
 
 const platform = {} as unknown as Platform
-function app(info: Partial<ExternalAppInfo>): ExternalCatalogApp {
+function app(info: Partial<ProjectAddon>): ExternalCatalogApp {
   return {
     kind: 'external',
     key: 'p1/keys',
     appId: 'keys',
     projectId: 'p1',
     title: 'Keys',
-    info: { appId: 'keys', projectId: 'p1', secrets: [{ name: 'API_KEY', set: false }], ...info } as ExternalAppInfo,
+    info: { appId: 'keys', projectId: 'p1', secrets: [{ name: 'API_KEY', set: false }], ...info } as ProjectAddon,
     status: { kind: 'idle' } as unknown as ExternalCatalogApp['status'],
   }
 }

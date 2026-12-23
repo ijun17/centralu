@@ -166,7 +166,7 @@ const SKIP: Record<string, string> = {
   'commands.run': 'runs a slash command — has side effects',
   'apps.sessionTools': 'Codex-bridge only — needs a live session with an external add-on attached (covered end-to-end by adapters/codex/apps.test.ts)',
   'apps.sessionCall': 'Codex-bridge only — same reason as apps.sessionTools',
-  'apps.remove': 'destructive — moves a user-folder add-on away (covered by sessions/mcp-apps.test.ts)',
+  'apps.remove': 'always refused: an add-on goes with its project',
   'apps.openView': 'needs an external add-on with a home view in a trusted project (covered by app-home-view.test.ts with a real add-on)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
   'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real add-on, and links/router.test.ts)',

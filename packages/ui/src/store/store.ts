@@ -3,7 +3,6 @@ import { isolatedListeners } from './isolated-listeners.js'
 import { errorMessage } from '@cc/protocol/client'
 import type {
   ToolStatus,
-  ExternalAppInfo,
   GridPanel,
   GridSpan,
   ToolName,
@@ -23,6 +22,7 @@ export { EMPTY_DRAFT } from './state.js'
 import type { CommandRun } from './state/projects.js'
 export type { CommandRun } from './state/projects.js'
 export type { AppState, Draft, InlineView, PinnedView } from './state.js'
+import type { ProjectAddon } from './appKeys.js'
 export { gridAppViewKey, isApp } from './appKeys.js'
 import { rootAppOf, screenOf } from './screens.js'
 export {
@@ -149,7 +149,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     externalAppChanges: {},
     externalAppRunChanges: {},
     externalAppChangedBy: {},
-    externalApps: [] as ExternalAppInfo[],
+    externalApps: [] as ProjectAddon[],
     appArrivals: [],
     appsSeen: {},
     themeFiles: [] as ThemeFileEntry[],
@@ -165,7 +165,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     panelOpen: true,
     panelLayout: defaultLayout(),
     view: 'focus' as AppState['view'],
-    focusedApp: null as { projectId: string | null; appId: string; machine?: string | null } | null,
+    focusedApp: null as { projectId: string; appId: string } | null,
     nav: EMPTY_NAV,
     pinnedViews: [] as PinnedView[],
     inlineViews: {} as Record<string, Record<string, InlineView>>,

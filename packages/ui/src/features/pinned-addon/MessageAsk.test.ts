@@ -9,11 +9,6 @@ describe('the send targets', () => {
     const all = [s('other-1', 'p2'), s('orc', null, 'orchestrator'), s('mine-1', 'p1'), s('other-2', 'p2'), s('mine-2', 'p1')]
     expect(messageTargets(all, 'p1').map((x) => x.id)).toEqual(['mine-1', 'mine-2', 'orc', 'other-1', 'other-2'])
   })
-
-  it('ranks the Assistant first for a user-folder app (no project)', () => {
-    const all = [s('a', 'p1'), s('orc', null, 'orchestrator'), s('b', 'p2')]
-    expect(messageTargets(all, null).map((x) => x.id)).toEqual(['orc', 'a', 'b'])
-  })
 })
 
 describe('the text to send', () => {

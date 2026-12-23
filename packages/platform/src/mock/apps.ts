@@ -13,8 +13,7 @@ export class AppsMock {
   readonly restarts: { appId: string; projectId: string | null }[] = []
   appRunReads = 0
   appRunsProvider: ((appId: string, projectId: string | null, limit: number) => AppRun[] | Promise<AppRun[]>) | null = null
-  readonly removedApps: string[] = []
-  readonly openedViews: { appId: string; projectId: string | null; machine?: string }[] = []
+  readonly openedViews: { appId: string; projectId: string | null }[] = []
   readonly closedViews: string[] = []
   readonly viewMessages: { sessionId: string; instanceId: string; text: string }[] = []
   readonly reopenedViews: { sessionId: string; callId: string }[] = []
@@ -28,7 +27,7 @@ export class AppsMock {
     null
   readonly appResources = new Map<string, RpcResult<'apps.readResource'>>()
   readonly appResourceReads: { appId: string; uri: string; from: AppCallOrigin }[] = []
-  readonly apps: Pick<HostCalls['apps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'remove' | 'runs' | 'restart'> = {
+  readonly apps: Pick<HostCalls['apps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'runs' | 'restart'> = {
     viewFrame: async ({ appId, instanceId, ...opts }) => {
       if (!this.viewFrameProvider) throw new Error('This add-on view is not open')
       return this.viewFrameProvider(appId, instanceId, opts)
@@ -75,14 +74,6 @@ export class AppsMock {
           kept: true,
           instanceId: rec.instanceId,
         })),
-    remove: async ({ appId, projectId, machine }) => {
-      if (projectId !== null) throw new Error("A project add-on is part of the project's repository — remove it there")
-      const at = this.registry.externalAppList.findIndex((a) => sameApp(a, { appId, projectId: null, machine }))
-      if (at === -1) throw new Error(noSuchAppText({ projectId: null, appId }))
-      this.registry.externalAppList.splice(at, 1)
-      this.removedApps.push(appId)
-      this.emit({ type: 'external_apps_changed' })
-    },
     runs: async ({ appId, projectId, limit = 100 }) => {
       this.appRunReads++
       if (this.appRunsProvider) return structuredClone(await this.appRunsProvider(appId, projectId, limit))
@@ -105,8 +96,8 @@ export class AppsMock {
       if (this.appToolHandler) return this.appToolHandler(appId, tool, args, origin)
       return { content: [{ type: 'text', text: `mock: ${tool}` }], structuredContent: { appId, tool, args } }
     },
-    openView: async (appId: string, projectId: string | null, machine?: string, openKey?: string, recover = false): Promise<AppHomeView> => {
-      this.openedViews.push(machine ? { appId, projectId, machine } : { appId, projectId })
+    openView: async (appId: string, projectId: string | null, openKey?: string, recover = false): Promise<AppHomeView> => {
+      this.openedViews.push({ appId, projectId })
       const previous = openKey ? this.homeOpens.get(openKey) : undefined
       if (recover && !this.openViewProvider && !previous) throw new Error('The original add-on open could not be recovered')
       const v: AppHomeView = this.openViewProvider

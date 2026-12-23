@@ -36,7 +36,7 @@ describe('a list read that finishes after the platform was swapped', () => {
     const next = new MockPlatform()
     const oldList = deferred<ExternalAppInfo[]>()
     old.apps.list = () => oldList.promise
-    next.apps.list = async () => [{ appId: 'from-next', projectId: null } as unknown as ExternalAppInfo]
+    next.apps.list = async () => [{ appId: 'from-next', projectId: 'p1' } as unknown as ExternalAppInfo]
 
     useStore.setState({ platform: old })
     void useStore.getState().refreshExternalApps()
@@ -44,7 +44,7 @@ describe('a list read that finishes after the platform was swapped', () => {
     await useStore.getState().refreshExternalApps()
     expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['from-next'])
 
-    oldList.resolve([{ appId: 'from-old', projectId: null } as unknown as ExternalAppInfo])
+    oldList.resolve([{ appId: 'from-old', projectId: 'p1' } as unknown as ExternalAppInfo])
     await new Promise((r) => setTimeout(r, 0))
     expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['from-next'])
   })

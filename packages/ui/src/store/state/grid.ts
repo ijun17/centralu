@@ -10,7 +10,7 @@ export type GridSlice = {
   projectPanels: Record<string, ProjectArrangement>
   arrangeProject(projectId: string, next: ProjectArrangement): void
   appSpans: Record<string, GridSpan>
-  setAppSpan: (projectId: string | null, appId: string, span: GridSpan | null, machine?: string | null) => void
+  setAppSpan: (projectId: string, appId: string, span: GridSpan | null) => void
   setGridPanelSpan(key: string, span: GridSpan | null): Promise<void>
   gridPanels: GridPanel[]
   setGridPanels(panels: GridPanel[]): Promise<void>

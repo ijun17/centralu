@@ -8,7 +8,7 @@ import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf, projectMachineOf } from '../../store/names.js'
 import { useStore } from '../../store/store.js'
 
-export function UsedInLine({ app, usedIn }: { app: ExternalCatalogApp & { projectId: string }; usedIn: readonly string[] }) {
+export function UsedInLine({ app, usedIn }: { app: ExternalCatalogApp; usedIn: readonly string[] }) {
   const projects = useStore((s) => s.projects)
   const [adding, setAdding] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)

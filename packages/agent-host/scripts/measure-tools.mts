@@ -394,12 +394,9 @@ async function tidy(d: Driver, keep: string[]): Promise<void> {
   for (const s of others) await d.remove(s.id)
   for (const a of (await host.rpc('apps.list', {}).catch(() => [])) as unknown as Json[]) {
     if (a.appId === 'counter') continue
-    if (a.projectId) {
-      const project = [d.w.pHere, d.w.pThere].find((p) => p.id === a.projectId)
-      if (project) rmSync(join(project.path as string, '.centralu', 'apps', String(a.appId)), { recursive: true, force: true })
-      continue
-    }
-    await host.rpc('apps.remove', { appId: a.appId, projectId: null }).catch((e) => log(`could not remove add-on ${a.appId}: ${e}`))
+    const project = [d.w.pHere, d.w.pThere].find((p) => p.id === a.projectId)
+    if (project) rmSync(join(project.path as string, '.centralu', 'addons', String(a.appId)), { recursive: true, force: true })
+    else await host.rpc('projects.delete', { projectId: a.projectId, deleteFiles: true }).catch((e) => log(`could not remove add-on ${a.appId}: ${e}`))
   }
   for (const p of ((await host.rpc('agents.skillProposals', {}).catch(() => ({ proposals: [] }))).proposals ?? []) as Json[]) {
     await host.rpc('agents.resolveSkillProposal', { name: p.name, approve: false }).catch(() => {})

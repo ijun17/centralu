@@ -5,7 +5,7 @@ import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { useStore } from '../../store/store.js'
-import { userAppMachine, type ExternalCatalogApp } from '../../store/app-catalog.js'
+import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 
 export function AppSecrets({ app }: { app: ExternalCatalogApp }) {
   const slots = app.info.secrets ?? []
@@ -64,7 +64,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
     setBusy(true)
     setError(null)
     try {
-      await platform.apps.setSecret({ appId: app.appId, projectId: app.projectId, name, value, machine: userAppMachine(app.info) })
+      await platform.apps.setSecret({ appId: app.appId, projectId: app.projectId, name, value })
       setDraft('')
       setEditing(false)
       setToast(value === null ? `Cleared ${name}` : `Saved ${name}. ${app.title} gets it the next time it starts`)

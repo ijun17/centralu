@@ -271,7 +271,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   pruneFoldedGroups() {
     const s = get()
-    const apps = s.externalApps.length > 0 ? new Set(s.externalApps.map((a) => appKeyOf(a.projectId, a.appId, a.machine))) : null
+    const apps = s.externalApps.length > 0 ? new Set(s.externalApps.map((a) => appKeyOf(a.projectId, a.appId))) : null
     const dead = deadFoldKeys(s.prefs.foldedGroups, s.sessions, apps)
     if (dead.length > 0) get().setGroupsFolded(dead, false)
   },
@@ -286,8 +286,8 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     get().saveWorkspace()
   },
 
-  setAppSpan(projectId, appId, span, machine) {
-    const key = appKeyOf(projectId, appId, machine)
+  setAppSpan(projectId, appId, span) {
+    const key = appKeyOf(projectId, appId)
     set((s) => {
       const { [key]: _old, ...rest } = s.appSpans
       return { appSpans: span ? { ...rest, [key]: span } : rest }
@@ -305,7 +305,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     const before = get().gridPanels
     const kept = new Set(panels.map(gridPanelKey))
     for (const p of before) {
-      if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId, p.machine))
+      if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId))
     }
     set({ gridPanels: panels })
     try {

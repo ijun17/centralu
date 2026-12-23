@@ -303,7 +303,6 @@ export class MockPlatform implements Platform {
   set appRunReads(value: AppsMock['appRunReads']) { this.appsMock.appRunReads = value }
   get appRunsProvider() { return this.appsMock.appRunsProvider }
   set appRunsProvider(value: AppsMock['appRunsProvider']) { this.appsMock.appRunsProvider = value }
-  get removedApps() { return this.appsMock.removedApps }
   get openedViews() { return this.appsMock.openedViews }
   get closedViews() { return this.appsMock.closedViews }
   get viewMessages() { return this.appsMock.viewMessages }

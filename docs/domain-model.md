@@ -56,7 +56,6 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Manifest**: `centralu.addon.json`, the file that makes a folder an add-on; the older `centralu.app.json` is still read.
 - **Root add-on**: a project whose own folder has the manifest at its root, so the project is the add-on (not add-on project).
 - **Project add-on**: an add-on in `<project>/.centralu/addons/<id>/`, or in the older `.centralu/apps/<id>/`, which runs only in a trusted project.
-- **User-folder add-on**: an add-on in `<data>/apps/<id>/`, with no project (not global add-on).
 - **Off on this computer**: a project add-on the person turned off on one computer because another computer runs it (not disabled).
 - **Reaching an add-on**: a session uses any add-on `addon find` shows it, with no attach step (not attach, install).
 - **Add-on status**: derived each time, never stored (`ExternalAppStatus`).

@@ -25,7 +25,7 @@ const OUT_OF_SIGHT = 'absolute inset-y-0 -left-[200vw] flex w-full min-h-0 min-w
 export function PinnedApps() {
   const pinned = useStore((s) => s.pinnedViews)
   const showing = useStore((s) => s.view === 'app')
-  const focusedKey = useStore((s) => (s.focusedApp ? appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) : null))
+  const focusedKey = useStore((s) => (s.focusedApp ? appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) : null))
   const slotted = useStore((s) => [...projectScreenAppKeys(s), ...gridScreenAppKeys(s)].join('\n'))
   const slots = new Set(slotted ? slotted.split('\n') : [])
   const modeOf = (key: string): Mode => (showing ? (key === focusedKey ? 'full' : 'hidden') : slots.has(key) ? 'slot' : 'hidden')
@@ -60,13 +60,13 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     held.blur()
     window.focus()
   }, [mode])
-  const app = useExternalApp(pv.projectId, pv.appId, pv.machine)
+  const app = useExternalApp(pv.projectId, pv.appId)
   const frame = useRef<AppFrameHandle>(null)
   const start = useStore((s) => s.startPinnedView)
   const release = useStore((s) => s.releasePinnedView)
   const close = useStore((s) => s.closeApp)
   const setToast = useStore((s) => s.setToast)
-  const scope = useStore((s) => (pv.projectId ? projectLabelOf(s.projects, pv.projectId) : 'Other add-ons'))
+  const scope = useStore((s) => projectLabelOf(s.projects, pv.projectId))
   const [runsOpen, setRunsOpen] = useState(false)
   const [secretsOpen, setSecretsOpen] = useState(false)
   const [versionsOpen, setVersionsOpen] = useState(false)
@@ -136,7 +136,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   const stop = useStore((s) => s.stopApp)
   const onStop = async () => {
     await frame.current?.teardown()
-    await stop({ key: pv.key, appId: pv.appId, projectId: pv.projectId, machine: pv.machine })
+    await stop({ key: pv.key, appId: pv.appId, projectId: pv.projectId })
   }
   const busy = app?.info.status === 'running' ? (app.info.busy ?? null) : null
 
@@ -233,7 +233,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           <Body app={app} pv={pv} held={mode === 'hidden'} frame={frame} onRestart={() => void onRestart()} onMessage={onMessage} />
           {ask && <MessageAsk appTitle={app?.title ?? pv.appId} projectId={pv.projectId} ask={ask} onAnswer={(id) => void answer(id)} />}
         </div>
-        {visible && runsOpen && <RunsPanel appId={pv.appId} projectId={pv.projectId} machine={pv.machine} />}
+        {visible && runsOpen && <RunsPanel appId={pv.appId} projectId={pv.projectId} />}
         {visible && secretsOpen && app && <SecretsPanel app={app} />}
         {visible && versionsOpen && app && <VersionsPanel app={app} />}
       </div>
@@ -285,7 +285,6 @@ function Body({
           fill
           appId={pv.appId}
           projectId={pv.projectId}
-          machine={pv.machine}
           instanceId={pv.instanceId}
           toolInput={pv.toolInput}
           toolResult={pv.toolResult}

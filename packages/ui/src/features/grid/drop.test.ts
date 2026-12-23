@@ -7,14 +7,13 @@ const carrying = (data: Record<string, string>) => (type: string) => data[type] 
 
 const apps = new Map([
   ['p1/slider', { projectId: 'p1', appId: 'slider' }],
-  ['_user/notes', { projectId: null, appId: 'notes' }],
+  ['m1.p1/board', { projectId: 'm1.p1', appId: 'board' }],
 ])
 
 describe('gridTakes', () => {
-  it('answers a session or an app being dragged, a user-folder app with no project type included', () => {
+  it('answers a session or an app being dragged', () => {
     expect(gridTakes([SESSION_MIME, projectItemMime('p1')])).toBe(true)
     expect(gridTakes([APP_MIME, projectItemMime('p1')])).toBe(true)
-    expect(gridTakes([APP_MIME])).toBe(true)
   })
 
   it('leaves anything else to its owner: a file, a project-screen panel without a session, a path', () => {
@@ -25,27 +24,16 @@ describe('gridTakes', () => {
 })
 
 describe('droppedGridPanel', () => {
-  it('reads a live session and an app the list has, from any project or none', () => {
+  it('reads a live session and an app the list has, from any project of any machine', () => {
     expect(droppedGridPanel(carrying({ [SESSION_MIME]: 's1' }), new Set(['s1']), apps)).toEqual(
       sessionGridPanel('s1'),
     )
     expect(droppedGridPanel(carrying({ [APP_MIME]: 'p1/slider' }), new Set(), apps)).toEqual(
       appGridPanel('p1', 'slider'),
     )
-    expect(droppedGridPanel(carrying({ [APP_MIME]: '_user/notes' }), new Set(), apps)).toEqual(
-      appGridPanel(null, 'notes'),
+    expect(droppedGridPanel(carrying({ [APP_MIME]: 'm1.p1/board' }), new Set(), apps)).toEqual(
+      appGridPanel('m1.p1', 'board'),
     )
-  })
-
-  it('a linked machine’s user-folder app keeps its machine, apart from this computer’s app of the same id (#82)', () => {
-    const both = new Map<string, { projectId: string | null; appId: string; info?: { machine?: string | null } }>([
-      ...apps,
-      ['m1:_user/notes', { projectId: null, appId: 'notes', info: { machine: 'm1' } }],
-      ['m1.p1/board', { projectId: 'm1.p1', appId: 'board', info: { machine: 'm1' } }],
-    ])
-    expect(droppedGridPanel(carrying({ [APP_MIME]: 'm1:_user/notes' }), new Set(), both)).toEqual(appGridPanel(null, 'notes', 'm1'))
-    expect(droppedGridPanel(carrying({ [APP_MIME]: '_user/notes' }), new Set(), both)).toEqual(appGridPanel(null, 'notes'))
-    expect(droppedGridPanel(carrying({ [APP_MIME]: 'm1.p1/board' }), new Set(), both)).toEqual({ kind: 'app', projectId: 'm1.p1', appId: 'board' })
   })
 
   it('takes nothing the grid could not draw: a session that is gone, an app the list does not have', () => {

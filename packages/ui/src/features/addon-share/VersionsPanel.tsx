@@ -4,7 +4,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { formatBytes, formatClock, formatDay } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
-import { userAppMachine, type ExternalCatalogApp } from '../../store/app-catalog.js'
+import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
@@ -15,9 +15,8 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   const refresh = useStore((s) => s.refreshExternalApps)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const machine = userAppMachine(app.info)
 
-  const read = useLoad(() => platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine }), [platform, app.appId, app.projectId, machine], [app.info.codeStamp])
+  const read = useLoad(() => platform.apps.versions({ appId: app.appId, projectId: app.projectId }), [platform, app.appId, app.projectId], [app.info.codeStamp])
   const versions: AppVersions | null = read.data ?? null
   const error = restoreError ?? read.error
   useEffect(() => setRestoreError(null), [read.data])
@@ -26,11 +25,11 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
     setBusy(true)
     setRestoreError(null)
     try {
-      const before = await platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine })
+      const before = await platform.apps.versions({ appId: app.appId, projectId: app.projectId })
       const kept = before.kind === 'snapshots' ? before.snapshots : []
       const wasCurrent = kept.find((s) => s.current)
-      await platform.apps.restoreVersion({ appId: app.appId, projectId: app.projectId, id: snap.id, machine: userAppMachine(app.info) })
-      const now = await platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine }).catch(() => null)
+      await platform.apps.restoreVersion({ appId: app.appId, projectId: app.projectId, id: snap.id })
+      const now = await platform.apps.versions({ appId: app.appId, projectId: app.projectId }).catch(() => null)
       const copy = now?.kind === 'snapshots' ? now.snapshots.find((s) => s.reason === 'before restore' && !kept.some((k) => k.id === s.id)) : undefined
       const back = wasCurrent && wasCurrent.id !== snap.id ? wasCurrent : copy && copy.id !== snap.id ? copy : null
       const text = `Restored ${app.title} to the version from ${when(snap.at)}`

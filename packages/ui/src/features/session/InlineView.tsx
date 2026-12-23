@@ -16,13 +16,14 @@ export function InlineViewSlot({ sessionId, callId, leaving = false }: { session
 
 function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view: InlineViewState; leaving: boolean }) {
   const machine = useStore((s) => (view.projectId === null ? (s.sessions[sessionId]?.machine ?? null) : null))
-  const app = useExternalApp(view.projectId, view.appId, machine)
+  const app = useExternalApp(view.projectId, view.appId)
   const pinnable = !!app?.info.home
   const title = app?.title ?? view.appId
   const frame = useRef<AppFrameHandle>(null)
   const close = useStore((s) => s.closeInlineView)
   const reopen = useStore((s) => s.reopenInlineView)
   const openApp = useStore((s) => s.openApp)
+  const pin = () => app && openApp(app.projectId, app.appId)
   const sendViewMessage = useStore((s) => s.sendViewMessage)
   const reload = useStore((s) => s.reloadInlineView)
   const callId = view.callId
@@ -87,7 +88,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             variant="ghost"
             size="sm"
             className="ml-auto shrink-0"
-            onClick={() => openApp(view.projectId, view.appId, { machine })}
+            onClick={pin}
             title={`Open ${title} in its own view, beside your sessions`}
             data-testid="inline-view-pin"
           >
@@ -115,7 +116,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             view={view}
             title={title}
             canOpen={pinnable}
-            onOpen={() => openApp(view.projectId, view.appId, { machine })}
+            onOpen={pin}
             onReopen={() => void reopen(sessionId, callId)}
           />
         )}

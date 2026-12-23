@@ -122,7 +122,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
 | The answers of a card that asks for permission | `AnswerFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny, then Always when the card offers it, each a `Button` with `shape="answer"`: no frame, its key before the label |
-| A session's row under something that is not a project (the Assistant's children, a user-folder add-on's sessions) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
+| A session's row under something that is not a project (the Assistant's children) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |

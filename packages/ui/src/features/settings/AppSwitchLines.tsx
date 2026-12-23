@@ -6,7 +6,6 @@ import { useMachineName } from '../../store/selectors.js'
 export function RunsHereLine({ app }: { app: ExternalCatalogApp }) {
   const machineName = useMachineName(app.info.machine)
   const { projectId, appId } = app
-  if (projectId === null) return null
   const where = machineName ? `on ${machineName}` : 'on this computer'
   return (
     <label

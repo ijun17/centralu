@@ -15,7 +15,7 @@ packages/ui/src/components/useDismiss.ts @typescript-eslint/no-unsafe-type-asser
 packages/ui/src/features/addon-frame/AddonFrame.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/addon-frame/AddonFrame.tsx @typescript-eslint/no-unsafe-type-assertion 4
 packages/ui/src/features/addon-frame/hostStyles.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/addon-share/VersionsPanel.tsx @typescript-eslint/unbound-method 2
+packages/ui/src/features/addon-share/VersionsPanel.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/approval/ApprovalCard.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/approval/QuestionCard.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/approval/QuestionCard.tsx @typescript-eslint/unbound-method 1
@@ -37,7 +37,7 @@ packages/ui/src/features/files/FileTree.tsx @typescript-eslint/no-base-to-string
 packages/ui/src/features/files/FileTree.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/files/FileTree.tsx @typescript-eslint/unbound-method 4
 packages/ui/src/features/git/diff.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assertion 3
+packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/grid/GridView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/grid/drop.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/inbox/Inbox.tsx @typescript-eslint/no-unsafe-type-assertion 1
@@ -48,10 +48,10 @@ packages/ui/src/features/machines/remoteIde.ts @typescript-eslint/unbound-method
 packages/ui/src/features/notices/Notices.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/onboarding/Intro.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/palette/CommandPalette.tsx @typescript-eslint/unbound-method 11
-packages/ui/src/features/pinned-addon/AddonSecrets.tsx @typescript-eslint/unbound-method 2
+packages/ui/src/features/pinned-addon/AddonSecrets.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-addon/MessageAsk.tsx @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/pinned-addon/PinnedAddons.tsx @typescript-eslint/unbound-method 9
-packages/ui/src/features/pinned-addon/RunsPanel.tsx @typescript-eslint/unbound-method 2
+packages/ui/src/features/pinned-addon/PinnedAddons.tsx @typescript-eslint/unbound-method 7
+packages/ui/src/features/pinned-addon/RunsPanel.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-addon/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-addon/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
@@ -117,10 +117,8 @@ packages/ui/src/features/settings/apply-update.ts @typescript-eslint/unbound-met
 packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/no-non-null-assertion 3
 packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/unbound-method 4
 packages/ui/src/features/sidebar/GridButton.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/sidebar/Sidebar.tsx @typescript-eslint/unbound-method 3
-packages/ui/src/features/sidebar/apps/AppRow.test.tsx @typescript-eslint/no-unnecessary-type-assertion 3
-packages/ui/src/features/sidebar/apps/AppRow.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/sidebar/apps/UserAppSessions.tsx @typescript-eslint/unbound-method 1
+packages/ui/src/features/sidebar/Sidebar.tsx @typescript-eslint/unbound-method 2
+packages/ui/src/features/sidebar/apps/AppRow.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/sidebar/layout.ts @typescript-eslint/consistent-type-assertions 1
 packages/ui/src/features/sidebar/layout.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/sidebar/project/ProjectBlock.tsx @typescript-eslint/unbound-method 2
@@ -149,7 +147,7 @@ packages/ui/src/store/historyPages.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/historyPages.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/ui/src/store/machines.ts @typescript-eslint/no-non-null-assertion 12
 packages/ui/src/store/navHistory.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/store/navHistory.ts @typescript-eslint/no-unsafe-type-assertion 8
+packages/ui/src/store/navHistory.ts @typescript-eslint/no-unsafe-type-assertion 7
 packages/ui/src/store/panelLayout.ts @typescript-eslint/no-non-null-assertion 6
 packages/ui/src/store/panelLayout.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/store/patch.ts @typescript-eslint/no-non-null-assertion 1
@@ -182,7 +180,7 @@ packages/ui/src/store/store-projects.test.ts @typescript-eslint/no-unnecessary-t
 packages/ui/src/store/store-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 16
 packages/ui/src/store/store.ts @typescript-eslint/consistent-type-assertions 8
 packages/ui/src/store/store.ts @typescript-eslint/no-unnecessary-type-assertion 10
-packages/ui/src/store/store.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/ui/src/store/store.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/store/transcript.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/ui/src/store/transcript.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/transcript.ts @typescript-eslint/no-unsafe-type-assertion 9

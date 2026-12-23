@@ -1,7 +1,8 @@
 import { expect, vi } from 'vitest'
-import type { ExternalAppInfo, NormalizedEvent, ProjectInfo, SessionInfo } from '@cc/protocol'
+import type { NormalizedEvent, ProjectInfo, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
+import type { ProjectAddon } from './appKeys.js'
 import { useStore, type ChatItem } from './store.js'
 
 export async function trustedProject(via: typeof useStore | Pick<Platform, 'projects'>, path: string, machine?: string): Promise<ProjectInfo> {
@@ -53,7 +54,7 @@ export function holdList(mock: Pick<Platform, 'sessions'>): { asked: Promise<voi
   return { asked, release: () => release() }
 }
 
-export function appInfo(appId: string, over: Partial<ExternalAppInfo> = {}): ExternalAppInfo {
+export function appInfo(appId: string, over: Partial<ProjectAddon> = {}): ProjectAddon {
   return {
     appId, projectId: 'p1', dir: `/tmp/p1/.centralu/apps/${appId}`, name: `App ${appId}`, version: '0.1.0',
     description: null, home: 'home', trusted: true, status: 'stopped', error: null, warnings: [], ...over,

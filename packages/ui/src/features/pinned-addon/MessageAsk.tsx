@@ -16,7 +16,7 @@ export function MessageAsk({
   onAnswer,
 }: {
   appTitle: string
-  projectId: string | null
+  projectId: string
   ask: MessageAskState
   onAnswer: (sessionId: string | null) => void
 }) {
@@ -82,9 +82,9 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
   )
 }
 
-export function messageTargets(all: SessionSummary[], projectId: string | null): SessionSummary[] {
+export function messageTargets(all: SessionSummary[], projectId: string): SessionSummary[] {
   const rank = (s: SessionSummary) => {
-    if (projectId && s.projectId === projectId) return 0
+    if (s.projectId === projectId) return 0
     if (isAssistantKind(s.kind)) return 1
     return 2
   }
