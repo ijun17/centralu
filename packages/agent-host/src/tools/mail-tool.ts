@@ -187,7 +187,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         if (r.how === 'already') return `${id} is already handled; nothing changed.`
         if (r.how === 'withdrawn') return `Withdrawn: ${id} no longer waits for an answer from ${r.from.map((f) => partyText(f, ops)).join(', ')}. ${r.from.length === 1 ? 'It is' : 'They are'} not told; if it should stop, mail it.`
         const sender = r.mail.sender
-        if (senderKind(sender) === 'app') return `${id} marked handled. The add-on ${appName(sender, ops)} sees it as handled without a reply.`
+        if (senderKind(sender) === 'app') return `${id} marked handled. The mini app ${appName(sender, ops)} sees it as handled without a reply.`
         if (isPerson(sender)) return `${id} marked handled. The person sees it as handled without a reply.`
         return `${id} marked handled. ${partyText(sender, ops)} is told you marked it handled without replying; if there is a reason, mail it.`
       }),

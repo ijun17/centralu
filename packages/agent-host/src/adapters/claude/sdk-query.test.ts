@@ -62,7 +62,7 @@ describe('the options of a session\'s query', () => {
 
   it("append Centralu's system prompt for a session given its tools, before its role's lines, and nothing for one without (#2633)", () => {
     expect(options(undefined, { centraluTools: tools('session') }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: SHARED_PROMPT })
-    expect(options(undefined, { centraluTools: tools('session'), systemPromptAppend: 'Build the add-on.' }).systemPrompt).toMatchObject({ append: `${SHARED_PROMPT}\n\nBuild the add-on.` })
+    expect(options(undefined, { centraluTools: tools('session'), systemPromptAppend: 'Build the mini app.' }).systemPrompt).toMatchObject({ append: `${SHARED_PROMPT}\n\nBuild the mini app.` })
     expect(options()).not.toHaveProperty('systemPrompt')
   })
 })

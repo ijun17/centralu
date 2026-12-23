@@ -1,8 +1,8 @@
 import { appKeyOf } from '@cc/protocol'
-import { wire as wireAddonHooks } from './addons/hooks/index.js'
+import { wire as wireMiniappHooks } from './miniapps/hooks/index.js'
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
-import { wire as wireApps, type HostApps } from './addons/index.js'
+import { wire as wireApps, type HostApps } from './miniapps/index.js'
 import { wire as wireMachines, type HostMachines } from './machines/index.js'
 import { wire as wireMail, type SessionMail } from './mail/index.js'
 import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'
@@ -139,11 +139,11 @@ export function wireHost(deps: HostDeps): Host {
 
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
 
-export function wireAddons(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostApps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
-  const hooks = wireAddonHooks({ addons: externalApps, usedIn })
+export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostApps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
+  const hooks = wireMiniappHooks({ miniapps: externalApps, usedIn })
   late.hooks.set(hooks)
-  usedIn.onChanged(({ addon, removed }) => host.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
-  externalApps.onTrustLost((addon) => host.apps.startTexts.withdraw(appKeyOf(addon), usedIn.projectsOf(addon), hooks.offText))
+  usedIn.onChanged(({ miniapp, removed }) => host.apps.startTexts.withdraw(appKeyOf(miniapp), removed, hooks.offText))
+  externalApps.onTrustLost((miniapp) => host.apps.startTexts.withdraw(appKeyOf(miniapp), usedIn.projectsOf(miniapp), hooks.offText))
 }
 
 export function hostLater(): HostDeps['late'] {
@@ -152,6 +152,6 @@ export function hostLater(): HostDeps['late'] {
     reader: later('the linked machines reader'),
     machineList: later('the linked machines list'),
     versions: later('the agent CLI versions'),
-    hooks: later('the add-on hooks'),
+    hooks: later('the mini app hooks'),
   }
 }

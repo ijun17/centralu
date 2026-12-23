@@ -55,9 +55,9 @@ export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined,
   return !!opened && fold.keys.some((k) => opened[k])
 }
 
-export function liveStep(chat: readonly ChatItem[], fold: Fold, addons: Parameters<typeof callName>[1]): string | null {
+export function liveStep(chat: readonly ChatItem[], fold: Fold, miniapps: Parameters<typeof callName>[1]): string | null {
   const last = chat[fold.last]
-  if (last?.kind === 'tool') return callName(last, addons)
+  if (last?.kind === 'tool') return callName(last, miniapps)
   return last ? 'Thinking' : null
 }
 

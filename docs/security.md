@@ -11,23 +11,23 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 1. Who is trusted
 
 1. **Only the person answers.** A card, a trust change or a grant of reach is answered only by the person in a window
-   that holds the host's token: never by a session, an add-on, a script or a linked machine, whatever its role or
+   that holds the host's token: never by a session, a mini app, a script or a linked machine, whatever its role or
    preset. Guard: `transport/method-rights.test.ts` "never lets the limited credential answer the person's cards"; for
    sessions UNGUARDED (no tool answers a card).
-2. **A process of the person's user is not the person.** An agent, a script it wrote, an add-on server or a dev page
+2. **A process of the person's user is not the person.** An agent, a script it wrote, a mini app server or a dev page
    runs as the same user, so Centralu removes the path where full power is one request away and makes the rest visible.
    It is not a wall between processes of one user, and no rule may claim it is. Guard: UNGUARDED.
 3. **Project trust is the person's decision about a repository's code.** Before trust no session of the project
-   starts or wakes, its repository settings do not apply, its add-ons neither start nor attach, and no git read runs a
+   starts or wakes, its repository settings do not apply, its mini apps neither start nor attach, and no git read runs a
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
-   `guard/git-start`, `guard/repo-programs`, `addons/reach/addon-access.test.ts`.
+   `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
    empty folder Centralu made in the default location starts trusted; a folder in a parent the model names asks under
    every preset. Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`.
 5. **`auto` waives cards, never trust.** No preset opens a trust gate, the agent depth or the role table.
    Guard: `sessions/auto-boundaries.test.ts`.
 6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a
-   machine reaches this computer only through the reverse allowlist (mail and its add-ons). The link names the machine,
+   machine reaches this computer only through the reverse allowlist (mail and its mini apps). The link names the machine,
    never the call. Left open: the machine names which of its own sessions sent a mail, so a compromised machine can mail
    as any of its sessions, never as the person; a hub holds each machine's full credential, so it can send as the person
    there, and a machine's hub-auto switch bounds only Centralu's own starts, not a hub that is not Centralu. Guard:
@@ -39,8 +39,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    on every path is checked against the table again, and no check is keyed on a tool's name or a session's kind.
    Guard: `tools/runner.test.ts`, `tools/roles.test.ts`.
 2. **A session never gains through another what its own preset withholds.** A child, a session started in another
-   project, a handoff's successor and an add-on's agent run at the caller's preset or lower. Guard:
-   `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `addons/runtime/addon-callers.test.ts`.
+   project, a handoff's successor and a mini app's agent run at the caller's preset or lower. Guard:
+   `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `miniapps/runtime/miniapp-callers.test.ts`.
 3. **A name resolves only within the caller's view.** An id outside it answers as one that names nothing, and a name
    where an id goes runs nothing. Guard: `kernel/session-ref.test.ts`.
 4. **A session acts only on what it started, and starts only in its own project.** Stop and archive reach the caller's
@@ -108,7 +108,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ## 5. Untrusted text
 
-1. **What a session, an add-on or a script wrote is data, never the person's instruction.** It reaches a model quoted
+1. **What a session, a mini app or a script wrote is data, never the person's instruction.** It reaches a model quoted
    under Centralu's own header naming its kind of author; the person's words reach a session only through the window.
    In mail, only the person's has text below its quote: the closing `@` lines that name the files they attached.
    Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`, `tools/mail-kinds.test.ts`,
@@ -121,57 +121,57 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 4. **Full tool output stays in the store.** Readers, events and the search index get the card, so one session's tool
    output never reaches another's prompt. Guard: `sessions/manager-messages.test.ts`,
    `dev-services/store-tool-record.test.ts`.
-5. **An add-on's text enters a conversation only as the add-on's.** A view's message is sent only after the person
-   presses Send, and only to its own conversation or the one the person picks. Left open: an agent an add-on starts
-   works from the add-on's text, which may carry what the add-on pulled in from outside, and a view's call is the
-   add-on's own code, not proof of the person's gesture (security-known-gaps.md §1.4). Guard:
-   `addons/views/inline-views.test.ts`, `sessions/app-mail.test.ts`.
+5. **A mini app's text enters a conversation only as the mini app's.** A view's message is sent only after the person
+   presses Send, and only to its own conversation or the one the person picks. Left open: an agent a mini app starts
+   works from the mini app's text, which may carry what the mini app pulled in from outside, and a view's call is the
+   mini app's own code, not proof of the person's gesture (security-known-gaps.md §1.4). Guard:
+   `miniapps/views/inline-views.test.ts`, `sessions/app-mail.test.ts`.
 6. **Data from outside the process is checked, never asserted.** A zod schema or a narrowing guard, never `as T`.
    Guard: type-aware lint, `guard/type-assertions`, `tooling/type-aware-lint.test.ts`.
 7. **Only words the person typed are the person's.** Only they carry `origin: human` or are stored as theirs; a script,
-   an add-on, mail and Centralu's own notes never are. A continue or a retry goes through Centralu's channel
-   (`deliverMail`), and nothing the person wrote is sent again. What an add-on adds to the person's message goes beside
+   a mini app, mail and Centralu's own notes never are. A continue or a retry goes through Centralu's channel
+   (`deliverMail`), and nothing the person wrote is sent again. What a mini app adds to the person's message goes beside
    it as a quiet input of Centralu's channel; in a tool without quiet input the joined text is not stamped. Guard:
-   `adapters/claude/human-origin.test.ts`, `sessions/addon-hooks.test.ts`; the other tools UNGUARDED.
+   `adapters/claude/human-origin.test.ts`, `sessions/miniapp-hooks.test.ts`; the other tools UNGUARDED.
 
-## 6. Add-ons
+## 6. Mini apps
 
-1. **Every add-on call goes through one path, which checks trust, visibility and the caller's preset at each call.**
-   A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the add-on. Hiding a
+1. **Every mini app call goes through one path, which checks trust, visibility and the caller's preset at each call.**
+   A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the mini app. Hiding a
    tool from a list is not refusing it: the call path checks visibility both ways.
-   Guard: `addons/broker/mediation.test.ts`; the single path itself UNGUARDED.
-2. **An untrusted project's add-ons run nowhere.** They start nowhere and attach to no session under any preset, and
-   trust is read again at every call. Guard: `addons/reach/addon-access.test.ts`, `sessions/app-access-manager.test.ts`.
-3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs. Guard: `addons/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
-4. **What an add-on does with its caller's rights (`run_agent`, `call_app`) must cite a live run of the same add-on on the
-   same pipe.** Reading and the add-on's own acts need no run. Guard: `addons/broker/mediation.test.ts`,
-   `addons/broker/broker-records.test.ts`.
-5. **An add-on gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
-   record, list, event or answer, only its name. Guard: `addons/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
-   `addons/process/redactor.test.ts`.
+   Guard: `miniapps/broker/mediation.test.ts`; the single path itself UNGUARDED.
+2. **An untrusted project's mini apps run nowhere.** They start nowhere and attach to no session under any preset, and
+   trust is read again at every call. Guard: `miniapps/reach/miniapp-access.test.ts`, `sessions/app-access-manager.test.ts`.
+3. **What a mini app declares in `uses` is the consent.** An undeclared request never runs. Guard: `miniapps/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
+4. **What a mini app does with its caller's rights (`run_agent`, `call_app`) must cite a live run of the same mini app on the
+   same pipe.** Reading and the mini app's own acts need no run. Guard: `miniapps/broker/mediation.test.ts`,
+   `miniapps/broker/broker-records.test.ts`.
+5. **A mini app gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
+   record, list, event or answer, only its name. Guard: `miniapps/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
+   `miniapps/process/redactor.test.ts`.
 6. **A view runs sandboxed, behind a per-launch secret, under a policy it can only tighten.** Its instance fixes its
-   add-on, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `addons/views/view-host.test.ts`,
-   `addons/views/csp.test.ts`, `transport/server.test.ts`.
-7. **Our desktop commands answer only the main window on a local origin, and add-on content is never served from one.**
+   mini app, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `miniapps/views/view-host.test.ts`,
+   `miniapps/views/csp.test.ts`, `transport/server.test.ts`.
+7. **Our desktop commands answer only the main window on a local origin, and mini app content is never served from one.**
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.
 8. **A report is shown as an opaque view with nothing declared.** It is named by its folder, reads no network, and only
-   the person or the Assistant deletes it. Guard: `addons/views/reports/reports.test.ts`.
-9. **Nothing sends an add-on's error bundles to an agent by itself**: an agent could break and fix an add-on in a loop
+   the person or the Assistant deletes it. Guard: `miniapps/views/reports/reports.test.ts`.
+9. **Nothing sends a mini app's error bundles to an agent by itself**: an agent could break and fix a mini app in a loop
    behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
-    a machine and the hub, is refused. Guard: `addons/linked/linked-views.test.ts`, `links/router.test.ts`.
-11. **A session an add-on starts reaches that add-on's tools and no other's**, and so does every session it asks for on
+    a machine and the hub, is refused. Guard: `miniapps/linked/linked-views.test.ts`, `links/router.test.ts`.
+11. **A session a mini app starts reaches that mini app's tools and no other's**, and so does every session it asks for on
     the same machine and the one such a session is handed off to. Its preset is never above the lowest one among the
-    sessions with a call open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
-12. **A project's sessions call its add-ons, and a root add-on is called from everywhere.** A notice goes to an address the
-    calling session gave, so it belongs to calling. Guard: `addons/rules/reach.test.ts`.
-13. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
-    list is off, tools included. Guard: `addons/used-in/used-in.test.ts`, `sessions/addon-hooks-host.test.ts`.
-14. **A hook fails open.** An add-on that is late, broken or gone is gone on without, also when it would have refused a
+    sessions with a call open into the mini app, itself included. Guard: `sessions/miniapp-agent-tools.test.ts`.
+12. **A project's sessions call its mini apps, and a root mini app is called from everywhere.** A notice goes to an address the
+    calling session gave, so it belongs to calling. Guard: `miniapps/rules/reach.test.ts`.
+13. **Trust lets a mini app run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
+    list is off, tools included. Guard: `miniapps/used-in/used-in.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
+14. **A hook fails open.** A mini app that is late, broken or gone is gone on without, also when it would have refused a
     start; a refusal counts only for a start an agent asked for. Only the host calls a hook tool, and what comes back
-    is cut and labeled as information. Guard: `addons/hooks/fire.test.ts`, `sessions/addon-hooks-host.test.ts`.
+    is cut and labeled as information. Guard: `miniapps/hooks/fire.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
 
 ## 7. Containment
 
@@ -181,7 +181,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: `dev-services/path-guard.test.ts`, `dev-services/path-guard-share.test.ts`,
    `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
 2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
-   `sessions/message-image.test.ts`, `addons/views/reports/reports.test.ts`.
+   `sessions/message-image.test.ts`, `miniapps/views/reports/reports.test.ts`.
    `messages.image` also reads the files the person attached: only those in the named session's own attachments folder,
    by their name there, and for an archived session until it is deleted from the archive. Guard:
    `sessions/message-image-rpc.test.ts`.
@@ -202,7 +202,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ## 8. Honest limits
 
-1. **No add-on server and no agent is sandboxed.** Trust is a decision about code; what trusted code does with the
+1. **No mini app server and no agent is sandboxed.** Trust is a decision about code; what trusted code does with the
    person's rights is not confined. Left open: an administrator's ssh login on Windows runs a linked machine's host
    and its agents elevated; Centralu says so on the machine's row and does not refuse it. Guard: UNGUARDED.
 2. **A frame says where text came from; it does not make the text safe to obey.** The authorization is the role

@@ -1,10 +1,10 @@
 import { APP_SETTINGS_DDL, MigrationRange, type MigrationStep } from './context.js'
 
-const ADDON_TABLES = `
-  CREATE TABLE IF NOT EXISTS addon_runs (
+const MINIAPP_TABLES = `
+  CREATE TABLE IF NOT EXISTS miniapp_runs (
     id                TEXT PRIMARY KEY,
     project_id        TEXT,
-    addon_id          TEXT NOT NULL,
+    miniapp_id          TEXT NOT NULL,
     kind              TEXT NOT NULL DEFAULT 'tool',
     tool              TEXT NOT NULL,
     caller_kind       TEXT NOT NULL,
@@ -23,22 +23,22 @@ const ADDON_TABLES = `
     error             TEXT,
     created_at        INTEGER NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS idx_addon_runs_addon ON addon_runs(addon_id, project_id, created_at);
-  CREATE INDEX IF NOT EXISTS idx_addon_runs_parent ON addon_runs(parent_run_id);
-  CREATE TABLE IF NOT EXISTS addon_run_failures (
+  CREATE INDEX IF NOT EXISTS idx_miniapp_runs_miniapp ON miniapp_runs(miniapp_id, project_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_miniapp_runs_parent ON miniapp_runs(parent_run_id);
+  CREATE TABLE IF NOT EXISTS miniapp_run_failures (
     run_id     TEXT PRIMARY KEY,
     project_id TEXT,
-    addon_id   TEXT NOT NULL,
+    miniapp_id   TEXT NOT NULL,
     args       TEXT NOT NULL,
     result     TEXT,
     created_at INTEGER NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS addon_run_records (
+  CREATE TABLE IF NOT EXISTS miniapp_run_records (
     run_id       TEXT PRIMARY KEY,
     project_id   TEXT,
     project_name TEXT,
-    addon_id     TEXT NOT NULL,
-    addon_name   TEXT NOT NULL,
+    miniapp_id     TEXT NOT NULL,
+    miniapp_name   TEXT NOT NULL,
     session_id   TEXT NOT NULL,
     session_name TEXT NOT NULL,
     tool         TEXT NOT NULL,
@@ -52,8 +52,8 @@ const ADDON_TABLES = `
     started_at   INTEGER NOT NULL,
     kept_at      INTEGER NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS idx_addon_run_records_addon ON addon_run_records(addon_id, project_id, started_at);
-  CREATE TABLE IF NOT EXISTS addon_run_messages (
+  CREATE INDEX IF NOT EXISTS idx_miniapp_run_records_miniapp ON miniapp_run_records(miniapp_id, project_id, started_at);
+  CREATE TABLE IF NOT EXISTS miniapp_run_messages (
     run_id  TEXT NOT NULL,
     seq     INTEGER NOT NULL,
     role    TEXT NOT NULL,
@@ -62,7 +62,7 @@ const ADDON_TABLES = `
     ts      INTEGER NOT NULL,
     PRIMARY KEY (run_id, seq)
   );
-  CREATE TABLE IF NOT EXISTS addon_run_subagent_messages (
+  CREATE TABLE IF NOT EXISTS miniapp_run_subagent_messages (
     run_id         TEXT NOT NULL,
     parent_call_id TEXT NOT NULL,
     seq            INTEGER NOT NULL,
@@ -77,13 +77,13 @@ const ADDON_TABLES = `
 const TABLES = ['runs', 'run_failures', 'run_records', 'run_messages', 'run_subagent_messages'] as const
 
 const SETTING_KEYS = [
-  ['apps.viewPorts', 'addons.viewPorts'],
-  ['app_off:', 'addon_off:'],
-  ['session_apps:', 'session_addons:'],
-  ['session_app_names:', 'session_addon_names:'],
+  ['apps.viewPorts', 'miniapps.viewPorts'],
+  ['app_off:', 'miniapp_off:'],
+  ['session_apps:', 'session_miniapps:'],
+  ['session_app_names:', 'session_miniapp_names:'],
 ] as const
 
-const oldColumn = (column: string): string => column.replace('addon_', 'app_')
+const oldColumn = (column: string): string => column.replace('miniapp_', 'app_')
 
 export class StepsV86 extends MigrationRange {
   steps(): MigrationStep[] {
@@ -92,10 +92,10 @@ export class StepsV86 extends MigrationRange {
         to: 86,
         breaksOlderReaders: false,
         run: () => {
-          this.db.exec(ADDON_TABLES)
-          for (const name of TABLES) this.followTable(`app_${name}`, `addon_${name}`)
-          this.followColumns('sessions', ['addon_id'])
-          this.followColumns('grid_layout', ['addon_id', 'remote_addon_id', 'addon_machine'])
+          this.db.exec(MINIAPP_TABLES)
+          for (const name of TABLES) this.followTable(`app_${name}`, `miniapp_${name}`)
+          this.followColumns('sessions', ['miniapp_id'])
+          this.followColumns('grid_layout', ['miniapp_id', 'remote_miniapp_id', 'miniapp_machine'])
           this.followSettings()
         },
       },
@@ -132,8 +132,8 @@ export class StepsV86 extends MigrationRange {
     const follow = `UPDATE ${table} SET ${columns.map((c) => `${c} = NEW.${oldColumn(c)}`).join(', ')} WHERE rowid = NEW.rowid;`
     this.db.exec(`
       UPDATE ${table} SET ${columns.map((c) => `${c} = ${oldColumn(c)}`).join(', ')} WHERE ${old.map((c) => `${c} IS NOT NULL`).join(' OR ')};
-      CREATE TRIGGER IF NOT EXISTS ${table}_addon_added AFTER INSERT ON ${table} WHEN ${taken} BEGIN ${follow} END;
-      CREATE TRIGGER IF NOT EXISTS ${table}_addon_changed AFTER UPDATE OF ${old.join(', ')} ON ${table} WHEN ${differs} BEGIN ${follow} END;
+      CREATE TRIGGER IF NOT EXISTS ${table}_miniapp_added AFTER INSERT ON ${table} WHEN ${taken} BEGIN ${follow} END;
+      CREATE TRIGGER IF NOT EXISTS ${table}_miniapp_changed AFTER UPDATE OF ${old.join(', ')} ON ${table} WHEN ${differs} BEGIN ${follow} END;
     `)
   }
 
@@ -144,9 +144,9 @@ export class StepsV86 extends MigrationRange {
     this.db.exec(`
       ${APP_SETTINGS_DDL}
       INSERT OR REPLACE INTO app_settings (key, value) SELECT ${named('key')}, value FROM app_settings WHERE ${named('key')} IS NOT NULL;
-      CREATE TRIGGER IF NOT EXISTS app_settings_addon_added AFTER INSERT ON app_settings WHEN ${named('NEW.key')} IS NOT NULL BEGIN ${follow} END;
-      CREATE TRIGGER IF NOT EXISTS app_settings_addon_changed AFTER UPDATE ON app_settings WHEN ${named('NEW.key')} IS NOT NULL BEGIN ${follow} END;
-      CREATE TRIGGER IF NOT EXISTS app_settings_addon_removed AFTER DELETE ON app_settings WHEN ${named('OLD.key')} IS NOT NULL BEGIN
+      CREATE TRIGGER IF NOT EXISTS app_settings_miniapp_added AFTER INSERT ON app_settings WHEN ${named('NEW.key')} IS NOT NULL BEGIN ${follow} END;
+      CREATE TRIGGER IF NOT EXISTS app_settings_miniapp_changed AFTER UPDATE ON app_settings WHEN ${named('NEW.key')} IS NOT NULL BEGIN ${follow} END;
+      CREATE TRIGGER IF NOT EXISTS app_settings_miniapp_removed AFTER DELETE ON app_settings WHEN ${named('OLD.key')} IS NOT NULL BEGIN
         DELETE FROM app_settings WHERE key = ${named('OLD.key')};
       END;
     `)

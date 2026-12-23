@@ -22,15 +22,15 @@ import { CloseIcon } from '../../components/icons.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { APP_MIME, SESSION_MIME, dropsLeft } from '../sidebar/reorder.js'
-import { AppPanel } from '../pinned-addon/AddonPanel.jsx'
-import { placeSlots } from '../pinned-addon/slots.js'
+import { AppPanel } from '../pinned-miniapp/MiniappPanel.jsx'
+import { placeSlots } from '../pinned-miniapp/slots.js'
 import { GRID_GAP, wholePixelTracks } from './tracks.js'
 import { panelClass, usePanelDrag } from './panelCards.js'
 import { useRealSize } from './real-size.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
 
 export const emptyBoardWords = (whose: string) => ({
-  title: `Drag ${whose}sessions and add-ons here from the sidebar`,
+  title: `Drag ${whose}sessions and mini apps here from the sidebar`,
   hint: 'They keep running — this is another way to look at them',
 })
 

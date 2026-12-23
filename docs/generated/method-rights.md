@@ -174,12 +174,12 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
-- `addons.setUsedIn`, when the list names a project
 - `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends
-- `apps.setOff`, when it turns the add-on back on
+- `apps.setOff`, when it turns the mini app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
+- `miniapps.setUsedIn`, when the list names a project
 - `prefs.set`, when it sets the agent depth, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
 - `updates.setAuto`, when it turns automatic updates on

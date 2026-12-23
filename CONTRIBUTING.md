@@ -202,14 +202,14 @@ auto) comes to your session. One branch per change: no stack. Push a fix to the 
 `queue_merge` it.
 
 **A red run in the queue**: the queue reruns only what failed for the infrastructure's sake (a run
-cancelled with no failed job, a job that hit its timeout, a lost runner, a job on the board add-on's
+cancelled with no failed job, a job that hit its timeout, a lost runner, a job on the board mini app's
 `queue.flakyJobs`). A test or build failure, also in a full run CI cancelled after `verify` failed
 (fail fast), comes back to the queuing session at once, naming the job and its first failure line:
 fix it and push; the queue takes the new head.
 
 **A conflict with main in the queue** (#1182): the queue merges main into your branch itself. When
 only files a command regenerates conflict (the lockfile, the schema doc, the migration goldens,
-Tauri's generated permissions: `queue.conflicts` in the board add-on's `project.json`), it regenerates
+Tauri's generated permissions: `queue.conflicts` in the board mini app's `project.json`), it regenerates
 them and pushes the merge, which runs CI again. Anything else, the UX baseline and store migration
 steps always, comes back to the session that opened the pull request (`queue_merge` `author`) as
 "merge main and push again; conflicted files: …". Merge main and push; the fixed pull request goes
@@ -344,7 +344,7 @@ with the fix removed is not testing the fix.
 limits fail at sizes nobody picks by hand: the keeper's handoff failed on macOS only when about
 8,000 bytes sat in the socket buffer before a descriptor batch, while 4,000 and 20,000 passed
 (#387). Run the code across the boundary (every step from zero to a few times the limit, plus the
-values right around it) and at the scale people actually reach (several agents, terminals and add-on
+values right around it) and at the scale people actually reach (several agents, terminals and mini app
 views, long sessions, a large store), not only the smallest state that exercises the path.
 
 **A list that mounts and unmounts rows is tested by scrolling through it, and asserted on the
@@ -436,7 +436,7 @@ cheapest first, and the run **stops at the first one that finds something**, nam
 not run; it prints each step's time as it goes. In that order:
 
 - `commits`: every commit message on your branch since main (merge commits aside) against `docs/commit-conventions.md` as main has it,
-  with the board's `commit_check` rules (`rules.mjs` of the board add-on, the one definition, #2906): a subject over 72 characters
+  with the board's `commit_check` rules (`rules.mjs` of the board mini app, the one definition, #2906): a subject over 72 characters
   fails here, before the pull request (the queue judges only its title, the squash subject). Body lines past the wrap are warnings. The private word list is the
   board's own data, so only `commit_check` holds a message to it;
 - `lint`: `pnpm lint` on the files your branch changed, with the type-aware rules, allowlists and per-package type-assertion
@@ -646,14 +646,14 @@ pull request carries its own record in **Verified**; neither is repeated in pull
   `gh pr list --state open --json number,files --jq '.[] | select(any(.files[]; .path == "<path>")) | .number'`
   for each moved path. Keep it move-only, so whoever does have to rebase over it can redo the
   move instead of reading a diff.
-- When your session has the project board add-on's tools, they carry these rules as code: `open_pr`,
+- When your session has the project board mini app's tools, they carry these rules as code: `open_pr`,
   `comment`, `file_issue`, `close_issue`, `commit_check`, `rebase_stack`, `ci_status`, `queue_merge` (many pull
   requests or a stack), `mark_ready` (without merge rights), `release`. Use them instead of `gh`
   by hand; `help` says which for what.
 
 ## Running things safely
 
-Development here starts real hosts, agents and add-ons on a machine where Centralu itself may be
+Development here starts real hosts, agents and mini apps on a machine where Centralu itself may be
 running, possibly the very session doing the work.
 
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
@@ -715,7 +715,7 @@ running, possibly the very session doing the work.
   fact (an OS, a vendor) is a test that replays what the platform does. `guard/no-comments`
   (tooling/eslint-no-comments.js) refuses every comment in TypeScript and JavaScript but a shebang,
   a triple-slash reference and `/* @vite-ignore */`, and its fix takes them out
-  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The add-on template a new add-on
+  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The mini app template a new mini app
   starts from (`packages/agent-host/app-template/`) keeps its comments: it is the person's file to
   edit, and they teach whoever edits it. Rust, CSS, shell scripts and YAML carry none either:
   `tooling/no-comments-files.ts` refuses them but a shebang, and

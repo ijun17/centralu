@@ -127,7 +127,7 @@ describe('liveStep and liveRun', () => {
     expect(liveStep(chat, foldRuns(chat, none).runs[0]!, [])).toBe('Bash')
   })
 
-  it("names an add-on's call by the add-on's name, as its card does", () => {
+  it("names a mini app's call by the mini app's name, as its card does", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
       return liveStep(chat, foldRuns(chat, none).runs[0]!, [{ appId: 'board', name: 'Project board' }])
@@ -136,7 +136,7 @@ describe('liveStep and liveRun', () => {
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('Project board: list items')
   })
 
-  it("names a call of an add-on this window does not know by the add-on's id when it is marked, and by the tool's own name when it is not", () => {
+  it("names a call of a mini app this window does not know by the mini app's id when it is marked, and by the tool's own name when it is not", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
       return liveStep(chat, foldRuns(chat, none).runs[0]!, [])

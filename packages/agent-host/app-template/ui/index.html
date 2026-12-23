@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!-- Until Centralu says which theme shows, follow the system's (Centralu's window follows it too). -->
     <meta name="color-scheme" content="light dark" />
-    <title>{{ADDON_NAME}}</title>
+    <title>{{MINIAPP_NAME}}</title>
     <style>
       /*
        * Colours, type and shape come from Centralu's theme: it sends MCP Apps style variables
@@ -99,8 +99,8 @@
     <script src="centralu:mcp-app.js"></script>
     <script>
       // The screen holds no state of its own: it shows what the server says, and asks again when
-      // Centralu says the add-on's state changed (someone — the person or an agent — called a tool).
-      const app = new McpApp.App({ name: '{{ADDON_ID}}', version: '0.1.0' })
+      // Centralu says the mini app's state changed (someone — the person or an agent — called a tool).
+      const app = new McpApp.App({ name: '{{MINIAPP_ID}}', version: '0.1.0' })
       const $ = (id) => document.getElementById(id)
 
       function show(result) {
@@ -130,7 +130,7 @@
       app.onhostcontextchanged = applyTheme
 
       app.ontoolresult = (params) => show(params)
-      // Centralu's own notification (not part of the MCP Apps standard): the add-on's state changed.
+      // Centralu's own notification (not part of the MCP Apps standard): the mini app's state changed.
       app.fallbackNotificationHandler = async (n) => {
         if (n.method === 'centralu/notifications/changed') await reread()
       }

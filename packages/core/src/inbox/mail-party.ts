@@ -9,7 +9,7 @@ export function partyName(p: Pick<MailParty, 'kind' | 'name' | 'address'>): stri
     case 'session':
       return p.name ?? 'A session that is gone'
     case 'app':
-      return p.name ?? 'An add-on'
+      return p.name ?? 'A mini app'
     default:
       return p.name ?? p.address
   }

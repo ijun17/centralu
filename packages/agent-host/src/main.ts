@@ -332,7 +332,7 @@ hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
 setTimeout(() => {
-  apps.adoption.run().catch((e: Error) => console.error(`[add-ons] moving user-folder add-ons into projects failed: ${e.message}`))
+  apps.adoption.run().catch((e: Error) => console.error(`[mini apps] moving user-folder mini apps into projects failed: ${e.message}`))
 }, 0)
 setTimeout(() => {
   hostMailbox.afterReady()

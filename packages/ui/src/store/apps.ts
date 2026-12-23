@@ -2,7 +2,7 @@ import { errorMessage, APP_VIEWS_LIVE_PER_SESSION } from '@cc/protocol/client'
 import type { ExternalAppInfo, NormalizedEvent, StoredMessage } from '@cc/protocol/client'
 import type { AppToolResult } from '@cc/platform/ports'
 import type { AppState, InlineView, PinnedView, StoreGet, StoreSet } from './state.js'
-import { gridAppViewKey, isApp, projectAddonsOf } from './appKeys.js'
+import { gridAppViewKey, isApp, projectMiniappsOf } from './appKeys.js'
 import { APP_ARRIVAL_ID_PREFIX, appKeyOf, noteAppArrivals, type AppArrival } from '@cc/core'
 import { raiseRow } from './events/notices.js'
 import { usesLines } from './uses-lines.js'
@@ -113,7 +113,7 @@ export function capInlineViews(get: () => AppState, sessionId: string, keep: str
   const over = live.length - APP_VIEWS_LIVE_PER_SESSION
   for (const v of live.slice(0, Math.max(0, over))) {
     if (v.callId === keep) continue
-    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent add-on views in a conversation stay open`)
+    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent mini app views in a conversation stay open`)
   }
 }
 
@@ -235,7 +235,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     return coalescedRead(
       'externalApps',
       get,
-      (platform) => platform.apps.list().then(projectAddonsOf),
+      (platform) => platform.apps.list().then(projectMiniappsOf),
       (externalApps) => {
         const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
         set({ externalApps })
@@ -257,16 +257,16 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     }
   },
 
-  async setUsedIn(projectId, addonId, projects) {
+  async setUsedIn(projectId, miniappId, projects) {
     const platform = get().platform
     if (!platform) return
-    set((s) => ({ externalApps: s.externalApps.map((a) => (isApp(a, projectId, addonId) ? { ...a, usedIn: projects } : a)) }))
+    set((s) => ({ externalApps: s.externalApps.map((a) => (isApp(a, projectId, miniappId) ? { ...a, usedIn: projects } : a)) }))
     try {
-      await platform.addons.setUsedIn({ addonId, projectId, projects })
+      await platform.miniapps.setUsedIn({ miniappId, projectId, projects })
     } catch (e) {
-      const info = get().externalApps.find((a) => isApp(a, projectId, addonId))
+      const info = get().externalApps.find((a) => isApp(a, projectId, miniappId))
       void get().refreshExternalApps()
-      set({ toast: `Could not change where ${info ? appTitleOf(info) : addonId} is used: ${errorMessage(e)}` })
+      set({ toast: `Could not change where ${info ? appTitleOf(info) : miniappId} is used: ${errorMessage(e)}` })
     }
   },
 
@@ -315,7 +315,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       await platform.apps.viewMessage({ sessionId, instanceId, text })
       return true
     } catch (e) {
-      set({ toast: `Could not send the add-on's message: ${errorMessage(e)}` })
+      set({ toast: `Could not send the mini app's message: ${errorMessage(e)}` })
       return false
     }
   },
@@ -464,8 +464,8 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async reloadInlineView(sessionId, callId) {
     const v = get().inlineViews[sessionId]?.[callId]
     if (!v || v.state !== 'live') return
-    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the add-on now runs new code')
-    await get().closeInlineView(sessionId, callId, "Reopening with the add-on's new code")
+    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the mini app now runs new code')
+    await get().closeInlineView(sessionId, callId, "Reopening with the mini app's new code")
     await get().reopenInlineView(sessionId, callId)
     patchInlineView(set, sessionId, callId, { stale: false, updatedAt: Date.now() }, true)
   },

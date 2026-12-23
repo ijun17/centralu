@@ -709,7 +709,7 @@ describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
       call(1, 'c-open'),
       row(2, { type: 'app_view', callId: 'c-open', appId: 'viewer', projectId: 'p1', tool: 'show', phase: 'open' }),
       call(3, 'c-spoof'),
-      row(4, { type: 'app_view', callId: 'c-spoof', appId: 'viewer', projectId: null, tool: 'spoof', phase: 'rejected', reason: 'This add-on does not serve ui://other/main' }),
+      row(4, { type: 'app_view', callId: 'c-spoof', appId: 'viewer', projectId: null, tool: 'spoof', phase: 'rejected', reason: 'This mini app does not serve ui://other/main' }),
       call(5, 'c-late'),
       row(6, { type: 'app_view', callId: 'c-late', appId: 'viewer', projectId: 'p1', tool: 'show', phase: 'open' }),
       row(7, { type: 'app_view', callId: 'c-late', appId: 'viewer', projectId: 'p1', tool: 'show', phase: 'rejected', reason: "This call's result points at ui://other/main" }),
@@ -719,7 +719,7 @@ describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
       'c-open': { callId: 'c-open', appId: 'viewer', projectId: 'p1', tool: 'show', state: 'parked', instanceId: null, kept: false, liveAt: 0 },
       'c-spoof': {
         callId: 'c-spoof', appId: 'viewer', projectId: null, tool: 'spoof', state: 'parked', instanceId: null, kept: false, liveAt: 0,
-        rejected: 'This add-on does not serve ui://other/main', reason: 'This add-on does not serve ui://other/main',
+        rejected: 'This mini app does not serve ui://other/main', reason: 'This mini app does not serve ui://other/main',
       },
       'c-late': {
         callId: 'c-late', appId: 'viewer', projectId: 'p1', tool: 'show', state: 'parked', instanceId: null, kept: false, liveAt: 0,

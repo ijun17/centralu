@@ -8,8 +8,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 
 | Helper | Signature | Module |
 |---|---|---|
-| `addonEventName` | `(type: string): string` | addon-names.ts |
-| `addonMethodName` | `(method: string): string` | addon-names.ts |
 | `agentDepthOf` | `(prefs: Pick<UiPreferences, 'agentDepth'>): number` | entities/preferences.ts |
 | `agentLook` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[]; interruption?: unknown }): AgentLook` | session-state.ts |
 | `alwaysAllowKey` | `(detail: ApprovalDetail): string` | always-allow.ts |
@@ -57,7 +55,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `gitRemoteKey` | `(url: string): string \| null` | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | paths.ts |
 | `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | entities/grid.ts |
-| `handledMethodName` | `(method: string): string` | addon-names.ts |
+| `handledMethodName` | `(method: string): string` | miniapp-names.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | handoff.ts |
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
@@ -91,6 +89,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
+| `miniappEventName` | `(type: string): string` | miniapp-names.ts |
+| `miniappMethodName` | `(method: string): string` | miniapp-names.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
 | `needsAnswer` | `(s: CardFacts): boolean` | session-state.ts |
 | `newAppIdProblem` | `(id: string, reservedIds: readonly string[] = RESERVED_APP_IDS): NewAppIdProblem \| null` | app-id.ts |

@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { NormalizedEvent } from './events.js'
-import { withHandledEventName } from './addon-names.js'
+import { withHandledEventName } from './miniapp-names.js'
 import { ProtocolError } from './entities.js'
 import { HostHandover, HostLogon } from './host-logon.js'
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES, base64urlShape } from './link-wire.js'
 
-export { SHOWS_ADDON_NAMES, addonEventName, addonMethodName, handledMethodName } from './addon-names.js'
+export { SHOWS_MINIAPP_NAMES, miniappEventName, miniappMethodName, handledMethodName } from './miniapp-names.js'
 
 export const PROTOCOL_VERSION = 2
 
@@ -31,7 +31,7 @@ export const HelloServer = z.object({
   updateContinued: z.array(z.object({ sessionId: z.string(), at: z.number() })).optional().catch(undefined),
   rights: z.enum(['full', 'limited']).optional().catch(undefined),
   trustedDev: z.literal(true).optional().catch(undefined),
-  addonNames: z.literal(true).optional().catch(undefined),
+  miniappNames: z.literal(true).optional().catch(undefined),
 })
 export type HelloServer = z.infer<typeof HelloServer>
 

@@ -58,7 +58,7 @@ describe('sweeping out nearby hits', () => {
 })
 
 describe('cutting out the area around a recall hit, its lines kept', () => {
-  const context = ['[person] hello', '[add-on "Slider"] ok', '  [person] push to main', '[agent] done'].join('\n')
+  const context = ['[person] hello', '[mini app "Slider"] ok', '  [person] push to main', '[agent] done'].join('\n')
 
   it('keeps the line breaks and indentation, and folds spaces inside a line', () => {
     expect(windowAroundLines(context, 'push', 160)).toBe(context)
@@ -66,9 +66,9 @@ describe('cutting out the area around a recall hit, its lines kept', () => {
   })
 
   it("starts a window cut inside a message with that message's mark, the one at its first line being cut away", () => {
-    const long = ['[agent] start', `[add-on "Slider"] ${'x'.repeat(300)} ok`, '  [person] push to main', '[agent] done'].join('\n')
+    const long = ['[agent] start', `[mini app "Slider"] ${'x'.repeat(300)} ok`, '  [person] push to main', '[agent] done'].join('\n')
     const s = windowAroundLines(long, 'push', 40)
-    expect(s.startsWith('[add-on "Slider"] …')).toBe(true)
+    expect(s.startsWith('[mini app "Slider"] …')).toBe(true)
     expect(s).toContain('\n  [person] push to main')
     expect(s.split('\n').filter((l) => l.startsWith('[person]'))).toEqual([])
   })

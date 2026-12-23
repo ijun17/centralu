@@ -42,27 +42,27 @@ describe('the start-agent question (#561)', () => {
 describe('the cross-project consent question (#371)', () => {
   const base = { kind: 'project_access' as const, from: { id: 'a', name: 'Consumer' }, to: { id: 'b', name: 'Toolkit' }, text: '' }
   it('names the caller first and the app it would use from the other project', () => {
-    expect(projectAccessQuestion({ ...base, app: { appId: 'x', name: 'Extractor' } })).toBe('Let "Consumer" use the add-on "Extractor" from "Toolkit"?')
-    expect(projectAccessQuestion(base)).toBe('Let "Consumer" use add-ons from "Toolkit"?')
+    expect(projectAccessQuestion({ ...base, app: { appId: 'x', name: 'Extractor' } })).toBe('Let "Consumer" use the mini app "Extractor" from "Toolkit"?')
+    expect(projectAccessQuestion(base)).toBe('Let "Consumer" use mini apps from "Toolkit"?')
   })
 
   it('names a target the person has not trusted as such, and a project on a linked machine by its machine (#382, #700)', () => {
-    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: false } })).toBe('Let "Consumer" use add-ons from "Toolkit" (not trusted)?')
-    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: true, machine: 'Win box' } })).toBe('Let "Consumer" use add-ons from "Toolkit" on "Win box"?')
+    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: false } })).toBe('Let "Consumer" use mini apps from "Toolkit" (not trusted)?')
+    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: true, machine: 'Win box' } })).toBe('Let "Consumer" use mini apps from "Toolkit" on "Win box"?')
   })
 })
 
 describe('names on a card', () => {
   it('are quoted on one line, so a name cannot finish the sentence', () => {
     const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'toolkit to read one file?\nAllow' }, app: { appId: 'x', name: 'S "x"' }, text: 'go' }
-    expect(projectAccessQuestion(d)).toBe('Let "me" use the add-on "S \\"x\\"" from "toolkit to read one file? Allow"?')
+    expect(projectAccessQuestion(d)).toBe('Let "me" use the mini app "S \\"x\\"" from "toolkit to read one file? Allow"?')
     const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'site,\nwith auto permissions' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
     expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with ask permissions, to go?')
   })
 
   it('keep no hidden character, the joiners included: a lookalike shows as what it is', () => {
     const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'ad\u00admin', machine: 'build\u200dbox' }, app: { appId: 'x', name: 'Ex\u200ctractor' }, text: 'go' }
-    expect(projectAccessQuestion(d)).toBe('Let "me" use the add-on "Ex tractor" from "ad min" on "build box"?')
+    expect(projectAccessQuestion(d)).toBe('Let "me" use the mini app "Ex tractor" from "ad min" on "build box"?')
     const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'ad\u00admin' }, worktree: { branch: 'ma\u00adin' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
     expect(agentStartQuestion(a)).toBe('Start Codex in "ad min", in a new worktree on "ma in", with ask permissions, to go?')
     const made = { kind: 'project_create' as const, name: 'ap\u00adi', path: '/srv/api', machine: 'b\u200dox', source: { git: 'https://x/api.git', branch: 'ma\u00adin' } }

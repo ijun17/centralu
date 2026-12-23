@@ -20,8 +20,8 @@ export const HOST: string
 export const MODULES: readonly Module[]
 export const STRICT: readonly string[]
 export const BLIND: readonly string[]
-export const ADDON_RUNTIME: readonly string[]
-export const ADDON_CONTRACT: string
+export const MINIAPP_RUNTIME: readonly string[]
+export const MINIAPP_CONTRACT: string
 export function isHostCode(path: string): boolean
 export function isTest(path: string): boolean
 export function stemOf(path: string): string

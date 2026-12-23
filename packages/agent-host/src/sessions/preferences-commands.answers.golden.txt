@@ -1057,7 +1057,7 @@ Example: centralu(action="set_preferences")
 - sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
-- addons: list_addon_versions, restore_addon_version, restart_addon, check_addon, list_addon_runs, list_addon_errors, addon_usage, list_addon_grants, propose_mcp_server
+- miniapps: list_miniapp_versions, restore_miniapp_version, restart_miniapp, check_miniapp, list_miniapp_runs, list_miniapp_errors, miniapp_usage, list_miniapp_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
 - reports: list_reports
@@ -1090,17 +1090,17 @@ Example: centralu(action="set_preferences")
 
 ## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and changes nothing
 > centralu {"action":"get_preferences","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > get_preferences {"textSize":1.25}
-<! No tool "get_preferences" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "get_preferences" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"set_preferences","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > set_preferences {"textSize":1.25}
-<! No tool "set_preferences" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "set_preferences" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"apply_agent_versions","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > apply_agent_versions {"textSize":1.25}
-<! No tool "apply_agent_versions" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "apply_agent_versions" in Centralu. The tools you have: mail, sessions, miniapp.
 
 ## theme files and the models for started agents (#1978) > writes a theme file as Settings does, and picks it in the same call
 > centralu {"action":"set_preferences","args":{"themeFile":{"name":"Dark Cool","base":"dark","tokens":{"surface-floor":"#101820","ink":"#dde6ee"}},"theme":"Dark Cool"}}

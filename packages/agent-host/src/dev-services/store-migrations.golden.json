@@ -358,24 +358,6 @@
   "master": [
    {
     "type": "index",
-    "name": "idx_addon_run_records_addon",
-    "tbl_name": "addon_run_records",
-    "sql": "CREATE INDEX idx_addon_run_records_addon ON addon_run_records(addon_id, project_id, started_at)"
-   },
-   {
-    "type": "index",
-    "name": "idx_addon_runs_addon",
-    "tbl_name": "addon_runs",
-    "sql": "CREATE INDEX idx_addon_runs_addon ON addon_runs(addon_id, project_id, created_at)"
-   },
-   {
-    "type": "index",
-    "name": "idx_addon_runs_parent",
-    "tbl_name": "addon_runs",
-    "sql": "CREATE INDEX idx_addon_runs_parent ON addon_runs(parent_run_id)"
-   },
-   {
-    "type": "index",
     "name": "idx_app_run_records_app",
     "tbl_name": "app_run_records",
     "sql": "CREATE INDEX idx_app_run_records_app ON app_run_records(app_id, project_id, started_at)"
@@ -391,6 +373,24 @@
     "name": "idx_app_runs_parent",
     "tbl_name": "app_runs",
     "sql": "CREATE INDEX idx_app_runs_parent ON app_runs(parent_run_id)"
+   },
+   {
+    "type": "index",
+    "name": "idx_miniapp_run_records_miniapp",
+    "tbl_name": "miniapp_run_records",
+    "sql": "CREATE INDEX idx_miniapp_run_records_miniapp ON miniapp_run_records(miniapp_id, project_id, started_at)"
+   },
+   {
+    "type": "index",
+    "name": "idx_miniapp_runs_miniapp",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE INDEX idx_miniapp_runs_miniapp ON miniapp_runs(miniapp_id, project_id, created_at)"
+   },
+   {
+    "type": "index",
+    "name": "idx_miniapp_runs_parent",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE INDEX idx_miniapp_runs_parent ON miniapp_runs(parent_run_id)"
    },
    {
     "type": "index",
@@ -481,36 +481,6 @@
     "name": "mail_watches_owner",
     "tbl_name": "mail_watches",
     "sql": "CREATE INDEX mail_watches_owner ON mail_watches(owner, state)"
-   },
-   {
-    "type": "index",
-    "name": "sqlite_autoindex_addon_run_failures_1",
-    "tbl_name": "addon_run_failures",
-    "sql": null
-   },
-   {
-    "type": "index",
-    "name": "sqlite_autoindex_addon_run_messages_1",
-    "tbl_name": "addon_run_messages",
-    "sql": null
-   },
-   {
-    "type": "index",
-    "name": "sqlite_autoindex_addon_run_records_1",
-    "tbl_name": "addon_run_records",
-    "sql": null
-   },
-   {
-    "type": "index",
-    "name": "sqlite_autoindex_addon_run_subagent_messages_1",
-    "tbl_name": "addon_run_subagent_messages",
-    "sql": null
-   },
-   {
-    "type": "index",
-    "name": "sqlite_autoindex_addon_runs_1",
-    "tbl_name": "addon_runs",
-    "sql": null
    },
    {
     "type": "index",
@@ -646,6 +616,36 @@
    },
    {
     "type": "index",
+    "name": "sqlite_autoindex_miniapp_run_failures_1",
+    "tbl_name": "miniapp_run_failures",
+    "sql": null
+   },
+   {
+    "type": "index",
+    "name": "sqlite_autoindex_miniapp_run_messages_1",
+    "tbl_name": "miniapp_run_messages",
+    "sql": null
+   },
+   {
+    "type": "index",
+    "name": "sqlite_autoindex_miniapp_run_records_1",
+    "tbl_name": "miniapp_run_records",
+    "sql": null
+   },
+   {
+    "type": "index",
+    "name": "sqlite_autoindex_miniapp_run_subagent_messages_1",
+    "tbl_name": "miniapp_run_subagent_messages",
+    "sql": null
+   },
+   {
+    "type": "index",
+    "name": "sqlite_autoindex_miniapp_runs_1",
+    "tbl_name": "miniapp_runs",
+    "sql": null
+   },
+   {
+    "type": "index",
     "name": "sqlite_autoindex_project_consents_1",
     "tbl_name": "project_consents",
     "sql": null
@@ -703,36 +703,6 @@
     "name": "subagent_messages_trash",
     "tbl_name": "subagent_messages",
     "sql": "CREATE INDEX subagent_messages_trash ON subagent_messages(session_id, trashed_at, parent_call_id)"
-   },
-   {
-    "type": "table",
-    "name": "addon_run_failures",
-    "tbl_name": "addon_run_failures",
-    "sql": "CREATE TABLE addon_run_failures (\n    run_id     TEXT PRIMARY KEY,\n    project_id TEXT,\n    addon_id   TEXT NOT NULL,\n    args       TEXT NOT NULL,\n    result     TEXT,\n    created_at INTEGER NOT NULL\n  )"
-   },
-   {
-    "type": "table",
-    "name": "addon_run_messages",
-    "tbl_name": "addon_run_messages",
-    "sql": "CREATE TABLE addon_run_messages (\n    run_id  TEXT NOT NULL,\n    seq     INTEGER NOT NULL,\n    role    TEXT NOT NULL,\n    kind    TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    ts      INTEGER NOT NULL,\n    PRIMARY KEY (run_id, seq)\n  )"
-   },
-   {
-    "type": "table",
-    "name": "addon_run_records",
-    "tbl_name": "addon_run_records",
-    "sql": "CREATE TABLE addon_run_records (\n    run_id       TEXT PRIMARY KEY,\n    project_id   TEXT,\n    project_name TEXT,\n    addon_id     TEXT NOT NULL,\n    addon_name   TEXT NOT NULL,\n    session_id   TEXT NOT NULL,\n    session_name TEXT NOT NULL,\n    tool         TEXT NOT NULL,\n    status       TEXT NOT NULL,\n    duration_ms  INTEGER,\n    tokens_in    INTEGER,\n    tokens_out   INTEGER,\n    request      TEXT NOT NULL,\n    answer       TEXT NOT NULL,\n    output       TEXT,\n    started_at   INTEGER NOT NULL,\n    kept_at      INTEGER NOT NULL\n  )"
-   },
-   {
-    "type": "table",
-    "name": "addon_run_subagent_messages",
-    "tbl_name": "addon_run_subagent_messages",
-    "sql": "CREATE TABLE addon_run_subagent_messages (\n    run_id         TEXT NOT NULL,\n    parent_call_id TEXT NOT NULL,\n    seq            INTEGER NOT NULL,\n    role           TEXT NOT NULL,\n    kind           TEXT NOT NULL,\n    payload        TEXT NOT NULL,\n    ts             INTEGER NOT NULL,\n    PRIMARY KEY (run_id, parent_call_id, seq)\n  )"
-   },
-   {
-    "type": "table",
-    "name": "addon_runs",
-    "tbl_name": "addon_runs",
-    "sql": "CREATE TABLE addon_runs (\n    id                TEXT PRIMARY KEY,\n    project_id        TEXT,\n    addon_id          TEXT NOT NULL,\n    kind              TEXT NOT NULL DEFAULT 'tool',\n    tool              TEXT NOT NULL,\n    caller_kind       TEXT NOT NULL,\n    caller_session_id TEXT,\n    session_id        TEXT,\n    parent_run_id     TEXT,\n    status            TEXT NOT NULL,\n    duration_ms       INTEGER,\n    tokens_in         INTEGER,\n    tokens_out        INTEGER,\n    args_digest       TEXT NOT NULL,\n    args_summary      TEXT NOT NULL,\n    request           TEXT,\n    answer            TEXT,\n    output            TEXT,\n    error             TEXT,\n    created_at        INTEGER NOT NULL\n  )"
    },
    {
     "type": "table",
@@ -804,7 +774,7 @@
     "type": "table",
     "name": "grid_layout",
     "tbl_name": "grid_layout",
-    "sql": "CREATE TABLE grid_layout (\n                panel_key  TEXT PRIMARY KEY,\n                kind       TEXT NOT NULL CHECK (kind IN ('session', 'app')),\n                session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,\n                project_id TEXT,\n                app_id     TEXT,\n                position   INTEGER NOT NULL\n              , span_cols INTEGER, span_rows INTEGER, remote_session_id TEXT, remote_app_id TEXT, app_machine TEXT, addon_id TEXT, remote_addon_id TEXT, addon_machine TEXT)"
+    "sql": "CREATE TABLE grid_layout (\n                panel_key  TEXT PRIMARY KEY,\n                kind       TEXT NOT NULL CHECK (kind IN ('session', 'app')),\n                session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,\n                project_id TEXT,\n                app_id     TEXT,\n                position   INTEGER NOT NULL\n              , span_cols INTEGER, span_rows INTEGER, remote_session_id TEXT, remote_app_id TEXT, app_machine TEXT, miniapp_id TEXT, remote_miniapp_id TEXT, miniapp_machine TEXT)"
    },
    {
     "type": "table",
@@ -898,6 +868,36 @@
    },
    {
     "type": "table",
+    "name": "miniapp_run_failures",
+    "tbl_name": "miniapp_run_failures",
+    "sql": "CREATE TABLE miniapp_run_failures (\n    run_id     TEXT PRIMARY KEY,\n    project_id TEXT,\n    miniapp_id   TEXT NOT NULL,\n    args       TEXT NOT NULL,\n    result     TEXT,\n    created_at INTEGER NOT NULL\n  )"
+   },
+   {
+    "type": "table",
+    "name": "miniapp_run_messages",
+    "tbl_name": "miniapp_run_messages",
+    "sql": "CREATE TABLE miniapp_run_messages (\n    run_id  TEXT NOT NULL,\n    seq     INTEGER NOT NULL,\n    role    TEXT NOT NULL,\n    kind    TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    ts      INTEGER NOT NULL,\n    PRIMARY KEY (run_id, seq)\n  )"
+   },
+   {
+    "type": "table",
+    "name": "miniapp_run_records",
+    "tbl_name": "miniapp_run_records",
+    "sql": "CREATE TABLE miniapp_run_records (\n    run_id       TEXT PRIMARY KEY,\n    project_id   TEXT,\n    project_name TEXT,\n    miniapp_id     TEXT NOT NULL,\n    miniapp_name   TEXT NOT NULL,\n    session_id   TEXT NOT NULL,\n    session_name TEXT NOT NULL,\n    tool         TEXT NOT NULL,\n    status       TEXT NOT NULL,\n    duration_ms  INTEGER,\n    tokens_in    INTEGER,\n    tokens_out   INTEGER,\n    request      TEXT NOT NULL,\n    answer       TEXT NOT NULL,\n    output       TEXT,\n    started_at   INTEGER NOT NULL,\n    kept_at      INTEGER NOT NULL\n  )"
+   },
+   {
+    "type": "table",
+    "name": "miniapp_run_subagent_messages",
+    "tbl_name": "miniapp_run_subagent_messages",
+    "sql": "CREATE TABLE miniapp_run_subagent_messages (\n    run_id         TEXT NOT NULL,\n    parent_call_id TEXT NOT NULL,\n    seq            INTEGER NOT NULL,\n    role           TEXT NOT NULL,\n    kind           TEXT NOT NULL,\n    payload        TEXT NOT NULL,\n    ts             INTEGER NOT NULL,\n    PRIMARY KEY (run_id, parent_call_id, seq)\n  )"
+   },
+   {
+    "type": "table",
+    "name": "miniapp_runs",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE TABLE miniapp_runs (\n    id                TEXT PRIMARY KEY,\n    project_id        TEXT,\n    miniapp_id          TEXT NOT NULL,\n    kind              TEXT NOT NULL DEFAULT 'tool',\n    tool              TEXT NOT NULL,\n    caller_kind       TEXT NOT NULL,\n    caller_session_id TEXT,\n    session_id        TEXT,\n    parent_run_id     TEXT,\n    status            TEXT NOT NULL,\n    duration_ms       INTEGER,\n    tokens_in         INTEGER,\n    tokens_out        INTEGER,\n    args_digest       TEXT NOT NULL,\n    args_summary      TEXT NOT NULL,\n    request           TEXT,\n    answer            TEXT,\n    output            TEXT,\n    error             TEXT,\n    created_at        INTEGER NOT NULL\n  )"
+   },
+   {
+    "type": "table",
     "name": "project_consents",
     "tbl_name": "project_consents",
     "sql": "CREATE TABLE project_consents (\n              from_project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n              to_project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n              kind            TEXT NOT NULL,\n              decided_at      INTEGER NOT NULL,\n              PRIMARY KEY (from_project_id, to_project_id, kind)\n            )"
@@ -918,7 +918,7 @@
     "type": "table",
     "name": "sessions",
     "tbl_name": "sessions",
-    "sql": "CREATE TABLE \"sessions\" (\n              id            TEXT PRIMARY KEY,\n              project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE,\n              tool          TEXT NOT NULL,\n              external_id   TEXT,\n              name          TEXT NOT NULL,\n              auto_named    INTEGER NOT NULL DEFAULT 1,\n              state         TEXT NOT NULL DEFAULT 'idle',\n              is_orchestrator INTEGER NOT NULL DEFAULT 0,\n              last_read_seq INTEGER NOT NULL DEFAULT 0,\n              waiting_since INTEGER,\n              created_at    INTEGER NOT NULL,\n              touched_paths TEXT NOT NULL DEFAULT '[]',\n              model         TEXT,\n              effort        TEXT,\n              verbosity     TEXT,\n              permission_preset TEXT NOT NULL DEFAULT 'normal',\n              imported_from TEXT,\n              worktree_path TEXT,\n              worktree_branch TEXT,\n              sidebar_order INTEGER NOT NULL DEFAULT 0\n            , cwd TEXT, context_used INTEGER, context_window INTEGER, context_exactness TEXT, service_tier TEXT, parent_session_id TEXT, worktree_base TEXT, scope_session_ids TEXT, role_append TEXT, app_id TEXT, deleted_at INTEGER, trash TEXT, asked_by_session_id TEXT, forked_from_session_id TEXT, interruption TEXT, is_assistant INTEGER NOT NULL DEFAULT 0, level INTEGER, starred INTEGER NOT NULL DEFAULT 0, turn_by TEXT, turn_by_seq INTEGER, addon_id TEXT)"
+    "sql": "CREATE TABLE \"sessions\" (\n              id            TEXT PRIMARY KEY,\n              project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE,\n              tool          TEXT NOT NULL,\n              external_id   TEXT,\n              name          TEXT NOT NULL,\n              auto_named    INTEGER NOT NULL DEFAULT 1,\n              state         TEXT NOT NULL DEFAULT 'idle',\n              is_orchestrator INTEGER NOT NULL DEFAULT 0,\n              last_read_seq INTEGER NOT NULL DEFAULT 0,\n              waiting_since INTEGER,\n              created_at    INTEGER NOT NULL,\n              touched_paths TEXT NOT NULL DEFAULT '[]',\n              model         TEXT,\n              effort        TEXT,\n              verbosity     TEXT,\n              permission_preset TEXT NOT NULL DEFAULT 'normal',\n              imported_from TEXT,\n              worktree_path TEXT,\n              worktree_branch TEXT,\n              sidebar_order INTEGER NOT NULL DEFAULT 0\n            , cwd TEXT, context_used INTEGER, context_window INTEGER, context_exactness TEXT, service_tier TEXT, parent_session_id TEXT, worktree_base TEXT, scope_session_ids TEXT, role_append TEXT, app_id TEXT, deleted_at INTEGER, trash TEXT, asked_by_session_id TEXT, forked_from_session_id TEXT, interruption TEXT, is_assistant INTEGER NOT NULL DEFAULT 0, level INTEGER, starred INTEGER NOT NULL DEFAULT 0, turn_by TEXT, turn_by_seq INTEGER, miniapp_id TEXT)"
    },
    {
     "type": "table",
@@ -958,188 +958,138 @@
    },
    {
     "type": "trigger",
-    "name": "addon_run_failures_added",
-    "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER addon_run_failures_added AFTER INSERT ON app_run_failures BEGIN\n        INSERT INTO addon_run_failures (run_id, project_id, addon_id, args, result, created_at) VALUES (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at);\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_failures_changed",
-    "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER addon_run_failures_changed AFTER UPDATE ON app_run_failures BEGIN\n        UPDATE addon_run_failures SET run_id = NEW.run_id, project_id = NEW.project_id, addon_id = NEW.app_id, args = NEW.args, result = NEW.result, created_at = NEW.created_at WHERE run_id = OLD.run_id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_failures_removed",
-    "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER addon_run_failures_removed AFTER DELETE ON app_run_failures BEGIN\n        DELETE FROM addon_run_failures WHERE run_id = OLD.run_id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_messages_added",
-    "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER addon_run_messages_added AFTER INSERT ON app_run_messages BEGIN\n        INSERT INTO addon_run_messages (run_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_messages_changed",
-    "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER addon_run_messages_changed AFTER UPDATE ON app_run_messages BEGIN\n        UPDATE addon_run_messages SET run_id = NEW.run_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_messages_removed",
-    "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER addon_run_messages_removed AFTER DELETE ON app_run_messages BEGIN\n        DELETE FROM addon_run_messages WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_records_added",
-    "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER addon_run_records_added AFTER INSERT ON app_run_records BEGIN\n        INSERT INTO addon_run_records (run_id, project_id, project_name, addon_id, addon_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) VALUES (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at);\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_records_changed",
-    "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER addon_run_records_changed AFTER UPDATE ON app_run_records BEGIN\n        UPDATE addon_run_records SET run_id = NEW.run_id, project_id = NEW.project_id, project_name = NEW.project_name, addon_id = NEW.app_id, addon_name = NEW.app_name, session_id = NEW.session_id, session_name = NEW.session_name, tool = NEW.tool, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, request = NEW.request, answer = NEW.answer, output = NEW.output, started_at = NEW.started_at, kept_at = NEW.kept_at WHERE run_id = OLD.run_id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_records_removed",
-    "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER addon_run_records_removed AFTER DELETE ON app_run_records BEGIN\n        DELETE FROM addon_run_records WHERE run_id = OLD.run_id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_subagent_messages_added",
-    "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER addon_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN\n        INSERT INTO addon_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_subagent_messages_changed",
-    "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER addon_run_subagent_messages_changed AFTER UPDATE ON app_run_subagent_messages BEGIN\n        UPDATE addon_run_subagent_messages SET run_id = NEW.run_id, parent_call_id = NEW.parent_call_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_run_subagent_messages_removed",
-    "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER addon_run_subagent_messages_removed AFTER DELETE ON app_run_subagent_messages BEGIN\n        DELETE FROM addon_run_subagent_messages WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_runs_added",
-    "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER addon_runs_added AFTER INSERT ON app_runs BEGIN\n        INSERT INTO addon_runs (id, project_id, addon_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) VALUES (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at);\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_runs_changed",
-    "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER addon_runs_changed AFTER UPDATE ON app_runs BEGIN\n        UPDATE addon_runs SET id = NEW.id, project_id = NEW.project_id, addon_id = NEW.app_id, kind = NEW.kind, tool = NEW.tool, caller_kind = NEW.caller_kind, caller_session_id = NEW.caller_session_id, session_id = NEW.session_id, parent_run_id = NEW.parent_run_id, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, args_digest = NEW.args_digest, args_summary = NEW.args_summary, request = NEW.request, answer = NEW.answer, output = NEW.output, error = NEW.error, created_at = NEW.created_at WHERE id = OLD.id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "addon_runs_removed",
-    "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER addon_runs_removed AFTER DELETE ON app_runs BEGIN\n        DELETE FROM addon_runs WHERE id = OLD.id;\n      END"
-   },
-   {
-    "type": "trigger",
-    "name": "app_settings_addon_added",
+    "name": "app_settings_miniapp_added",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END, NEW.value); END"
    },
    {
     "type": "trigger",
-    "name": "app_settings_addon_changed",
+    "name": "app_settings_miniapp_changed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END, NEW.value); END"
    },
    {
     "type": "trigger",
-    "name": "app_settings_addon_removed",
+    "name": "app_settings_miniapp_removed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END IS NOT NULL BEGIN\n        DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END;\n      END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) END IS NOT NULL BEGIN\n        DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) END;\n      END"
    },
    {
     "type": "trigger",
-    "name": "grid_layout_addon_added",
+    "name": "grid_layout_miniapp_added",
     "tbl_name": "grid_layout",
-    "sql": "CREATE TRIGGER grid_layout_addon_added AFTER INSERT ON grid_layout WHEN NEW.app_id IS NOT NULL OR NEW.remote_app_id IS NOT NULL OR NEW.app_machine IS NOT NULL BEGIN UPDATE grid_layout SET addon_id = NEW.app_id, remote_addon_id = NEW.remote_app_id, addon_machine = NEW.app_machine WHERE rowid = NEW.rowid; END"
+    "sql": "CREATE TRIGGER grid_layout_miniapp_added AFTER INSERT ON grid_layout WHEN NEW.app_id IS NOT NULL OR NEW.remote_app_id IS NOT NULL OR NEW.app_machine IS NOT NULL BEGIN UPDATE grid_layout SET miniapp_id = NEW.app_id, remote_miniapp_id = NEW.remote_app_id, miniapp_machine = NEW.app_machine WHERE rowid = NEW.rowid; END"
    },
    {
     "type": "trigger",
-    "name": "grid_layout_addon_changed",
+    "name": "grid_layout_miniapp_changed",
     "tbl_name": "grid_layout",
-    "sql": "CREATE TRIGGER grid_layout_addon_changed AFTER UPDATE OF app_id, remote_app_id, app_machine ON grid_layout WHEN NEW.addon_id IS NOT NEW.app_id OR NEW.remote_addon_id IS NOT NEW.remote_app_id OR NEW.addon_machine IS NOT NEW.app_machine BEGIN UPDATE grid_layout SET addon_id = NEW.app_id, remote_addon_id = NEW.remote_app_id, addon_machine = NEW.app_machine WHERE rowid = NEW.rowid; END"
+    "sql": "CREATE TRIGGER grid_layout_miniapp_changed AFTER UPDATE OF app_id, remote_app_id, app_machine ON grid_layout WHEN NEW.miniapp_id IS NOT NEW.app_id OR NEW.remote_miniapp_id IS NOT NEW.remote_app_id OR NEW.miniapp_machine IS NOT NEW.app_machine BEGIN UPDATE grid_layout SET miniapp_id = NEW.app_id, remote_miniapp_id = NEW.remote_app_id, miniapp_machine = NEW.app_machine WHERE rowid = NEW.rowid; END"
    },
    {
     "type": "trigger",
-    "name": "sessions_addon_added",
-    "tbl_name": "sessions",
-    "sql": "CREATE TRIGGER sessions_addon_added AFTER INSERT ON sessions WHEN NEW.app_id IS NOT NULL BEGIN UPDATE sessions SET addon_id = NEW.app_id WHERE rowid = NEW.rowid; END"
+    "name": "miniapp_run_failures_added",
+    "tbl_name": "app_run_failures",
+    "sql": "CREATE TRIGGER miniapp_run_failures_added AFTER INSERT ON app_run_failures BEGIN\n        INSERT INTO miniapp_run_failures (run_id, project_id, miniapp_id, args, result, created_at) VALUES (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at);\n      END"
    },
    {
     "type": "trigger",
-    "name": "sessions_addon_changed",
+    "name": "miniapp_run_failures_changed",
+    "tbl_name": "app_run_failures",
+    "sql": "CREATE TRIGGER miniapp_run_failures_changed AFTER UPDATE ON app_run_failures BEGIN\n        UPDATE miniapp_run_failures SET run_id = NEW.run_id, project_id = NEW.project_id, miniapp_id = NEW.app_id, args = NEW.args, result = NEW.result, created_at = NEW.created_at WHERE run_id = OLD.run_id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_failures_removed",
+    "tbl_name": "app_run_failures",
+    "sql": "CREATE TRIGGER miniapp_run_failures_removed AFTER DELETE ON app_run_failures BEGIN\n        DELETE FROM miniapp_run_failures WHERE run_id = OLD.run_id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_messages_added",
+    "tbl_name": "app_run_messages",
+    "sql": "CREATE TRIGGER miniapp_run_messages_added AFTER INSERT ON app_run_messages BEGIN\n        INSERT INTO miniapp_run_messages (run_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_messages_changed",
+    "tbl_name": "app_run_messages",
+    "sql": "CREATE TRIGGER miniapp_run_messages_changed AFTER UPDATE ON app_run_messages BEGIN\n        UPDATE miniapp_run_messages SET run_id = NEW.run_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_messages_removed",
+    "tbl_name": "app_run_messages",
+    "sql": "CREATE TRIGGER miniapp_run_messages_removed AFTER DELETE ON app_run_messages BEGIN\n        DELETE FROM miniapp_run_messages WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_records_added",
+    "tbl_name": "app_run_records",
+    "sql": "CREATE TRIGGER miniapp_run_records_added AFTER INSERT ON app_run_records BEGIN\n        INSERT INTO miniapp_run_records (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) VALUES (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at);\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_records_changed",
+    "tbl_name": "app_run_records",
+    "sql": "CREATE TRIGGER miniapp_run_records_changed AFTER UPDATE ON app_run_records BEGIN\n        UPDATE miniapp_run_records SET run_id = NEW.run_id, project_id = NEW.project_id, project_name = NEW.project_name, miniapp_id = NEW.app_id, miniapp_name = NEW.app_name, session_id = NEW.session_id, session_name = NEW.session_name, tool = NEW.tool, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, request = NEW.request, answer = NEW.answer, output = NEW.output, started_at = NEW.started_at, kept_at = NEW.kept_at WHERE run_id = OLD.run_id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_records_removed",
+    "tbl_name": "app_run_records",
+    "sql": "CREATE TRIGGER miniapp_run_records_removed AFTER DELETE ON app_run_records BEGIN\n        DELETE FROM miniapp_run_records WHERE run_id = OLD.run_id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_subagent_messages_added",
+    "tbl_name": "app_run_subagent_messages",
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN\n        INSERT INTO miniapp_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_subagent_messages_changed",
+    "tbl_name": "app_run_subagent_messages",
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_changed AFTER UPDATE ON app_run_subagent_messages BEGIN\n        UPDATE miniapp_run_subagent_messages SET run_id = NEW.run_id, parent_call_id = NEW.parent_call_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_run_subagent_messages_removed",
+    "tbl_name": "app_run_subagent_messages",
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_removed AFTER DELETE ON app_run_subagent_messages BEGIN\n        DELETE FROM miniapp_run_subagent_messages WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_runs_added",
+    "tbl_name": "app_runs",
+    "sql": "CREATE TRIGGER miniapp_runs_added AFTER INSERT ON app_runs BEGIN\n        INSERT INTO miniapp_runs (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) VALUES (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at);\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_runs_changed",
+    "tbl_name": "app_runs",
+    "sql": "CREATE TRIGGER miniapp_runs_changed AFTER UPDATE ON app_runs BEGIN\n        UPDATE miniapp_runs SET id = NEW.id, project_id = NEW.project_id, miniapp_id = NEW.app_id, kind = NEW.kind, tool = NEW.tool, caller_kind = NEW.caller_kind, caller_session_id = NEW.caller_session_id, session_id = NEW.session_id, parent_run_id = NEW.parent_run_id, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, args_digest = NEW.args_digest, args_summary = NEW.args_summary, request = NEW.request, answer = NEW.answer, output = NEW.output, error = NEW.error, created_at = NEW.created_at WHERE id = OLD.id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "miniapp_runs_removed",
+    "tbl_name": "app_runs",
+    "sql": "CREATE TRIGGER miniapp_runs_removed AFTER DELETE ON app_runs BEGIN\n        DELETE FROM miniapp_runs WHERE id = OLD.id;\n      END"
+   },
+   {
+    "type": "trigger",
+    "name": "sessions_miniapp_added",
     "tbl_name": "sessions",
-    "sql": "CREATE TRIGGER sessions_addon_changed AFTER UPDATE OF app_id ON sessions WHEN NEW.addon_id IS NOT NEW.app_id BEGIN UPDATE sessions SET addon_id = NEW.app_id WHERE rowid = NEW.rowid; END"
+    "sql": "CREATE TRIGGER sessions_miniapp_added AFTER INSERT ON sessions WHEN NEW.app_id IS NOT NULL BEGIN UPDATE sessions SET miniapp_id = NEW.app_id WHERE rowid = NEW.rowid; END"
+   },
+   {
+    "type": "trigger",
+    "name": "sessions_miniapp_changed",
+    "tbl_name": "sessions",
+    "sql": "CREATE TRIGGER sessions_miniapp_changed AFTER UPDATE OF app_id ON sessions WHEN NEW.miniapp_id IS NOT NEW.app_id BEGIN UPDATE sessions SET miniapp_id = NEW.app_id WHERE rowid = NEW.rowid; END"
    }
   ],
   "indexes": [
-   {
-    "name": "idx_addon_run_records_addon",
-    "list": [
-     {
-      "seqno": 0,
-      "cid": 3,
-      "name": "addon_id"
-     },
-     {
-      "seqno": 1,
-      "cid": 1,
-      "name": "project_id"
-     },
-     {
-      "seqno": 2,
-      "cid": 15,
-      "name": "started_at"
-     }
-    ]
-   },
-   {
-    "name": "idx_addon_runs_addon",
-    "list": [
-     {
-      "seqno": 0,
-      "cid": 2,
-      "name": "addon_id"
-     },
-     {
-      "seqno": 1,
-      "cid": 1,
-      "name": "project_id"
-     },
-     {
-      "seqno": 2,
-      "cid": 19,
-      "name": "created_at"
-     }
-    ]
-   },
-   {
-    "name": "idx_addon_runs_parent",
-    "list": [
-     {
-      "seqno": 0,
-      "cid": 8,
-      "name": "parent_run_id"
-     }
-    ]
-   },
    {
     "name": "idx_app_run_records_app",
     "list": [
@@ -1186,6 +1136,56 @@
      {
       "seqno": 0,
       "cid": 6,
+      "name": "parent_run_id"
+     }
+    ]
+   },
+   {
+    "name": "idx_miniapp_run_records_miniapp",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 3,
+      "name": "miniapp_id"
+     },
+     {
+      "seqno": 1,
+      "cid": 1,
+      "name": "project_id"
+     },
+     {
+      "seqno": 2,
+      "cid": 15,
+      "name": "started_at"
+     }
+    ]
+   },
+   {
+    "name": "idx_miniapp_runs_miniapp",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 2,
+      "name": "miniapp_id"
+     },
+     {
+      "seqno": 1,
+      "cid": 1,
+      "name": "project_id"
+     },
+     {
+      "seqno": 2,
+      "cid": 19,
+      "name": "created_at"
+     }
+    ]
+   },
+   {
+    "name": "idx_miniapp_runs_parent",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 8,
       "name": "parent_run_id"
      }
     ]
@@ -1392,11 +1392,6 @@
    }
   ],
   "foreignKeys": {
-   "addon_run_failures": [],
-   "addon_run_messages": [],
-   "addon_run_records": [],
-   "addon_run_subagent_messages": [],
-   "addon_runs": [],
    "agent_start_requests": [],
    "app_permissions": [],
    "app_run_failures": [],
@@ -1478,6 +1473,11 @@
    "messages_fts_data": [],
    "messages_fts_docsize": [],
    "messages_fts_idx": [],
+   "miniapp_run_failures": [],
+   "miniapp_run_messages": [],
+   "miniapp_run_records": [],
+   "miniapp_run_subagent_messages": [],
+   "miniapp_runs": [],
    "project_consents": [
     {
      "id": 0,
@@ -1532,87 +1532,6 @@
    "workspace": []
   },
   "tables": {
-   "addon_run_failures": {
-    "columns": [
-     "run_id TEXT notnull=0 default=null pk=1",
-     "project_id TEXT notnull=0 default=null pk=0",
-     "addon_id TEXT notnull=1 default=null pk=0",
-     "args TEXT notnull=1 default=null pk=0",
-     "result TEXT notnull=0 default=null pk=0",
-     "created_at INTEGER notnull=1 default=null pk=0"
-    ],
-    "rows": []
-   },
-   "addon_run_messages": {
-    "columns": [
-     "run_id TEXT notnull=1 default=null pk=1",
-     "seq INTEGER notnull=1 default=null pk=2",
-     "role TEXT notnull=1 default=null pk=0",
-     "kind TEXT notnull=1 default=null pk=0",
-     "payload TEXT notnull=1 default=null pk=0",
-     "ts INTEGER notnull=1 default=null pk=0"
-    ],
-    "rows": []
-   },
-   "addon_run_records": {
-    "columns": [
-     "run_id TEXT notnull=0 default=null pk=1",
-     "project_id TEXT notnull=0 default=null pk=0",
-     "project_name TEXT notnull=0 default=null pk=0",
-     "addon_id TEXT notnull=1 default=null pk=0",
-     "addon_name TEXT notnull=1 default=null pk=0",
-     "session_id TEXT notnull=1 default=null pk=0",
-     "session_name TEXT notnull=1 default=null pk=0",
-     "tool TEXT notnull=1 default=null pk=0",
-     "status TEXT notnull=1 default=null pk=0",
-     "duration_ms INTEGER notnull=0 default=null pk=0",
-     "tokens_in INTEGER notnull=0 default=null pk=0",
-     "tokens_out INTEGER notnull=0 default=null pk=0",
-     "request TEXT notnull=1 default=null pk=0",
-     "answer TEXT notnull=1 default=null pk=0",
-     "output TEXT notnull=0 default=null pk=0",
-     "started_at INTEGER notnull=1 default=null pk=0",
-     "kept_at INTEGER notnull=1 default=null pk=0"
-    ],
-    "rows": []
-   },
-   "addon_run_subagent_messages": {
-    "columns": [
-     "run_id TEXT notnull=1 default=null pk=1",
-     "parent_call_id TEXT notnull=1 default=null pk=2",
-     "seq INTEGER notnull=1 default=null pk=3",
-     "role TEXT notnull=1 default=null pk=0",
-     "kind TEXT notnull=1 default=null pk=0",
-     "payload TEXT notnull=1 default=null pk=0",
-     "ts INTEGER notnull=1 default=null pk=0"
-    ],
-    "rows": []
-   },
-   "addon_runs": {
-    "columns": [
-     "id TEXT notnull=0 default=null pk=1",
-     "project_id TEXT notnull=0 default=null pk=0",
-     "addon_id TEXT notnull=1 default=null pk=0",
-     "kind TEXT notnull=1 default='tool' pk=0",
-     "tool TEXT notnull=1 default=null pk=0",
-     "caller_kind TEXT notnull=1 default=null pk=0",
-     "caller_session_id TEXT notnull=0 default=null pk=0",
-     "session_id TEXT notnull=0 default=null pk=0",
-     "parent_run_id TEXT notnull=0 default=null pk=0",
-     "status TEXT notnull=1 default=null pk=0",
-     "duration_ms INTEGER notnull=0 default=null pk=0",
-     "tokens_in INTEGER notnull=0 default=null pk=0",
-     "tokens_out INTEGER notnull=0 default=null pk=0",
-     "args_digest TEXT notnull=1 default=null pk=0",
-     "args_summary TEXT notnull=1 default=null pk=0",
-     "request TEXT notnull=0 default=null pk=0",
-     "answer TEXT notnull=0 default=null pk=0",
-     "output TEXT notnull=0 default=null pk=0",
-     "error TEXT notnull=0 default=null pk=0",
-     "created_at INTEGER notnull=1 default=null pk=0"
-    ],
-    "rows": []
-   },
    "agent_start_requests": {
     "columns": [
      "request_id TEXT notnull=0 default=null pk=1",
@@ -1789,9 +1708,9 @@
      "remote_session_id TEXT notnull=0 default=null pk=0",
      "remote_app_id TEXT notnull=0 default=null pk=0",
      "app_machine TEXT notnull=0 default=null pk=0",
-     "addon_id TEXT notnull=0 default=null pk=0",
-     "remote_addon_id TEXT notnull=0 default=null pk=0",
-     "addon_machine TEXT notnull=0 default=null pk=0"
+     "miniapp_id TEXT notnull=0 default=null pk=0",
+     "remote_miniapp_id TEXT notnull=0 default=null pk=0",
+     "miniapp_machine TEXT notnull=0 default=null pk=0"
     ],
     "rows": []
    },
@@ -2020,6 +1939,87 @@
      }
     ]
    },
+   "miniapp_run_failures": {
+    "columns": [
+     "run_id TEXT notnull=0 default=null pk=1",
+     "project_id TEXT notnull=0 default=null pk=0",
+     "miniapp_id TEXT notnull=1 default=null pk=0",
+     "args TEXT notnull=1 default=null pk=0",
+     "result TEXT notnull=0 default=null pk=0",
+     "created_at INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
+   },
+   "miniapp_run_messages": {
+    "columns": [
+     "run_id TEXT notnull=1 default=null pk=1",
+     "seq INTEGER notnull=1 default=null pk=2",
+     "role TEXT notnull=1 default=null pk=0",
+     "kind TEXT notnull=1 default=null pk=0",
+     "payload TEXT notnull=1 default=null pk=0",
+     "ts INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
+   },
+   "miniapp_run_records": {
+    "columns": [
+     "run_id TEXT notnull=0 default=null pk=1",
+     "project_id TEXT notnull=0 default=null pk=0",
+     "project_name TEXT notnull=0 default=null pk=0",
+     "miniapp_id TEXT notnull=1 default=null pk=0",
+     "miniapp_name TEXT notnull=1 default=null pk=0",
+     "session_id TEXT notnull=1 default=null pk=0",
+     "session_name TEXT notnull=1 default=null pk=0",
+     "tool TEXT notnull=1 default=null pk=0",
+     "status TEXT notnull=1 default=null pk=0",
+     "duration_ms INTEGER notnull=0 default=null pk=0",
+     "tokens_in INTEGER notnull=0 default=null pk=0",
+     "tokens_out INTEGER notnull=0 default=null pk=0",
+     "request TEXT notnull=1 default=null pk=0",
+     "answer TEXT notnull=1 default=null pk=0",
+     "output TEXT notnull=0 default=null pk=0",
+     "started_at INTEGER notnull=1 default=null pk=0",
+     "kept_at INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
+   },
+   "miniapp_run_subagent_messages": {
+    "columns": [
+     "run_id TEXT notnull=1 default=null pk=1",
+     "parent_call_id TEXT notnull=1 default=null pk=2",
+     "seq INTEGER notnull=1 default=null pk=3",
+     "role TEXT notnull=1 default=null pk=0",
+     "kind TEXT notnull=1 default=null pk=0",
+     "payload TEXT notnull=1 default=null pk=0",
+     "ts INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
+   },
+   "miniapp_runs": {
+    "columns": [
+     "id TEXT notnull=0 default=null pk=1",
+     "project_id TEXT notnull=0 default=null pk=0",
+     "miniapp_id TEXT notnull=1 default=null pk=0",
+     "kind TEXT notnull=1 default='tool' pk=0",
+     "tool TEXT notnull=1 default=null pk=0",
+     "caller_kind TEXT notnull=1 default=null pk=0",
+     "caller_session_id TEXT notnull=0 default=null pk=0",
+     "session_id TEXT notnull=0 default=null pk=0",
+     "parent_run_id TEXT notnull=0 default=null pk=0",
+     "status TEXT notnull=1 default=null pk=0",
+     "duration_ms INTEGER notnull=0 default=null pk=0",
+     "tokens_in INTEGER notnull=0 default=null pk=0",
+     "tokens_out INTEGER notnull=0 default=null pk=0",
+     "args_digest TEXT notnull=1 default=null pk=0",
+     "args_summary TEXT notnull=1 default=null pk=0",
+     "request TEXT notnull=0 default=null pk=0",
+     "answer TEXT notnull=0 default=null pk=0",
+     "output TEXT notnull=0 default=null pk=0",
+     "error TEXT notnull=0 default=null pk=0",
+     "created_at INTEGER notnull=1 default=null pk=0"
+    ],
+    "rows": []
+   },
    "project_consents": {
     "columns": [
      "from_project_id TEXT notnull=1 default=null pk=1",
@@ -2123,7 +2123,7 @@
      "starred INTEGER notnull=1 default=0 pk=0",
      "turn_by TEXT notnull=0 default=null pk=0",
      "turn_by_seq INTEGER notnull=0 default=null pk=0",
-     "addon_id TEXT notnull=0 default=null pk=0"
+     "miniapp_id TEXT notnull=0 default=null pk=0"
     ],
     "rows": [
      {
@@ -2167,7 +2167,7 @@
       "starred": 0,
       "turn_by": null,
       "turn_by_seq": null,
-      "addon_id": null
+      "miniapp_id": null
      },
      {
       "id": "s1",
@@ -2210,7 +2210,7 @@
       "starred": 0,
       "turn_by": null,
       "turn_by_seq": null,
-      "addon_id": null
+      "miniapp_id": null
      },
      {
       "id": "s2",
@@ -2253,7 +2253,7 @@
       "starred": 0,
       "turn_by": null,
       "turn_by_seq": null,
-      "addon_id": null
+      "miniapp_id": null
      }
     ]
    },

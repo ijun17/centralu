@@ -359,7 +359,7 @@ export class SessionEvents {
       const refused = stillAllowed?.()
       if (refused) throw rpcError(refused)
     }
-    const asked = this.turnHooks.added(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text, () => rpcError('Stopped before it was sent.'))
+    const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : from ? 'mail' : 'person', text, () => rpcError('Stopped before it was sent.'))
     const added = asked ? await asked : ''
     await this.awake(sessionId, allowed, (m, h) => {
       const seq = this.host.store.messages.nextSeq(sessionId)

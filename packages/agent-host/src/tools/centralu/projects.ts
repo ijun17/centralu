@@ -75,7 +75,7 @@ export const PROJECTS = [
   }),
   command('projects', {
     name: 'set_project_trust',
-    about: "Trusts a project (its Centralu add-ons run, its settings apply) or takes trust away. The person approves a card first.",
+    about: "Trusts a project (its Centralu mini apps run, its settings apply) or takes trust away. The person approves a card first.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
     run: ({ project, trusted }, ctx) => flowAnswer(ctx.trust.projectTrust(ctx.sessionId, project, trusted, ctx.signal)),
@@ -125,8 +125,8 @@ export const PROJECT_TRUST_TEXTS = {
   },
   projectUnreachable: (label) => `The machine of ${label} cannot be reached just now, so its trust is not changed from here; list_projects shows it as last known.`,
   alreadyTrusted: (label, trusted) => `${label} is already ${trusted ? 'trusted' : 'not trusted'}; nothing changed.`,
-  appsNotListed: (label) => `The Centralu add-ons of ${label} could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.`,
-  trusted: (label) => `${label} is trusted now: its Centralu add-ons may run and its settings apply.`,
+  appsNotListed: (label) => `The Centralu mini apps of ${label} could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.`,
+  trusted: (label) => `${label} is trusted now: its Centralu mini apps may run and its settings apply.`,
   untrusted: (label) =>
-    `${label} is not trusted now: its Centralu add-ons stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
+    `${label} is not trusted now: its Centralu mini apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
 } satisfies Partial<TrustTexts>

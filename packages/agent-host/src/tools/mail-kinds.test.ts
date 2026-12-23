@@ -333,7 +333,7 @@ describe('an app takes only an answer', () => {
     const task = w.mailbox.send(app, { to: B, text: 'Merge #77.', needsReply: true })
     for (const kind of ['note', 'ask'] as const) {
       expect((await w.tool('b', 'reply', { mailId: task.id, kind, text: 'Started' })).text).toBe(
-        'Not sent: the Centralu add-on takes no mail, so only an answer goes to it. To ask something first, ask the person: mail(action="send", args={to: "person", kind: "ask", text: "…"}).',
+        'Not sent: the Centralu mini app takes no mail, so only an answer goes to it. To ask something first, ask the person: mail(action="send", args={to: "person", kind: "ask", text: "…"}).',
       )
     }
     expect((await w.tool('b', 'reply', { mailId: task.id, kind: 'answer', text: 'Merged' })).isError).toBeFalsy()

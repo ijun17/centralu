@@ -1384,8 +1384,8 @@ describe('v33/v35 migration — the trust column, and only projects that existed
   })
 })
 
-describe('the answers to add-ons an earlier build stored', () => {
-  it("go with their project; a user-folder add-on's stay", () => {
+describe('the answers to mini apps an earlier build stored', () => {
+  it("go with their project; a user-folder mini app's stay", () => {
     const s = new Store()
     const db = (s as unknown as { db: Database.Database }).db
     s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })

@@ -15,9 +15,9 @@ import type {
   ExternalApps,
   InlineViews,
   ViewHost,
-} from '../addons/port.js'
-import type { AppsAcrossDoor, HostApps, Reports } from '../addons/port.js'
-import type { UsedIn } from '../addons/used-in/port.js'
+} from '../miniapps/port.js'
+import type { AppsAcrossDoor, HostApps, Reports } from '../miniapps/port.js'
+import type { UsedIn } from '../miniapps/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'

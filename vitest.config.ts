@@ -2,13 +2,13 @@ import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 import { readFileSync, statSync } from 'node:fs'
 import { aliases } from './tooling/aliases.js'
-import { ADDON_RUNTIME } from './tooling/modules.js'
+import { MINIAPP_RUNTIME } from './tooling/modules.js'
 import { defaultLimit, SLOW } from './tooling/test-timing.js'
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 const EXCLUDE = ['**/node_modules/**', 'spike/**', 'e2e/**']
-const APP_RUNTIME = ADDON_RUNTIME.map((folder) => `${folder}**/*.test.ts`)
+const APP_RUNTIME = MINIAPP_RUNTIME.map((folder) => `${folder}**/*.test.ts`)
 
 function listedTests(text: string): string[] {
   const files = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
@@ -19,7 +19,7 @@ function listedTests(text: string): string[] {
 }
 const LISTED = process.env.CC_TEST_FILES ? listedTests(readFileSync(process.env.CC_TEST_FILES, 'utf8')) : null
 delete process.env.CC_TEST_FILES
-const listed = (inAppRuntime: boolean) => (LISTED ?? []).filter((f) => ADDON_RUNTIME.some((folder) => f.startsWith(folder)) === inAppRuntime)
+const listed = (inAppRuntime: boolean) => (LISTED ?? []).filter((f) => MINIAPP_RUNTIME.some((folder) => f.startsWith(folder)) === inAppRuntime)
 
 export default defineConfig({
   resolve: {

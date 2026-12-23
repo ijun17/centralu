@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectAddon } from './appKeys.js'
+import type { ProjectMiniapp } from './appKeys.js'
 import { UNTRUSTED_REASON, appStatus, buildCatalog, viewMustClose } from './app-catalog.js'
 
-const info = (appId: string, over: Partial<ProjectAddon> = {}): ProjectAddon => ({
+const info = (appId: string, over: Partial<ProjectMiniapp> = {}): ProjectMiniapp => ({
   appId, projectId: 'p1', dir: `/x/${appId}`, name: `App ${appId}`, version: '1', description: null, home: null,
   trusted: true, status: 'stopped', error: null, warnings: [], ...over,
 })
@@ -22,7 +22,7 @@ describe('the registry', () => {
 
 describe('an app waiting on review (#1172)', () => {
   it('reads as never enabled only for an import not enabled yet; changed after enabling, or held with no import mark, it needs review', () => {
-    const reason = 'This add-on changed what it runs or what it uses since you enabled it. Review it and enable it again'
+    const reason = 'This mini app changed what it runs or what it uses since you enabled it. Review it and enable it again'
     expect(appStatus(info('a', { status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: null } }))).toMatchObject({ label: 'Not enabled', runnable: false })
     expect(appStatus(info('a', { status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: 2 }, error: reason }))).toMatchObject({ label: 'Needs review', reason })
     expect(appStatus(info('a', { status: 'unconfirmed', error: reason }))).toMatchObject({ label: 'Needs review', reason, runnable: false })
@@ -70,14 +70,14 @@ describe('the rule for reading status', () => {
   it('an app turned off on its computer (#1938) reads Off when that is what stops it, and cannot be opened', () => {
     expect(appStatus(info('a', { status: 'stopped', off: true }))).toEqual({
       label: 'Off',
-      reason: 'It is turned off on this computer, so it does not start here. Turn it on in Settings → Add-ons.',
+      reason: 'It is turned off on this computer, so it does not start here. Turn it on in Settings → Mini apps.',
       runnable: false,
       tone: 'quiet',
     })
     const remote = info('board', { projectId: 'm1.p1', machine: 'm1', status: 'stopped', off: true })
     expect(buildCatalog([remote], { m1: { name: 'Studio' } }).external[0]?.status).toMatchObject({
       label: 'Off',
-      reason: 'It is turned off on Studio, so it does not start there. Turn it on in Settings → Add-ons.',
+      reason: 'It is turned off on Studio, so it does not start there. Turn it on in Settings → Mini apps.',
       runnable: false,
     })
     expect(appStatus(info('a', { status: 'stopped', off: false }))).toMatchObject({ label: 'Stopped', runnable: true })

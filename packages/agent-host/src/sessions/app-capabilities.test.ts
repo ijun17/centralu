@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP_CALL, type PermissionPreset, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../addons/runtime/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld

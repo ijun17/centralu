@@ -61,7 +61,7 @@ describe('the external app list', () => {
     expect(useStore.getState().externalApps[0]?.status).toBe('running')
   })
 
-  it('leaves out an add-on outside any project, which only a linked machine on an older build still lists', async () => {
+  it('leaves out a mini app outside any project, which only a linked machine on an older build still lists', async () => {
     const mock = new MockPlatform()
     const old = { ...appInfo('timer', { machine: 'm1' }), projectId: null }
     mock.externalAppList = [appInfo('notes'), old]
@@ -450,14 +450,14 @@ describe('an orphaned in-conversation view is remembered only while its close is
   })
 })
 
-describe('changing the projects an add-on is used in (#2868)', () => {
-  it('shows the new list, and names the add-on in the toast when the host refuses', async () => {
+describe('changing the projects a mini app is used in (#2868)', () => {
+  it('shows the new list, and names the mini app in the toast when the host refuses', async () => {
     const mock = new MockPlatform()
     mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1'] })]
     await useStore.getState().attach(mock)
     await useStore.getState().setUsedIn('p1', 'board', ['p1', 'p2'])
     await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
-    vi.spyOn(mock.addons, 'setUsedIn').mockRejectedValue(new Error('the machine is not reachable right now'))
+    vi.spyOn(mock.miniapps, 'setUsedIn').mockRejectedValue(new Error('the machine is not reachable right now'))
     await useStore.getState().setUsedIn('p1', 'board', [])
     expect(useStore.getState().toast).toBe('Could not change where Project board is used: the machine is not reachable right now')
     await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
@@ -467,7 +467,7 @@ describe('changing the projects an add-on is used in (#2868)', () => {
     const mock = new MockPlatform()
     mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1', 'p2'] }), appInfo('notes', { usedIn: ['p1'] })]
     await useStore.getState().attach(mock)
-    vi.spyOn(mock.addons, 'setUsedIn').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(mock.miniapps, 'setUsedIn').mockReturnValue(new Promise(() => {}))
     void useStore.getState().setUsedIn('p1', 'board', ['p2'])
     expect(useStore.getState().externalApps.map((a) => a.usedIn)).toEqual([['p2'], ['p1']])
   })

@@ -6,28 +6,28 @@ import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call } from '../kernel/call-shape.js'
-import type { NotAttachable } from '../addons/port.js'
+import type { NotAttachable } from '../miniapps/port.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 
-const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('addon', action, args)
+const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('miniapp', action, args)
 
-async function findApps(args: { words?: string | string[]; addon?: string }, ctx: ToolContext): Promise<ToolOutput> {
+async function findApps(args: { words?: string | string[]; miniapp?: string }, ctx: ToolContext): Promise<ToolOutput> {
   if (wordsTooLong(args.words)) return wordsRefused('listed')
   const words = givenWords(args.words)
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const own = live?.current() ?? []
-  if (args.addon) {
-    const reached = ctx.appsModule.namedApp(own, args.addon) ?? (await attached(args.addon, ctx))
+  if (args.miniapp) {
+    const reached = ctx.appsModule.namedApp(own, args.miniapp) ?? (await attached(args.miniapp, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
-    if (!entry || !live) return unusable('found', args.addon, reached, ctx)
+    if (!entry || !live) return unusable('found', args.miniapp, reached, ctx)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
-    const here = ctx.appsModule.namedApp(own, args.addon) ? ' (this project)' : ''
+    const here = ctx.appsModule.namedApp(own, args.miniapp) ? ' (this project)' : ''
     return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
-      next: `${appCall('call', { addon: entry.name, tool: help ? 'help' : '…' })}.`,
+      next: `${appCall('call', { miniapp: entry.name, tool: help ? 'help' : '…' })}.`,
     })
   }
   const more = await ctx.apps.find(ctx.sessionId, words)
@@ -39,8 +39,8 @@ async function findApps(args: { words?: string | string[]; addon?: string }, ctx
   const listed = find(words, rows, (r) => [r.name, r.what, r.where])
   const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${ctx.appsModule.appsNotAsked(m.why)}.`) : [more.error]
   const [first] = listed
-  if (!first) return toolDone(['No Centralu add-on matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
-  return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { addon: first.name })} lists its tools.` })
+  if (!first) return toolDone(['No Centralu mini app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
+  return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { miniapp: first.name })} lists its tools.` })
 }
 
 function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
@@ -48,7 +48,7 @@ function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
     case 'off':
       return ctx.appsModule.offRefusal(n.ref)
     case 'own':
-      return `${n.ref} is this project's own Centralu add-on; it is attached already when the project is trusted.`
+      return `${n.ref} is this project's own Centralu mini app; it is attached already when the project is trusted.`
     case 'untrusted':
       return `${n.ref} is in a project the person has not trusted, so it does not run.`
     case 'cannotRun':
@@ -72,19 +72,19 @@ async function unusable(verb: string, app: string, reached: { error: string } | 
   const more = await ctx.apps.find(ctx.sessionId)
   const names = [...(ctx.apps.live(ctx.sessionId)?.current() ?? []).map((a) => a.name), ...(more.ok ? more.apps.map((a) => a.ref) : [])]
   const like = find(app, names, (n) => [n])
-  return toolRefusal(verb, `no Centralu add-on is named ${trustedJsonText(app)}.${like.length ? ` Centralu add-ons with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
+  return toolRefusal(verb, `no Centralu mini app is named ${trustedJsonText(app)}.${like.length ? ` Centralu mini apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 
 const stillRunningText = (waitMs: number, app: string, runId: string, runStatusTool: string) =>
   `This call is still running (past ${Math.round(waitMs / 1000)} s). Run id: ${runId}\n` +
-  `The call has not stopped and carries on. Do not call it again: ${appCall('call', { addon: app, tool: runStatusTool, input: { run_id: runId } })} gives its result.`
+  `The call has not stopped and carries on. Do not call it again: ${appCall('call', { miniapp: app, tool: runStatusTool, input: { run_id: runId } })} gives its result.`
 
-async function callApp(args: { addon: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
+async function callApp(args: { miniapp: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
-  const reached = ctx.appsModule.namedApp(live?.current() ?? [], args.addon) ?? (await attached(args.addon, ctx))
+  const reached = ctx.appsModule.namedApp(live?.current() ?? [], args.miniapp) ?? (await attached(args.miniapp, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
-  if (!entry || !live) return unusable('called', args.addon, reached, ctx)
+  if (!entry || !live) return unusable('called', args.miniapp, reached, ctx)
   const out = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
   const runId = out.structuredContent?.status === 'running' ? out.structuredContent.runId : undefined
   const still = typeof runId === 'string' && ctx.waitMs ? stillRunningText(ctx.waitMs, entry.name, runId, ctx.appsModule.RUN_STATUS_TOOL) : null
@@ -104,7 +104,7 @@ function checkedText(c: AppChecked): string {
     ...problems.map(line),
     ...(warnings.length ? [`${counted(warnings.length, 'warning')}:`, ...warnings.map(line)] : []),
     problems.length
-      ? `Next: fix them (${appCall('guide')} has the rules a Centralu add-on follows) and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
+      ? `Next: fix them (${appCall('guide')} has the rules a Centralu mini app follows) and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
       : 'Next: tell the person in one line what changed.',
   ].join('\n')
 }
@@ -112,29 +112,29 @@ function checkedText(c: AppChecked): string {
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: 'the Centralu add-ons you can use.',
-    args: z.object({ words: findWords().optional(), addon: z.string().optional().describe("one Centralu add-on's name, as find lists it: its tools and their arguments") }),
+    summary: 'the Centralu mini apps you can use.',
+    args: z.object({ words: findWords().optional(), miniapp: z.string().optional().describe("one Centralu mini app's name, as find lists it: its tools and their arguments") }),
     run: (a, ctx) => findApps(a, ctx),
   }),
   action({
     name: 'call',
-    summary: "run one of an add-on's tools.",
-    args: z.object({ addon: z.string().describe("the Centralu add-on's name, as find lists it"), tool: z.string().describe("the tool's name, as find {addon} lists it"), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
-    example: { addon: 'project-board', tool: 'help', input: {} },
+    summary: "run one of a mini app's tools.",
+    args: z.object({ miniapp: z.string().describe("the Centralu mini app's name, as find lists it"), tool: z.string().describe("the tool's name, as find {miniapp} lists it"), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
+    example: { miniapp: 'project-board', tool: 'help', input: {} },
     run: (a, ctx) => callApp(a, ctx),
   }),
   action({
     name: 'guide',
-    summary: 'how to build or change an add-on.',
+    summary: 'how to build or change a mini app.',
     args: z.object({}),
     run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.appsModule.appPlaces()) }),
   }),
   action({
     name: 'check',
-    summary: 'restart an add-on and report its problems.',
-    args: z.object({ addon: z.string().optional().describe('the Centralu add-on; the one in this folder if left out') }),
+    summary: 'restart a mini app and report its problems.',
+    args: z.object({ miniapp: z.string().optional().describe('the Centralu mini app; the one in this folder if left out') }),
     run: async (a, ctx) => {
-      const r = await ctx.apps.check(ctx.sessionId, a.addon)
+      const r = await ctx.apps.check(ctx.sessionId, a.miniapp)
       if (r.ok) return { text: checkedText(r.checked) }
       return toolRefusal('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
     },
@@ -142,10 +142,10 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 ]
 
 export const APP_TOOL: ToolSpec<ToolContext> = {
-  name: 'addon',
-  title: 'use and build Centralu add-ons',
+  name: 'miniapp',
+  title: 'use and build Centralu mini apps',
   purpose:
-    'Use this for Centralu add-ons: programs that run inside Centralu, with tools agents call and screens the person uses. ' +
-    'Before doing by hand what a Centralu add-on may do (pull requests, CI, merges, releases), look for one with find.',
+    'Use this for Centralu mini apps: programs that run inside Centralu, with tools agents call and screens the person uses. ' +
+    'Before doing by hand what a mini app may do (pull requests, CI, merges, releases), look for one with find.',
   actions: ACTIONS,
 }

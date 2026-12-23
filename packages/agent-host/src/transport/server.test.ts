@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
-import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_ADDON_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
+import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
 import { deriveHttpSecret, sameSecret, secretError, type HttpRoute } from './http.js'
 import { bridgeToken } from './bridge-token.js'
@@ -1520,7 +1520,7 @@ describe('a dev browser tab the person trusted (dev-tabs.ts)', () => {
   })
 })
 
-describe('the add-on names beside the app names (#2868)', () => {
+describe('the mini app names beside the app names (#2868)', () => {
   const changed: NormalizedEvent = { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' }
   const greeted = async (port: number, hello: object) => {
     const c = connect(port)
@@ -1533,18 +1533,18 @@ describe('the add-on names beside the app names (#2868)', () => {
 
   it('sends an event once to each window, live and replayed, under the name that window knows', async () => {
     const { server, port } = await start()
-    const newer = await greeted(port, { shows: [SHOWS_ADDON_NAMES] })
+    const newer = await greeted(port, { shows: [SHOWS_MINIAPP_NAMES] })
     const older = await greeted(port, {})
-    expect(newer.frames[0]).toMatchObject({ kind: 'hello_ok', addonNames: true })
+    expect(newer.frames[0]).toMatchObject({ kind: 'hello_ok', miniappNames: true })
 
     server.broadcast(changed)
     server.broadcast(ev('after'))
     for (const c of [newer, older]) await c.wait(() => events(c).length >= 2)
-    expect(events(newer)).toEqual([{ ...changed, type: 'addon_state_changed' }, ev('after')])
+    expect(events(newer)).toEqual([{ ...changed, type: 'miniapp_state_changed' }, ev('after')])
     expect(events(older)).toEqual([changed, ev('after')])
 
     const streamEpoch = server.streamEpoch
-    const newerAgain = await greeted(port, { shows: [SHOWS_ADDON_NAMES], afterSeq: 0, streamEpoch })
+    const newerAgain = await greeted(port, { shows: [SHOWS_MINIAPP_NAMES], afterSeq: 0, streamEpoch })
     const olderAgain = await greeted(port, { afterSeq: 0, streamEpoch })
     for (const c of [newerAgain, olderAgain]) await c.wait(() => events(c).length >= 2)
     expect(events(newerAgain)).toEqual(events(newer))
@@ -1560,11 +1560,11 @@ describe('the add-on names beside the app names (#2868)', () => {
     })
     const full = await greeted(port, {})
     await rpcCall(full, 'a', 'apps.remove', {})
-    await rpcCall(full, 'b', 'addons.remove', {})
+    await rpcCall(full, 'b', 'miniapps.remove', {})
     expect(called).toEqual(['apps.remove', 'apps.remove'])
 
     const limited = await greeted(port, { token: limitedToken(TOKEN) })
-    const [old, renamed] = [await rpcCall(limited, 'c', 'apps.remove', {}), await rpcCall(limited, 'd', 'addons.remove', {})]
+    const [old, renamed] = [await rpcCall(limited, 'c', 'apps.remove', {}), await rpcCall(limited, 'd', 'miniapps.remove', {})]
     expect(old.ok).toBe(false)
     expect(renamed.error).toEqual(old.error)
     expect(called).toHaveLength(2)

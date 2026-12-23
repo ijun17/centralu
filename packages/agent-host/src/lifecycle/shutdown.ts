@@ -27,7 +27,7 @@ export type HostParts = {
 
 export function stopPlan(p: HostParts): Step[] {
   const steps: Step[] = []
-  steps.push({ name: 'handing the open add-on views over', run: p.handOverViews })
+  steps.push({ name: 'handing the open mini app views over', run: p.handOverViews })
   steps.push({ name: 'listing the terminals and commands an update ends', run: p.recordEnded })
   steps.push(
     { name: 'ending the terminals', run: () => p.terminals.disposeAll() },
@@ -45,14 +45,14 @@ export function stopPlan(p: HostParts): Step[] {
   steps.push(
     { name: 'the linked machines', run: () => p.links.stop() },
     {
-      name: 'add-on processes and sessions',
+      name: 'mini app processes and sessions',
       run: () => both(() => p.apps.dispose(), () => p.sessions.disposeAll()),
     },
-    { name: 'add-on change signals', run: () => p.appChanges.dispose() },
+    { name: 'mini app change signals', run: () => p.appChanges.dispose() },
     { name: 'the themes watcher', run: () => p.themes.close() },
     { name: 'the reports watcher', run: () => p.reports.close() },
-    { name: 'add-on views in conversations', run: () => p.inlineViews.dispose() },
-    { name: 'add-on views', run: () => p.views.dispose() },
+    { name: 'mini app views in conversations', run: () => p.inlineViews.dispose() },
+    { name: 'mini app views', run: () => p.views.dispose() },
     { name: 'the process stops still running', run: () => p.stops.settled() },
     { name: 'the server', run: () => p.server.close() },
     { name: 'the store', run: () => p.store.close() },

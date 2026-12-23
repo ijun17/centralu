@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { OriginPorts, type PortBook } from '../../packages/agent-host/src/addons/views/origin-ports.js'
-import { ViewHost, type ViewSource } from '../../packages/agent-host/src/addons/views/view-host.js'
+import { OriginPorts, type PortBook } from '../../packages/agent-host/src/miniapps/views/origin-ports.js'
+import { ViewHost, type ViewSource } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
 
 export type ViewServer = { views: ViewHost; port: number; close(): Promise<void> }

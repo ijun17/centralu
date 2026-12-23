@@ -10,7 +10,7 @@ export function windowAround(body: string, query: string, radius: number): strin
   return (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '')
 }
 
-const MESSAGE_MARK = /^\[(?:agent|person|predecessor|person, to the predecessor|(?:session|add-on) "(?:[^"\\]|\\.)*")\]/
+const MESSAGE_MARK = /^\[(?:agent|person|predecessor|person, to the predecessor|(?:session|mini app) "(?:[^"\\]|\\.)*")\]/
 
 export function windowAroundLines(context: string, query: string, radius: number): string {
   const text = context

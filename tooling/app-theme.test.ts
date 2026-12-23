@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CENTRALU_SOURCES, STYLE_SOURCES, readHostStyles } from '../packages/ui/src/features/addon-frame/hostStyles.js'
+import { CENTRALU_SOURCES, STYLE_SOURCES, readHostStyles } from '../packages/ui/src/features/miniapp-frame/hostStyles.js'
 
 const css = readFileSync(new URL('../packages/ui/src/styles/index.css', import.meta.url), 'utf8')
 const declared = new Map<string, string>()

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
-import type { ProjectAddon } from '../../../store/appKeys.js'
+import type { ProjectMiniapp } from '../../../store/appKeys.js'
 import type { AppState } from '../../../store/store.js'
 import { buildCatalog } from '../../../store/app-catalog.js'
 
@@ -18,8 +18,8 @@ beforeEach(() => {
   state = {}
 })
 
-function app(over: Partial<ProjectAddon> = {}) {
-  const info = { appId: 'x', projectId: 'p1', name: 'X', status: 'stopped', ...over } as ProjectAddon
+function app(over: Partial<ProjectMiniapp> = {}) {
+  const info = { appId: 'x', projectId: 'p1', name: 'X', status: 'stopped', ...over } as ProjectMiniapp
   return buildCatalog([info]).external[0]!
 }
 
@@ -37,7 +37,7 @@ describe('an app row says "asks you" for its own sessions only (#1143 U6)', () =
   })
 })
 
-describe("an add-on's own icon (#2868)", () => {
+describe("a mini app's own icon (#2868)", () => {
   const icon = { mime: 'image/png', data: 'iVBORw0KGgo=' }
 
   it('stands on its row as an image, and the generic icon stands there without one', () => {

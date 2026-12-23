@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { SessionEvents } from './port.js'
-import { AddonStartTexts, type AddonStartTextsHost } from './addon-start-texts.js'
+import { MiniappStartTexts, type MiniappStartTextsHost } from './miniapp-start-texts.js'
 import type { SessionAssistant } from './assistant/port.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { AgentTools } from './ports.js'
@@ -11,7 +11,7 @@ import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { AppAccess, AppCallTexts, AppRef, AppSessionKey, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../addons/port.js'
+import type { AppAccess, AppCallTexts, AppRef, AppSessionKey, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../miniapps/port.js'
 import { later } from '../kernel/later.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
@@ -20,10 +20,10 @@ import type { SessionsModules } from './other-modules.js'
 
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
-const onlyAddonKey = (sessionId: string) => `only_addon:${sessionId}`
-const OnlyAddon = z.object({ projectId: z.string().nullable(), appId: z.string() })
+const onlyMiniappKey = (sessionId: string) => `only_miniapp:${sessionId}`
+const OnlyMiniapp = z.object({ projectId: z.string().nullable(), appId: z.string() })
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & AddonStartTextsHost
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost
 
 export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
@@ -39,10 +39,10 @@ export class SessionAppWiring {
     private readonly own: () => SessionAppWiringOwn,
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {
-    this.startTexts = new AddonStartTexts(host)
+    this.startTexts = new MiniappStartTexts(host)
   }
 
-  readonly startTexts: AddonStartTexts
+  readonly startTexts: MiniappStartTexts
   appsHub: SessionAppsHub | null = null
   appAccess: AppAccess | null = null
 
@@ -61,7 +61,7 @@ export class SessionAppWiring {
     }
   }
 
-  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's add-on notices")
+  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's mini app notices")
   readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
 
   async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
@@ -76,7 +76,7 @@ export class SessionAppWiring {
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
     await hub.opts.linked?.refresh(m.id, this.modules().apps.LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId }
-    if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this add-on')
+    if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this mini app')
     this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
@@ -123,7 +123,7 @@ export class SessionAppWiring {
       if (this.host.meta.has(p.sessionId)) this.own().events.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
     rt.attachBrokerHost(this.brokerHost())
-    this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[add-ons] moving approved MCP servers into root add-ons failed: ${errorMessage(err)}`))
+    this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[mini apps] moving approved MCP servers into root mini apps failed: ${errorMessage(err)}`))
   }
 
   appReach(sessionId: string, ref: AppRef): AppReach {
@@ -170,17 +170,17 @@ export class SessionAppWiring {
   }
 
   private inheritedOnly(sessionId: string): AppRef | undefined {
-    return OnlyAddon.safeParse(tryParseJson(this.host.store.settings.appSetting(onlyAddonKey(sessionId)) ?? '')).data
+    return OnlyMiniapp.safeParse(tryParseJson(this.host.store.settings.appSetting(onlyMiniappKey(sessionId)) ?? '')).data
   }
 
   inheritOnly(sessionId: string, from: Readonly<SessionInfo> | undefined): void {
     const only = from && this.keyOf(from).only
-    if (only) this.host.store.settings.setAppSetting(onlyAddonKey(sessionId), JSON.stringify(only))
+    if (only) this.host.store.settings.setAppSetting(onlyMiniappKey(sessionId), JSON.stringify(only))
   }
 
   forgetStart(sessionId: string): void {
     this.startTexts.forget(sessionId)
-    this.host.store.settings.deleteAppSetting(onlyAddonKey(sessionId))
+    this.host.store.settings.deleteAppSetting(onlyMiniappKey(sessionId))
   }
 
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {

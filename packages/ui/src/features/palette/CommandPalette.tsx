@@ -273,9 +273,9 @@ export function CommandPalette() {
               aria-controls={listId}
               aria-autocomplete="list"
               aria-activedescendant={items[cursor] ? optionId(cursor) : undefined}
-              aria-label="Search sessions, projects, add-ons, messages"
+              aria-label="Search sessions, projects, mini apps, messages"
               className="w-full border-b border-line bg-transparent px-4 py-3 text-md text-ink placeholder:text-ink-faint focus:outline-none"
-              placeholder="Search sessions, projects, add-ons, messages"
+              placeholder="Search sessions, projects, mini apps, messages"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
@@ -307,7 +307,7 @@ export function CommandPalette() {
                             : item.kind === 'message'
                               ? 'Chat'
                               : item.kind === 'app'
-                                ? 'Add-on'
+                                ? 'Mini app'
                                 : 'Action'}
                       </Badge>
                       <span className="truncate text-md text-ink">{item.label}</span>

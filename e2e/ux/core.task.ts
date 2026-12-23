@@ -375,11 +375,11 @@ const openedNotes = async (page: Page) => {
 
 uxTask({
   id: 'open-remote-app.mouse',
-  task: "Open an add-on that lives on another machine",
+  task: "Open a mini app that lives on another machine",
   path: 'mouse',
   access: 'discoverable',
   start: linkedMachine,
-  notes: ["Pressing the add-on's name, under its project; the machine badge beside the project opens Settings → Machines"],
+  notes: ["Pressing the mini app's name, under its project; the machine badge beside the project opens Settings → Machines"],
   run: async (u, page) => {
     await u.click((await notesRow(page)).locator('.truncate').first(), { label: 'app row "Notes"' })
   },
@@ -389,16 +389,16 @@ uxTask({
 
 uxTask({
   id: 'open-remote-app.palette',
-  task: 'Open an add-on that lives on another machine',
+  task: 'Open a mini app that lives on another machine',
   path: 'keyboard',
   access: 'shortcut',
-  notes: ["⌘K / Ctrl+K and the add-on's name: the palette lists add-ons (#529)"],
+  notes: ["⌘K / Ctrl+K and the mini app's name: the palette lists mini apps (#529)"],
   start: linkedMachine,
   run: async (u, page) => {
     await u.press('ControlOrMeta+k')
     await u.until('the palette', () => expect(page.getByTestId('palette-input')).toBeFocused())
     await u.type('notes')
-    await u.until('the add-on', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
+    await u.until('the mini app', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
     await u.press('Enter', { among: page.locator('[data-testid^="palette-item-"]') })
   },
   goal: openedNotes,

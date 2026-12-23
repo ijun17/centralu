@@ -34,7 +34,7 @@ export function reachCardsTests(): void {
       })
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
       await expect(card).toBeVisible()
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the add-on "Board" from "toolkit"?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit"?')
       await expect(card.getByTestId('approve-allow')).toContainText('Allow once')
       await expect(card.getByTestId('approve-always')).toContainText('Always for this pair')
       await expect(card.getByTestId('approve-deny')).toContainText('Deny')
@@ -64,13 +64,13 @@ export function reachCardsTests(): void {
         })
       await ask('xp-u', false)
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the add-on "Board" from "toolkit" (not trusted)?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit" (not trusted)?')
       await expect(card.getByTestId('approval-untrusted')).toContainText('You have not trusted toolkit.')
       await page.keyboard.press('n')
       await expect(card).toHaveCount(0)
 
       await ask('xp-t', true)
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the add-on "Board" from "toolkit"?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit"?')
       await expect(card.getByTestId('approval-untrusted')).toHaveCount(0)
     })
 
@@ -89,7 +89,7 @@ export function reachCardsTests(): void {
         },
       })
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the add-on "Board" from "cc" on "Windows PC"?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "cc" on "Windows PC"?')
       await expect(card.getByTestId('approve-always')).toHaveCount(0)
       await expect(card).toContainText('Nothing is remembered for a project on another machine')
       await page.keyboard.press('a')

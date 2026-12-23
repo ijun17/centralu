@@ -21,7 +21,7 @@ export function UsedInLine({ app, usedIn }: { app: ExternalCatalogApp; usedIn: r
   return (
     <div
       className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted"
-      title="The add-on can add to what agents read in these projects, and read their sessions. Agents can call its tools from any project while the list is not empty."
+      title="The mini app can add to what agents read in these projects, and read their sessions. Agents can call its tools from any project while the list is not empty."
       data-testid="external-app-used-in"
     >
       <span>Used in</span>

@@ -5,7 +5,7 @@ import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import type { TestHost } from '../test-host.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { APP_NAMES_PREFIX } from '../addons/addons.test-helpers.js'
+import { APP_NAMES_PREFIX } from '../miniapps/miniapps.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -30,7 +30,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const sent = adapter.handleOf(orc.id)!.sent
     expect(sent[0]).toBe(`${LINE}\n\nwhat is on the board?`)
     expect(sent[1]).toBe('and now?')
-    expect(SESSION_TEXTS.rootApps).toContain('addon(action="find")')
+    expect(SESSION_TEXTS.rootApps).toContain('miniapp(action="find")')
     const said = store.messages.loadMessages(orc.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)
     expect(said).toEqual(['what is on the board?', 'and now?'])
   })

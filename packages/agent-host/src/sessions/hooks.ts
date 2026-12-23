@@ -3,17 +3,17 @@ import type { HookPoint, SessionInfo, ToolName } from '@cc/protocol'
 export type HookSession = { id: string | null; project: string | null; kind: SessionInfo['kind']; tool: ToolName | null }
 
 export type HookGiven = {
-  'session.start': { by: 'person' | 'agent' | 'addon'; askedBy: string | null; worktree: boolean; machine: string | null }
-  'turn.start': { source: 'person' | 'mail' | 'addon' | 'script' | 'centralu'; text: string }
+  'session.start': { by: 'person' | 'agent' | 'miniapp'; askedBy: string | null; worktree: boolean; machine: string | null }
+  'turn.start': { source: 'person' | 'mail' | 'miniapp' | 'script' | 'centralu'; text: string }
   compact: { phase: 'filling' | 'done'; percent: number | null }
 }
 
-export type HookPart = { addon: string; name: string; text: string }
+export type HookPart = { miniapp: string; name: string; text: string }
 export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: string[] }
 
 export type HookPort = <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P]) => Promise<HookAnswer> | null
 
-export type AddonHookPort = { readonly fire: HookPort; readonly isOn: (point: HookPoint, addon: string, project: string | null) => boolean }
+export type MiniappHookPort = { readonly fire: HookPort; readonly isOn: (point: HookPoint, miniapp: string, project: string | null) => boolean }
 
 export const hookSession = (m: Pick<SessionInfo, 'id' | 'projectId' | 'kind' | 'tool'>): HookSession => ({ id: m.id, project: m.projectId, kind: m.kind, tool: m.tool })
 

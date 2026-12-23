@@ -14,7 +14,7 @@ test('an untouched project starts empty, sidebar dragging adds its sessions, and
   await page.getByTestId('project-header-alpha').click()
   await expect(page.getByTestId('project-view-name')).toHaveText('alpha')
   expect(await panels(page)).toEqual([])
-  await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and add-ons here from the sidebar")
+  await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and mini apps here from the sidebar")
   await expect(page.getByTestId('project-empty-new-session')).toHaveCount(0)
   await addSessionPanels(page, [a, b])
   expect(await panels(page)).toEqual([`session:${a}`, `session:${b}`])
@@ -195,7 +195,7 @@ test('changing the text size leaves the panels in the columns they stand in, nev
 test('a project without sessions explains sidebar dragging and offers a new session', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   await page.getByTestId('project-header-alpha').click()
-  await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and add-ons here from the sidebar")
+  await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and mini apps here from the sidebar")
   await expect(page.getByTestId('project-empty')).not.toContainText('evidence panel')
   await page.getByTestId('project-empty-new-session').click()
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()

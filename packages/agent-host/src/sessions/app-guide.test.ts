@@ -70,7 +70,7 @@ describe('the guide', () => {
   it('says where an app is made from: the template folder, into a project or as a root app', () => {
     const making = (guide().split('\n- Making one: ')[1] ?? '').split('\n- ')[0]!.replace(/\s+/g, ' ')
     expect(making).toBe(
-      "copy the add-on template (/opt/centralu/app-template) to .centralu/addons/<id>/ in a project; for an add-on of its own, make a project named <id> (create_project) and copy the template's files to its root. Then replace {{ADDON_ID}}, {{ADDON_NAME}} and {{ADDON_DESCRIPTION}} in its files and run addon check.",
+      "copy the mini app template (/opt/centralu/app-template) to .centralu/miniapps/<id>/ in a project; for a mini app of its own, make a project named <id> (create_project) and copy the template's files to its root. Then replace {{MINIAPP_ID}}, {{MINIAPP_NAME}} and {{MINIAPP_DESCRIPTION}} in its files and run miniapp check.",
     )
   })
 })

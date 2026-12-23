@@ -1,7 +1,7 @@
 import type { MachineInfo } from '@cc/protocol'
 import type { MailPort } from '../mail/port.js'
 import { bodyRefusal } from '../mail/mail.test-helpers.js'
-import { TOOL_APPS } from '../addons/addons.test-helpers.js'
+import { TOOL_APPS } from '../miniapps/miniapps.test-helpers.js'
 import { osOf } from '../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'

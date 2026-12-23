@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os'
 import { inflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
-import { APP_CHANGE_WINDOW_MS, broadcastAppChanges, broadcastAppRuns } from '../packages/agent-host/src/addons/rpc/addon-change-events.js'
-import { openHomeView } from '../packages/agent-host/src/addons/views/addon-home-view.js'
-import { storeRunLedger } from '../packages/agent-host/src/addons/addon-run-ledger.js'
+import { APP_CHANGE_WINDOW_MS, broadcastAppChanges, broadcastAppRuns } from '../packages/agent-host/src/miniapps/rpc/miniapp-change-events.js'
+import { openHomeView } from '../packages/agent-host/src/miniapps/views/miniapp-home-view.js'
+import { storeRunLedger } from '../packages/agent-host/src/miniapps/miniapp-run-ledger.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../packages/agent-host/src/tools/app-call-texts.js'
-import { runtimeViewSource } from '../packages/agent-host/src/addons/views/addon-view-source.js'
-import { ExternalApps, type AppRef } from '../packages/agent-host/src/addons/runtime/runtime.js'
-import { appTemplateDir } from '../packages/agent-host/src/addons/found/discovery.js'
-import { scaffoldApp } from '../packages/agent-host/src/addons/runtime/addon-template.test-helpers.js'
+import { runtimeViewSource } from '../packages/agent-host/src/miniapps/views/miniapp-view-source.js'
+import { ExternalApps, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { appTemplateDir } from '../packages/agent-host/src/miniapps/found/discovery.js'
+import { scaffoldApp } from '../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
 import { Store } from '../packages/agent-host/src/dev-services/store.js'
-import { attachInlineViews } from '../packages/agent-host/src/addons/views/inline-views.js'
-import { SessionAppsHub } from '../packages/agent-host/src/addons/reach/session-addons.js'
+import { attachInlineViews } from '../packages/agent-host/src/miniapps/views/inline-views.js'
+import { SessionAppsHub } from '../packages/agent-host/src/miniapps/reach/session-miniapps.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 import { startViewServer } from './fixtures/view-server.js'
@@ -40,7 +40,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   mkdirSync(dataRoot)
   mkdirSync(join(projRoot, '.centralu', 'apps'), { recursive: true })
   const dir = join(projRoot, '.centralu', 'apps', APP)
-  scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter add-on' })
+  scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter mini app' })
   if (opts.unannotatedShow) {
     const file = join(dir, 'server.mjs')
     const line = '      annotations: { readOnlyHint: true },\n'
@@ -58,7 +58,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   }))
 `
     writeFileSync(file, src.replace(end, tool + end))
-    const mf = join(dir, 'centralu.addon.json')
+    const mf = join(dir, 'centralu.miniapp.json')
     writeFileSync(mf, JSON.stringify({ ...JSON.parse(readFileSync(mf, 'utf8')), uses: { agent: true } }, null, 2))
   }
 

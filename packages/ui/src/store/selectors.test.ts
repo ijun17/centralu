@@ -63,7 +63,7 @@ describe('evidenceProjectOf', () => {
     expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p2', sessions, externalApps: [] })).toBe('p2')
   })
 
-  it("is no project for a root add-on's project, with or without one of its sessions focused (#2880)", () => {
+  it("is no project for a root mini app's project, with or without one of its sessions focused (#2880)", () => {
     const externalApps = [{ projectId: 'p1', appId: 'board', root: true }, { projectId: 'p2', appId: 'notes' }] as never
     expect(evidenceProjectOf({ focusedSessionId: 's1', focusedProjectId: 'p2', sessions, externalApps })).toBe(null)
     expect(evidenceProjectOf({ focusedSessionId: null, focusedProjectId: 'p1', sessions, externalApps })).toBe(null)

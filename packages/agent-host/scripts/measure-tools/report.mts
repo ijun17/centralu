@@ -113,7 +113,7 @@ export function printSummary(s: Summary, log: (line: string) => void = console.l
       const results = Object.entries(r.resultChars ?? {}).map(([n, c]) => `${n.replace(/^mcp__centralu__/, '')} ${k(c)}`).join(', ')
       log(
         `${pad(r.step, 22)}${pad(r.event.slice(0, 43), 44)}${part(r)}${chars}` +
-          `${r.appLoaded?.length ? `  add-on tools loaded: ${r.appLoaded.join(',')}` : ''}${results ? `  results: ${results}` : ''}`,
+          `${r.appLoaded?.length ? `  mini app tools loaded: ${r.appLoaded.join(',')}` : ''}${results ? `  results: ${results}` : ''}`,
       )
     }
   }

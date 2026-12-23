@@ -28,8 +28,8 @@ export const AppUses = z.object({
 })
 export type AppUses = z.infer<typeof AppUses>
 
-export const AddonIcon = z.object({ mime: z.string(), data: z.string() })
-export type AddonIcon = z.infer<typeof AddonIcon>
+export const MiniappIcon = z.object({ mime: z.string(), data: z.string() })
+export type MiniappIcon = z.infer<typeof MiniappIcon>
 
 export const ExternalAppInfo = z.object({
   appId: AppId,
@@ -52,7 +52,7 @@ export const ExternalAppInfo = z.object({
   machine: z.string().nullable().optional(),
   imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
   span: GridSpan.optional(),
-  icon: AddonIcon.optional(),
+  icon: MiniappIcon.optional(),
   off: z.boolean().optional(),
   usedIn: z.array(z.string()).optional(),
   root: z.boolean().optional(),
@@ -145,7 +145,7 @@ export function usesLines(uses: AppUses): string[] {
   if (uses.agent === true) out.push('Run your default agent in a new session')
   else if (Array.isArray(uses.agent) && uses.agent.length)
     out.push(`Run your agent in a new session: ${uses.agent.join(', ')}`)
-  if (uses.apps?.length) out.push(`Call other add-ons: ${uses.apps.join(', ')}`)
+  if (uses.apps?.length) out.push(`Call other mini apps: ${uses.apps.join(', ')}`)
   if (uses.host?.length)
     out.push(`Read Centralu data: ${uses.host.map((name) => HOST_DATA_WORDS[name] ?? name).join('; ')}`)
   if (uses.background) out.push(`Keep running in the background while busy: ${uses.background}`)

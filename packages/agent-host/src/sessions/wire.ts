@@ -11,7 +11,7 @@ import type { Later } from '../kernel/later.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsTexts } from './local-ports.js'
 import { wire as wireRemote, type LinkedSessions, type SessionRemote } from './remote/index.js'
-import type { AgentTools, AddonHookPort, AppsPort, HookPort, SessionReads, SessionsPort, ToolsHost, ToolsOwn } from './ports.js'
+import type { AgentTools, MiniappHookPort, AppsPort, HookPort, SessionReads, SessionsPort, ToolsHost, ToolsOwn } from './ports.js'
 import { SessionStarts } from './session-start.js'
 import type { SessionsModules } from './other-modules.js'
 import { SessionEvents } from './session-events.js'
@@ -70,7 +70,7 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
     reader: Later<LinkedSessions>
     machineList: Later<() => MachineInfo[]>
     versions: Later<InstalledVersions>
-    hooks: Later<AddonHookPort>
+    hooks: Later<MiniappHookPort>
   }
   sleepAfterMs?: string
 }
@@ -139,7 +139,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     endpoint: deps.endpoint,
     versions: deps.late.versions,
     hook: ((point, session, given) => deps.late.hooks.peek()?.fire(point, session, given) ?? null) satisfies HookPort,
-    hookOn: ((point, addon, project) => deps.late.hooks.peek()?.isOn(point, addon, project) ?? false) satisfies AddonHookPort['isOn'],
+    hookOn: ((point, miniapp, project) => deps.late.hooks.peek()?.isOn(point, miniapp, project) ?? false) satisfies MiniappHookPort['isOn'],
     linkedReader: () => deps.late.reader.peek() ?? null,
     machineList: () => deps.late.machineList.peek()?.() ?? [],
   }

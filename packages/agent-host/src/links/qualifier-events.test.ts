@@ -23,7 +23,7 @@ describe('a linked machine\'s events about itself', () => {
   })
 })
 
-describe("a linked machine's add-on", () => {
+describe("a linked machine's mini app", () => {
   it('names the projects it is used in as that machine\'s, and says nothing of them for a host that does not', () => {
     const q = new Qualifier('m1', 1)
     expect(q.app({ appId: 'memory', projectId: 'p1', usedIn: ['p1', 'p2'] })).toEqual({ appId: 'memory', projectId: 'm1.p1', usedIn: ['m1.p1', 'm1.p2'], machine: 'm1' })

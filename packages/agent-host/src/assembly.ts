@@ -14,7 +14,7 @@ import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
-import { hostLater, wireAddons, wireHost, type HostDeps } from './wire-host.js'
+import { hostLater, wireMiniapps, wireHost, type HostDeps } from './wire-host.js'
 
 export type AssembleDeps = {
   store: Store
@@ -62,7 +62,7 @@ export function assemble(deps: AssembleDeps) {
     data: mgr.appsModule.sessions,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
-  wireAddons(mgr, apps, late)
+  wireMiniapps(mgr, apps, late)
   const reports = mgr.appsModule.reports({
     dataRoot: deps.dataRoot,
     links: store.reportLinks,

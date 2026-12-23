@@ -10,7 +10,7 @@ const FIRST_LINE_CHARS = 100
 export function partyText(address: string, ops: MailView): string {
   if (isPerson(address)) return 'the person'
   if (address === CENTRALU) return 'Centralu'
-  if (senderKind(address) === 'app') return `the add-on ${appName(address, ops)}`
+  if (senderKind(address) === 'app') return `the mini app ${appName(address, ops)}`
   const p = ops.party(address)
   return p ? sessionLabel(p) : address
 }
@@ -67,7 +67,7 @@ function headOf(i: ReaderMail, ops: MailView): string {
   if (m.sender === ops.me) return `[Centralu] Your mail to ${to ? partyText(to, ops) : 'nobody'}${m.needsReply ? `, which ${stateWords(i, ops).replace(/^, /, '')}` : ''}. Id: ${m.id}`
   const app = senderKind(m.sender) === 'app'
   const agent = senderKind(m.sender) === 'session' && !isPerson(m.sender)
-  const named = app ? `the add-on ${appName(m.sender, ops)}` : partyText(m.sender, ops)
+  const named = app ? `the mini app ${appName(m.sender, ops)}` : partyText(m.sender, ops)
   if (!i.row) return `[Centralu] Mail from ${agent ? `agent ${named}` : named}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
   const kind = mailKind(i)
   const said = m.replyTo === null ? undefined : ops.message(m.replyTo)
@@ -91,7 +91,7 @@ export function choicesText(choices: readonly string[]): string {
 }
 
 function askLine(m: MailRow): string {
-  if (senderKind(m.sender) === 'app') return 'The Centralu add-on takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.'
+  if (senderKind(m.sender) === 'app') return 'The Centralu mini app takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.'
   return 'Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.'
 }
 

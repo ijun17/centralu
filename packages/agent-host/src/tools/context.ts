@@ -1,5 +1,5 @@
 import type { MachineInfo } from '@cc/protocol'
-import type { HostApps } from '../addons/port.js'
+import type { HostApps } from '../miniapps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
 import type { HostMachines } from '../machines/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'

@@ -138,7 +138,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
     await askAssistant()
 
     const names = servedTools('assistant').map((t) => t.name)
-    expect(names).toEqual(['mail', 'sessions', 'addon', 'centralu'])
+    expect(names).toEqual(['mail', 'sessions', 'miniapp', 'centralu'])
 
     const asked = []
     for (const name of names) {

@@ -51,26 +51,26 @@ describe.each([
     expect(summary('centralu', 'mail', { action: 'help' }).centralu).toEqual({ tool: 'mail' })
   })
 
-  it("an add-on's call through `addon` names the add-on and its tool, titled by its input; an app- server's or another server's tool is not marked", () => {
-    const call = summary('centralu', 'addon', { action: 'call', args: { addon: 'board', tool: 'list_items', input: { status: 'open' } } })
+  it("a mini app's call through `miniapp` names the mini app and its tool, titled by its input; an app- server's or another server's tool is not marked", () => {
+    const call = summary('centralu', 'miniapp', { action: 'call', args: { miniapp: 'board', tool: 'list_items', input: { status: 'open' } } })
     expect(call.centralu).toEqual({ tool: 'list_items', app: 'board' })
     expect(call.title).toBe('{"status":"open"}')
-    expect(summary('centralu', 'addon', { action: 'call', args: {} }).centralu).toEqual({ tool: 'addon', label: 'Called an add-on' })
-    expect(summary('centralu', 'addon', { action: 'find' })).toMatchObject({ centralu: { tool: 'addon', label: 'Looked for add-ons' }, title: 'Looked for add-ons' })
-    expect(summary('centralu', 'addon', { action: 'find', args: { addon: 'board' } })).toMatchObject({ centralu: { tool: 'addon', label: 'Looked for add-ons' }, title: 'board' })
+    expect(summary('centralu', 'miniapp', { action: 'call', args: {} }).centralu).toEqual({ tool: 'miniapp', label: 'Called a mini app' })
+    expect(summary('centralu', 'miniapp', { action: 'find' })).toMatchObject({ centralu: { tool: 'miniapp', label: 'Looked for mini apps' }, title: 'Looked for mini apps' })
+    expect(summary('centralu', 'miniapp', { action: 'find', args: { miniapp: 'board' } })).toMatchObject({ centralu: { tool: 'miniapp', label: 'Looked for mini apps' }, title: 'board' })
     expect(summary('app-board', 'list_items', {}).centralu).toBeUndefined()
   })
 
   it('reads a call recorded under the old name `app` as the same call', () => {
     for (const input of [{ action: 'call', args: { app: 'board', tool: 'list_items' } }, { action: 'find', args: { app: 'board' } }, { action: 'check', args: { app: 'board' } }, { action: 'guide' }]) {
-      const args = input.args && Object.fromEntries(Object.entries(input.args).map(([k, v]) => [k === 'app' ? 'addon' : k, v]))
+      const args = input.args && Object.fromEntries(Object.entries(input.args).map(([k, v]) => [k === 'app' ? 'miniapp' : k, v]))
       const old = summary('centralu', 'app', input)
-      const now = summary('centralu', 'addon', { ...input, ...(args ? { args } : {}) })
+      const now = summary('centralu', 'miniapp', { ...input, ...(args ? { args } : {}) })
       expect(old.centralu, input.action).toEqual(now.centralu)
     }
     expect(summary('centralu', 'app', { action: 'find', args: { app: 'board' } }).title).toBe('board')
-    expect(summary('centralu', 'centralu', { action: 'restart_addon', args: { addon: 'board' } }).centralu).toEqual({ tool: 'restart_addon', label: 'Restarted an add-on' })
-    expect(summary('centralu', 'centralu', { action: 'restart_app', args: { app: 'board' } }).centralu).toEqual({ tool: 'restart_addon', label: 'Restarted an add-on' })
+    expect(summary('centralu', 'centralu', { action: 'restart_miniapp', args: { miniapp: 'board' } }).centralu).toEqual({ tool: 'restart_miniapp', label: 'Restarted a mini app' })
+    expect(summary('centralu', 'centralu', { action: 'restart_app', args: { app: 'board' } }).centralu).toEqual({ tool: 'restart_miniapp', label: 'Restarted a mini app' })
   })
 
   it("does not mark another server's tool", () => {
@@ -98,8 +98,8 @@ describe('reading a mark (#730)', () => {
     expect(toolCallLine(toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'write the parser' } }))).toBe('Started a session: write the parser')
     expect(toolCallLine(toolSummary('mcp__centralu__mail', { action: 'read' }))).toBe('Read mail')
     expect(toolCallLine(toolSummary('Bash', { command: 'ls' }))).toBe('ls')
-    expect(toolCallLine(toolSummary('mcp__centralu__find_apps', {}))).toBe('Find add-ons')
-    expect(toolCallLine(toolSummary('mcp__centralu__addon', { action: 'help' }))).toBe('Add-on')
+    expect(toolCallLine(toolSummary('mcp__centralu__find_apps', {}))).toBe('Find mini apps')
+    expect(toolCallLine(toolSummary('mcp__centralu__miniapp', { action: 'help' }))).toBe('Mini app')
   })
 })
 

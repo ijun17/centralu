@@ -1,9 +1,0 @@
-{
-  "manifestVersion": 1,
-  "id": "{{ADDON_ID}}",
-  "name": "{{ADDON_NAME}}",
-  "version": "0.1.0",
-  "description": "{{ADDON_DESCRIPTION}}",
-  "server": { "command": "node", "args": ["--enable-source-maps", "server.mjs"] },
-  "home": "show"
-}

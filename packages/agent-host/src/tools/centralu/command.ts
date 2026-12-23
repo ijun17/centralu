@@ -7,7 +7,7 @@ import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
-export const AREAS = ['updates', 'projects', 'sessions', 'archive', 'machines', 'addons', 'preferences', 'limits', 'reports'] as const
+export const AREAS = ['updates', 'projects', 'sessions', 'archive', 'machines', 'miniapps', 'preferences', 'limits', 'reports'] as const
 export type Area = (typeof AREAS)[number]
 
 export type CommandSpec = ActionSpec<ToolContext> & { area: Area; asks?: (args: unknown) => string | null }

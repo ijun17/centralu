@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ExternalAppInfo, SessionInfo } from '@cc/protocol/client'
 import { AppReachMock } from './app-reach.js'
 
-describe("the mock's answer to whether a session can use an add-on", () => {
-  it('gives the Assistant the root add-ons only, and a project session those of its project', async () => {
+describe("the mock's answer to whether a session can use a mini app", () => {
+  it('gives the Assistant the root mini apps only, and a project session those of its project', async () => {
     const app = (appId: string, root: boolean) => ({ appId, projectId: 'p1', root, status: 'running' }) as ExternalAppInfo
     const sessions = new Map([
       ['assistant', { kind: 'orchestrator', projectId: null } as SessionInfo],

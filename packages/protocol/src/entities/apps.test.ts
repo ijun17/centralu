@@ -18,7 +18,7 @@ const ASKED: Required<AppUses> = {
 
 const can = (uses: AppUses) => appCanLines(usesLines(uses))
 
-describe('what an add-on may ask for', () => {
+describe('what a mini app may ask for', () => {
   it.each(HookPoint.options)('names the hook point %s', (point) => {
     expect(can({ hooks: { [point]: 'on_hook' } })).toEqual([HOOK_LINES[point]])
   })

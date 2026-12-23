@@ -86,6 +86,6 @@ describe('names on every line of a card', () => {
   })
 
   it('names a name with nothing left of it', () => {
-    expect(render({ kind: 'project_access', from: { id: 'a', name: '\u200d' }, to: { id: 'b', name: 'kit' }, text: 'go' }).text).toContain('Let "(no name)" use add-ons from "kit"?')
+    expect(render({ kind: 'project_access', from: { id: 'a', name: '\u200d' }, to: { id: 'b', name: 'kit' }, text: 'go' }).text).toContain('Let "(no name)" use mini apps from "kit"?')
   })
 })

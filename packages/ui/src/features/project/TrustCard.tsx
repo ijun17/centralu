@@ -15,7 +15,7 @@ export const trustCardIds = (testId: string): TrustCardIds => ({
   app: (key) => `${testId}-app-${key}`,
 })
 
-export const UNTRUSTED_OFF = "its sessions can't start and its add-ons don't run"
+export const UNTRUSTED_OFF = "its sessions can't start and its mini apps don't run"
 
 export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; onAnswer: (trust: boolean) => void; ids: TrustCardIds }) {
   const apps = useProjectApps(project.id)
@@ -23,15 +23,15 @@ export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; on
     <div className="rounded-md border border-line bg-surface-raised px-2.5 py-2" role="group" aria-label={`Trust ${project.name}?`} data-testid={ids.card}>
       <p className="text-sm text-ink">Trust this project?</p>
       <p className="mt-1 text-xs leading-body text-ink-muted">
-        Trusting lets this project&apos;s sessions start, with its settings, and its add-ons run. Until then {UNTRUSTED_OFF}. Trust it only if
+        Trusting lets this project&apos;s sessions start, with its settings, and its mini apps run. Until then {UNTRUSTED_OFF}. Trust it only if
         you trust the code in this folder.
       </p>
       {apps.length > 0 && (
         <>
           <p className="mt-2 text-xs leading-body text-ink-muted" data-testid={ids.title}>
-            {apps.length === 1 ? 'Its add-on:' : `Its ${apps.length} add-ons:`}
+            {apps.length === 1 ? 'Its mini app:' : `Its ${apps.length} mini apps:`}
           </p>
-          <ul className="mt-1 max-h-48 space-y-2 overflow-y-auto pr-1" data-testid={ids.apps} aria-label={`Add-ons of ${project.name}`} tabIndex={0}>
+          <ul className="mt-1 max-h-48 space-y-2 overflow-y-auto pr-1" data-testid={ids.apps} aria-label={`Mini apps of ${project.name}`} tabIndex={0}>
             {apps.map((a) => {
               const can = appCanLines(a.info.uses ? usesLines(a.info.uses) : [])
               const description = (a.info.description ?? '').trim()
@@ -41,7 +41,7 @@ export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; on
                   {description && <p className="whitespace-pre-wrap break-words text-ink-muted" data-testid="trust-card-app-description">{description}</p>}
                   {a.info.root && (
                     <p className="text-ink-muted" data-testid="trust-ask-app-reach">
-                      This project is this add-on: the Assistant and your other projects can use it.
+                      This project is this mini app: the Assistant and your other projects can use it.
                     </p>
                   )}
                   <ul className="text-ink-faint" data-testid="trust-ask-app-uses">

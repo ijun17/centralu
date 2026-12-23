@@ -2,7 +2,7 @@ import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { ExternalAppStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { AddonIcon } from '../../../components/AddonIcon.jsx'
+import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
@@ -70,7 +70,7 @@ export function AppRow({
         className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
       >
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <AddonIcon addon={app.info} />
+          <MiniappIcon miniapp={app.info} />
         </span>
         <span className="truncate">{app.title}</span>
         {hint && (

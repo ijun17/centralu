@@ -16,7 +16,7 @@ export class AppVersionsMock {
     restoreVersion: async ({ appId, projectId, id }) => {
       const v = this.appVersions.get(appKeyOf(projectId, appId))
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
-      if (!a || v?.kind !== 'snapshots') throw new Error("A project add-on's versions are its git history; restore it with git")
+      if (!a || v?.kind !== 'snapshots') throw new Error("A project mini app's versions are its git history; restore it with git")
       if (!v.snapshots.some((s) => s.id === id)) throw new Error('That version is no longer kept')
       if (!v.snapshots.some((s) => s.current)) {
         v.snapshots.unshift({ id: `before-restore-${this.restoredVersions.length}`, at: this.clock.now(), files: 4, bytes: 2048, reason: 'before restore', current: false })

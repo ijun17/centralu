@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalAppInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { onExternalAppListChanged, storeRunLedger, ExternalApps, SECRETS_FILE } from './addons/addons.test-helpers.js'
-import type { AppRef } from './addons/port.js'
-import { PROJECT_APPS, plantApp, until } from './addons/runtime/test-helpers.js'
+import { onExternalAppListChanged, storeRunLedger, ExternalApps, SECRETS_FILE } from './miniapps/miniapps.test-helpers.js'
+import type { AppRef } from './miniapps/port.js'
+import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
 
-const APP = fileURLToPath(new URL('./addons/runtime/test-fixtures/env-app.mjs', import.meta.url))
+const APP = fileURLToPath(new URL('./miniapps/runtime/test-fixtures/env-app.mjs', import.meta.url))
 const VALUE = 'sk-live-6f1d2c9a8b7e'
 
 let root = ''
@@ -169,7 +169,7 @@ describe("an entered value becomes the app's environment on its next startup", (
   it('rejects an undeclared name and an empty value — the rejection message carries no value either', async () => {
     plant([])
     make()
-    await expect(setSecret('NOT_DECLARED', VALUE)).rejects.toThrow('This add-on does not declare a secret named NOT_DECLARED')
+    await expect(setSecret('NOT_DECLARED', VALUE)).rejects.toThrow('This mini app does not declare a secret named NOT_DECLARED')
     await expect(setSecret('API_KEY', '')).rejects.toThrow('Enter a value, or clear the secret instead')
     await expect(setSecret('API_KEY', 'abc')).rejects.toThrow('A secret needs at least 4 characters')
     await setSecret('API_KEY', 'abcd')
@@ -204,16 +204,16 @@ describe('the value is left nowhere inside the host', () => {
     const bundles = await until(() => rt.errors(ref).latest, (b) => !!b && b.stderr.some((l) => l.includes('about to fail')))
 
     const places: Record<string, string> = {
-      'add-on log': readFileSync(logFile, 'utf8'),
+      'mini app log': readFileSync(logFile, 'utf8'),
       'run records': JSON.stringify(await rpc('apps.runs', { appId: 'keys', projectId: 'p1', limit: 100 })),
       'error bundles': JSON.stringify(await rpc('apps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
-      'add-on list': JSON.stringify(await rpc('apps.list', {})),
+      'mini app list': JSON.stringify(await rpc('apps.list', {})),
       broadcasts: JSON.stringify(events) + JSON.stringify(changedRefs),
       'host console': consoleText.join('\n'),
       'setSecret reply': JSON.stringify(reply),
     }
     for (const [where, text] of Object.entries(places)) expect(text, where).not.toContain(VALUE)
-    expect(places['add-on log']).toContain('[redacted:API_KEY]')
+    expect(places['mini app log']).toContain('[redacted:API_KEY]')
     expect(places['run records']).toContain('[redacted:API_KEY]')
     expect(places['error bundles']).toContain('[redacted:API_KEY]')
 
@@ -233,14 +233,14 @@ describe('the value is left nowhere inside the host', () => {
     const places: Record<string, string> = {
       refusal: JSON.stringify(refused),
       'error bundles': JSON.stringify(await rpc('apps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
-      'add-on list': JSON.stringify(await rpc('apps.list', {})),
+      'mini app list': JSON.stringify(await rpc('apps.list', {})),
       check: check.text,
       broadcasts: JSON.stringify(events),
       'host console': consoleText.join('\n'),
     }
     for (const [where, text] of Object.entries(places)) expect(text, where).not.toContain(VALUE)
     expect(places['error bundles']).toContain('could not list tools with API_KEY=[redacted:API_KEY]')
-    expect(places['add-on list']).toContain('[redacted:API_KEY]')
+    expect(places['mini app list']).toContain('[redacted:API_KEY]')
     expect(places.check).toContain('[redacted:API_KEY]')
   })
   it('a check report quotes a failed screen read with the name of a secret, not its value', async () => {

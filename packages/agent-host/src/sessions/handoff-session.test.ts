@@ -104,7 +104,7 @@ describe('handoff_session (#694)', () => {
   it('called by its bare name, as the bridge can, is refused with the tools there are (#850)', async () => {
     const { target, orch } = await world('auto')
     expect(await mgr.assistantSlot.runCentraluTool(orch, 'handoff_session', { sessionId: target })).toEqual({
-      text: 'No tool "handoff_session" in Centralu. The tools you have: mail, sessions, addon, centralu.',
+      text: 'No tool "handoff_session" in Centralu. The tools you have: mail, sessions, miniapp, centralu.',
       isError: true,
     })
     expect(named('Long run')).toHaveLength(1)
@@ -281,7 +281,7 @@ describe('handoff_session (#694)', () => {
     const self = await handoff(orch, { sessionId: orch })
     expect(self.text).toContain('does not hand itself off')
     const app = (await mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
-    expect((await handoff(orch, { sessionId: app })).text).toContain("is not a project's ordinary session (a Centralu add-on's agents are not)")
+    expect((await handoff(orch, { sessionId: app })).text).toContain("is not a project's ordinary session (a Centralu mini app's agents are not)")
     expect((await handoff(orch, { sessionId: 'nobody' })).text).toBe('Not run: a session is named by its id, and no session you can see matches "nobody".')
     expect(mgr.table.listSessions()).toHaveLength(3)
   })

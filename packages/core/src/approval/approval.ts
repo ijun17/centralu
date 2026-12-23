@@ -33,7 +33,7 @@ export function suggestMatcher(command: string): string {
 export function projectAccessQuestion(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string {
   const named = d.to.machine ? `${quoted(d.to.name)} on ${quoted(d.to.machine)}` : quoted(d.to.name)
   const to = d.to.trusted === false ? `${named} (not trusted)` : named
-  return `Let ${quoted(d.from.name)} use ${d.app ? `the add-on ${quoted(d.app.name)} from ` : 'add-ons from '}${to}?`
+  return `Let ${quoted(d.from.name)} use ${d.app ? `the mini app ${quoted(d.app.name)} from ` : 'mini apps from '}${to}?`
 }
 
 function quoted(name: string): string {
@@ -51,7 +51,7 @@ export function projectAccessNotes(d: Extract<ApprovalDetail, { kind: 'project_a
       : `Always is remembered for ${cardName(d.from.name)} → ${cardName(d.to.name)}; revoke it in Settings.`,
     untrusted:
       d.to.trusted === false
-        ? `You have not trusted ${cardName(d.to.name)}. The session there reads none of its settings or instruction files and runs none of its add-ons, but it works on that project's files under your own permission settings.`
+        ? `You have not trusted ${cardName(d.to.name)}. The session there reads none of its settings or instruction files and runs none of its mini apps, but it works on that project's files under your own permission settings.`
         : null,
   }
 }

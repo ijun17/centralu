@@ -26,16 +26,16 @@ describe('find and help', () => {
   })
 
   it.each([
-    ['list_app_versions', 'list_addon_versions'],
-    ['restart_app', 'restart_addon'],
-    ['app_usage', 'addon_usage'],
+    ['list_app_versions', 'list_miniapp_versions'],
+    ['restart_app', 'restart_miniapp'],
+    ['app_usage', 'miniapp_usage'],
   ])('takes the old name %s with its argument `app` as %s, and lists only the new one', async (old, now) => {
     const asked: unknown[][] = []
     const answer = async (...a: unknown[]) => (asked.push(a), { ok: true, text: 'done' })
     const given = { appUpkeep: { versions: answer, restart: answer, usage: answer } }
     const byOldName = await run(given, old, { app: 'notes' })
     expect(byOldName).toEqual({ text: 'done' })
-    expect(byOldName).toEqual(await run(given, now, { addon: 'notes' }))
+    expect(byOldName).toEqual(await run(given, now, { miniapp: 'notes' }))
     expect(byOldName).toEqual(await run(given, now, { app: 'notes' }))
     expect(asked[0]).toContain('notes')
     expect(asked).toEqual([asked[0], asked[0], asked[0]])
@@ -44,7 +44,7 @@ describe('find and help', () => {
     expect(COMMAND_NAMES).not.toContain(old)
   })
 
-  it.each(['report', 'reports', 'document', 'publish', 'artifact', 'html', 'chart'])('finds list_reports first by %j, which once found only check_addon (#2948)', async (word) => {
+  it.each(['report', 'reports', 'document', 'publish', 'artifact', 'html', 'chart'])('finds list_reports first by %j, which once found only check_miniapp (#2948)', async (word) => {
     expect((await run({}, 'find', { words: [word] })).text).toMatch(/^\d+ commands? match(es)?:\n- list_reports: Lists the HTML reports here and on linked machines: title, file and date\./)
   })
 
@@ -109,7 +109,7 @@ describe('find and help', () => {
   })
 
   it.each([
-    ['remove_app', 'An add-on goes with its project'],
+    ['remove_app', 'A mini app goes with its project'],
     ['forget_app_answer', 'action="set_project_trust"'],
   ])('answers the retired %s with what to do instead, as an error, also in help', async (name, instead) => {
     for (const r of [await run({}, name), await run({}, 'help', { action: name })]) {

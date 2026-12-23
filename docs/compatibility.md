@@ -25,10 +25,10 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `MIN_SUPPORTED_VERSION` on (`git grep <name> <tag>`), and again when the change merges; each must handle the
   unknown-method error. The pull request says what an older peer sees; a retired event moves from the golden fixtures
   to the retired list beside them (`protocol.test.ts`).
-- **The add-on names** (`addons.*` methods and the `addon` events) stand beside the app names in one table,
-  `packages/protocol/src/addon-names.ts`. The host takes both method names and sends each connection one event name: the
-  add-on one when its hello `shows` says it knows it. A window uses the add-on names only on a host whose `hello_ok` has
-  `addonNames`; a linked machine is called by the app names. Guard: `protocol.test.ts`, `transport/server.test.ts`,
+- **The mini app names** (`miniapps.*` methods and the `miniapp` events) stand beside the app names in one table,
+  `packages/protocol/src/miniapp-names.ts`. The host takes both method names and sends each connection one event name: the
+  mini app one when its hello `shows` says it knows it. A window uses the mini app names only on a host whose `hello_ok` has
+  `miniappNames`; a linked machine is called by the app names. Guard: `protocol.test.ts`, `transport/server.test.ts`,
   `rpc-client.test.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
@@ -77,9 +77,9 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    expand step merges, and that pull request names it under **Planned, not built**. Guard: the same pinned list.
 3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
    every build that writes the old form alone may read the new form first. UNGUARDED.
-   The add-on names of step 86 are written by triggers on the old tables, so a build that knows only the old names
+   The mini app names of step 86 are written by triggers on the old tables, so a build that knows only the old names
    keeps both equal too. Guard: `store-step-86.test.ts`.
-   Write the old name; never write an `addon_` table or column directly. UNGUARDED.
+   Write the old name; never write a `miniapp_` table or column directly. UNGUARDED.
    The folders `app-data`, `app-logs` and `app-versions` keep their old names until the contract step renames them.
    UNGUARDED.
 4. **`minReader`.** A breaking step raises `min_reader_version` to its own version, or to the lower version it names
@@ -123,12 +123,12 @@ processes):
   `current` names. `current` is replaced only by a rename, after the old one became `previous`, the rollback target;
   one installer runs at a time (`install.lock`). Guard: `machines/install.test.ts`, `links/tunnel.test.ts`.
 
-## Add-on manifests
+## Mini app manifests
 
 - **The older names are still read**: `centralu.app.json`, the folder `.centralu/apps/`, `uses.apps`, and the
-  `CENTRALU_APP_*` variables an add-on's server starts with. Where an add-on has both, the add-on name wins:
-  `centralu.addon.json`, `.centralu/addons/`, `uses.addons`. An add-on that has to run on an older Centralu too keeps
-  the older names. Guard: `manifest.test.ts`, `discovery.test.ts`, `addons/runtime/lifecycle.test.ts`.
+  `CENTRALU_APP_*` variables a mini app's server starts with. Where a mini app has both, the mini app name wins:
+  `centralu.miniapp.json`, `.centralu/miniapps/`, `uses.miniapps`. A mini app that has to run on an older Centralu too keeps
+  the older names. Guard: `manifest.test.ts`, `discovery.test.ts`, `miniapps/runtime/lifecycle.test.ts`.
 - `manifestVersion` must be `1`; any other value is refused with "update Centralu". An unknown manifest field is a
   warning, so an older Centralu reads what it knows. A change of meaning goes through `manifestVersion`, never through
   a new field. Guard: `manifest.test.ts` checks the behavior; the policy is UNGUARDED.
@@ -155,5 +155,5 @@ use a `store.before-<step>.db.partial` file: it is not whole.
 5. Rename the copy you chose to `store.db`. Leave any other copy where it is.
 6. Start Centralu. Turn "Automatic updates" back on only when you want the newer version again.
 
-The copy holds nothing from after the update. Files outside the store (attachments, add-ons' data, worktrees) are not
+The copy holds nothing from after the update. Files outside the store (attachments, mini apps' data, worktrees) are not
 copied and stay as they are.

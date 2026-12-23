@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
-import { addonCommandName, type ToolOutput } from '../adapters/contract/tool-contract.js'
+import { miniappCommandName, type ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, argsObject, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { asked, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
-import { ADDONS } from './centralu/apps.js'
+import { MINIAPPS } from './centralu/apps.js'
 import { ARCHIVE } from './centralu/archive.js'
 import { AREAS, type CommandSpec } from './centralu/command.js'
 import { LIMITS } from './centralu/limits.js'
@@ -20,14 +20,14 @@ import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
-export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...REPORTS, ...ADDONS, ...PREFERENCES, ...LIMITS]
+export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...REPORTS, ...MINIAPPS, ...PREFERENCES, ...LIMITS]
 export const COMMAND_NAMES: readonly string[] = COMMANDS.map((c) => c.name)
 
 const SPEC: ToolSpec<ToolContext> = {
   name: 'centralu',
   title: 'manage Centralu',
   purpose:
-    "Use this to manage Centralu: updates, projects, sessions' names, stars and the archive, linked machines, add-ons' versions and runs, preferences and limits.",
+    "Use this to manage Centralu: updates, projects, sessions' names, stars and archive, linked machines, mini apps' versions and runs, preferences and limits.",
   actions: COMMANDS,
 }
 
@@ -68,8 +68,8 @@ function ownedElsewhere(words: string | readonly string[]): string[] {
 }
 
 const GONE: Record<string, string> = {
-  remove_app: "An add-on goes with its project, which only the person deletes, from its menu in the sidebar. An add-on inside a project goes when its folder there is deleted.",
-  forget_app_answer: `No answers to add-ons are kept: what an add-on declares runs while its project is trusted. Next: ${centraluCall('set_project_trust', { project: FILL, trusted: false })} stops a project's add-ons.`,
+  remove_app: "A mini app goes with its project, which only the person deletes, from its menu in the sidebar. A mini app inside a project goes when its folder there is deleted.",
+  forget_app_answer: `No answers to mini apps are kept: what a mini app declares runs while its project is trusted. Next: ${centraluCall('set_project_trust', { project: FILL, trusted: false })} stops a project's mini apps.`,
 }
 
 function noCommand(name: string): ToolOutput {
@@ -99,7 +99,7 @@ function help(args: unknown): ToolOutput {
   const read = z.object({ area: z.string().optional(), action: z.string().optional() }).safeParse(argsObject(args))
   const { area, action } = read.success ? read.data : {}
   if (action) {
-    const c = commandNamed(action.trim()) ?? commandNamed(addonCommandName(action.trim()))
+    const c = commandNamed(action.trim()) ?? commandNamed(miniappCommandName(action.trim()))
     return c ? { text: usage('centralu', c) } : noCommand(action.trim())
   }
   if (area) {
@@ -121,7 +121,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (name === 'help') return help(args)
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
   if (!commandNamed(name)) {
-    const renamed = addonCommandName(name)
+    const renamed = miniappCommandName(name)
     if (commandNamed(renamed)) return runCentralu(ctx, renamed, args)
     return noCommand(name)
   }

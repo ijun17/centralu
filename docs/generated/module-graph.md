@@ -9,15 +9,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| addons/hooks | addons/used-in | 1 |
-| addons/hooks | apps | 1 |
-| addons/hooks | base/lifecycle | 1 |
-| addons/hooks | sessions | 3 |
-| addons/resources | addons/used-in | 2 |
-| addons/used-in | base/kernel | 2 |
-| addons/used-in | base/store | 1 |
-| apps | addons/resources | 7 |
-| apps | addons/used-in | 4 |
 | apps | base/agents | 7 |
 | apps | base/kernel | 36 |
 | apps | base/lifecycle | 10 |
@@ -26,11 +17,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | base/store | 6 |
 | apps | base/transport | 5 |
 | apps | mail | 3 |
+| apps | miniapps/resources | 7 |
+| apps | miniapps/used-in | 4 |
 | apps | projects | 5 |
 | apps | projects/workspace | 1 |
 | apps | sessions | 2 |
 | apps | window | 2 |
-| assembly | addons/hooks | 1 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
 | assembly | base/kernel | 4 |
@@ -42,6 +34,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | machines | 1 |
 | assembly | mail | 1 |
 | assembly | mcp | 3 |
+| assembly | miniapps/hooks | 1 |
 | assembly | preferences | 1 |
 | assembly | projects | 1 |
 | assembly | sessions | 2 |
@@ -114,6 +107,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | sessions/handoff | 2 |
 | mcp | updates | 2 |
 | mcp | usage | 1 |
+| miniapps/hooks | apps | 1 |
+| miniapps/hooks | base/lifecycle | 1 |
+| miniapps/hooks | miniapps/used-in | 1 |
+| miniapps/hooks | sessions | 3 |
+| miniapps/resources | miniapps/used-in | 2 |
+| miniapps/used-in | base/kernel | 2 |
+| miniapps/used-in | base/store | 1 |
 | preferences | base/agents | 1 |
 | preferences | base/kernel | 6 |
 | preferences | base/link | 2 |
@@ -239,7 +239,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/store | 4 |
 | usage | sessions | 1 |
 | usage | window | 1 |
-| window | addons/used-in | 1 |
 | window | apps | 2 |
 | window | base/agents | 6 |
 | window | base/kernel | 8 |
@@ -251,6 +250,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | machines | 2 |
 | window | mail | 2 |
 | window | mcp | 1 |
+| window | miniapps/used-in | 1 |
 | window | preferences | 3 |
 | window | projects | 2 |
 | window | sessions | 4 |
@@ -311,10 +311,6 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| addons/resources | addons/resources port | 3 |
-| addons/resources port | addons/resources | 5 |
-| addons/used-in | addons/used-in port | 2 |
-| addons/used-in port | addons/used-in | 1 |
 | apps | apps port | 3 |
 | apps | mail port | 3 |
 | apps | projects port | 5 |
@@ -370,6 +366,10 @@ other's port is no cycle.
 | mcp | sessions/handoff port | 2 |
 | mcp | updates port | 2 |
 | mcp | usage | 1 |
+| miniapps/resources | miniapps/resources port | 3 |
+| miniapps/resources port | miniapps/resources | 5 |
+| miniapps/used-in | miniapps/used-in port | 2 |
+| miniapps/used-in port | miniapps/used-in | 1 |
 | preferences | machines port | 1 |
 | preferences | preferences port | 1 |
 | preferences | sessions port | 1 |

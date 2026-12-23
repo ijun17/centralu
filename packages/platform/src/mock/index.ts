@@ -108,7 +108,7 @@ export class MockPlatform implements Platform {
     ...this.appSettingsMock.apps,
     ...this.appVersionsMock.apps,
   }
-  readonly addons = this.appSettingsMock.addons
+  readonly miniapps = this.appSettingsMock.miniapps
   readonly appViews = this.appsMock.appViews
   readonly projects: HostCalls['projects'] = {
     ...this.projectsMock.projects,

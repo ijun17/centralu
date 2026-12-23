@@ -64,6 +64,6 @@ Every preset is checked (`packages/ui/src/app/theme.test.ts`). For a custom them
 - A default writes nothing on the root, so the stylesheet's own values show.
 - The terminal follows the code font. The line height leaves views with fixed rows alone.
 
-## Add-ons
+## Mini apps
 
-Add-on views get the theme, the fonts and the line height too, and every change reaches an open view without a reload.
+Mini app views get the theme, the fonts and the line height too, and every change reaches an open view without a reload.

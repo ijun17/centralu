@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { registerInlineFrame, useStore, type InlineView as InlineViewState } from '../../store/store.js'
 import { useExternalApp } from '../../store/app-catalog.js'
-import { AppFrame, type AppFrameHandle } from '../addon-frame/AddonFrame.jsx'
-import { useMessageAsk } from '../pinned-addon/useMessageAsk.js'
-import { UpdatedCue } from '../pinned-addon/UpdatedCue.jsx'
-import { AddonIcon } from '../../components/AddonIcon.jsx'
+import { AppFrame, type AppFrameHandle } from '../miniapp-frame/MiniappFrame.jsx'
+import { useMessageAsk } from '../pinned-miniapp/useMessageAsk.js'
+import { UpdatedCue } from '../pinned-miniapp/UpdatedCue.jsx'
+import { MiniappIcon } from '../../components/MiniappIcon.jsx'
 import { Button } from '../../components/Button.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
@@ -64,7 +64,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
     >
       <div className="flex items-center gap-2 px-2.5 py-1 text-xs">
         <span className="shrink-0 text-ink-faint">
-          <AddonIcon addon={app?.info} size={12} />
+          <MiniappIcon miniapp={app?.info} size={12} />
         </span>
         <span className="truncate text-ink-muted" data-testid="inline-view-title">
           {title}
@@ -76,7 +76,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             size="sm"
             className="shrink-0"
             onClick={() => void reload(sessionId, callId)}
-            title="The add-on now runs new code. It changed several times in a row, so this view was not reopened on its own"
+            title="The mini app now runs new code. It changed several times in a row, so this view was not reopened on its own"
             data-testid="inline-view-stale"
           >
             Changed · Reload
@@ -139,7 +139,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
                 {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
               </p>
             )}
-            <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the add-on&apos;s message, not as yours.</p>
+            <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the mini app&apos;s message, not as yours.</p>
           </InlineConfirm>
         )}
       </div>
@@ -188,7 +188,7 @@ function Placeholder({
       )}
       {canOpen && (
         <Button variant="ghost" size="md" className="shrink-0" onClick={onOpen} data-testid="inline-view-open-app">
-          Open add-on
+          Open mini app
         </Button>
       )}
     </div>

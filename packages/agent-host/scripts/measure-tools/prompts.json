@@ -17,14 +17,14 @@
     {
       "id": "centralu-howto",
       "role": "session",
-      "prompt": "How do I let my other Centralu projects use an add-on from this project?",
-      "expect": ["addon.guide"]
+      "prompt": "How do I let my other Centralu projects use a mini app from this project?",
+      "expect": ["miniapp.guide"]
     },
     {
       "id": "centralu-howto-2",
       "role": "session",
       "prompt": "What does the Speed option under the input box in Centralu do? Only explain it.",
-      "expect": ["addon.guide"]
+      "expect": ["miniapp.guide"]
     },
     {
       "id": "ask-project",
@@ -35,20 +35,20 @@
     {
       "id": "open-app",
       "role": "session",
-      "prompt": "One of my other Centralu projects is a counter add-on. What number is it showing now?",
-      "expect": ["addon.find", "addon.call"]
+      "prompt": "One of my other Centralu projects is a counter mini app. What number is it showing now?",
+      "expect": ["miniapp.find", "miniapp.call"]
     },
     {
       "id": "open-app-named",
       "role": "session",
-      "prompt": "Use the counter add-on from the {other} project to tell me its current number.",
-      "expect": ["addon.find", "addon.call"]
+      "prompt": "Use the counter mini app from the {other} project to tell me its current number.",
+      "expect": ["miniapp.find", "miniapp.call"]
     },
     {
       "id": "open-app-list",
       "role": "session",
-      "prompt": "Which add-ons from my other Centralu projects could this session use?",
-      "expect": ["addon.find"]
+      "prompt": "Which mini apps from my other Centralu projects could this session use?",
+      "expect": ["miniapp.find"]
     },
     {
       "id": "no-tool",

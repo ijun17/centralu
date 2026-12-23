@@ -145,7 +145,7 @@ const SKIP: Record<string, string> = {
   ...skipped('destructive, or writes outside the temporary store', [
     'agents.archiveIfAtRest', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',
   ]),
-  ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open add-on view, a shared add-on, a consent, a mail thread', [
+  ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open mini app view, a shared mini app, a consent, a mail thread', [
     'agents.resolveMcpProposal', 'agents.resolveSkillProposal', 'agents.stopBackgroundTask', 'messages.image', 'sessions.clearError', 'messages.subagent', 'messages.subagentTrashed', 'trash.readRun', 'subagents.trash', 'commands.log', 'commands.resize', 'apps.viewFrame', 'apps.recoverView', 'apps.readResource', 'apps.invoke', 'apps.restart', 'host.send',
     ...['thread', 'reply', 'close', 'reassign', 'unblock', 'held', 'resume', 'wake'].map((m) => `mail.${m}`),
   ]),
@@ -164,19 +164,19 @@ const SKIP: Record<string, string> = {
   'terminal.create': 'already called and checked above',
   'terminal.close': 'called separately at the very end',
   'commands.run': 'runs a slash command — has side effects',
-  'apps.sessionTools': 'Codex-bridge only — needs a live session with an external add-on attached (covered end-to-end by adapters/codex/apps.test.ts)',
+  'apps.sessionTools': 'Codex-bridge only — needs a live session with an external mini app attached (covered end-to-end by adapters/codex/apps.test.ts)',
   'apps.sessionCall': 'Codex-bridge only — same reason as apps.sessionTools',
-  'apps.remove': 'always refused: an add-on goes with its project',
-  'apps.openView': 'needs an external add-on with a home view in a trusted project (covered by app-home-view.test.ts with a real add-on)',
+  'apps.remove': 'always refused: a mini app goes with its project',
+  'apps.openView': 'needs an external mini app with a home view in a trusted project (covered by app-home-view.test.ts with a real mini app)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
-  'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real add-on, and links/router.test.ts)',
-  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by addons/views/view-host.test.ts and transport/server.test.ts)',
-  'apps.check': 'actually launches the add-on — needs a template add-on (covered by addons/runtime/check.test.ts)',
-  'apps.viewMessage': 'needs an open inline view from an add-on tool with a view that the session called (covered by inline-views.test.ts with a real add-on)',
+  'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real mini app, and links/router.test.ts)',
+  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by miniapps/views/view-host.test.ts and transport/server.test.ts)',
+  'apps.check': 'actually launches the mini app — needs a template mini app (covered by miniapps/runtime/check.test.ts)',
+  'apps.viewMessage': 'needs an open inline view from a mini app tool with a view that the session called (covered by inline-views.test.ts with a real mini app)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
-  'apps.setSecret': 'needs an add-on that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real add-on)',
-  'apps.versions': 'needs an external add-on — a root add-on outside git uses snapshots, every other one its git history (covered by app-versions.test.ts with a real repository)',
-  'apps.restoreVersion': 'needs a root add-on outside git with a saved version — overwrites the add-on folder (covered by addons/runtime/versions.test.ts)',
+  'apps.setSecret': 'needs a mini app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real mini app)',
+  'apps.versions': 'needs an external mini app — a root mini app outside git uses snapshots, every other one its git history (covered by app-versions.test.ts with a real repository)',
+  'apps.restoreVersion': 'needs a root mini app outside git with a saved version — overwrites the mini app folder (covered by miniapps/runtime/versions.test.ts)',
 }
 
 const ok: string[] = []

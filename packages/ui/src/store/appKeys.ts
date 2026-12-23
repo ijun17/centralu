@@ -1,10 +1,10 @@
 import { sameApp, type ExternalAppInfo } from '@cc/protocol/client'
 import { appKeyOf } from '@cc/core'
 
-export type ProjectAddon = ExternalAppInfo & { projectId: string }
+export type ProjectMiniapp = ExternalAppInfo & { projectId: string }
 
-export function projectAddonsOf(listed: readonly ExternalAppInfo[]): ProjectAddon[] {
-  return listed.filter((a): a is ProjectAddon => a.projectId !== null)
+export function projectMiniappsOf(listed: readonly ExternalAppInfo[]): ProjectMiniapp[] {
+  return listed.filter((a): a is ProjectMiniapp => a.projectId !== null)
 }
 
 export function isApp(a: ExternalAppInfo, projectId: string | null | undefined, appId: string): boolean {

@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "id": "{{MINIAPP_ID}}",
+  "name": "{{MINIAPP_NAME}}",
+  "version": "0.1.0",
+  "description": "{{MINIAPP_DESCRIPTION}}",
+  "server": { "command": "node", "args": ["--enable-source-maps", "server.mjs"] },
+  "home": "show"
+}

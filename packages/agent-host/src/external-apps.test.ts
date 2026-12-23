@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ExternalAppInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { ExternalApps } from './addons/addons.test-helpers.js'
-import { PROJECT_APPS, plantApp } from './addons/runtime/test-helpers.js'
+import { ExternalApps } from './miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -26,7 +26,7 @@ beforeEach(() => {
   mkdirSync(projRoot)
   plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
   plantApp(join(projRoot, ...PROJECT_APPS), 'live', {
-    server: { command: process.execPath, args: [fileURLToPath(new URL('./addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
+    server: { command: process.execPath, args: [fileURLToPath(new URL('./miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
   })
 
   store = new Store()
@@ -66,7 +66,7 @@ describe('external app RPC — trust', () => {
   it('apps.restart only reaches discovered apps — a nonexistent app is rejected with its name', async () => {
     const { id } = (await rpc('projects.add', { path: projRoot })) as { id: string }
     await expect(rpc('apps.restart', { appId: 'notes', projectId: id })).resolves.toEqual({ ok: true })
-    await expect(rpc('apps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such add-on: .*\/ghost/)
+    await expect(rpc('apps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such mini app: .*\/ghost/)
   })
 
   it('setting trust on a nonexistent project does not silently succeed', async () => {
@@ -91,7 +91,7 @@ describe('external app RPC — apps.invoke', () => {
 
   it("with no projectId the call goes to the user folder — the retired control app's tools are gone (#372)", async () => {
     await expect(rpc('apps.invoke', { appId: 'control', name: 'control_notify', args: { text: 'x' } })).rejects.toThrow(
-      /There is no such add-on: user\/control/,
+      /There is no such mini app: user\/control/,
     )
   })
 })

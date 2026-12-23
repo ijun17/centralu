@@ -3,9 +3,9 @@ import { isOnScreen } from '../app/onscreen.js'
 import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
 import { reportKey } from '@cc/protocol/client'
-import { gridAppViewKey, isApp, type ProjectAddon } from './appKeys.js'
+import { gridAppViewKey, isApp, type ProjectMiniapp } from './appKeys.js'
 
-export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ProjectAddon | undefined {
+export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ProjectMiniapp | undefined {
   return s.externalApps.find((a) => a.projectId === projectId && a.root === true)
 }
 

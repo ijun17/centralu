@@ -119,7 +119,7 @@ test('Project row: clicking the root app button opens the app without toggling f
         appId: 'root-app',
         projectId: pid,
         dir: '/tmp/alpha',
-        name: 'Alpha Add-on',
+        name: 'Alpha Mini app',
         version: '0.1.0',
         description: null,
         home: 'home',

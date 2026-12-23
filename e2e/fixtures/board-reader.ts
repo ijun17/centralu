@@ -98,7 +98,7 @@ let fx: FixtureHost
 const QUEUE = {
   content: [{ type: 'text', text: 'queue' }],
   structuredContent: {
-    summary: 'Merge queue: 1 need attention, 2 in CI, 1 waiting, 1 merged. Driven by the board add-on.',
+    summary: 'Merge queue: 1 need attention, 2 in CI, 1 waiting, 1 merged. Driven by the board mini app.',
     items: [],
     queue: [
       { repo: REPO, pr: 120, ref: '#120', title: 'fix(ui): keep focus', state: 'attention', lowers: [], reason: { kind: 'dirty', text: '#120 conflicts with main (GitHub: DIRTY) at c0ffee0. Rebase it onto main and push.' }, head: 'c0ffee0000', commit: null },

@@ -62,7 +62,7 @@ class AcrossMachinesError extends Error {
   readonly code = 'internal'
   readonly retryable = false
   constructor(method: string) {
-    super(`An add-on view reaches only the machine it is open on; ${method} named another machine too`)
+    super(`A mini app view reaches only the machine it is open on; ${method} named another machine too`)
   }
 }
 

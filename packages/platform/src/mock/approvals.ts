@@ -39,7 +39,7 @@ export class ApprovalsMock {
           type: 'message_delta',
           sessionId,
           role: 'assistant',
-          text: decision === 'deny' ? 'The add-on was not allowed to go on.' : 'The add-on went on and finished.',
+          text: decision === 'deny' ? 'The mini app was not allowed to go on.' : 'The mini app went on and finished.',
         })
         this.emit({ type: 'turn_complete', sessionId })
       }

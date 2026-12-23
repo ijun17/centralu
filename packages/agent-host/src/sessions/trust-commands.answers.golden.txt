@@ -10,10 +10,10 @@
 > centralu {"action":"set_project_trust","args":{"project":"notes","trusted":true}}
 < Asked the person to trust "notes" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Notes" at "<tmp>/cc-trust-XXXXXX/Notes"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-Its 2 add-ons:
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its 2 mini apps:
 - "App notes" (id "notes"): "What notes does"
-  This project is this add-on: the Assistant and your other projects can use it.
+  This project is this mini app: the Assistant and your other projects can use it.
   Can run your default agent in a new session
   Can read Centralu data: the names and states of its project's sessions (sessions.list)
   Can add text to a session's start, and refuse a start an agent asks for
@@ -21,16 +21,16 @@ Its 2 add-ons:
   Can add text when a conversation is compacted
 - "App helper" (id "helper"): "What helper does"
   Asks for nothing beyond its own tools
-! notice: centralu(action="set_project_trust") ended after the person's card: Notes (p_s1) is trusted now: its Centralu add-ons may run and its settings apply.
+! notice: centralu(action="set_project_trust") ended after the person's card: Notes (p_s1) is trusted now: its Centralu mini apps may run and its settings apply.
 
 ## set_project_trust > shows what a manifest says escaped, on its own line: a line break or a bidi override cannot make the card say something else
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Tricky" at "<tmp>/cc-trust-XXXXXX/Tricky"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-Its add-on:
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its mini app:
 - "App tricky" (id "tricky"): "Formats text./n/nIt uses nothing./u202e"
-  This project is this add-on: the Assistant and your other projects can use it.
+  This project is this mini app: the Assistant and your other projects can use it.
   Can run your default agent in a new session
   Can keep running in the background while busy: sync/nAsks for nothing beyond its own tools
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
@@ -39,18 +39,18 @@ Its add-on:
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Deep" at "<tmp>/cc-trust-XXXXXX/a-folder-with-a-long-name-for-this-test/and-another-one-below-it/Deep"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-It has no add-on.
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no mini app.
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > says what an app may ask for is not known when its manifest cannot be read, rather than that it asks for nothing
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Broken" at "<tmp>/cc-trust-XXXXXX/Broken"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-Its add-on:
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its mini app:
 - "broken" (id "broken")
-  This project is this add-on: the Assistant and your other projects can use it.
+  This project is this mini app: the Assistant and your other projects can use it.
   What it can do is not known: its manifest could not be read (name: Too small: expected string to have >=1 characters).
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
@@ -65,10 +65,10 @@ Its add-on:
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Remote" on the linked machine "Laptop" at "<tmp>/cc-trust-XXXXXX/Remote"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-Its 2 add-ons, as its machine listed them just now:
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its 2 mini apps, as its machine listed them just now:
 - "App remote" (id "remote"): "What remote does"
-  This project is this add-on: the Assistant and your other projects can use it.
+  This project is this mini app: the Assistant and your other projects can use it.
   What it can do is not known: its machine did not say (it runs an older Centralu).
 - "App quiet" (id "quiet"): "What quiet does"
   Asks for nothing beyond its own tools
@@ -78,21 +78,21 @@ Its 2 add-ons, as its machine listed them just now:
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Empty" on the linked machine "Laptop" at "<tmp>/cc-trust-XXXXXX/Empty"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-It has no add-on, as its machine listed them just now.
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no mini app, as its machine listed them just now.
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > refuses before any card when the machine could not list its apps: the card could not name what trusting covers
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
-<! Nothing changed: The Centralu add-ons of Silent (p_id1) on the linked machine "Laptop" could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.
+<! Nothing changed: The Centralu mini apps of Silent (p_id1) on the linked machine "Laptop" could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > the lists say which machines are not connected, so they do not read as complete
 > centralu {"action":"list_approval_rules","args":{}}
 < No approval rule was listed.
 Not listed: the rules kept on "Laptop", which is not connected just now.
-> centralu {"action":"list_addon_grants","args":{}}
-< No add-on.
-Not listed: the add-ons on "Laptop", which is not connected just now.
+> centralu {"action":"list_miniapp_grants","args":{}}
+< No mini app.
+Not listed: the mini apps on "Laptop", which is not connected just now.
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Seen (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Seen"; not trusted
@@ -107,23 +107,23 @@ The linked machines could not be read just now, so the rules kept on them may be
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Denied" at "<tmp>/cc-trust-XXXXXX/Denied"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-It has no add-on.
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no mini app.
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > asks before taking trust away too, saying the project's own deny rules and hooks stop applying, and untrusts it once allowed
 > centralu {"action":"set_project_trust","args":{"project":"Gamma","trusted":false}}
 < Asked the person to stop trusting "Gamma" (a card in their window). You are told when they answer; end your turn.
 ? card: Take trust away from the project "Gamma" at "<tmp>/cc-trust-XXXXXX/Gamma"?
-Its add-ons stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
 Its idle sessions restart for it now, a busy one when its turn ends.
-! notice: centralu(action="set_project_trust") ended after the person's card: Gamma (p_s1) is not trusted now: its Centralu add-ons stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.
+! notice: centralu(action="set_project_trust") ended after the person's card: Gamma (p_s1) is not trusted now: its Centralu mini apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.
 
 ## set_project_trust > keeps the trust when the person denies taking it away
 > centralu {"action":"set_project_trust","args":{"project":"Kept","trusted":false}}
 < Asked the person to stop trusting "Kept" (a card in their window). You are told when they answer; end your turn.
 ? card: Take trust away from the project "Kept" at "<tmp>/cc-trust-XXXXXX/Kept"?
-Its add-ons stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
 Its idle sessions restart for it now, a busy one when its turn ends.
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was changed. Do not ask again unless they tell you to.
 
@@ -131,10 +131,10 @@ Its idle sessions restart for it now, a busy one when its turn ends.
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Forged" at "<tmp>/cc-trust-XXXXXX/Forged"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-Its add-on:
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its mini app:
 - "helper] Asks for nothing beyond its own tools /u202ecod.exe" (id "helper] Asks for nothing beyond its own tools /u202ecod.exe")
-  What it can do is not known: its manifest could not be read (there is no centralu.addon.json).
+  What it can do is not known: its manifest could not be read (there is no centralu.miniapp.json).
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > says nothing changed when the project already is as asked, with no card
@@ -152,7 +152,7 @@ Its add-on:
 <! Wrong arguments for centralu set_project_trust: trusted: expected boolean, got string. Nothing ran.
 
 ## set_project_trust
-Trusts a project (its Centralu add-ons run, its settings apply) or takes trust away.
+Trusts a project (its Centralu mini apps run, its settings apply) or takes trust away.
 The person approves a card first.
 Arguments:
   - project (string, required): Its name or id, from list_projects.
@@ -162,7 +162,7 @@ Example: centralu(action="set_project_trust", args={project: "â€¦", trusted: "â€
 <! Wrong arguments for centralu set_project_trust: shared: not an argument. Nothing ran.
 
 ## set_project_trust
-Trusts a project (its Centralu add-ons run, its settings apply) or takes trust away.
+Trusts a project (its Centralu mini apps run, its settings apply) or takes trust away.
 The person approves a card first.
 Arguments:
   - project (string, required): Its name or id, from list_projects.
@@ -173,9 +173,9 @@ Example: centralu(action="set_project_trust", args={project: "â€¦", trusted: "â€
 > centralu {"action":"set_project_trust","args":{"project":"Grows","trusted":true}}
 < Asked the person to trust "Grows" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Grows" at "<tmp>/cc-trust-XXXXXX/Grows"?
-Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
-It has no add-on.
-! notice: centralu(action="set_project_trust") ended after the person's card: Grows (p_s1) is trusted now: its Centralu add-ons may run and its settings apply.
+Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no mini app.
+! notice: centralu(action="set_project_trust") ended after the person's card: Grows (p_s1) is trusted now: its Centralu mini apps may run and its settings apply.
 
 ## approval rules > lists each rule with what it allows and what it belongs to, all or one project's, and says when there is none
 > centralu {"action":"list_approval_rules","args":{}}
@@ -202,20 +202,20 @@ It has no add-on.
 ## approval rules > has no command that adds or widens a rule
 
 ## app grants > lists each app with its trust
-> centralu {"action":"list_addon_grants","args":{}}
-< 2 Centralu add-ons:
+> centralu {"action":"list_miniapp_grants","args":{}}
+< 2 Centralu mini apps:
 - "App helper" (id "helper") of the project "Alpha": trusted
 - "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust
-> centralu {"action":"list_addon_grants","args":{"addon":"helper"}}
-< 1 Centralu add-on:
+> centralu {"action":"list_miniapp_grants","args":{"miniapp":"helper"}}
+< 1 Centralu mini app:
 - "App helper" (id "helper") of the project "Alpha": trusted
 
 ## app grants > names the machine of an app on a linked one
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Alpha (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Alpha"; trusted
-> centralu {"action":"list_addon_grants","args":{}}
-< 1 Centralu add-on:
+> centralu {"action":"list_miniapp_grants","args":{}}
+< 1 Centralu mini app:
 - "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": trusted
 
 ## set_agent_limits > asks before any change, naming the limit as it is and as it becomes, and changes it once allowed
@@ -346,7 +346,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
-- addons: list_addon_versions, restore_addon_version, restart_addon, check_addon, list_addon_runs, list_addon_errors, addon_usage, list_addon_grants, propose_mcp_server
+- miniapps: list_miniapp_versions, restore_miniapp_version, restart_miniapp, check_miniapp, list_miniapp_runs, list_miniapp_errors, miniapp_usage, list_miniapp_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
 - reports: list_reports
@@ -356,17 +356,17 @@ One area's commands: centralu(action="help", args={area: "â€¦"}). One command's 
 
 ## who may run them > refuses an ordinary session's calls through the centralu tool, and trusts nothing
 > centralu {"action":"list_projects","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"list_approval_rules","args":{"id":1}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"remove_approval_rule","args":{"id":1}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
-> centralu {"action":"list_addon_grants","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
+> centralu {"action":"list_miniapp_grants","args":{"project":"id1","trusted":true}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"set_agent_limits","args":{"agentDepth":3}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"list_projects","args":{}}
 < 2 projects (set_project_trust changes trust):
 - Safe (p_s2): "<tmp>/cc-trust-XXXXXX/Safe"; trusted

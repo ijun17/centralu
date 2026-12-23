@@ -156,7 +156,7 @@ export function sessionsPurpose({ level, levels, byApp }: Standing): string {
   const own = 'As a child, do the work yourself:'
   if (level === null) return `${OPENING} Your level could not be read, so you are held at the deepest the person allows, and create_sub fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
   if (level >= levels) {
-    return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by an add-on)' : ''}, the deepest the person allows, so create_sub fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
+    return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by a mini app)' : ''}, the deepest the person allows, so create_sub fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
   }
   return `${OPENING} ${own} start no subagents, Centralu's or your own, and give no work to other sessions, unless your task says to.`
 }

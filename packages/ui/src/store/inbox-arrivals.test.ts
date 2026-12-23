@@ -186,7 +186,7 @@ describe('rows already there raise nothing (owner, 2026-12-22)', () => {
     expect(lines()).toEqual([])
     mock.externalAppList.push(appInfo('board', { projectId: project.id, uses: { hooks: { compact: 'on_compact' } } }))
     await useStore.getState().refreshExternalApps()
-    expect(lines()).toEqual(['App board is a new add-on. Can add text when a conversation is compacted'])
+    expect(lines()).toEqual(['App board is a new mini app. Can add text when a conversation is compacted'])
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
 
     mock.externalAppList.push(appInfo('timer', { projectId: project.id }))

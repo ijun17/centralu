@@ -5,7 +5,7 @@ import { useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { useAppCatalog, type ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
-import { AppSecrets, missingSecrets } from '../pinned-addon/AddonSecrets.jsx'
+import { AppSecrets, missingSecrets } from '../pinned-miniapp/MiniappSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { RunsHereLine } from './AppSwitchLines.jsx'
 import { UsedInLine } from './UsedInLine.jsx'
@@ -19,12 +19,12 @@ export function AppsPage() {
   return (
     <SettingsPage
       testId="settings-apps"
-      title="Add-ons"
-      lead="Add-ons found in your projects, and how each one is doing."
+      title="Mini apps"
+      lead="Mini apps found in your projects, and how each one is doing."
     >
       {catalog.external.length === 0 && (
         <SettingsCard>
-          <SettingsEmpty testId="settings-apps-empty">No add-ons yet.</SettingsEmpty>
+          <SettingsEmpty testId="settings-apps-empty">No mini apps yet.</SettingsEmpty>
         </SettingsCard>
       )}
       {catalog.external.length > 0 && (
@@ -106,7 +106,7 @@ function GridSpanLine({ app }: { app: ExternalCatalogApp }) {
       <SpanButton
         value={current.span}
         chosen={current.from === 'setting'}
-        fallback={{ span: fallback.span, label: fallback.from === 'app' ? 'as the add-on recommends' : 'one cell' }}
+        fallback={{ span: fallback.span, label: fallback.from === 'app' ? 'as the mini app recommends' : 'one cell' }}
         onPick={(span) => setAppSpan(app.projectId, app.appId, span)}
         testId="external-app-span"
         title="Panel size in grid cells"

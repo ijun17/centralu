@@ -49,7 +49,7 @@ function storeFile(): string {
 
 type Row = Record<string, unknown>
 const all = (s: Build, sql: string): Row[] => s.raw.prepare<unknown[], Row>(sql).all()
-const renamed = (rows: Row[]): Row[] => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.replace('app_', 'addon_'), v])))
+const renamed = (rows: Row[]): Row[] => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.replace('app_', 'miniapp_'), v])))
 
 const TABLES = [
   ['runs', 'id'],
@@ -61,18 +61,18 @@ const TABLES = [
 
 function expectInStep(s: Build): void {
   for (const [name, by] of TABLES) {
-    expect(all(s, `SELECT * FROM addon_${name} ORDER BY ${by}`), name).toEqual(renamed(all(s, `SELECT * FROM app_${name} ORDER BY ${by}`)))
+    expect(all(s, `SELECT * FROM miniapp_${name} ORDER BY ${by}`), name).toEqual(renamed(all(s, `SELECT * FROM app_${name} ORDER BY ${by}`)))
   }
-  expect(all(s, `SELECT id FROM sessions WHERE addon_id IS NOT app_id`)).toEqual([])
-  expect(all(s, `SELECT panel_key FROM grid_layout WHERE addon_id IS NOT app_id OR remote_addon_id IS NOT remote_app_id OR addon_machine IS NOT app_machine`)).toEqual([])
+  expect(all(s, `SELECT id FROM sessions WHERE miniapp_id IS NOT app_id`)).toEqual([])
+  expect(all(s, `SELECT panel_key FROM grid_layout WHERE miniapp_id IS NOT app_id OR remote_miniapp_id IS NOT remote_app_id OR miniapp_machine IS NOT app_machine`)).toEqual([])
   const settings = (from: string) => all(s, `SELECT key, value FROM app_settings WHERE key GLOB '${from}*' ORDER BY key`)
-  expect(settings('session_addons:')).toEqual(settings('session_apps:').map((r) => ({ ...r, key: String(r.key).replace('session_apps:', 'session_addons:') })))
-  expect(settings('session_addon_names:')).toEqual(settings('session_app_names:').map((r) => ({ ...r, key: String(r.key).replace('session_app_names:', 'session_addon_names:') })))
-  expect(settings('addon_off:')).toEqual(settings('app_off:').map((r) => ({ ...r, key: String(r.key).replace('app_off:', 'addon_off:') })))
-  expect(s.settings.appSetting('addons.viewPorts')).toBe(s.settings.appSetting('apps.viewPorts'))
+  expect(settings('session_miniapps:')).toEqual(settings('session_apps:').map((r) => ({ ...r, key: String(r.key).replace('session_apps:', 'session_miniapps:') })))
+  expect(settings('session_miniapp_names:')).toEqual(settings('session_app_names:').map((r) => ({ ...r, key: String(r.key).replace('session_app_names:', 'session_miniapp_names:') })))
+  expect(settings('miniapp_off:')).toEqual(settings('app_off:').map((r) => ({ ...r, key: String(r.key).replace('app_off:', 'miniapp_off:') })))
+  expect(s.settings.appSetting('miniapps.viewPorts')).toBe(s.settings.appSetting('apps.viewPorts'))
 }
 
-const counts = (s: Build) => TABLES.map(([name]) => all(s, `SELECT count(*) AS n FROM addon_${name}`)[0]?.n)
+const counts = (s: Build) => TABLES.map(([name]) => all(s, `SELECT count(*) AS n FROM miniapp_${name}`)[0]?.n)
 
 function begin(s: Build, id: string, createdAt: number, projectId: string | null = 'p1'): void {
   s.appRuns.beginAppRun({
@@ -115,7 +115,7 @@ function use(s: Build, tag: string): void {
   )
 }
 
-describe('store step 86: the add-on names beside the app names', () => {
+describe('store step 86: the mini app names beside the app names', () => {
   it('carries what a store already holds', () => {
     const file = storeFile()
     const before = open(85, file)
@@ -124,12 +124,12 @@ describe('store step 86: the add-on names beside the app names', () => {
 
     const after = open(86, file)
     expect(counts(after)).toEqual([2, 2, 2, 2, 2])
-    expect(all(after, `SELECT panel_key, addon_id, remote_addon_id, addon_machine FROM grid_layout ORDER BY position`)).toEqual([
-      { panel_key: 'session:main-old', addon_id: null, remote_addon_id: null, addon_machine: null },
-      { panel_key: 'app:p1/notes', addon_id: 'notes', remote_addon_id: null, addon_machine: null },
-      { panel_key: 'app:m1.p2/board', addon_id: null, remote_addon_id: 'board', addon_machine: 'm1' },
+    expect(all(after, `SELECT panel_key, miniapp_id, remote_miniapp_id, miniapp_machine FROM grid_layout ORDER BY position`)).toEqual([
+      { panel_key: 'session:main-old', miniapp_id: null, remote_miniapp_id: null, miniapp_machine: null },
+      { panel_key: 'app:p1/notes', miniapp_id: 'notes', remote_miniapp_id: null, miniapp_machine: null },
+      { panel_key: 'app:m1.p2/board', miniapp_id: null, remote_miniapp_id: 'board', miniapp_machine: 'm1' },
     ])
-    expect(after.settings.appSetting('session_addons:made-old')).toBe('[{"appId":"old"}]')
+    expect(after.settings.appSetting('session_miniapps:made-old')).toBe('[{"appId":"old"}]')
     expectInStep(after)
   })
 
@@ -153,15 +153,15 @@ describe('store step 86: the add-on names beside the app names', () => {
     const again = open(86, file)
     expect(again.migrationsRun).toBe(0)
     expect(counts(again)).toEqual([4, 4, 3, 3, 3])
-    expect(all(again, `SELECT request, answer FROM addon_runs WHERE id = 'new-ok'`)).toEqual([{ request: '', answer: null }])
-    expect(all(again, `SELECT addon_id FROM sessions WHERE id = 'made-back'`)).toEqual([{ addon_id: 'board' }])
-    expect(again.settings.appSetting('session_addons:made-new')).toBeNull()
+    expect(all(again, `SELECT request, answer FROM miniapp_runs WHERE id = 'new-ok'`)).toEqual([{ request: '', answer: null }])
+    expect(all(again, `SELECT miniapp_id FROM sessions WHERE id = 'made-back'`)).toEqual([{ miniapp_id: 'board' }])
+    expect(again.settings.appSetting('session_miniapps:made-new')).toBeNull()
     expectInStep(again)
     again.raw.exec(`DELETE FROM app_runs; DELETE FROM app_run_failures`)
     expect(counts(again)).toEqual([0, 0, 3, 3, 3])
   })
 
-  it('writes a session row once when its add-on did not change', () => {
+  it('writes a session row once when its mini app did not change', () => {
     const s = open(86)
     use(s, 'one')
     const written = (write: () => void) => {
@@ -186,7 +186,7 @@ describe('store step 86: the add-on names beside the app names', () => {
 
     const previous = open(85, file)
     expect(previous.schemaVersion).toBe(85)
-    expect(all(previous, `SELECT name FROM sqlite_schema WHERE name LIKE '%addon%'`)).toEqual([])
+    expect(all(previous, `SELECT name FROM sqlite_schema WHERE name LIKE '%miniapp%'`)).toEqual([])
     previous.raw.exec(`DROP TRIGGER stop_halfway`)
     close(previous)
     expectInStep(open(86, file))

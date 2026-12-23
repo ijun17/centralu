@@ -3,7 +3,7 @@ import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
 import { bodyRefusal } from '../../mail/mail.test-helpers.js'
-import { TOOL_APPS } from '../../addons/addons.test-helpers.js'
+import { TOOL_APPS } from '../../miniapps/miniapps.test-helpers.js'
 import { osOf } from '../../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../../sessions/port.js'
@@ -43,7 +43,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
     apps: {
       live: () => apps ?? null,
       find: async () => ({ ok: true, apps: [] }),
-      reach: async () => ({ ok: false, error: 'no such add-on.' }),
+      reach: async () => ({ ok: false, error: 'no such mini app.' }),
     },
   }
 }

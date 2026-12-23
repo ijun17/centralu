@@ -158,29 +158,29 @@ describe('the app rules (#81), keyed to where the files go', () => {
   }
 
   it.each([
-    ['src/addons/rules/contract.ts', 'src/sessions/x.ts', ['host-app-guest-pass']],
-    ['src/addons/rules/contract.ts', 'src/addons/reach/session-addons.ts', ['host-app-guest-pass']],
-    ['src/addons/rules/contract.ts', 'src/adapters/contract/tool-contract.ts', []],
-    ['src/addons/reach/session-addons.ts', 'src/sessions/x.ts', []],
+    ['src/miniapps/rules/contract.ts', 'src/sessions/x.ts', ['host-app-guest-pass']],
+    ['src/miniapps/rules/contract.ts', 'src/miniapps/reach/session-miniapps.ts', ['host-app-guest-pass']],
+    ['src/miniapps/rules/contract.ts', 'src/adapters/contract/tool-contract.ts', []],
+    ['src/miniapps/reach/session-miniapps.ts', 'src/sessions/x.ts', []],
   ])('the contract leans on none of its callers, the session side of apps at its home among them: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
   })
 
   it.each([
-    ['src/addons/runtime/a.ts', 'src/sessions/x.ts', ['host-app-runtime-physics-only']],
-    ['src/addons/runtime/a.ts', 'src/addons/reach/addon-sessions.ts', ['host-app-runtime-physics-only']],
-    ['src/addons/runtime/a.ts', 'src/dev-services/watch.ts', []],
-    ['src/addons/runtime/a.ts', 'src/addons/views/view-document.ts', []],
+    ['src/miniapps/runtime/a.ts', 'src/sessions/x.ts', ['host-app-runtime-physics-only']],
+    ['src/miniapps/runtime/a.ts', 'src/miniapps/reach/miniapp-sessions.ts', ['host-app-runtime-physics-only']],
+    ['src/miniapps/runtime/a.ts', 'src/dev-services/watch.ts', []],
+    ['src/miniapps/runtime/a.ts', 'src/miniapps/views/view-document.ts', []],
   ])('the external app runtime takes only the physical modules: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
   })
 
   it.each([
-    ['src/sessions/x.ts', 'src/addons/runtime/a.ts', ['host-core-blind-to-apps']],
-    ['src/sessions/x.ts', 'src/addons/runtime/runtime.ts', ['host-core-blind-to-apps']],
-    ['src/addons/reach/session-addons.ts', 'src/addons/runtime/a.ts', []],
-    ['src/addons/port.ts', 'src/addons/runtime/runtime.ts', []],
-    ['src/sessions/x.ts', 'src/addons/rules/contract.ts', []],
+    ['src/sessions/x.ts', 'src/miniapps/runtime/a.ts', ['host-core-blind-to-apps']],
+    ['src/sessions/x.ts', 'src/miniapps/runtime/runtime.ts', ['host-core-blind-to-apps']],
+    ['src/miniapps/reach/session-miniapps.ts', 'src/miniapps/runtime/a.ts', []],
+    ['src/miniapps/port.ts', 'src/miniapps/runtime/runtime.ts', []],
+    ['src/sessions/x.ts', 'src/miniapps/rules/contract.ts', []],
   ])('nothing outside apps reaches the external app runtime; apps itself does: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
   })

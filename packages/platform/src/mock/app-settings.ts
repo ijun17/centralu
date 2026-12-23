@@ -18,7 +18,7 @@ export class AppSettingsMock {
       ),
     setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
-      if (!a) throw new Error(`No such add-on: ${appId}`)
+      if (!a) throw new Error(`No such mini app: ${appId}`)
       if (off) this.useIn(a, [])
       else if (a.off) this.useIn(a, [projectId])
     },
@@ -27,7 +27,7 @@ export class AppSettingsMock {
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))
       const slot = a.secrets?.find((s) => s.name === name)
       if (value !== null) {
-        if (!slot) throw new Error(`This add-on does not declare a secret named ${name}`)
+        if (!slot) throw new Error(`This mini app does not declare a secret named ${name}`)
         const problem = secretValueProblem(value)
         if (problem) throw new Error(problem)
       }
@@ -37,10 +37,10 @@ export class AppSettingsMock {
     },
   }
 
-  readonly addons: HostCalls['addons'] = {
-    setUsedIn: async ({ addonId, projectId, projects }) => {
-      const a = this.registry.externalAppList.find((x) => sameApp(x, { appId: addonId, projectId }))
-      if (!a) throw new Error(noSuchAppText({ projectId, appId: addonId }))
+  readonly miniapps: HostCalls['miniapps'] = {
+    setUsedIn: async ({ miniappId, projectId, projects }) => {
+      const a = this.registry.externalAppList.find((x) => sameApp(x, { appId: miniappId, projectId }))
+      if (!a) throw new Error(noSuchAppText({ projectId, appId: miniappId }))
       this.useIn(a, projects)
     },
   }

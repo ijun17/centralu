@@ -224,7 +224,7 @@ export function gridAppTests(): void {
       const viewKey = `grid:${pid}/slider`
       await openGrid(page, [])
       await expect(page.getByTestId('grid-empty')).toContainText(
-        'Drag sessions and add-ons here from the sidebar',
+        'Drag sessions and mini apps here from the sidebar',
       )
 
       await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/slider`), 'padding')
@@ -373,7 +373,7 @@ export function gridAppTests(): void {
           appId: 'broken',
           name: 'Broken',
           status: 'invalid',
-          error: 'centralu.addon.json: "home" is not a tool',
+          error: 'centralu.miniapp.json: "home" is not a tool',
         }),
       ])
       await page.evaluate(
@@ -391,7 +391,7 @@ export function gridAppTests(): void {
         page.getByTestId(`grid-panel-app:${pid}/slider`).getByTestId('app-panel-status'),
       ).toHaveText('Not trusted')
       await expect(untrusted.getByTestId('pinned-untrusted')).toContainText(
-        "This project isn't trusted, so its add-ons don't run.",
+        "This project isn't trusted, so its mini apps don't run.",
       )
       await expect(untrusted.getByTestId('pinned-trust')).toBeVisible()
       await expectOverSlot(page, `grid:${pid}/slider`, page.getByTestId(`grid-slot-app:${pid}/slider`))
@@ -400,7 +400,7 @@ export function gridAppTests(): void {
       await expect(
         page.getByTestId(`grid-panel-app:${pid}/broken`).getByTestId('app-panel-status'),
       ).toHaveText('Invalid')
-      await expect(invalid.getByTestId('pinned-reason')).toHaveText('centralu.addon.json: "home" is not a tool')
+      await expect(invalid.getByTestId('pinned-reason')).toHaveText('centralu.miniapp.json: "home" is not a tool')
       await expect(page.getByTestId('app-frame')).toHaveCount(0)
       expect(await opened(page)).toBe(0)
     })

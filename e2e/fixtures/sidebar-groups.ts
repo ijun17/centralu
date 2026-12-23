@@ -37,8 +37,8 @@ async function seed(page: Page): Promise<{ plain: string; projectId: string; app
           warnings: [],
         },
       ])
-      emit(ids.appSession, 'add-on builder', { appId: 'slider' })
-      emit(ids.appKid, 'add-on helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
+      emit(ids.appSession, 'mini app builder', { appId: 'slider' })
+      emit(ids.appKid, 'mini app helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
     },
     [projectId, { parent: PARENT, kids: KIDS, appSession: APP_SESSION, appKid: APP_KID }] as const,
   )

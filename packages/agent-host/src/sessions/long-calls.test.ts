@@ -2,10 +2,10 @@ import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { BRIDGE_ANSWER_MS, type AppToolResult } from '../adapters/contract.js'
-import * as kit from '../addons/runtime/test-helpers.js'
-import { SessionAppsHub } from '../addons/addons.test-helpers.js'
-import type { AppSessionKey } from '../addons/port.js'
-import { attachWorld, type AttachWorld } from '../addons/reach/session-addons.test-helpers.js'
+import * as kit from '../miniapps/runtime/test-helpers.js'
+import { SessionAppsHub } from '../miniapps/miniapps.test-helpers.js'
+import type { AppSessionKey } from '../miniapps/port.js'
+import { attachWorld, type AttachWorld } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 let w: AttachWorld
 let hub: SessionAppsHub
@@ -19,7 +19,7 @@ const realSetTimeout = globalThis.setTimeout
 async function untilIo(ok: () => boolean, ms = 15_000): Promise<void> {
   const end = performance.now() + ms
   while (!ok()) {
-    if (performance.now() > end) throw new Error('timed out waiting for the add-on')
+    if (performance.now() > end) throw new Error('timed out waiting for the mini app')
     await new Promise((r) => realSetTimeout(r, 10))
   }
 }

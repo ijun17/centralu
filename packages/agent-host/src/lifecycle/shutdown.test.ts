@@ -77,7 +77,7 @@ function parts() {
     sessions: {
       disposeAll: () => (did.push('sessions end'), sessionsDone),
     },
-    appChanges: { dispose: rec('add-on changes') },
+    appChanges: { dispose: rec('mini app changes') },
     themes: { close: rec('themes') },
     reports: { close: rec('reports') },
     inlineViews: { dispose: rec('inline views') },

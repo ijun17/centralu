@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../addons/runtime/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from '../addons/addons.test-helpers.js'
+import { gitStatusForApp } from '../miniapps/miniapps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: BrokerWorld
@@ -42,7 +42,7 @@ describe('sessions.list', () => {
   })
 })
 
-describe('an add-on that is a project of its own (#1141)', () => {
+describe('a mini app that is a project of its own (#1141)', () => {
   const board = { appId: 'board', root: true }
   let mine: SessionInfo
   let elsewhere: SessionInfo
@@ -58,7 +58,7 @@ describe('an add-on that is a project of its own (#1141)', () => {
   beforeEach(async () => {
     plantApp(w.root, 'repo', {
       id: 'board',
-      server: { command: process.execPath, args: [fileURLToPath(new URL('../addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
+      server: { command: process.execPath, args: [fileURLToPath(new URL('../miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
       uses: { host: ['sessions.list', 'git.status'] },
     })
     w.rt.refresh()
@@ -68,7 +68,7 @@ describe('an add-on that is a project of its own (#1141)', () => {
     assistant = await w.mgr.assistantSlot.assistant()
     mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
-    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'addon', { action: 'find', args: { addon: 'board' } })
+    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'miniapp', { action: 'find', args: { miniapp: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
   })
 
@@ -85,7 +85,7 @@ describe('an add-on that is a project of its own (#1141)', () => {
     expect(await ids()).toEqual([elsewhere.id])
     expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({
       isError: true,
-      text: 'git.status refused: this add-on is not used in the project it is in. Add that project under "Used in" on the add-on in Settings',
+      text: 'git.status refused: this mini app is not used in the project it is in. Add that project under "Used in" on the mini app in Settings',
     })
   })
 })

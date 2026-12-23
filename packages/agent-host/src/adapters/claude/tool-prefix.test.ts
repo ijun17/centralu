@@ -2,10 +2,10 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
-import * as kit from '../../addons/runtime/test-helpers.js'
-import { SessionAppsHub } from '../../addons/addons.test-helpers.js'
-import type { AppSessionKey } from '../../addons/port.js'
-import { attachWorld, type AttachWorld } from '../../addons/reach/session-addons.test-helpers.js'
+import * as kit from '../../miniapps/runtime/test-helpers.js'
+import { SessionAppsHub } from '../../miniapps/miniapps.test-helpers.js'
+import type { AppSessionKey } from '../../miniapps/port.js'
+import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { SessionHandle } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
@@ -126,8 +126,8 @@ describe('the resident tool prefix of a Claude session', () => {
   it("holds an ordinary session's tools, every one loaded, and no app's", async () => {
     await start()
     const prefix = JSON.parse(await residentPrefix(initial())) as { name: string }[]
-    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__addon'])
-    expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'addon'])
+    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__miniapp'])
+    expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'miniapp'])
   })
 
   it('has no app server, and every tool it offers stays byte-identical when an app is attached and detached', async () => {
@@ -144,7 +144,7 @@ describe('the resident tool prefix of a Claude session', () => {
     expect(Object.keys(initial())).toEqual(['centralu'])
     expect(await everyTool(initial())).toBe(before)
 
-    rmSync(join(w.roots.p1, '.centralu', 'addons', 'later', 'centralu.addon.json'))
+    rmSync(join(w.roots.p1, '.centralu', 'miniapps', 'later', 'centralu.miniapp.json'))
     w.rt.refresh()
     await kit.until(attached, (s) => !s.includes('app-later'))
     expect(captured.options).toBe(options)

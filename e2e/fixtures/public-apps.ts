@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExternalAppInfo, NormalizedEvent } from '@cc/protocol'
-import { runtimeViewSource } from '../../packages/agent-host/src/addons/views/addon-view-source.js'
+import { runtimeViewSource } from '../../packages/agent-host/src/miniapps/views/miniapp-view-source.js'
 import {
   ExternalApps,
   resultText,
@@ -13,12 +13,12 @@ import {
   type AppRef,
   type AppRunRow,
   type RunLedger,
-} from '../../packages/agent-host/src/addons/runtime/runtime.js'
-import { MANIFEST_FILE } from '../../packages/agent-host/src/addons/rules/manifest.js'
-import { InlineViews } from '../../packages/agent-host/src/addons/views/inline-views.js'
-import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/addons/reach/session-addons.js'
+} from '../../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { MANIFEST_FILE } from '../../packages/agent-host/src/miniapps/rules/manifest.js'
+import { InlineViews } from '../../packages/agent-host/src/miniapps/views/inline-views.js'
+import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/miniapps/reach/session-miniapps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
-import type { ViewHost } from '../../packages/agent-host/src/addons/views/view-host.js'
+import type { ViewHost } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { startViewServer } from './view-server.js'
 import { removeTree } from '../../tooling/remove-tree.js'
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { APP_VERSION } from '../../packages/protocol/src/brand.js'
-import { handledMethodName } from '../../packages/protocol/src/addon-names.js'
+import { handledMethodName } from '../../packages/protocol/src/miniapp-names.js'
 import { Relay } from './real-host.js'
 import { LINKED_RELAY_PORT, MACHINE, restartRemote, startLinkedHost, startPair, type LinkedPair } from './linked-hosts.js'
 import { hubCall } from './linked-hosts-scenarios.js'
@@ -158,7 +158,7 @@ export function linkedHostsUiTests(): void {
       await page.goto('/')
       await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected')
 
-      await test.step('a project add-on of the machine opens, from the hub’s own door, and its tool calls reach the machine', async () => {
+      await test.step('a project mini app of the machine opens, from the hub’s own door, and its tool calls reach the machine', async () => {
         const key = `${MACHINE}.p-remote/board`
         await page.getByTestId(`app-row-${key}`).click()
         const view = appView(page, key)
@@ -172,7 +172,7 @@ export function linkedHostsUiTests(): void {
         expect(calls.find((c) => c.method === 'apps.invoke')?.params).toMatchObject({ appId: 'board', projectId: `${MACHINE}.p-remote` })
       })
 
-      await test.step('an add-on that asks for its own origin gets one of the hub’s per-app ports', async () => {
+      await test.step('a mini app that asks for its own origin gets one of the hub’s per-app ports', async () => {
         const key = `${MACHINE}.p-remote/board-own`
         await page.getByTestId(`app-row-${key}`).click()
         await expect(appView(page, key).locator('#count')).toHaveText('0', { timeout: 30_000 })
@@ -184,7 +184,7 @@ export function linkedHostsUiTests(): void {
         expect([pair.hub.port, pair.remotePort]).not.toContain(origin)
       })
 
-      await test.step('the machine’s add-on opens apart from this computer’s add-on of the same id', async () => {
+      await test.step('the machine’s mini app opens apart from this computer’s mini app of the same id', async () => {
         await page.getByTestId(`app-row-${THEIR_NOTES}`).click()
         await expect(page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-title')).toHaveText('Remote notes')
         await expect(appView(page, THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
@@ -218,7 +218,7 @@ export function linkedHostsUiTests(): void {
     })
   })
 
-  test('another machine’s add-on has its own panels: its runs and versions are that machine’s, not this computer’s', async ({ page }) => {
+  test('another machine’s mini app has its own panels: its runs and versions are that machine’s, not this computer’s', async ({ page }) => {
     test.setTimeout(150_000)
     await withPair({ apps: true }, async (pair) => {
       await expect.poll(async () => (await machines(pair))[0]?.status, { timeout: 20_000 }).toBe('connected')
@@ -270,7 +270,7 @@ export function linkedHostsUiTests(): void {
       const gridView = (key: string) =>
         page.getByTestId(`pinned-app-grid:${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 
-      await test.step('a project add-on of the machine, dropped on the empty grid, shows its view', async () => {
+      await test.step('a project mini app of the machine, dropped on the empty grid, shows its view', async () => {
         await dragRowToGrid(page, page.getByTestId(`app-row-${board}`), 'padding')
         await expect(page.getByTestId(`grid-panel-app:${board}`)).toBeVisible()
         await expect
@@ -279,7 +279,7 @@ export function linkedHostsUiTests(): void {
         await expect(gridView(board).locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
 
-      await test.step('the machine’s add-on and this computer’s add-on of the same id are two panels', async () => {
+      await test.step('the machine’s mini app and this computer’s mini app of the same id are two panels', async () => {
         await dragRowToGrid(page, page.getByTestId(`app-row-${THEIR_NOTES}`), { panel: `app:${board}`, side: 'after' })
         await expect(page.getByTestId(`grid-panel-app:${THEIR_NOTES}`)).toBeVisible()
         await dragRowToGrid(page, page.getByTestId(`app-row-${OUR_NOTES}`), { panel: `app:${THEIR_NOTES}`, side: 'after' })

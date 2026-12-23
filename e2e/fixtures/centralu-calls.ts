@@ -87,17 +87,17 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    test('an add-on call cuts long arguments in its row, and shows them whole once opened', async ({ page }) => {
+    test('a mini app call cuts long arguments in its row, and shows them whole once opened', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const id = await newSession(page, 'consumer')
       const args = `{"status":"Ready","words":"${'boundary '.repeat(14)}"}`
       await emit(page, id, { type: 'state_change', state: 'working' })
       await emit(page, id, {
         type: 'tool_call',
-        callId: 'call-addon',
+        callId: 'call-miniapp',
         summary: { tool: 'mcp__centralu__app', title: args, paths: [], centralu: { tool: 'list_items', app: 'board' } },
       })
-      await emit(page, id, { type: 'tool_result', callId: 'call-addon', ok: true, summary: 'No item.' })
+      await emit(page, id, { type: 'tool_result', callId: 'call-miniapp', ok: true, summary: 'No item.' })
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
       const cut = (el: Element) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'

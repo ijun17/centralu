@@ -6,7 +6,7 @@ import { openMock } from './mock-page.js'
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 const BOARD_URI = 'ui://project-board/index.html'
 const ISSUE = 'https://example.test/issues/306'
-const LINK = `[#306 Add-on panels too narrow](${ISSUE})`
+const LINK = `[#306 Mini app panels too narrow](${ISSUE})`
 
 const BOARD_STATE = {
   ok: true,
@@ -16,7 +16,7 @@ const BOARD_STATE = {
   columns: ['Needs decision', 'In progress', 'Done'],
   decisionStatus: 'Needs decision',
   items: [
-    { itemId: 'item-306', status: 'Needs decision', priority: 'High', area: 'ui', number: 306, title: 'Add-on panels too narrow', url: ISSUE, type: 'issue', draft: false, repository: 'someone/centralu' },
+    { itemId: 'item-306', status: 'Needs decision', priority: 'High', area: 'ui', number: 306, title: 'Mini app panels too narrow', url: ISSUE, type: 'issue', draft: false, repository: 'someone/centralu' },
     { itemId: 'item-307', status: 'In progress', priority: 'High', area: 'ui', number: 307, title: 'Another', url: 'https://example.test/issues/307', type: 'issue', draft: false, repository: 'someone/centralu' },
   ],
 }
@@ -153,7 +153,7 @@ export function appDragTests(): void {
       await dragCardTo(page, pid, beta)
       await expect(composer(page, beta)).toHaveValue(`${LINK} `)
       await expect(notice(page, beta)).toHaveAttribute('data-reason', 'other-project')
-      await expect(notice(page, beta)).toHaveText("This session can't use Project board's tools: the add-on belongs to alpha. Ask in a session of alpha to use them.")
+      await expect(notice(page, beta)).toHaveText("This session can't use Project board's tools: the mini app belongs to alpha. Ask in a session of alpha to use them.")
       await notice(page, beta).getByTestId('composer-app-notice-dismiss').click()
       await expect(notice(page, beta)).toHaveCount(0)
 
@@ -209,7 +209,7 @@ export function appDragTests(): void {
       const link = await page.evaluateHandle((url) => {
         const dt = new DataTransfer()
         dt.setData('text/uri-list', url)
-        dt.setData('text/plain', '#306 Add-on panels too narrow')
+        dt.setData('text/plain', '#306 Mini app panels too narrow')
         return dt
       }, ISSUE)
       await zone.dispatchEvent('drop', { dataTransfer: link })

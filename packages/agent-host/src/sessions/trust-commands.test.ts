@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ASSISTANT_CHANGE, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE } from '../addons/addons.test-helpers.js'
+import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -13,7 +13,7 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_addon_grants', 'set_agent_limits'] as const
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_miniapp_grants', 'set_agent_limits'] as const
 
 let root: string
 let store: Store
@@ -85,10 +85,10 @@ describe('set_project_trust', () => {
     const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'notes', trusted: true }, 'allow')
     expect(question).toContain(`Trust the project "Notes" at "${p.path.replace(/\\/g, '\\\\')}"?`)
-    expect(question).toContain("Trusting lets this project's add-ons run and its settings apply")
-    expect(question).toContain('Its 2 add-ons:')
+    expect(question).toContain("Trusting lets this project's mini apps run and its settings apply")
+    expect(question).toContain('Its 2 mini apps:')
     expect(question).toContain('- "App notes" (id "notes"): "What notes does"')
-    expect(question).toContain('This project is this add-on: the Assistant and your other projects can use it.')
+    expect(question).toContain('This project is this mini app: the Assistant and your other projects can use it.')
     expect(question).toContain('Can run your default agent in a new session')
     expect(question).toContain("Can read Centralu data: the names and states of its project's sessions (sessions.list)")
     expect(question).toContain("Can add text to a session's start, and refuse a start an agent asks for")
@@ -97,7 +97,7 @@ describe('set_project_trust', () => {
     expect(question).toContain('- "App helper" (id "helper"): "What helper does"')
     expect(question).toContain('Asks for nothing beyond its own tools')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe(`Notes (p_${p.id.slice(0, 8)}) is trusted now: its Centralu add-ons may run and its settings apply.`)
+    expect(r.text).toBe(`Notes (p_${p.id.slice(0, 8)}) is trusted now: its Centralu mini apps may run and its settings apply.`)
     expect(await trusted(p.id)).toBe(true)
   })
 
@@ -165,7 +165,7 @@ describe('set_project_trust', () => {
       const orc = await mgr.assistantSlot.assistant()
       const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
       expect(question).toContain('on the linked machine "Laptop"')
-      expect(question).toContain('Its 2 add-ons, as its machine listed them just now:')
+      expect(question).toContain('Its 2 mini apps, as its machine listed them just now:')
       expect(question).toContain('What it can do is not known: its machine did not say (it runs an older Centralu).')
       expect(question).toContain('Asks for nothing beyond its own tools')
     })
@@ -175,7 +175,7 @@ describe('set_project_trust', () => {
       onMachine(p)
       const orc = await mgr.assistantSlot.assistant()
       const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
-      expect(question).toContain('It has no add-on, as its machine listed them just now.')
+      expect(question).toContain('It has no mini app, as its machine listed them just now.')
     })
 
     it('refuses before any card when the machine could not list its apps: the card could not name what trusting covers', async () => {
@@ -200,7 +200,7 @@ describe('set_project_trust', () => {
       const rules = await run(orc.id, 'list_approval_rules')
       expect(rules.text).toContain('No approval rule was listed.')
       expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
-      expect((await run(orc.id, 'list_addon_grants')).text).toContain('Not listed: the add-ons on "Laptop", which is not connected just now.')
+      expect((await run(orc.id, 'list_miniapp_grants')).text).toContain('Not listed: the mini apps on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
     })
 
@@ -218,7 +218,7 @@ describe('set_project_trust', () => {
     const p = await project('Denied')
     const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
-    expect(question).toContain('It has no add-on.')
+    expect(question).toContain('It has no mini app.')
     expect(r.isError).toBe(true)
     expect(r.text).toContain('The person did not approve it, so nothing was trusted.')
     expect(await trusted(p.id)).toBe(false)
@@ -234,7 +234,7 @@ describe('set_project_trust', () => {
     expect(question).toContain('no longer apply, auto sessions included')
     expect(question).toContain('Its idle sessions restart for it now')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain(`Gamma (p_${p.id.slice(0, 8)}) is not trusted now: its Centralu add-ons stop`)
+    expect(r.text).toContain(`Gamma (p_${p.id.slice(0, 8)}) is not trusted now: its Centralu mini apps stop`)
     expect(await trusted(p.id)).toBe(false)
   })
 
@@ -301,7 +301,7 @@ describe('a card approves: what runs is the state once it is allowed', () => {
       manifest(join(p.path, '.centralu', 'apps', 'pulled'), 'pulled', { uses: { agent: true } })
       rt.refresh()
     })
-    expect(question).toContain('It has no add-on.')
+    expect(question).toContain('It has no mini app.')
     expect(r.isError, r.text).toBeFalsy()
     expect(await trusted(p.id)).toBe(true)
   })
@@ -379,12 +379,12 @@ describe('app grants', () => {
     await inner('Alpha', 'helper')
     await project('Beta', { app: {} })
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'list_addon_grants')
+    const r = await run(orc.id, 'list_miniapp_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
-    const one = await run(orc.id, 'list_addon_grants', { addon: 'helper' })
-    expect(one.text).toContain('1 Centralu add-on:')
+    const one = await run(orc.id, 'list_miniapp_grants', { miniapp: 'helper' })
+    expect(one.text).toContain('1 Centralu mini app:')
     expect(one.text).not.toContain('Beta')
   })
 
@@ -399,7 +399,7 @@ describe('app grants', () => {
     })
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_projects')).text).toContain(`- Alpha (p_${a.id.slice(0, 8)}) on the linked machine "Laptop": `)
-    expect((await run(orc.id, 'list_addon_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": trusted')
+    expect((await run(orc.id, 'list_miniapp_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": trusted')
   })
 
 })

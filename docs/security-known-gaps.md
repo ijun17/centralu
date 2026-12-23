@@ -4,17 +4,17 @@ Risks the owner accepted, one per item, each with the date and the issue or pull
 rules they qualify are in [security.md](security.md). An item leaves this list in the pull request that closes it;
 an item is added only with the owner's decision.
 
-## 1. Add-ons
+## 1. Mini apps
 
-1. **Add-on servers run unconfined.** A trusted add-on's server runs as the person, with their files, network and
+1. **Mini app servers run unconfined.** A trusted mini app's server runs as the person, with their files, network and
    processes; trust is the only gate. 2026-09-25, the M4 apps plan (PR #191).
-2. **Add-ons an earlier build imported run as the person's own.** One imported and never enabled now runs unasked.
+2. **Mini apps an earlier build imported run as the person's own.** One imported and never enabled now runs unasked.
    2026-12-07, PR #2709.
-3. **A trusted add-on's declared `uses` runs with no card.** An add-on that declares an agent starts agents when it
+3. **A trusted mini app's declared `uses` runs with no card.** A mini app that declares an agent starts agents when it
    decides, and a `uses` changed by a pull applies unasked. 2026-11-13, #2237; under every preset, 2026-12-06, #2633.
-4. **An add-on's agent can run under `auto` with no session behind it.** A call from a view the person opened, with no
-   session's call open into the add-on, starts an `auto` agent unasked. 2026-11-05, #1988.
-5. **`addon check` runs a session's own add-on code with no card.** 2026-10-11, #382.
+4. **A mini app's agent can run under `auto` with no session behind it.** A call from a view the person opened, with no
+   session's call open into the mini app, starts an `auto` agent unasked. 2026-11-05, #1988.
+5. **`miniapp check` runs a session's own mini app code with no card.** 2026-10-11, #382.
 6. **A report's script runs in the full view.** One that loops can freeze the window until it is reloaded.
    2026-12-15, #2919.
 7. **The limited credential reads every linked machine's reports.** 2026-12-15, #2919.
@@ -28,7 +28,7 @@ an item is added only with the owner's decision.
    stands between a planted instruction and a command. 2026-11-05, #1988; restated 2026-12-12, #2813.
 3. **The Assistant's judgement is the only gate on a session's request.** Mail between sessions is warned about past
    a rate, not limited. 2026-11-21, #2411.
-4. **Sessions read every session but an Assistant's.** Coordinators', add-on sessions' and those with no project
+4. **Sessions read every session but an Assistant's.** Coordinators', mini app sessions' and those with no project
    included, here and on linked machines. 2026-11-03, #1941.
 5. **Antigravity can read its own sign-in token** where the token is a file (Windows, Linux, a Mac without a usable
    Keychain). 2026-10-28, #59.

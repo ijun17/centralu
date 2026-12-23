@@ -493,10 +493,10 @@ async function withApp(page: Page): Promise<void> {
 
 uxTask({
   id: 'grid-app.mouse',
-  task: 'Put an add-on on the grid',
+  task: 'Put a mini app on the grid',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['Open the grid, then drag the add-on\'s sidebar row onto it, as the empty grid says ("Drag sessions and add-ons here from the sidebar")'],
+  notes: ['Open the grid, then drag the mini app\'s sidebar row onto it, as the empty grid says ("Drag sessions and mini apps here from the sidebar")'],
   start: withApp,
   run: async (u, page) => {
     await u.click(page.getByTestId('grid-button'))

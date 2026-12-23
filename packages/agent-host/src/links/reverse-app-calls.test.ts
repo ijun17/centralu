@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedAppCallParams } from '@cc/protocol'
-import * as kit from '../addons/runtime/test-helpers.js'
+import * as kit from '../miniapps/runtime/test-helpers.js'
 import { appAddress, sessionAddress } from '../kernel/address.js'
 import { qualify } from './machine-ids.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
-import { appsPeers, linkedNotices } from '../addons/addons.test-helpers.js'
+import { appsPeers, linkedNotices } from '../miniapps/miniapps.test-helpers.js'
 import type { AppsPeer } from './linked-hubs.js'
 import { recordStartingHub } from './starting-hub.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
@@ -152,7 +152,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
     const feed = (id: string) => machine.store.mailbox.messages.feedOf(sessionAddress(machine.id, id), { limit: 10 })
     await eventually(() => feed(W1).length === 1)
     expect(feed(W1)[0]).toMatchObject({ sender: appAddress(machine.id, qualify(hub.id, 'p-hub'), 'board'), body: 'the queue moved', needsReply: false })
-    await expect(notice(`m1.${W2}`, 'not yours', { appId: 'board', projectId: 'p-hub', name: 'Board' })!).rejects.toThrow('does not use this add-on')
+    await expect(notice(`m1.${W2}`, 'not yours', { appId: 'board', projectId: 'p-hub', name: 'Board' })!).rejects.toThrow('does not use this mini app')
     expect(feed(W2)).toEqual([])
   })
 
@@ -202,7 +202,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
   })
 
   it.each([
-    ['recorded as offering no add-ons', 'runs', JSON.stringify({ id: 'HUB', name: 'Hub mac', apps: false })],
+    ['recorded as offering no mini apps', 'runs', JSON.stringify({ id: 'HUB', name: 'Hub mac', apps: false })],
     ['recorded by a build from before `apps`', 'is withheld', JSON.stringify({ id: 'HUB', name: 'Hub mac' })],
   ] as const)('after a restart, its hub away and %s: the copy %s', async (_, then, record) => {
     const { machine, hub, attach } = await world()
@@ -273,7 +273,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
       expect(lost.isError).toBe(true)
       expect(text(lost).match(/may or may not/g)).toEqual(['may or may not'])
       expect(text(lost)).toContain('The link to Hub mac was lost during the call, so App board on Hub mac may or may not have done this.')
-      const status = `addon(action="call", args={addon: "board", tool: "run_status", input: {"run_id":"${runId}"}})`
+      const status = `miniapp(action="call", args={miniapp: "board", tool: "run_status", input: {"run_id":"${runId}"}})`
       if (holdFrom === 2) expect(text(lost)).toContain(`Do not call it again: once the link is back, ${status} gives its result.`)
       else expect(text(lost)).toContain('Its run id there is not known: check what it did before calling it again.')
     }

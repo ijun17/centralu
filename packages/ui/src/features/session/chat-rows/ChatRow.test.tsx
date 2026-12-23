@@ -62,7 +62,7 @@ describe('ChatRow: what the person sent', () => {
   it('names the app that wrote a message', () => {
     const { html, text } = row({ kind: 'user', seq: 1, text: 'Open #12', fromApp: { appId: 'board', projectId: 'p1', name: 'Board' } })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-from-app'])
-    expect(text).toBe('Board add-on Open #12')
+    expect(text).toBe('Board mini app Open #12')
     expect(html).toContain('bg-surface-raised')
     expect(html).not.toContain('border-dashed')
   })
@@ -463,23 +463,23 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
       render(<ChatRow item={tool(over)} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
     const times = (text: string, part: string) => text.split(part).length - 1
     const args = `{"status":"Ready","words":"${'boundary '.repeat(8)}"}`
-    const addonCall = (title: string) => ({ tool: 'list_items', title: `app-board: list_items ${title}`, centralu: { tool: 'list_items', app: 'board' }, ok: true, result: 'No item.' })
+    const miniappCall = (title: string) => ({ tool: 'list_items', title: `app-board: list_items ${title}`, centralu: { tool: 'list_items', app: 'board' }, ok: true, result: 'No item.' })
     const mail = { tool: 'mcp__centralu__mail', title: `Merge the release and ${'then '.repeat(10)}tell me`, centralu: { tool: 'mail', label: 'Sent mail' }, ok: true }
 
-    it('shows long add-on arguments whole under Input, and only cut in the row while closed', () => {
-      const closed = row(tool(addonCall(args)))
+    it('shows long mini app arguments whole under Input, and only cut in the row while closed', () => {
+      const closed = row(tool(miniappCall(args)))
       expect(closed.html).toMatch(/class="[^"]*\btruncate\b[^"]*"[^>]*data-testid="tool-card-title"/)
       expect(testIds(closed.html)).not.toContain('tool-card-input')
-      const { html, text } = opened(addonCall(args))
+      const { html, text } = opened(miniappCall(args))
       expect(testIds(html)).toContain('tool-card-input')
       expect(text).toBe(`board: list items ${args} Input ${args} No item.`)
     })
 
     it('goes by the length of the title the row shows, not of the name Codex puts before it', () => {
       const atLimit = 'x'.repeat(60)
-      expect(times(opened(addonCall(atLimit)).text, atLimit)).toBe(1)
-      expect(testIds(opened(addonCall(`${atLimit}x`)).html)).toContain('tool-card-input')
-      expect(testIds(opened(addonCall('a\nb')).html)).toContain('tool-card-input')
+      expect(times(opened(miniappCall(atLimit)).text, atLimit)).toBe(1)
+      expect(testIds(opened(miniappCall(`${atLimit}x`)).html)).toContain('tool-card-input')
+      expect(testIds(opened(miniappCall('a\nb')).html)).toContain('tool-card-input')
     })
 
     it('shows a Centralu call under Input beside its answer, unless the answer holds the same words', () => {

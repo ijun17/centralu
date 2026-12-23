@@ -20,10 +20,10 @@ export const MODULES = [
   { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
-  { id: 'apps', home: 'src/addons/', also: ['app-runtime/src/'], testDoor: ['src/addons/addons.test-helpers.ts', 'src/addons/linked/addons-across.test-helpers.ts', 'src/addons/reach/session-addons.test-helpers.ts', 'src/addons/runtime/addon-template.test-helpers.ts', 'src/addons/runtime/test-helpers.ts', 'src/addons/runtime/zip.test-helpers.ts'] },
-  { id: 'addons/hooks', home: 'src/addons/hooks/' },
-  { id: 'addons/used-in', home: 'src/addons/used-in/', testDoor: ['src/addons/used-in/used-in.test-helpers.ts'] },
-  { id: 'addons/resources', home: 'src/addons/resources/' },
+  { id: 'apps', home: 'src/miniapps/', also: ['app-runtime/src/'], testDoor: ['src/miniapps/miniapps.test-helpers.ts', 'src/miniapps/linked/miniapps-across.test-helpers.ts', 'src/miniapps/reach/session-miniapps.test-helpers.ts', 'src/miniapps/runtime/miniapp-template.test-helpers.ts', 'src/miniapps/runtime/test-helpers.ts', 'src/miniapps/runtime/zip.test-helpers.ts'] },
+  { id: 'miniapps/hooks', home: 'src/miniapps/hooks/' },
+  { id: 'miniapps/used-in', home: 'src/miniapps/used-in/', testDoor: ['src/miniapps/used-in/used-in.test-helpers.ts'] },
+  { id: 'miniapps/resources', home: 'src/miniapps/resources/' },
   { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
   { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
   { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
@@ -34,10 +34,10 @@ export const MODULES = [
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
 ]
 
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'addons/hooks', 'addons/used-in', 'addons/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
-export const ADDON_RUNTIME = ['rules', 'found', 'process', 'runtime', 'broker'].map((f) => `${HOST}src/addons/${f}/`)
-export const ADDON_CONTRACT = `${HOST}src/addons/rules/contract`
+export const MINIAPP_RUNTIME = ['rules', 'found', 'process', 'runtime', 'broker'].map((f) => `${HOST}src/miniapps/${f}/`)
+export const MINIAPP_CONTRACT = `${HOST}src/miniapps/rules/contract`
 
 export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', 'base/link']
 

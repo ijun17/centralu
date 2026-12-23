@@ -85,7 +85,7 @@ export function contextAt(
     const mark =
       r.role !== 'user' ? (predecessor ? '[predecessor]' : '[agent]')
       : author.kind === 'person' ? (predecessor ? '[person, to the predecessor]' : '[person]')
-      : `[${author.kind === 'app' ? 'add-on' : author.kind} ${JSON.stringify(author.name)}]`
+      : `[${author.kind === 'app' ? 'mini app' : author.kind} ${JSON.stringify(author.name)}]`
     parts.push(`${mark} ${indentedLines(t)}`)
   }
   return parts.join('\n')

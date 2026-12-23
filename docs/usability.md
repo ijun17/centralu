@@ -81,7 +81,7 @@ them fails CI's `ux tasks` job.
 
 ## Memory budget
 
-What Centralu itself holds in memory, the person's agents and installed add-ons aside, is part of what it costs.
+What Centralu itself holds in memory, the person's agents and installed mini apps aside, is part of what it costs.
 `pnpm perf:memory` fails a run when a step's median is over its budget. The budgets, steps, run count and viewport are
 `MEMORY_BUDGET` in `e2e/memory-budget.ts`; a run with other steps, runs or viewport, or with `--no-blur`, prints its
 numbers and is not judged. The settled budget is the owner's to set.

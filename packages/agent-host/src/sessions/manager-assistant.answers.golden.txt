@@ -32,9 +32,9 @@
 
 ## the Centralu tools see only this app's sessions > the tool-execution door runs a session's own role's tools: the Centralu commands are the Assistant's alone
 > centralu {"action":"list_projects"}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"list_projects"}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > sessions {"action":"stop","args":{"sessionId":"id1"}}
 <! Not stopped: no session you can see has the id "id1".
 > sessions {"action":"find"}
@@ -165,11 +165,11 @@ Next: sessions(action="read", args={sessionId: "s2"}) reads one.
 < Sent to "New session" (s4) as hub-s8.m_id7, a note. It needs no answer.
 
 ## the Assistant's app guide and settings (#30) > app guide — takes no args and gives the whole guide; an argument is answered with its usage
-> addon {"action":"guide"}
-< # Building a Centralu add-on
-A Centralu add-on is not a mobile or web app, nor a plugin of your own CLI: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
-Rules to follow (the add-on folder's AGENTS.md has the detailed rules — read it once, at the start):
-- An add-on is one folder: centralu.addon.json (the manifest, whose id matches the folder name),
+> miniapp {"action":"guide"}
+< # Building a Centralu mini app
+A Centralu mini app is not a mobile or web app, nor a plugin of your own CLI: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
+Rules to follow (the mini app folder's AGENTS.md has the detailed rules — read it once, at the start):
+- A mini app is one folder: centralu.miniapp.json (the manifest, whose id matches the folder name),
   server.mjs (the MCP server), and ui/index.html (the screen).
 - runtime/ is a build product Centralu generates. Do not edit it, and do not read it whole. Import
   what you need from ./runtime/centralu-app-runtime.mjs.
@@ -180,17 +180,17 @@ Rules to follow (the add-on folder's AGENTS.md has the detailed rules — read i
   _meta.ui.visibility: ['app']. A tool with a screen gets _meta.ui.resourceUri, and the home tool
   must always carry a screen.
 - Keep state on the server and store it in the data folder (centralu.readJson/writeJson). Do not
-  write files into the add-on folder.
+  write files into the mini app folder.
 - stdout is the MCP channel. Log with console.error.
 - To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
-  whose answer centralu.answers reads), call another add-on (centralu.callApp), or read Centralu's data
-  (centralu.host), declare it under "uses" in the manifest (agent, addons, host). Centralu refuses a
+  whose answer centralu.answers reads), call another mini app (centralu.callApp), or read Centralu's data
+  (centralu.host), declare it under "uses" in the manifest (agent, miniapps, host). Centralu refuses a
   request that was not declared.
-- Do not touch files outside the add-on unless the person separately asks you to.
-- addon check actually starts the add-on and reads its tool list and screen, then reports any problem;
-- addon call calls your add-on's own tools to confirm the behavior.
-- A running add-on restarts once its folder has changed and stayed quiet, after any call in progress
-  finishes. To confirm something right away, use addon check — it restarts the add-on from the files as
+- Do not touch files outside the mini app unless the person separately asks you to.
+- miniapp check actually starts the mini app and reads its tool list and screen, then reports any problem;
+- miniapp call calls your mini app's own tools to confirm the behavior.
+- A running mini app restarts once its folder has changed and stayed quiet, after any call in progress
+  finishes. To confirm something right away, use miniapp check — it restarts the mini app from the files as
   they are now.
 
 # Centralu overview
@@ -257,39 +257,39 @@ The lists below are generated from the role table.
 ## Tools the Assistant calls
 - mail: Use this for every message between agents, and to the person
 - sessions: Use this to see and run sessions, across projects
-- addon: Use this for Centralu add-ons: programs that run inside Centralu, with tools agents call and screens the person uses
-- centralu: Use this to manage Centralu: updates, projects, sessions' names, stars and the archive, linked machines, add-ons' versions and runs, preferences and limits.
+- miniapp: Use this for Centralu mini apps: programs that run inside Centralu, with tools agents call and screens the person uses
+- centralu: Use this to manage Centralu: updates, projects, sessions' names, stars and archive, linked machines, mini apps' versions and runs, preferences and limits.
 Actions:
 - find {words}: commands for what you want to do
 
 ## Tools every other session calls
 - mail: Use this for every message between agents, and to the person
 - sessions: Use this to see and run sessions, across projects
-- addon: Use this for Centralu add-ons: programs that run inside Centralu, with tools agents call and screens the person uses
+- miniapp: Use this for Centralu mini apps: programs that run inside Centralu, with tools agents call and screens the person uses
 
-# Centralu add-ons
-A Centralu add-on is a small tool built where it is used: a folder with a manifest (centralu.addon.json) and an
+# Centralu mini apps
+A Centralu mini app is a small tool built where it is used: a folder with a manifest (centralu.miniapp.json) and an
 MCP server. A person uses it through its screen, and agents call the same tools.
-- Where they live: inside a project, at .centralu/addons/<id>/, committed with it; or as a root add-on,
-  a project whose folder holds the add-on at its root. Either runs only if its project is trusted.
-- Making one: copy the add-on template (<repo>/packages/agent-host/app-template/) to .centralu/addons/<id>/ in a project; for an
-  add-on of its own, make a project named <id> (create_project) and copy the template's files to its
-  root. Then replace {{ADDON_ID}}, {{ADDON_NAME}} and {{ADDON_DESCRIPTION}} in its files and run addon check.
-- Using one: add-ons stand in the sidebar under their project; opening one
-  shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
-  add-on tool that has a screen, the screen opens under that call's card in the conversation.
-- Which sessions call which add-ons: a project's sessions call that project's add-ons; the Assistant, and
-  the sessions of a trusted project, also call other trusted projects' root add-ons, found with addon find.
-- "Used in", under an add-on in Settings → Add-ons, lists the projects it reads and pushes into, at first its own. An
-  empty list turns the add-on off, its tools too.
-- Settings → Add-ons lists every add-on with its status and, when something is wrong, why.
+- Where they live: inside a project, at .centralu/miniapps/<id>/, committed with it; or as a root mini app,
+  a project whose folder holds the mini app at its root. Either runs only if its project is trusted.
+- Making one: copy the mini app template (<repo>/packages/agent-host/app-template/) to .centralu/miniapps/<id>/ in a project; for a
+  mini app of its own, make a project named <id> (create_project) and copy the template's files to its
+  root. Then replace {{MINIAPP_ID}}, {{MINIAPP_NAME}} and {{MINIAPP_DESCRIPTION}} in its files and run miniapp check.
+- Using one: mini apps stand in the sidebar under their project; opening one
+  shows its screen in the main area, and it can be pinned into the grid. When an agent calls a
+  mini app tool that has a screen, the screen opens under that call's card in the conversation.
+- Which sessions call which mini apps: a project's sessions call that project's mini apps; the Assistant, and
+  the sessions of a trusted project, also call other trusted projects' root mini apps, found with miniapp find.
+- "Used in", under a mini app in Settings → Mini apps, lists the projects it reads and pushes into, at first its own. An
+  empty list turns the mini app off, its tools too.
+- Settings → Mini apps lists every mini app with its status and, when something is wrong, why.
 
 # Approvals and permissions
 Every session has a permission preset: Ask (the agent's own permission settings) or Auto (rarely
 asks).
 - Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
   Codex with no sandbox and no permission prompts, like Claude's bypass permissions.
-- Under Ask, Centralu also asks before its own risky actions, such as a Centralu add-on's tool that changes something,
+- Under Ask, Centralu also asks before its own risky actions, such as a Centralu mini app's tool that changes something,
   reaching another project, cloning a project, applying an update, a start on a linked machine.
 - When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
   a (always allow in this session), ⌥a (always allow in this project).
@@ -307,7 +307,7 @@ asks).
 Changing a live session's settings restarts the conversation in place — the change applies from
 the next turn on.
 Centralu's settings (the Settings button in the top bar): Assistant (change the Centralu tools
-and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Add-ons (the list of Centralu add-ons), Notifications, Appearance, Permissions (saved approval rules),
+and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance, Permissions (saved approval rules),
 Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.
 
 # Updates
@@ -329,13 +329,13 @@ terminal or command is running, and the person is not typing. An agent can ask f
 and it never applies what the button would not offer. With it on, a failed install is tried
 again after 10 minutes, then 1 hour, then every 6 hours; the error stays until the next attempt.
 From the terminal: `centralu update`. `centralu install --force` replaces a kept local build.
-> addon {"action":"guide","args":{"topic":"approvals"}}
-<! Wrong arguments for addon guide: topic: not an argument. Nothing ran.
+> miniapp {"action":"guide","args":{"topic":"approvals"}}
+<! Wrong arguments for miniapp guide: topic: not an argument. Nothing ran.
 
 ## guide
-how to build or change an add-on.
+how to build or change a mini app.
 Arguments: none.
-Example: addon(action="guide")
+Example: miniapp(action="guide")
 
 ## the Assistant's app guide and settings (#30) > sessions model — the Assistant's change is saved, told to the screen as its own, and remembered as the project's choice
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
@@ -383,14 +383,14 @@ Example: sessions(action="model", args={sessionId: "s2", effort: "high"})
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > an MCP server proposal lands as the person's card, and a command is not a tool by its own name (#512)
 > centralu {"action":"propose_mcp_server","args":{"name":"playwright","command":"npx","args":["-y","@playwright/mcp"]}}
-< Proposed the "playwright" MCP server. An approval card appeared on screen, and once the person approves it, that server becomes a root add-on (a new project in the projects folder); the addon tool reaches the new tools as "playwright". It is not installed until approved.
+< Proposed the "playwright" MCP server. An approval card appeared on screen, and once the person approves it, that server becomes a root mini app (a new project in the projects folder); the miniapp tool reaches the new tools as "playwright". It is not installed until approved.
 > propose_skill {"name":"other","content":"x"}
-<! No tool "propose_skill" in Centralu. The tools you have: mail, sessions, addon, centralu.
+<! No tool "propose_skill" in Centralu. The tools you have: mail, sessions, miniapp, centralu.
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > refuses a command there is not, with the commands like it
 > centralu {"action":"project_trus","args":{"sessionId":"id1"}}
 <! No command "project_trus". 1 command matches:
-- set_project_trust {project, trusted}: Trusts a project (its Centralu add-ons run, its settings apply) or takes trust away.
+- set_project_trust {project, trusted}: Trusts a project (its Centralu mini apps run, its settings apply) or takes trust away.
 Next: centralu(action="set_project_trust", args={project: "…"}); its arguments: centralu(action="help", args={action: "set_project_trust"}).
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > broadcasts assistant_proposals_changed after each saved change to a proposal list
@@ -409,7 +409,7 @@ Next: centralu(action="set_project_trust", args={project: "…"}); its arguments
 
 ## after the control app was removed (#372) > no role is offered its tools, and an in-flight call to one is refused
 > control_notify {"text":"x"}
-<! No tool "control_notify" in Centralu. The tools you have: mail, sessions, addon, centralu.
+<! No tool "control_notify" in Centralu. The tools you have: mail, sessions, miniapp, centralu.
 
 ## after the control app was removed (#372) > an older window calling the retired apps.state gets an unknown-method error and changes nothing
 

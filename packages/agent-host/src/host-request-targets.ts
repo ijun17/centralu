@@ -34,8 +34,8 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
   'apps.remove': (p) =>
     typeof p.machine === 'string'
-      ? "If that machine runs an older Centralu, the add-on's folder moves out of its project into that machine's data folder, which keeps it, and the add-on is taken off every session it was attached to. Otherwise nothing changes: an add-on goes with its project."
-      : 'Nothing changes: an add-on goes with its project.',
+      ? "If that machine runs an older Centralu, the mini app's folder moves out of its project into that machine's data folder, which keeps it, and the mini app is taken off every session it was attached to. Otherwise nothing changes: a mini app goes with its project."
+      : 'Nothing changes: a mini app goes with its project.',
   'machines.remove': () => "The machine is unlinked: its sessions and projects leave this computer's lists.",
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',
 }
@@ -76,8 +76,8 @@ export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ o
       const machine = typeof p.machine === 'string' ? p.machine : undefined
       const projectId = typeof p.projectId === 'string' ? p.projectId : null
       const a = (await list('apps.list', AppRow, machine ? { machine } : {})).find((x) => sameApp(x, { appId, projectId, machine }))
-      if (!a) return { ok: false, why: 'it names an add-on this computer does not have' }
-      parts.push(`the add-on ${quoted(a.name ?? a.appId)} [${a.appId}]${on(a.machine)}`)
+      if (!a) return { ok: false, why: 'it names a mini app this computer does not have' }
+      parts.push(`the mini app ${quoted(a.name ?? a.appId)} [${a.appId}]${on(a.machine)}`)
       machineNamed ||= !!a.machine
     }
     const machineId = typeof p.machineId === 'string' ? p.machineId : !machineNamed && typeof p.machine === 'string' ? p.machine : null

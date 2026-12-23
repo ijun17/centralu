@@ -2,9 +2,9 @@ import {
   HANDSHAKE_TIMEOUT_MS,
   PROTOCOL_VERSION,
   callBudgetMs,
-  SHOWS_ADDON_NAMES,
+  SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
-  addonMethodName,
+  miniappMethodName,
   errorMessage,
   isRecord,
   parseRpcResult,
@@ -64,7 +64,7 @@ export class RpcClient {
   private ready = false
   private connectionRights: 'full' | 'limited' | null = null
   private devTrusted = false
-  private addonNames = false
+  private miniappNames = false
   private attempt = 0
   private closed = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -142,7 +142,7 @@ export class RpcClient {
           kind: 'hello',
           token: this.opts.token,
           protocolVersion: PROTOCOL_VERSION,
-          shows: [SHOWS_HOST_REQUESTS, SHOWS_ADDON_NAMES],
+          shows: [SHOWS_HOST_REQUESTS, SHOWS_MINIAPP_NAMES],
           ...this.cursor.resumeFrom(),
           ...devTabKeyField(this.opts.devTabKey?.()),
         }),
@@ -196,7 +196,7 @@ export class RpcClient {
       this.ready = true
       this.connectionRights = frame.rights ?? 'full'
       this.devTrusted = frame.trustedDev === true
-      this.addonNames = frame.addonNames === true
+      this.miniappNames = frame.miniappNames === true
       this.attempt = 0
       const c = this.cursor.greet(frame)
       const resync = c.firstContact ? greeted : c.resync
@@ -265,14 +265,14 @@ export class RpcClient {
   }
 
   private callFrame(id: string, method: RpcMethodName, params: string): string {
-    return `{"kind":"rpc","id":"${id}","method":"${this.addonNames ? addonMethodName(method) : method}","params":${params}}`
+    return `{"kind":"rpc","id":"${id}","method":"${this.miniappNames ? miniappMethodName(method) : method}","params":${params}}`
   }
 
   private failInFlight(reason: string): void {
     for (const [id, p] of [...this.pending]) {
       if (p.queued !== null) continue
       this.take(id)
-      p.reject(rpcError(p.viewRead ? `${reason} while opening this add-on screen` : `${reason} before an answer came — the host may or may not have done this; check before trying again`, 'connection_lost', false))
+      p.reject(rpcError(p.viewRead ? `${reason} while opening this mini app screen` : `${reason} before an answer came — the host may or may not have done this; check before trying again`, 'connection_lost', false))
     }
   }
 

@@ -6,7 +6,7 @@ import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { AddonIcon } from '../../../components/AddonIcon.jsx'
+import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
@@ -88,7 +88,7 @@ export function ProjectHeader({
               className={`cursor-pointer text-left text-md font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
-              aria-label={rootApp ? `${project.name} — open the add-on${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
+              aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
               data-testid={`project-header-${project.name}`}
             >
               {rootApp ? <span className="truncate">{project.name}</span> : project.name}
@@ -98,7 +98,7 @@ export function ProjectHeader({
                   data-testid={`project-app-mark-${project.name}`}
                   data-status={rootApp.info.status}
                 >
-                  <AddonIcon addon={rootApp.info} />
+                  <MiniappIcon miniapp={rootApp.info} />
                 </span>
               )}
             </button>

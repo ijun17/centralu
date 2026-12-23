@@ -28,8 +28,8 @@ import {
   liveBackgroundTasks,
   workTasks,
   NormalizedEvent,
-  addonEventName,
-  addonMethodName,
+  miniappEventName,
+  miniappMethodName,
   handledMethodName,
   PROTOCOL_VERSION,
   parseClientFrame,
@@ -171,7 +171,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       kind: 'project_access',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api' },
-      text: 'use the add-ons',
+      text: 'use the mini apps',
     },
   },
   {
@@ -338,7 +338,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     projectId: 'p1',
     tool: 'spoof',
     phase: 'rejected',
-    reason: 'This add-on does not serve ui://other/main',
+    reason: 'This mini app does not serve ui://other/main',
   },
   {
     type: 'app_view',
@@ -348,7 +348,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     projectId: 'p1',
     tool: 'show',
     phase: 'closed',
-    reason: 'This add-on was removed',
+    reason: 'This mini app was removed',
   },
   { type: 'reasoning_delta', sessionId: 's1', seq: 14, text: '**Reviewing path constraints**' },
   { type: 'reasoning_delta', sessionId: 's1', estTokens: 150 },
@@ -609,37 +609,37 @@ describe('golden: every v1 event type', () => {
   })
 })
 
-describe('golden: every v1 app event under its add-on name (#2868)', () => {
-  const ADDON_EVENTS = {
-    external_app_state_changed: 'addon_state_changed',
-    external_app_runs_changed: 'addon_runs_changed',
-    external_apps_changed: 'addons_changed',
-    app_view: 'addon_view',
+describe('golden: every v1 app event under its mini app name (#2868)', () => {
+  const MINIAPP_EVENTS = {
+    external_app_state_changed: 'miniapp_state_changed',
+    external_app_runs_changed: 'miniapp_runs_changed',
+    external_apps_changed: 'miniapps_changed',
+    app_view: 'miniapp_view',
   } as const
-  const appEvents = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type in ADDON_EVENTS) as { type: keyof typeof ADDON_EVENTS }[]
+  const appEvents = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type in MINIAPP_EVENTS) as { type: keyof typeof MINIAPP_EVENTS }[]
 
   it('has a fixture for each of them', () => {
-    expect([...new Set(appEvents.map((e) => e.type))].sort()).toEqual(Object.keys(ADDON_EVENTS).sort())
+    expect([...new Set(appEvents.map((e) => e.type))].sort()).toEqual(Object.keys(MINIAPP_EVENTS).sort())
   })
 
   it.each(appEvents)('reads %j the same under both names', (event) => {
     const frame = (type: string) => parseServerFrame({ kind: 'event', seq: 3, event: { ...event, type } })
-    expect(addonEventName(event.type)).toBe(ADDON_EVENTS[event.type])
-    expect(frame(ADDON_EVENTS[event.type]).success).toBe(true)
-    expect(frame(ADDON_EVENTS[event.type])).toEqual(frame(event.type))
+    expect(miniappEventName(event.type)).toBe(MINIAPP_EVENTS[event.type])
+    expect(frame(MINIAPP_EVENTS[event.type]).success).toBe(true)
+    expect(frame(MINIAPP_EVENTS[event.type])).toEqual(frame(event.type))
   })
 })
 
-describe('golden: every app method under its add-on name (#2868)', () => {
+describe('golden: every app method under its mini app name (#2868)', () => {
   it('both names reach the method the host declares, and a declared name is never renamed', () => {
     const methods = Object.keys(RpcMethods).filter((m) => m.startsWith('apps.'))
     expect(methods.length).toBeGreaterThan(20)
     for (const method of methods) {
-      expect(addonMethodName(method)).toBe(method.replace('apps.', 'addons.'))
-      expect(handledMethodName(addonMethodName(method))).toBe(method)
+      expect(miniappMethodName(method)).toBe(method.replace('apps.', 'miniapps.'))
+      expect(handledMethodName(miniappMethodName(method))).toBe(method)
     }
     for (const declared of Object.keys(RpcMethods)) expect(handledMethodName(declared)).toBe(declared)
-    expect(handledMethodName('addons.noSuchCall')).toBe('addons.noSuchCall')
+    expect(handledMethodName('miniapps.noSuchCall')).toBe('miniapps.noSuchCall')
   })
 })
 

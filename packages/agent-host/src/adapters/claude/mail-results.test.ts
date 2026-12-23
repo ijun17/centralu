@@ -102,7 +102,7 @@ describe('a quiet input written just before a message of the person', () => {
     events.length = 0
     const turnEvents = () => events.filter((e) => e.type === 'turn_complete' || (e.type === 'state_change' && e.state === 'working')).map((e) => e.type)
 
-    handle.send('what an add-on added', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
+    handle.send('what a mini app added', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     handle.send('hello', { origin: { kind: 'human' } })
     await tick()
     const [quiet, person] = wire.written.slice(-2).map((m) => String(m.uuid))

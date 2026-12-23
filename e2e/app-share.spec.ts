@@ -112,7 +112,7 @@ test.describe('secret fields (E)', () => {
     })
     await slot.getByTestId('secret-input').fill(VALUE)
     await slot.getByTestId('secret-save').click()
-    await expect(slot.getByTestId('secret-error')).toHaveText('This add-on does not declare a secret named API_KEY')
+    await expect(slot.getByTestId('secret-error')).toHaveText('This mini app does not declare a secret named API_KEY')
     expect(await secretWrites(page)).toEqual([])
     await page.evaluate(() => {
       const m = (window as any).__mock
@@ -145,7 +145,7 @@ test.describe('secret fields (E)', () => {
 test.describe('an app an earlier build imported', () => {
   test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
     const pid = await openAlpha(page)
-    const reason = 'This add-on was imported and is not enabled yet. Review what it runs, then enable it'
+    const reason = 'This mini app was imported and is not enabled yet. Review what it runs, then enable it'
     await setApps(page, [
       app('notes', pid, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
     ])
@@ -165,7 +165,7 @@ test.describe('an app an earlier build imported', () => {
 test.describe('versions', () => {
   const snap = (id: string, at: number, reason: string, current = false) => ({ id, at, files: 4, bytes: 2048, reason, current })
 
-  test('an add-on that keeps snapshots: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {
+  test('a mini app that keeps snapshots: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {
     const pid = await openAlpha(page)
     await page.evaluate(
       ([p, v]) => (window as any).__mock.appVersions.set(`${p}/notes`, v),
@@ -200,7 +200,7 @@ test.describe('versions', () => {
     ])
   })
 
-  test('an add-on in a git repository: since git is the versioning, only the commits that touched that app show, read-only, with no restore button', async ({ page }) => {
+  test('a mini app in a git repository: since git is the versioning, only the commits that touched that app show, read-only, with no restore button', async ({ page }) => {
     const pid = await openAlpha(page)
     await page.evaluate(
       ([p, v]) => (window as any).__mock.appVersions.set(`${p}/notes`, v),
@@ -209,7 +209,7 @@ test.describe('versions', () => {
         {
           kind: 'git',
           repo: true,
-          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes add-on', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
+          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes mini app', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
         },
       ] as const,
     )
@@ -220,7 +220,7 @@ test.describe('versions', () => {
     const history = pinned.getByTestId('versions-git')
     await expect(history).toContainText('git keeps its versions')
     await expect(history.getByTestId('version-commit')).toHaveCount(1)
-    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes add-on')
+    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes mini app')
     await expect(pinned.getByTestId('versions-restore-previous')).toHaveCount(0)
     await expect(pinned.getByTestId('version-restore')).toHaveCount(0)
   })

@@ -250,8 +250,8 @@ describe('who may run them', () => {
     const found = (await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
     const added = [
       'disconnect_machine', 'rollback_machine', 'uninstall_machine', 'machine_activity', 'list_ssh_hosts', 'rename_session', 'clear_background_tasks',
-      'agent_status', 'agent_models', 'project_git_status', 'search_project_files', 'list_addon_versions', 'restore_addon_version', 'restart_addon', 'check_addon',
-      'list_addon_runs', 'list_addon_errors', 'addon_usage', 'apply_agent_versions', 'get_preferences', 'set_preferences', 'list_archive',
+      'agent_status', 'agent_models', 'project_git_status', 'search_project_files', 'list_miniapp_versions', 'restore_miniapp_version', 'restart_miniapp', 'check_miniapp',
+      'list_miniapp_runs', 'list_miniapp_errors', 'miniapp_usage', 'apply_agent_versions', 'get_preferences', 'set_preferences', 'list_archive',
     ]
     for (const name of added) expect(found, name).toContain(name)
   })

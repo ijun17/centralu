@@ -22,7 +22,7 @@ function open() {
     sock = new net.Socket({ fd: 3, readable: true, writable: true })
   } catch (e) {
     throw new BrokerError(
-      `Centralu's broker pipe (fd 3) is not open, so this add-on cannot ask Centralu for anything. ` +
+      `Centralu's broker pipe (fd 3) is not open, so this mini app cannot ask Centralu for anything. ` +
         `This happens when server.mjs runs outside Centralu (for example by hand). (${e.message})`,
     )
   }
@@ -128,7 +128,7 @@ function open() {
     await request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: process.env.CENTRALU_ADDON_ID ?? process.env.CENTRALU_APP_ID ?? 'centralu-addon', version: '1' },
+      clientInfo: { name: process.env.CENTRALU_MINIAPP_ID ?? process.env.CENTRALU_APP_ID ?? 'centralu-miniapp', version: '1' },
     })
     send({ method: 'notifications/initialized' })
   })()

@@ -122,7 +122,7 @@ export function Sidebar() {
               No projects yet.
               <br />
               Start with the buttons beside <span className="text-ink-muted">Projects</span> above: an existing folder or a
-              new add-on.
+              new mini app.
             </EmptyState>
           ) : (
             <div className="cc-fade flex flex-col gap-1.5 px-2 py-1.5">

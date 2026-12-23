@@ -47,8 +47,8 @@ describe('a start through the sessions port', () => {
     expect(started()).toBe(1)
   })
 
-  describe('a start an add-on is asked about', () => {
-    const part = { addon: 'p1/memory', name: 'Memory', text: 'note' }
+  describe('a start a mini app is asked about', () => {
+    const part = { miniapp: 'p1/memory', name: 'Memory', text: 'note' }
 
     it.each(Object.entries(PLACES))('does not start %s when one says no', async (_where, opts) => {
       const { port, started } = world(1, { hook: async () => ({ parts: [], refused: 'no', missed: [] }) })
@@ -56,7 +56,7 @@ describe('a start through the sessions port', () => {
       expect(started()).toBe(0)
     })
 
-    it.each(Object.entries(PLACES))('hands on what was added %s, and says which add-on was not asked', async (_where, opts) => {
+    it.each(Object.entries(PLACES))('hands on what was added %s, and says which mini app was not asked', async (_where, opts) => {
       const hook = vi.fn(async () => ({ parts: [part], refused: null, missed: ['Queue was not asked.'] }))
       const { port, startAgent, remoteStart } = world(1, { hook: hook as unknown as HookPort })
       expect(await port.start('s', opts)).toMatchObject({ state: 'started', note: expect.stringContaining('Queue was not asked.') })

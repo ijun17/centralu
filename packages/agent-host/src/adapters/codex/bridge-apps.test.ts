@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
-import { storeRunLedger, ExternalApps } from '../../addons/addons.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../../addons/runtime/test-helpers.js'
+import { storeRunLedger, ExternalApps } from '../../miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp, until } from '../../miniapps/runtime/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
 import { testHost, type TestHost } from '../../test-host.js'
-import { FIXTURE_APP } from '../../addons/reach/session-addons.test-helpers.js'
+import { FIXTURE_APP } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import { trustedProject } from '../../sessions/trusted-project.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
@@ -125,8 +125,8 @@ afterEach(async () => {
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
   (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
-const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'addon', arguments: { action: 'call', args: { addon: app, tool, input } } })
-const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the add-on "${app}":` }, { type: 'text', text }]
+const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'miniapp', arguments: { action: 'call', args: { miniapp: app, tool, input } } })
+const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the mini app "${app}":` }, { type: 'text', text }]
 
 describe("the bridge — apps through Centralu's app tool, end to end, seen from Codex's own spot (#2231)", () => {
   it("the bridge's tool list has the app tool, and listing one app gives its agent tools with the read-only mark", async () => {
@@ -135,8 +135,8 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'codex', version: '0' } })
     expect(init.result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
     const list = await request('tools/list')
-    expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('addon')
-    const notes = await request('tools/call', { name: 'addon', arguments: { action: 'find', args: { addon: 'notes' } } })
+    expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('miniapp')
+    const notes = await request('tools/call', { name: 'miniapp', arguments: { action: 'find', args: { miniapp: 'notes' } } })
     const text = JSON.stringify(notes.result)
     expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).not.toContain('app_only')
@@ -157,7 +157,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     await request('initialize', {})
     const out = await request('tools/call', appCall('nosuch', 'peek'))
     expect(out.result).toMatchObject({ isError: true })
-    expect(JSON.stringify(out.result)).toMatch(/no Centralu add-on is named \\"nosuch\\"/i)
+    expect(JSON.stringify(out.result)).toMatch(/no Centralu mini app is named \\"nosuch\\"/i)
     expect(rt.runs({ projectId: helperProject, appId: 'helper' })).toEqual([])
     expect((await request('tools/call', appCall('helper', 'peek'))).result).toMatchObject({ isError: false })
     expect(rt.runs({ projectId: helperProject, appId: 'helper' }).map((r) => [r.tool, r.callerSessionId])).toEqual([['peek', s.id]])

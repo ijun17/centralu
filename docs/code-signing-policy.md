@@ -59,7 +59,7 @@ its packages. What it sends over the network, and when:
 programs. Each sends your prompts, the files it reads and its tool results to its vendor, under that vendor's terms
 and your account with it. Centralu does not add anything to that traffic or read it on the way.
 
-**Add-ons.** An add-on's server runs with your rights and may use the network as any program you run can. Its window gets
+**Mini apps.** A mini app's server runs with your rights and may use the network as any program you run can. Its window gets
 no network access unless its manifest declares the addresses
 ([security.md](security.md) §6).
 

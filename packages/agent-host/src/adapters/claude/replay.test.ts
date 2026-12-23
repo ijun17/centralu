@@ -312,7 +312,7 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     const { events } = await run('mcp-app')
     expect(calls(events).filter((c) => c.summary.tool.startsWith('mcp__app-'))).toEqual([])
     const call = calls(events).find((c) => c.summary.tool === 'mcp__centralu__app' && (c.input as { action?: string }).action === 'call')
-    expect(call?.summary.centralu).toEqual({ tool: 'addon', label: 'Called an add-on' })
+    expect(call?.summary.centralu).toEqual({ tool: 'miniapp', label: 'Called a mini app' })
     expect(of(events, 'approval_request')).toEqual([])
     expect(results(events).find((r) => r.callId === call?.callId)).toMatchObject({ ok: true, summary: 'Forecast for Paris: sunny, 21 degrees.' })
   })

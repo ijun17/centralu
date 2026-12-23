@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { addonNamed, type ToolOutput } from '../adapters/contract/tool-contract.js'
+import { miniappNamed, type ToolOutput } from '../adapters/contract/tool-contract.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { isObj, type Obj } from '../kernel/json-value.js'
 import { issuesText, wrongArguments } from '../kernel/tool-answers.js'
@@ -113,7 +113,7 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
   }
   if (!schema || !isObj(v)) return v ?? {}
   return Object.fromEntries(
-    Object.entries(withAddonArg(v, schema)).filter(([key, value]) => {
+    Object.entries(withMiniappArg(v, schema)).filter(([key, value]) => {
       const field = schema.shape[key]
       const blank = value === null || (typeof value === 'string' && !value.trim())
       return !(field && blank && !z.safeParse(field, value).success && z.safeParse(field, undefined).success)
@@ -121,10 +121,10 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
   )
 }
 
-function withAddonArg(args: Obj, schema: z.ZodObject<z.ZodRawShape>): Obj {
-  if (!('addon' in schema.shape) || !('app' in args)) return args
+function withMiniappArg(args: Obj, schema: z.ZodObject<z.ZodRawShape>): Obj {
+  if (!('miniapp' in schema.shape) || !('app' in args)) return args
   const { app: _app, ...rest } = args
-  return { ...rest, addon: addonNamed(args) ?? args.addon ?? args.app }
+  return { ...rest, miniapp: miniappNamed(args) ?? args.miniapp ?? args.app }
 }
 
 const HELP_ARGS = z.object({ action: z.string().optional() }).strict()

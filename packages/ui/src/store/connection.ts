@@ -18,7 +18,7 @@ import type { WorkspaceSnapshot } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { sanitizeLayout } from './panelLayout.js'
 import { EMPTY_NAV } from './navHistory.js'
-import { isApp, projectAddonsOf, type ProjectAddon } from './appKeys.js'
+import { isApp, projectMiniappsOf, type ProjectMiniapp } from './appKeys.js'
 import { screenOf, showsIntro } from './screens.js'
 import {
   forgetSessions,
@@ -294,7 +294,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
-        platform.apps.list().then(projectAddonsOf).catch(orEmpty('the add-on list', [] as ProjectAddon[])),
+        platform.apps.list().then(projectMiniappsOf).catch(orEmpty('the mini app list', [] as ProjectMiniapp[])),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
       ])

@@ -21,7 +21,7 @@ A useful report says:
 
 - what the problem is and what an attacker could do with it
 - the version you ran (the release tag, or the commit if you built from source) and your OS
-- the steps to reproduce it, ideally with the smallest project, add-on or input that shows it
+- the steps to reproduce it, ideally with the smallest project, mini app or input that shows it
 
 Centralu is maintained by one person. You can expect an acknowledgement within a week, and
 updates until a fix ships. A private report's advisory is published once it is fixed, and you
@@ -38,15 +38,15 @@ the latest release or `main` before reporting.
 [docs/security-known-gaps.md](docs/security-known-gaps.md) the limits it states openly. A way around
 one of those promises is in scope. For example:
 
-- an add-on view that reaches Centralu's desktop commands, another add-on's view, or the host
-- a repository you have not trusted whose files decide approvals or start an add-on
-- an add-on that uses an agent, another add-on or host data without the declaration and your answer
-- an add-on's secret reaching anything but that add-on
-- text from an add-on or another agent that is taken as your own instruction
+- a mini app view that reaches Centralu's desktop commands, another mini app's view, or the host
+- a repository you have not trusted whose files decide approvals or start a mini app
+- a mini app that uses an agent, another mini app or host data without the declaration and your answer
+- a mini app's secret reaching anything but that mini app
+- text from a mini app or another agent that is taken as your own instruction
 
 Out of scope:
 
-- what docs/security-known-gaps.md already lists, such as a trusted add-on's server running with your
+- what docs/security-known-gaps.md already lists, such as a trusted mini app's server running with your
   user's permissions
 - vulnerabilities in Claude Code, Codex or other tools Centralu runs; report those to their makers
 - problems that need an attacker who already controls your user account

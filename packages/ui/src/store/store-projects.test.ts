@@ -35,7 +35,7 @@ describe('picking a project', () => {
   })
 })
 
-describe("a root add-on's project has no project screen (#2880)", () => {
+describe("a root mini app's project has no project screen (#2880)", () => {
   const board = appInfo('board', { root: true, dir: '/tmp/p1' })
   const seed = () =>
     useStore.setState({
@@ -45,7 +45,7 @@ describe("a root add-on's project has no project screen (#2880)", () => {
       nav: EMPTY_NAV,
     })
 
-  it('picking it opens the add-on, and a project with only inner apps keeps its screen', () => {
+  it('picking it opens the mini app, and a project with only inner apps keeps its screen', () => {
     seed()
     useStore.getState().focusProject('p1')
     expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
@@ -55,14 +55,14 @@ describe("a root add-on's project has no project screen (#2880)", () => {
     expect(projectScreenOf(useStore.getState())).toBe('p2')
   })
 
-  it('its focused session leaving opens the add-on', () => {
+  it('its focused session leaving opens the mini app', () => {
     seed()
     useStore.setState({ view: 'focus', focusedProjectId: 'p1', focusedSessionId: 's1' })
     useStore.setState({ sessions: {}, focusedSessionId: null })
     expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
   })
 
-  it('a root manifest appearing under its open project screen opens the add-on', () => {
+  it('a root manifest appearing under its open project screen opens the mini app', () => {
     seed()
     useStore.setState({ externalApps: [] })
     useStore.getState().focusProject('p1')
@@ -71,7 +71,7 @@ describe("a root add-on's project has no project screen (#2880)", () => {
     expect(useStore.getState()).toMatchObject({ view: 'app', focusedApp: { projectId: 'p1', appId: 'board' } })
   })
 
-  it("closing the add-on's own screen lands on the Assistant, not on its project screen", async () => {
+  it("closing the mini app's own screen lands on the Assistant, not on its project screen", async () => {
     await useStore.getState().attach(new MockPlatform())
     seed()
     useStore.getState().focusProject('p1')
