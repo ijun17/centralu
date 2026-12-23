@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -310,6 +310,7 @@ describe('places.make', () => {
   let worktrees: string
   let placeStore: Store
   let host: TestHost
+  let placeClaude: CrossAdapter
   let call: ReturnType<typeof createRpcHandler>
   type Made = { id: string; name: string; path: string; trusted: boolean; placeOf?: unknown; base: string }
   const git = (cwd: string, args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' })
@@ -323,7 +324,8 @@ describe('places.make', () => {
     git(source, ['add', 'README.md'])
     git(source, ['commit', '-q', '-m', 'one'])
     placeStore = new Store()
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude')]])
+    placeClaude = new CrossAdapter('claude')
+    const adapters = new Map<ToolName, AgentAdapter>([['claude', placeClaude]])
     host = testHost(placeStore, adapters, () => {}, undefined, { worktreeRoot: worktrees })
     host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', source, into])
     call = createRpcHandler(host, adapters, { hubs: { offer: () => {}, on: (client) => (client === LINK ? HUB : undefined) } })
@@ -425,6 +427,32 @@ describe('places.make', () => {
     await eventually(() => !existsSync(join(worktrees, 'places', place.id)) && placeStore.projects.listProjects().length === 0)
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
+  })
+
+  it('stays while the process of a start that was given up on may still come up in it', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    const before = await sessionIn(place)
+    const create = placeClaude.createSession.bind(placeClaude)
+    let answer = () => {}
+    const starting = vi.spyOn(placeClaude, 'createSession').mockImplementationOnce(async (...a) => {
+      await new Promise<void>((r) => (answer = r))
+      return create(...a)
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const failed = expect(sessionIn(place)).rejects.toThrow(/did not finish within 150 seconds/)
+      await vi.waitFor(() => expect(starting).toHaveBeenCalled())
+      await vi.advanceTimersByTimeAsync(150_000)
+      await failed
+    } finally {
+      vi.useRealTimers()
+    }
+    await archive(before)
+    expect(await settled(place)).toBe('left')
+    expect(existsSync(place.path)).toBe(true)
+    answer()
+    await eventually(() => host.table.starting.size === 0)
+    expect(await settled(place)).toBe('gone')
   })
 
   it('goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)', async () => {

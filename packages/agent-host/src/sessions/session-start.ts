@@ -83,10 +83,11 @@ type BringUp = {
   stillWanted: () => void
   record: (taken: Partial<SessionInfo>) => void
   announce?: (handle: SessionHandle, agentVersion: string | null) => void
+  lateEnded?: () => Promise<void>
 }
 
 class StartUnanswered extends Error {
-  constructor(tool: ToolName, readonly processEnded: Promise<void>) {
+  constructor(tool: ToolName) {
     super(`Starting ${tool} did not finish within ${durationText(START_LIMIT_MS)}`)
   }
 }
@@ -190,6 +191,7 @@ export class SessionStarts {
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
 
     let handle: SessionHandle
+    const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
     start.row = info
     try {
       if (params.handoff?.fromSessionId) this.own().apps.appAccess?.carry(params.handoff.fromSessionId, id)
@@ -217,15 +219,15 @@ export class SessionStarts {
           if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
           this.host.store.sessions.setSessionCwd(id, cwd)
         },
+        lateEnded: async () => {
+          await discard().catch((e: unknown) => console.error(`[agent-host] the worktree of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`))
+        },
       })
     } catch (err) {
       this.host.starting.delete(id)
       if (params.handoff?.fromSessionId) this.own().apps.appsHub?.sessionGone(id)
       if (this.host.meta.has(id)) await this.dropUnheard(id)
-      const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
-      const late = err instanceof StartUnanswered
-      if (late) void err.processEnded.then(discard).catch((e: unknown) => console.error(`[agent-host] the worktree of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`))
-      const left = late ? [] : await discard()
+      const left = err instanceof StartUnanswered ? [] : await discard()
       const msg = errorMessage(err)
       const code: unknown = Reflect.get(Object(err), 'code')
       const quitting = startFailedOf(err).step === 'quitting'
@@ -337,8 +339,11 @@ export class SessionStarts {
       const from = this.own().processes.handleSink()
       const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, permissionPreset: m.permissionPreset }
       const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink)
-      const endLate = () => creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
-      handle = await withTimeout(creating, START_LIMIT_MS, () => new StartUnanswered(tool, endLate()))
+      handle = await withTimeout(creating, START_LIMIT_MS, () => {
+        const closed = creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
+        this.endsLate(m, cwd, closed.then(how.lateEnded))
+        return new StartUnanswered(tool)
+      })
       from.own(handle)
       how.stillWanted()
       this.refuseUntrusted(m)
@@ -362,6 +367,12 @@ export class SessionStarts {
       this.own().context.modelWindows.forget(id)
       throw err
     }
+  }
+
+  private endsLate(m: Readonly<SessionInfo>, cwd: string, ending: Promise<void>): void {
+    const key = randomUUID()
+    const ended = ending.finally(() => this.host.starting.delete(key))
+    this.host.starting.set(key, { projectId: m.projectId, cwd, row: null, early: [], ended })
   }
 
   private refuseUntrusted(m: Readonly<SessionInfo>): void {

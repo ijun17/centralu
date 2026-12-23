@@ -3,6 +3,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { FakeHandle } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { LATE_PROCESSES_MS } from './host-tenure.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const root = tempRoot('cc-bring-up-')
@@ -82,11 +83,12 @@ describe('a new session that does not come up leaves nothing', () => {
     expect(w.mgr.table.starting.size).toBe(1)
     await vi.advanceTimersByTimeAsync(200)
     await failed
-    w.nothingOf()
+    expect([...w.mgr.table.starting.values()]).toMatchObject([{ cwd: root, row: null }])
     expect(close).toHaveBeenCalled()
     w.events.length = 0
     w.adapter.resolveLate!()
     await vi.advanceTimersByTimeAsync(1)
+    w.nothingOf()
     expect(w.adapter.lateHandle!.disposed).toBe(true)
     w.adapter.lateHandle!.emitDelta('too late')
     expect(w.events).toEqual([])
@@ -161,6 +163,75 @@ describe('a new session that does not come up leaves nothing', () => {
     w.nothingOf()
     expect(w.events).toEqual([])
     expect(w.store.settings.appSetting(`launch_settings:${w.adapter.last!.sessionId}`)).toBeNull()
+  })
+})
+
+describe('a process that did not answer in 150 seconds is still waited for', () => {
+  type World = Awaited<ReturnType<typeof world>>
+  const starts: [string, (w: World) => Promise<() => Promise<unknown>>, number][] = [
+    ['a new session', async (w) => () => w.start({ worktree: true }), 1],
+    ['a wake', async (w) => ((id) => () => w.wake(id))(await w.asleep()), 0],
+  ]
+  const late = async (prepare: (w: World) => Promise<() => Promise<unknown>>) => {
+    const w = await world()
+    const discarded = w.discardOnceEnded(() => w.adapter.lateHandle)
+    const begin = await prepare(w)
+    vi.useFakeTimers()
+    w.adapter.hangCreate = true
+    const begun = begin().catch(() => {})
+    await vi.advanceTimersByTimeAsync(150_100)
+    await begun
+    return { ...w, discarded }
+  }
+  const ends = (w: World) => {
+    let ended = false
+    const leaving = w.mgr.tenure.disposeAll().then(() => (ended = true))
+    return { leaving, ended: () => ended }
+  }
+
+  it.each(starts)('by a host that ends: the process of %s is closed, and its worktree is gone, first', async (_, prepare, worktrees) => {
+    const w = await late(prepare)
+    const host = ends(w)
+    await vi.advanceTimersByTimeAsync(LATE_PROCESSES_MS - 1)
+    expect(host.ended()).toBe(false)
+    w.adapter.resolveLate!()
+    await host.leaving
+    expect(w.adapter.lateHandle!.disposed).toBe(true)
+    expect(w.discarded).toHaveBeenCalledTimes(worktrees)
+    expect(w.mgr.table.starting.size).toBe(0)
+  })
+
+  it.each(starts)('and one of %s that never answers holds that host no longer than its limit', async (_, prepare) => {
+    const w = await late(prepare)
+    const host = ends(w)
+    await vi.advanceTimersByTimeAsync(LATE_PROCESSES_MS)
+    await host.leaving
+    expect(w.adapter.lateHandle).toBeNull()
+  })
+
+  it('while a session woken again gets its own events, and each late process is waited for', async () => {
+    const w = await world()
+    const id = await w.asleep()
+    vi.useFakeTimers()
+    w.adapter.hangCreate = true
+    const answers: (() => void)[] = []
+    for (let i = 0; i < 2; i++) {
+      const woken = w.wake(id)
+      await vi.advanceTimersByTimeAsync(150_100)
+      expect(await woken).toMatchObject({ resumed: false })
+      answers.push(w.adapter.resolveLate!)
+    }
+    w.adapter.hangCreate = false
+    expect(await w.wake(id)).toMatchObject({ resumed: true })
+    w.events.length = 0
+    w.adapter.last!.emitDelta('here')
+    expect(w.events).toMatchObject([{ type: 'message_delta', text: 'here' }])
+    const host = ends(w)
+    answers[1]!()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(host.ended()).toBe(false)
+    answers[0]!()
+    await host.leaving
   })
 })
 

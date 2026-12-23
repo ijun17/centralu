@@ -15,7 +15,7 @@ import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'sessionOf'>
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionProcessesOwn = {
   readonly access: Pick<SessionAccess, 'notBeingRemoved'>
@@ -63,7 +63,7 @@ export class SessionProcesses {
   }
 
   changing(): Promise<unknown>[] {
-    return [...this.processesClosing.values(), ...this.resuming.values(), ...this.own().starts.creating]
+    return [...this.processesClosing.values(), ...this.resuming.values(), ...this.own().starts.creating, ...[...this.host.starting.values()].flatMap((s) => s.ended ?? [])]
   }
 
   noticeTrustRestart(sessionId: string): void {
