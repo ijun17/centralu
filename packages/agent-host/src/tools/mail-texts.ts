@@ -92,7 +92,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
     case 'no_text':
       return toolRefusal(what, 'give text (an answer may give choice instead).')
     case 'app_takes_answers':
-      return toolRefusal(what, `the app takes no mail, so only an answer goes to it. To ask something first, ask the person: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}.`)
+      return toolRefusal(what, `the Centralu mini app takes no mail, so only an answer goes to it. To ask something first, ask the person: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}.`)
     case 'too_long':
       return mailTooLong(what, r.limit)
     case 'signed_out':
@@ -101,7 +101,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':
       return r.app
-        ? toolRefusal(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".', true)
+        ? toolRefusal(what, `the mini app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".', true)
         : toolRefusal(what, 'the person started you, so you have no parent.', 'send to "person".', true)
     case 'assistant_mail':
       return toolRefusal(what, "the Assistant's mail is read only by the Assistant.")

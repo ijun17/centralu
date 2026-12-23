@@ -70,7 +70,7 @@ export async function remoteDev(o: RemoteDevOptions): Promise<InstallResult & { 
   try {
     const line = await lineThere(tunnel, spec, target)
     const there = line.install
-    if (!there?.current) throw new Error(`${record.name} runs no Centralu this computer installed; install the release there from the app first, so a dev build has a release to go back to`)
+    if (!there?.current) throw new Error(`${record.name} runs no Centralu this computer installed; install the release there from Centralu first, so a dev build has a release to go back to`)
     log(`${record.name}: building ${commit.slice(0, 12)} from ${o.repo} there (protocol ${PROTOCOL_VERSION}), then swapping ${there.current.version} for it`)
     const c: HostControl = {
       exec: (cmd) => tunnel.exec(cmd),

@@ -41,12 +41,12 @@ describe('the origin on a user message written to the CLI', () => {
     const handle = await start('o3')
     handle.send('from a report')
     handle.send('from the person', { origin: { kind: 'human' } })
-    handle.send('from an app')
+    handle.send('from a mini app')
     await tick()
     expect(wire.messages.map((m) => [textOf(m), 'origin' in m ? m.origin : null])).toEqual([
       ['from a report', null],
       ['from the person', { kind: 'human' }],
-      ['from an app', null],
+      ['from a mini app', null],
     ])
     await handle.dispose()
   })

@@ -22,12 +22,13 @@ function open() {
     sock = new net.Socket({ fd: 3, readable: true, writable: true })
   } catch (e) {
     throw new BrokerError(
-      `Centralu's broker pipe (fd 3) is not open, so this app cannot ask Centralu for anything. ` +
+      `Centralu's broker pipe (fd 3) is not open, so this mini app cannot ask Centralu for anything. ` +
         `This happens when server.mjs runs outside Centralu (for example by hand). (${e.message})`,
     )
   }
   sock.unref()
   const pending = new Map()
+  const watchers = new Map()
   let nextId = 1
   let buf = ''
   let closedWith = null
@@ -52,6 +53,10 @@ function open() {
       }
       if (msg.method === 'notifications/progress') {
         pending.get(msg.params?.progressToken)?.progress(msg.params?.message)
+        continue
+      }
+      if (msg.method === 'notifications/resources/updated') {
+        for (const changed of watchers.get(msg.params?.uri) ?? []) changed()
         continue
       }
       if (msg.id === undefined || !pending.has(msg.id)) continue
@@ -79,6 +84,7 @@ function open() {
         clearTimeout(idle)
         clearTimeout(total)
         signal?.removeEventListener('abort', onAbort)
+        if (pending.size === 0) sock.unref()
       }
       const giveUp = (why) => {
         if (!pending.delete(id)) return
@@ -92,6 +98,7 @@ function open() {
         idle.unref?.()
       }
       const onAbort = () => giveUp(`${what} was cancelled because the tool call that asked was cancelled`)
+      sock.ref()
       pending.set(id, {
         method: what,
         resolve,
@@ -121,11 +128,11 @@ function open() {
     await request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: process.env.CENTRALU_APP_ID ?? 'centralu-app', version: '1' },
+      clientInfo: { name: process.env.CENTRALU_MINIAPP_ID ?? process.env.CENTRALU_APP_ID ?? 'centralu-miniapp', version: '1' },
     })
     send({ method: 'notifications/initialized' })
   })()
-  conn = { request, ready }
+  conn = { request, ready, watchers }
   return conn
 }
 
@@ -133,4 +140,32 @@ export async function callBroker(tool, args, runId, signal, onProgress) {
   const c = open()
   await c.ready
   return c.request('tools/call', { name: tool, arguments: args, _meta: { [RUN_META]: runId } }, { signal, onProgress })
+}
+
+async function ask(method, params) {
+  const c = open()
+  await c.ready
+  return c.request(method, params)
+}
+
+export async function readResource(uri) {
+  const { contents } = await ask('resources/read', { uri })
+  return JSON.parse(contents[0].text)
+}
+
+export async function watchResource(uri, changed) {
+  const { watchers } = open()
+  const watching = watchers.get(uri) ?? new Set()
+  watchers.set(uri, watching)
+  watching.add(changed)
+  const leave = () => watching.delete(changed) && watching.size === 0 && watchers.delete(uri)
+  try {
+    await ask('resources/subscribe', { uri })
+  } catch (e) {
+    leave()
+    throw e
+  }
+  return async () => {
+    if (leave()) await ask('resources/unsubscribe', { uri })
+  }
 }

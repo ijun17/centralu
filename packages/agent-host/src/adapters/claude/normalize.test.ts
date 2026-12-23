@@ -235,7 +235,7 @@ describe('tool calls (the actual shape from the spike)', () => {
         .flatMap((e) => (e.type === 'tool_call' && e.summary.tool.startsWith('mcp__') ? [e.summary.centralu] : []))
     expect(marks('centralu-agents')).toEqual([{ tool: 'recall' }, { tool: 'read_session', sessionId: 'ses-1' }, { tool: 'start_agent' }])
     expect(marks('centralu-mail')).toEqual([{ tool: 'mail' }, { tool: 'mail', label: 'Sent mail' }])
-    expect(marks('mcp-app')).toEqual([{ tool: 'find_apps' }, { tool: 'app' }, { tool: 'app', label: 'Called an app' }])
+    expect(marks('mcp-app')).toEqual([{ tool: 'find_apps' }, { tool: 'miniapp' }, { tool: 'miniapp', label: 'Called a mini app' }])
   })
 
   it('a result of text blocks reads as its text on the card, not as their JSON (#843)', () => {

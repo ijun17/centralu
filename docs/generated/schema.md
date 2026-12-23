@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 85, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 86, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -146,6 +146,9 @@ erDiagram
     TEXT remote_session_id
     TEXT remote_app_id
     TEXT app_machine
+    TEXT miniapp_id
+    TEXT remote_miniapp_id
+    TEXT miniapp_machine
   }
   linked_machines {
     TEXT id PK
@@ -262,6 +265,72 @@ erDiagram
     ANY session_id
     ANY seq
   }
+  miniapp_run_failures {
+    TEXT run_id PK
+    TEXT project_id
+    TEXT miniapp_id
+    TEXT args
+    TEXT result
+    INTEGER created_at
+  }
+  miniapp_run_messages {
+    TEXT run_id PK
+    INTEGER seq PK
+    TEXT role
+    TEXT kind
+    TEXT payload
+    INTEGER ts
+  }
+  miniapp_run_records {
+    TEXT run_id PK
+    TEXT project_id
+    TEXT project_name
+    TEXT miniapp_id
+    TEXT miniapp_name
+    TEXT session_id
+    TEXT session_name
+    TEXT tool
+    TEXT status
+    INTEGER duration_ms
+    INTEGER tokens_in
+    INTEGER tokens_out
+    TEXT request
+    TEXT answer
+    TEXT output
+    INTEGER started_at
+    INTEGER kept_at
+  }
+  miniapp_run_subagent_messages {
+    TEXT run_id PK
+    TEXT parent_call_id PK
+    INTEGER seq PK
+    TEXT role
+    TEXT kind
+    TEXT payload
+    INTEGER ts
+  }
+  miniapp_runs {
+    TEXT id PK
+    TEXT project_id
+    TEXT miniapp_id
+    TEXT kind
+    TEXT tool
+    TEXT caller_kind
+    TEXT caller_session_id
+    TEXT session_id
+    TEXT parent_run_id
+    TEXT status
+    INTEGER duration_ms
+    INTEGER tokens_in
+    INTEGER tokens_out
+    TEXT args_digest
+    TEXT args_summary
+    TEXT request
+    TEXT answer
+    TEXT output
+    TEXT error
+    INTEGER created_at
+  }
   project_consents {
     TEXT from_project_id PK, FK
     TEXT to_project_id PK, FK
@@ -328,6 +397,7 @@ erDiagram
     INTEGER starred
     TEXT turn_by
     INTEGER turn_by_seq
+    TEXT miniapp_id
   }
   subagent_messages {
     TEXT session_id PK, FK
@@ -419,6 +489,8 @@ Added in v34.
 | `result` | TEXT | yes |  |  | v34 |
 | `created_at` | INTEGER | no |  |  | v34 |
 
+Triggers: `miniapp_run_failures_added`, `miniapp_run_failures_changed`, `miniapp_run_failures_removed`
+
 ### `app_run_messages`
 
 Added in v57.
@@ -431,6 +503,8 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
+
+Triggers: `miniapp_run_messages_added`, `miniapp_run_messages_changed`, `miniapp_run_messages_removed`
 
 ### `app_run_records`
 
@@ -460,6 +534,8 @@ Indexes:
 
 - `idx_app_run_records_app`: `app_id`, `project_id`, `started_at`
 
+Triggers: `miniapp_run_records_added`, `miniapp_run_records_changed`, `miniapp_run_records_removed`
+
 ### `app_run_subagent_messages`
 
 Added in v57.
@@ -473,6 +549,8 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
+
+Triggers: `miniapp_run_subagent_messages_added`, `miniapp_run_subagent_messages_changed`, `miniapp_run_subagent_messages_removed`
 
 ### `app_runs`
 
@@ -506,6 +584,8 @@ Indexes:
 - `idx_app_runs_app`: `app_id`, `project_id`, `created_at`
 - `idx_app_runs_parent`: `parent_run_id`
 
+Triggers: `miniapp_runs_added`, `miniapp_runs_changed`, `miniapp_runs_removed`
+
 ### `app_settings`
 
 Added in the migration runner.
@@ -514,6 +594,8 @@ Added in the migration runner.
 |---|---|---|---|---|---|
 | `key` | TEXT | yes |  | PK | the migration runner |
 | `value` | TEXT | no |  |  | the migration runner |
+
+Triggers: `app_settings_miniapp_added`, `app_settings_miniapp_changed`, `app_settings_miniapp_removed`
 
 ### `approval_rules`
 
@@ -568,6 +650,11 @@ Added in v42.
 | `remote_session_id` | TEXT | yes |  |  | v46 |
 | `remote_app_id` | TEXT | yes |  |  | v47 |
 | `app_machine` | TEXT | yes |  |  | v47 |
+| `miniapp_id` | TEXT | yes |  |  | v86 |
+| `remote_miniapp_id` | TEXT | yes |  |  | v86 |
+| `miniapp_machine` | TEXT | yes |  |  | v86 |
+
+Triggers: `grid_layout_miniapp_added`, `grid_layout_miniapp_changed`
 
 ### `linked_machines`
 
@@ -755,6 +842,106 @@ Virtual table. Added in v3.
 | `session_id` | — | yes |  |  | v3 |
 | `seq` | — | yes |  |  | v3 |
 
+### `miniapp_run_failures`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `miniapp_id` | TEXT | no |  |  | v86 |
+| `args` | TEXT | no |  |  | v86 |
+| `result` | TEXT | yes |  |  | v86 |
+| `created_at` | INTEGER | no |  |  | v86 |
+
+### `miniapp_run_messages`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | no |  | PK 1 | v86 |
+| `seq` | INTEGER | no |  | PK 2 | v86 |
+| `role` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no |  |  | v86 |
+| `payload` | TEXT | no |  |  | v86 |
+| `ts` | INTEGER | no |  |  | v86 |
+
+### `miniapp_run_records`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `project_name` | TEXT | yes |  |  | v86 |
+| `miniapp_id` | TEXT | no |  |  | v86 |
+| `miniapp_name` | TEXT | no |  |  | v86 |
+| `session_id` | TEXT | no |  |  | v86 |
+| `session_name` | TEXT | no |  |  | v86 |
+| `tool` | TEXT | no |  |  | v86 |
+| `status` | TEXT | no |  |  | v86 |
+| `duration_ms` | INTEGER | yes |  |  | v86 |
+| `tokens_in` | INTEGER | yes |  |  | v86 |
+| `tokens_out` | INTEGER | yes |  |  | v86 |
+| `request` | TEXT | no |  |  | v86 |
+| `answer` | TEXT | no |  |  | v86 |
+| `output` | TEXT | yes |  |  | v86 |
+| `started_at` | INTEGER | no |  |  | v86 |
+| `kept_at` | INTEGER | no |  |  | v86 |
+
+Indexes:
+
+- `idx_miniapp_run_records_miniapp`: `miniapp_id`, `project_id`, `started_at`
+
+### `miniapp_run_subagent_messages`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | no |  | PK 1 | v86 |
+| `parent_call_id` | TEXT | no |  | PK 2 | v86 |
+| `seq` | INTEGER | no |  | PK 3 | v86 |
+| `role` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no |  |  | v86 |
+| `payload` | TEXT | no |  |  | v86 |
+| `ts` | INTEGER | no |  |  | v86 |
+
+### `miniapp_runs`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `miniapp_id` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no | `'tool'` |  | v86 |
+| `tool` | TEXT | no |  |  | v86 |
+| `caller_kind` | TEXT | no |  |  | v86 |
+| `caller_session_id` | TEXT | yes |  |  | v86 |
+| `session_id` | TEXT | yes |  |  | v86 |
+| `parent_run_id` | TEXT | yes |  |  | v86 |
+| `status` | TEXT | no |  |  | v86 |
+| `duration_ms` | INTEGER | yes |  |  | v86 |
+| `tokens_in` | INTEGER | yes |  |  | v86 |
+| `tokens_out` | INTEGER | yes |  |  | v86 |
+| `args_digest` | TEXT | no |  |  | v86 |
+| `args_summary` | TEXT | no |  |  | v86 |
+| `request` | TEXT | yes |  |  | v86 |
+| `answer` | TEXT | yes |  |  | v86 |
+| `output` | TEXT | yes |  |  | v86 |
+| `error` | TEXT | yes |  |  | v86 |
+| `created_at` | INTEGER | no |  |  | v86 |
+
+Indexes:
+
+- `idx_miniapp_runs_miniapp`: `miniapp_id`, `project_id`, `created_at`
+- `idx_miniapp_runs_parent`: `parent_run_id`
+
 ### `project_consents`
 
 Added in v44.
@@ -841,10 +1028,13 @@ Added in schema.sql.
 | `starred` | INTEGER | no | `0` |  | v81 |
 | `turn_by` | TEXT | yes |  |  | v84 |
 | `turn_by_seq` | INTEGER | yes |  |  | v84 |
+| `miniapp_id` | TEXT | yes |  |  | v86 |
 
 Indexes:
 
 - `idx_sessions_project`: `project_id`
+
+Triggers: `sessions_miniapp_added`, `sessions_miniapp_changed`
 
 ### `subagent_messages`
 

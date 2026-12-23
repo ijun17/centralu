@@ -5,7 +5,7 @@ Centralu is MIT ([LICENSE](LICENSE)). Issues and pull requests are both welcome.
 ## Open an issue first
 
 For something small — a typo, an obvious bug — open the PR directly. For anything else,
-**open an issue first.** A single screen in this app has several decisions tangled
+**open an issue first.** A single screen in Centralu has several decisions tangled
 together (the approval flow, session state, the notification policy), and discovering
 after the code is written that it went the wrong way costs us both.
 
@@ -87,8 +87,8 @@ The scene is re-seeded on every load, so an edit that reloads the page does not 
 the setup. Ids are stable across reloads (`mock-session-1`, …), which is why the layout
 you arrange by hand survives one.
 
-Nothing in the scene is special-cased in the UI: it is built through the same ports the
-app calls and the same events the host sends, so a screen that looks right here is not
+Nothing in the scene is special-cased in the UI: it is built through the same ports
+Centralu calls and the same events the host sends, so a screen that looks right here is not
 being propped up by the demo.
 
 The token comes from Node rather than `openssl` because Node is already required here and
@@ -123,15 +123,15 @@ with them set for that Vite only (`VITE_HOST_URL`, `VITE_HOST_TOKEN`). It reads 
 folder and never writes there, and it never prints the credential. Open the address it prints
 with `127.0.0.1`, not `localhost`: the host accepts browser connections only from
 `http://127.0.0.1:5173` and `:5174`, so the port is strict and a taken port is an error, not a
-move to another one. The token stays the same across host restarts and changes with the keeper: when the app is
+move to another one. The token stays the same across host restarts and changes with the keeper: when Centralu is
 fully quit and opened again, or updated; run it again then.
-It says in one line when no app is running, when the keeper has no host yet, and when the
-port is taken. Windows has no keeper (the app runs the host directly there), so use the
+It says in one line when Centralu is not running, when the keeper has no host yet, and when the
+port is taken. Windows has no keeper (Centralu runs the host directly there), so use the
 shell recipe above.
 
 The credential is the limited one (#1405): the page reads everything and does the everyday
-things, but deleting for good, trusting, installing and answering the app's own cards are the
-app window's. Such a click raises a card in the app's window, or is refused. A loopback port is
+things, but deleting for good, trusting, installing and answering Centralu's own cards are for
+its own window. Such a click raises a card in that window, or is refused. A loopback port is
 not per user: on a machine with other users, any of them can read the credential from the page
 and every conversation with it, so use this on a single-user machine only. See
 [security rules](docs/security.md#local-transport).
@@ -202,14 +202,14 @@ auto) comes to your session. One branch per change: no stack. Push a fix to the 
 `queue_merge` it.
 
 **A red run in the queue**: the queue reruns only what failed for the infrastructure's sake (a run
-cancelled with no failed job, a job that hit its timeout, a lost runner, a job on the board app's
+cancelled with no failed job, a job that hit its timeout, a lost runner, a job on the board mini app's
 `queue.flakyJobs`). A test or build failure, also in a full run CI cancelled after `verify` failed
 (fail fast), comes back to the queuing session at once, naming the job and its first failure line:
 fix it and push; the queue takes the new head.
 
 **A conflict with main in the queue** (#1182): the queue merges main into your branch itself. When
 only files a command regenerates conflict (the lockfile, the schema doc, the migration goldens,
-Tauri's generated permissions: `queue.conflicts` in the board app's `project.json`), it regenerates
+Tauri's generated permissions: `queue.conflicts` in the board mini app's `project.json`), it regenerates
 them and pushes the merge, which runs CI again. Anything else, the UX baseline and store migration
 steps always, comes back to the session that opened the pull request (`queue_merge` `author`) as
 "merge main and push again; conflicted files: …". Merge main and push; the fixed pull request goes
@@ -283,7 +283,7 @@ often gets a task, by the keyboard and by the mouse where both exist; a change t
 cost more raises its budget in the same pull request and says why. How to write one, read the
 numbers and what a pull request's **Usability** field holds: [docs/usability.md](docs/usability.md).
 
-**The app's JS is compared with main's, and held under a ceiling** (#1181). `tooling/styles.test.ts`
+**Centralu's JS is compared with main's, and held under a ceiling** (#1181). `tooling/styles.test.ts`
 builds the release bundle, and CI's `verify` job compares it with the size main's newest push run
 recorded (or measures main when no run has a record): a change may add 30 KB without saying
 anything, and the whole may not pass the ceiling in `tooling/bundle-budget.mjs`, however small
@@ -344,7 +344,7 @@ with the fix removed is not testing the fix.
 limits fail at sizes nobody picks by hand: the keeper's handoff failed on macOS only when about
 8,000 bytes sat in the socket buffer before a descriptor batch, while 4,000 and 20,000 passed
 (#387). Run the code across the boundary (every step from zero to a few times the limit, plus the
-values right around it) and at the scale people actually reach (several agents, terminals and app
+values right around it) and at the scale people actually reach (several agents, terminals and mini app
 views, long sessions, a large store), not only the smallest state that exercises the path.
 
 **A list that mounts and unmounts rows is tested by scrolling through it, and asserted on the
@@ -436,7 +436,7 @@ cheapest first, and the run **stops at the first one that finds something**, nam
 not run; it prints each step's time as it goes. In that order:
 
 - `commits`: every commit message on your branch since main (merge commits aside) against `docs/commit-conventions.md` as main has it,
-  with the board's `commit_check` rules (`rules.mjs` of the board app, the one definition, #2906): a subject over 72 characters
+  with the board's `commit_check` rules (`rules.mjs` of the board mini app, the one definition, #2906): a subject over 72 characters
   fails here, before the pull request (the queue judges only its title, the squash subject). Body lines past the wrap are warnings. The private word list is the
   board's own data, so only `commit_check` holds a message to it;
 - `lint`: `pnpm lint` on the files your branch changed, with the type-aware rules, allowlists and per-package type-assertion
@@ -445,7 +445,7 @@ not run; it prints each step's time as it goes. In that order:
   so it must build on its own;
 - dependency-cruiser's orphans as errors (`orphans`; `pnpm verify` fails on them too), and every other rule it fails `pnpm depcruise` on (`deps`: a
   cycle, a layer rule);
-- `repo-guards`: the repository-wide guards `tooling/guards.ts` declares (the document references, the OS allowlist, the old name, the app's JS ceiling,
+- `repo-guards`: the repository-wide guards `tooling/guards.ts` declares (the document references, the OS allowlist, the old name, Centralu's JS ceiling,
   the tiers' globs and more), at your head: they fail on a file your branch did not touch. A guard is declared there with the files
   it reads, and the names of its tests (its describes', when all of the file's are the guard), which every run of it passes to vitest. Every test under `tooling/` is named there once:
   a guard holds the files of a folder, or of the repository, to a rule, and any other test is listed in `NOT_GUARDS` under why it
@@ -646,14 +646,14 @@ pull request carries its own record in **Verified**; neither is repeated in pull
   `gh pr list --state open --json number,files --jq '.[] | select(any(.files[]; .path == "<path>")) | .number'`
   for each moved path. Keep it move-only, so whoever does have to rebase over it can redo the
   move instead of reading a diff.
-- When your session has the project board app's tools, they carry these rules as code: `open_pr`,
+- When your session has the project board mini app's tools, they carry these rules as code: `open_pr`,
   `comment`, `file_issue`, `close_issue`, `commit_check`, `rebase_stack`, `ci_status`, `queue_merge` (many pull
   requests or a stack), `mark_ready` (without merge rights), `release`. Use them instead of `gh`
   by hand; `help` says which for what.
 
 ## Running things safely
 
-Development here starts real hosts, agents and apps on a machine where Centralu itself may be
+Development here starts real hosts, agents and mini apps on a machine where Centralu itself may be
 running, possibly the very session doing the work.
 
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
@@ -715,7 +715,7 @@ running, possibly the very session doing the work.
   fact (an OS, a vendor) is a test that replays what the platform does. `guard/no-comments`
   (tooling/eslint-no-comments.js) refuses every comment in TypeScript and JavaScript but a shebang,
   a triple-slash reference and `/* @vite-ignore */`, and its fix takes them out
-  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The app template a new app
+  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The mini app template a new mini app
   starts from (`packages/agent-host/app-template/`) keeps its comments: it is the person's file to
   edit, and they teach whoever edits it. Rust, CSS, shell scripts and YAML carry none either:
   `tooling/no-comments-files.ts` refuses them but a shebang, and

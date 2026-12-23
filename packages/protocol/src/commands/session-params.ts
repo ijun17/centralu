@@ -25,7 +25,7 @@ export const CreateSessionParams = z.object({
   worktreeBranch: z.string().optional(),
   worktreeBase: z.string().optional(),
   agentDepth: z.number().int().min(1).max(100).optional(),
-  fromHub: z.object({ callerPreset: PermissionPreset }).optional(),
+  fromHub: z.object({ callerPreset: PermissionPreset, startTexts: z.array(z.object({ miniapp: z.string(), name: z.string(), text: z.string() })).optional() }).optional(),
 })
 export type CreateSessionParams = z.infer<typeof CreateSessionParams>
 export const UpdateSettingsParams = z.object({

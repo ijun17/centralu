@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { projectIdOf } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
 const PARENT = 'g-parent'
@@ -8,9 +9,7 @@ const APP_KID = 'g-app-kid'
 
 async function seed(page: Page): Promise<{ plain: string; projectId: string; appKey: string }> {
   const plain = await newSession(page, 'alpha')
-  const projectId = await page.evaluate(
-    () => (Object.values((window as any).__store.getState().projects) as { id: string; name: string }[]).find((p) => p.name === 'alpha')!.id,
-  )
+  const projectId = await projectIdOf(page, 'alpha')
   await page.evaluate(
     ([pid, ids]) => {
       const m = (window as any).__mock
@@ -23,21 +22,7 @@ async function seed(page: Page): Promise<{ plain: string; projectId: string; app
         })
       emit(ids.parent, 'parent', {})
       ids.kids.forEach((id: string, i: number) => emit(id, `kid ${i + 1}`, { parentSessionId: ids.parent, askedBy: ids.parent }))
-      const manifest = (appId: string, projectId: string | null) => ({
-        appId,
-        projectId,
-        dir: `/tmp/${appId}`,
-        name: appId,
-        version: '0.1.0',
-        description: null,
-        home: 'home',
-        trusted: true,
-        status: 'stopped',
-        error: null,
-        warnings: [],
-      })
       m.setExternalApps([
-        manifest('tool', null),
         {
           appId: 'slider',
           projectId: pid,
@@ -52,15 +37,15 @@ async function seed(page: Page): Promise<{ plain: string; projectId: string; app
           warnings: [],
         },
       ])
-      emit(ids.appSession, 'app builder', { appId: 'slider' })
-      emit('g-user-app-session', 'user app builder', { projectId: null, appId: 'tool' })
-      emit(ids.appKid, 'app helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
+      emit(ids.appSession, 'mini app builder', { appId: 'slider' })
+      emit(ids.appKid, 'mini app helper', { appId: 'slider', parentSessionId: ids.appSession, askedBy: ids.appSession })
     },
     [projectId, { parent: PARENT, kids: KIDS, appSession: APP_SESSION, appKid: APP_KID }] as const,
   )
   await expect(page.getByTestId(`session-row-${PARENT}`)).toBeVisible()
-  await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toBeVisible()
-  return { plain, projectId, appKey: `${projectId}/slider` }
+  const appKey = `${projectId}/slider`
+  await expect(page.getByTestId(`app-fold-${appKey}`)).toBeVisible()
+  return { plain, projectId, appKey }
 }
 
 const foldedGroups = (page: Page) => page.evaluate(() => (window as any).__store.getState().prefs.foldedGroups as string[])
@@ -136,8 +121,6 @@ export function sidebarGroupTests(): void {
         const appIcon = await left(page.getByTestId(`app-row-${appKey}`).locator('> span').first())
         const appSessionMark = await markX(page, `app-session-row-${APP_SESSION}`)
         const appKidMark = await markX(page, `app-session-row-${APP_KID}`)
-        const userAppIcon = await left(page.getByTestId('app-row-_user/tool').locator('> span').first())
-        const userAppTitle = await left(page.getByText('Other apps', { exact: true }))
 
         expect(plainMark - name).toBeCloseTo(16, 0)
         expect(kidMark - parentMark).toBeCloseTo(16, 0)
@@ -145,7 +128,6 @@ export function sidebarGroupTests(): void {
         expect(appIcon).toBeCloseTo(plainMark, 0)
         expect(appSessionMark).toBeCloseTo(kidMark, 0)
         expect(appKidMark - appSessionMark).toBeCloseTo(16, 0)
-        expect(userAppIcon - userAppTitle).toBeCloseTo(16, 0)
 
         const gutter = async (testId: string, contentX: number) => {
           const box = (await page.getByTestId(testId).boundingBox())!
@@ -262,14 +244,6 @@ export function sidebarGroupTests(): void {
         await expectCentred(`app-row-${appKey}`, ['mark', 'title', `app-fold-${appKey}`])
         await expectCentred(`app-session-row-${APP_SESSION}`, ['mark', 'title', `children-fold-${APP_SESSION}`, `session-menu-${APP_SESSION}`])
         await expectCentred(`app-session-row-${APP_KID}`, ['mark', 'title', `session-menu-${APP_KID}`])
-        await expectCentred('app-row-_user/tool', ['mark', 'title', 'app-fold-_user/tool'])
-        await expectCentred('app-session-row-g-user-app-session', ['mark', 'title'])
-        const header = await page.evaluate(() => {
-          const mid = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2
-          const section = document.querySelector('[data-testid="user-apps"] > header')!
-          return [...section.children].map((el) => mid(el.querySelector('button') ?? el) - mid(section))
-        })
-        for (const d of header) expect(Math.abs(d)).toBeLessThanOrEqual(1)
 
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {}))))
         for (const id of ['project-fold-alpha', `children-fold-${PARENT}`, `app-fold-${appKey}`, `children-fold-${APP_SESSION}`]) {
@@ -333,22 +307,20 @@ export function sidebarGroupTests(): void {
     })
 
     test('a fold survives a reload', async ({ page }) => {
-      await seed(page)
-      const key = '_user/tool'
+      const { appKey: key } = await seed(page)
       await page.getByTestId(`app-fold-${key}`).click()
-      await expect(page.getByTestId('app-session-row-g-user-app-session')).toHaveCount(0)
+      await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toHaveCount(0)
       await expect.poll(() => foldedGroups(page)).toEqual([`app:${key}`])
 
       await page.reload()
       await expect(page.getByTestId('add-project')).toBeVisible()
-      await page.evaluate((p: string) => ((window as any).__mock.nextPickedDirectory = p), '/tmp/alpha')
-      await page.getByTestId('add-project').click()
-      await seed(page)
-      await expect(page.getByTestId('app-session-row-g-user-app-session')).toHaveCount(0)
+      await page.evaluate(() => (window as any).__store.getState().addProject('/tmp/alpha'))
+      expect((await seed(page)).appKey).toBe(key)
+      await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toHaveCount(0)
       expect(await foldedGroups(page)).toEqual([`app:${key}`])
 
       await page.getByTestId(`app-fold-${key}`).click()
-      await expect(page.getByTestId('app-session-row-g-user-app-session')).toBeVisible()
+      await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toBeVisible()
       expect(await foldedGroups(page)).toEqual([])
     })
 

@@ -686,7 +686,7 @@ describe('starting another agent in the same project', () => {
       expect(await run('mail', 'send', { to: 'parent', text: 'which release?', kind: 'ask' })).not.toHaveProperty('isError')
       expect(await run('sessions', 'stop', { sessionId: sib!.id })).toEqual({ isError: true, text: expect.stringContaining('You can stop only sessions you started.') })
       expect(handleOf(sib!.id)!.interrupted).toBe(0)
-      expect(await run('centralu', 'help', {})).toEqual({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.' })
+      expect(await run('centralu', 'help', {})).toEqual({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.' })
     })
 
     it("gives each child a folder of its own, never the Assistant's, gone when the child is deleted for good", async () => {

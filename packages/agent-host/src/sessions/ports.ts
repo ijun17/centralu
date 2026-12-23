@@ -1,8 +1,10 @@
-import type { AttachRefused } from '../apps/port.js'
+import type { AttachRefused } from '../miniapps/port.js'
 import type { AgentDifficulty, Interruption, MachineInfo, SessionInfo } from '@cc/protocol'
 import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
 import type { SessionArchive } from './archive/port.js'
 import type { SessionAssistant } from './assistant/port.js'
+import type { HookPart } from './hooks.js'
+export type { MiniappHookPort, HookPort } from './hooks.js'
 import type { SessionCards } from './cards/port.js'
 import type { SessionHandoff } from './handoff/port.js'
 import type { LevelsAllowed } from './levels.js'
@@ -69,6 +71,8 @@ export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<
 
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; model?: string; effort?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
+export type AskedStart = { startTexts?: HookPart[] }
+
 export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>> & { said?: AcrossFact }
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
@@ -96,7 +100,7 @@ export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean;
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
   sidebar(): Promise<Sidebar>
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: AcrossFact[] }>
-  start(caller: string, opts: StartOpts, place: StartPlace): Promise<StartOutcome>
+  start(caller: string, opts: StartOpts & AskedStart, place: StartPlace): Promise<StartOutcome>
 }
 
 export type SessionsPort = {

@@ -14,7 +14,7 @@ export const wordsRefused = (what: string): ToolOutput => toolRefusal(what, `wor
 
 export function quote(text: string, app?: string): string {
   const lines = text.split('\n').map((l) => `> ${l}`).join('\n')
-  return app === undefined ? lines : `From the app ${trustedJsonText(app)}:\n${lines}`
+  return app === undefined ? lines : `From the mini app ${trustedJsonText(app)}:\n${lines}`
 }
 
 export function asked(card: string): ToolOutput {

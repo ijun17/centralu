@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askUnless, askWhen, declaredRisk, runsUnasked, type RiskTool } from '../packages/agent-host/src/apps/external/tool-risk.js'
+import { askUnless, askWhen, declaredRisk, runsUnasked, type RiskTool } from '../packages/agent-host/src/miniapps/rules/tool-risk.js'
 import { tools as boardTools } from '../.centralu/apps/project-board/board-tools.mjs'
 import { tools as ciTools } from '../.centralu/apps/project-board/ci-tools.mjs'
 import { tools as contributeTools } from '../.centralu/apps/project-board/contribute-tools.mjs'

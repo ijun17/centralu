@@ -1,17 +1,17 @@
 import { vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storePermissionBook, storeRunLedger, ExternalApps, appNameOf } from '../apps/apps.test-helpers.js'
-import type { RuntimeTiming } from '../apps/port.js'
+import { storeRunLedger, ExternalApps, appNameOf, wireResources, wireUsedIn } from '../miniapps/miniapps.test-helpers.js'
+import type { RuntimeTiming } from '../miniapps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { FIXTURE_APP, type PlantKit } from '../apps/session-apps.test-helpers.js'
+import { FIXTURE_APP, type PlantKit } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 
@@ -125,6 +125,7 @@ export type BrokerWorld = {
   dataRoot: string
   store: Store
   rt: ExternalApps
+  usedIn: ReturnType<typeof wireUsedIn>
   claude: FakeAdapter
   codex: FakeAdapter
   mgr: TestHost
@@ -133,7 +134,10 @@ export type BrokerWorld = {
   events: NormalizedEvent[]
   projectId: string
   answerAppCalls: 'allow' | 'deny' | null
-  plant(where: 'project' | 'user', id: string, uses: Record<string, unknown>): string
+  plant(id: string, uses: Record<string, unknown>): string
+  plantHooks(id: string, hook: 'answers' | 'hangs' | 'refuses', points: readonly string[], folder?: string): void
+  breakHooks(id: string): void
+  records(id: string): { t: string; given?: Record<string, unknown> }[]
   appCall(session: SessionInfo, server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
   callFromSession(session: SessionInfo, server: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<AppToolResult>
   agentSessions(): SessionInfo[]
@@ -177,12 +181,14 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   }
   const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
+  const usedIn = wireUsedIn(store.settings)
   const rt = new ExternalApps({
+    usedIn,
+    resources: wireResources({ reader: mgr.appsModule.sessions.reader, usedIn }),
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
     runs: storeRunLedger(store),
-    permissions: storePermissionBook(store),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
   })
   rt.refresh()
@@ -198,6 +204,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     dataRoot,
     store,
     rt,
+    usedIn,
     claude,
     codex,
     mgr,
@@ -205,11 +212,24 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     rpc,
     events,
     projectId,
-    plant(where, id, uses) {
-      return kit.plantApp(where === 'project' ? join(repo, ...kit.PROJECT_APPS) : join(dataRoot, 'apps'), id, {
+    plant(id, uses) {
+      return kit.plantApp(join(repo, ...kit.PROJECT_APPS), id, {
         server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'mediation'] },
         uses,
       })
+    },
+    plantHooks(id, hook, points, folder = join(repo, ...kit.PROJECT_APPS)) {
+      kit.plantApp(folder, id, {
+        name: id[0]!.toUpperCase() + id.slice(1),
+        server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'hooks', '--hook', hook, '--log', join(root, `${id}.jsonl`), '--dead-if', join(root, `${id}.dead`)] },
+        uses: { hooks: Object.fromEntries(points.map((p) => [p, 'on_hook'])) },
+      })
+      rt.refresh()
+    },
+    breakHooks: (id) => writeFileSync(join(root, `${id}.dead`), ''),
+    records(id) {
+      const file = join(root, `${id}.jsonl`)
+      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { t: string }) : []
     },
     appCall(session, server, tool, args, opts = {}) {
       const start = `${appNameOf(server)}: ${tool} `

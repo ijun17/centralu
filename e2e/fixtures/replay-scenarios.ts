@@ -388,7 +388,7 @@ export const REPLAYS: Replay[] = [
     tool: 'claude',
     scenario: 'mcp-app',
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find apps', 'App', 'Called an app'])
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find mini apps', 'Mini app', 'Called a mini app'])
     },
   },
   {
@@ -522,7 +522,7 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'files',
     async shows(page) {
-      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create INPUT \S*gone\.txt/), expect.stringMatching(/^Delete INPUT \S*gone\.txt/)])
+      expect(await cardTexts(page)).toEqual([expect.stringMatching(/^Create \S*gone\.txt/), expect.stringMatching(/^Delete \S*gone\.txt/)])
     },
   },
   {

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
-import { inboxRows, unstar } from '../fixtures/control.js'
+import { inboxRows, projectIdOf, unstar } from '../fixtures/control.js'
 
 const OPEN = 'Finish the collapsed composer'
 const QUESTION = 'Pick the hero copy'
@@ -103,7 +103,7 @@ uxTask({
   task: 'Open a file the agent named',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007); a folded card shows only its name, so opening it is another (#2985)'],
+  notes: ['The path in a tool card ("Read: /repo/packages/…") is a link (#543 item 6); it cost the tree walk below before; the card stands in a folded run, so it is one press more (#2007)'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(
@@ -122,11 +122,10 @@ uxTask({
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('fold-line').last())
-    await u.click(page.getByTestId('tool-card').getByTestId('tool-card-toggle'))
     await u.click(page.getByTestId('tool-card').getByTestId('file-link'))
   },
   goal: viewing,
-  budget: { operators: 13, M: 3, seconds: 8.4 },
+  budget: { operators: 9, M: 2, seconds: 5.6 },
 })
 
 uxTask({
@@ -467,16 +466,16 @@ uxTask({
   budget: { operators: 7, M: 1, seconds: 3.5 },
 })
 
-const SLIDER = '_user/slider'
+const sliderKey = async (page: Page) => `${await projectIdOf(page, 'centralu')}/slider`
 
 async function withApp(page: Page): Promise<void> {
   await demo(page)
-  await page.evaluate(() =>
+  await page.evaluate((projectId) =>
     (window as any).__mock.setExternalApps([
       {
         appId: 'slider',
-        projectId: null,
-        dir: '/Users/you/.centralu/apps/slider',
+        projectId,
+        dir: '/Users/you/centralu/.centralu/apps/slider',
         name: 'Slider',
         version: '0.1.0',
         description: null,
@@ -487,23 +486,24 @@ async function withApp(page: Page): Promise<void> {
         warnings: [],
       },
     ]),
+    await projectIdOf(page, 'centralu'),
   )
-  await expect(page.getByTestId(`app-row-${SLIDER}`)).toBeVisible()
+  await expect(page.getByTestId(`app-row-${await sliderKey(page)}`)).toBeVisible()
 }
 
 uxTask({
   id: 'grid-app.mouse',
-  task: 'Put an app on the grid',
+  task: 'Put a mini app on the grid',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['Open the grid, then drag the app\'s sidebar row onto it, as the empty grid says ("Drag sessions and apps here from the sidebar")'],
+  notes: ['Open the grid, then drag the mini app\'s sidebar row onto it, as the empty grid says ("Drag sessions and mini apps here from the sidebar")'],
   start: withApp,
   run: async (u, page) => {
     await u.click(page.getByTestId('grid-button'))
     await u.until('the grid', () => expect(page.getByTestId('grid')).toBeVisible())
-    await u.drag(page.getByTestId(`app-row-${SLIDER}`), page.getByTestId('grid'))
+    await u.drag(page.getByTestId(`app-row-${await sliderKey(page)}`), page.getByTestId('grid'), { label: 'app row "Slider" → grid' })
   },
-  goal: async (page) => expect(page.getByTestId(`grid-panel-app:${SLIDER}`)).toBeVisible(),
+  goal: async (page) => expect(page.getByTestId(`grid-panel-app:${await sliderKey(page)}`)).toBeVisible(),
   budget: { operators: 12, M: 2, seconds: 7.3 },
 })
 
@@ -568,7 +568,7 @@ uxTask({
 
 uxTask({
   id: 'update-app.mouse',
-  task: 'Update the app when a new version is out',
+  task: 'Update Centralu when a new version is out',
   path: 'mouse',
   access: 'discoverable',
   notes: ['The "Update" capsule in the top bar installs, its version in the tooltip (owner, 2026-10-18); pressed again it relaunches into it (#352)'],

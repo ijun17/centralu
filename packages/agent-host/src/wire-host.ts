@@ -1,6 +1,8 @@
+import { appKeyOf } from '@cc/protocol'
+import { wire as wireMiniappHooks } from './miniapps/hooks/index.js'
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
-import { wire as wireApps, type HostApps } from './apps/index.js'
+import { wire as wireApps, type HostApps } from './miniapps/index.js'
 import { wire as wireMachines, type HostMachines } from './machines/index.js'
 import { wire as wireMail, type SessionMail } from './mail/index.js'
 import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'
@@ -50,7 +52,6 @@ export function wireHost(deps: HostDeps): Host {
       firstTool: (...a) => toolRegistry.firstTool(...a),
       refreshLaunchSettings: (...a) => launches.refreshLaunchSettings(...a),
       trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
-      userAppFolders: () => apps.userAppFolders(),
       appNamesMoved: () => apps.namesMoved(),
       appSessionMoved: (sessionId, projectId) => apps.appsHub?.sessionMoved(sessionId, projectId),
       forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),
@@ -90,7 +91,6 @@ export function wireHost(deps: HostDeps): Host {
         store,
         adapters,
         meta,
-        askChange,
         window,
         get appsHub() {
           return apps.appsHub
@@ -139,11 +139,19 @@ export function wireHost(deps: HostDeps): Host {
 
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
 
+export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostApps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
+  const hooks = wireMiniappHooks({ miniapps: externalApps, usedIn })
+  late.hooks.set(hooks)
+  usedIn.onChanged(({ miniapp, removed }) => host.apps.startTexts.withdraw(appKeyOf(miniapp), removed, hooks.offText))
+  host.apps.startTexts.followTrust(hooks.offText)
+}
+
 export function hostLater(): HostDeps['late'] {
   return {
     window: later('the window RPC'),
     reader: later('the linked machines reader'),
     machineList: later('the linked machines list'),
     versions: later('the agent CLI versions'),
+    hooks: later('the mini app hooks'),
   }
 }

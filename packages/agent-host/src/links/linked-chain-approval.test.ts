@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { LinkedApproveParams } from '@cc/protocol'
-import * as kit from '../apps/external/test-helpers.js'
+import * as kit from '../miniapps/runtime/test-helpers.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, H1, W1, remoteChild } from './reverse-link.test-helpers.js'
-import { linkedApprovals } from '../apps/apps.test-helpers.js'
+import { linkedApprovals } from '../miniapps/miniapps.test-helpers.js'
 import { recordStartingHub } from './starting-hub.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -42,8 +42,8 @@ const cardOf = (host: { mgr: { table: { listSessions(): { id: string; pendingApp
 describe('a chain hop for a linked host session is decided there (review D2)', () => {
   it("is refused with no card for a session that called no app on the asking host, either way (review H1)", async () => {
     const { machine, hub } = await linked()
-    await expect(linkedApprovals({ machines: hub.links })('m1', ask(W1), new AbortController().signal)!).rejects.toThrow(`That session called no app on ${hub.name}`)
-    await expect(linkedApprovals({ hubs: machine.hubs })(hub.id, ask(H1), new AbortController().signal)!).rejects.toThrow('That session called no app on')
+    await expect(linkedApprovals({ machines: hub.links })('m1', ask(W1), new AbortController().signal)!).rejects.toThrow(`That session called no mini app on ${hub.name}`)
+    await expect(linkedApprovals({ hubs: machine.hubs })(hub.id, ask(H1), new AbortController().signal)!).rejects.toThrow('That session called no mini app on')
     expect([cardOf(machine, W1), cardOf(hub, H1)]).toEqual([null, null])
   })
 
@@ -67,10 +67,10 @@ describe('a chain hop for a linked host session is decided there (review D2)', (
     const { machine, hub, peek, holding } = await linked()
     await peek()
     const decide = () => linkedApprovals({ machines: hub.links })('m1', ask(W1), new AbortController().signal)!
-    await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)
+    await expect(decide()).rejects.toThrow(`That session called no mini app on ${hub.name}`)
     const held = await holding()
     await held.done()
-    await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)
+    await expect(decide()).rejects.toThrow(`That session called no mini app on ${hub.name}`)
     expect(cardOf(machine, W1)).toBeNull()
   })
 

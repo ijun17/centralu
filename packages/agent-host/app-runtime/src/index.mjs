@@ -7,7 +7,7 @@ export { centralu } from './centralu.mjs'
 
 for (const k of ['log', 'info', 'debug']) console[k] = console.error.bind(console)
 
-const APP = process.env.CENTRALU_APP_ID ?? 'app'
+const APP = process.env.CENTRALU_MINIAPP_ID ?? process.env.CENTRALU_APP_ID ?? 'mini app'
 const reported = new WeakSet()
 
 export function serveStdio(factory, options = {}) {

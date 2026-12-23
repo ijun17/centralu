@@ -21,7 +21,7 @@ export const GUI_COMMANDS: GuiCommand[] = [
   },
   {
     name: 'settings',
-    description: 'App settings',
+    description: 'Centralu settings',
     run: () => useStore.getState().toggleSettings(true),
   },
 ]

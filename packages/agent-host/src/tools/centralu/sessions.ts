@@ -41,7 +41,7 @@ export const SESSIONS = [
     name: 'handoff_session',
     about:
       'Hands a session off to a fresh one that starts from a note built from its stored conversation. ' +
-      'Its children move under the new session and the apps it reached go with it (one it was allowed only once does not); the original stays. Refused while it is mid-turn; asks the person unless you are auto or the session runs under a preset no higher than yours.',
+      'Its children move under the new session and the Centralu mini apps it reached go with it (one it was allowed only once does not); the original stays. Refused while it is mid-turn; asks the person unless you are auto or the session runs under a preset no higher than yours.',
     asks: (a) => `to hand off ${trustedJsonText(a.sessionId)}`,
     args: z.object({
       sessionId: SESSION_ID,
@@ -57,7 +57,7 @@ export const SESSIONS = [
         text:
           `Handed off ${sessionLabel({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +
           `starting from a note built from the record (${trustedJsonText(r.path)}). ` +
-          "The sessions the original started are now the new session's children, and the apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.",
+          "The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.",
       }
     },
   }),

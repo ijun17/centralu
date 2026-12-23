@@ -12,7 +12,7 @@ export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> & Pi
 
 export type TurnInputsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
-  readonly events: Pick<SessionEvents, 'deliver' | 'onEvent'>
+  readonly events: Pick<SessionEvents, 'deliver' | 'onEvent' | 'turnHooks'>
   readonly turnContinue: Pick<TurnContinue, 'cancel' | 'stopContinue'>
 }
 
@@ -80,11 +80,12 @@ export class TurnInputs {
   }
 
   interrupt(sessionId: string): void {
+    const unsent = this.own().events.turnHooks.stop(sessionId)
     const hadWait = this.own().turnContinue.stopContinue(sessionId)
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
     const m = this.host.meta.get(sessionId)
-    if (!waiting && !inTurn(m?.state ?? 'idle') && (hadWait || (m && !this.host.handles.has(sessionId)))) return
+    if (!waiting && !inTurn(m?.state ?? 'idle') && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })

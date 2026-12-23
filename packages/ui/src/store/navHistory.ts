@@ -1,7 +1,7 @@
 export type Screen =
   | { kind: 'session'; id: string }
   | { kind: 'project'; id: string }
-  | { kind: 'app'; projectId: string | null; appId: string; machine?: string | null }
+  | { kind: 'app'; projectId: string; appId: string }
   | { kind: 'grid' }
   | { kind: 'report'; id: string | null }
   | { kind: 'assistant' }
@@ -29,11 +29,7 @@ export function sameScreen(a: Screen | undefined, b: Screen | undefined): boolea
     case 'project':
       return a.id === (b as typeof a).id
     case 'app':
-      return (
-        a.projectId === (b as typeof a).projectId &&
-        a.appId === (b as typeof a).appId &&
-        (a.machine ?? null) === ((b as typeof a).machine ?? null)
-      )
+      return a.projectId === (b as typeof a).projectId && a.appId === (b as typeof a).appId
     case 'report':
       return b.kind === 'report' && a.id === b.id
     case 'file':

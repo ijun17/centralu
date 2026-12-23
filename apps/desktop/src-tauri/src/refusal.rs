@@ -140,7 +140,7 @@ pub fn dialog(r: &Refusal) -> Dialog {
     let new = r.new_version.as_deref().and_then(plain_version).map(|v| format!("Centralu {v}")).unwrap_or_else(|| "This build".to_string());
     let what = format!(
         "{new} could not be verified by the permission shell, so the shell did not start Centralu. \
-         Centralu was started directly from this app instead, and that start was not verified: \
+         Centralu was started directly instead, and that start was not verified: \
          what agents may access follows this window's permissions, not the shell's."
     );
     let mut details = vec![headline(r).to_string()];
@@ -266,7 +266,7 @@ mod tests {
         let d = dialog(&r);
         assert_eq!(d.title, TITLE_START);
         assert!(
-            d.text.starts_with("Centralu 9.9.9-test.2 could not be verified by the permission shell, so the shell did not start Centralu. Centralu was started directly from this app instead, and that start was not verified"),
+            d.text.starts_with("Centralu 9.9.9-test.2 could not be verified by the permission shell, so the shell did not start Centralu. Centralu was started directly instead, and that start was not verified"),
             "{}",
             d.text
         );

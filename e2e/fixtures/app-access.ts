@@ -14,6 +14,8 @@ type AppInfo = {
   status: string
   error: string | null
   warnings: string[]
+  root?: boolean
+  usedIn?: string[]
 }
 
 function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
@@ -50,10 +52,37 @@ async function newSession(page: Page, project: string): Promise<string> {
 }
 
 export function appAccessTests(): void {
-  test('a project app runs on this computer until its switch in Settings → Apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
+  test('a mini app for every project shows the projects it is used in as chips: one leaves with a click, another comes from the menu, and none is off (#2868)', async ({ page }) => {
+    await openMock(page)
+    const memory = await addProject(page, '/tmp/memory')
+    const shop = await addProject(page, '/tmp/shop')
+    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('memory', memory, { name: 'Memory', root: true, usedIn: [memory] })])
+    await page.getByTestId('open-settings').click()
+    await page.getByTestId('settings-tab-apps').click()
+
+    const row = page.getByTestId(`external-app-${memory}/memory`)
+    const chip = (id: string) => row.getByTestId(`external-app-used-in-${id}`)
+    await expect(chip(memory)).toHaveText('memory')
+    await expect(chip(shop)).toHaveCount(0)
+    await expect(row.getByTestId('external-app-runs-here')).toHaveCount(0)
+
+    await row.getByTestId('external-app-used-in-add').click()
+    await page.getByTestId(`external-app-used-in-add-${shop}`).click()
+    await expect(chip(shop)).toHaveText('shop')
+    await expect(row.getByTestId('external-app-used-in-add')).toHaveCount(0)
+
+    await chip(memory).click()
+    await expect(chip(memory)).toHaveCount(0)
+    await expect(row.getByTestId('external-app-status')).not.toHaveText('Off')
+    await chip(shop).click()
+    await expect(row.getByTestId('external-app-used-in')).toContainText('no project')
+    await expect(row.getByTestId('external-app-status')).toHaveText('Off')
+  })
+
+  test('a project app runs on this computer until its switch in Settings → Mini apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
     await openMock(page)
     const pid = await addProject(page, '/tmp/ops')
-    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' }), app('helper', null)])
+    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' })])
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
 
@@ -63,12 +92,11 @@ export function appAccessTests(): void {
     await expect(line).toHaveText('Runs on this computer')
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Running')
-    await expect(page.getByTestId('external-app-_user/helper').getByTestId('external-app-runs-here')).toHaveCount(0)
 
     await box.uncheck()
     await expect(box).not.toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Off')
-    await expect(row.getByTestId('external-app-reason')).toHaveText('It is turned off on this computer, so it does not start here. Turn it on in Settings → Apps.')
+    await expect(row.getByTestId('external-app-reason')).toHaveText('It is turned off on this computer, so it does not start here. Turn it on in Settings → Mini apps.')
     await box.check()
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
@@ -89,7 +117,7 @@ export function appAccessTests(): void {
             kind: 'project_access',
             from: { id: from, name: 'website' },
             to: { id: 'p-ops', name: 'ops' },
-            text: 'use its app Counter',
+            text: 'use its mini app Counter',
             app: { appId: 'counter', name: 'Counter' },
           },
           'xp-1',
@@ -98,8 +126,8 @@ export function appAccessTests(): void {
     )
     const card = page.getByTestId('approval-card')
     await expect(card).toHaveAttribute('data-kind', 'project_access')
-    await expect(card.getByTestId('approval-detail')).toHaveText('Let "website" use the app "Counter" from "ops"?')
-    await expect(card).toContainText("The app's tools attach to this session while it uses them.")
+    await expect(card.getByTestId('approval-detail')).toHaveText('Let "website" use the mini app "Counter" from "ops"?')
+    await expect(card).toContainText("The mini app's tools attach to this session while it uses them.")
     await expect(card.getByTestId('approve-allow')).toBeVisible()
     await expect(card.getByTestId('approve-deny')).toBeVisible()
     await page.keyboard.press('a')

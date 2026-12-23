@@ -8,7 +8,7 @@ import type { SessionChildren } from './children/port.js'
 import { errorMessage, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
-import type { AppAccess } from '../apps/port.js'
+import type { AppAccess } from '../miniapps/port.js'
 import type { SessionContext } from './context/port.js'
 import type { ActOutcome, AppsPort, ChildRunResult, SessionReads, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { staleSessionHint } from './stale-session-id.js'
@@ -49,7 +49,7 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
       const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id } : undefined
       const r = await own().children.start(caller, {
         task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}),
-        ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}),
+        ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}), ...(o.startTexts ? { startTexts: o.startTexts } : {}),
         ...(elsewhere ? { project: elsewhere } : {}),
       })
       return startOutcome(r, { project: project?.name ?? null, machine: null, worktree: o.worktree === true })

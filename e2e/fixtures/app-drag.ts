@@ -6,7 +6,7 @@ import { openMock } from './mock-page.js'
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 const BOARD_URI = 'ui://project-board/index.html'
 const ISSUE = 'https://example.test/issues/306'
-const LINK = `[#306 App panels too narrow](${ISSUE})`
+const LINK = `[#306 Mini app panels too narrow](${ISSUE})`
 
 const BOARD_STATE = {
   ok: true,
@@ -16,7 +16,7 @@ const BOARD_STATE = {
   columns: ['Needs decision', 'In progress', 'Done'],
   decisionStatus: 'Needs decision',
   items: [
-    { itemId: 'item-306', status: 'Needs decision', priority: 'High', area: 'ui', number: 306, title: 'App panels too narrow', url: ISSUE, type: 'issue', draft: false, repository: 'someone/centralu' },
+    { itemId: 'item-306', status: 'Needs decision', priority: 'High', area: 'ui', number: 306, title: 'Mini app panels too narrow', url: ISSUE, type: 'issue', draft: false, repository: 'someone/centralu' },
     { itemId: 'item-307', status: 'In progress', priority: 'High', area: 'ui', number: 307, title: 'Another', url: 'https://example.test/issues/307', type: 'issue', draft: false, repository: 'someone/centralu' },
   ],
 }
@@ -153,7 +153,7 @@ export function appDragTests(): void {
       await dragCardTo(page, pid, beta)
       await expect(composer(page, beta)).toHaveValue(`${LINK} `)
       await expect(notice(page, beta)).toHaveAttribute('data-reason', 'other-project')
-      await expect(notice(page, beta)).toHaveText("This session can't use Project board's tools: the app belongs to alpha. Ask in a session of alpha to use them.")
+      await expect(notice(page, beta)).toHaveText("This session can't use Project board's tools: the mini app belongs to alpha. Ask in a session of alpha to use them.")
       await notice(page, beta).getByTestId('composer-app-notice-dismiss').click()
       await expect(notice(page, beta)).toHaveCount(0)
 
@@ -162,38 +162,6 @@ export function appDragTests(): void {
       await expect(composer(page, alpha)).toHaveValue(`${LINK} `)
       await expect(notice(page, alpha)).toHaveAttribute('data-reason', 'restart')
       await expect(notice(page, alpha)).toContainText('Restart the session to attach it.')
-    })
-
-    async function dropFrom(page: Page, sessionId: string, from: { appId: string; projectId: null; machine?: string }, sessionMachine?: string) {
-      await page.evaluate(
-        ({ id, from, sessionMachine }) => {
-          const w = window as any
-          w.__store.setState({ machines: { m1: { id: 'm1', name: 'Box' } } })
-          if (sessionMachine) w.__store.setState((s: any) => ({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], machine: sessionMachine } } }))
-          const target = document.querySelector(`[data-testid="grid-panel-${id}"] textarea`)!
-          target.dispatchEvent(new CustomEvent('cc-app-link-drop', { bubbles: true, detail: { uri: 'https://example.test/x', text: 'x', from, landed: false } }))
-        },
-        { id: sessionId, from, sessionMachine },
-      )
-    }
-
-    test('a user-folder app of a linked machine, dropped on a session of another computer, says so without asking anyone', async ({ page }) => {
-      const { alpha } = await boardBesideSessions(page)
-      await dropFrom(page, alpha, { appId: 'notes', projectId: null, machine: 'm1' })
-      await expect(notice(page, alpha)).toHaveAttribute('data-reason', 'other-machine')
-      await expect(notice(page, alpha)).toHaveText('notes runs on Box, and this session is on another computer.')
-      expect(await reachAsks(page)).toBe(0)
-      await notice(page, alpha).getByTestId('composer-app-notice-dismiss').click()
-      await dropFrom(page, alpha, { appId: 'notes', projectId: null }, 'm1')
-      await expect(notice(page, alpha)).toHaveText('notes runs on this computer, and this session is on another computer.')
-      expect(await reachAsks(page)).toBe(0)
-    })
-
-    test('a user-folder app dropped on a session of its own computer is asked about once, as before', async ({ page }) => {
-      const { alpha } = await boardBesideSessions(page)
-      await dropFrom(page, alpha, { appId: 'notes', projectId: null, machine: 'm1' }, 'm1')
-      await expect.poll(() => reachAsks(page)).toBe(1)
-      await expect(notice(page, alpha)).not.toHaveAttribute('data-reason', 'other-machine')
     })
 
     test('a view that only says a drag happened, with no press in it, puts nothing into a composer', async ({ page, browserName }) => {
@@ -241,7 +209,7 @@ export function appDragTests(): void {
       const link = await page.evaluateHandle((url) => {
         const dt = new DataTransfer()
         dt.setData('text/uri-list', url)
-        dt.setData('text/plain', '#306 App panels too narrow')
+        dt.setData('text/plain', '#306 Mini app panels too narrow')
         return dt
       }, ISSUE)
       await zone.dispatchEvent('drop', { dataTransfer: link })

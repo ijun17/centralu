@@ -57,9 +57,9 @@ Pass a machine's name as machine to create_project or add_project.
 
 ## who may call them > runs for the Assistant, and refuses an ordinary session's call through the centralu tool
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"list_machines","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
 < Asked the person to add "<tmp>/cc-addproj-XXXXXX/other" as a project (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.

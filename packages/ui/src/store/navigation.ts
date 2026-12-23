@@ -44,7 +44,7 @@ function show(st: AppState, screen: Screen): void {
       st.focusProject(screen.id)
       break
     case 'app':
-      st.openApp(screen.projectId, screen.appId, { machine: screen.machine })
+      st.openApp(screen.projectId, screen.appId)
       break
     case 'grid':
     case 'assistant':

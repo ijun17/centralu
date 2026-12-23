@@ -2,8 +2,8 @@ import type { ExternalAppInfo } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachedApp } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
-import type { AppRef, ExternalApps, AppSessionKey } from '../apps/port.js'
-import { AppAccess, SessionAppsHub } from '../apps/apps.test-helpers.js'
+import type { AppRef, ExternalApps, AppSessionKey } from '../miniapps/port.js'
+import { AppAccess, SessionAppsHub } from '../miniapps/miniapps.test-helpers.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import type { Obj } from '../kernel/json-value.js'
 import { servedDefinitions } from '../tools/tool-cost.js'
@@ -108,11 +108,6 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect(servedDefinitions('assistant').map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
   })
 
-  it('keeps the user-folder apps attached as before: an MCP server the person approved for the Assistant is one', () => {
-    const user: FakeApp = { appId: 'browser', projectId: null, status: 'stopped', name: 'Browser', description: 'An approved MCP server' }
-    expect(world(10, [user]).hub.attach(ORCH).current().map((a) => a.server)).toEqual(['app-browser'])
-  })
-
   it("reaches a trusted project's root app by finding and attaching it, under its stable app-<id> name, and only then pays for it", async () => {
     const { hub, access } = world(10)
     const live = hub.attach(ORCH)
@@ -147,7 +142,7 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect((await live.call('app-app2', 'show', {})).isError).toBe(true)
   })
 
-  it("never offers the Assistant a project's inner app: its scope is the user folder and the root apps", () => {
+  it("never offers the Assistant a project's inner app: its scope is the root apps", () => {
     const inner: FakeApp = { appId: 'board', projectId: 'p1', status: 'stopped', name: 'Board', description: '' }
     const { access } = world(1, [inner])
     const found = access.find(ORCH.id)

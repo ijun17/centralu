@@ -22,7 +22,7 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
       apps: { calls: { list: unused, call: unused, cancel: () => {} }, notice: unused, approve: unused },
     })
     await expect(answer({ id: 'm1', name: 'Box' }, 'hub.other', {}, new AbortController().signal)).rejects.toThrow(
-      'Unknown method: hub.other. A linked machine may ask this computer mail with hub.mail and hub.mailRows, and its apps with hub.apps, hub.appCall, hub.appCancel, hub.appNotice and hub.approveAppCall.',
+      'Unknown method: hub.other. A linked machine may ask this computer mail with hub.mail and hub.mailRows, and its mini apps with hub.apps, hub.appCall, hub.appCancel, hub.appNotice and hub.approveAppCall.',
     )
     await expect(reverseTable({})({ id: 'm1', name: 'Box' }, 'hub.mail', {}, new AbortController().signal)).rejects.toThrow(
       'Unknown method: hub.mail. A linked machine may ask this computer nothing.',
@@ -32,7 +32,7 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
   it('refuses a call a second module registers, keeping the first answer', async () => {
     const table = new ReverseCallTable()
     table.onReverse('mail', { 'hub.mail': async () => 'first' })
-    expect(() => table.onReverse('its apps', { 'hub.apps': async () => 'apps', 'hub.mail': async () => 'second' })).toThrow('Reverse calls registered twice: hub.mail')
+    expect(() => table.onReverse('its mini apps', { 'hub.apps': async () => 'apps', 'hub.mail': async () => 'second' })).toThrow('Reverse calls registered twice: hub.mail')
     expect(await table.answer({ id: 'm1', name: 'Box' }, 'hub.mail', {}, new AbortController().signal)).toBe('first')
     await expect(table.answer({ id: 'm1', name: 'Box' }, 'hub.apps', {}, new AbortController().signal)).rejects.toThrow('A linked machine may ask this computer mail with hub.mail.')
   })

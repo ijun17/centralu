@@ -5,12 +5,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
-import { storeRunLedger, ExternalApps } from '../../apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../../apps/external/test-helpers.js'
+import { storeRunLedger, ExternalApps } from '../../miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp, until } from '../../miniapps/runtime/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
 import { testHost, type TestHost } from '../../test-host.js'
-import { FIXTURE_APP } from '../../apps/session-apps.test-helpers.js'
+import { FIXTURE_APP } from '../../miniapps/reach/session-miniapps.test-helpers.js'
+import { trustedProject } from '../../sessions/trusted-project.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
 import { bridgeAddress } from '../../transport/keeper-control.js'
@@ -56,6 +57,7 @@ let server: HostServer
 let port = 0
 let call: (method: string, params: unknown) => Promise<unknown>
 let projectId = ''
+let helperProject = ''
 let bridges: ChildProcessWithoutNullStreams[] = []
 let gate = ''
 
@@ -93,7 +95,7 @@ beforeEach(async () => {
   mkdirSync(dataRoot)
   gate = join(root, 'notes.gate')
   plantApp(join(proj, ...PROJECT_APPS), 'notes', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach', '--gate', gate] } })
-  plantApp(join(dataRoot, 'apps'), 'helper', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } })
+  plantApp(join(root, 'own'), 'helper', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } })
 
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
@@ -107,6 +109,7 @@ beforeEach(async () => {
   port = await server.listen()
   projectId = ((await rpc('projects.add', { path: proj })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
+  helperProject = (await trustedProject(call, join(root, 'own', 'helper'))).id
 })
 
 afterEach(async () => {
@@ -122,8 +125,8 @@ afterEach(async () => {
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
   (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
-const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
-const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the app "${app}":` }, { type: 'text', text }]
+const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'miniapp', arguments: { action: 'call', args: { miniapp: app, tool, input } } })
+const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the mini app "${app}":` }, { type: 'text', text }]
 
 describe("the bridge — apps through Centralu's app tool, end to end, seen from Codex's own spot (#2231)", () => {
   it("the bridge's tool list has the app tool, and listing one app gives its agent tools with the read-only mark", async () => {
@@ -132,8 +135,8 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'codex', version: '0' } })
     expect(init.result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
     const list = await request('tools/list')
-    expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('app')
-    const notes = await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })
+    expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('miniapp')
+    const notes = await request('tools/call', { name: 'miniapp', arguments: { action: 'find', args: { miniapp: 'notes' } } })
     const text = JSON.stringify(notes.result)
     expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).not.toContain('app_only')
@@ -148,16 +151,16 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(rt.runs({ projectId, appId: 'notes' }).map((r) => [r.tool, r.callerKind, r.callerSessionId])).toEqual([['poke', 'session', s.id]])
   })
 
-  it("an app the session cannot use cannot be called — the host decides this, not the bridge; a user-folder app it has not reached yet is reached by the call", async () => {
+  it("an app the session cannot use cannot be called — the host decides this, not the bridge; a root app it has not reached yet is reached by the call", async () => {
     const s = await worker('auto')
     const { request } = bridge(s.id)
     await request('initialize', {})
     const out = await request('tools/call', appCall('nosuch', 'peek'))
     expect(out.result).toMatchObject({ isError: true })
-    expect(JSON.stringify(out.result)).toMatch(/no app is named \\"nosuch\\"/i)
-    expect(rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
+    expect(JSON.stringify(out.result)).toMatch(/no Centralu mini app is named \\"nosuch\\"/i)
+    expect(rt.runs({ projectId: helperProject, appId: 'helper' })).toEqual([])
     expect((await request('tools/call', appCall('helper', 'peek'))).result).toMatchObject({ isError: false })
-    expect(rt.runs({ projectId: null, appId: 'helper' }).map((r) => [r.tool, r.callerSessionId])).toEqual([['peek', s.id]])
+    expect(rt.runs({ projectId: helperProject, appId: 'helper' }).map((r) => [r.tool, r.callerSessionId])).toEqual([['peek', s.id]])
   })
 
   it('cannot call under the name of a session the host does not have', async () => {

@@ -1,6 +1,7 @@
+import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP_CALL, type PermissionPreset, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld
@@ -27,7 +28,7 @@ afterEach(async () => {
 
 describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)', () => {
   it('a session under any preset: the app runs its agent with no card, and nothing is remembered', async () => {
-    w.plant('project', 'notes', { agent: true })
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     for (const preset of ['ask', 'auto'] as const) {
@@ -38,36 +39,22 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
   })
 
   it('a screen the person opened, with no session calling in: no question', async () => {
-    w.plant('project', 'notes', { agent: true })
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     expect((await viewAsksForAgent()).status).toBe('ok')
     expect(await w.rpc('apps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
   })
 
-  it('a remembered deny still refuses a session under the default preset, without a card', async () => {
-    w.plant('project', 'notes', { agent: true })
-    w.rt.refresh()
-    w.store.permissions.putAppPermission(`${w.projectId}/notes`, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', stamp: 'from an older build', decidedAt: 1 })
-    const caller = await session()
-    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
-    expect(capabilityCards()).toEqual([])
-    expect(w.agentSessions()).toEqual([])
-  })
-
-  it('a stored decision this build does not know refuses, without asking, and is left as it was', async () => {
-    w.plant('project', 'notes', { agent: true })
+  it('a deny an earlier build remembered refuses nothing, is not listed, and its row stays (#2868)', async () => {
+    w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
-    const key = `${w.projectId}/notes`
-    w.store.permissions.putAppPermission(key, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'allow-this-week' as 'allow', stamp: 'any', decidedAt: 1 })
-    for (const preset of ['ask', 'auto'] as const) {
-      expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({
-        isError: true,
-        text: expect.stringContaining('run_agent refused: the person did not allow'),
-      })
-    }
-    expect(capabilityCards()).toEqual([])
-    expect(w.store.permissions.getAppPermission(key, 'agent:claude')).toMatchObject({ decision: 'allow-this-week' })
+    const { db } = w.store as unknown as { db: Database.Database }
+    db.prepare(`INSERT INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at) VALUES (?, ?, 'agent:claude', 'run an agent', 'deny', 's', 1)`).run(`${w.projectId}/notes`, w.projectId)
+    expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
+    expect(await w.rpc('apps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
+    expect(await w.rpc('apps.forgetPermission', { appId: 'notes', projectId: w.projectId, capability: 'agent:claude' })).toEqual({ ok: true })
+    expect(db.prepare('SELECT decision FROM app_permissions').all()).toEqual([{ decision: 'deny' }])
   })
 })

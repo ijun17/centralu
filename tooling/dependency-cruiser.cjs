@@ -1,12 +1,13 @@
 const { readdirSync } = require('node:fs')
 const { join } = require('node:path')
-const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
+const { MINIAPP_CONTRACT, MINIAPP_RUNTIME, HOST, MAP, isHostCode, isTest } = require('./modules.js')
 
 const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
-const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
-const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
+const APP_CONTRACT = `^${MINIAPP_CONTRACT}(\\.test)?\\.ts$`
+const APP_RUNTIME = `^(?!${MINIAPP_CONTRACT}(\\.test)?\\.ts$)(${MINIAPP_RUNTIME.join('|')})`
+const MINIAPPS = '^packages/agent-host/src/miniapps/'
 const APP_CALLERS =
-  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
+  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|miniapps/reach/|miniapps/linked/linked-session-miniapps\\.ts$)'
 const DEV_TOOLS = '^packages/agent-host/scripts/'
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function exactly(paths) {
@@ -136,15 +137,64 @@ module.exports = {
       from: { path: APP_RUNTIME },
       to: {
         path: APP_CALLERS,
-        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
+        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder|image-bytes)\\.ts$'],
       },
     },
     {
       name: 'host-core-blind-to-apps',
       comment: 'Nothing outside apps reaches the external app runtime (#81).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
+      from: { path: '^packages/agent-host/src', pathNot: [MINIAPPS, TEST] },
       to: { path: APP_RUNTIME },
+    },
+    {
+      name: 'sessions-blind-to-miniapps',
+      comment: 'Session code knows the mini apps only through their front door (#2868).',
+      severity: 'error',
+      from: { path: '^packages/agent-host/src/(sessions|mail|tools|projects)/', pathNot: [TEST] },
+      to: { path: MINIAPPS, pathNot: `${MINIAPPS}(index|port)\\.ts$` },
+    },
+    {
+      name: 'miniapps-used-in-is-a-leaf',
+      comment: 'The "Used in" list takes the store and the kernel, never another mini app module or the runtime (#2868).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}used-in/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(sessions|mail|tools|rpc|miniapps/(?!used-in/))` },
+    },
+    {
+      name: 'miniapps-rules-take-no-part',
+      comment: 'The mini app rules take no other part of the mini apps but the names of the readable resources (#2868).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}rules/`, pathNot: [TEST] },
+      to: { path: `${MINIAPPS}(?!rules/|resources/port\.ts$)` },
+    },
+    {
+      name: 'miniapps-found-and-process-take-the-rules',
+      comment: 'Finding a mini app and running its process take the mini app rules and no other part (#2868).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}(found|process)/`, pathNot: [TEST] },
+      to: { path: MINIAPPS, pathNot: `${MINIAPPS}(rules|$1)/` },
+    },
+    {
+      name: 'miniapps-resources-is-a-leaf',
+      comment: 'The readable resources take the kernel, the "Used in" list, and the sources they declare, never the runtime or the sessions (#2868).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}resources/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(sessions|projects|mail|tools|dev-services|miniapps/(?!resources/|used-in/))` },
+    },
+    {
+      name: 'miniapps-hooks-reach',
+      comment: 'The hooks take the runtime, the "Used in" list and the port the sessions declare, and only the assembly wires them (#2868).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}hooks/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(mail|tools|rpc|sessions/(?!port\\.ts$)|miniapps/(?!hooks/|(used-in/)?port\\.ts$))` },
+    },
+    {
+      name: 'only-the-assembly-takes-miniapp-hooks',
+      comment: 'Nothing but the assembly wires the hooks to the port (#2868).',
+      severity: 'error',
+      from: { path: '^packages/agent-host/src/', pathNot: [`${MINIAPPS}hooks/`, '/wire-host\\.ts$', TEST] },
+      to: { path: `${MINIAPPS}hooks/` },
     },
     {
       name: 'core-no-io',

@@ -66,7 +66,7 @@ export type LinkedSessions = {
   projects(need?: ProjectNeed): Promise<ProjectLookup>
   createSession(
     project: LinkedProject,
-    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; agentDepth?: number; callerPreset?: PermissionPreset },
+    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; agentDepth?: number; callerPreset?: PermissionPreset; startTexts?: { miniapp: string; name: string; text: string }[] },
   ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset }>>
   makePlace(
     machineId: string,

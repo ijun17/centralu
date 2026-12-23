@@ -130,7 +130,7 @@ function unknownApprovalCard(raw: unknown): ApprovalDetail {
     )
   const named = [
     nameOf(card.project) && `project ${quoted(nameOf(card.project), 80)}`,
-    nameOf(card.app) && `app ${quoted(nameOf(card.app), 80)}`,
+    nameOf(card.app) && `mini app ${quoted(nameOf(card.app), 80)}`,
     trimmed(card.machine) && `machine ${quoted(trimmed(card.machine), 80)}`,
   ].filter(Boolean)
   if (named.length) lines.push(`It names ${named.join(', ')}.`)

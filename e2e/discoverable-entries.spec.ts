@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { projectIdOf } from './fixtures/control.js'
 
 async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
@@ -12,7 +13,7 @@ test('the Search button opens the palette and says its key', async ({ page }) =>
   await expect(search).toContainText('⌘K')
   await search.click()
   await expect(page.getByTestId('palette-input')).toBeFocused()
-  await expect(page.getByTestId('palette-input')).toHaveAttribute('placeholder', /apps/)
+  await expect(page.getByTestId('palette-input')).toHaveAttribute('placeholder', /mini apps/)
 })
 
 test("a project row carries no +, and its menu holds the one New session", async ({ page }) => {
@@ -120,14 +121,15 @@ test("the palette's New session names the project it starts in and opens its dia
 
 test('the palette lists apps by name, only once something is typed, and opens one', async ({ page }) => {
   await demo(page)
-  await page.evaluate(() => {
+  const pid = await projectIdOf(page, 'centralu')
+  await page.evaluate((projectId) => {
     const mock = (window as any).__mock
     mock.setExternalApps([
       ...mock.externalAppList,
       {
         appId: 'ledger',
-        projectId: null,
-        dir: '/Users/you/.centralu/apps/ledger',
+        projectId,
+        dir: '/Users/you/centralu/.centralu/apps/ledger',
         name: 'Ledger',
         version: '0.1.0',
         description: null,
@@ -138,14 +140,14 @@ test('the palette lists apps by name, only once something is typed, and opens on
         warnings: [],
       },
     ])
-  })
-  await expect(page.getByTestId('app-row-_user/ledger')).toBeVisible()
+  }, pid)
+  await expect(page.getByTestId(`app-row-${pid}/ledger`)).toBeVisible()
 
   await page.getByTestId('search-button').click()
   await expect(page.getByTestId('palette-item-session').first()).toBeVisible()
   await expect(page.getByTestId('palette-item-app')).toHaveCount(0)
   await page.getByTestId('palette-input').fill('ledg')
-  await expect(page.getByTestId('palette-item-app')).toHaveText(/Ledger.*Other apps/)
+  await expect(page.getByTestId('palette-item-app')).toHaveText(/Ledger.*centralu/)
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('pinned-app-_user/ledger')).toBeVisible()
+  await expect(page.getByTestId(`pinned-app-${pid}/ledger`)).toBeVisible()
 })

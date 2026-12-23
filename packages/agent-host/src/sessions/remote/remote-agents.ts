@@ -6,7 +6,7 @@ import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError } from '../agent-start-gates.js'
 import type { HostValues, SessionCore } from '../session-core.js'
-import type { ChildRunResult, StartOpts, StartPlace } from '../ports.js'
+import type { AskedStart, ChildRunResult, StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { ToolQueries } from '../tool-queries.js'
 import type { SessionsModules } from '../other-modules.js'
@@ -40,7 +40,7 @@ export type RemoteAgentsOwn = {
 
 type Target = { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
 
-type Start = Pick<StartOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'>
+type Start = Pick<StartOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'> & AskedStart
 
 export class RemoteAgents {
   private loaded: StoredRemoteAgent[] | null = null
@@ -156,6 +156,7 @@ export class RemoteAgents {
       ...(name ? { name } : {}),
       preset: REMOTE_PRESET,
       callerPreset: c.preset,
+      ...(opts.startTexts ? { startTexts: opts.startTexts } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
     })

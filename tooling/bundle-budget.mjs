@@ -66,13 +66,13 @@ export function judgeBundle({ bytes, base, declarations, required, allowance = B
     `A new file there does not raise the pull request's tier (.centralu/tiers.json "bundle-growth").`
   const roof = ceiling + sum(declarations)
   if (bytes > roof) {
-    problems.push(`The app's JS is ${bytes} B, over the ceiling of ${roof} B (${ceiling} B and ${declarations.length} declaration(s) in ${GROWTH_DIR}). ${howTo(wholeKb(bytes - roof))}`)
+    problems.push(`Centralu's JS is ${bytes} B, over the ceiling of ${roof} B (${ceiling} B and ${declarations.length} declaration(s) in ${GROWTH_DIR}). ${howTo(wholeKb(bytes - roof))}`)
   }
   const record = base?.record
   if (!record) {
     const why = base?.missing ?? "no record of main's bundle was fetched"
-    if (required) problems.push(`The app's JS (${bytes} B) could not be compared with main's: ${why}. Run the job again once main's verify job has uploaded its bundle-size record.`)
-    else notes.push(`The app's JS is ${bytes} B; not compared with main's here (${why}). CI's verify job compares it.`)
+    if (required) problems.push(`Centralu's JS (${bytes} B) could not be compared with main's: ${why}. Run the job again once main's verify job has uploaded its bundle-size record.`)
+    else notes.push(`Centralu's JS is ${bytes} B; not compared with main's here (${why}). CI's verify job compares it.`)
     return { ok: problems.length === 0, notes, problems }
   }
   const listed = new Set(record.declared)
@@ -82,8 +82,8 @@ export function judgeBundle({ bytes, base, declarations, required, allowance = B
   const against = `main's ${record.bytes} B${record.sha ? ` (${record.sha.slice(0, 8)}${record.measured ? ', measured here' : ''})` : ''}`
   const allowed = `${kb(allowance)}${fresh.length ? ` plus ${kb(sum(fresh))} declared (${fresh.map((d) => d.name).join(', ')})` : ''}`
   const change = `${grew >= 0 ? '+' : ''}${grew} B against ${against}`
-  if (bytes > limit) problems.push(`The app's JS is ${bytes} B, ${change}: more than the ${allowed} a change may add. ${howTo(wholeKb(bytes - limit))}`)
-  else notes.push(`The app's JS is ${bytes} B, ${change}; ${allowed} allowed.`)
+  if (bytes > limit) problems.push(`Centralu's JS is ${bytes} B, ${change}: more than the ${allowed} a change may add. ${howTo(wholeKb(bytes - limit))}`)
+  else notes.push(`Centralu's JS is ${bytes} B, ${change}; ${allowed} allowed.`)
   const covered = wholeKb(Math.max(0, grew)) + 1000 * fresh.length
   if (sum(fresh) > covered) {
     problems.push(

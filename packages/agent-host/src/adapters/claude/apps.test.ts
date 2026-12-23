@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
-import * as kit from '../../apps/external/test-helpers.js'
-import { SessionAppsHub } from '../../apps/apps.test-helpers.js'
-import type { AppSessionKey } from '../../apps/port.js'
-import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
+import * as kit from '../../miniapps/runtime/test-helpers.js'
+import { SessionAppsHub } from '../../miniapps/miniapps.test-helpers.js'
+import type { AppSessionKey } from '../../miniapps/port.js'
+import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
@@ -102,7 +102,7 @@ beforeEach(() => {
   w = attachWorld(kit)
   w.plant('p1', 'notes')
   w.plant('p1', 'tasks')
-  w.plant('user', 'helper')
+  w.plant('itself', 'helper')
   w.rt.refresh()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
@@ -115,8 +115,8 @@ afterEach(async () => {
 })
 
 const appCall = (app: string, tool: string, args: Record<string, unknown> = {}, meta?: Record<string, unknown>) => ({
-  name: 'app',
-  arguments: { action: 'call', args: { app, tool, input: args } },
+  name: 'miniapp',
+  arguments: { action: 'call', args: { miniapp: app, tool, input: args } },
   ...(meta ? { _meta: meta } : {}),
 })
 
@@ -126,17 +126,17 @@ describe("apps through Centralu's one server (#2231)", () => {
     expect(Object.keys(servers())).toEqual(['centralu'])
     const { request } = await connect()
     const { tools } = (await request('tools/list')) as { tools: { name: string }[] }
-    expect(tools.map((t) => t.name)).toContain('app')
+    expect(tools.map((t) => t.name)).toEqual(['mail', 'sessions', 'miniapp'])
     expect(captured.options).not.toHaveProperty('settingSources')
   })
 
   it("lists the session's apps, and one app's tools with the read-only mark and the schema the app declared", async () => {
     await start(WORKER)
     const { request } = await connect()
-    const apps = (await request('tools/call', { name: 'app', arguments: { action: 'find' } })) as { content: { text: string }[] }
+    const apps = (await request('tools/call', { name: 'miniapp', arguments: { action: 'find' } })) as { content: { text: string }[] }
     expect(apps.content[0]!.text).toMatch(/^- notes \(yours\): /m)
     expect(apps.content[0]!.text).toMatch(/^- tasks \(yours\): /m)
-    const notes = (await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })) as { content: { text: string }[] }
+    const notes = (await request('tools/call', { name: 'miniapp', arguments: { action: 'find', args: { miniapp: 'notes' } } })) as { content: { text: string }[] }
     const text = notes.content[0]!.text
     expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).toContain('- poke {to}: Changes the value')
@@ -147,7 +147,7 @@ describe("apps through Centralu's one server (#2231)", () => {
     await start(WORKER)
     const { request } = await connect()
     const out = await request('tools/call', appCall('notes', 'poke', { to: 7 }))
-    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
+    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the mini app "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
     const runs = w.rt.runs({ projectId: 'p1', appId: 'notes' })
     expect(runs.map((r) => [r.tool, r.callerKind, r.callerSessionId, r.status])).toEqual([['poke', 'session', 'claude-s1', 'ok']])
     const refused = (await request('tools/call', appCall('notes', 'app_only'))) as { isError?: boolean; content: { text: string }[] }
@@ -210,7 +210,7 @@ describe('a slow call — Claude waits', () => {
       sendRaw(900, appCall('notes', 'hold'))
       const deadline = performance.now() + 15_000
       while (!w.records('notes').some((r) => r.t === 'holding')) {
-        if (performance.now() > deadline) throw new Error('the app never started holding')
+        if (performance.now() > deadline) throw new Error('the mini app never started holding')
         await new Promise((r) => realSetTimeout(r, 10))
       }
       await vi.advanceTimersByTimeAsync(6 * 60_000)
@@ -221,7 +221,7 @@ describe('a slow call — Claude waits', () => {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(w.gate('notes'), '')
     const answer = await kit.until(() => sent.find((m) => m.id === 900), (m) => m !== undefined, 10_000)
-    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'released' }], isError: false })
+    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'From the mini app "notes":' }, { type: 'text', text: 'released' }], isError: false })
   })
 })
 

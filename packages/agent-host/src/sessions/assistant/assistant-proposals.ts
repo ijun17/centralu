@@ -1,5 +1,5 @@
 import { errorMessage, folderNameError } from '@cc/protocol'
-import type { ExternalApps, HostApps, MakeProject } from '../../apps/port.js'
+import type { ExternalApps, HostApps, MakeProject } from '../../miniapps/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { readJsonObjects } from '../../kernel/json.js'
 
@@ -61,7 +61,7 @@ export class AssistantProposals {
     const nameError = this.proposedMcpServerNameError(spec.name)
     if (nameError) return { ok: false, refused: { why: 'serverName', error: nameError } }
     if (folderNameError(spec.name, true)) return { ok: false, refused: { why: 'folderName', name: spec.name } }
-    if (this.userAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
+    if (this.rootAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
     if (this.mcpProposals().some((p) => p.name === spec.name)) return { ok: false, refused: { why: 'pending', name: spec.name } }
     const proposals = this.mcpProposals()
     proposals.push({ name: spec.name, command: spec.command, args: spec.args, why: spec.why })
@@ -84,8 +84,8 @@ export class AssistantProposals {
     return { ok: true }
   }
 
-  private userAppExists(id: string): boolean {
-    return !!this.apps()?.list().some((a) => a.appId === id && (a.projectId === null || a.root === true))
+  private rootAppExists(id: string): boolean {
+    return !!this.apps()?.list().some((a) => a.appId === id && a.root === true)
   }
 
   private legacyMcpServers(): { name: string; command: string; args: string[] }[] {
@@ -112,13 +112,13 @@ export class AssistantProposals {
         )
       } catch (err) {
         left.push(s)
-        console.error(`[apps] approved MCP server "${s.name}" was not moved into an app: ${errorMessage(err)}`)
+        console.error(`[mini apps] approved MCP server "${s.name}" was not moved into a mini app: ${errorMessage(err)}`)
       }
     }
     if (left.length === 0) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)
     else this.store.setAppSetting(LEGACY_MCP_SERVERS_KEY, JSON.stringify(left))
     const moved = legacy.length - left.length
-    if (moved > 0) console.error(`[apps] ${moved} approved MCP server(s) moved into root apps`)
+    if (moved > 0) console.error(`[mini apps] ${moved} approved MCP server(s) moved into root mini apps`)
   }
 
   skillProposals(): { name: string; content: string; why?: string }[] {
@@ -174,7 +174,7 @@ export class AssistantProposals {
     }
 
     const rt = this.apps()
-    if (!rt) return { ok: false, error: 'External apps are unavailable — the approved server has nowhere to run', restart: false }
+    if (!rt) return { ok: false, error: 'External mini apps are unavailable — the approved server has nowhere to run', restart: false }
     try {
       await rt.installRootApp(
         {
@@ -186,7 +186,7 @@ export class AssistantProposals {
         this.makeProject,
       )
     } catch (err) {
-      return { ok: false, error: `Could not install "${name}" as an app: ${errorMessage(err)}`, restart: false }
+      return { ok: false, error: `Could not install "${name}" as a mini app: ${errorMessage(err)}`, restart: false }
     }
     dropProposal()
     return { ok: true, restart: false }

@@ -16,9 +16,9 @@
 
 ## update_centralu: check and install (#581) > reach the update service for the Assistant without a card or changing update preferences; an ordinary session is not shown the command
 > centralu {"action":"update_centralu","args":{"action":"check"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"update_centralu","args":{"action":"install"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"update_centralu","args":{"action":"check"}}
 < Centralu 9999.0.0 is available.
 > centralu {"action":"update_centralu","args":{"action":"install"}}
@@ -86,7 +86,7 @@
 
 ## applying an installed update for the Assistant (#665) > an agent an app started is not shown the command, whatever its preset
 > centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 
 ## applying an installed update for the Assistant (#665) > nothing installed: says so, and never raises a card
 > centralu {"action":"update_centralu","args":{"action":"apply"}}

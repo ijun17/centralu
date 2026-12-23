@@ -3,7 +3,7 @@
 e2e/app-change-loop.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/app-frame.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/app-frame.spec.ts @typescript-eslint/prefer-promise-reject-errors 1
-e2e/app-share.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
+e2e/app-share.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/apps.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/archive.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/build-loop.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -24,11 +24,9 @@ e2e/fixtures/grid-apps.ts @typescript-eslint/no-unnecessary-type-assertion 3
 e2e/fixtures/grid-apps.ts @typescript-eslint/restrict-template-expressions 2
 e2e/fixtures/grid-span.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/fixtures/linked-host-main.ts @typescript-eslint/no-unnecessary-type-assertion 4
-e2e/fixtures/linked-hosts-ui-scenarios.ts @typescript-eslint/no-base-to-string 2
-e2e/fixtures/linked-hosts-ui-scenarios.ts @typescript-eslint/restrict-template-expressions 4
+e2e/fixtures/linked-hosts-ui-scenarios.ts @typescript-eslint/restrict-template-expressions 2
 e2e/fixtures/new-session.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/fixtures/project-screen.ts @typescript-eslint/no-unnecessary-type-assertion 1
-e2e/fixtures/sidebar-groups.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/fixtures/sidebar-selection.ts @typescript-eslint/no-unnecessary-type-assertion 3
 e2e/fixtures/virtual-copy.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/inline-views.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2

@@ -49,9 +49,6 @@ describe('guard/archive-wording', () => {
     const tree = 'packages/ui/src/features/files/FileTree.tsx'
     expect(await lines(tree, "const a = 'Move to Trash'", 'archive-wording')).toEqual([])
     expect(await lines(tree, "const a = 'Move to Trash, or empty the trash'", 'archive-wording')).toEqual([1])
-    const host = 'packages/agent-host/src/apps/external/x.ts'
-    expect(await lines(host, "const a = 'its folder is in app-trash/'", 'archive-wording')).toEqual([])
-    expect(await lines(host, "const a = 'its folder is in app-trash/, not in the trash'", 'archive-wording')).toEqual([1])
     const store = 'packages/agent-host/src/dev-services/store/x.ts'
     expect(await lines(store, "const q = 'UPDATE sessions SET trash = ? WHERE id = ?'", 'archive-wording')).toEqual([])
     expect(await lines(store, "const q = 'UPDATE sessions SET trash = ? -- the trash'", 'archive-wording')).toEqual([1])
@@ -63,15 +60,11 @@ describe('guard/archive-wording', () => {
     }
     const index = (text: string) => ARCHIVE_ALLOWED.findIndex((a) => a.text === text)
     const tree = index('\\bto (the )?Trash\\b')
-    const bin = index('\\bapp-trash\\b')
     expect(tree).toBeGreaterThanOrEqual(0)
-    expect(bin).toBeGreaterThanOrEqual(0)
-    const used = await run({ 'packages/ui/src/features/files/FileTree.tsx': "const a = 'Move to Trash'", 'packages/agent-host/src/apps/external/x.ts': "const a = 'its folder is in app-trash/'" })
+    const used = await run({ 'packages/ui/src/features/files/FileTree.tsx': "const a = 'Move to Trash'" })
     expect(used.has(tree)).toBe(true)
-    expect(used.has(bin)).toBe(true)
     const gone = await run({ 'packages/ui/src/features/files/FileTreeRenamed.tsx': "const a = 'Move to Trash'", 'packages/agent-host/src/x.ts': 'const a = 1' })
     expect(gone.has(tree)).toBe(false)
-    expect(gone.has(bin)).toBe(false)
     expect(unusedArchiveEntries(gone).some((line) => line.includes('the OS bin that "Move to Trash" in the file tree uses'))).toBe(true)
     expect(unusedArchiveEntries(new Set(ARCHIVE_ALLOWED.keys()))).toEqual([])
     expect(lintFailed({ errorsLeft: 0, recording: false, othersLeft: 0, archiveStale: 1 })).toBe(true)

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps, appTemplateDir } from '../apps/apps.test-helpers.js'
-import { scaffoldApp } from '../apps/external/app-template.test-helpers.js'
+import { ExternalApps, appTemplateDir } from '../miniapps/miniapps.test-helpers.js'
+import { scaffoldApp } from '../miniapps/runtime/miniapp-template.test-helpers.js'
 import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter } from '../apps/session-apps.test-helpers.js'
+import { CapturingAdapter } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 class Handle implements SessionHandle {
   readonly externalId: string
@@ -90,7 +90,7 @@ afterEach(async () => {
 })
 
 function projectApp(id: string): void {
-  scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} app` })
+  scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} mini app` })
   rt.refresh()
 }
 
@@ -106,31 +106,31 @@ describe('a session tries out the apps it edits', () => {
     expect(o.centraluTools?.role).toBe('session')
     expect(mgr.tools.roleOf(worker.id)).toBe('session')
     const tools = (await rpc('assistant.tools', { sessionId: worker.id })) as { name: string }[]
-    expect(tools.map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
+    expect(tools.map((t) => t.name)).toEqual(['mail', 'sessions', 'miniapp'])
   })
 
   it('app check restarts an app in the folder, by default when it is the only one or by name, and refuses one outside it; the Assistant, whose folder holds none, checks none', async () => {
     projectApp('notes')
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
-    for (const args of [{ app: 'notes' }, {}]) {
-      const r = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args })
+    for (const args of [{ miniapp: 'notes' }, {}]) {
+      const r = await mgr.assistantSlot.runCentraluTool(worker.id, 'miniapp', { action: 'check', args })
       expect(r.isError).toBeFalsy()
       expect(r.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     }
-    const other = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'project-board' } })
+    const other = await mgr.assistantSlot.runCentraluTool(worker.id, 'miniapp', { action: 'check', args: { miniapp: 'project-board' } })
     expect(other).toEqual({
       isError: true,
-      text: 'Not restarted: "project-board" is not in your folder. You can check only apps you can edit.\nInstead: ask a session in its project.',
+      text: 'Not restarted: "project-board" is not in your folder. You can check only Centralu mini apps you can edit.\nInstead: ask a session in its project.',
     })
-    const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'app', args: { action: 'check' } })) as { text: string }
+    const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'miniapp', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     projectApp('todo')
-    const two = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: {} })
-    expect(two).toEqual({ isError: true, text: 'Not restarted: 2 apps are in your folder ("notes", "todo"). Name the one to check: app(action="check", args={app: "notes"}).' })
-    expect((await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'todo' } })).text).toMatch(/^Restarted "todo"/)
+    const two = await mgr.assistantSlot.runCentraluTool(worker.id, 'miniapp', { action: 'check', args: {} })
+    expect(two).toEqual({ isError: true, text: 'Not restarted: 2 Centralu mini apps are in your folder ("notes", "todo"). Name the one to check: miniapp(action="check", args={miniapp: "notes"}).' })
+    expect((await mgr.assistantSlot.runCentraluTool(worker.id, 'miniapp', { action: 'check', args: { miniapp: 'todo' } })).text).toMatch(/^Restarted "todo"/)
     const orch = await mgr.assistantSlot.assistant()
-    for (const args of [{ app: 'notes' }, {}]) {
-      const refused = await mgr.assistantSlot.runCentraluTool(orch.id, 'app', { action: 'check', args })
+    for (const args of [{ miniapp: 'notes' }, {}]) {
+      const refused = await mgr.assistantSlot.runCentraluTool(orch.id, 'miniapp', { action: 'check', args })
       expect(refused.isError).toBe(true)
       expect(refused.text).toMatch(/^Not restarted: /)
     }

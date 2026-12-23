@@ -108,6 +108,7 @@ export class MockPlatform implements Platform {
     ...this.appSettingsMock.apps,
     ...this.appVersionsMock.apps,
   }
+  readonly miniapps = this.appSettingsMock.miniapps
   readonly appViews = this.appsMock.appViews
   readonly projects: HostCalls['projects'] = {
     ...this.projectsMock.projects,
@@ -302,7 +303,6 @@ export class MockPlatform implements Platform {
   set appRunReads(value: AppsMock['appRunReads']) { this.appsMock.appRunReads = value }
   get appRunsProvider() { return this.appsMock.appRunsProvider }
   set appRunsProvider(value: AppsMock['appRunsProvider']) { this.appsMock.appRunsProvider = value }
-  get removedApps() { return this.appsMock.removedApps }
   get openedViews() { return this.appsMock.openedViews }
   get closedViews() { return this.appsMock.closedViews }
   get viewMessages() { return this.appsMock.viewMessages }
@@ -323,9 +323,7 @@ export class MockPlatform implements Platform {
   get reachAsks() { return this.appReachMock.reachAsks }
 
   get secretWrites() { return this.appSettingsMock.secretWrites }
-  get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
-  get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
 
   get appVersions() { return this.appVersionsMock.appVersions }
   get restoredVersions() { return this.appVersionsMock.restoredVersions }
@@ -420,11 +418,7 @@ export class MockPlatform implements Platform {
   get applyReports() { return this.updatesMock.applyReports }
   set applyReports(value: UpdatesMock['applyReports']) { this.updatesMock.applyReports = value }
 
-  get deleteOutlooks() { return this.projectsMock.deleteOutlooks }
-  get deleteOutlooksAsked() { return this.projectsMock.deleteOutlooksAsked }
-  set deleteOutlookUnknown(value: boolean) { this.projectsMock.deleteOutlookUnknown = value }
   set folderTrash(value: { folder: 'trashed' } | { folder: 'stayed'; reason: string }) { this.projectsMock.folderTrash = value }
-  set deleteOutlookHold(value: Promise<void> | null) { this.projectsMock.deleteOutlookHold = value }
 
   get themeFiles() { return this.themesMock.themeFiles }
   set themeFiles(value: ThemesMock['themeFiles']) { this.themesMock.themeFiles = value }

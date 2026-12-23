@@ -32,11 +32,11 @@ export function newAppIdProblem(
 }
 
 export function appIdProblemText(id: string, problem: NewAppIdProblem): string {
-  if (problem === 'builtin') return `"${id}" is reserved. Pick another app id.`
+  if (problem === 'builtin') return `"${id}" is reserved. Pick another mini app id.`
   const why: Record<Exclude<NewAppIdProblem, 'builtin'>, string> = {
-    shape: `an app id is lowercase letters, digits and hyphens (up to ${APP_ID_MAX_LENGTH}), starting with a letter or digit, with no underscores ("__" separates names in a session's tool names)`,
+    shape: `a mini app id is lowercase letters, digits and hyphens (up to ${APP_ID_MAX_LENGTH}), starting with a letter or digit, with no underscores ("__" separates names in a session's tool names)`,
     reserved: `ids starting with "${RESERVED_NAME_PREFIX}" belong to Centralu itself`,
-    'server-prefix': `ids starting with "${APP_SERVER_PREFIX}" are how apps attach to sessions`,
+    'server-prefix': `ids starting with "${APP_SERVER_PREFIX}" are how mini apps attach to sessions`,
   }
-  return `"${id}" cannot be an app id: ${why[problem]}. Pick another.`
+  return `"${id}" cannot be a mini app id: ${why[problem]}. Pick another.`
 }

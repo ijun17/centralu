@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from '../apps/apps.test-helpers.js'
+import { gitStatusForApp } from '../miniapps/miniapps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: BrokerWorld
@@ -23,7 +23,7 @@ const read = async (caller: SessionInfo, server: string, name: string) => broker
 
 describe('sessions.list', () => {
   it('a project app receives only that project\'s sessions — a name and state, but no conversation content', async () => {
-    w.plant('project', 'notes', { host: ['sessions.list'] })
+    w.plant('notes', { host: ['sessions.list'] })
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
@@ -36,50 +36,63 @@ describe('sessions.list', () => {
     expect(r.isError).toBe(false)
     const sessions = (r.structured as { sessions: Record<string, unknown>[] }).sessions
     expect(sessions.map((s) => [s.id, s.project, s.kind, s.tool])).toEqual([[mine.id, 'repo', 'worker', 'claude']])
-    expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'branch', 'createdAt', 'id', 'kind', 'live', 'name', 'project', 'state', 'tool', 'waitingSince'])
+    expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'askedBy', 'asksPerson', 'branch', 'createdAt', 'id', 'kind', 'level', 'live', 'look', 'machine', 'merged', 'name', 'needsAnswer', 'pr', 'project', 'state', 'tool', 'waitingSince'])
     expect(sessions[0]!.name).toBe('plan the launch — the codename is BLUEBI…')
     expect(JSON.stringify(r.structured)).not.toContain('BLUEBIRD')
   })
-
-  it('a user-folder app receives every session — a user-folder app belongs to the Assistant', async () => {
-    w.plant('user', 'timer', { host: ['sessions.list'] })
-    w.rt.refresh()
-    const assistant = await w.mgr.assistantSlot.assistant()
-    const worker = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
-    const r = await read(assistant, 'app-timer', 'sessions.list')
-    const ids = (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
-    expect(ids).toEqual([assistant.id, worker.id].sort())
-  })
 })
 
-describe('sessions.list for a project that is an app (#1141)', () => {
-  it("a root app receives its project's sessions only, as the permission card says, also when the Assistant calls it", async () => {
+describe('a mini app that is a project of its own (#1141)', () => {
+  const board = { appId: 'board', root: true }
+  let mine: SessionInfo
+  let elsewhere: SessionInfo
+  let otherId: string
+  let assistant: SessionInfo
+
+  const ids = async () => {
+    const r = await read(assistant, 'app-board', 'sessions.list')
+    expect(r.isError).toBe(false)
+    return (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
+  }
+
+  beforeEach(async () => {
     plantApp(w.root, 'repo', {
       id: 'board',
-      server: { command: process.execPath, args: [fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
-      uses: { host: ['sessions.list'] },
+      server: { command: process.execPath, args: [fileURLToPath(new URL('../miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
+      uses: { host: ['sessions.list', 'git.status'] },
     })
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
-    const otherId = (await trustedProject(w.rpc, other)).id
-    const assistant = await w.mgr.assistantSlot.assistant()
-    const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
-    const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
-    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
+    otherId = (await trustedProject(w.rpc, other)).id
+    assistant = await w.mgr.assistantSlot.assistant()
+    mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
+    elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
+    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'miniapp', { action: 'find', args: { miniapp: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
-    expect(attached.isError).toBeFalsy()
-    const r = await read(assistant, 'app-board', 'sessions.list')
-    expect(r.isError).toBe(false)
-    const ids = (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
-    expect(ids).toEqual([mine.id])
-    expect(ids).not.toContain(elsewhere.id)
+  })
+
+  it('receives its own project\'s sessions and git status while nobody ever changed its "Used in" list', async () => {
+    expect(['used_in:', 'app_off:'].flatMap((prefix) => w.store.settings.settingKeys(prefix))).toEqual([])
+    expect(await ids()).toEqual([mine.id])
+    expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({ isError: false, structured: { isRepo: true, branch: 'main' } })
+  })
+
+  it('follows its "Used in" list, and hears what to do when its own project is not on it', async () => {
+    w.usedIn.write({ projectId: w.projectId, ...board }, [w.projectId, otherId])
+    expect(await ids()).toEqual([mine.id, elsewhere.id].sort())
+    w.usedIn.write({ projectId: w.projectId, ...board }, [otherId])
+    expect(await ids()).toEqual([elsewhere.id])
+    expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({
+      isError: true,
+      text: 'git.status refused: this mini app is not used in the project it is in. Add that project under "Used in" on the mini app in Settings',
+    })
   })
 })
 
 describe('git.status', () => {
   it('a project app receives that project\'s branch and changed files', async () => {
-    w.plant('project', 'notes', { host: ['git.status'] })
+    w.plant('notes', { host: ['git.status'] })
     w.rt.refresh()
     mkdirSync(join(w.repo, 'docs'))
     writeFileSync(join(w.repo, 'docs', 'plan.md'), 'draft\n')
@@ -90,16 +103,6 @@ describe('git.status', () => {
     expect(status.isRepo).toBe(true)
     expect(status.branch).toBe('main')
     expect(status.files.map((f) => [f.path, f.status])).toContainEqual(['docs/plan.md', '?'])
-  })
-
-  it('a user-folder app has no project to pick — refused, with a reason', async () => {
-    w.plant('user', 'timer', { host: ['git.status'] })
-    w.rt.refresh()
-    const assistant = await w.mgr.assistantSlot.assistant()
-    expect(await read(assistant, 'app-timer', 'git.status')).toMatchObject({
-      isError: true,
-      text: 'host_data failed: git.status needs a project — this app lives in your user folder, so there is no project to read',
-    })
   })
 })
 

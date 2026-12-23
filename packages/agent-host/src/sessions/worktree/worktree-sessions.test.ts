@@ -57,7 +57,7 @@ describe('before anything is checked out', () => {
   it("an untrusted project's repository is not checked out, and an asking session's auto is not asked to open that (#2643)", async () => {
     const dir = repo('untrusted')
     const asked: string[] = []
-    const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never, () => ({ atAdoptedFolder: () => false }))
+    const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
     const wt = new WorktreeSessions(hostWith({
       worktreeRoot: join(root, 'trees') }), noSiblings, modulesOver({ projects: { registry: { trustGate: registry.trustGate.bind(registry) }, files: { workspace: workspaceOf(false) } } }))
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1' }, 's1')).rejects.toThrow(/^Project "p1" is not trusted, so checking out a worktree is refused — trust it from the project menu.$/)

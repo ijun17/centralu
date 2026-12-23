@@ -3,12 +3,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps, readAppOff } from '../apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { UsedIn } from '../miniapps/used-in/used-in.test-helpers.js'
+import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -59,13 +60,13 @@ function repo(name: string): string {
 }
 
 const appServer = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
-const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test app ${id}` })
+const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test mini app ${id}` })
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
-const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', args: { app, tool: name, input } })
-const find = (sessionId: string) => tool(sessionId, 'app', { action: 'find' })
-const attach = (sessionId: string, app: string) => tool(sessionId, 'app', { action: 'find', args: { app } })
+const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'miniapp', { action: 'call', args: { miniapp: app, tool: name, input } })
+const find = (sessionId: string) => tool(sessionId, 'miniapp', { action: 'find' })
+const attach = (sessionId: string, app: string) => tool(sessionId, 'miniapp', { action: 'find', args: { miniapp: app } })
 const refusedBy = (why: string, verb = 'found') => `Not ${verb}: ${why}`
 
 beforeEach(async () => {
@@ -87,10 +88,11 @@ beforeEach(async () => {
   ])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
+  const usedIn = new UsedIn(store.settings)
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], usedIn })
   mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })
   store.projectRoots.onChanged(() => rt.refresh())
-  rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
+  rpc = createRpcHandler(mgr, adapters, { externalApps: rt, usedIn })
   alpha = ((await rpc('projects.add', { path: a })) as { id: string }).id
   beta = ((await rpc('projects.add', { path: b })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId: alpha, trusted: true })
@@ -116,7 +118,7 @@ describe('trust', () => {
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('untrusted')
     expect((await find(s.id)).text).not.toContain('beta/board')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching mini apps is refused/) })
     expect(card(s.id)).toBeUndefined()
     expect((await rt.call({ projectId: beta, appId: 'board' }, 'peek', {}, { kind: 'session', sessionId: s.id })).status).toBe('rejected')
   })
@@ -128,7 +130,7 @@ describe('trust', () => {
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     const listed = (await find(s.id)).text
-    expect(listed).toContain('No app matches.')
+    expect(listed).toContain('No Centralu mini app matches.')
     expect(listed).toContain('not trusted')
     expect(card(s.id)).toBeUndefined()
   })
@@ -151,15 +153,15 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
     expect((await find(other.id)).text).not.toContain('beta/board')
-    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
-    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
+    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps).") })
+    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps).") })
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })
     expect(store.settings.appSetting(`app_off:${beta}/board`)).toBeNull()
     await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
-    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/No such app/)
+    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such mini app/)
   })
 })
 
@@ -183,7 +185,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
   it("another project's inner app is refused with no card; the session's own project's apps are its own", async () => {
     const s = await create(alpha, 'claude')
-    const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is an app inside its project, which only that project\'s sessions use', 'called')) }
+    const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is a mini app inside its project, which only that project\'s sessions use', 'called')) }
     expect((await find(s.id)).text).not.toContain('secret')
     expect(await call(s.id, 'beta/secret', 'peek')).toEqual(inside)
     expect(card(s.id)).toBeUndefined()
@@ -207,7 +209,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     expect((await find(s.id)).text).toContain('not trusted')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching mini apps is refused/) })
   })
 
   it('an "off" an older window sends for the session tools leaves attached apps', async () => {
@@ -264,9 +266,9 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect((await call(heir.id, 'ledger', 'peek')).isError).toBe(false)
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
     const note = store.messages.loadMessages(heir.id, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')?.note ?? ''
-    expect(note).toContain('The previous session had these apps attached.')
-    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: app(action="find", args={app: "beta/board"}) lists them.')
-    expect(note).toContain('- app "gamma/ledger" — attached to you too — handle: app-ledger.')
+    expect(note).toContain('The previous session had these Centralu mini apps attached.')
+    expect(note).toContain('- mini app "beta/board" — attached to you too — handle: app-board. Its tools are yours: miniapp(action="find", args={miniapp: "beta/board"}) lists them.')
+    expect(note).toContain('- mini app "gamma/ledger" — attached to you too — handle: app-ledger.')
     expect(note).not.toContain('not attached to you')
   })
 

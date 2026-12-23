@@ -1,5 +1,5 @@
 
-import type { AppPlaces } from '../apps/port.js'
+import type { AppPlaces } from '../miniapps/port.js'
 
 const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
@@ -22,7 +22,7 @@ A desktop app that runs, watches, and steers several Claude Code, Codex and othe
   for a reply (the turn ended and it awaits the next message). ⌘⇧A goes to the next waiting session.
 - The command palette is ⌘K. Settings opens from the Settings button in the top bar or Open
   settings in the palette.
-Install and update through npm (\`npm i -g centralu\`; you can also check and install from inside the app).
+Install and update through npm (\`npm i -g centralu\`; you can also check and install from inside Centralu).
 For a question this guide does not cover (including bug reports and feature requests), do not
 answer from a guess; point to a GitHub issue: https://github.com/ijun17/centralu/issues`,
 
@@ -39,11 +39,11 @@ One session = one agent process (Claude Code, Codex or another coding agent).
   machine) with its add_project command: either way the person approves the folder's full path on a
   card first. With zero projects there is no place to open New session from, so for "make me a
   project" use create_project, and for "add my folder" use add_project or point to Add project.
-- Sleeping and waking: turning the app off and on again keeps the record and only drops the
+- Sleeping and waking: turning Centralu off and on again keeps the record and only drops the
   process — choosing the session, clicking the input box, or sending it a message wakes it back up.
 - Worktree option (git repositories only): turning on "Run in a git worktree" in the New session
   window runs the session in a separate directory and branch, avoiding file conflicts.
-- Handoff: session's ⋯ → Hand off to a fresh session… — the app builds a note from the stored
+- Handoff: session's ⋯ → Hand off to a fresh session… — Centralu builds a note from the stored
   conversation, and the new session starts from
   that note. You can choose the receiving tool. The dialog archives the original session after the
   handoff by default; a checkbox keeps it instead. The Assistant can hand a session off too
@@ -64,7 +64,7 @@ Every session has a permission preset: Ask (the agent's own permission settings)
 asks).
 - Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
   Codex with no sandbox and no permission prompts, like Claude's bypass permissions.
-- Under Ask, Centralu also asks before its own risky actions, such as an app tool that changes something,
+- Under Ask, Centralu also asks before its own risky actions, such as a Centralu mini app's tool that changes something,
   reaching another project, cloning a project, applying an update, a start on a linked machine.
 - When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
   a (always allow in this session), ⌥a (always allow in this project).
@@ -81,8 +81,8 @@ asks).
 - Permissions: the approval preset (see approvals above).
 Changing a live session's settings restarts the conversation in place — the change applies from
 the next turn on.
-App settings (the Settings button in the top bar): Assistant (change the Centralu tools
-and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Apps (the app list), Notifications, Appearance, Permissions (saved approval rules),
+Centralu's settings (the Settings button in the top bar): Assistant (change the Centralu tools
+and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance, Permissions (saved approval rules),
 Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.`,
 
   updates: `# Updates
@@ -94,7 +94,7 @@ from the last minute or checks again. Only while installing can a higher stored 
 than an hour ago win over the fresh tag. Older observations yield to npm. If the check fails, it
 uses the stored version and says so. Checks preserve install errors until the next install attempt.
 An install asked for with nothing newer known checks first; nothing newer is then "Up to date", not
-a failure. The installed app is replaced by the npm release, even a higher released version, except
+a failure. The installed Centralu is replaced by the npm release, even a higher released version, except
 a newer local build (<base>.local.N) waiting to be applied, which is kept; the line says so.
 Once installed, the desktop app offers "Apply now": it relaunches into the new version, and running
 agents, terminals and commands keep going. "Automatic updates" also
@@ -122,7 +122,7 @@ function toolLines(tools: readonly GuideTool[]): string {
 function assistantTopic(seats: GuideSeats): string {
   return `# The Assistant and the other sessions
 Every session has one of two roles.
-- The Assistant (this may be you): there is only one per app. It reads every session, stops and archives
+- The Assistant (this may be you): there is only one. It reads every session, stops and archives
   any, and manages Centralu itself.
 - Every other session: it reads every session but the Assistant's, archived ones too; it stops and archives
   only the sessions it started; it starts sessions only in its own project, here or on a linked machine.
@@ -138,10 +138,10 @@ ${toolLines(seats.assistant)}
 ${toolLines(seats.session)}`
 }
 
-export const BUILD_RULES = `# Building a Centralu app
-A Centralu app is not a mobile or web app: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
-Rules to follow (the app folder's AGENTS.md has the detailed rules — read it once, at the start):
-- An app is one folder: centralu.app.json (the manifest, whose id matches the folder name),
+export const BUILD_RULES = `# Building a Centralu mini app
+A Centralu mini app is not a mobile or web app, nor a plugin of your own CLI: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
+Rules to follow (the mini app folder's AGENTS.md has the detailed rules — read it once, at the start):
+- A mini app is one folder: centralu.miniapp.json (the manifest, whose id matches the folder name),
   server.mjs (the MCP server), and ui/index.html (the screen).
 - runtime/ is a build product Centralu generates. Do not edit it, and do not read it whole. Import
   what you need from ./runtime/centralu-app-runtime.mjs.
@@ -152,34 +152,36 @@ Rules to follow (the app folder's AGENTS.md has the detailed rules — read it o
   _meta.ui.visibility: ['app']. A tool with a screen gets _meta.ui.resourceUri, and the home tool
   must always carry a screen.
 - Keep state on the server and store it in the data folder (centralu.readJson/writeJson). Do not
-  write files into the app folder.
+  write files into the mini app folder.
 - stdout is the MCP channel. Log with console.error.
 - To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
-  whose answer centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
-  (centralu.host), declare it under "uses" in the manifest (agent, apps, host). Centralu refuses a
+  whose answer centralu.answers reads), call another mini app (centralu.callApp), or read Centralu's data
+  (centralu.host), declare it under "uses" in the manifest (agent, miniapps, host). Centralu refuses a
   request that was not declared.
-- Do not touch files outside the app unless the person separately asks you to.
-- app check actually starts the app and reads its tool list and screen, then reports any problem;
-  app call calls your app's own tools to confirm the behavior.
-- A running app restarts once its folder has changed and stayed quiet, after any call in progress
-  finishes. To confirm something right away, use app check — it restarts the app from the files as
+- Do not touch files outside the mini app unless the person separately asks you to.
+- miniapp check actually starts the mini app and reads its tool list and screen, then reports any problem;
+- miniapp call calls your mini app's own tools to confirm the behavior.
+- A running mini app restarts once its folder has changed and stayed quiet, after any call in progress
+  finishes. To confirm something right away, use miniapp check — it restarts the mini app from the files as
   they are now.`
 
 function appsTopic(places: AppPlaces): string {
-  return `# Apps
-An app is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
+  return `# Centralu mini apps
+A Centralu mini app is a small tool built where it is used: a folder with a manifest (centralu.miniapp.json) and an
 MCP server. A person uses it through its screen, and agents call the same tools.
-- Where they live: inside a project, at .centralu/apps/<id>/, committed with it; or as a root app,
-  a project whose folder holds the app at its root. Either runs only if its project is trusted.
-- Making one: copy the app template (${places.template}) to .centralu/apps/<id>/ in a project; for an
-  app of its own, make a project named <id> (create_project) and copy the template's files to its
-  root. Then replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files and run app check.
-- Using one: apps stand in the sidebar under their project; opening one
-  shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
-  app tool that has a screen, the screen opens under that call's card in the conversation.
-- Which sessions get which apps: a project's sessions get that project's apps; the Assistant, and
-  the sessions of a trusted project, reach other trusted projects' root apps through app find.
-- Settings → Apps lists every app with its status and, when something is wrong, why.`
+- Where they live: inside a project, at .centralu/miniapps/<id>/, committed with it; or as a root mini app,
+  a project whose folder holds the mini app at its root. Either runs only if its project is trusted.
+- Making one: copy the mini app template (${places.template}) to .centralu/miniapps/<id>/ in a project; for a
+  mini app of its own, make a project named <id> (create_project) and copy the template's files to its
+  root. Then replace {{MINIAPP_ID}}, {{MINIAPP_NAME}} and {{MINIAPP_DESCRIPTION}} in its files and run miniapp check.
+- Using one: mini apps stand in the sidebar under their project; opening one
+  shows its screen in the main area, and it can be pinned into the grid. When an agent calls a
+  mini app tool that has a screen, the screen opens under that call's card in the conversation.
+- Which sessions call which mini apps: a project's sessions call that project's mini apps; the Assistant, and
+  the sessions of a trusted project, also call other trusted projects' root mini apps, found with miniapp find.
+- "Used in", under a mini app in Settings → Mini apps, lists the projects it reads and pushes into, at first its own. An
+  empty list turns the mini app off, its tools too.
+- Settings → Mini apps lists every mini app with its status and, when something is wrong, why.`
 }
 
 export function appGuide(seats: GuideSeats, places: AppPlaces): string {

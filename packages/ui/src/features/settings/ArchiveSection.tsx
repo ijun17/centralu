@@ -105,7 +105,7 @@ export function ArchiveSection() {
           (e: unknown) => failed.push(errorMessage(e)),
         )
       }
-      if (listed.length) await purgeRunsOf(listed).catch((e: unknown) => failed.push(`The app runs stayed: ${errorMessage(e)}`))
+      if (listed.length) await purgeRunsOf(listed).catch((e: unknown) => failed.push(`The mini app runs stayed: ${errorMessage(e)}`))
       for (const t of listedSteps) {
         await purgeStepsOf(t).catch((e: unknown) => failed.push(`The subagent steps of ${t.name} stayed: ${errorMessage(e)}`))
       }
@@ -137,7 +137,7 @@ export function ArchiveSection() {
                 ? list.error
                   ? 'Not read'
                   : 'Loading…'
-                : `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}${runs.length ? ` · ${runs.length} app ${runs.length === 1 ? 'run' : 'runs'}` : ''}${
+                : `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}${runs.length ? ` · ${runs.length} mini app ${runs.length === 1 ? 'run' : 'runs'}` : ''}${
                     steps.length ? ` · subagent steps of ${stepsCount(steps.length, 'session', 'sessions')}` : ''
                   } · ${formatBytes(trash.bytes)}`}
             </span>
@@ -154,7 +154,7 @@ export function ArchiveSection() {
         >
           {confirming === 'all' && (
             <Confirm
-              text={`Delete all ${sessions.length + runs.length + steps.length} for good? Their conversations, attachments and handoff notes leave this machine, with the tool files and worktrees marked below${runs.length ? ', and the kept app runs' : ''}${
+              text={`Delete all ${sessions.length + runs.length + steps.length} for good? Their conversations, attachments and handoff notes leave this machine, with the tool files and worktrees marked below${runs.length ? ', and the kept mini app runs' : ''}${
                 steps.length ? ', and the subagent steps listed' : ''
               }. This cannot be undone.`}
               busy={busy}

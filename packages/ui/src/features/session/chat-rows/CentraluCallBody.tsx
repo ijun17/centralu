@@ -35,6 +35,11 @@ export function CentraluCallBody({ result, open, onOpen }: { result: string; ope
   )
 }
 
+export function answerRepeats(result: string, title: string): boolean {
+  const shape = readShape(result)
+  return shape.kind === 'text' && shape.text.includes(title)
+}
+
 type Shape = { kind: 'text'; text: string } | { kind: 'fields'; row: Row } | { kind: 'transcript' | 'list'; rows: Row[] }
 
 function readShape(result: string): Shape {
@@ -65,7 +70,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined
 export function rowAuthor(row: Row): string {
   const role = str(row.role)
   if (role !== 'user') return role === 'assistant' ? 'agent' : role
-  return str(row.from) || (row.fromScript ? `script ${str(row.fromScript)}` : row.fromApp ? `app ${str(row.fromApp)}` : 'person')
+  return str(row.from) || (row.fromScript ? `script ${str(row.fromScript)}` : row.fromApp ? `mini app ${str(row.fromApp)}` : 'person')
 }
 
 function TranscriptRow({ row }: { row: Row }) {

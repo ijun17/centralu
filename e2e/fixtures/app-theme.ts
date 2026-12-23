@@ -139,7 +139,7 @@ export function appThemeTests() {
   test.beforeAll(async () => {
     fx = await startFixtureHost({
       'fixture ui://fixture/main': { html: fixtureViewHtml() },
-      'counter ui://counter/main': { html: appScreenHtml(TEMPLATE, { '{{APP_ID}}': 'counter', '{{APP_NAME}}': 'Counter' }) },
+      'counter ui://counter/main': { html: appScreenHtml(TEMPLATE, { '{{MINIAPP_ID}}': 'counter', '{{MINIAPP_NAME}}': 'Counter' }) },
       'project-board ui://project-board/index.html': { html: appScreenHtml(BOARD) },
     })
   })

@@ -39,11 +39,11 @@ export function centraluMcp(tools: SessionToolCalls) {
       ),
     ),
   })
-  withoutSchemaLine(server.instance)
+  tidyToolList(server.instance)
   return server
 }
 
-function withoutSchemaLine(instance: unknown): void {
+function tidyToolList(instance: unknown): void {
   const server = isObj(instance) ? instance.server : undefined
   const handlers = isObj(server) ? server._requestHandlers : undefined
   if (!(handlers instanceof Map)) return
@@ -51,7 +51,8 @@ function withoutSchemaLine(instance: unknown): void {
   if (!isHandler(list)) return
   handlers.set('tools/list', async (...a: unknown[]) => {
     const r = await list(...a)
-    for (const t of isObj(r) && Array.isArray(r.tools) ? r.tools : []) if (isObj(t) && isObj(t.inputSchema)) delete t.inputSchema.$schema
+    if (!isObj(r) || !Array.isArray(r.tools)) return r
+    for (const t of r.tools) if (isObj(t) && isObj(t.inputSchema)) delete t.inputSchema.$schema
     return r
   })
 }

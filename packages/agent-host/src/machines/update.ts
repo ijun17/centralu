@@ -244,7 +244,7 @@ export type UpdateOptions = Omit<InstallOptions, 'exec' | 'spec' | 'target' | 's
 export async function updateRemote(c: HostControl, o: UpdateOptions): Promise<InstallResult> {
   const placed = await installRemote({ ...o, exec: c.exec, spec: c.spec, target: c.target, script: c.script, activate: false, onStep: c.step })
   const next = placed.installed
-  if (!next) throw new Error(`Installing on ${c.target} answered without saying what it placed; the Centralu there may predate updates from the app`)
+  if (!next) throw new Error(`Installing on ${c.target} answered without saying what it placed; the Centralu there may be too old to be updated from another computer`)
   const was = { current: placed.current ?? null, previous: placed.previous ?? null }
   const keep = was.current && was.current.version !== next.version ? was.current : was.previous
   return handOver(c, [next, ...(was.current ? [was.current] : [])], { to: next, keep, was, saveStore: false })

@@ -15,7 +15,6 @@ import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
-import { UserApps } from './apps/UserApps.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
 import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
 
@@ -123,7 +122,7 @@ export function Sidebar() {
               No projects yet.
               <br />
               Start with the buttons beside <span className="text-ink-muted">Projects</span> above: an existing folder or a
-              new app.
+              new mini app.
             </EmptyState>
           ) : (
             <div className="cc-fade flex flex-col gap-1.5 px-2 py-1.5">
@@ -136,12 +135,6 @@ export function Sidebar() {
         <div className="absolute inset-y-0 right-1 w-0">
           <OverlayScrollbar scrollRef={listRef} testId="sidebar-scrollbar" />
         </div>
-      </div>
-      <div
-        className="max-h-[45%] min-h-0 shrink overflow-y-auto border-t border-line empty:hidden"
-        data-testid="sidebar-bottom"
-      >
-        <UserApps />
       </div>
       <AddProjectMachines
         open={choosing}

@@ -79,6 +79,25 @@ Don’t:
 
 Drawn by: design-system.md §11. A copy of its look fails guard/hand-made-looks (input).
 
+## ChipPresence
+
+`packages/ui/src/components/ChipPresence.tsx`
+
+A chip that arrives in or leaves a row: `ChipPresence`
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `shown` | true, false |  |  |
+| `children` |  |  | Draws the chip, told whether it is leaving; what it shows then is held by the caller |
+
+Do:
+- The chip gives back its width as it fades, so the others slide (design-system.md §9)
+
+Don’t:
+- A chip drawn only while it is there: it blinks out and the others jump (design-system.md §9)
+
+Drawn by: design-system.md §9, design-system.md §11.
+
 ## Dialog, DialogPanel
 
 `packages/ui/src/components/Dialog.tsx`
@@ -212,6 +231,25 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails guard/hand-made-looks (menu).
 
+## MiniappIcon
+
+`packages/ui/src/components/MiniappIcon.tsx`
+
+The icon that stands for one mini app: `MiniappIcon` (the image its manifest names, or the generic icon)
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `miniapp` | its own image, no image |  |  |
+| `size` | 12, 13 | 13 |  |
+
+Do:
+- The image the mini app names stands for it everywhere (design-system.md §5)
+
+Don’t:
+- The generic icon drawn directly for one mini app: its own image is lost
+
+Drawn by: design-system.md §5.
+
 ## OptionRow
 
 `packages/ui/src/components/OptionRow.tsx`
@@ -277,7 +315,7 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `anchor` |  |  | The element it hangs off, or the point of a right-click; a null anchor while it closes keeps it in place |
 | `trigger` |  |  | The button that opens it, when it is not the anchor itself: a press on it is not outside, and Escape gives it the keyboard back |
 | `onClose` |  |  | Escape, a press outside, the window losing focus, or a window opening over the screen |
-| `closeOnBlur` | true, into-frame |  | `into-frame` for one whose work goes on in the browser: it stays when the window loses focus, and a press in a report or an app still closes it |
+| `closeOnBlur` | true, into-frame |  | `into-frame` for one whose work goes on in the browser: it stays when the window loses focus, and a press in a report or a mini app still closes it |
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
 | `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes |
 | `className` |  |  | Its width only |

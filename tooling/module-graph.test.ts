@@ -39,6 +39,16 @@ describe('rowsPastMain', () => {
     expect(rowsPastMain(main, doc('| a | b | 2 |', 'None.', 'None.'))).toEqual([])
   })
 
+  it("lets an import of a module main's document has no row for pass, and names that module's findings and cycles", () => {
+    const now = doc('| a | b | 3 |\n| a | new/part port | 1 |\n| new/part | b | 2 |\n| a | c/part | 1 |', '| rule | new/part | a | 1 |', '| a | new/part | 1 |\n| new/part | a | 1 |')
+    expect(rowsPastMain(main, now)).toEqual([
+      'Imports: a | c/part: 1 (main: 0)',
+      'Findings: rule | new/part | a: 1 (main: 0)',
+      'Cycles: a | new/part: 1 (main: 0)',
+      'Cycles: new/part | a: 1 (main: 0)',
+    ])
+  })
+
   it("lets a cycle between a module and its own port pass, both ways, and names one with a sub-module's or another module's port", () => {
     const cycles = '| a | a port | 1 |\n| a port | a | 1 |\n| a | a/part port | 1 |\n| a | c port | 1 |'
     expect(rowsPastMain(main, doc('| a | b | 3 |', 'None.', cycles))).toEqual(['Cycles: a | a/part port: 1 (main: 0)', 'Cycles: a | c port: 1 (main: 0)'])

@@ -13,7 +13,7 @@ export function seedBoardApp(dataDir: string, project: { id: string; path: strin
   mkdirSync(join(dir, 'ui'), { recursive: true })
   cpSync(runtime, join(dir, 'runtime'), { recursive: true })
   writeFileSync(
-    join(dir, 'centralu.app.json'),
+    join(dir, 'centralu.miniapp.json'),
     JSON.stringify({
       manifestVersion: 1,
       id: BOARD_APP_ID,

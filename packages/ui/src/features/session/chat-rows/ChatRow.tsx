@@ -49,7 +49,7 @@ export const ChatRow = memo(function ChatRow({
         )}
         {item.fromApp && (
           <div className="pb-0.5 text-xs text-ink-muted" data-testid="msg-user-from-app">
-            {item.fromApp.name} app <FromArrowIcon />
+            {item.fromApp.name} mini app <FromArrowIcon />
           </div>
         )}
         {item.fromScript && (

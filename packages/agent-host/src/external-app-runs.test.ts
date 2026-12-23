@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { storeRunLedger, ExternalApps } from './apps/apps.test-helpers.js'
-import type { AppRef } from './apps/port.js'
-import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
+import { storeRunLedger, ExternalApps } from './miniapps/miniapps.test-helpers.js'
+import type { AppRef } from './miniapps/port.js'
+import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { DAY_MS } from './kernel/time-constants.js'
 
-const FIXTURE = fileURLToPath(new URL('./apps/external/test-fixtures/app.mjs', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('./miniapps/runtime/test-fixtures/app.mjs', import.meta.url))
 const SECRET = 'tok-9f8e7d6c5b4a'
 
 let fixture = ''

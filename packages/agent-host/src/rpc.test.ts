@@ -56,7 +56,7 @@ describe('host.stop', () => {
 
   it('is refused by a host with nothing to stop it through (one the app runs)', async () => {
     const rpc = await handler({})
-    await expect(rpc('host.stop', {})).rejects.toThrow(/quit the app instead/)
+    await expect(rpc('host.stop', {})).rejects.toThrow(/quit Centralu instead/)
   })
 
   const idle = { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }
@@ -212,7 +212,7 @@ describe('parameters at the boundary', () => {
   })
 
   it('host.stop still checks it can stop before it reads its parameters', async () => {
-    await expect(rpc('host.stop', { ifIdle: 'yes' })).rejects.toThrow(/quit the app instead/)
+    await expect(rpc('host.stop', { ifIdle: 'yes' })).rejects.toThrow(/quit Centralu instead/)
   })
 })
 

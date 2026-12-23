@@ -1,5 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
+import { hookSession, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './session-core.js'
@@ -35,11 +36,11 @@ function externalMissingReason(label: string, cwd: string): string {
   )
 }
 
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts }
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
-  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules' | 'cardRests'>
   readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
@@ -66,6 +67,7 @@ type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   personsPick?: true
   appId?: string | null
   askedBy?: string
+  startTexts?: HookPart[]
   lsp?: boolean
   onSetupProblems?: (problems: string[]) => void
   onWorktreeBase?: (note: string) => void
@@ -129,6 +131,7 @@ export class SessionStarts {
       throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
+    const limitedBy = from ?? (askedBy ? this.host.meta.get(askedBy) : undefined)
     if (!params.tool) {
       throw rpcError(NO_AGENT_ADAPTER, 'tool_not_installed')
     }
@@ -193,7 +196,10 @@ export class SessionStarts {
     let handle: SessionHandle
     const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
     start.row = info
+    this.own().apps.inheritOnly(id, limitedBy)
     try {
+      this.own().apps.startTexts.keep(id, await this.startTexts(info, params))
+      stillWanted()
       if (params.handoff?.fromSessionId) this.own().apps.appAccess?.carry(params.handoff.fromSessionId, id)
       const noCodeIntelligence = codeIntelligenceOff({
         kind: info.kind,
@@ -225,6 +231,7 @@ export class SessionStarts {
       })
     } catch (err) {
       this.host.starting.delete(id)
+      this.own().apps.forgetStart(id)
       if (params.handoff?.fromSessionId) this.own().apps.appsHub?.sessionGone(id)
       if (this.host.meta.has(id)) await this.dropUnheard(id)
       const left = err instanceof StartUnanswered ? [] : await discard()
@@ -321,6 +328,19 @@ export class SessionStarts {
       handle.send(params.fromScript ? this.host.sessionTexts.scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt)
     }
     return info
+  }
+
+  private async startTexts(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
+    if (params.fromHub?.startTexts) return params.fromHub.startTexts
+    const parts = params.startTexts ?? (await this.askedAtStart(info, params))
+    return parts.filter((p) => this.host.hookOn('session.start', p.miniapp, info.projectId))
+  }
+
+  private async askedAtStart(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
+    const by = params.appId ? 'miniapp' : params.fromHub ? 'agent' : 'person'
+    const said = await this.host.hook('session.start', hookSession(info), { by, askedBy: info.askedBy ?? null, worktree: info.worktree != null, machine: null })
+    if (said?.refused) throw new Error(said.refused)
+    return said?.parts ?? []
   }
 
   private async bringUp(m: SessionInfo, how: BringUp): Promise<SessionHandle> {
@@ -431,10 +451,7 @@ export class SessionStarts {
       ...(how.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
       ...this.own().handoffs.handoffNotes.handoffReadDirs(m, how.inheritsHandoff),
       centraluTools: this.own().tools.calls(m),
-      systemPromptAppend: this.own().tools.roleText(m, {
-        skills: () => this.own().launchInputs.assistantSkills(),
-        past,
-      }),
+      systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().apps.startTexts.atLaunch(m.id)].filter(Boolean).join('\n\n') || undefined,
       centraluBridge: bridgeOf(this.host.endpoint?.(m.id)),
       hostAccess: hostAccessOf(this.host.endpoint?.(m.id)),
       apps,

@@ -12,7 +12,10 @@ import {
   type NormalizedEvent,
   type ProtocolError,
   parseClientFrame,
+  SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
+  miniappEventName,
+  handledMethodName,
   errorMessage,
 } from '@cc/protocol'
 import { EventLog } from './event-log.js'
@@ -145,6 +148,7 @@ export class HostServer {
   private clients = new Set<WebSocket>()
   private showing = new Set<WebSocket>()
   private limitedOnes = new Set<WebSocket>()
+  private miniappNamed = new Set<WebSocket>()
   private lastClient = 0
   private handshakeTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>()
   private fullBy = new Map<WebSocket, { id: string; publicKey?: string }>()
@@ -273,10 +277,8 @@ export class HostServer {
   }
 
   broadcast(event: NormalizedEvent): void {
-    const body = JSON.stringify(event)
-    const entry = this.log.append(event, body.length)
-    const frame = `{"kind":"event","seq":${entry.seq},"event":${body}}`
-    for (const ws of this.clients) if (this.sees(ws, event)) this.sendTo(ws, frame)
+    const frameFor = this.logged(event)
+    for (const ws of this.clients) if (this.sees(ws, event)) this.sendTo(ws, frameFor(ws))
   }
 
   private sees(ws: WebSocket, event: NormalizedEvent): boolean {
@@ -284,10 +286,17 @@ export class HostServer {
   }
 
   tellHubs(event: NormalizedEvent): void {
-    const body = JSON.stringify(event)
-    const entry = this.log.append(event, body.length)
-    const frame = `{"kind":"event","seq":${entry.seq},"event":${body}}`
-    for (const ws of this.hubLinks) this.sendTo(ws, frame)
+    const frameFor = this.logged(event)
+    for (const ws of this.hubLinks) this.sendTo(ws, frameFor(ws))
+  }
+
+  private logged(event: NormalizedEvent): (ws: WebSocket) => string {
+    const body = eventBody(event, false)
+    const { seq } = this.log.append(event, body.length)
+    const frame = eventFrame(seq, body)
+    if (miniappEventName(event.type) === event.type) return () => frame
+    const renamed = eventFrame(seq, eventBody(event, true))
+    return (ws) => (this.miniappNamed.has(ws) ? renamed : frame)
   }
 
   get clientCount(): number {
@@ -486,6 +495,7 @@ export class HostServer {
           this.opts.onShowing?.(this.showing.size)
         }
         if (limited) this.limitedOnes.add(ws)
+        if (frame.data.shows?.includes(SHOWS_MINIAPP_NAMES)) this.miniappNamed.add(ws)
         const devKey = frame.data.devTabKey
         const trustedDev = devKey !== undefined && limited && session === undefined && isDevTabOrigin(origin) && (this.opts.devTabs?.restore(devKey, origin, client) ?? false)
         this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, { limited, trustedDev })
@@ -502,7 +512,8 @@ export class HostServer {
         return
       }
 
-      const { method, params, id } = frame.data
+      const { params, id } = frame.data
+      const method = handledMethodName(frame.data.method)
       if (method === CANCEL_CALL_METHOD) {
         const target = isObj(params) && typeof params.id === 'string' ? params.id : null
         if (target !== null) this.incoming.get(ws)?.get(target)?.abort()
@@ -583,6 +594,7 @@ export class HostServer {
       this.hubLinks.delete(ws)
       if (this.showing.delete(ws)) this.opts.onShowing?.(this.showing.size)
       this.limitedOnes.delete(ws)
+      this.miniappNamed.delete(ws)
       this.opts.devTabs?.release(client)
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
@@ -670,13 +682,14 @@ export class HostServer {
       ...(this.opts.updateContinued ? { updateContinued: this.opts.updateContinued() } : {}),
       ...(limited ? { rights: 'limited' as const } : {}),
       ...(trustedDev ? { trustedDev: true as const } : {}),
+      miniappNames: true as const,
     })
   }
 
   private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, rights: { limited: boolean; trustedDev: boolean }): void {
     const window = this.log.since(afterSeq, streamEpoch)
     const hub = this.hubLinks.has(ws)
-    const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => JSON.stringify({ kind: 'event', seq: e.seq, event: e.event }))
+    const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => eventFrame(e.seq, eventBody(e.event, this.miniappNamed.has(ws))))
     let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, rights))
     for (const f of frames) bytes += wireBytes(f)
     if (bytes > this.limits.replayBudgetBytes) {
@@ -692,14 +705,16 @@ export class HostServer {
   }
 }
 
+const eventBody = (event: NormalizedEvent, miniappNames: boolean): string => JSON.stringify(miniappNames ? { ...event, type: miniappEventName(event.type) } : event)
+const eventFrame = (seq: number, body: string): string => `{"kind":"event","seq":${seq},"event":${body}}`
 
 export function versionMismatchMessage(server: number, client: number, hostVersion?: string): string {
   const host = hostVersion ? `Centralu ${hostVersion}` : 'This host'
   const which =
     server < client
       ? 'The host is older: update Centralu where the host runs (npm i -g centralu), then restart it.'
-      : 'The app is older: update the Centralu app on this computer.'
-  return `Protocol version mismatch: ${host} speaks protocol ${server}, the app speaks protocol ${client}. ${which}`
+      : 'This window is older: update Centralu on this computer.'
+  return `Protocol version mismatch: ${host} speaks protocol ${server}, this window speaks protocol ${client}. ${which}`
 }
 
 function errorCode(raw: unknown): ProtocolError['code'] {

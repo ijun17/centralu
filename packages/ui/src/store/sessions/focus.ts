@@ -59,7 +59,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     const reveal =
       opts?.reveal !== false && !!rowProject && get().foldedProjects.includes(rowProject)
     if (picked && opts?.reveal !== false) {
-      const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId, a.machine)))
+      const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
       const hiding = foldGroupsHiding(picked, get().sessions, (x) => appKeyOf(x.projectId, x.appId!, x.machine), listed, (p) =>
         sidebarProjectIdOf(get().projects, p),
       )

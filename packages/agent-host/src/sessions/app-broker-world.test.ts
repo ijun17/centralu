@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { errorMessage, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld | null = null

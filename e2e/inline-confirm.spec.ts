@@ -1,25 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/project-screen.js'
 
-const NOTES = {
-  appId: 'notes',
-  projectId: null,
-  machine: null,
-  dir: '/home/me/.centralu/apps/notes',
-  name: 'Notes',
-  version: '0.1.0',
-  description: null,
-  home: 'home',
-  trusted: true,
-  status: 'stopped',
-  error: null,
-  warnings: [],
-}
-
-const slowAndCounted = (page: Page, target: 'apps' | 'machines') =>
-  page.evaluate((t) => {
+const slowAndCountedMachineRemoval = (page: Page) =>
+  page.evaluate(() => {
     const w = window as any
-    const area = w.__mock[t]
+    const area = w.__mock.machines
     const original = area.remove.bind(area)
     w.__removeCalls = 0
     area.remove = async (...args: unknown[]) => {
@@ -27,27 +12,9 @@ const slowAndCounted = (page: Page, target: 'apps' | 'machines') =>
       await new Promise((r) => setTimeout(r, 400))
       return original(...args)
     }
-  }, target)
+  })
 
 const removeCalls = (page: Page) => page.evaluate(() => (window as any).__removeCalls as number)
-
-test('Settings: removing an app asks first, Cancel comes before Remove, and a second press does not remove it twice', async ({ page }) => {
-  await setup(page, ['/tmp/alpha'])
-  await page.evaluate((notes) => (window as any).__mock.setExternalApps([notes]), NOTES)
-  await page.getByTestId('open-settings').click()
-  await page.getByTestId('settings-tab-apps').click()
-  const row = page.getByTestId('external-app-_user/notes')
-  await row.getByTestId('external-app-remove').click()
-
-  const confirm = row.getByTestId('external-app-remove-confirm')
-  await expect(confirm.getByRole('button')).toHaveText(['Cancel', 'Remove'])
-
-  await slowAndCounted(page, 'apps')
-  await row.getByTestId('external-app-remove-yes').dblclick()
-  await expect(row).toHaveCount(0)
-  expect(await removeCalls(page)).toBe(1)
-  await expect(page.getByTestId('toast')).toHaveCount(0)
-})
 
 test('Settings → Machines: removing a machine asks first, Cancel comes before Remove, and a second press does not remove it twice', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
@@ -60,7 +27,7 @@ test('Settings → Machines: removing a machine asks first, Cancel comes before 
   await row.getByTestId(`machine-remove-${id}`).click()
   await expect(row.getByTestId(`machine-remove-confirm-${id}`).getByRole('button')).toHaveText(['Cancel', 'Remove'])
 
-  await slowAndCounted(page, 'machines')
+  await slowAndCountedMachineRemoval(page)
   await row.getByTestId(`machine-remove-yes-${id}`).dblclick()
   await expect(row).toHaveCount(0)
   expect(await removeCalls(page)).toBe(1)

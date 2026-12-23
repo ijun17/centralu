@@ -1384,31 +1384,16 @@ describe('v33/v35 migration — the trust column, and only projects that existed
   })
 })
 
-describe('the person\'s answers to an app\'s capability requests', () => {
-  const allow = (capability: string, at: number) => ({ capability, text: `do ${capability}`, decision: 'allow' as const, stamp: 'stamp-1', decidedAt: at })
-
-  it('one row per app and capability — answering again overwrites, forgetting deletes, and a user-folder app is also one row', () => {
+describe('the answers to mini apps an earlier build stored', () => {
+  it("go with their project; a user-folder mini app's stay", () => {
     const s = new Store()
-    s.permissions.putAppPermission('p1/notes', 'p1', allow('agent:claude', 1))
-    s.permissions.putAppPermission('p1/notes', 'p1', { ...allow('agent:claude', 2), decision: 'deny' })
-    s.permissions.putAppPermission('p1/notes', 'p1', allow('host:git.status', 3))
-    s.permissions.putAppPermission('_user/timer', null, allow('agent:claude', 4))
-    s.permissions.putAppPermission('_user/timer', null, allow('agent:claude', 5))
-    expect(s.permissions.getAppPermission('p1/notes', 'agent:claude')).toEqual({ ...allow('agent:claude', 2), decision: 'deny' })
-    expect(s.permissions.listAppPermissions('p1/notes').map((r) => r.capability)).toEqual(['host:git.status', 'agent:claude'])
-    expect(s.permissions.listAppPermissions('_user/timer')).toEqual([allow('agent:claude', 5)])
-    s.permissions.forgetAppPermission('p1/notes', 'host:git.status')
-    expect(s.permissions.getAppPermission('p1/notes', 'host:git.status')).toBeNull()
-  })
-
-  it('deleting a project clears the answers for that project\'s apps too — a user-folder app\'s answer survives', () => {
-    const s = new Store()
+    const db = (s as unknown as { db: Database.Database }).db
     s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
-    s.permissions.putAppPermission('p1/notes', 'p1', allow('agent:claude', 1))
-    s.permissions.putAppPermission('_user/timer', null, allow('agent:claude', 2))
+    const put = db.prepare(`INSERT INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at) VALUES (?, ?, 'agent:claude', 'run an agent', 'deny', 's', 1)`)
+    put.run('p1/notes', 'p1')
+    put.run('_user/timer', null)
     s.trash.deleteProject('p1')
-    expect(s.permissions.listAppPermissions('p1/notes')).toEqual([])
-    expect(s.permissions.listAppPermissions('_user/timer')).toHaveLength(1)
+    expect(db.prepare('SELECT app_key FROM app_permissions').all()).toEqual([{ app_key: '_user/timer' }])
   })
 })
 

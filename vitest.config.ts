@@ -2,13 +2,13 @@ import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 import { readFileSync, statSync } from 'node:fs'
 import { aliases } from './tooling/aliases.js'
+import { MINIAPP_RUNTIME } from './tooling/modules.js'
 import { defaultLimit, SLOW } from './tooling/test-timing.js'
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 const EXCLUDE = ['**/node_modules/**', 'spike/**', 'e2e/**']
-const APP_RUNTIME_DIR = 'packages/agent-host/src/apps/external/'
-const APP_RUNTIME = `${APP_RUNTIME_DIR}**/*.test.ts`
+const APP_RUNTIME = MINIAPP_RUNTIME.map((folder) => `${folder}**/*.test.ts`)
 
 function listedTests(text: string): string[] {
   const files = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
@@ -19,7 +19,7 @@ function listedTests(text: string): string[] {
 }
 const LISTED = process.env.CC_TEST_FILES ? listedTests(readFileSync(process.env.CC_TEST_FILES, 'utf8')) : null
 delete process.env.CC_TEST_FILES
-const listed = (inAppRuntime: boolean) => (LISTED ?? []).filter((f) => f.startsWith(APP_RUNTIME_DIR) === inAppRuntime)
+const listed = (inAppRuntime: boolean) => (LISTED ?? []).filter((f) => MINIAPP_RUNTIME.some((folder) => f.startsWith(folder)) === inAppRuntime)
 
 export default defineConfig({
   resolve: {
@@ -36,11 +36,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'unit', include: LISTED ? listed(false) : ['packages/**/*.test.{ts,tsx}', 'apps/web/src/**/*.test.{ts,tsx}', 'tooling/**/*.test.ts'], exclude: [...EXCLUDE, APP_RUNTIME] },
+        test: { name: 'unit', include: LISTED ? listed(false) : ['packages/**/*.test.{ts,tsx}', 'apps/web/src/**/*.test.{ts,tsx}', 'tooling/**/*.test.ts'], exclude: [...EXCLUDE, ...APP_RUNTIME] },
       },
       {
         extends: true,
-        test: { name: 'app-runtime', include: LISTED ? listed(true) : [APP_RUNTIME], testTimeout: 30_000 * SLOW },
+        test: { name: 'app-runtime', include: LISTED ? listed(true) : APP_RUNTIME, testTimeout: 30_000 * SLOW },
       },
     ],
   },

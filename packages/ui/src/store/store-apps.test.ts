@@ -14,10 +14,10 @@ describe('an external app\'s change signal', () => {
 
     mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
     mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: null } as NormalizedEvent)
-    await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf(null, 'notes')]).toBe(1))
+    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf('p2', 'notes')]).toBe(1))
 
-    expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, '_user/notes': 1 })
+    expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, 'p2/notes': 1 })
     expect(appKeyOf('p2', 'notes')).not.toBe(appKeyOf('p1', 'notes'))
   })
 
@@ -25,8 +25,8 @@ describe('an external app\'s change signal', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: null } as NormalizedEvent)
-    await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, '_user/notes': 1 }))
+    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, 'p2/notes': 1 }))
     expect(useStore.getState().externalAppChanges).toEqual({})
   })
 
@@ -56,9 +56,19 @@ describe('the external app list', () => {
     await useStore.getState().attach(mock)
     expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['notes'])
 
-    mock.setExternalApps([appInfo('notes', { status: 'running' }), appInfo('timer', { projectId: null })])
+    mock.setExternalApps([appInfo('notes', { status: 'running' }), appInfo('timer', { projectId: 'p2' })])
     await vi.waitFor(() => expect(useStore.getState().externalApps).toHaveLength(2))
     expect(useStore.getState().externalApps[0]?.status).toBe('running')
+  })
+
+  it('leaves out a mini app outside any project, which only a linked machine on an older build still lists', async () => {
+    const mock = new MockPlatform()
+    const old = { ...appInfo('timer', { machine: 'm1' }), projectId: null }
+    mock.externalAppList = [appInfo('notes'), old]
+    await useStore.getState().attach(mock)
+    expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['notes'])
+    mock.setExternalApps([old, appInfo('slider')])
+    await vi.waitFor(() => expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['slider']))
   })
 
   it('another broadcast arriving mid-read triggers one more read after it finishes — the last list wins', async () => {
@@ -95,18 +105,19 @@ describe('apps on the grid (#288)', () => {
   const live = async () => {
     const mock = new MockPlatform()
     const p = await mock.projects.add({ path: '/tmp/grid-apps' })
+    const other = await mock.projects.add({ path: '/tmp/grid-notes' })
     mock.heldSessions.set('ga-s1', sessionInfo('ga-s1', { projectId: p.id }))
-    mock.externalAppList = [appInfo('slider', { projectId: p.id }), appInfo('notes', { projectId: null })]
+    mock.externalAppList = [appInfo('slider', { projectId: p.id }), appInfo('notes', { projectId: other.id })]
     await useStore.getState().attach(mock)
     useStore.setState({ pinnedViews: [], focusedApp: null })
-    return { mock, pid: p.id }
+    return { mock, pid: p.id, other: other.id }
   }
-  const app = (projectId: string | null, appId: string) => ({ kind: 'app' as const, projectId, appId })
+  const app = (projectId: string, appId: string) => ({ kind: 'app' as const, projectId, appId })
   const keys = () => useStore.getState().pinnedViews.map((p) => p.key)
 
-  it('sessions, a project’s app and a user-folder app are saved in one order and come back from the host', async () => {
-    const { mock, pid } = await live()
-    const list = [app(null, 'notes'), sessionGridPanel('ga-s1'), app(pid, 'slider')]
+  it('sessions and apps of several projects are saved in one order and come back from the host', async () => {
+    const { mock, pid, other } = await live()
+    const list = [app(other, 'notes'), sessionGridPanel('ga-s1'), app(pid, 'slider')]
     await useStore.getState().setGridPanels(list)
     expect(useStore.getState().gridPanels).toEqual(list)
     expect(await mock.grid.get({ tagged: true })).toEqual(list)
@@ -150,14 +161,14 @@ describe('apps on the grid (#288)', () => {
   })
 
   it('the grid lays views over its app panels only while it is on show, and only for apps the list has', async () => {
-    const { pid } = await live()
+    const { pid, other } = await live()
     useStore.setState({
-      gridPanels: [app(pid, 'slider'), sessionGridPanel('ga-s1'), app(pid, 'removed'), app(null, 'notes')],
+      gridPanels: [app(pid, 'slider'), sessionGridPanel('ga-s1'), app(pid, 'removed'), app(other, 'notes')],
       view: 'focus',
     })
     expect(gridScreenAppKeys(useStore.getState())).toEqual([])
     useStore.setState({ view: 'grid' })
-    expect(gridScreenAppKeys(useStore.getState())).toEqual([gridAppViewKey(pid, 'slider'), gridAppViewKey(null, 'notes')])
+    expect(gridScreenAppKeys(useStore.getState())).toEqual([gridAppViewKey(pid, 'slider'), gridAppViewKey(other, 'notes')])
   })
 })
 
@@ -203,51 +214,7 @@ describe('a pinned view', () => {
     expect(useStore.getState()).toMatchObject({ view: 'focus', focusedApp: null, focusedSessionId: 'pin-s1' })
   })
 
-  it('a linked machine’s user-folder app opens on that machine, apart from this computer’s app of the same id (#82)', async () => {
-    const mock = await live()
-    useStore.getState().openApp(null, 'slider', { machine: 'm1' })
-    expect(useStore.getState().focusedApp).toEqual({ projectId: null, appId: 'slider', machine: 'm1' })
-    await useStore.getState().startPinnedView('m1:_user/slider')
-    useStore.getState().openApp(null, 'slider')
-    await useStore.getState().startPinnedView('_user/slider')
-    expect(mock.openedViews).toEqual([
-      { appId: 'slider', projectId: null, machine: 'm1' },
-      { appId: 'slider', projectId: null },
-    ])
-    expect(pinned().map((p) => p.key)).toEqual(['m1:_user/slider', '_user/slider'])
-    useStore.getState().closeApp('m1:_user/slider')
-    expect(pinned().map((p) => p.key)).toEqual(['_user/slider'])
-  })
-
-  it('removing a linked machine’s user-folder app names that machine; removing this computer’s names none (#82)', async () => {
-    const mock = await live()
-    const removed: unknown[] = []
-    vi.spyOn(mock.apps, 'remove').mockImplementation(async (app) => void removed.push(app))
-    expect(await useStore.getState().removeUserApp('slider', 'm1')).toBe(true)
-    expect(await useStore.getState().removeUserApp('slider')).toBe(true)
-    expect(removed).toEqual([
-      { appId: 'slider', projectId: null, machine: 'm1' },
-      { appId: 'slider', projectId: null, machine: undefined },
-    ])
-  })
-
-  it('Restart of a linked machine’s user-folder app restarts it on that machine, not this computer’s app of the same id (#82)', async () => {
-    const mock = await live()
-    const restarts: unknown[] = []
-    vi.spyOn(mock.apps, 'restart').mockImplementation(async (app) => void restarts.push(app))
-    useStore.getState().openApp(null, 'slider', { machine: 'm1' })
-    await useStore.getState().startPinnedView('m1:_user/slider')
-    await useStore.getState().restartApp('m1:_user/slider')
-    useStore.getState().openApp(null, 'slider')
-    await useStore.getState().startPinnedView('_user/slider')
-    await useStore.getState().restartApp('_user/slider')
-    expect(restarts).toEqual([
-      { appId: 'slider', projectId: null, machine: 'm1' },
-      { appId: 'slider', projectId: null, machine: undefined },
-    ])
-  })
-
-  it.each(['pinned', 'project panel', 'grid', 'linked user app', 'restored window'])(
+  it.each(['pinned', 'project panel', 'grid', 'restored window'])(
     '%s waits for a replacement host after its instance-open answer is dropped', async (path) => {
       const mock = await live()
       if (path === 'restored window') {
@@ -255,7 +222,6 @@ describe('a pinned view', () => {
         await useStore.getState().attach(mock)
       } else if (path === 'grid') useStore.getState().ensureGridAppView('p1', 'slider')
       else if (path === 'project panel') useStore.getState().ensurePinnedView('p1', 'slider')
-      else if (path === 'linked user app') useStore.getState().openApp(null, 'slider', { machine: 'm1' })
       else useStore.getState().openApp('p1', 'slider')
       const key = pinned()[0]!.key
       const keys: (string | undefined)[] = []
@@ -481,6 +447,29 @@ describe('an orphaned in-conversation view is remembered only while its close is
       await useStore.getState().loadHistory('orph392')
       expect(close).toHaveBeenCalledTimes(2)
     })
+  })
+})
+
+describe('changing the projects a mini app is used in (#2868)', () => {
+  it('shows the new list, and names the mini app in the toast when the host refuses', async () => {
+    const mock = new MockPlatform()
+    mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1'] })]
+    await useStore.getState().attach(mock)
+    await useStore.getState().setUsedIn('p1', 'board', ['p1', 'p2'])
+    await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
+    vi.spyOn(mock.miniapps, 'setUsedIn').mockRejectedValue(new Error('the machine is not reachable right now'))
+    await useStore.getState().setUsedIn('p1', 'board', [])
+    expect(useStore.getState().toast).toBe('Could not change where Project board is used: the machine is not reachable right now')
+    await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
+  })
+
+  it('shows the new list before the host answers, so a second change starts from the first', async () => {
+    const mock = new MockPlatform()
+    mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1', 'p2'] }), appInfo('notes', { usedIn: ['p1'] })]
+    await useStore.getState().attach(mock)
+    vi.spyOn(mock.miniapps, 'setUsedIn').mockReturnValue(new Promise(() => {}))
+    void useStore.getState().setUsedIn('p1', 'board', ['p2'])
+    expect(useStore.getState().externalApps.map((a) => a.usedIn)).toEqual([['p2'], ['p1']])
   })
 })
 

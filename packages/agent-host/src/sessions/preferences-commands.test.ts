@@ -120,7 +120,7 @@ describe('get_preferences', () => {
     expect(r.text).toContain('- Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]')
     expect(r.text).toContain('"High contrast light" [hc-light] (light)')
     expect(r.text).toContain('- Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)')
-    expect(r.text).toContain("- Body font: the app's own; code font: the app's own")
+    expect(r.text).toContain("- Body font: Centralu's own; code font: Centralu's own")
     expect(r.text).toContain('- Line height: normal (compact, normal, relaxed)')
     expect(r.text).toContain('- Idle sessions sleep after: 15 minutes')
     expect(r.text).toContain('- Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on)')
@@ -264,7 +264,7 @@ describe('set_preferences: appearance', () => {
     expect(set.text).toBe('Now: body font "Inter"; code font "JetBrains Mono"; line height relaxed.')
     expect(await prefs()).toMatchObject({ bodyFont: 'Inter', codeFont: 'JetBrains Mono', lineHeight: 'relaxed' })
     const cleared = await run(orc.id, 'set_preferences', { bodyFont: '', codeFont: '' })
-    expect(cleared.text).toBe("Now: body font the app's own; code font the app's own.")
+    expect(cleared.text).toBe("Now: body font Centralu's own; code font Centralu's own.")
     expect(await prefs()).toMatchObject({ bodyFont: '', codeFont: '', lineHeight: 'relaxed' })
   })
 
@@ -287,7 +287,7 @@ describe('the notification switches (#1306)', () => {
     const r = await run(orc.id, 'get_preferences')
     expect(r.text).toContain('Notifications (set_preferences notifications)')
     expect(r.text).toContain(
-      '- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person',
+      '- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person',
     )
     expect(r.text).not.toMatch(/error: |finish/)
   })
@@ -296,7 +296,7 @@ describe('the notification switches (#1306)', () => {
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: false, error: true, done: true, allDone: true, whenFocused: false, sound: false } } })
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
-    expect(r.text).toContain('- New mail in the Inbox (approval): off; even while the app is focused: off; sound: off')
+    expect(r.text).toContain('- New mail in the Inbox (approval): off; even while Centralu is focused: off; sound: off')
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true } } })
     expect(((await prefs()) as { notifyPolicy: { approval: boolean } }).notifyPolicy.approval).toBe(false)
   })

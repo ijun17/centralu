@@ -17,6 +17,6 @@ export type InlineViewReopened = Omit<RpcResult<'apps.inlineReopen'>, 'toolResul
 
 export interface AppViewsPort {
   callTool(appId: AppId, tool: string, args: Record<string, unknown>, from?: AppCallOrigin): Promise<AppToolResult>
-  openView(appId: AppId, projectId: string | null, machine?: string, openKey?: string, recover?: boolean): Promise<AppHomeView>
+  openView(appId: AppId, projectId: string | null, openKey?: string, recover?: boolean): Promise<AppHomeView>
   reopenInlineView(sessionId: string, callId: string): Promise<InlineViewReopened>
 }

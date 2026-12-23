@@ -47,7 +47,7 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 A capsule is the shared `Pill`.
 
 - **An icon and a count; the words are in a tooltip.**
-- **The inbox capsule** counts the rows of the Inbox above All mail, and the app's badge is the same number; its edge is by §1's white-edge rule. While an answer waits on the person the whole capsule is the signal and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
+- **The inbox capsule** counts the rows of the Inbox above All mail, and the badge on Centralu's icon is the same number; its edge is by §1's white-edge rule. While an answer waits on the person the whole capsule is the signal and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
 - **The Inbox drops from the capsule and stays inside the window**; its list scrolls inside it, and with room the pane stands beside the list (§11, "The Inbox's list").
 - **The peek**: the line of a row that just arrived in the Inbox is written out inside the capsule for a moment (`PEEK_MS`), then folds back into the count, only while the window is in front. A session that goes on by itself arrives without one.
 - **The background work capsule** shows only while work runs and fades out when the last task ends.
@@ -56,13 +56,13 @@ A capsule is the shared `Pill`.
 ## 7. The conversation
 
 - **The conversation is a column at most `--container-conversation` wide, centered**: the rows, the waiting cards, the notes and the composer stop at it, and the pane's header, scroller and side panels keep the full width. Wide content scrolls inside the column.
-- **The person's bubble on the right, the agent's in a full-width bubble on the left**, both `rounded-bubble` with no tail. A message from another session, an app or a script is drawn as the agent's bubble under a source line, never dashed. One definition draws every bubble, in every conversation and mail (`components/bubble.ts`).
+- **The person's bubble on the right, the agent's in a full-width bubble on the left**, both `rounded-bubble` with no tail. A message from another session, a mini app or a script is drawn as the agent's bubble under a source line, never dashed. One definition draws every bubble, in every conversation and mail (`components/bubble.ts`).
 - **A mail in a conversation is a bubble** (`ConversationMail`), at most three quarters wide. The side says the direction: sent on the left, received on the right. The color says who wrote it: only the person's own mail takes the person's color. Its head is one line inside the bubble; the body is cut at six lines; its choices stand under it and take a press only while the mail waits on the person. A mail not read yet, or no longer kept, is one line, and the call that sent a mail leaves the conversation once its bubble is there.
 - **Centralu's lines between messages are hairline capsules** (`MarkLine`). The icon is the line's kind, taken from the event, never from its words. A failure is a dashed box instead. A tool's notice folds, and starts folded whoever it is for: only what is said, what waits on the person and images stand open.
 - **Only what the agent said goes in the bubble.** Tool calls, reasoning, images, approvals and markers stand outside it, on the page: a card in the bubble reads as a box in a box.
 - **Times** under the person's bubble and under the last bubble of an answer, as clock time; **day dividers** where a day begins, so no time carries a date.
-- **A run of thinking and tool calls between two bubbles is one line**, opened in place by a press or a search hit. Never folded, and each splits a run: anything waiting on the person, every marker, an app's inline view and an image the agent shows. What waits on the person must never be a press away.
-- **A tool card is its tool's name until opened**, with its running dot or failed mark: the command or path, the input and the output are inside. A Centralu call reads as what happened, never the signal. A search hit on a card opens it.
+- **A run of thinking and tool calls between two bubbles is one line**, opened in place by a press or a search hit. While the agent works it also names the tool it is on as that call's card does, never the command or path. Never folded, and each splits a run: anything waiting on the person, every marker, a mini app's inline view and an image the agent shows. What waits on the person must never be a press away.
+- **A tool card is one title row until opened**: the tool's name, then its command or path on one line, cut with an ellipsis, and its running dot or failed mark. A path in the project is a link that opens the file, not the card; the whole input and the output are inside. A Centralu or mini app call reads as what happened, never the signal, with what it was about under it and, when it failed, why. A search hit on a card opens it.
 - **A scrollbar is drawn over the content and hidden at rest**: it shows on its own lane, while it is scrolled and while its thumb is dragged (`components/scrollShown.ts`, `e2e/scrollbars.spec.ts`).
 - **Wide code, tables and a grid panel's conversation scroll only under the pointer or with focus inside**: in WebKit every box that can scroll is a composited layer that holds GPU memory.
 - **The pinned message** holds the person's question at the top while its answer scrolls, in the bubble's shape.
@@ -86,7 +86,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 - **An exit is decided during render**, not in an effect (`usePresence`), so a layer does not blink before its exit.
 - **A line that changes its words changes in place** (`.cc-setup-swap`); a progress bar is a transition of its width.
 - **A change of state is a short fade, never a jump**, and never holds a press.
-- **A chip that leaves a row of chips gives back its width as it fades, and one that arrives takes it as it fades in** (`.cc-chip-out`, `.cc-chip-in`), so the others slide rather than jump.
+- **A chip that leaves a row of chips gives back its width as it fades, and one that arrives takes it as it fades in** (`ChipPresence`), so the others slide rather than jump.
 - **Only what is alive moves**: `breathe` for work in progress, `cc-spin` for a working button, the gust once when a response finishes.
 - **One continuous attention motion**: the inbox capsule hops (`cc-hop`) while an answer waits on the person, and stops at the end of a hop, never mid-air. It is the only infinite motion that is not work in progress; a second one needs the owner's decision.
 - **Reduced motion**: every animation is off or becomes a short fade; a layer still appears and leaves, without travel.
@@ -117,12 +117,13 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A row to pick from a list (a past conversation, a branch, a command, a suggestion) | `OptionRow`: one height and corner, a light fill for the pointer and the selected fill for the pick (`selected`) and for the row the keys are on (`active`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own |
 | Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
+| A chip that arrives in or leaves a row | `ChipPresence` |
 | A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
 | The answers of a card that asks for permission | `AnswerFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny, then Always when the card offers it, each a `Button` with `shape="answer"`: no frame, its key before the label |
-| A session's row under something that is not a project (the Assistant's children, a user-folder app's sessions) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
+| A session's row under something that is not a project (the Assistant's children) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |
@@ -140,6 +141,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A resizable lane | `ResizeHandle` |
 | A grid span picker | `SpanButton` (`SpanPicker.tsx`) |
 | A command's log, a terminal | `CommandLogView`, `xterm.ts` with `terminalTheme.ts` |
+| The icon that stands for one mini app | `MiniappIcon` (the image its manifest names, or the generic icon) |
 | An icon beside words or inside an `IconButton` | `ReportIcon`, `SidebarIcon`, `GridIcon` and the others in `icons.tsx` |
 | A text button | `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row (Allow, Deny, Open, Continue, Done) or a question's Answer, `shape="answer"` for an answer of a card that asks for permission, the Assistant's proposals included; its key (`keyHint`) before the label |
 | One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
@@ -150,7 +152,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A small uppercase label | `Badge` (`readout` among figures) |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |
 | A message to write that is not the session's composer (a reply, a first question to the Assistant) | `TextComposer` (`features/session/`): the composer's card, the text and Send; with `files`, the files it takes by paste, drop or the plus button, shown above it as in the composer (`FileAttach.tsx`, `AttachButton`) |
-| Anything that waits on the person, in the Inbox | A row that reads as mail, two lines at most (`WaitingMailRow`): a mail to answer, or a line Centralu writes for a session, a proposal or a new app (`inboxLine`). Its pane (`MailView`) shows the whole mail or line, with its choices (`RowActions`) and Done |
+| Anything that waits on the person, in the Inbox | A row that reads as mail, two lines at most (`WaitingMailRow`): a mail to answer, or a line Centralu writes for a session, a proposal or a new mini app (`inboxLine`). Its pane (`MailView`) shows the whole mail or line, with its choices (`RowActions`) and Done |
 | The Inbox's list | One list in two groups, Needs your answer then To check, newest first, then all mail folded; the pane beside it shows only what the cursor's row waits on, never a session's conversation |
 | Who has the work, and their state | On a mail row, the party's name with its `StateDot` (`PartyName.tsx`) |
 | Which question the reply box answers | `AnsweringPicker`, drawn only with more than one question open |

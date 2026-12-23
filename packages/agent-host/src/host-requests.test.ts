@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HostRequest as HostRequestSchema, type HostRequest, type NormalizedEvent, type TrashedSession } from '@cc/protocol'
 import { HostRequests, quotedName, type HostRequestsDeps } from './host-requests.js'
+import { effectOf } from './host-request-targets.js'
 import { DevTabs } from './transport/dev-tabs.js'
 import { wire as wireArchive, type ArchiveDeps } from './sessions/archive/index.js'
 import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
@@ -236,7 +237,10 @@ describe('a host request (#1405)', () => {
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
     const asked = h.requests.ask('apps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
-    expect((await h.nextCard()).question).toContain('Allow apps.remove for the app "Notes" [notes]?')
+    const { question } = await h.nextCard()
+    expect(question).toContain('Allow apps.remove for the mini app "Notes" [notes]?')
+    expect(question).toContain('Nothing changes')
+    expect(effectOf('apps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toMatch(/^If that machine runs an older Centralu, .* Otherwise nothing changes/)
     h.requests.closeAll()
     await caught(asked)
   })

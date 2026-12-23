@@ -4,17 +4,17 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
-import { BrokerError, RUN_META, callBroker } from './broker.mjs'
+import { BrokerError, RUN_META, callBroker, readResource, watchResource } from './broker.mjs'
 
 const BRIDGE_TAG = '<script src="centralu:mcp-app.js"></script>'
-const APP_ID = process.env.CENTRALU_APP_ID ?? basename(process.cwd())
+const APP_ID = process.env.CENTRALU_MINIAPP_ID ?? process.env.CENTRALU_APP_ID ?? basename(process.cwd())
 const runs = new AsyncLocalStorage()
 
-let dataDir = process.env.CENTRALU_APP_DATA ?? null
+let dataDir = process.env.CENTRALU_MINIAPP_DATA ?? process.env.CENTRALU_APP_DATA ?? null
 function ensureDataDir() {
   if (!dataDir) {
     dataDir = join(tmpdir(), 'centralu-app-data', APP_ID)
-    console.error(`[centralu] CENTRALU_APP_DATA is not set (running outside Centralu?) — using ${dataDir}`)
+    console.error(`[centralu] CENTRALU_MINIAPP_DATA is not set (running outside Centralu?) — using ${dataDir}`)
   }
   mkdirSync(dataDir, { recursive: true })
   return dataDir
@@ -160,8 +160,24 @@ export const centralu = {
   },
 
   async host(name) {
-    const r = await askBroker(`centralu.host(${JSON.stringify(name)})`, 'host_data', { name })
+    const what = `centralu.host(${JSON.stringify(name)})`
+    const r = await callBroker('host_data', { name }, runs.getStore()?.runId ?? undefined)
+    if (r?.isError) throw new BrokerError(`${what} failed: ${textOf(r) || 'Centralu returned an error with no text'}`)
     return r.structuredContent ?? JSON.parse(textOf(r))
+  },
+
+  read(uri) {
+    return readResource(uri)
+  },
+
+  subscribe(uri, onChange) {
+    return watchResource(uri, async () => {
+      try {
+        await onChange()
+      } catch (e) {
+        console.error(`[centralu] centralu.subscribe(${JSON.stringify(uri)}): its onChange threw:`, e)
+      }
+    })
   },
 
   busy(reason) {

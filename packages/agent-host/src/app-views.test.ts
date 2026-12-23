@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { runtimeViewSource, ExternalApps, MANIFEST_FILE, OriginPorts, ViewHost, withDragRelay } from './apps/apps.test-helpers.js'
-import type { RuntimeTiming, PortBook } from './apps/port.js'
-import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
+import { runtimeViewSource, ExternalApps, MANIFEST_FILE, OriginPorts, ViewHost, withDragRelay } from './miniapps/miniapps.test-helpers.js'
+import type { RuntimeTiming, PortBook } from './miniapps/port.js'
+import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
@@ -18,7 +18,7 @@ import { SLOW } from '../../../tooling/test-timing.js'
 import { alive } from './process.test-helpers.js'
 import { removeTree } from './temp-dir.test-helpers.js'
 
-const FIXTURE = fileURLToPath(new URL('./apps/external/test-fixtures/app.mjs', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('./miniapps/runtime/test-fixtures/app.mjs', import.meta.url))
 const SECRET = 'app-views-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
@@ -111,16 +111,16 @@ describe('the view document is what the runtime read from the app', () => {
     const page = await get(frame.url)
     expect(page.status).toBe(200)
     const pid = await servingPid('slider')
-    expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from app process ${pid}</p>`))
+    expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from mini app process ${pid}</p>`))
     expect(page.csp).toContain('connect-src https://api.fixture.test')
 
     const read = (await rpc('apps.readResource', { appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', instanceId })) as { contents: { text: string }[] }
-    expect(read.contents[0]?.text).toContain(`view from app process ${pid}`)
+    expect(read.contents[0]?.text).toContain(`view from mini app process ${pid}`)
   })
 
   it('the view of a nonexistent app does not open', async () => {
     await start()
-    expect(() => views.open(ref('ghost'), 'ui://ghost/main')).toThrow(/There is no such app/)
+    expect(() => views.open(ref('ghost'), 'ui://ghost/main')).toThrow(/There is no such mini app/)
   })
 })
 
@@ -137,7 +137,7 @@ describe("the origin method is decided by the manifest's view.origin", () => {
     expect(appPort).toBeLessThanOrEqual(32767)
     expect(pageConfig(optInPage.body)).toMatchObject({ mode: 'app', appOrigin: `http://127.0.0.1:${appPort}` })
     const doc = await get(pageConfig(optInPage.body).src!)
-    expect(doc.body).toContain('view from app process')
+    expect(doc.body).toContain('view from mini app process')
 
     const plain = views.open(ref('plain'), 'ui://fixture/main')
     const plainPage = await get((await views.frame({ app: ref('plain'), instanceId: plain.instanceId, hostOrigin: HOST_ORIGIN })).url)

@@ -533,7 +533,7 @@ test('a view that does not know this extension notification simply ignores it', 
 
 test('a view that is not open fails with a reason', async ({ page }) => {
   await page.evaluate(() => (window as any).__appFrame.mount('x', { appId: 'fixture', projectId: null, instanceId: 'A'.repeat(22) }))
-  await expect(page.getByTestId('app-frame-error')).toContainText('This app view is not open')
+  await expect(page.getByTestId('app-frame-error')).toContainText('This mini app view is not open')
 })
 
 test.describe('after the connection comes back to another host', () => {
@@ -656,6 +656,6 @@ test.describe('after the connection comes back to another host', () => {
     await mount(page, 'a', { appId: 'fixture', projectId: 'p1', instanceId: id })
     fx.views.close(id)
     await resync(page)
-    await expect(page.getByTestId('app-frame-error')).toContainText('This app view is not open')
+    await expect(page.getByTestId('app-frame-error')).toContainText('This mini app view is not open')
   })
 })

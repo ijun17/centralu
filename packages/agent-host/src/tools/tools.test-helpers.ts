@@ -1,7 +1,7 @@
 import type { MachineInfo } from '@cc/protocol'
 import type { MailPort } from '../mail/port.js'
 import { bodyRefusal } from '../mail/mail.test-helpers.js'
-import { TOOL_APPS } from '../apps/apps.test-helpers.js'
+import { TOOL_APPS } from '../miniapps/miniapps.test-helpers.js'
 import { osOf } from '../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
@@ -75,6 +75,7 @@ export type GivenPorts = {
   machines?: MachineInfo[]
   handoff?: ToolContext['handoff']
   projects?: ToolContext['projects']
+  appUpkeep?: Partial<Record<keyof ToolContext['appUpkeep'], (...a: never[]) => unknown>>
 }
 
 export function contextFor(sessionId: string, w: ReturnType<typeof world>, given: GivenPorts, calls: Calls = [], projectId: string | null = 'p1'): ToolContext {
@@ -94,7 +95,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     projects: given.projects ?? recorded<ToolContext['projects']>({}, calls),
     trust: recorded<ToolContext['trust']>({}, calls),
     preferences: recorded<ToolContext['preferences']>({}, calls),
-    appUpkeep: recorded<ToolContext['appUpkeep']>({}, calls),
+    appUpkeep: recorded<ToolContext['appUpkeep']>(given.appUpkeep ?? {}, calls),
     archive: recorded<ToolContext['archive']>({}, calls),
     housekeeping: recorded<ToolContext['housekeeping']>({}, calls),
     appsModule: TOOL_APPS,

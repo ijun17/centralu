@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as kit from '../apps/external/test-helpers.js'
-import { attachWorld } from '../apps/session-apps.test-helpers.js'
+import * as kit from '../miniapps/runtime/test-helpers.js'
+import { attachWorld } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 describe('attachWorld dispose', () => {
   let holder: ChildProcess | undefined

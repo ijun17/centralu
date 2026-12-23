@@ -37,7 +37,7 @@ describe('the Mach-O files under a folder', () => {
   const macho = Buffer.from('cffaedfe00000000', 'hex')
   const answers = (table: Record<string, string>) => (path: string) => table[basename(path)] ?? ''
 
-  it('passes when every one asks for the supported macOS or less, add-ons and helpers included', () => {
+  it('passes when every one asks for the supported macOS or less, mini apps and helpers included', () => {
     const dir = bundle({ 'Contents/MacOS/app': macho, 'Contents/Resources/host/pty.node': macho, 'Contents/Resources/host/spawn-helper': macho, 'Contents/Info.plist': 'text' })
     const otool = answers({ app: build('11.0'), 'pty.node': build('11.0'), 'spawn-helper': old('10.15') })
     expect(minosProblems(dir, { otool })).toEqual([])

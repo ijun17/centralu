@@ -10,7 +10,7 @@ uxTask({
   start: async (page) => {
     await page.goto('/?demo')
     await page.getByTestId('project-header-centralu').click()
-    await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and apps here from the sidebar")
+    await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and mini apps here from the sidebar")
   },
   run: async (u, page) => {
     await u.drag(

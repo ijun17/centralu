@@ -302,7 +302,7 @@ test('the records of finished app-agent runs are listed by app, read, and delete
     }
   })
   await openArchive(page)
-  await expect(page.getByTestId('trash-total')).toContainText('0 sessions · 2 app runs')
+  await expect(page.getByTestId('trash-total')).toContainText('0 sessions · 2 mini app runs')
   const group = page.getByTestId(`trash-runs-app-${await page.evaluate(() => (window as any).__mock.projectsList[0].id)}/notes`)
   await expect(group).toContainText('Notes')
   await expect(group).toContainText('2 runs')
@@ -318,7 +318,7 @@ test('the records of finished app-agent runs are listed by app, read, and delete
   await expect(page.getByTestId('trash-confirm')).toContainText('This cannot be undone')
   await page.getByTestId('trash-confirm-yes').click()
   await expect(page.getByTestId('trash-run-run_a')).toHaveCount(0)
-  await expect(page.getByTestId('trash-total')).toContainText('1 app run')
+  await expect(page.getByTestId('trash-total')).toContainText('1 mini app run')
   await page.getByTestId('trash-empty').click()
   await page.getByTestId('trash-confirm-yes').click()
   await expect(page.getByTestId('trash-list-empty')).toBeVisible()
@@ -412,7 +412,7 @@ test('an earlier page that overlaps what is shown does not draw a message twice'
   await expect(messages.locator('li')).toHaveCount(395)
 })
 
-test('"Delete all archived sessions" and a "Delete for good" of subagent steps or app runs are never open together', async ({ page }) => {
+test('"Delete all archived sessions" and a "Delete for good" of subagent steps or mini app runs are never open together', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sessionId = await newSession(page, 'alpha', 'look into the boundaries test')
   await page.evaluate((sid: string) => {

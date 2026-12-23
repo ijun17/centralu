@@ -23,6 +23,7 @@ type SchemaTable = {
   columns: SchemaColumn[]
   foreignKeys: SchemaForeignKey[]
   indexes: SchemaIndex[]
+  triggers: string[]
 }
 
 export type Schema = { version: number; tables: SchemaTable[] }
@@ -99,6 +100,10 @@ function indexesOf(db: Db, table: string): SchemaIndex[] {
   }))
 }
 
+function triggersOf(db: Db, table: string): string[] {
+  return db.prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = ? ORDER BY name`).all(table).map((r) => r.name)
+}
+
 function shape(db: Db): Map<string, string[]> {
   return new Map(tableNames(db).map((t) => [t.name, columnsOf(db, t.name).map((c) => c.name)]))
 }
@@ -142,6 +147,7 @@ export function readSchema(): Schema {
       columns: columnsOf(db, name).map((c) => ({ ...c, addedIn: history.columns.get(`${name}.${c.name}`) ?? '?' })),
       foreignKeys: foreignKeysOf(db, name),
       indexes: indexesOf(db, name),
+      triggers: triggersOf(db, name),
     }))
     const real = JSON.stringify(tables.map((t) => [t.name, t.columns.map((c) => c.name)]))
     const replayed = JSON.stringify([...history.final].sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -199,6 +205,7 @@ function tableSection(t: SchemaTable): string[] {
     out.push('', 'Indexes:', '')
     for (const i of t.indexes) out.push(`- \`${i.name}\`${i.unique ? ' (unique)' : ''}: ${i.columns.map((c) => `\`${c}\``).join(', ')}`)
   }
+  if (t.triggers.length > 0) out.push('', `Triggers: ${t.triggers.map((name) => `\`${name}\``).join(', ')}`)
   out.push('')
   return out
 }

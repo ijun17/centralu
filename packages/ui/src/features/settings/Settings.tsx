@@ -30,7 +30,7 @@ import { PermissionsPage } from './PermissionsPage.jsx'
 const CATEGORIES = [
   { id: 'assistant', label: 'Assistant', Icon: CrownIcon },
   { id: 'agents', label: 'Agents', Icon: BranchIcon },
-  { id: 'apps', label: 'Apps', Icon: AppIcon },
+  { id: 'apps', label: 'Mini apps', Icon: AppIcon },
   { id: 'notifications', label: 'Notifications', Icon: BellIcon },
   { id: 'background', label: 'Background & updates', Icon: BackgroundIcon },
   { id: 'machines', label: 'Machines', Icon: MonitorIcon },

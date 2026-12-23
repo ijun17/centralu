@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openMock } from './fixtures/mock-page.js'
+import { projectIdOf, setup } from './fixtures/control.js'
 
 type AppInfo = {
   appId: string
-  projectId: string | null
+  projectId: string
   dir: string
   name: string | null
   version: string | null
@@ -18,11 +18,11 @@ type AppInfo = {
   imported?: { source: string; at: number; confirmedAt: number | null }
 }
 
-function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
+function app(appId: string, projectId: string, over: Partial<AppInfo> = {}): AppInfo {
   return {
     appId,
     projectId,
-    dir: projectId ? `/tmp/${projectId}/.centralu/apps/${appId}` : `/mock/data/apps/${appId}`,
+    dir: `/tmp/alpha/.centralu/apps/${appId}`,
     name: `App ${appId}`,
     version: '0.1.0',
     description: null,
@@ -35,12 +35,17 @@ function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {
   }
 }
 
+async function openAlpha(page: Page): Promise<string> {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  return projectIdOf(page, 'alpha')
+}
+
 async function setApps(page: Page, list: AppInfo[]) {
   await page.evaluate((l) => (window as any).__mock.setExternalApps(l), list)
 }
 
 const secretWrites = (page: Page) =>
-  page.evaluate(() => (window as any).__mock.secretWrites as { appId: string; projectId: string | null; name: string; value: string | null }[])
+  page.evaluate(() => (window as any).__mock.secretWrites as { appId: string; projectId: string; name: string; value: string | null }[])
 
 const everythingOnScreen = (page: Page) =>
   page.evaluate(() => document.documentElement.outerHTML + [...document.querySelectorAll('input, textarea')].map((i) => (i as HTMLInputElement).value).join('\n'))
@@ -49,17 +54,17 @@ test.describe('secret fields (E)', () => {
   const VALUE = 'sk-live-e2e-0123456789'
 
   test('a missing secret is counted in the pinned view\'s header, and entering it in the panel makes it "Set" — the entered value never stays anywhere on screen', async ({ page }) => {
-    await openMock(page)
+    const pid = await openAlpha(page)
     await setApps(page, [
-      app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }, { name: 'OTHER_TOKEN', set: true }] }),
-      app('plain', null, { name: 'Plain' }),
+      app('keys', pid, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }, { name: 'OTHER_TOKEN', set: true }] }),
+      app('plain', pid, { name: 'Plain' }),
     ])
-    await page.getByTestId('app-row-_user/plain').click()
-    await expect(page.getByTestId('pinned-app-_user/plain').getByTestId('pinned-title')).toHaveText('Plain')
-    await expect(page.getByTestId('pinned-app-_user/plain').getByTestId('pinned-secrets-toggle')).toHaveCount(0)
+    await page.getByTestId(`app-row-${pid}/plain`).click()
+    await expect(page.getByTestId(`pinned-app-${pid}/plain`).getByTestId('pinned-title')).toHaveText('Plain')
+    await expect(page.getByTestId(`pinned-app-${pid}/plain`).getByTestId('pinned-secrets-toggle')).toHaveCount(0)
 
-    await page.getByTestId('app-row-_user/keys').click()
-    const pinned = page.getByTestId('pinned-app-_user/keys')
+    await page.getByTestId(`app-row-${pid}/keys`).click()
+    const pinned = page.getByTestId(`pinned-app-${pid}/keys`)
     const toggle = pinned.getByTestId('pinned-secrets-toggle')
     await expect(toggle).toHaveText('Secrets · 1 missing')
     await toggle.click()
@@ -76,7 +81,7 @@ test.describe('secret fields (E)', () => {
 
     await expect(apiKey.getByTestId('secret-state')).toHaveText('Set')
     await expect(toggle).toHaveText('Secrets')
-    expect(await secretWrites(page)).toEqual([{ appId: 'keys', projectId: null, name: 'API_KEY', value: VALUE }])
+    expect(await secretWrites(page)).toEqual([{ appId: 'keys', projectId: pid, name: 'API_KEY', value: VALUE }])
     expect(await everythingOnScreen(page)).not.toContain(VALUE)
 
     await apiKey.getByTestId('secret-replace').click()
@@ -92,11 +97,11 @@ test.describe('secret fields (E)', () => {
   })
 
   test('the app row in settings also counts missing secrets, and expanding it shows the same fields — a host refusal is shown verbatim', async ({ page }) => {
-    await openMock(page)
-    await setApps(page, [app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }] })])
+    const pid = await openAlpha(page)
+    await setApps(page, [app('keys', pid, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }] })])
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
-    const row = page.getByTestId('external-app-_user/keys')
+    const row = page.getByTestId(`external-app-${pid}/keys`)
     const toggle = row.getByTestId('external-app-secrets-toggle')
     await expect(toggle).toHaveText('Secrets · 1 of 1 missing')
     await toggle.click()
@@ -107,7 +112,7 @@ test.describe('secret fields (E)', () => {
     })
     await slot.getByTestId('secret-input').fill(VALUE)
     await slot.getByTestId('secret-save').click()
-    await expect(slot.getByTestId('secret-error')).toHaveText('This app does not declare a secret named API_KEY')
+    await expect(slot.getByTestId('secret-error')).toHaveText('This mini app does not declare a secret named API_KEY')
     expect(await secretWrites(page)).toEqual([])
     await page.evaluate(() => {
       const m = (window as any).__mock
@@ -119,11 +124,11 @@ test.describe('secret fields (E)', () => {
   })
 
   test('a saved secrets file that cannot be read is named in the panel with the reason, and Save stays off saying why', async ({ page }) => {
-    await openMock(page)
+    const pid = await openAlpha(page)
     const reason = 'Centralu may not read it (EACCES)'
-    await setApps(page, [app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }], secretsUnreadable: { movedTo: null, at: 1, reason } })])
-    const pinned = page.getByTestId('pinned-app-_user/keys')
-    await page.getByTestId('app-row-_user/keys').click()
+    await setApps(page, [app('keys', pid, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }], secretsUnreadable: { movedTo: null, at: 1, reason } })])
+    const pinned = page.getByTestId(`pinned-app-${pid}/keys`)
+    await page.getByTestId(`app-row-${pid}/keys`).click()
     await pinned.getByTestId('pinned-secrets-toggle').click()
     const panel = pinned.getByTestId('secrets-panel')
     await expect(panel.getByTestId('secrets-unreadable')).toHaveText(
@@ -139,19 +144,19 @@ test.describe('secret fields (E)', () => {
 
 test.describe('an app an earlier build imported', () => {
   test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
-    await openMock(page)
-    const reason = 'This app was imported and is not enabled yet. Review what it runs, then enable it'
+    const pid = await openAlpha(page)
+    const reason = 'This mini app was imported and is not enabled yet. Review what it runs, then enable it'
     await setApps(page, [
-      app('notes', null, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
+      app('notes', pid, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
     ])
-    await page.getByTestId('app-row-_user/notes').click()
-    const blocked = page.getByTestId('pinned-app-_user/notes').getByTestId('pinned-blocked')
+    await page.getByTestId(`app-row-${pid}/notes`).click()
+    const blocked = page.getByTestId(`pinned-app-${pid}/notes`).getByTestId('pinned-blocked')
     await expect(blocked).toContainText('Not enabled')
     await expect(blocked.getByTestId('pinned-reason')).toHaveText(reason)
     await expect(blocked.getByRole('button')).toHaveCount(0)
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
-    const row = page.getByTestId('external-app-_user/notes')
+    const row = page.getByTestId(`external-app-${pid}/notes`)
     await expect(row.getByTestId('external-app-status')).toHaveText('Not enabled')
     await expect(row.getByRole('button', { name: /review/i })).toHaveCount(0)
   })
@@ -160,15 +165,15 @@ test.describe('an app an earlier build imported', () => {
 test.describe('versions', () => {
   const snap = (id: string, at: number, reason: string, current = false) => ({ id, at, files: 4, bytes: 2048, reason, current })
 
-  test('user-folder app: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {
-    await openMock(page)
+  test('a mini app that keeps snapshots: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {
+    const pid = await openAlpha(page)
     await page.evaluate(
-      (v) => (window as any).__mock.appVersions.set('_user/notes', v),
-      { kind: 'snapshots', snapshots: [snap('s3', 3_000_000, 'started', true), snap('s2', 2_000_000, 'started'), snap('s1', 1_000_000, 'imported')] },
+      ([p, v]) => (window as any).__mock.appVersions.set(`${p}/notes`, v),
+      [pid, { kind: 'snapshots', snapshots: [snap('s3', 3_000_000, 'started', true), snap('s2', 2_000_000, 'started'), snap('s1', 1_000_000, 'imported')] }] as const,
     )
-    await setApps(page, [app('notes', null, { name: 'Notes' })])
-    await page.getByTestId('app-row-_user/notes').click()
-    const pinned = page.getByTestId('pinned-app-_user/notes')
+    await setApps(page, [app('notes', pid, { name: 'Notes' })])
+    await page.getByTestId(`app-row-${pid}/notes`).click()
+    const pinned = page.getByTestId(`pinned-app-${pid}/notes`)
     await pinned.getByTestId('pinned-versions-toggle').click()
     const panel = pinned.getByTestId('versions-panel')
     await expect(panel.getByTestId('version-row')).toHaveCount(3)
@@ -195,12 +200,8 @@ test.describe('versions', () => {
     ])
   })
 
-  test('project app: since git is the versioning, only the commits that touched that app show, read-only, with no restore button', async ({ page }) => {
-    await openMock(page)
-    await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
-    await page.getByTestId('add-project').click()
-    const pid = await page.evaluate(() => (Object.values((window as any).__store.getState().projects) as { id: string }[])[0]!.id)
-    await page.getByTestId('trust-ask-yes-alpha').click()
+  test('a mini app in a git repository: since git is the versioning, only the commits that touched that app show, read-only, with no restore button', async ({ page }) => {
+    const pid = await openAlpha(page)
     await page.evaluate(
       ([p, v]) => (window as any).__mock.appVersions.set(`${p}/notes`, v),
       [
@@ -208,7 +209,7 @@ test.describe('versions', () => {
         {
           kind: 'git',
           repo: true,
-          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes app', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
+          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes mini app', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
         },
       ] as const,
     )
@@ -219,21 +220,21 @@ test.describe('versions', () => {
     const history = pinned.getByTestId('versions-git')
     await expect(history).toContainText('git keeps its versions')
     await expect(history.getByTestId('version-commit')).toHaveCount(1)
-    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes app')
+    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes mini app')
     await expect(pinned.getByTestId('versions-restore-previous')).toHaveCount(0)
     await expect(pinned.getByTestId('version-restore')).toHaveCount(0)
   })
 
   test.describe('a toast goes by itself after Undo or Dismiss took the previous one away', () => {
     async function restoredPrevious(page: Page) {
-      await openMock(page)
+      const pid = await openAlpha(page)
       await page.evaluate(
-        (v) => (window as any).__mock.appVersions.set('_user/notes', v),
-        { kind: 'snapshots', snapshots: [snap('s2', 2_000_000, 'started', true), snap('s1', 1_000_000, 'started')] },
+        ([p, v]) => (window as any).__mock.appVersions.set(`${p}/notes`, v),
+        [pid, { kind: 'snapshots', snapshots: [snap('s2', 2_000_000, 'started', true), snap('s1', 1_000_000, 'started')] }] as const,
       )
-      await setApps(page, [app('notes', null, { name: 'Notes' })])
-      await page.getByTestId('app-row-_user/notes').click()
-      const pinned = page.getByTestId('pinned-app-_user/notes')
+      await setApps(page, [app('notes', pid, { name: 'Notes' })])
+      await page.getByTestId(`app-row-${pid}/notes`).click()
+      const pinned = page.getByTestId(`pinned-app-${pid}/notes`)
       await pinned.getByTestId('pinned-versions-toggle').click()
       await pinned.getByTestId('versions-restore-previous').click()
       await expect(page.getByTestId('toast-action')).toHaveText('Undo')

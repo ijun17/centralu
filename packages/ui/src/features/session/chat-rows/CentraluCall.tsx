@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
-import { centraluCallLabel, centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
+import { centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { Pill } from '../../../components/Pill.jsx'
-import { AppIcon, CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
+import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
+import { CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
+import { callName } from './callName.js'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -26,26 +28,6 @@ function failureReason(result: string | undefined): string | null {
   return sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence
 }
 
-export function CentraluCallDetail({ item, call }: { item: ToolItem; call: NonNullable<ToolSummary['centralu']> }) {
-  const title = centraluCallTitle(item, call)
-  const reason = item.ok === false ? failureReason(item.result) : null
-  if (!title && !reason) return null
-  return (
-    <div className="border-t border-line px-3 py-2 text-xs text-ink-muted">
-      {title && (
-        <p className="break-words" data-testid="tool-card-title">
-          {title}
-        </p>
-      )}
-      {reason && (
-        <p className="mt-0.5 break-words" data-testid="centralu-call-reason">
-          {reason}
-        </p>
-      )}
-    </div>
-  )
-}
-
 export function CentraluCallHeader({
   item,
   call,
@@ -59,11 +41,13 @@ export function CentraluCallHeader({
   open: boolean
   onToggle: () => void
 }) {
-  const appName = useStore((s) => (call.app ? (s.externalApps.find((a) => a.appId === call.app)?.name ?? undefined) : undefined))
+  const miniapp = useStore((s) => (call.app ? s.externalApps.find((a) => a.appId === call.app) : undefined))
   const named = useNamedSession(item, call, sessionId)
-  const label = centraluCallLabel(call, appName)
+  const label = useStore((s) => callName(item, s.externalApps))
+  const title = centraluCallTitle(item, call)
   const focus = useStore((s) => s.focusSession)
   const running = item.result === undefined && item.ok === undefined
+  const reason = item.ok === false ? failureReason(item.result) : null
   return (
     <div className="flex w-full items-center gap-2 py-2 pl-2.5 pr-2">
       <button
@@ -77,7 +61,7 @@ export function CentraluCallHeader({
           data-testid="centralu-call-mark"
           data-mark={call.app ? 'app' : 'centralu'}
         >
-          {call.app ? <AppIcon size={13} /> : <CentraluMarkIcon size={13} />}
+          {call.app ? <MiniappIcon miniapp={miniapp} /> : <CentraluMarkIcon size={13} />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-1.5">
@@ -95,6 +79,16 @@ export function CentraluCallHeader({
               </Pill>
             )}
           </span>
+          {title && (
+            <span className="mt-0.5 block truncate text-xs text-ink-muted" title={title} data-testid="tool-card-title">
+              {title}
+            </span>
+          )}
+          {reason && (
+            <span className="mt-0.5 line-clamp-2 block text-xs text-ink-muted" data-testid="centralu-call-reason">
+              {reason}
+            </span>
+          )}
         </span>
       </button>
       {named && (

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { INTERNAL_DRAG_MIME } from '@cc/protocol'
-import { opaquePage } from '../packages/agent-host/src/apps/opaque-page.js'
-import { LINK_RELAY_SCRIPT } from '../packages/agent-host/src/apps/reports/report-scripts.js'
+import { opaquePage } from '../packages/agent-host/src/miniapps/views/opaque-page.js'
+import { LINK_RELAY_SCRIPT } from '../packages/agent-host/src/miniapps/views/reports/report-scripts.js'
 import { openMock } from './fixtures/mock-page.js'
 import { screenshots } from './fixtures/screenshots.js'
 

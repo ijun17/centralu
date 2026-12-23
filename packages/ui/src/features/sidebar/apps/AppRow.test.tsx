@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
-import type { ExternalAppInfo } from '@cc/protocol'
+import type { ProjectMiniapp } from '../../../store/appKeys.js'
 import type { AppState } from '../../../store/store.js'
 import { buildCatalog } from '../../../store/app-catalog.js'
 
@@ -18,34 +18,31 @@ beforeEach(() => {
   state = {}
 })
 
-function app(over: Partial<ExternalAppInfo> = {}) {
-  const info = { appId: 'x', projectId: null, name: 'X', status: 'stopped', ...over } as ExternalAppInfo
+function app(over: Partial<ProjectMiniapp> = {}) {
+  const info = { appId: 'x', projectId: 'p1', name: 'X', status: 'stopped', ...over } as ProjectMiniapp
   return buildCatalog([info]).external[0]!
 }
 
 const waiting = (over: Partial<SessionSummary> = {}) =>
-  ({ id: 's1', name: 'builder', tool: 'claude', state: 'waiting_approval', live: true, pendingQuestions: [], appId: 'x', projectId: null, ...over }) as unknown as SessionSummary
+  ({ id: 's1', name: 'builder', tool: 'claude', state: 'waiting_approval', live: true, pendingQuestions: [], appId: 'x', projectId: 'p1', ...over }) as unknown as SessionSummary
 
 const render = (a: ReturnType<typeof app>, sessions: SessionSummary[]) =>
   renderToStaticMarkup(<AppRow app={a} sessions={sessions} folded={false} onFold={() => {}} />)
 
 describe('an app row says "asks you" for its own sessions only (#1143 U6)', () => {
-  it("does not take a linked machine's session of the same app id for this computer's app", () => {
-    state = { sessions: { s1: waiting({ machine: 'm1' } as Partial<SessionSummary>) } }
-    expect(render(app(), [])).not.toContain('asks you')
+  it('lights for its waiting session, and not for a finished one', () => {
+    const p = app()
+    expect(render(p, [waiting()])).toContain('asks you')
+    expect(render(p, [waiting({ state: 'idle' })])).not.toContain('asks you')
   })
+})
 
-  it("lights the machine's row for the session of that machine", () => {
-    const m1 = app({ machine: 'm1' })
-    state = { sessions: { s1: waiting({ machine: 'm1' } as Partial<SessionSummary>) } }
-    const html = render(m1, [waiting({ machine: 'm1' } as Partial<SessionSummary>)])
-    expect(html).toContain('asks you')
-  })
+describe("a mini app's own icon (#2868)", () => {
+  const icon = { mime: 'image/png', data: 'iVBORw0KGgo=' }
 
-  it('lights a project app for its waiting session, and not for a finished one', () => {
-    const p = app({ projectId: 'p1' })
-    expect(render(p, [waiting({ projectId: 'p1' })])).toContain('asks you')
-    expect(render(p, [waiting({ projectId: 'p1', state: 'idle' })])).not.toContain('asks you')
+  it('stands on its row as an image, and the generic icon stands there without one', () => {
+    expect(render(app({ icon }), [])).toContain('<img src="data:image/png;base64,iVBORw0KGgo=" alt=""')
+    expect(render(app(), [])).not.toContain('<img')
   })
 })
 

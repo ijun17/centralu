@@ -10,16 +10,18 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 7 |
-| apps | base/kernel | 35 |
-| apps | base/lifecycle | 11 |
-| apps | base/link | 16 |
-| apps | base/os | 23 |
-| apps | base/store | 8 |
+| apps | base/kernel | 36 |
+| apps | base/lifecycle | 10 |
+| apps | base/link | 17 |
+| apps | base/os | 26 |
+| apps | base/store | 6 |
 | apps | base/transport | 5 |
 | apps | mail | 3 |
+| apps | miniapps/resources | 7 |
+| apps | miniapps/used-in | 4 |
 | apps | projects | 5 |
 | apps | projects/workspace | 1 |
-| apps | sessions | 3 |
+| apps | sessions | 2 |
 | apps | window | 2 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
@@ -32,6 +34,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | machines | 1 |
 | assembly | mail | 1 |
 | assembly | mcp | 3 |
+| assembly | miniapps/hooks | 1 |
 | assembly | preferences | 1 |
 | assembly | projects | 1 |
 | assembly | sessions | 2 |
@@ -39,9 +42,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -88,7 +91,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 105 |
+| mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -104,6 +107,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | sessions/handoff | 2 |
 | mcp | updates | 2 |
 | mcp | usage | 1 |
+| miniapps/hooks | apps | 1 |
+| miniapps/hooks | base/lifecycle | 1 |
+| miniapps/hooks | miniapps/used-in | 1 |
+| miniapps/hooks | sessions | 3 |
+| miniapps/resources | miniapps/used-in | 2 |
+| miniapps/used-in | base/kernel | 2 |
+| miniapps/used-in | base/store | 1 |
 | preferences | base/agents | 1 |
 | preferences | base/kernel | 6 |
 | preferences | base/link | 2 |
@@ -113,7 +123,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 2 |
-| projects | apps | 2 |
+| projects | apps | 1 |
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 3 |
 | projects | base/link | 1 |
@@ -133,7 +143,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 38 |
+| sessions | base/kernel | 40 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |
@@ -179,12 +189,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 20 |
+| sessions/children | sessions | 21 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
 | sessions/context | base/store | 1 |
-| sessions/context | sessions | 7 |
+| sessions/context | sessions | 9 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
@@ -197,7 +207,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 3 |
 | sessions/remote | projects | 2 |
-| sessions/remote | sessions | 30 |
+| sessions/remote | sessions | 31 |
 | sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
@@ -240,6 +250,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | machines | 2 |
 | window | mail | 2 |
 | window | mcp | 1 |
+| window | miniapps/used-in | 1 |
 | window | preferences | 3 |
 | window | projects | 2 |
 | window | sessions | 4 |
@@ -304,12 +315,12 @@ other's port is no cycle.
 | apps | mail port | 3 |
 | apps | projects port | 5 |
 | apps | projects/workspace port | 1 |
-| apps | sessions port | 3 |
+| apps | sessions port | 2 |
 | apps | window | 2 |
 | apps port | apps | 22 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -355,12 +366,16 @@ other's port is no cycle.
 | mcp | sessions/handoff port | 2 |
 | mcp | updates port | 2 |
 | mcp | usage | 1 |
+| miniapps/resources | miniapps/resources port | 3 |
+| miniapps/resources port | miniapps/resources | 5 |
+| miniapps/used-in | miniapps/used-in port | 2 |
+| miniapps/used-in port | miniapps/used-in | 1 |
 | preferences | machines port | 1 |
 | preferences | preferences port | 1 |
 | preferences | sessions port | 1 |
 | preferences | window | 2 |
 | preferences port | preferences | 5 |
-| projects | apps port | 2 |
+| projects | apps port | 1 |
 | projects | projects port | 3 |
 | projects | projects/workspace port | 3 |
 | projects | sessions | 1 |
@@ -388,13 +403,13 @@ other's port is no cycle.
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 22 |
+| sessions port | sessions | 24 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
-| sessions/context port | sessions | 9 |
+| sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |

@@ -48,8 +48,6 @@ export function centraluCallTests(): void {
       await expect(centralu).toHaveAttribute('data-centralu-call', 'centralu')
       await expect(centralu.getByTestId('centralu-call-mark')).toBeVisible()
       await expect(centralu.getByTestId('centralu-call-label')).toHaveText('Started a session')
-      await expect(centralu.getByTestId('tool-card-title')).toHaveCount(0)
-      await centralu.getByTestId('tool-card-toggle').click()
       await expect(centralu.getByTestId('tool-card-title')).toHaveText('write the parser (codex, heavy)')
       const ordinary = cards.nth(1)
       await expect(ordinary).not.toHaveAttribute('data-centralu-call', /.*/)
@@ -71,7 +69,7 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    test('a mail send to a child says "Sent mail", its words once opened, and opens the child', async ({ page }) => {
+    test('a mail send to a child says "Sent mail" with its words, and opens the child', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')
       const parent = await newSession(page, 'consumer')
@@ -84,10 +82,32 @@ export function centraluCallTests(): void {
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
       await expect(card.getByTestId('centralu-call-label')).toHaveText('Sent mail')
-      await card.getByTestId('tool-card-toggle').click()
       await expect(card.getByTestId('tool-card-title')).toHaveText('and the linter …')
       await card.getByTestId('centralu-call-open').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
+    })
+
+    test('a mini app call cuts long arguments in its row, and shows them whole once opened', async ({ page }) => {
+      await setup(page, ['/tmp/consumer'])
+      const id = await newSession(page, 'consumer')
+      const args = `{"status":"Ready","words":"${'boundary '.repeat(14)}"}`
+      await emit(page, id, { type: 'state_change', state: 'working' })
+      await emit(page, id, {
+        type: 'tool_call',
+        callId: 'call-miniapp',
+        summary: { tool: 'mcp__centralu__app', title: args, paths: [], centralu: { tool: 'list_items', app: 'board' } },
+      })
+      await emit(page, id, { type: 'tool_result', callId: 'call-miniapp', ok: true, summary: 'No item.' })
+      await openFolds(page)
+      const card = page.getByTestId('tool-card').first()
+      const cut = (el: Element) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'
+      expect(await card.getByTestId('tool-card-title').evaluate(cut)).toBe(true)
+      await expect(card.getByTestId('tool-card-input')).toHaveCount(0)
+      await card.getByTestId('tool-card-toggle').click()
+      const input = card.getByTestId('tool-card-input').locator('pre')
+      await expect(input).toHaveText(args)
+      expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+      await expect(card.getByTestId('tool-card-output')).toHaveText('No item.')
     })
 
     test('a failed send says why, and its mark never overlaps the session pill (#1544)', async ({ page }) => {
@@ -114,7 +134,7 @@ export function centraluCallTests(): void {
       })
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
-      await card.getByTestId('tool-card-toggle').click()
+      await expect(card.getByTestId('tool-card-toggle')).toHaveAttribute('aria-expanded', 'false')
       for (const width of [1280, 900, 480]) {
         await page.setViewportSize({ width, height: 800 })
         const mark = card.getByTestId('centralu-call-failed')

@@ -40,7 +40,7 @@ export function sidebarSelectionTests(): void {
       await expect(marked(page)).toHaveCount(1)
     })
 
-    test('opening an app of a project tints its group and marks the app’s row; an app in the user folder tints nothing', async ({
+    test('opening an app of a project tints its group and marks the app’s row', async ({
       page,
     }) => {
       await setup(page, ['/tmp/alpha', '/tmp/beta'])
@@ -52,11 +52,11 @@ export function sidebarSelectionTests(): void {
       )
       await page.evaluate(
         (projectId) =>
-          (window as any).__mock.setExternalApps(
-            [projectId, null].map((owner) => ({
+          (window as any).__mock.setExternalApps([
+            {
               appId: 'slider',
-              projectId: owner,
-              dir: owner ? '/tmp/alpha/.centralu/apps/slider' : '/tmp/user-apps/slider',
+              projectId,
+              dir: '/tmp/alpha/.centralu/apps/slider',
               name: 'Slider',
               version: '0.1.0',
               description: null,
@@ -65,8 +65,8 @@ export function sidebarSelectionTests(): void {
               status: 'stopped',
               error: null,
               warnings: [],
-            })),
-          ),
+            },
+          ]),
         pid,
       )
 
@@ -76,9 +76,6 @@ export function sidebarSelectionTests(): void {
       await expect(page.getByTestId(`app-row-${pid}/slider`)).toHaveAttribute('aria-current', 'page')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
       await expect(marked(page)).toHaveCount(1)
-
-      await page.getByTestId('user-apps-list').getByRole('button', { name: /Slider/ }).click()
-      await expect(tinted(page)).toHaveCount(0)
     })
 
     test('opening a session of a project tints its group and marks the session’s row, not the name row', async ({
@@ -158,55 +155,6 @@ export function sidebarSelectionTests(): void {
 
       await expect(tinted(page)).toHaveCount(0)
       await expect(page.getByTestId(`session-row-${worker}`)).not.toHaveAttribute('aria-current', 'page')
-    })
-
-    test('a user-folder app’s own sessions stand under its row; a session no app claims has none', async ({ page }) => {
-      await setup(page, ['/tmp/alpha'])
-      const builder = await page.evaluate(async () => {
-        const m = (window as any).__mock
-        m.setExternalApps([
-          { appId: 'timer', projectId: null, dir: '/mock/data/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
-        ])
-        const made = await m.agents.createSession({ projectId: (await m.projects.list())[0].id, cwd: '/mock/data/apps/timer', tool: 'claude', permissionPreset: 'auto' })
-        const session = { ...m.heldSessions.get(made.id), id: 'timer-builder-1', projectId: null, appId: 'timer', name: 'Timer · builder', autoNamed: false }
-        m.heldSessions.set(session.id, session)
-        m.emit({ type: 'session_created', sessionId: session.id, session })
-        return session.id as string
-      })
-      const [agent, foreman, stray] = await page.evaluate((base) => {
-        const m = (window as any).__mock
-        const plant = (id: string, extra: Record<string, unknown>) => {
-          const session = { ...m.heldSessions.get(base), id, projectId: null, autoNamed: false, roleAppend: null, ...extra }
-          m.heldSessions.set(id, session)
-          m.emit({ type: 'session_created', sessionId: id, session })
-          return id
-        }
-        return [
-          plant('timer-agent-1', { appId: 'timer', name: 'Timer · agent 10:00', state: 'waiting_approval', waitingSince: Date.now() }),
-          plant('control-foreman-1', { appId: 'control', kind: 'coordinator', name: 'Left by control', scopeSessionIds: [base] }),
-          plant('gone-agent-1', { appId: 'gone', name: 'Gone · agent 09:00' }),
-        ]
-      }, builder)
-
-      const list = page.getByTestId('user-apps-list')
-      await expect(list.getByTestId(`app-session-row-${builder}`)).toContainText('Timer · builder')
-      await expect(list.getByTestId(`app-session-row-${agent}`)).toContainText('Timer · agent 10:00')
-      await expect(list.getByTestId(`app-session-row-${agent}`).getByTestId('tool-mark-claude')).toHaveAttribute('data-state', 'waiting_approval')
-      expect(await list.locator(':scope > li > button').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual([
-        'app-row-_user/timer',
-        `app-session-row-${builder}`,
-        `app-session-row-${agent}`,
-      ])
-      for (const id of [foreman, stray]) await expect(page.getByTestId(`app-session-row-${id}`)).toHaveCount(0)
-      await expect(page.getByTestId('sidebar')).not.toContainText('Left by control')
-      await expect(page.getByTestId('sidebar')).not.toContainText('No app')
-
-      await list.getByTestId(`app-session-row-${agent}`).click()
-      await expect(page.getByTestId('session-view')).toBeVisible()
-      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(agent)
-      await expect(list.getByTestId(`app-session-row-${agent}`)).toHaveAttribute('aria-current', 'page')
-      await expect(tinted(page)).toHaveCount(0)
-      await expect(marked(page)).toHaveCount(1)
     })
 
     test('a project app owns its sessions while removed-app and ordinary session trees stay in the project list', async ({

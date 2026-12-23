@@ -1,7 +1,5 @@
 import type Database from 'better-sqlite3'
 
-export type AppPermissionRecord = { capability: string; text: string; decision: 'allow' | 'deny'; stamp: string; decidedAt: number }
-
 export type ApprovalRuleRow = {
   id: number
   scope: string
@@ -43,34 +41,5 @@ export class PermissionRecords {
 
   deleteApprovalRule(id: number): void {
     this.db.prepare(`DELETE FROM approval_rules WHERE id = ?`).run(id)
-  }
-
-  getAppPermission(appKey: string, capability: string): AppPermissionRecord | null {
-    const row = this.db
-      .prepare<unknown[], AppPermissionRecord>(
-        `SELECT capability, text, decision, uses_stamp as stamp, decided_at as decidedAt FROM app_permissions WHERE app_key = ? AND capability = ?`,
-      )
-      .get(appKey, capability)
-    return row ?? null
-  }
-
-  putAppPermission(appKey: string, projectId: string | null, r: AppPermissionRecord): void {
-    this.db
-      .prepare(
-        `INSERT OR REPLACE INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(appKey, projectId, r.capability, r.text, r.decision, r.stamp, r.decidedAt)
-  }
-
-  forgetAppPermission(appKey: string, capability: string): void {
-    this.db.prepare(`DELETE FROM app_permissions WHERE app_key = ? AND capability = ?`).run(appKey, capability)
-  }
-
-  listAppPermissions(appKey: string): AppPermissionRecord[] {
-    return this.db
-      .prepare<unknown[], AppPermissionRecord>(
-        `SELECT capability, text, decision, uses_stamp as stamp, decided_at as decidedAt FROM app_permissions WHERE app_key = ? ORDER BY decided_at DESC`,
-      )
-      .all(appKey)
   }
 }

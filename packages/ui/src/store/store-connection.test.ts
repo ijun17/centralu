@@ -120,7 +120,7 @@ describe('what the window could not read is said', () => {
     const toast = useStore.getState().toast ?? ''
     expect(toast).toMatch(/^Could not read .*; shown empty or as defaults until read again$/)
     expect(toast).toContain('the grid layout')
-    expect(toast).toContain('the app list')
+    expect(toast).toContain('the mini app list')
   })
 
   it('a machine list that could not be read is said (#841 item 10)', async () => {

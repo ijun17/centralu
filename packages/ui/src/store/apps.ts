@@ -2,7 +2,7 @@ import { errorMessage, APP_VIEWS_LIVE_PER_SESSION } from '@cc/protocol/client'
 import type { ExternalAppInfo, NormalizedEvent, StoredMessage } from '@cc/protocol/client'
 import type { AppToolResult } from '@cc/platform/ports'
 import type { AppState, InlineView, PinnedView, StoreGet, StoreSet } from './state.js'
-import { gridAppViewKey, isApp } from './appKeys.js'
+import { gridAppViewKey, isApp, projectMiniappsOf } from './appKeys.js'
 import { APP_ARRIVAL_ID_PREFIX, appKeyOf, noteAppArrivals, type AppArrival } from '@cc/core'
 import { raiseRow } from './events/notices.js'
 import { usesLines } from './uses-lines.js'
@@ -57,12 +57,17 @@ export function registerPinnedFrame(key: string, frame: InlineFrame): () => void
   }
 }
 
+function withPinnedView(views: PinnedView[], key: string, projectId: string, appId: string): PinnedView[] {
+  if (views.some((p) => p.key === key)) return views
+  return [...views, { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null }]
+}
+
 const AUTO_RELOADS = 3
 const AUTO_RELOAD_WINDOW_MS = 60_000
 const autoReloads = reloadBudget(AUTO_RELOADS, AUTO_RELOAD_WINDOW_MS)
 
-export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string, machine?: string | null): string | null {
-  return apps.find((a) => isApp(a, projectId, appId, machine))?.codeStamp ?? null
+export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string): string | null {
+  return apps.find((a) => isApp(a, projectId, appId))?.codeStamp ?? null
 }
 
 export function patchInlineView(set: (fn: (s: AppState) => Partial<AppState>) => void, sessionId: string, callId: string, next: Partial<InlineView>, liveOnly = false): void {
@@ -76,7 +81,7 @@ function followAppCode(get: () => AppState, set: (fn: (s: AppState) => Partial<A
   const { externalApps, pinnedViews, inlineViews } = get()
   for (const pv of pinnedViews) {
     if (pv.phase !== 'open' || !pv.instanceId) continue
-    const now = codeStampOf(externalApps, pv.projectId, pv.appId, pv.machine)
+    const now = codeStampOf(externalApps, pv.projectId, pv.appId)
     if ((pv.codeStamp ?? null) === null) {
       if (now !== null) set((s) => ({ pinnedViews: s.pinnedViews.map((p) => (p.key === pv.key ? { ...p, codeStamp: now } : p)) }))
       continue
@@ -88,7 +93,7 @@ function followAppCode(get: () => AppState, set: (fn: (s: AppState) => Partial<A
   for (const [sessionId, views] of Object.entries(inlineViews)) {
     for (const v of Object.values(views)) {
       if (v.state !== 'live' || !v.instanceId) continue
-      const now = codeStampOf(externalApps, v.projectId, v.appId, get().sessions[sessionId]?.machine)
+      const now = codeStampOf(externalApps, v.projectId, v.appId)
       const patch = (next: Partial<InlineView>) => patchInlineView(set, sessionId, v.callId, next)
       if ((v.codeStamp ?? null) === null) {
         if (now !== null) patch({ codeStamp: now })
@@ -108,7 +113,7 @@ export function capInlineViews(get: () => AppState, sessionId: string, keep: str
   const over = live.length - APP_VIEWS_LIVE_PER_SESSION
   for (const v of live.slice(0, Math.max(0, over))) {
     if (v.callId === keep) continue
-    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent app views in a conversation stay open`)
+    void get().closeInlineView(sessionId, v.callId, `Only the ${APP_VIEWS_LIVE_PER_SESSION} most recent mini app views in a conversation stay open`)
   }
 }
 
@@ -207,7 +212,7 @@ type AppActions = Pick<
   | 'refreshExternalApps'
   | 'dismissAppArrival'
   | 'setAppOff'
-  | 'removeUserApp'
+  | 'setUsedIn'
   | 'closeInlineView'
   | 'reopenInlineView'
   | 'sendViewMessage'
@@ -230,7 +235,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     return coalescedRead(
       'externalApps',
       get,
-      (platform) => platform.apps.list(),
+      (platform) => platform.apps.list().then(projectMiniappsOf),
       (externalApps) => {
         const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
         set({ externalApps })
@@ -252,15 +257,16 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     }
   },
 
-  async removeUserApp(appId, machine) {
+  async setUsedIn(projectId, miniappId, projects) {
     const platform = get().platform
-    if (!platform) return false
+    if (!platform) return
+    set((s) => ({ externalApps: s.externalApps.map((a) => (isApp(a, projectId, miniappId) ? { ...a, usedIn: projects } : a)) }))
     try {
-      await platform.apps.remove({ appId, projectId: null, machine })
-      return true
+      await platform.miniapps.setUsedIn({ miniappId, projectId, projects })
     } catch (e) {
-      set({ toast: `Could not remove the app: ${errorMessage(e)}` })
-      return false
+      const info = get().externalApps.find((a) => isApp(a, projectId, miniappId))
+      void get().refreshExternalApps()
+      set({ toast: `Could not change where ${info ? appTitleOf(info) : miniappId} is used: ${errorMessage(e)}` })
     }
   },
 
@@ -292,7 +298,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
         cancelled: r.cancelled ?? now?.cancelled,
         reason: undefined,
         liveAt: ++inlineLiveSeq,
-        codeStamp: codeStampOf(get().externalApps, v.projectId, v.appId, get().sessions[sessionId]?.machine),
+        codeStamp: codeStampOf(get().externalApps, v.projectId, v.appId),
       })
       capInlineViews(get, sessionId, callId)
     } catch (e) {
@@ -309,51 +315,32 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       await platform.apps.viewMessage({ sessionId, instanceId, text })
       return true
     } catch (e) {
-      set({ toast: `Could not send the app's message: ${errorMessage(e)}` })
+      set({ toast: `Could not send the mini app's message: ${errorMessage(e)}` })
       return false
     }
   },
 
-  openApp(projectId, appId, opts) {
-    const machine = projectId ? null : (opts?.machine ?? null)
-    const key = appKeyOf(projectId, appId, machine)
+  openApp(projectId, appId) {
+    const key = appKeyOf(projectId, appId)
     set((s) => ({
       view: 'app',
-      focusedApp: machine ? { projectId, appId, machine } : { projectId, appId },
+      focusedApp: { projectId, appId },
       overlay: null,
       introSeen: true,
-      ...(projectId ? { focusedProjectId: projectId } : {}),
-      pinnedViews: s.pinnedViews.some((p) => p.key === key)
-        ? s.pinnedViews
-        : [
-            ...s.pinnedViews,
-            { key, projectId, appId, ...(machine ? { machine } : {}), phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-          ],
+      focusedProjectId: projectId,
+      pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId),
     }))
     get().saveWorkspace()
   },
 
   ensurePinnedView(projectId, appId) {
     const key = appKeyOf(projectId, appId)
-    if (get().pinnedViews.some((p) => p.key === key)) return
-    set((s) => ({
-      pinnedViews: [
-        ...s.pinnedViews,
-        { key, projectId, appId, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-      ],
-    }))
+    set((s) => ({ pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId) }))
   },
 
-  ensureGridAppView(projectId, appId, machine) {
-    const own = projectId ? null : (machine ?? null)
-    const key = gridAppViewKey(projectId, appId, own)
-    if (get().pinnedViews.some((p) => p.key === key)) return
-    set((s) => ({
-      pinnedViews: [
-        ...s.pinnedViews,
-        { key, projectId, appId, ...(own ? { machine: own } : {}), phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null },
-      ],
-    }))
+  ensureGridAppView(projectId, appId) {
+    const key = gridAppViewKey(projectId, appId)
+    set((s) => ({ pinnedViews: withPinnedView(s.pinnedViews, key, projectId, appId) }))
   },
 
   async dismissPinnedView(key) {
@@ -382,14 +369,14 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       const v = await viewReconnect(platform, () => {
         const reclaim = recover
         recover = true
-        return platform.appViews.openView(pv.appId, pv.projectId, pv.machine ?? undefined, openKey, reclaim)
+        return platform.appViews.openView(pv.appId, pv.projectId, openKey, reclaim)
       })
       const now = get().pinnedViews.find((p) => p.key === key)
       if (!now || now.phase !== 'opening') {
         void platform.apps.closeView({ instanceId: v.instanceId }).catch(() => {})
         return
       }
-      const codeStamp = codeStampOf(get().externalApps, pv.projectId, pv.appId, pv.machine)
+      const codeStamp = codeStampOf(get().externalApps, pv.projectId, pv.appId)
       patch((p) => ({ ...p, phase: 'open', instanceId: v.instanceId, toolInput: v.toolInput, toolResult: v.toolResult, codeStamp }))
     } catch (e) {
       if (get().pinnedViews.find((p) => p.key === key)?.phase === 'opening') {
@@ -414,7 +401,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     if (!pv) return
     if (pv.instanceId) void get().platform?.apps.closeView({ instanceId: pv.instanceId }).catch(() => {})
     const s = get()
-    const focused = !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === key
+    const focused = !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === key
     const leaving = focused && s.view === 'app'
     const toAssistant = leaving && !s.focusedSessionId && !!rootAppOf(s, s.focusedProjectId)
     set({
@@ -436,14 +423,14 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     if (pv.instanceId) void platform.apps.closeView({ instanceId: pv.instanceId }).catch(() => {})
     patch((p) => ({ ...p, phase: 'restarting', instanceId: null, toolInput: undefined, toolResult: undefined, error: null, codeStamp: null, stale: false, updatedAt: null }))
     try {
-      await platform.apps.restart({ appId: pv.appId, projectId: pv.projectId, machine: pv.machine })
+      await platform.apps.restart({ appId: pv.appId, projectId: pv.projectId })
       patch((p) => (p.phase === 'restarting' ? { ...p, phase: 'idle' } : p))
     } catch (e) {
       patch((p) => (p.phase === 'restarting' ? { ...p, phase: 'failed', error: `Could not restart: ${errorMessage(e)}` } : p))
     }
   },
 
-  async stopApp({ key, appId, projectId, machine }) {
+  async stopApp({ key, appId, projectId }) {
     const platform = get().platform
     if (!platform) return
     if (get().pinnedViews.some((p) => p.key === key)) {
@@ -451,7 +438,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       get().closeApp(key)
     }
     try {
-      await platform.apps.restart({ appId, projectId, machine })
+      await platform.apps.restart({ appId, projectId })
     } catch (e) {
       set({ toast: `Could not stop ${appId}: ${errorMessage(e)}` })
     }
@@ -477,8 +464,8 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async reloadInlineView(sessionId, callId) {
     const v = get().inlineViews[sessionId]?.[callId]
     if (!v || v.state !== 'live') return
-    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the app now runs new code')
-    await get().closeInlineView(sessionId, callId, "Reopening with the app's new code")
+    if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the mini app now runs new code')
+    await get().closeInlineView(sessionId, callId, "Reopening with the mini app's new code")
     await get().reopenInlineView(sessionId, callId)
     patchInlineView(set, sessionId, callId, { stale: false, updatedAt: Date.now() }, true)
   },
@@ -502,9 +489,7 @@ export function forgetArrivalsOf(get: StoreGet, set: StoreSet, projectId: string
 function noteArrivals(get: StoreGet, set: StoreSet): readonly AppArrival[] {
   const s = get()
   const trusted = new Set(Object.values(s.projects).filter((p) => p.trusted).map((p) => p.id))
-  const apps = s.externalApps.flatMap((a) =>
-    a.projectId ? [{ key: appKeyOf(a.projectId, a.appId), projectId: a.projectId, appId: a.appId, title: appTitleOf(a), asks: a.uses ? usesLines(a.uses) : [] }] : [],
-  )
+  const apps = s.externalApps.map((a) => ({ key: appKeyOf(a.projectId, a.appId), projectId: a.projectId, appId: a.appId, title: appTitleOf(a), asks: a.uses ? usesLines(a.uses) : [] }))
   const { seen, arrived } = noteAppArrivals(apps, trusted, s.appsSeen, Date.now())
   const held = new Set(s.appArrivals.map((a) => a.key))
   const fresh = arrived.filter((a) => !held.has(a.key))

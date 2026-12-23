@@ -5,7 +5,7 @@ import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from '../mail/port.js'
 import type { UiPreferenceStore } from '../preferences/port.js'
-import type { AppsAcrossDoor } from '../apps/port.js'
+import type { AppsAcrossDoor } from '../miniapps/port.js'
 import type { MachinesPort } from './port.js'
 
 type MachinesContext = {

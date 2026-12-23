@@ -153,7 +153,7 @@ export function gridSpanTests(): void {
       await expect(row.getByTestId('external-app-span')).not.toHaveAttribute('data-chosen')
       await row.getByTestId('external-app-span').click()
       await expect(page.getByTestId('external-app-span-default')).toBeDisabled()
-      await expect(page.getByTestId('external-app-span-default')).toHaveText('Use the default: 2 × 1, as the app recommends')
+      await expect(page.getByTestId('external-app-span-default')).toHaveText('Use the default: 2 × 1, as the mini app recommends')
       await page.getByTestId('external-app-span-cell-1x2').click()
       await expect(row.getByTestId('external-app-span')).toHaveText('1×2')
       await expect(row.getByTestId('external-app-span')).toHaveAttribute('data-chosen', 'true')

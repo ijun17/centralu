@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { registerInlineFrame, useStore, type InlineView as InlineViewState } from '../../store/store.js'
 import { useExternalApp } from '../../store/app-catalog.js'
-import { AppFrame, type AppFrameHandle } from '../app-frame/AppFrame.jsx'
-import { useMessageAsk } from '../pinned-app/useMessageAsk.js'
-import { UpdatedCue } from '../pinned-app/UpdatedCue.jsx'
-import { AppIcon } from '../../components/icons.jsx'
+import { AppFrame, type AppFrameHandle } from '../miniapp-frame/MiniappFrame.jsx'
+import { useMessageAsk } from '../pinned-miniapp/useMessageAsk.js'
+import { UpdatedCue } from '../pinned-miniapp/UpdatedCue.jsx'
+import { MiniappIcon } from '../../components/MiniappIcon.jsx'
 import { Button } from '../../components/Button.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
@@ -15,14 +15,14 @@ export function InlineViewSlot({ sessionId, callId, leaving = false }: { session
 }
 
 function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view: InlineViewState; leaving: boolean }) {
-  const machine = useStore((s) => (view.projectId === null ? (s.sessions[sessionId]?.machine ?? null) : null))
-  const app = useExternalApp(view.projectId, view.appId, machine)
+  const app = useExternalApp(view.projectId, view.appId)
   const pinnable = !!app?.info.home
   const title = app?.title ?? view.appId
   const frame = useRef<AppFrameHandle>(null)
   const close = useStore((s) => s.closeInlineView)
   const reopen = useStore((s) => s.reopenInlineView)
   const openApp = useStore((s) => s.openApp)
+  const pin = () => app && openApp(app.projectId, app.appId)
   const sendViewMessage = useStore((s) => s.sendViewMessage)
   const reload = useStore((s) => s.reloadInlineView)
   const callId = view.callId
@@ -64,7 +64,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
     >
       <div className="flex items-center gap-2 px-2.5 py-1 text-xs">
         <span className="shrink-0 text-ink-faint">
-          <AppIcon size={12} />
+          <MiniappIcon miniapp={app?.info} size={12} />
         </span>
         <span className="truncate text-ink-muted" data-testid="inline-view-title">
           {title}
@@ -76,7 +76,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             size="sm"
             className="shrink-0"
             onClick={() => void reload(sessionId, callId)}
-            title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
+            title="The mini app now runs new code. It changed several times in a row, so this view was not reopened on its own"
             data-testid="inline-view-stale"
           >
             Changed · Reload
@@ -87,7 +87,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             variant="ghost"
             size="sm"
             className="ml-auto shrink-0"
-            onClick={() => openApp(view.projectId, view.appId, { machine })}
+            onClick={pin}
             title={`Open ${title} in its own view, beside your sessions`}
             data-testid="inline-view-pin"
           >
@@ -102,7 +102,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             key={view.instanceId}
             appId={view.appId}
             projectId={view.projectId}
-            machine={machine}
             instanceId={view.instanceId!}
             toolInput={view.toolInput}
             toolResult={view.toolResult}
@@ -115,7 +114,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             view={view}
             title={title}
             canOpen={pinnable}
-            onOpen={() => openApp(view.projectId, view.appId, { machine })}
+            onOpen={pin}
             onReopen={() => void reopen(sessionId, callId)}
           />
         )}
@@ -140,7 +139,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
                 {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
               </p>
             )}
-            <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the app&apos;s message, not as yours.</p>
+            <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the mini app&apos;s message, not as yours.</p>
           </InlineConfirm>
         )}
       </div>
@@ -189,7 +188,7 @@ function Placeholder({
       )}
       {canOpen && (
         <Button variant="ghost" size="md" className="shrink-0" onClick={onOpen} data-testid="inline-view-open-app">
-          Open app
+          Open mini app
         </Button>
       )}
     </div>

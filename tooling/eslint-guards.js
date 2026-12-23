@@ -5,6 +5,7 @@ import { constInit, variableOf } from './eslint-const-init.js'
 import { declaredRpcMethods } from './rpc-methods.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
+import { MINIAPP_CONTRACT, MINIAPP_RUNTIME } from './modules.js'
 import { nameConfigs, nameRules } from './eslint-guard-names.js'
 
 const noHandSplit = guard('no-hand-split', { hand: "`.{{method}}('/')` takes a path apart on a hardcoded separator: use wireSegments · wireBaseName · wireJoin from @cc/protocol (#47)" }, (_context, add) => ({
@@ -621,14 +622,15 @@ export const guardConfigs = [
     rules: { 'guard/one-call-to-the-host': 'error' },
   },
   {
-    files: [`${HOST_SRC}/apps/external/**/*.{ts,tsx}`],
+    files: MINIAPP_RUNTIME.map((folder) => `${folder}**/*.{ts,tsx}`),
+    ignores: [`${MINIAPP_CONTRACT}{,.test}.ts`],
     rules: {
       'guard/import-boundary': [
         'error',
         {
           forbidden: ['(^|/)(sessions|adapters)(/|$)', '(^|/)dev-services/'],
-          unless: ['(^|/)dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.js$'],
-          why: 'the external app runtime borrows only watch, path-guard, kill-tree, grouped-child and data-folder from dev-services; the store is reached through ExternalAppsDeps',
+          unless: ['(^|/)dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder|image-bytes)\\.js$'],
+          why: 'the external app runtime borrows only watch, path-guard, kill-tree, grouped-child, data-folder and image-bytes from dev-services; the store is reached through ExternalAppsDeps',
         },
       ],
     },

@@ -15,14 +15,21 @@ export const ExternalAppStatus = z.enum([
 ])
 export type ExternalAppStatus = z.infer<typeof ExternalAppStatus>
 
+export const HookPoint = z.enum(['session.start', 'turn.start', 'compact'])
+export type HookPoint = z.infer<typeof HookPoint>
+
 export const AppUses = z.object({
   agent: z.union([z.boolean(), z.array(z.string())]).optional(),
   apps: z.array(z.string()).optional(),
   host: z.array(z.string()).optional(),
   background: z.string().optional(),
   notices: z.boolean().optional(),
+  hooks: z.record(z.string(), z.string()).optional(),
 })
 export type AppUses = z.infer<typeof AppUses>
+
+export const MiniappIcon = z.object({ mime: z.string(), data: z.string() })
+export type MiniappIcon = z.infer<typeof MiniappIcon>
 
 export const ExternalAppInfo = z.object({
   appId: AppId,
@@ -45,7 +52,9 @@ export const ExternalAppInfo = z.object({
   machine: z.string().nullable().optional(),
   imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
   span: GridSpan.optional(),
+  icon: MiniappIcon.optional(),
   off: z.boolean().optional(),
+  usedIn: z.array(z.string()).optional(),
   root: z.boolean().optional(),
   uses: AppUses.optional(),
   busy: z.string().optional(),
@@ -136,22 +145,29 @@ export function usesLines(uses: AppUses): string[] {
   if (uses.agent === true) out.push('Run your default agent in a new session')
   else if (Array.isArray(uses.agent) && uses.agent.length)
     out.push(`Run your agent in a new session: ${uses.agent.join(', ')}`)
-  if (uses.apps?.length) out.push(`Call other apps: ${uses.apps.join(', ')}`)
+  if (uses.apps?.length) out.push(`Call other mini apps: ${uses.apps.join(', ')}`)
   if (uses.host?.length)
     out.push(`Read Centralu data: ${uses.host.map((name) => HOST_DATA_WORDS[name] ?? name).join('; ')}`)
   if (uses.background) out.push(`Keep running in the background while busy: ${uses.background}`)
   if (uses.notices) out.push('Post notices into the sessions that called it')
+  for (const point of HookPoint.options) if (uses.hooks?.[point]) out.push(HOOK_WORDS[point])
   return out
 }
 
 export function appCanLines(lines: readonly string[]): string[] {
-  if (!lines.length) return ['Uses nothing beyond its own tools']
+  if (!lines.length) return ['Asks for nothing beyond its own tools']
   return lines.map((l) => `Can ${l.charAt(0).toLowerCase()}${l.slice(1)}`)
 }
 
 const HOST_DATA_WORDS: Record<string, string> = {
   'sessions.list': "the names and states of its project's sessions (sessions.list)",
   'git.status': "its project's branch and changed files (git.status)",
+}
+
+const HOOK_WORDS: Record<HookPoint, string> = {
+  'session.start': "Add text to a session's start, and refuse a start an agent asks for",
+  'turn.start': 'Read each message to an agent, and add text to it',
+  compact: 'Add text when a conversation is compacted',
 }
 
 export const SECRET_VALUE_MAX_CHARS = 16 * 1024

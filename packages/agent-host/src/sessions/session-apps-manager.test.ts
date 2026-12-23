@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps } from '../apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -37,6 +37,7 @@ let adapter: CapturingAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
+let helperProject = ''
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const create = (extra: Record<string, unknown> = {}) =>
@@ -54,7 +55,7 @@ beforeEach(async () => {
   fixtureGit(repo, ['commit', '-qm', 'init'])
   const app = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
   plantApp(join(repo, ...PROJECT_APPS), 'notes', app)
-  plantApp(join(dataRoot, 'apps'), 'helper', app)
+  plantApp(join(root, 'own'), 'helper', app)
 
   store = new Store()
   adapter = new CapturingAdapter()
@@ -67,6 +68,7 @@ beforeEach(async () => {
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
+  helperProject = (await trustedProject(rpc, join(root, 'own', 'helper'))).id
 })
 
 afterEach(async () => {
@@ -98,10 +100,10 @@ describe('apps handed to a session by the sessions module (decision 4)', () => {
     await expect(create()).rejects.toThrow('starting sessions is refused')
   })
 
-  it('the Assistant receives only user-folder apps, and still receives the built-in tools', async () => {
+  it('the Assistant receives no app it has not attached, and still receives the built-in tools', async () => {
     await mgr.assistantSlot.assistant()
     const o = adapter.last()
-    expect(servers(o)).toEqual(['app-helper'])
+    expect(servers(o)).toEqual([])
     expect(o.centraluTools?.role).toBe('assistant')
   })
 
@@ -120,7 +122,7 @@ describe('apps.reach — whether a session can use an app\'s tools (#308)', () =
   it('answers from decision 4, and refuses a session that does not exist', async () => {
     const s = await create()
     expect(await reach(s.id, 'notes', projectId)).toEqual({ reachable: true })
-    expect(await reach(s.id, 'helper', null)).toEqual({ reachable: false, reason: 'other-project' })
+    expect(await reach(s.id, 'helper', helperProject)).toEqual({ reachable: false, reason: 'other-project' })
 
     await rpc('projects.setTrusted', { projectId, trusted: false })
     expect(await reach(s.id, 'notes', projectId)).toEqual({ reachable: false, reason: 'untrusted' })

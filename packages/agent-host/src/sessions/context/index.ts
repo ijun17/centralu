@@ -4,13 +4,14 @@ import { ContextMeter } from './context-meter.js'
 import { ContextNudges } from './context-nudges.js'
 import { SelfCompaction } from './self-compaction.js'
 import { settingThenKeep } from './then-keep.js'
+import { hookSession, hookText, withHookText } from '../hooks.js'
 import type { ContextDeps, SessionContext } from './port.js'
 
 export type { AutoCompactPlan, CompactOutcome, CompactTexts, ContextDeps, SessionContext } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ContextDeps): SessionContext {
-  const { host, own, modules, texts } = deps
+  const { host, own, modules, texts, hook } = deps
   const { settings } = host.store
   const mail = () => modules().mail.view
   const setting = () => autoCompactOf(modules().preferences.store.uiPreferences())
@@ -21,6 +22,16 @@ export function wire(deps: ContextDeps): SessionContext {
   const nudge = (id: string, text: string) => own().restartPolicy.deferredRestarts.get(id)?.then(() => nudgeNow(id, text)) ?? nudgeNow(id, text)
   const modelWindows = new ModelWindows(settings)
   const window = (m: Parameters<ModelWindows['of']>[0]) => modelWindows.of(m)
+  const askCompact = (id: string, phase: 'filling' | 'done', percent: number | null) => {
+    const m = session(id)
+    return (m && hook('compact', hookSession(m), { phase, percent })) ?? null
+  }
+  const percentNow = (id: string) => {
+    const m = session(id)
+    const size = m && window(m)
+    return m?.context && size ? Math.round((m.context.used / size) * 100) : null
+  }
+  const nudgeFilling = (id: string, text: string, percent: number) => askCompact(id, 'filling', percent)?.then((a) => nudge(id, withHookText(text, hookText(a.parts)))) ?? nudge(id, text)
   const selfCompaction = new SelfCompaction({
     sessions: host.listSessions,
     session,
@@ -33,8 +44,12 @@ export function wire(deps: ContextDeps): SessionContext {
       return host.adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
     },
     send: (id, text) => own().events.sendCompact(id, text),
-    sendThen: (id, text, line, label, stands) =>
-      own().events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) }),
+    sendThen: (id, text, line, label, stands, compacted) => {
+      const deliver = (whole: string) =>
+        own().events.deliverMail(id, { text: whole, quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) })
+      const asking = compacted ? askCompact(id, 'done', percentNow(id)) : null
+      return asking ? asking.then((a) => deliver(withHookText(text, hookText(a.parts)))) : deliver(text)
+    },
     queued: (id) => {
       const held = host.handles.get(id)?.queuedInputs?.()
       const waiting = mail().hooks.peek()?.waiting?.(id) ?? false
@@ -49,7 +64,7 @@ export function wire(deps: ContextDeps): SessionContext {
     setting,
     keep: settingThenKeep(settings),
   })
-  const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, nudge, notice })
+  const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, nudge: nudgeFilling, notice })
   const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(setting(), modelWindows, m)
   return {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),

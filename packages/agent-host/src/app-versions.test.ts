@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RpcMethods, type AppVersions, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { ExternalApps, MANIFEST_FILE, MANIFEST_VERSION } from './apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
+import { ExternalApps, MANIFEST_FILE, MANIFEST_VERSION } from './miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
+import { trustedProject } from './sessions/trusted-project.test-helpers.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost, type TestHost } from './test-host.js'
 import { fixtureGit, removeTree, tempRoot } from './temp-dir.test-helpers.js'
@@ -45,13 +46,13 @@ describe('apps.versions', () => {
   it('a project app is the recent commits that touched its app folder — other commits are not mixed in', async () => {
     plantApp(join(repo, ...PROJECT_APPS), 'notes')
     git('add', '.')
-    git('commit', '-qm', 'Add the notes app')
+    git('commit', '-qm', 'Add the notes mini app')
     writeFileSync(join(repo, 'README.md'), 'unrelated\n')
     git('add', '.')
     git('commit', '-qm', 'Unrelated change')
-    writeFileSync(join(repo, '.centralu', 'apps', 'notes', 'server.mjs'), '// tweak\n')
+    writeFileSync(join(repo, '.centralu', 'miniapps', 'notes', 'server.mjs'), '// tweak\n')
     git('add', '.')
-    git('commit', '-qm', 'Tweak the notes app')
+    git('commit', '-qm', 'Tweak the notes mini app')
     rt.refresh()
 
     const v = (await rpc('apps.versions', { appId: 'notes', projectId })) as AppVersions
@@ -60,23 +61,23 @@ describe('apps.versions', () => {
     if (v.kind !== 'git') return
     expect(v.repo).toBe(true)
     expect(v.commits.map((c) => [c.subject, c.author])).toEqual([
-      ['Tweak the notes app', 'Tester'],
-      ['Add the notes app', 'Tester'],
+      ['Tweak the notes mini app', 'Tester'],
+      ['Add the notes mini app', 'Tester'],
     ])
     await expect(rpc('apps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
-      "A project app's versions are its git history; restore it with git",
+      "A project mini app's versions are its git history; restore it with git",
     )
   })
 
-  it('a non-repository project is repo: false with an empty list, and a user-folder app is snapshots', async () => {
+  it('a non-repository project is repo: false with an empty list, and a root app outside a repository is snapshots', async () => {
     rmSync(join(repo, '.git'), { recursive: true, force: true })
     plantApp(join(repo, ...PROJECT_APPS), 'notes')
-    plantApp(join(root, 'data', 'apps'), 'mine')
+    const mine = (await trustedProject(rpc, plantApp(join(root, 'own'), 'mine'))).id
     rt.refresh()
     expect(await rpc('apps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
-    expect(await rpc('apps.versions', { appId: 'mine', projectId: null })).toEqual({ kind: 'snapshots', snapshots: [] })
-    await rt.call({ projectId: null, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
-    const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: null })) as AppVersions
+    expect(await rpc('apps.versions', { appId: 'mine', projectId: mine })).toEqual({ kind: 'snapshots', snapshots: [] })
+    await rt.call({ projectId: mine, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
+    const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: mine })) as AppVersions
     expect(RpcMethods['apps.versions'].result.safeParse(snaps).success).toBe(true)
     if (snaps.kind === 'snapshots') for (const s of snaps.snapshots) expect(Object.keys(s).sort()).toEqual(['at', 'bytes', 'current', 'files', 'id', 'reason'])
   })
@@ -90,14 +91,14 @@ describe('apps.versions', () => {
   it("a root app in a repository is the repository's recent commits — its folder is the whole project", async () => {
     rootManifest()
     git('add', '.')
-    git('commit', '-qm', 'Make the project an app')
+    git('commit', '-qm', 'Make the project a mini app')
     writeFileSync(join(repo, 'README.md'), 'anything\n')
     git('add', '.')
     git('commit', '-qm', 'Change the project')
     rt.refresh()
     const v = (await rpc('apps.versions', { appId: 'board', projectId })) as AppVersions
     expect(v).toMatchObject({ kind: 'git', repo: true })
-    if (v.kind === 'git') expect(v.commits.map((c) => c.subject)).toEqual(['Change the project', 'Make the project an app'])
+    if (v.kind === 'git') expect(v.commits.map((c) => c.subject)).toEqual(['Change the project', 'Make the project a mini app'])
   })
 
   it('a root app outside git is the copies Centralu keeps, like a user-folder app', async () => {

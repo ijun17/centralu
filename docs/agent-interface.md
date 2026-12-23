@@ -31,22 +31,27 @@ that a message's sender is not the person (one word before the sender's name, `a
 - **One system prompt, and the MCP server's instructions are empty**: one channel, said once, since some CLIs show a
   server's instructions to no model. How to use a tool is in its description and answers, never in the prompt. Guard:
   the Claude replay (`adapters/claude/replay.test.ts`) checks the instructions are empty.
-- **No aliases**: an old name fails as an unknown tool, with the tools the role has. Aliases would ride in every request.
-  UNGUARDED.
+- **No listed aliases**: an old name fails as an unknown tool, with the tools the role has; a listed alias would ride in
+  every request. The old names still taken, unlisted, are those that said "app" for a mini app: the tool `app`, the
+  `centralu` commands such as `restart_app`, and the argument `app` with an old or a new name, which old conversations
+  show. Claude Code refuses a tool its list does not have before Centralu sees the call, so there only the commands and
+  the argument are taken.
+  Guard: `tools/runner.test.ts`, `tools/centralu-tool.test.ts`.
 - **A resumed launch never passes less prompt**: a resumed Claude conversation
   sends the prompt it recorded on its first request until it compacts, then the one its current launch passed.
   UNGUARDED.
 
 ## Writing rules
 
-- **One name per concept**, the same in every tool.
+- **One name per concept**, the same in every tool. A mini app is "Centralu mini app" at its first mention in a text, so
+  no agent takes it for its own vendor's plugin, and "mini app" after that; a named one is `the mini app "Memory"`.
 - **One shape**: every call shown in a description, `help`, a refusal or a result is generated from the spec (`call()`,
   `argLine`), never written by hand.
 - **A result** says what happened and the next step. **A refusal** says what was not done, why, and the call to make
   instead (`answer.ts`).
 - **Only what can be called is shown**, from the role table. The exception: a child at the last level still sees
   `create_sub`, and a call fails with why, so it learns the limit from the description.
-- **Every text says where it came from**: layer 5's `[Centralu]`, an app's result under `From the app "x":`.
+- **Every text says where it came from**: layer 5's `[Centralu]`, a mini app's result under `From the mini app "x":`.
 - **No text invites a useless act**: no mail only to acknowledge, thank or report progress nobody asked for.
 - **The start of the text is fixed**, for the prompt cache; what changes (times, counts) is in results.
 - **Plain English, no internal words. No shouting**: "Use X when …" rather than "You MUST", and a rule carries its reason.
@@ -62,7 +67,7 @@ that a message's sender is not the person (one word before the sender's name, `a
   `create_sub` is always in the caller's project, so it has no `project` to give.
 - **A mistake is made loud, not impossible**: `kind` has no default, so the agent always decides it; an answer where
   none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it.
-- **An unknown name runs nothing**: a project, session, app or command not found is answered with the names like it.
+- **An unknown name runs nothing**: a project, session, mini app or command not found is answered with the names like it.
 - **Wrong arguments** are answered with each refused argument and why (`issuesText`), then that action's `help`.
   Nothing runs.
 - **An id is taken only as a result showed it** (short or whole); a name or the start of an id is answered with
@@ -89,7 +94,7 @@ that a message's sender is not the person (one word before the sender's name, `a
   it, measuring every standing of a session and holding the longest.
 - **Raising a `*_BUDGET_CHARS` ceiling is the owner's decision**, made on the issue with the measured numbers. Lowering
   one is anyone's change.
-- The served list does not change with the apps a session can reach (`adapters/claude/tool-prefix.test.ts`,
+- The served list does not change with the mini apps a session can reach (`adapters/claude/tool-prefix.test.ts`,
   `sessions/assistant-app-cost.test.ts`), and the counted text is the text each tool's transport sends
   (`adapters/contract/agent-text.test.ts`).
 

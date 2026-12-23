@@ -5,7 +5,7 @@ A **theme** is a set of values for the screen's tokens (`packages/ui/src/styles/
 ## Choosing
 
 - Settings → Appearance → Theme is one list of every theme, the presets and then the person's own files; picking one is the whole choice. It sets the side (`themeMode`) and that side's theme (`themeDark` or `themeLight` in `UiPreferences`); the other side keeps its last theme.
-- The app never follows the OS: Dark is the default, and nothing switches it behind the person's back.
+- Centralu never follows the OS: Dark is the default, and nothing switches it behind the person's back.
 - An id that names nothing falls back to that side's preset.
 - No theme colors the signal for decoration: `ink-signal` is reserved for what waits on the person.
 
@@ -28,8 +28,8 @@ Each custom theme is one file, `<data>/themes/<id>.json`; the id is the file nam
 
 - `name` is shown in Settings. `base` is `dark` or `light`: the side the theme is for, whose preset fills in every token the file leaves out. **A partial file is normal**: write only what you want to change.
 - `tokens`: keys are token names without the `--color-` prefix; shadows and scrollbar sizes keep their own prefix (`shadow-modal`, `scrollbar-size`). A value is any CSS the browser accepts for that kind of token.
-- **The schema.** The host writes `theme.schema.json` next to the themes, and every file the app creates points at it. The same schema, with every token and its description, is [`theme.schema.json`](theme.schema.json).
-- **Mistakes never stop the app.** An unknown key or token, or a value the browser rejects, is listed next to the theme in Settings and skipped. A file that does not parse is listed as broken, and the screen keeps the last version of it that did. A token Centralu stopped using is skipped without a word (`RETIRED_THEME_TOKENS`).
+- **The schema.** The host writes `theme.schema.json` next to the themes, and every file Centralu creates points at it. The same schema, with every token and its description, is [`theme.schema.json`](theme.schema.json).
+- **Mistakes never stop Centralu.** An unknown key or token, or a value the browser rejects, is listed next to the theme in Settings and skipped. A file that does not parse is listed as broken, and the screen keeps the last version of it that did. A token Centralu stopped using is skipped without a word (`RETIRED_THEME_TOKENS`).
 - **Live.** The host watches the folder and announces every change (`themes_changed`), so saving the file in an editor changes the open window.
 - Every write is atomic (a temporary file, then a rename), so a reader of the folder never sees half a file.
 
@@ -60,10 +60,10 @@ Every preset is checked (`packages/ui/src/app/theme.test.ts`). For a custom them
 
 - Settings → Appearance sets the text size, the body and code fonts and the line height, applied as tokens on `<html>` (`packages/ui/src/app/typography.ts`).
 - The text size is the root's zoom, so the whole screen scales.
-- A picked font goes in front of the app's own stack and never replaces it, so a missing font or one with no Hangul falls back glyph by glyph. The bundled defaults are Pretendard and D2Coding.
+- A picked font goes in front of Centralu's own stack and never replaces it, so a missing font or one with no Hangul falls back glyph by glyph. The bundled defaults are Pretendard and D2Coding.
 - A default writes nothing on the root, so the stylesheet's own values show.
 - The terminal follows the code font. The line height leaves views with fixed rows alone.
 
-## Apps
+## Mini apps
 
-App views get the theme, the fonts and the line height too, and every change reaches an open view without a reload.
+Mini app views get the theme, the fonts and the line height too, and every change reaches an open view without a reload.

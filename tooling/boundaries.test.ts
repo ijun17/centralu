@@ -117,7 +117,7 @@ describe('layer table (boundaries/element-types)', () => {
     { file: 'packages/platform/src/web/x.ts', allowed: ['@cc/common', '@cc/platform/ports'], refused: ['@cc/core', '@cc/ui'] },
     { file: 'packages/ui/src/x.tsx', allowed: ['@cc/core', '@cc/platform/ports'], refused: ['@cc/platform/mock', '@cc/platform/tauri'] },
     { file: 'packages/ui/src/x.test.tsx', allowed: ['@cc/platform/mock', '@cc/core'], refused: ['@cc/platform/tauri'] },
-    { file: 'packages/agent-host/src/adapters/x.ts', allowed: ['@cc/common', '../../apps/contract.js'], refused: ['@cc/core', '@cc/ui'] },
+    { file: 'packages/agent-host/src/adapters/x.ts', allowed: ['@cc/common', '../../miniapps/rules/contract.js'], refused: ['@cc/core', '@cc/ui'] },
     { file: 'packages/platform/src/x.ts', allowed: ['@cc/protocol', './ports/index.js'], refused: ['@cc/core', '@cc/ui', './web/index.js'] },
     { file: 'packages/platform/src/web/x.ts', allowed: ['../capabilities.js', '../engine.js'], refused: ['../../../ui/src/index.js'] },
     { file: 'apps/web/src/x.ts', allowed: ['@cc/platform/web', '@cc/ui'], refused: ['../../../packages/agent-host/src/index.js', '../../../packages/agent-host/src'] },

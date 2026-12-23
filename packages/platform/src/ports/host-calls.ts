@@ -5,6 +5,7 @@ type NeverCalledByScreens =
   | 'agents.account'
   | 'apps.check'
   | 'apps.errors'
+  | 'apps.remove'
   | 'apps.viewDocument'
   | 'assistant.tool'
   | 'assistant.tools'

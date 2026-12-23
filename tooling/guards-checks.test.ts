@@ -229,7 +229,7 @@ describe('guard/hidden-children', () => {
     const code = "import { spawn as start } from 'node:child_process'" + NL + "start('git')"
     const result = Object.fromEntries(
       await Promise.all(
-        ['packages/agent-host/src/adapters/codex/centralu-bridge.mjs', 'packages/agent-host/src/x.test.ts', 'packages/agent-host/src/x.test-helpers.ts', 'packages/agent-host/src/apps/external/test-fixtures/app.mjs', 'packages/ui/src/x.ts'].map(
+        ['packages/agent-host/src/adapters/codex/centralu-bridge.mjs', 'packages/agent-host/src/x.test.ts', 'packages/agent-host/src/x.test-helpers.ts', 'packages/agent-host/src/miniapps/runtime/test-fixtures/app.mjs', 'packages/ui/src/x.ts'].map(
           async (f) => [f, await lines(f, code, 'hidden-children')] as const,
         ),
       ),
@@ -238,7 +238,7 @@ describe('guard/hidden-children', () => {
       'packages/agent-host/src/adapters/codex/centralu-bridge.mjs': [2],
       'packages/agent-host/src/x.test.ts': [],
       'packages/agent-host/src/x.test-helpers.ts': [],
-      'packages/agent-host/src/apps/external/test-fixtures/app.mjs': [],
+      'packages/agent-host/src/miniapps/runtime/test-fixtures/app.mjs': [],
       'packages/ui/src/x.ts': [],
     })
   })
@@ -316,7 +316,7 @@ describe('guard/repo-programs', () => {
 })
 
 describe('guard/host-stdout', () => {
-  const file = 'packages/agent-host/src/apps/x.ts'
+  const file = 'packages/agent-host/src/miniapps/x.ts'
   it.each([
     ["process.stdout.write('x')"],
     ["globalThis.process.stdout.write('x')"],
@@ -383,7 +383,7 @@ describe('guard/display-name (#2755)', () => {
 })
 
 describe('guard/held-files', () => {
-  const file = 'packages/agent-host/src/apps/x.ts'
+  const file = 'packages/agent-host/src/miniapps/x.ts'
   it.each([
     ["import { rmSync } from 'node:fs'"],
     ["import { existsSync, renameSync as move } from 'fs'"],
@@ -662,7 +662,7 @@ describe('guard/import-boundary, the UI protocol entry (#1648)', () => {
 })
 
 describe('guard/import-boundary', () => {
-  const external = 'packages/agent-host/src/apps/external/x.ts'
+  const external = 'packages/agent-host/src/miniapps/runtime/x.ts'
   it.each([
     ["import { a } from '../../sessions/manager.js'"],
     ["import type { A } from '../../sessions/manager.js'"],
@@ -701,8 +701,8 @@ describe('guard/import-boundary', () => {
   })
   it('reads the external app runtime, tests included, and nothing outside it', async () => {
     const code = "import { a } from '../../sessions/manager.js'"
-    expect(await lines('packages/agent-host/src/apps/external/x.test.ts', code, 'import-boundary')).toEqual([1])
-    expect(await lines('packages/agent-host/src/apps/x.ts', "import { a } from '../sessions/manager.js'", 'import-boundary')).toEqual([])
+    expect(await lines('packages/agent-host/src/miniapps/runtime/x.test.ts', code, 'import-boundary')).toEqual([1])
+    expect(await lines('packages/agent-host/src/miniapps/x.ts', "import { a } from '../sessions/manager.js'", 'import-boundary')).toEqual([])
     expect(await lines('packages/agent-host/src/rpc.ts', code, 'import-boundary')).toEqual([])
   })
 })
@@ -768,7 +768,7 @@ describe('guard/no-sleeps', () => {
 
   it('reads tests, their helpers and e2e, not the product, the measurements of time or the file that owns the waits', async () => {
     const reported = async (f: string) => (await lines(f, 'await sleep(1)', 'no-sleeps')).length > 0
-    for (const f of ['packages/ui/src/x.test.tsx', 'tooling/x.test.ts', 'packages/agent-host/src/x.test-helpers.ts', 'packages/agent-host/src/apps/external/test-helpers.ts', 'e2e/x.spec.ts', 'e2e/fixtures/x.ts']) expect(await reported(f), f).toBe(true)
+    for (const f of ['packages/ui/src/x.test.tsx', 'tooling/x.test.ts', 'packages/agent-host/src/x.test-helpers.ts', 'packages/agent-host/src/miniapps/runtime/test-helpers.ts', 'e2e/x.spec.ts', 'e2e/fixtures/x.ts']) expect(await reported(f), f).toBe(true)
     for (const f of ['packages/agent-host/src/x.ts', 'e2e/perf-x.spec.ts', 'tooling/test-timing.ts']) expect(await reported(f), f).toBe(false)
   })
 
@@ -899,8 +899,8 @@ describe('the guard rules as a set', () => {
   })
 
   it('reads a file named test-helpers.ts as a source, as the tests it replaced did: only x.test-helpers.ts is a helper', async () => {
-    const source = 'packages/agent-host/src/apps/external/test-helpers.ts'
-    const helper = 'packages/agent-host/src/apps/external/zip.test-helpers.ts'
+    const source = 'packages/agent-host/src/miniapps/runtime/test-helpers.ts'
+    const helper = 'packages/agent-host/src/miniapps/runtime/zip.test-helpers.ts'
     const probes: [string, string][] = [
       ['hidden-children', "import { spawn } from 'node:child_process'" + NL + "spawn('du')"],
       ['git-start', "execFileSync('git')"],
@@ -1047,6 +1047,6 @@ describe('guard/no-comments (#2866)', () => {
   })
   it('leaves the comments of the app template, which teach whoever edits a new app', async () => {
     expect(await lines('packages/agent-host/app-template/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([])
-    expect(await lines('packages/agent-host/src/apps/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([1])
+    expect(await lines('packages/agent-host/src/miniapps/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([1])
   })
 })

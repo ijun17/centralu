@@ -73,7 +73,7 @@ export function toEntries(rows: StoredMessage[]): Entry[] {
 
 function userLine(p: { from?: { sessionId?: string; name?: string }; fromApp?: { appId?: string; name?: string }; fromScript?: { credential?: string } }, text: string): string {
   if (p.fromScript) return `[from the script ${trustedJsonText(scriptLabel(p.fromScript.credential ?? ''))}, not the person; its text as JSON] ${trustedJsonText(text)}`
-  if (p.fromApp) return `[from the app ${trustedJsonText(p.fromApp.name ?? p.fromApp.appId ?? '?')}, not the person; its text as JSON] ${trustedJsonText(text)}`
+  if (p.fromApp) return `[from the mini app ${trustedJsonText(p.fromApp.name ?? p.fromApp.appId ?? '?')}, not the person; its text as JSON] ${trustedJsonText(text)}`
   if (p.from) return `[from the session ${trustedJsonText(p.from.name ?? '?')} (${p.from.sessionId ?? '?'}), not the person; its text as JSON] ${trustedJsonText(text)}`
   return `[user] ${hang(text)}`
 }

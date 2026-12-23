@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
-import { inboxRows } from '../fixtures/control.js'
+import { inboxRows, projectIdOf } from '../fixtures/control.js'
 import { seedSshConfig } from '../fixtures/ssh-hosts.js'
 import { uxPending, uxTask } from './task.js'
 
@@ -110,7 +110,7 @@ uxTask({
   path: 'mouse',
   access: 'discoverable',
   notes: [
-    'Through the waiting list (the top-bar count), the way the app points to it when the session is not in sight',
+    'Through the waiting list (the top-bar count), the way Centralu points to it when the session is not in sight',
     "Allow on the row, under the command it asks to run (#543): the session is not opened",
   ],
   start: demo,
@@ -338,20 +338,21 @@ uxTask({
   budget: { operators: 12, M: 2, H: 2, seconds: 6.5 },
 })
 
-const NOTES = 'box:_user/notes'
+const notesRow = async (page: Page) => page.getByTestId(`app-row-${await projectIdOf(page, 'api')}/notes`)
 
 async function linkedMachine(page: Page): Promise<void> {
   await demo(page)
   await page.evaluate(async () => {
     const mock = (window as any).__mock
     await mock.machines.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
+    const project = await (window as any).__store.getState().addProject('/home/me/api', 'box')
     mock.setExternalApps([
       ...mock.externalAppList,
       {
         appId: 'notes',
-        projectId: null,
+        projectId: project.id,
         machine: 'box',
-        dir: '/home/me/.centralu/apps/notes',
+        dir: '/home/me/api/.centralu/apps/notes',
         name: 'Notes',
         version: '0.1.0',
         description: null,
@@ -363,23 +364,24 @@ async function linkedMachine(page: Page): Promise<void> {
       },
     ])
   })
-  await expect(page.getByTestId(`app-row-${NOTES}`)).toBeVisible()
+  await expect(await notesRow(page)).toBeVisible()
 }
 
 const openedNotes = async (page: Page) => {
-  await expect(page.getByTestId(`pinned-app-${NOTES}`)).toBeVisible()
-  expect(await page.evaluate(() => (window as any).__mock.openedViews)).toContainEqual({ appId: 'notes', projectId: null, machine: 'box' })
+  const projectId = await projectIdOf(page, 'api')
+  await expect(page.getByTestId(`pinned-app-${projectId}/notes`)).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__mock.openedViews)).toContainEqual({ appId: 'notes', projectId })
 }
 
 uxTask({
   id: 'open-remote-app.mouse',
-  task: "Open an app that lives on another machine",
+  task: "Open a mini app that lives on another machine",
   path: 'mouse',
   access: 'discoverable',
   start: linkedMachine,
-  notes: ["Pressing the app's name; the machine badge beside it opens Settings → Machines"],
+  notes: ["Pressing the mini app's name, under its project; the machine badge beside the project opens Settings → Machines"],
   run: async (u, page) => {
-    await u.click(page.getByTestId(`app-row-${NOTES}`).locator('.truncate').first())
+    await u.click((await notesRow(page)).locator('.truncate').first(), { label: 'app row "Notes"' })
   },
   goal: openedNotes,
   budget: { operators: 5, M: 1, H: 1, seconds: 3.3 },
@@ -387,16 +389,16 @@ uxTask({
 
 uxTask({
   id: 'open-remote-app.palette',
-  task: 'Open an app that lives on another machine',
+  task: 'Open a mini app that lives on another machine',
   path: 'keyboard',
   access: 'shortcut',
-  notes: ["⌘K / Ctrl+K and the app's name: the palette lists apps (#529)"],
+  notes: ["⌘K / Ctrl+K and the mini app's name: the palette lists mini apps (#529)"],
   start: linkedMachine,
   run: async (u, page) => {
     await u.press('ControlOrMeta+k')
     await u.until('the palette', () => expect(page.getByTestId('palette-input')).toBeFocused())
     await u.type('notes')
-    await u.until('the app', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
+    await u.until('the mini app', () => expect(page.getByTestId('palette-item-app')).toBeVisible())
     await u.press('Enter', { among: page.locator('[data-testid^="palette-item-"]') })
   },
   goal: openedNotes,

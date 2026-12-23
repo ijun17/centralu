@@ -65,7 +65,7 @@ const { values } = parseArgs({
 })
 
 if (values['without-user-settings'] && launch.startedBy !== null) {
-  console.error('[agent-host] --without-user-settings is for a host a script starts, not the app, the keeper or serve')
+  console.error('[agent-host] --without-user-settings is for a host a script starts, not the desktop app, the keeper or serve')
   process.exit(1)
 }
 
@@ -270,7 +270,10 @@ const { links, server, elevation } = link(host, assembleDeps, {
   systemEnding: systemEndingTold,
 })
 screens.open((f) => server.pushTerminal(f))
-events.open((e) => server.broadcast(e))
+events.open((e) => {
+  server.broadcast(e)
+  apps.resources.heard(e)
+})
 
 let stopActivity: () => void = () => {}
 const shutdown = new Shutdown({
@@ -329,8 +332,7 @@ hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
 setTimeout(() => {
-  apps.adoption.run().catch((e: Error) => console.error(`[apps] moving user-folder apps into projects failed: ${e.message}`))
-  apps.adoption.watch()
+  apps.adoption.run().catch((e: Error) => console.error(`[mini apps] moving user-folder mini apps into projects failed: ${e.message}`))
 }, 0)
 setTimeout(() => {
   hostMailbox.afterReady()

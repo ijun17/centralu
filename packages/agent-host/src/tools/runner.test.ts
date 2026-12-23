@@ -10,9 +10,9 @@ import { SESSIONS_TOOL } from './sessions-tool.js'
 import { ASSISTANT, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
 describe('the tools a role is served', () => {
-  it('gives every session mail, sessions and app, and the Assistant the centralu tool too', () => {
-    expect(servedTools('session').map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
-    expect(servedTools('assistant').map((t) => t.name)).toEqual(['mail', 'sessions', 'app', 'centralu'])
+  it('gives every session mail, sessions and miniapp, and the Assistant the centralu tool too', () => {
+    expect(servedTools('session').map((t) => t.name)).toEqual(['mail', 'sessions', 'miniapp'])
+    expect(servedTools('assistant').map((t) => t.name)).toEqual(['mail', 'sessions', 'miniapp', 'centralu'])
   })
 
   it('serves no $schema line and lists help among the actions', () => {
@@ -41,13 +41,31 @@ describe('a call', () => {
   it('refuses a tool the role is not served, naming the ones it has: centralu is the Assistant\'s alone, every command of it', async () => {
     for (const action of ['update_centralu', 'create_project', 'set_project_trust']) {
       const r = await call(PARENT, 'centralu', { action, args: { name: 'x', project: 'p' } })
-      expect(r, action).toMatchObject({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.' })
+      expect(r, action).toMatchObject({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.' })
       expect(r.calls, action).toEqual([])
     }
   })
 
   it('refuses an old tool’s name the same way: old names simply fail', async () => {
     expect((await call(ASSISTANT, 'read_session', {})).isError).toBe(true)
+  })
+
+  it.each(['app', 'miniapp'].flatMap((tool) => [{ app: 'notes' }, '{"app":"notes"}', { app: 'notes', miniapp: ' ' }, { app: 'notes', miniapp: null }, { app: 'other', miniapp: 'notes' }].map((args) => ({ tool, args }))))(
+    'takes the old argument `app` where `miniapp` names none, under the old and the new tool name, and never lists the old one: $tool $args',
+    async ({ tool, args }) => {
+      const checked: unknown[] = []
+      const ctx = contextFor(PARENT, world(), { apps: { check: async (...a: unknown[]) => (checked.push(a), { ok: false as const, text: 'gone' }) } })
+      expect(await runTool(ctx, tool, { action: 'check', args })).toEqual(await runTool(ctx, 'miniapp', { action: 'check', args: { miniapp: 'notes' } }))
+      expect(checked).toEqual([[PARENT, 'notes'], [PARENT, 'notes']])
+      expect(servedTools('assistant').map((t) => t.name)).not.toContain('app')
+    },
+  )
+
+  it.each([{ app: 5 }, { app: ['notes'] }, { miniapp: 5 }])('refuses %j, where the name is not text, and checks no other mini app', async (args) => {
+    const r = await call(PARENT, 'miniapp', { action: 'check', args })
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/^Wrong arguments for miniapp check: miniapp: /)
+    expect(r.calls).toEqual([])
   })
 
   it('takes args as JSON text and as an object alike', async () => {
@@ -92,7 +110,7 @@ describe('a call', () => {
 })
 
 describe('every action’s made example', () => {
-  const specs = [['mail', MAIL_TOOL.actions], ['sessions', SESSIONS_TOOL.actions], ['app', APP_TOOL.actions], ['centralu', COMMANDS]] as const
+  const specs = [['mail', MAIL_TOOL.actions], ['sessions', SESSIONS_TOOL.actions], ['miniapp', APP_TOOL.actions], ['centralu', COMMANDS]] as const
   const made = specs.flatMap(([tool, actions]) => actions.filter((a) => !a.example && !a.args.safeParse({}).success).map((a) => [tool, a.name, a] as const))
   it.each(made)('%s %s gives every required argument', (tool, _name, a) => {
     const example = /Example: \w+\(action="[^"]+"(?:, args=\{(.*)\})?\)$/.exec(usage(tool, a))

@@ -18,9 +18,10 @@ type AppInfo = {
   warnings: string[]
   root?: boolean
   machine?: string
-  uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string }
+  uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string; hooks?: Record<string, string> }
   shared?: boolean
   busy?: string
+  icon?: { mime: string; data: string }
 }
 
 function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
@@ -63,31 +64,32 @@ async function openAppsSettings(page: Page) {
 test('the settings app list: every app shows in one list, and status and reason follow the broadcast', async ({ page }) => {
   await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
+  const beta = await addProject(page, '/tmp/beta')
   await openAppsSettings(page)
   await expect(page.getByTestId('settings-apps-empty')).toBeVisible()
 
   await setApps(page, [
     app('notes', pid, { status: 'running' }),
-    app('broken', pid, { name: null, status: 'invalid', error: 'centralu.app.json is not JSON' }),
-    app('timer', null),
+    app('broken', pid, { name: null, status: 'invalid', error: 'centralu.miniapp.json is not JSON' }),
+    app('timer', beta),
   ])
 
   await expect(page.locator('[data-testid^="app-toggle-"]')).toHaveCount(0)
   await expect(page.getByTestId('settings-apps-empty')).toHaveCount(0)
   const list = page.getByTestId('settings-external-apps')
   await expect(list).toContainText('alpha')
-  await expect(list).toContainText('Other apps')
+  await expect(list).toContainText('beta')
   const notes = page.getByTestId(`external-app-${pid}/notes`)
   await expect(notes).toHaveAttribute('data-status', 'running')
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
   const broken = page.getByTestId(`external-app-${pid}/broken`)
   await expect(broken.getByTestId('external-app-status')).toHaveText('Invalid')
-  await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.app.json is not JSON')
-  await expect(page.getByTestId('external-app-_user/timer')).toBeVisible()
+  await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.miniapp.json is not JSON')
+  await expect(page.getByTestId(`external-app-${beta}/timer`)).toBeVisible()
 
   await setApps(page, [
     app('notes', pid, { status: 'failed', error: 'exited before it was ready (code 3)' }),
-    app('timer', null),
+    app('timer', beta),
   ])
   await expect(notes.getByTestId('external-app-status')).toHaveText('Failed')
   await expect(notes.getByTestId('external-app-reason')).toHaveText('exited before it was ready (code 3)')
@@ -101,7 +103,7 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
   const pid = await addProject(page, '/tmp/alpha')
   const ask = page.getByTestId('trust-ask-alpha')
   await expect(ask).toBeVisible()
-  await expect(ask).toContainText("Trusting lets this project's sessions start, with its settings, and its apps run")
+  await expect(ask).toContainText("Trusting lets this project's sessions start, with its settings, and its mini apps run")
 
   await page.getByTestId('trust-ask-no-alpha').click()
   await expect(ask).toHaveCount(0)
@@ -140,7 +142,7 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
 
   const row = page.getByTestId(`external-app-${pid}/notes`)
   await expect(row.getByTestId('external-app-status')).toHaveText('Not trusted')
-  await expect(row.getByTestId('external-app-reason')).toHaveText("This project isn't trusted, so its apps don't run.")
+  await expect(row.getByTestId('external-app-reason')).toHaveText("This project isn't trusted, so its mini apps don't run.")
   await row.getByTestId('external-app-trust').click()
   const card = row.getByTestId('external-app-trust-card')
   await expect(card.getByTestId(`external-app-trust-card-app-${pid}/notes`)).toContainText('App notes')
@@ -151,25 +153,15 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
   await expect(row.getByTestId('external-app-trust')).toHaveCount(0)
 })
 
-test('a user-folder app is removed from the list after asking once — cancelling sends nothing, and a project app has no remove option', async ({ page }) => {
+test("a mini app's row draws the image its manifest names, and the generic icon for one the window cannot read", async ({ page }) => {
   await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
-  await setApps(page, [app('notes', pid), app('github-mcp', null, { name: 'github-mcp', home: null, description: 'Approved MCP server' })])
-  await openAppsSettings(page)
-  const removed = () => page.evaluate(() => (window as any).__mock.removedApps as string[])
-
-  await expect(page.getByTestId(`external-app-${pid}/notes`).getByTestId('external-app-remove')).toHaveCount(0)
-  const row = page.getByTestId('external-app-_user/github-mcp')
-  await row.getByTestId('external-app-remove').click()
-  await expect(row.getByTestId('external-app-remove-confirm')).toContainText('Its folder is set aside, not deleted')
-  await row.getByTestId('external-app-remove-cancel').click()
-  await expect(row.getByTestId('external-app-remove-confirm')).toHaveCount(0)
-  expect(await removed()).toEqual([])
-
-  await row.getByTestId('external-app-remove').click()
-  await row.getByTestId('external-app-remove-yes').click()
-  await expect.poll(removed).toEqual(['github-mcp'])
-  await expect(row).toHaveCount(0)
+  const icon = (data: string) => ({ icon: { mime: 'image/png', data } })
+  const readable = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8z8Dwn4EIwESMolGFtFEIAJ2yAhH+Iz4jAAAAAElFTkSuQmCC'
+  await setApps(page, [app('drawn', pid, icon(readable)), app('broken', pid, icon('iVBORw0KGgo='))])
+  await expect(page.getByTestId(`app-row-${pid}/drawn`).getByTestId('miniapp-icon')).toBeVisible()
+  await expect(page.getByTestId(`app-row-${pid}/broken`)).toBeVisible()
+  await expect(page.getByTestId(`app-row-${pid}/broken`).getByTestId('miniapp-icon')).toHaveCount(0)
 })
 
 test.describe('pinned views', () => {
@@ -344,7 +336,7 @@ test.describe('pinned views', () => {
     await setApps(page, [app('headless', pid, { home: null, description: 'Only tools for agents.' })])
     await page.getByTestId(`app-row-${pid}/headless`).click()
     const empty = page.getByTestId(`pinned-app-${pid}/headless`).getByTestId('pinned-no-screen')
-    await expect(empty).toContainText('This app has no screen.')
+    await expect(empty).toContainText('This mini app has no screen.')
     await expect(empty).toContainText('Only tools for agents.')
     expect(await opened(page)).toEqual([])
   })
@@ -380,7 +372,7 @@ test.describe('pinned views', () => {
     await row.click()
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     const blocked = pinned.getByTestId('pinned-untrusted')
-    await expect(blocked).toContainText("This project isn't trusted, so its apps don't run.")
+    await expect(blocked).toContainText("This project isn't trusted, so its mini apps don't run.")
     expect(await opened(page)).toEqual([])
 
     await blocked.getByTestId('pinned-trust').click()
@@ -476,7 +468,7 @@ test.describe('pinned views', () => {
     await page.getByTestId(`app-row-${pid}/slider`).click()
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     const failed = pinned.getByTestId('pinned-failed')
-    await expect(failed).toContainText('This app stopped after failing repeatedly.')
+    await expect(failed).toContainText('This mini app stopped after failing repeatedly.')
     await expect(failed.getByTestId('pinned-reason')).toContainText('fixture: cannot open the thing it needs')
     expect(await opened(page)).toEqual([])
 
@@ -496,7 +488,7 @@ test.describe('pinned views', () => {
 
     await setApps(page, [app('slider', pid, { status: 'crashed', error: 'exited (code 7)' })])
     const banner = pinned.getByTestId('pinned-crashed')
-    await expect(banner).toContainText('This app stopped.')
+    await expect(banner).toContainText('This mini app stopped.')
     await expect(banner.getByTestId('pinned-reason')).toHaveText('exited (code 7)')
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     await expect(page.getByTestId(`app-row-${pid}/slider`).getByTestId('app-row-hint')).toHaveText('crashed')
@@ -566,7 +558,7 @@ test.describe('pinned views', () => {
     await expect(rows).toHaveCount(4)
     await expect(rows.getByTestId('run-tool')).toHaveText(['agent_only', 'crash', 'set_interval', 'home'])
     await expect(rows.getByTestId('run-status')).toHaveText(['refused', 'failed', 'ok', 'ok'])
-    await expect(rows.getByTestId('run-caller')).toHaveText(['View', `Session · ${session.name}`, 'App', 'View'])
+    await expect(rows.getByTestId('run-caller')).toHaveText(['View', `Session · ${session.name}`, 'Mini app', 'View'])
     await expect(rows.getByTestId('run-duration')).toHaveText(['0ms', '5ms', '1.5s', '42ms'])
     await expect(rows.nth(0).getByTestId('run-time')).toHaveAttribute('datetime', new Date(t0).toISOString())
     await expect(rows.nth(0)).toHaveAttribute('data-failed', 'true')
@@ -603,7 +595,7 @@ test.describe('pinned views', () => {
     })
     const chain = (agent: Record<string, unknown>) => [
       mk('ask', 'slider', 'broker', 'run_agent', 'r1', t0 + 300, agent),
-      mk('h-ask', 'helper', 'broker', 'host_data', 'h1', t0 + 250, { status: 'rejected', error: 'host_data refused: "git.status" is not in this app\'s "uses.host"' }),
+      mk('h-ask', 'helper', 'broker', 'host_data', 'h1', t0 + 250, { status: 'rejected', error: 'host_data refused: "git.status" is not in this mini app\'s "uses.host"' }),
       mk('h1', 'helper', 'tool', 'lookup', 'r1', t0 + 200),
       mk('r1', 'slider', 'tool', 'summarize', null, t0 + 100),
     ]
@@ -614,7 +606,7 @@ test.describe('pinned views', () => {
     await pinned.getByTestId('pinned-runs-toggle').click()
     const rows = pinned.getByTestId('runs-panel').getByTestId('run-row')
     await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'App helper · lookup', 'host_data', 'run_agent'])
-    await expect(rows.getByTestId('run-caller')).toHaveText(['View', 'App', 'Asked by App helper', 'Asked by App slider'])
+    await expect(rows.getByTestId('run-caller')).toHaveText(['View', 'Mini app', 'Asked by App helper', 'Asked by App slider'])
     expect(await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-depth'), e.getAttribute('data-kind')]))).toEqual([
       ['0', 'tool'],
       ['1', 'tool'],
@@ -728,28 +720,17 @@ test.describe('pinned views', () => {
     await expect(pinned).toBeVisible()
   })
 
-  test('a user-folder app still listed (a linked machine on an older build, #1141) stands under Other apps, outside any project', async ({ page }) => {
-    await addProject(page, '/tmp/alpha')
-    await expect(page.getByTestId('user-apps')).toHaveCount(0)
-    await setApps(page, [app('timer', null, { name: 'Timer' })])
-    const group = page.getByTestId('user-apps')
-    await expect(group).toContainText('Other apps')
-    await expect(group.getByRole('button', { name: /New app|Import/ })).toHaveCount(0)
-    await group.getByTestId('app-row-_user/timer').click()
-    const pinned = page.getByTestId('pinned-app-_user/timer')
-    await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
-    expect(await opened(page)).toEqual([{ appId: 'timer', projectId: null }])
+  test('a mini app outside any project, as a linked machine on an older build may still list one, stands nowhere', async ({ page }) => {
+    const pid = await addProject(page, '/tmp/alpha')
+    await setApps(page, [app('timer', null, { name: 'Timer', machine: 'm1' }), app('slider', pid, { name: 'Slider' })])
+    await expect(page.getByTestId(`app-row-${pid}/slider`)).toBeVisible()
+    await expect(page.getByTestId('sidebar')).not.toContainText('Timer')
+    await openAppsSettings(page)
+    await expect(page.getByTestId(`external-app-${pid}/slider`)).toBeVisible()
+    await expect(page.getByTestId('settings-external-apps')).not.toContainText('Timer')
   })
 
-  test("a linked machine's user-folder app dropped on the Grid button stands on the grid with its machine (#1143 U5)", async ({ page }) => {
-    await addProject(page, '/tmp/alpha')
-    await setApps(page, [app('timer', null, { name: 'Timer', machine: 'm1' })])
-    await page.dragAndDrop('[data-testid="app-row-m1:_user/timer"]', '[data-testid="grid-button"]', { sourcePosition: { x: 24, y: 10 } })
-    await expect(page.getByTestId('grid')).toBeVisible()
-    expect(await page.evaluate(() => (window as any).__store.getState().gridPanels)).toEqual([{ kind: 'app', projectId: null, appId: 'timer', machine: 'm1' }])
-  })
-
-  test("a root add-on's project is its add-on (#2880): its name and icon open it, the icon right after the name, no \"Open as app\" and no project screen; an ordinary project's name opens its screen", async ({ page }) => {
+  test("a root mini app's project is its mini app (#2880): its name and icon open it, the icon right after the name, no \"Open as app\" and no project screen; an ordinary project's name opens its screen", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [
       app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true }),
@@ -765,7 +746,7 @@ test.describe('pinned views', () => {
     const icon = (await mark.boundingBox())!
     expect(icon.x).toBeGreaterThanOrEqual(text.x + text.width)
     expect(icon.x - (text.x + text.width)).toBeLessThan(12)
-    await expect(name).toHaveAttribute('aria-label', 'board — open the app')
+    await expect(name).toHaveAttribute('aria-label', 'board — open the mini app')
     await name.hover()
     await expect(page.getByTestId('project-detail-board')).toBeVisible()
     await expect(page.getByTestId('project-app-status-board')).toHaveCount(0)
@@ -783,25 +764,25 @@ test.describe('pinned views', () => {
 
     await block.getByTestId('project-menu-board').click()
     await expect(page.getByTestId('new-session-board')).toBeVisible()
-    await expect(page.getByTestId('project-menu-open-board')).not.toContainText('Open as app')
+    await expect(page.getByTestId('project-menu-open-board')).not.toContainText('Open as mini app')
     await page.keyboard.press('Escape')
     await addProject(page, '/tmp/plain')
     await expect(page.getByTestId('project-app-mark-plain')).toHaveCount(0)
     await page.getByTestId('project-header-plain').click()
     await expect(page.getByTestId('project-view-name')).toHaveText('plain')
     await page.getByTestId('project-menu-plain').click()
-    await expect(page.getByTestId('project-menu-open-plain')).not.toContainText('Open as app')
+    await expect(page.getByTestId('project-menu-open-plain')).not.toContainText('Open as mini app')
     await page.keyboard.press('Escape')
   })
 
-  test("no path shows a root add-on's project screen (#2880): a manifest appearing, back and forward, the palette", async ({ page }) => {
+  test("no path shows a root mini app's project screen (#2880): a manifest appearing, back and forward, the palette", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await addProject(page, '/tmp/plain')
     const board = app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true })
     const pinned = page.getByTestId(`pinned-app-${pid}/timer`)
     const projectScreenOfBoard = page.getByTestId('project-view-name').getByText('board', { exact: true })
 
-    await test.step('a manifest appearing under its open project screen shows the add-on', async () => {
+    await test.step('a manifest appearing under its open project screen shows the mini app', async () => {
       await page.getByTestId('project-header-board').click()
       await expect(page.getByTestId('project-view-name')).toHaveText('board')
       await setApps(page, [board])
@@ -809,7 +790,7 @@ test.describe('pinned views', () => {
       await expect(page.getByTestId('project-view')).toHaveCount(0)
     })
 
-    await test.step('back and forward over a history entry of its project screen land on the add-on', async () => {
+    await test.step('back and forward over a history entry of its project screen land on the mini app', async () => {
       await page.getByTestId('project-header-plain').click()
       await expect(page.getByTestId('project-view-name')).toHaveText('plain')
       for (const _ of [1, 2]) {
@@ -833,14 +814,14 @@ test.describe('pinned views', () => {
 
   })
 
-  test("a root add-on's focused session leaving shows the add-on, and closing the add-on lands on the Assistant (#2880)", async ({ page }) => {
+  test("a root mini app's focused session leaving shows the mini app, and closing the mini app lands on the Assistant (#2880)", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true })])
     const pinned = page.getByTestId(`pinned-app-${pid}/timer`)
     const projectScreenOfBoard = page.getByTestId('project-view-name').getByText('board', { exact: true })
     const view = () => page.evaluate(() => (window as any).__store.getState().view)
 
-    await test.step('its focused session leaving shows the add-on', async () => {
+    await test.step('its focused session leaving shows the mini app', async () => {
       const id = await startSession(page, 'board')
       await expect(page.getByTestId('session-view')).toBeVisible()
       await expect(page.getByTestId('evidence-project')).toHaveCount(0)
@@ -858,13 +839,13 @@ test.describe('pinned views', () => {
 
   test('a root app that cannot run says why on its mark, dimmed, and the manifest going takes the mark away', async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
-    await setApps(page, [app('board', pid, { name: 'Board', dir: '/tmp/board', root: true, status: 'invalid', error: 'centralu.app.json is not JSON' })])
+    await setApps(page, [app('board', pid, { name: 'Board', dir: '/tmp/board', root: true, status: 'invalid', error: 'centralu.miniapp.json is not JSON' })])
     const mark = page.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'invalid')
     await expect(mark).toHaveClass(/opacity-50/)
-    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the app — invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the mini app — invalid: centralu.miniapp.json is not JSON')
     await page.getByTestId('project-header-board').hover()
-    await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.miniapp.json is not JSON')
     await setApps(page, [])
     await expect(page.getByTestId('project-app-mark-board')).toHaveCount(0)
     await expect(page.getByTestId('project-board')).toBeVisible()
@@ -873,20 +854,23 @@ test.describe('pinned views', () => {
   test("the trust card lists the project's apps, root and inner alike, with what each may ask for; the menu's trust row opens it again", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [
-      app('board', pid, { name: 'Board', description: 'The team board\nwith more lines', dir: '/tmp/board', root: true, status: 'untrusted', trusted: false, uses: { agent: true, apps: ['notes'], host: ['sessions.list'] } }),
+      app('board', pid, { name: 'Board', description: 'The team board\nwith more lines', dir: '/tmp/board', root: true, status: 'untrusted', trusted: false, uses: { agent: true, apps: ['notes'], host: ['sessions.list'], hooks: { 'session.start': 'on_start', 'turn.start': 'on_turn', compact: 'on_compact' } } }),
       app('notes', pid, { name: 'Notes', description: 'Plain notes', status: 'untrusted', trusted: false }),
     ])
     const card = page.getByTestId('trust-ask-board')
-    await expect(card.getByTestId('trust-ask-apps-title-board')).toHaveText('Its 2 apps:')
+    await expect(card.getByTestId('trust-ask-apps-title-board')).toHaveText('Its 2 mini apps:')
     const board = card.getByTestId(`trust-ask-app-${pid}/board`)
     await expect(board).toContainText('Board')
     await expect(board.getByTestId('trust-card-app-description')).toHaveText('The team board\nwith more lines')
-    await expect(board.getByTestId('trust-ask-app-reach')).toHaveText('This project is this app: the Assistant and your other projects can use it.')
+    await expect(board.getByTestId('trust-ask-app-reach')).toHaveText('This project is this mini app: the Assistant and your other projects can use it.')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can run your default agent in a new session')
-    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can call other apps: notes')
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can call other mini apps: notes')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText("the names and states of its project's sessions (sessions.list)")
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText("Can add text to a session's start, and refuse a start an agent asks for")
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can read each message to an agent, and add text to it')
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can add text when a conversation is compacted')
     const notes = card.getByTestId(`trust-ask-app-${pid}/notes`)
-    await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Uses nothing beyond its own tools')
+    await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Asks for nothing beyond its own tools')
     await expect(notes.getByTestId('trust-ask-app-reach')).toHaveCount(0)
 
     await card.getByTestId('trust-ask-no-board').click()
@@ -912,7 +896,7 @@ test.describe('pinned views', () => {
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])
     await page.getByTestId('counter').click()
     const item = page.getByTestId(`mail-waiting-app-arrival:${pid}/timer`)
-    await expect(item).toContainText('Timer is a new app. Can run your default agent in a new session')
+    await expect(item).toContainText('Timer is a new mini app. Can run your default agent in a new session')
     await page.getByTestId(`inbox-open-app-arrival:${pid}/timer`).click()
     await expect(page.getByTestId(`pinned-app-${pid}/timer`)).toBeVisible()
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])

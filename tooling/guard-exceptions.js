@@ -44,13 +44,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/local-process-sweep.test.ts': 1,
     'packages/agent-host/src/adapters/local-process.test.ts': 2,
     'packages/agent-host/src/app-views.test.ts': 3,
-    'packages/agent-host/src/apps/external/app-process-sweep.test.ts': 2,
-    'packages/agent-host/src/apps/external/app-process.test.ts': 1,
-    'packages/agent-host/src/apps/external/app-template.test.ts': 2,
-    'packages/agent-host/src/apps/external/busy.test.ts': 2,
-    'packages/agent-host/src/apps/external/check.test.ts': 1,
-    'packages/agent-host/src/apps/external/reload.test.ts': 2,
-    'packages/agent-host/src/apps/inline-views.test.ts': 1,
     'packages/agent-host/src/dev-services/git-exec.test.ts': 1,
     'packages/agent-host/src/dev-services/process-tree.test-helpers.ts': 1,
     'packages/agent-host/src/drain.test.ts': 2,
@@ -63,6 +56,13 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/links/remote-client.test.ts': 3,
     'packages/agent-host/src/machines/hub-auto.test.ts': 1,
     'packages/agent-host/src/machines/ssh-config.test.ts': 1,
+    'packages/agent-host/src/miniapps/process/miniapp-process-sweep.test.ts': 2,
+    'packages/agent-host/src/miniapps/process/miniapp-process.test.ts': 1,
+    'packages/agent-host/src/miniapps/runtime/busy.test.ts': 2,
+    'packages/agent-host/src/miniapps/runtime/check.test.ts': 1,
+    'packages/agent-host/src/miniapps/runtime/miniapp-template.test.ts': 2,
+    'packages/agent-host/src/miniapps/runtime/reload.test.ts': 2,
+    'packages/agent-host/src/miniapps/views/inline-views.test.ts': 1,
     'packages/agent-host/src/os/kill-tree.test.ts': 3,
     'packages/agent-host/src/os/real.test.ts': 1,
     'packages/agent-host/src/preferences/themes.test.ts': 1,
@@ -209,7 +209,7 @@ export const EXCEPTIONS = {
       count: 1,
       reason: "the folded composer inside the pane's 1px border: the panel corner less the border, a calc on the token",
     },
-    'packages/ui/src/features/pinned-app/PinnedApps.tsx': {
+    'packages/ui/src/features/pinned-miniapp/PinnedMiniapps.tsx': {
       count: 1,
       reason: 'the same folded composer under a pinned app: the panel corner less the border, a calc on the token',
     },
@@ -268,7 +268,7 @@ export const EXCEPTIONS = {
       counts: { button: 1 },
       reason: "the search box of the top bar, a button shaped as a field",
     },
-    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
+    'packages/ui/src/features/pinned-miniapp/MessageAsk.tsx': {
       counts: { dialog: 1, popover: 1 },
       reason: {
         dialog: "a pinned app's question, asked inside its pane and not over the window",
@@ -343,8 +343,8 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/session/chat-rows/ToolCard.tsx': {
-      counts: { button: 1 },
-      reason: "the card's head, pressed anywhere to open the card",
+      counts: { button: 2 },
+      reason: "the card's head, pressed anywhere to open the card; where its title holds a file's link, the tool's name alone, since a button holds no button",
     },
     'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
       counts: { button: 2 },
@@ -429,7 +429,6 @@ export const ARCHIVE_ALLOWED = [
   { own: true, file: "platform\\/src\\/tauri\\/index\\.ts$", text: "^trash_path$", why: "the name of the shell command that moves a file to the OS bin" },
   { own: true, file: "platform/src/web/desktop-files.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
   { own: true, file: "agent-host/src/projects/workspace/project-files.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
-  { file: ".", text: "\\bapp-trash\\b", why: "the folder on disk where a removed app is kept" },
   { file: ".", text: "^(trash\\.\\w+|subagents\\.trash|messages\\.subagentTrashed)$", why: "protocol method names" },
   { file: "agent-host\\/src\\/dev-services\\/store\\/", text: "\\b(?:[a-z]\\.)?trash\\b(?=[),]| =| TEXT| FROM| (?:as|AS)\\b)|\\btrashed_at\\b|\\b(?:as|AS) trashed?\\b|^trash$|\\bsubagent_messages_trash\\b", why: "SQL on the `sessions.trash` and `subagent_messages.trashed_at` columns" },
   { own: true, file: "protocol\\/src\\/commands\\/files\\.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },

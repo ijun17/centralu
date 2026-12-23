@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
-import * as kit from '../../apps/external/test-helpers.js'
-import { SessionAppsHub } from '../../apps/apps.test-helpers.js'
-import type { AppSessionKey } from '../../apps/port.js'
-import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
+import * as kit from '../../miniapps/runtime/test-helpers.js'
+import { SessionAppsHub } from '../../miniapps/miniapps.test-helpers.js'
+import type { AppSessionKey } from '../../miniapps/port.js'
+import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from './no-git.test-helpers.js'
@@ -78,7 +78,7 @@ beforeEach(() => {
   w.plant('p1', 'notes')
   w.plant('p1', 'tasks')
   w.plant('p2', 'other')
-  w.plant('user', 'helper')
+  w.plant('itself', 'helper')
   w.rt.refresh()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })

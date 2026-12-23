@@ -381,7 +381,7 @@ test('A foreman left by the removed control app has no sidebar row and opens fro
   await expect.poll(() => page.evaluate((id) => !!(window as any).__store.getState().sessions[id], foremanId)).toBe(true)
 
   await expect(page.getByTestId('sidebar')).not.toContainText('Implement the skill')
-  await expect(page.getByTestId('sidebar')).not.toContainText('No app')
+  await expect(page.getByTestId('sidebar')).not.toContainText('No mini app')
 
   await page.keyboard.press('Meta+k')
   await page.getByTestId('palette-input').fill('Implement the skill')

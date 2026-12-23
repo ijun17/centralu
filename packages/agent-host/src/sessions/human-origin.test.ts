@@ -53,11 +53,11 @@ describe('nothing else is stamped', () => {
   it("a person's message with a line of Centralu's in front of it (the Assistant's one-time root apps notice)", async () => {
     const s = await session()
     const apps = (mgr as unknown as { apps: { rootAppsNotice(id: string): string | null } }).apps
-    const notice = vi.spyOn(apps, 'rootAppsNotice').mockReturnValueOnce('Your root apps are gone.')
+    const notice = vi.spyOn(apps, 'rootAppsNotice').mockReturnValueOnce('Your root mini apps are gone.')
     await rpc('agents.send', { sessionId: s.id, text: 'hello' })
     await rpc('agents.send', { sessionId: s.id, text: 'hello again' })
     expect(notice).toHaveBeenCalled()
-    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root apps are gone.\n\nhello', 'hello again'])
+    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root mini apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
   })
 

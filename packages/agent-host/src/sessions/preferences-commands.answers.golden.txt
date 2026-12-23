@@ -5,11 +5,11 @@
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -31,11 +31,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -57,11 +57,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light), "Evening /"blue/"" [evening-blue] (dark, a theme file)
 - Theme files (set_preferences themeFile writes one, deleteThemeFile removes one): "Evening /"blue/"" [evening-blue] (dark, 0 tokens)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -82,11 +82,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -108,11 +108,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -136,11 +136,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - Centralu does not set when agents compact; each agent's own settings decide
 Background
@@ -162,11 +162,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -227,7 +227,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 > centralu {"action":"set_preferences","args":{"bodyFont":" Inter ","codeFont":"JetBrains Mono","lineHeight":"relaxed"}}
 < Now: body font "Inter"; code font "JetBrains Mono"; line height relaxed.
 > centralu {"action":"set_preferences","args":{"bodyFont":"","codeFont":""}}
-< Now: body font the app's own; code font the app's own.
+< Now: body font Centralu's own; code font Centralu's own.
 
 ## set_preferences: appearance > refuses a font the window's own schema refuses (too long), and one with a hidden character, changing nothing
 > centralu {"action":"set_preferences","args":{"bodyFont":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
@@ -242,11 +242,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -268,11 +268,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): off; even while the app is focused: off; sound: off; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): off; even while Centralu is focused: off; sound: off; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -746,11 +746,11 @@ Not changed: Automatic updates: The person did not approve it, so it stays off. 
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -770,11 +770,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
 - Theme files: none (set_preferences themeFile writes one)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -1057,7 +1057,7 @@ Example: centralu(action="set_preferences")
 - sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
-- apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, forget_app_answer, propose_mcp_server
+- miniapps: list_miniapp_versions, restore_miniapp_version, restart_miniapp, check_miniapp, list_miniapp_runs, list_miniapp_errors, miniapp_usage, list_miniapp_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
 - reports: list_reports
@@ -1090,17 +1090,17 @@ Example: centralu(action="set_preferences")
 
 ## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and changes nothing
 > centralu {"action":"get_preferences","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > get_preferences {"textSize":1.25}
-<! No tool "get_preferences" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "get_preferences" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"set_preferences","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > set_preferences {"textSize":1.25}
-<! No tool "set_preferences" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "set_preferences" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"apply_agent_versions","args":{"textSize":1.25}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > apply_agent_versions {"textSize":1.25}
-<! No tool "apply_agent_versions" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "apply_agent_versions" in Centralu. The tools you have: mail, sessions, miniapp.
 
 ## theme files and the models for started agents (#1978) > writes a theme file as Settings does, and picks it in the same call
 > centralu {"action":"set_preferences","args":{"themeFile":{"name":"Dark Cool","base":"dark","tokens":{"surface-floor":"#101820","ink":"#dde6ee"}},"theme":"Dark Cool"}}
@@ -1130,11 +1130,11 @@ Now: theme "Dark Cool" [dark-cool] (the dark theme, shown now; mode dark).
 - Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light), "Mist" [mist] (light, a theme file)
 - Theme files (set_preferences themeFile writes one, deleteThemeFile removes one): "Mist" [mist] (light, 1 tokens)
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -1157,11 +1157,11 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
   ink: "#222222"
   Token keys to set: surface-floor, surface-side, surface-raised, surface-selected, surface-hover, surface-deck, surface-reading, surface-reading-raised, line, line-chrome, line-strong, line-panel, line-answering, line-bubble-mine, ink-signal, ink, ink-muted, ink-faint, mark-waiting, diff-add, diff-add-bg, diff-del, diff-del-bg, danger, danger-bg, focus, selection, scrim, scrim-thin, signal-glow, scrollbar-track, scrollbar-thumb, scrollbar-thumb-hover, scrollbar-size, scrollbar-thumb-inset, scrollbar-radius, keycap-top, keycap-bottom, keycap-border, term-bg, term-log-bg, term-fg, term-cursor, term-selection, term-black, term-red, term-green, term-yellow, term-blue, term-magenta, term-cyan, term-white, term-bright-black, term-bright-red, term-bright-green, term-bright-yellow, term-bright-blue, term-bright-magenta, term-bright-cyan, term-bright-white, shadow-popover, shadow-popover-up, shadow-dropdown, shadow-notice, shadow-modal, shadow-sticky, shadow-dock-raised, shadow-key, shadow-chip
 - Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: the app's own; code font: the app's own
+- Body font: Centralu's own; code font: Centralu's own
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while the app is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background

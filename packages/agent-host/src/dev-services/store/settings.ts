@@ -133,6 +133,10 @@ export class SettingsRecords {
     return this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(key)?.value ?? null
   }
 
+  settingKeys(prefix: string): string[] {
+    return this.db.prepare<unknown[], { key: string }>(`SELECT key FROM app_settings WHERE substr(key, 1, length(@prefix)) = @prefix`).all({ prefix }).map((r) => r.key)
+  }
+
   amountSetting(key: string): number | null {
     return storedAmount(this.appSetting(key))
   }

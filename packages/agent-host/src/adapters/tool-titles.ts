@@ -1,5 +1,5 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { CENTRALU_MCP_NAME } from './contract/tool-contract.js'
+import { miniappCommandName, miniappNamed, MINIAPP_TOOL, CENTRALU_MCP_NAME, OLD_MINIAPP_TOOL } from './contract/tool-contract.js'
 import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
 export function isCentraluTool(call: { name: string } | { server: string; tool: string }, tool: string): boolean {
@@ -30,7 +30,7 @@ const ACTION_LABELS: Record<string, Record<string, string>> = {
     find: 'Looked for sessions', read: 'Read a session', create_sub: 'Started a session', create: 'Started a session', start: 'Started a session',
     stop: 'Stopped a session', archive: 'Archived a session', compact: 'Asked to compact',
   },
-  app: { find: 'Looked for apps', guide: 'Read the app guide', check: 'Checked an app' },
+  [MINIAPP_TOOL]: { find: 'Looked for mini apps', guide: 'Read the mini app guide', check: 'Checked a mini app' },
 }
 
 const STARTS = new Set(['create_sub', 'create', 'start'])
@@ -67,24 +67,24 @@ const CENTRALU_LABELS: Record<string, string> = {
   agent_models: 'Listed the models of an agent CLI',
   project_git_status: 'Read the git state of a project',
   search_project_files: 'Searched the files of a project',
-  list_app_versions: 'Listed the versions of an app',
-  restore_app_version: 'Restored an app to a version',
-  restart_app: 'Restarted an app',
-  list_app_runs: 'Listed the runs of an app',
-  list_app_errors: 'Listed the errors of an app',
-  app_usage: 'Read the agent use of an app',
-  remove_app: 'Asked to remove an app',
+  list_miniapp_versions: 'Listed the versions of a mini app',
+  restore_miniapp_version: 'Restored a mini app to a version',
+  restart_miniapp: 'Restarted a mini app',
+  list_miniapp_runs: 'Listed the runs of a mini app',
+  list_miniapp_errors: 'Listed the errors of a mini app',
+  miniapp_usage: 'Read the agent use of a mini app',
   delete_archived: 'Asked to delete from the session archive for good',
   delete_all_archived: 'Asked to delete all archived sessions',
   propose_mcp_server: 'Proposed an MCP server',
   propose_skill: 'Proposed a skill',
 }
 
-export function centraluMark(server: string, tool: string, args: Record<string, unknown>): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } | null {
+export function centraluMark(server: string, called: string, args: Record<string, unknown>): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } | null {
+  const tool = miniappCommandName(called)
   const origin = centraluServer(server)
   if (!origin || origin.app) return null
   const action = trimmed(args.action)
-  if (tool === 'app' && action === 'call') return appMark(args)
+  if (tool === MINIAPP_TOOL && action === 'call') return appMark(args)
   const a = jsonObject(args.args)
   const sessionId = tool === 'mail' ? (action === 'send' ? sessionAddressed(trimmed(a.to)) : undefined) : tool === 'sessions' ? sessionAddressed(trimmed(a.sessionId)) : (trimmed(args.sessionId) ?? trimmed(a.sessionId))
   const base = { tool, ...(sessionId ? { sessionId } : {}) }
@@ -100,25 +100,25 @@ export function centraluMark(server: string, tool: string, args: Record<string, 
     const job = text(a.task)
     title = job && how ? `${job} (${how})` : job
   } else if (tool === 'sessions' && action === 'find') title = trimmed(a.words)
-  else if (tool === 'app' && action === 'find') title = trimmed(a.app) ?? trimmed(a.words)
-  else if (tool === 'app' && action === 'check') title = trimmed(a.app)
+  else if (tool === MINIAPP_TOOL && action === 'find') title = miniappNamed(a) ?? trimmed(a.words)
+  else if (tool === MINIAPP_TOOL && action === 'check') title = miniappNamed(a)
   else if (tool === 'update_centralu') title = action
   title ??= label
   return { centralu: { ...base, ...(label ? { label } : {}) }, ...(title ? { title } : {}) }
 }
 
 export function appCallOf(call: { name: string } | { server: string; tool: string }, input: unknown): { app: string; tool: string; args: Obj } | null {
-  if (!isCentraluTool(call, 'app')) return null
+  if (!isCentraluTool(call, MINIAPP_TOOL) && !isCentraluTool(call, OLD_MINIAPP_TOOL)) return null
   const outer = jsonObject(input)
   const a = jsonObject(outer.args)
-  const app = trimmed(a.app)
+  const app = miniappNamed(a)
   const tool = trimmed(a.tool)
   return outer.action === 'call' && app && tool ? { app, tool, args: jsonObject(a.input) } : null
 }
 
 function appMark(args: Obj): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } {
-  const call = appCallOf({ server: CENTRALU_MCP_NAME, tool: 'app' }, args)
-  if (!call) return { centralu: { tool: 'app', label: 'Called an app' } }
+  const call = appCallOf({ server: CENTRALU_MCP_NAME, tool: MINIAPP_TOOL }, args)
+  if (!call) return { centralu: { tool: MINIAPP_TOOL, label: 'Called a mini app' } }
   const shown = Object.keys(call.args).length ? firstLine(JSON.stringify(call.args), 160) : undefined
   return { centralu: { tool: call.tool, app: call.app }, ...(shown ? { title: shown } : {}) }
 }

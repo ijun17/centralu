@@ -4,7 +4,7 @@ import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { SessionStarts } from '../port.js'
-import type { ChildRunResult } from '../ports.js'
+import type { AskedStart, ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { ToolQueries } from '../tool-queries.js'
@@ -19,7 +19,7 @@ import type { SessionsModules } from '../other-modules.js'
 
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
 
-type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string }
+type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string } & AskedStart
 
 export type AgentStartFlowHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & { readonly startTexts: StartTexts }
 
@@ -109,6 +109,7 @@ export class AgentStartFlow {
       ...(unchecked ? { unchecked } : {}),
       ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
       ...(name ? { name } : {}),
+      ...(opts.startTexts ? { startTexts: opts.startTexts } : {}),
     }
     return this.createAgentChild(callerId, { id: project.id, name: project.name, path: project.path }, choice)
   }
@@ -140,6 +141,7 @@ export class AgentStartFlow {
         ...(effort ? { effort } : {}),
         permissionPreset: caller.permissionPreset,
         askedBy: callerId,
+        ...(choice.startTexts ? { startTexts: choice.startTexts } : {}),
         ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),
         ...(worktree ? { worktree: true, worktreeBranch: worktree.branch, ...(home && caller.worktree ? { worktreeBase: caller.worktree.branch } : {}) } : {}),
       })

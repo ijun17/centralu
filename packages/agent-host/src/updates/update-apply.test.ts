@@ -226,7 +226,7 @@ describe("a window's facts, judged by the button's rules (#665)", () => {
     })
     const older = await judged({ ready: true, relaunch: { ready: true, version: '0.0.5' }, windowVersion: '0.1.0' })
     expect(older).toMatchObject({ ticket: null, probe: { ready: false } })
-    expect(older.probe.ready === false && older.probe.error).toContain('The app on disk is 0.0.5, not newer than this window (0.1.0)')
+    expect(older.probe.ready === false && older.probe.error).toContain('The Centralu on disk is 0.0.5, not newer than this window (0.1.0)')
     const none = await judged({ ready: true, relaunch: null, windowVersion: '0.1.0' })
     expect(none.probe.ready === false && none.probe.error).toContain('A window that cannot relaunch itself answered')
   })

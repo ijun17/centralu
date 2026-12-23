@@ -15,7 +15,7 @@ const REMOTE_NODE_READ = [
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
   /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|relative-inside\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
   /^tooling\/(free-port|remove-tree)\.ts$/,
-  /^tooling\/pure-calls\.mjs$/,
+  /^tooling\/(pure-calls\.mjs|modules\.js)$/,
   ...HOST_TEST_INPUTS,
   /^docs\/(generated\/(method-rights|schema)\.md|theme\.schema\.json)$/,
   /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,
@@ -24,7 +24,7 @@ const REMOTE_NODE_READ = [
 const WINDOW = [/^packages\/(ui|core|platform)\//, /^apps\/web\//]
 const HOST_PRODUCT = [/^packages\/(agent-host|protocol|common)\//]
 const SCREEN_INPUTS = [
-  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|apps\/apps|machines\/machines|usage\/usage)\.test-helpers\.ts$/,
+  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|miniapps\/miniapps|machines\/machines|usage\/usage)\.test-helpers\.ts$/,
   /^tooling\/pure-calls\.mjs$/,
   /^apps\/desktop\/src\//,
   /^apps\/desktop\/src-tauri\/(tauri\.conf\.json|src\/traffic_lights\.rs)$/,

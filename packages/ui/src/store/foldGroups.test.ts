@@ -56,12 +56,13 @@ describe('foldGroupsHiding (#666)', () => {
 
 describe('deadFoldKeys (#666)', () => {
   const sessions = { live: {} }
-  const apps = new Set(['p/slider', '_user/tool'])
+  const apps = new Set(['p/slider'])
 
   it('names the folds of sessions and apps that are gone', () => {
     expect(deadFoldKeys(['session:live', 'session:gone', 'app:p/slider', 'app:p/gone', 'app:_user/tool'], sessions, apps)).toEqual([
       'session:gone',
       'app:p/gone',
+      'app:_user/tool',
     ])
   })
 

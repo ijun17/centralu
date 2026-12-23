@@ -1,7 +1,6 @@
 import type { AppArrival } from '@cc/core'
 import { errorMessage, DEFAULT_UI_PREFERENCES, parseUiPreferences, type SessionInfo } from '@cc/protocol/client'
 import type {
-  ExternalAppInfo,
   GridPanel,
   GridSpan,
   MachineInfo,
@@ -19,7 +18,7 @@ import type { WorkspaceSnapshot } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { sanitizeLayout } from './panelLayout.js'
 import { EMPTY_NAV } from './navHistory.js'
-import { isApp } from './appKeys.js'
+import { isApp, projectMiniappsOf, type ProjectMiniapp } from './appKeys.js'
 import { screenOf, showsIntro } from './screens.js'
 import {
   forgetSessions,
@@ -161,10 +160,9 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, se
   else if (savedView === 'report') get().openReport(null)
   else if (savedView === 'assistant' || savedView === 'orchestrator') void get().openAssistant()
   else if (savedView === 'app') {
-    const app = snap.focusedApp
-    if (app && get().externalApps.some((a) => isApp(a, app.projectId, app.appId, app.machine))) {
-      get().openApp(app.projectId, app.appId, { machine: app.machine })
-    } else screenBack = false
+    const app = get().externalApps.find((a) => isApp(a, snap.focusedApp?.projectId, snap.focusedApp?.appId ?? ''))
+    if (app) get().openApp(app.projectId, app.appId)
+    else screenBack = false
   }
   if (typeof snap.panelOpen === 'boolean') set({ panelOpen: snap.panelOpen })
   const savedLayout = (snap as { panelLayout?: unknown }).panelLayout
@@ -296,7 +294,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
-        platform.apps.list().catch(orEmpty('the app list', [] as ExternalAppInfo[])),
+        platform.apps.list().then(projectMiniappsOf).catch(orEmpty('the mini app list', [] as ProjectMiniapp[])),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
       ])

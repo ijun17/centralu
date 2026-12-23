@@ -59,7 +59,7 @@ export function useStickyUser({
       ? pinned.from
         ? pinned.from.name
         : pinned.fromApp
-          ? `${pinned.fromApp.name} app`
+          ? `${pinned.fromApp.name} mini app`
           : pinned.fromScript
             ? `script ${pinned.fromScript.credential}`
             : null

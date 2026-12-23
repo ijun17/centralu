@@ -2,11 +2,11 @@ import { appKeyOf, appPanelId, arrangePanels, gridSessionIds, sessionPanelId } f
 import { isOnScreen } from '../app/onscreen.js'
 import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
-import { reportKey, type ExternalAppInfo } from '@cc/protocol/client'
-import { gridAppViewKey, isApp } from './appKeys.js'
+import { reportKey } from '@cc/protocol/client'
+import { gridAppViewKey, isApp, type ProjectMiniapp } from './appKeys.js'
 
-export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ExternalAppInfo | undefined {
-  return projectId === null ? undefined : s.externalApps.find((a) => a.projectId === projectId && a.root === true)
+export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ProjectMiniapp | undefined {
+  return s.externalApps.find((a) => a.projectId === projectId && a.root === true)
 }
 
 export function projectScreenOf(
@@ -101,10 +101,10 @@ export function projectScreenAppKeys(
 
 export function gridScreenAppKeys(s: Pick<AppState, 'view' | 'gridPanels' | 'externalApps'>): string[] {
   if (s.view !== 'grid') return []
-  const listed = new Set(s.externalApps.map((a) => appKeyOf(a.projectId, a.appId, a.machine)))
+  const listed = new Set(s.externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
   return s.gridPanels.flatMap((p) =>
     p.kind === 'app' && listed.has(appKeyOf(p.projectId, p.appId, p.machine))
-      ? [gridAppViewKey(p.projectId, p.appId, p.machine)]
+      ? [gridAppViewKey(p.projectId, p.appId)]
       : [],
   )
 }
@@ -125,7 +125,7 @@ export function returnsToPanel(
   if (
     s.view !== 'app' ||
     !s.focusedApp ||
-    appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) !== key
+    appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) !== key
   )
     return false
   return projectScreenAppKeys({ ...s, view: 'focus' }).includes(key)
@@ -186,7 +186,6 @@ function screenUnder(
             kind: 'app',
             projectId: s.focusedApp.projectId,
             appId: s.focusedApp.appId,
-            ...(s.focusedApp.machine ? { machine: s.focusedApp.machine } : {}),
           }
         : null
     case 'focus': {
@@ -207,7 +206,7 @@ export function screenExists(
     case 'project':
       return !!s.projects[screen.id]
     case 'app':
-      return s.externalApps.some((a) => isApp(a, screen.projectId, screen.appId, screen.machine))
+      return s.externalApps.some((a) => isApp(a, screen.projectId, screen.appId))
     case 'report':
       return screen.id === null || !s.reports || s.reports.some((r) => reportKey(r) === screen.id)
     default:

@@ -14,7 +14,7 @@ import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
-import { hostLater, wireHost, type HostDeps } from './wire-host.js'
+import { hostLater, wireMiniapps, wireHost, type HostDeps } from './wire-host.js'
 
 export type AssembleDeps = {
   store: Store
@@ -59,8 +59,10 @@ export function assemble(deps: AssembleDeps) {
     push: deps.events,
     sessions: mgr.apps,
     projects: mgr.projects.registry,
+    data: mgr.appsModule.sessions,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
+  wireMiniapps(mgr, apps, late)
   const reports = mgr.appsModule.reports({
     dataRoot: deps.dataRoot,
     links: store.reportLinks,
@@ -143,8 +145,6 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     adapters: deps.adapters,
     services: {
       signIns: mgr.signIns,
-      settleDeletedProjects: () => apps.adoption.settle(),
-      deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
       themes: host.themes,
       reports: host.reports,
       terminals: host.terminals,
@@ -153,6 +153,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       sleeper: mgr.sleeper,
       commands: host.commandRuns,
       externalApps: apps.externalApps,
+      usedIn: apps.usedIn,
       views: apps.views,
       inlineViews: apps.inlineViews,
       machines: links,

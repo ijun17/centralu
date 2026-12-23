@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ExternalApps } from '../../apps/port.js'
+import type { ExternalApps } from '../../miniapps/port.js'
 import { AssistantProposals } from './assistant-proposals.js'
 import { listSetting } from '../../dev-services/store/settings.js'
 import type { Obj } from '../../kernel/json-value.js'
-import { proposedMcpServerNameError } from '../../apps/apps.test-helpers.js'
+import { proposedMcpServerNameError } from '../../miniapps/miniapps.test-helpers.js'
 
 function withRows(rows: Record<string, string>, changed: () => void = () => {}, apps?: Pick<ExternalApps, 'installRootApp' | 'list'>) {
   const access = {
@@ -176,7 +176,7 @@ describe('approved MCP servers of the old directory move into apps', () => {
     let refuse = new Set(['centralu'])
     const apps = {
       installRootApp: (a: { id: string }) => {
-        if (refuse.has(a.id)) throw new Error('not an app id')
+        if (refuse.has(a.id)) throw new Error('not a mini app id')
         installed.push(a.id)
       },
       list: () => [],

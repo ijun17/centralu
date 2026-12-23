@@ -46,9 +46,9 @@ export function ArchiveRuns({
   return (
     <div className="space-y-3" data-testid="trash-runs">
       <div className="px-1">
-        <h3 className="text-xs font-medium text-ink-muted">App agent runs</h3>
+        <h3 className="text-xs font-medium text-ink-muted">Mini app agent runs</h3>
         <p className="mt-0.5 text-xs leading-body text-ink-faint">
-          A session an app started for its request is deleted once the run ends cleanly; what it did is kept here for 30
+          A session a mini app started for its request is deleted once the run ends cleanly; what it did is kept here for 30
           days.
         </p>
       </div>
@@ -56,7 +56,7 @@ export function ArchiveRuns({
         <SettingsCard key={g.key} testId={`trash-runs-app-${g.key}`}>
           <div className="flex items-baseline gap-2 px-4 py-2.5">
             <span className="min-w-0 truncate text-sm text-ink">{g.name}</span>
-            <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{g.projectName ?? 'Your apps'}</span>
+            <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{g.projectName ?? 'Your mini apps'}</span>
             <span className="readout text-2xs text-ink-faint">
               {g.runs.length} {g.runs.length === 1 ? 'run' : 'runs'}
             </span>
@@ -71,7 +71,7 @@ export function ArchiveRuns({
           {confirming === g.key && (
             <div className="px-4 pb-3">
               <InlineConfirm
-                text={`Delete all ${g.runs.length} kept ${g.runs.length === 1 ? 'run' : 'runs'} of ${g.name} for good? Their requests, answers and conversations leave this machine; the app's run log keeps only their status and time. This cannot be undone.`}
+                text={`Delete all ${g.runs.length} kept ${g.runs.length === 1 ? 'run' : 'runs'} of ${g.name} for good? Their requests, answers and conversations leave this machine; the mini app's run log keeps only their status and time. This cannot be undone.`}
                 yesLabel="Delete for good"
                 tone="danger"
                 busy={busy}

@@ -171,7 +171,7 @@ export class Qualifier {
   }
 
   app(a: unknown): unknown {
-    return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), machine: this.machine } : a
+    return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), ...(Array.isArray(a.usedIn) ? { usedIn: a.usedIn.map((p: unknown) => this.maybeId(p)) } : {}), machine: this.machine } : a
   }
 
   report(r: unknown): unknown {

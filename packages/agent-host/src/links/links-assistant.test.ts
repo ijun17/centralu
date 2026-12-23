@@ -56,7 +56,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     if (o.wide) {
       seat(remoteStore, 'p-remote', APP1, 'app1', 'worker', null, { appId: 'notes' })
       seat(remoteStore, null, LOOSE, 'loose')
-      talk(remoteStore, APP1, [['notes', 'zebracrossing in an app agent']])
+      talk(remoteStore, APP1, [['notes', 'zebracrossing in a mini app agent']])
       talk(remoteStore, LOOSE, [['scratch', 'zebracrossing with no project']])
     }
     const remote = await remoteHost(0, remoteStore, { mail: true })

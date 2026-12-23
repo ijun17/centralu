@@ -16,7 +16,6 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 const { ChatRow } = await import('./ChatRow.jsx')
 const { AttachmentStrip } = await import('../attachments.jsx')
 const { AskedByRow } = await import('./delegation.jsx')
-const { CentraluCallDetail } = await import('./CentraluCall.jsx')
 
 beforeEach(() => {
   state = {}
@@ -63,7 +62,7 @@ describe('ChatRow: what the person sent', () => {
   it('names the app that wrote a message', () => {
     const { html, text } = row({ kind: 'user', seq: 1, text: 'Open #12', fromApp: { appId: 'board', projectId: 'p1', name: 'Board' } })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-from-app'])
-    expect(text).toBe('Board app Open #12')
+    expect(text).toBe('Board mini app Open #12')
     expect(html).toContain('bg-surface-raised')
     expect(html).not.toContain('border-dashed')
   })
@@ -204,27 +203,27 @@ describe('ChatRow: approvals and marks', () => {
 })
 
 describe('ChatRow: tool cards', () => {
-  it("shows only the tool's name in the header, collapsed, with neither its command nor its output", () => {
+  it("shows the tool and its title in the header, collapsed, with none of its output", () => {
     const { html, text } = row(tool({ result: 'one\ntwo\nthree\nfour\nfive\n\n' }))
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
     expect(html).toContain('aria-expanded="false"')
-    expect(text).toBe('Bash')
+    expect(text).toBe('Bash ls -la')
     expect(html).not.toContain('max-h-[3lh] overflow-hidden')
   })
 
   it('keeps a failure visible in the header while collapsed, and dashes the card', () => {
     const { html, text } = row(tool({ result: 'No such file', ok: false }))
-    expect(text).toBe('Bash failed')
+    expect(text).toBe('Bash ls -la failed')
     expect(html).toContain('border-dashed')
   })
 
   it('shows no live output on a closed card, only a running dot until the result is in', () => {
     const running = row(tool({ live: 'a\nb\nc\nd\n' }))
-    expect(testIds(running.html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(running.text).toBe('Bash')
+    expect(testIds(running.html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
+    expect(running.text).toBe('Bash ls -la')
     expect(running.html).toContain('aria-label="running"')
     const finished = row(tool({ live: 'a\nb\nc\nd\n', result: 'done' }))
-    expect(testIds(finished.html)).toEqual(['tool-card', 'tool-card-toggle'])
+    expect(testIds(finished.html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
     expect(finished.html).not.toContain('aria-label="running"')
   })
 
@@ -238,26 +237,55 @@ describe('ChatRow: tool cards', () => {
 
   it('draws a running card with no output as the header alone', () => {
     const { html, text } = row(tool())
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(text).toBe('Bash')
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
+    expect(text).toBe('Bash ls -la')
   })
 
-  it('keeps the file a call names out of the closed card: it is a line of the opened one', () => {
+  it.each([
+    ['Bash', 'npm run build', []],
+    ['Read', 'Read: /repo/src/a.ts', ['/repo/src/a.ts']],
+    ['Edit', 'Edit: /repo/src/a.ts', ['/repo/src/a.ts']],
+    ['Grep', 'Grep: boundaries', []],
+    ['WebSearch', 'playwright release notes', []],
+    ['mcp__browser__open', 'https://example.com', []],
+    ['run_terminal_command', 'git status', []],
+  ])('names what a closed %s card is about beside the tool', (name, title, paths) => {
+    const { html, text } = row(tool({ tool: name, title, paths }))
+    expect(html).toContain('aria-expanded="false"')
+    expect(text).toBe(`${name} ${title}`)
+  })
+
+  it('says the name once when the title is only the tool name', () => {
+    expect(row(tool({ tool: 'TodoWrite', title: 'TodoWrite' })).text).toBe('TodoWrite')
+  })
+
+  it('draws the file a call names as a link in the title, apart from the toggle (a button holds no button)', () => {
     const { html, text } = row(tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', paths: ['/repo/src/a.ts'] }))
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
-    expect(text).toBe('Read')
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title', 'file-link'])
+    expect(text).toBe('Read Read: /repo/src/a.ts')
+    expect(html).toMatch(/<button[^>]*data-testid="file-link"[^>]*>\/repo\/src\/a\.ts<\/button>/)
+    expect(html).not.toMatch(/data-testid="tool-card-toggle"[^>]*>(?:(?!<\/button>).)*file-link/s)
   })
 
-  it.each(['/repo/src/a.ts', `/repo/packages/${'deep/'.repeat(12)}a.ts`])('links the file an opened card names, however long its path: %s', (path) => {
-    const opened = render(<ChatRow item={tool({ tool: 'Read', title: `Read: ${path}`, paths: [path] })} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
-    expect(testIds(opened.html)).toContain('file-link')
-    expect(opened.text).toContain(`Read: ${path}`)
+  it('keeps a title whose file is outside the project, or that names none, as one toggle button', () => {
+    const outside = row(tool({ tool: 'Read', title: 'Read: /etc/hosts.conf', paths: ['/etc/hosts.conf'] }))
+    expect(testIds(outside.html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
+    expect(outside.text).toBe('Read Read: /etc/hosts.conf')
+    expect(testIds(row(tool({ tool: 'Read', title: 'Read: /repo/src/a.ts' })).html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title'])
+  })
+
+  it('shows a short title once in an opened card, and a long one in full under Input as well', () => {
+    const open = (title: string) => render(<ChatRow item={tool({ tool: 'Read', title, paths: [title.slice('Read: '.length)] })} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    expect(open('Read: /repo/src/a.ts').text).toBe('Read Read: /repo/src/a.ts')
+    const long = `Read: /repo/packages/${'deep/'.repeat(12)}a.ts`
+    expect(open(long).text).toBe(`Read ${long} Input ${long}`)
+    expect(testIds(open(long).html).filter((id) => id === 'file-link')).toHaveLength(1)
   })
 
   it('puts a closed steps drawer under a card that launched a subagent, and under no other', () => {
     const launch = row(tool({ tool: 'Agent', title: 'Explore the repo', callId: 'c1' }))
-    expect(testIds(launch.html)).toEqual(['tool-card', 'tool-card-toggle', 'subagent-steps', 'subagent-steps-toggle'])
-    expect(launch.text).toBe("Agent Subagent's steps")
+    expect(testIds(launch.html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title', 'subagent-steps', 'subagent-steps-toggle'])
+    expect(launch.text).toBe("Agent Explore the repo Subagent's steps")
     expect(testIds(row(tool({ callId: 'c1' })).html)).not.toContain('subagent-steps')
   })
 
@@ -281,10 +309,10 @@ describe('ChatRow: tool cards', () => {
     }
     const { html, text } = row(tool({ tool: 'Task', title: 'Explore', callId: 'c1' }))
     expect(testIds(html)).toEqual([
-      'tool-card', 'tool-card-toggle', 'subagent-steps', 'subagent-steps-toggle', 'subagent-steps-list',
-      'msg-assistant', 'markdown', 'tool-card', 'tool-card-toggle', 'subagent-steps-more',
+      'tool-card', 'tool-card-toggle', 'tool-card-title', 'subagent-steps', 'subagent-steps-toggle', 'subagent-steps-list',
+      'msg-assistant', 'markdown', 'tool-card', 'tool-card-toggle', 'tool-card-title', 'subagent-steps-more',
     ])
-    expect(text).toBe("Task Subagent's steps Looking Read Show more steps")
+    expect(text).toBe("Task Explore Subagent's steps Looking Read README.md Show more steps")
   })
 
   it('says when a subagent left no steps, and when they could not be read', () => {
@@ -390,24 +418,23 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     expect(html).toContain('data-mark="centralu"')
     expect(html).toContain('bg-surface-hover/15')
     expect(html).toContain('border-line-strong')
-    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'centralu-call-open'])
-    expect(text).toBe('Started a session Parser →')
+    expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'tool-card-title', 'centralu-call-open'])
+    expect(text).toBe('Started a session write the parser (codex, heavy) Parser →')
     expect(text).not.toContain('mcp__centralu__sessions')
     expect(html).toContain('title="Open Parser"')
   })
 
   it('says why a failed call failed in the host\'s first sentence, and lets the label give way (#1544)', () => {
     state = { sessions: { c1: session('c1', { name: 'Parser' }) } }
-    const failed = tool({
+    const { html, text } = row(tool({
       tool: 'mcp__centralu__agent_session',
       title: 'Good. Merge it',
       centralu: { tool: 'agent_session', label: 'Sent more to an agent', sessionId: 'c1' },
       result: 'The session "Parser" is busy with a turn that is not yours (working). Nothing was sent.\nSecond line.',
       ok: false,
-    }) as Extract<ChatItem, { kind: 'tool' }>
-    const { html, text } = row(failed)
-    expect(text).toBe('Sent more to an agent Failed Parser →')
-    expect(render(<CentraluCallDetail item={failed} call={failed.centralu!} />).text).toBe('Good. Merge it The session "Parser" is busy with a turn that is not yours (working).')
+    }))
+    expect(html).toContain('aria-expanded="false"')
+    expect(text).toBe('Sent more to an agent Failed Good. Merge it The session "Parser" is busy with a turn that is not yours (working). Parser →')
     expect(html).toMatch(/min-w-0 truncate[^"]*"[^>]*data-testid="centralu-call-label"/)
   })
 
@@ -423,12 +450,49 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
 
   it("draws an app's tool with the app's window icon and name, and Codex's title without the server and tool", () => {
     state = { externalApps: [{ appId: 'board', name: 'Project board' }] as AppState['externalApps'] }
-    const call = tool({ tool: 'list_items', title: 'app-board: list_items {"status":"Ready"}', centralu: { tool: 'list_items', app: 'board' } }) as Extract<ChatItem, { kind: 'tool' }>
-    const { html, text } = row(call)
+    const call = { tool: 'list_items', title: 'app-board: list_items {"status":"Ready"}', centralu: { tool: 'list_items', app: 'board' } }
+    const { html, text } = row(tool(call))
     expect(html).toContain('data-centralu-call="app"')
     expect(html).toContain('data-mark="app"')
-    expect(text).toBe('Project board: list items running…')
-    expect(render(<CentraluCallDetail item={call} call={call.centralu!} />).text).toBe('{"status":"Ready"}')
+    expect(text).toBe('Project board: list items running… {"status":"Ready"}')
+    expect(row(tool({ ...call, result: 'No item has that status. Ask for list_columns.', ok: false })).text).toBe('Project board: list items Failed {"status":"Ready"} No item has that status.')
+  })
+
+  describe('the title in an opened card', () => {
+    const opened = (over: Partial<Extract<ChatItem, { kind: 'tool' }>>) =>
+      render(<ChatRow item={tool(over)} projectRoot="/repo" projectId="p1" sessionId="s1" hit />)
+    const times = (text: string, part: string) => text.split(part).length - 1
+    const args = `{"status":"Ready","words":"${'boundary '.repeat(8)}"}`
+    const miniappCall = (title: string) => ({ tool: 'list_items', title: `app-board: list_items ${title}`, centralu: { tool: 'list_items', app: 'board' }, ok: true, result: 'No item.' })
+    const mail = { tool: 'mcp__centralu__mail', title: `Merge the release and ${'then '.repeat(10)}tell me`, centralu: { tool: 'mail', label: 'Sent mail' }, ok: true }
+
+    it('shows long mini app arguments whole under Input, and only cut in the row while closed', () => {
+      const closed = row(tool(miniappCall(args)))
+      expect(closed.html).toMatch(/class="[^"]*\btruncate\b[^"]*"[^>]*data-testid="tool-card-title"/)
+      expect(testIds(closed.html)).not.toContain('tool-card-input')
+      const { html, text } = opened(miniappCall(args))
+      expect(testIds(html)).toContain('tool-card-input')
+      expect(text).toBe(`board: list items ${args} Input ${args} No item.`)
+    })
+
+    it('goes by the length of the title the row shows, not of the name Codex puts before it', () => {
+      const atLimit = 'x'.repeat(60)
+      expect(times(opened(miniappCall(atLimit)).text, atLimit)).toBe(1)
+      expect(testIds(opened(miniappCall(`${atLimit}x`)).html)).toContain('tool-card-input')
+      expect(testIds(opened(miniappCall('a\nb')).html)).toContain('tool-card-input')
+    })
+
+    it('shows a Centralu call under Input beside its answer, unless the answer holds the same words', () => {
+      const sent = opened({ ...mail, result: 'Sent to "Parser" as m_1, a note.' })
+      expect(sent.text).toBe(`Sent mail ${mail.title} Input ${mail.title} Sent to "Parser" as m_1, a note.`)
+      const repeated = opened({ ...mail, result: `Sent: ${mail.title}` })
+      expect(testIds(repeated.html)).not.toContain('tool-card-input')
+      expect(repeated.text).toBe(`Sent mail ${mail.title} Sent: ${mail.title}`)
+    })
+
+    it('keeps Input when the answer is drawn as fields, which cut the same words', () => {
+      expect(testIds(opened({ ...mail, result: JSON.stringify({ text: mail.title }) }).html)).toContain('tool-card-input')
+    })
   })
 
   it("links a session from the answer only for a start; a list's first id is no one's, nor one two sessions share", () => {

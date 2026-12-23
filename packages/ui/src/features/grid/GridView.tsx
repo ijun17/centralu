@@ -22,15 +22,15 @@ import { CloseIcon } from '../../components/icons.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { APP_MIME, SESSION_MIME, dropsLeft } from '../sidebar/reorder.js'
-import { AppPanel } from '../pinned-app/AppPanel.jsx'
-import { placeSlots } from '../pinned-app/slots.js'
+import { AppPanel } from '../pinned-miniapp/MiniappPanel.jsx'
+import { placeSlots } from '../pinned-miniapp/slots.js'
 import { GRID_GAP, wholePixelTracks } from './tracks.js'
 import { panelClass, usePanelDrag } from './panelCards.js'
 import { useRealSize } from './real-size.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
 
 export const emptyBoardWords = (whose: string) => ({
-  title: `Drag ${whose}sessions and apps here from the sidebar`,
+  title: `Drag ${whose}sessions and mini apps here from the sidebar`,
   hint: 'They keep running — this is another way to look at them',
 })
 
@@ -58,7 +58,7 @@ export function GridView() {
   const askedOf = (id: string): { span: GridSpan; from: GridSpanSource } => {
     const p = byKey.get(id)
     if (!p || p.kind === 'session') return { span: ONE_CELL, from: 'default' }
-    const key = appKeyOf(p.projectId, p.appId, p.machine)
+    const key = appKeyOf(p.projectId, p.appId)
     return explainGridSpan(p.span, appSpans[key], appsByKey.get(key)?.info.span)
   }
   const arranged = arrangeGrid(
@@ -75,11 +75,11 @@ export function GridView() {
   const rows = laid.rows
   const cellOf = new Map(laid.cells.map((cell, i) => [order[i], cell]))
 
-  const appKeys = shown.flatMap((p) => (p.kind === 'app' ? [appKeyOf(p.projectId, p.appId, p.machine)] : [])).join('\n')
+  const appKeys = shown.flatMap((p) => (p.kind === 'app' ? [appKeyOf(p.projectId, p.appId)] : [])).join('\n')
   useEffect(() => {
     for (const key of appKeys ? appKeys.split('\n') : []) {
       const app = parseAppKey(key)
-      if (app) ensureGridAppView(app.projectId, app.appId, app.machine)
+      if (app?.projectId) ensureGridAppView(app.projectId, app.appId)
     }
   }, [appKeys, ensureGridAppView])
 
@@ -98,7 +98,7 @@ export function GridView() {
     const p = byKey.get(id)
     if (!p) return
     if (p.kind === 'session') e.dataTransfer.setData(SESSION_MIME, p.sessionId)
-    else e.dataTransfer.setData(APP_MIME, appKeyOf(p.projectId, p.appId, p.machine))
+    else e.dataTransfer.setData(APP_MIME, appKeyOf(p.projectId, p.appId))
     e.dataTransfer.effectAllowed = 'move'
     liftPanel(id, e)
     setDragging(id)
@@ -189,12 +189,12 @@ export function GridView() {
               >
                 {panel.kind === 'app' ? (
                   <AppPanel
-                    app={appsByKey.get(appKeyOf(panel.projectId, panel.appId, panel.machine))}
+                    app={appsByKey.get(appKeyOf(panel.projectId, panel.appId))}
                     appId={panel.appId}
-                    viewKey={gridAppViewKey(panel.projectId, panel.appId, panel.machine)}
+                    viewKey={gridAppViewKey(panel.projectId, panel.appId)}
                     dragged={dragging === id}
                     onDragStart={(e) => startDrag(id, e)}
-                    onOpen={() => openApp(panel.projectId, panel.appId, { machine: panel.machine })}
+                    onOpen={() => panel.projectId && openApp(panel.projectId, panel.appId)}
                     remove={{
                       label: 'Remove from the grid (closes this view)',
                       testId: `grid-remove-${id}`,
@@ -210,8 +210,8 @@ export function GridView() {
                       room,
                       fallback: explainGridSpan(
                         undefined,
-                        appSpans[appKeyOf(panel.projectId, panel.appId, panel.machine)],
-                        appsByKey.get(appKeyOf(panel.projectId, panel.appId, panel.machine))?.info.span,
+                        appSpans[appKeyOf(panel.projectId, panel.appId)],
+                        appsByKey.get(appKeyOf(panel.projectId, panel.appId))?.info.span,
                       ),
                       onPick: (next) => void setGridPanelSpan(id, next),
                       testId: `grid-span-${id}`,

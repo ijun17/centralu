@@ -12,7 +12,7 @@ import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { APP_TOOL } from '../tools/app-tool.js'
 import { MAIL_TOOL } from '../tools/mail-tool.js'
 import { SESSIONS_TOOL } from '../tools/sessions-tool.js'
-import { BROKER_TOOLS, HOST_CAPABILITIES } from '../apps/apps.test-helpers.js'
+import { CALLER_TOOLS, HOST_CAPABILITIES } from '../miniapps/miniapps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 class EchoHandle implements SessionHandle {
@@ -124,12 +124,12 @@ describe('who can delete for good', () => {
   it("agents and apps have no verb for the session archive, but the Assistant's five commands", () => {
     const names = [
       ...COMMAND_NAMES,
-      ...BROKER_TOOLS,
+      ...CALLER_TOOLS,
       ...HOST_CAPABILITIES,
     ]
     expect(names.length).toBeGreaterThan(10)
     expect(names.filter((n) => TRASH_VERB.test(n)).sort()).toEqual([...ASSISTANT_TRASH_COMMANDS].sort())
-    expect([...BROKER_TOOLS, ...HOST_CAPABILITIES].filter((n) => TRASH_VERB.test(n))).toEqual([])
+    expect([...CALLER_TOOLS, ...HOST_CAPABILITIES].filter((n) => TRASH_VERB.test(n))).toEqual([])
     const actions = [MAIL_TOOL, SESSIONS_TOOL, APP_TOOL].flatMap((t) => t.actions.map((a) => `${t.name} ${a.name}`))
     expect(actions.filter((n) => TRASH_VERB.test(n))).toEqual(['sessions archive'])
   })

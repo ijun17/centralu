@@ -44,18 +44,6 @@ export class UserAppAdoptionRecords {
       }
       const from = appKeyOf(null, appId)
       const to = appKeyOf(projectId, appId)
-      this.db
-        .prepare(
-          `INSERT OR IGNORE INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at)
-           SELECT ?, ?, capability, text, decision, uses_stamp, decided_at FROM app_permissions WHERE app_key = ?`,
-        )
-        .run(to, projectId, from)
-      this.db
-        .prepare(
-          `INSERT OR IGNORE INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at)
-           SELECT app_key, project_id, ?, text, decision, uses_stamp, decided_at FROM app_permissions WHERE capability = ?`,
-        )
-        .run(`app:${to}`, `app:${from}`)
       this.db.prepare(`UPDATE app_runs SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
       this.db.prepare(`UPDATE app_run_failures SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
       const sessions = (
@@ -139,13 +127,6 @@ export class UserAppAdoptionRecords {
     })()
     this.roots.committed()
     return moved
-  }
-
-  forget(appId: string, mark: string): void {
-    this.updateJson(ADOPTED_USER_APPS_KEY, (adopted) => {
-      const r = adopted[appId]
-      if (isObj(r) && r.mark === mark) delete adopted[appId]
-    })
   }
 
   private updateJson(key: string, edit: (value: Record<string, unknown>) => void): void {

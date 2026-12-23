@@ -2,7 +2,7 @@ Third-party software bundled into centralu-app-runtime.mjs and mcp-app.js.
 Every package below is MIT-licensed (the build refuses anything else).
 
 
-==== Centralu app runtime helper (MIT) ====
+==== Centralu mini app runtime helper (MIT) ====
 MIT License
 
 Copyright (c) 2026 ijun17

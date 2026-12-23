@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { appTemplateDir } from '../../packages/agent-host/src/apps/external/discovery.js'
-import { scaffoldApp } from '../../packages/agent-host/src/apps/external/app-template.test-helpers.js'
+import { appTemplateDir } from '../../packages/agent-host/src/miniapps/found/discovery.js'
+import { scaffoldApp } from '../../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
@@ -78,13 +78,13 @@ function seedApps(hub: Side, remote: Side): void {
     mkdirSync(dirname(dir), { recursive: true })
     scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} for the linked-hosts e2e` })
     if (!origin) return
-    const file = join(dir, 'centralu.app.json')
+    const file = join(dir, 'centralu.miniapp.json')
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), view: { origin } }, null, 2))
   }
   app(join(remote.project, '.centralu', 'apps', 'board'), 'board', 'Remote board')
   app(join(remote.project, '.centralu', 'apps', 'board-own'), 'board-own', 'Remote own origin', 'app')
-  app(join(remote.dir, 'data', 'apps', 'notes'), 'notes', 'Remote notes')
-  app(join(hub.dir, 'data', 'apps', 'notes'), 'notes', 'Hub notes')
+  app(join(remote.project, '.centralu', 'apps', 'notes'), 'notes', 'Remote notes')
+  app(join(hub.project, '.centralu', 'apps', 'notes'), 'notes', 'Hub notes')
 }
 
 export async function restartRemote(pair: LinkedPair): Promise<void> {

@@ -1,11 +1,11 @@
-import { appKeyOf, isAway, type SessionSummary } from '@cc/core'
+import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { ExternalAppStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { AppIcon, StopIcon } from '../../../components/icons.jsx'
+import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
+import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { isRemoteUserApp, type ExternalCatalogApp } from '../../../store/app-catalog.js'
-import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
+import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { INDENT, rowButton } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
@@ -33,26 +33,21 @@ export function AppRow({
 }) {
   const openApp = useStore((s) => s.openApp)
   const stopApp = useStore((s) => s.stopApp)
-  const remote = isRemoteUserApp(app.info)
-  const machine = remote ? (app.info.machine ?? null) : null
   const active = useStore(
-    (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === app.key,
+    (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
   const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
-  const projectId = app.projectId
-  const away = useStore((s) => isAway({ machine }, s.machines))
-  const { ref: badgePlace, at: badgeAt } = useBadgePlace()
   return (
     <li
-      className={`relative ${INDENT[1]} pr-1.5 ${away ? 'opacity-60' : ''}`}
+      className={`relative ${INDENT[1]} pr-1.5`}
       data-level={1}
       data-folded={folded || undefined}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(APP_MIME, app.key)
-        if (projectId) e.dataTransfer.setData(projectItemMime(projectId), projectId)
+        e.dataTransfer.setData(projectItemMime(app.projectId), app.projectId)
         e.dataTransfer.effectAllowed = 'move'
       }}
     >
@@ -66,7 +61,7 @@ export function AppRow({
       )}
       <button
         type="button"
-        onClick={() => openApp(app.projectId, app.appId, { machine })}
+        onClick={() => openApp(app.projectId, app.appId)}
         onKeyDown={foldKeys(sessions.length > 0, folded, onFold)}
         data-testid={`app-row-${app.key}`}
         data-status={app.info.status}
@@ -75,10 +70,9 @@ export function AppRow({
         className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
       >
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <AppIcon />
+          <MiniappIcon miniapp={app.info} />
         </span>
         <span className="truncate">{app.title}</span>
-        {machine && <MachineBadgePlaceholder ref={badgePlace} machine={machine} />}
         {hint && (
           <span
             className={`readout ml-auto shrink-0 text-2xs ${waitsForYou || app.status.tone === 'alert' ? 'text-ink' : 'text-ink-faint'}`}
@@ -93,21 +87,13 @@ export function AppRow({
         <span className="absolute right-2 top-1/2 flex -translate-y-1/2">
           <IconButton
             label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
-            onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId, machine })}
+            onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
             testId={`app-stop-${app.key}`}
             align="right"
           >
             <StopIcon />
           </IconButton>
         </span>
-      )}
-      {machine && (
-        <MachineBadge
-          machine={machine}
-          testId={`app-machine-${app.key}`}
-          className={`absolute ${badgeAt ? '' : 'invisible'}`}
-          style={badgeAt ? { left: badgeAt.left, top: badgeAt.top } : undefined}
-        />
       )}
     </li>
   )

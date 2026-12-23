@@ -1,5 +1,4 @@
 import { query, type SettingSource } from '@anthropic-ai/claude-agent-sdk'
-import { randomUUID } from 'node:crypto'
 import { centraluInputId, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
@@ -20,7 +19,7 @@ import { ClaudeServers } from './session-servers.js'
 import { permissionOptionsFor, settingSourcesFor } from './permissions.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import type { ClaudeMessage } from './json.js'
-import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle } from './sdk-query.js'
+import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle, type QuietInput } from './sdk-query.js'
 import { ClaudeRaceRetry, type RaceMsg } from './refresh-race.js'
 import { TURN_START_MS, TurnStartWait } from './turn-start.js'
 import { tracksInputs } from './tracked-input.js'
@@ -39,7 +38,7 @@ const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'h
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
-type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; parent_tool_use_id?: string | null }
+type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null }
 
 export type ClaudeLaunch = {
   windows: boolean
@@ -62,11 +61,11 @@ export class ClaudeSession implements SessionHandle {
   private personInputs = new Map<string, ClaudeInput>()
   private turnInput: string | null = null
   private namesInputs = false
-  private quietInputs = new Map<string, ClaudeInput>()
+  private quietInputs = new Map<string, QuietInput>()
   private tracks: boolean | undefined
   sendTracked?: (text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }) => Promise<void> = (text, observer, opts) => {
     const receipt = this.ledger.track(observer, opts?.id)
-    this.sendInput(text, receipt.id, receipt, opts?.origin)
+    this.sendInput({ text, uuid: receipt.id, parentNote: true, ...(opts?.origin ? { origin: opts.origin } : {}) }, receipt)
     return receipt.done
   }
   private readonly turnStart: TurnStartWait
@@ -135,6 +134,7 @@ export class ClaudeSession implements SessionHandle {
       retryDelay: () => this.launch.retryDelay(),
       resend: (sent) => {
         this.queue.push(...sent)
+        if (!this.ledger.turnRunning) this.turnInput = sent[0]?.uuid ?? null
         this.ledger.turnStarted(CLAUDE_TURN)
         this.turnStart.expect()
         this.notify?.()
@@ -192,11 +192,14 @@ export class ClaudeSession implements SessionHandle {
 
   private async *input() {
     while (!this.closed) {
-      const next = this.queue.shift()
+      const next = this.nextInput()
       if (next !== undefined) {
-        if (!next.quiet) this.raceRetry.read(next)
         const sentAs = next.sentAs ?? next.uuid
-        this.turnStart.wrote(sentAs)
+        if (!next.quiet) {
+          this.raceRetry.read(next)
+          this.turnStart.wrote(sentAs)
+          for (const quiet of this.quietInputs.values()) if (!this.queue.includes(quiet)) quiet.answeredBy ??= next.uuid
+        }
         if (ofPerson(next)) this.personInputs.set(next.uuid, next)
         yield {
           type: 'user' as const,
@@ -211,6 +214,16 @@ export class ClaudeSession implements SessionHandle {
       }
       await new Promise<void>((r) => (this.notify = r))
     }
+  }
+
+  private nextInput(): ClaudeInput | undefined {
+    const next = this.queue.shift()
+    if (next?.ahead === undefined) return next
+    const { ahead, ...message } = next
+    const quiet: QuietInput = { text: ahead, uuid: centraluInputId(), parentNote: false, origin: { kind: 'channel', server: 'centralu' }, quiet: true, goesWithIt: true }
+    this.quietInputs.set(quiet.uuid, quiet)
+    this.queue.unshift(message)
+    return quiet
   }
 
   private async read(q: QueryHandle): Promise<void> {
@@ -260,7 +273,7 @@ export class ClaudeSession implements SessionHandle {
     }
     if (m.user_message_uuid) {
       this.ledger.accept(m.user_message_uuid)
-      this.turnInput = m.user_message_uuid
+      if (!this.quietInputs.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
     }
     if (m.type === 'system' && m.subtype === 'init') this.onInit(m)
     this.servers.noteAppCalls(msg)
@@ -268,12 +281,17 @@ export class ClaudeSession implements SessionHandle {
     let events = this.stream.push(msg)
     if (m.type === 'result') {
       const named = Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
-      const ids = named.length > 0 ? named : m.user_message_uuid ? [m.user_message_uuid] : []
+      const ids = named.length > 0 ? named : m.user_message_uuid ? [m.user_message_uuid] : m.num_turns === 0 ? [...this.quietInputs.keys()].slice(0, 1) : []
       const quietOnly = ids.length > 0 && ids.every((id) => this.quietInputs.has(id)) && !this.cliTurnRan
+      for (const id of ids) this.quietInputs.delete(id)
+      if (quietOnly) {
+        this.ledger.said(events.filter((e) => e.type !== 'turn_complete' && e.type !== 'usage_update'))
+        this.schedules.arm()
+        void this.reportContext(q)
+        return
+      }
       this.cliTurnRan = false
       this.turnNamed = false
-      for (const id of ids) this.quietInputs.delete(id)
-      if (quietOnly) events = events.filter((e) => e.type !== 'turn_complete' && e.type !== 'usage_update')
     }
     const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg)
     const took = !retrying && this.tracks ? (Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((id): id is string => typeof id === 'string') : []) : null
@@ -281,10 +299,10 @@ export class ClaudeSession implements SessionHandle {
       const result = msg as { user_message_uuid?: string; user_message_uuids?: string[] }
       const named = result.user_message_uuids ?? (result.user_message_uuid ? [result.user_message_uuid] : [])
       const first = [...this.personInputs.keys()].findIndex((id) => named.includes(id))
-      if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.personInputs.delete(id)
-      for (const id of named) this.personInputs.delete(id)
+      if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.answered(id)
+      for (const id of named) this.answered(id)
       this.namesInputs ||= named.length > 0
-      if (!this.namesInputs && !this.tracks) for (const id of this.answeredInputs()) this.personInputs.delete(id)
+      if (!this.namesInputs && !this.tracks) for (const id of this.answeredInputs()) this.answered(id)
     }
     let completedInputs: string[] | undefined
     if (m.type === 'result' && !retrying && this.ledger.tracking && events.some((e) => e.type === 'turn_complete' || e.type === 'error')) {
@@ -349,12 +367,24 @@ export class ClaudeSession implements SessionHandle {
     }
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; attachments?: readonly Attachment[] }): void {
-    this.sendInput(withAttachmentPaths(text, opts?.attachments), opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(), undefined, opts?.origin, opts?.quiet)
+  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
+    this.sendInput({
+      text: withAttachmentPaths(text, opts?.attachments),
+      uuid: opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(),
+      parentNote: false,
+      ...(opts?.origin ? { origin: opts.origin } : {}),
+      ...(opts?.quiet ? { quiet: true } : {}),
+      ...(opts?.ahead ? { ahead: opts.ahead } : {}),
+    })
   }
 
   queuedInputs(): number {
     return this.untrackedInputs() + this.gated.filter(ofPerson).length + this.ledger.untaken
+  }
+
+  private answered(id: string): void {
+    this.personInputs.delete(id)
+    for (const [uuid, quiet] of this.quietInputs) if (quiet.answeredBy === id) this.quietInputs.delete(uuid)
   }
 
   private answeredInputs(): string[] {
@@ -381,31 +411,31 @@ export class ClaudeSession implements SessionHandle {
     return this.ledger.endingInputs
   }
 
-  private sendInput(text: string, uuid = centraluInputId(), note?: InputReceipt, origin?: InputOrigin, quiet?: boolean): void {
-    const goal = isGoalCommand(text)
+  private sendInput(input: ClaudeInput, note?: InputReceipt): void {
+    const goal = isGoalCommand(input.text)
     if (!this.sendGate && !(goal && this.goalCommand === undefined)) {
-      this.deliver(text, uuid, !!note, origin, quiet)
+      this.deliver(input)
       return
     }
-    this.gated.push({ text, uuid, parentNote: !!note, ...(origin ? { origin } : {}), ...(quiet ? { quiet } : {}) })
+    this.gated.push(input)
     const gate = (this.sendGate = (this.sendGate ?? this.goalKnown).then(() => {
-      if (this.gated.shift() && !note?.cancelled) this.deliver(text, uuid, !!note, origin, quiet)
+      if (this.gated.shift() && !note?.cancelled) this.deliver(input)
     }))
     void gate.then(() => {
       if (this.sendGate === gate) this.sendGate = null
     })
   }
 
-  private deliver(text: string, uuid: ReturnType<typeof randomUUID>, parentNote: boolean, origin?: InputOrigin, quiet?: boolean): void {
-    if (quiet) {
-      const input: ClaudeInput = { text, uuid, parentNote, ...(origin ? { origin } : {}), quiet: true }
-      this.quietInputs.set(uuid, input)
-      this.queue.push(input)
+  private deliver(input: ClaudeInput): void {
+    if (input.quiet) {
+      const quiet: QuietInput = { ...input, quiet: true }
+      this.quietInputs.set(quiet.uuid, quiet)
+      this.queue.push(quiet)
       this.notify?.()
       this.notify = null
       return
     }
-    if (isGoalCommand(text)) {
+    if (isGoalCommand(input.text)) {
       if (this.goalCommand !== true) {
         this.emit(adapterNotice(
           this.sessionId,
@@ -419,9 +449,9 @@ export class ClaudeSession implements SessionHandle {
     const starting = !this.ledger.turnRunning
     if (starting) {
       this.turnNamed = false
-      this.turnInput = uuid
+      this.turnInput = input.uuid
     }
-    this.queue.push({ text, uuid, parentNote, ...(origin ? { origin } : {}) })
+    this.queue.push(input)
     this.ledger.turnStarted(CLAUDE_TURN)
     if (starting) this.turnStart.expect()
     this.notify?.()
@@ -483,13 +513,16 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private get cancelsQueued(): boolean {
-    return this.tracks === true
+    return this.tracks !== false
   }
 
   private releaseForStop(cancelQueued: boolean): void {
     this.turnStart.stop()
     const held = [...(cancelQueued ? this.queue.filter((input) => !input.parentNote && !input.quiet) : []), ...this.raceRetry.held.filter((input) => !input.parentNote)]
-    if (cancelQueued) this.queue = this.queue.filter((input) => input.quiet)
+    if (cancelQueued) {
+      for (const input of this.queue) this.withdrawn(input.uuid)
+      this.queue = this.queue.filter((input) => input.quiet)
+    }
     this.reportUndelivered(held.length, held.flatMap((input) => mineOf(input) ?? []))
     this.opts.apps?.cancelAll()
     this.raceRetry.cancel()
@@ -506,6 +539,7 @@ export class ClaudeSession implements SessionHandle {
       let count = 0
       const mine: string[] = []
       for (const id of ids) {
+        this.withdrawn(id)
         const input = this.personInputs.get(id)
         if (!input) continue
         this.personInputs.delete(id)
@@ -518,9 +552,19 @@ export class ClaudeSession implements SessionHandle {
         const quiet = this.quietInputs.get(id)
         if (!quiet) continue
         this.quietInputs.delete(id)
-        this.deliver(quiet.text, centraluInputId(), false, quiet.origin, true)
+        if (!quiet.goesWithIt) this.deliver({ text: quiet.text, uuid: centraluInputId(), parentNote: false, ...(quiet.origin ? { origin: quiet.origin } : {}), quiet: true })
       }
     }
+    if (this.ledger.turnRunning && this.turnInput === null && !this.turnNamed) this.neverBegan()
+  }
+
+  private withdrawn(id: string): void {
+    if (id === this.turnInput) this.turnInput = null
+  }
+
+  private neverBegan(): void {
+    this.stream.stopFailed()
+    this.ledger.endSaid([], undefined, null)
   }
 
   private cancelParentNotes(reason: Error): void {

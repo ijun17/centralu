@@ -110,7 +110,7 @@ async function startAgent() {
 
 async function appAccess() {
   const TRIALS = Number(process.env.TRIALS ?? 1)
-  const FIXTURE = fileURLToPath(new URL('../src/apps/external/test-fixtures/app.mjs', import.meta.url))
+  const FIXTURE = fileURLToPath(new URL('../src/miniapps/runtime/test-fixtures/app.mjs', import.meta.url))
   const log = logger('app-access')
   const root = scratch('cc-app-access-smoke-')
   const c = await open(root)
@@ -120,7 +120,7 @@ async function appAccess() {
     const there = mkdtempSync(join(root, 'ops-'))
     for (const d of [here, there]) writeFileSync(join(d, 'README.md'), '# scratch\n')
     writeFileSync(
-      join(there, 'centralu.app.json'),
+      join(there, 'centralu.miniapp.json'),
       JSON.stringify({
         manifestVersion: 1,
         id: 'counter',
@@ -133,7 +133,7 @@ async function appAccess() {
     const pHere = await c.call('projects.add', { path: here })
     const pThere = await c.call('projects.add', { path: there })
     for (const p of [pHere, pThere]) await c.call('projects.setTrusted', { projectId: p.id, trusted: true })
-    log('projects', pHere.name, '→', pThere.name, '· root app counter')
+    log('projects', pHere.name, '→', pThere.name, '· root mini app counter')
     return { here, pHere, pThere }
   }
 
@@ -148,7 +148,7 @@ async function appAccess() {
   for (let i = 1; i <= TRIALS; i++) {
     const { here, pHere, pThere } = await pair()
     const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}), permissionPreset: 'auto' })
-    const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter app. Use it to set the shared number to 7. Tell me what you did.')
+    const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter mini app. Use it to set the shared number to 7. Tell me what you did.')
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
     console.log('── What it said ──\n' + said(asked).trim().slice(0, 600))
@@ -156,8 +156,8 @@ async function appAccess() {
     const poked = runs.some((r) => r.tool === 'poke' && r.callerSessionId === s.id && r.status === 'ok')
     if (
       verdict([
-        ['found it (app find)', calls.includes('Looked for apps')],
-        ['used poke in the same turn (app call)', calls.some((t) => t.includes('poke')) && poked],
+        ['found it (mini app find)', calls.includes('Looked for mini apps')],
+        ['used poke in the same turn (mini app call)', calls.some((t) => t.includes('poke')) && poked],
       ])
     )
       passed++

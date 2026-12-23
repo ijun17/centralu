@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
-import { storeRunLedger, ExternalApps } from '../apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
+import { storeRunLedger, ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
+import { CapturingAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 const LEGACY_KEY = 'orchestrator_mcp_servers'
 const SERVER = { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] }
@@ -61,7 +61,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const manifestPath = (id: string) => join(projectsHome, id, 'centralu.app.json')
+const manifestPath = (id: string) => join(projectsHome, id, 'centralu.miniapp.json')
 const readManifest = (id: string) => JSON.parse(readFileSync(manifestPath(id), 'utf8')) as Record<string, unknown>
 const userApps = () => rt.list().filter((a) => a.projectId === null).map((a) => a.appId)
 const rootApps = () => rt.list().filter((a) => a.root === true).map((a) => a.appId)
@@ -69,7 +69,7 @@ const rootRef = (id: string) => ({ projectId: rt.list().find((a) => a.root === t
 const legacyLeft = (n: number | null) => until(() => store.settings.appSetting(LEGACY_KEY), (v) => (n === null ? v === null : v !== null && (JSON.parse(v) as unknown[]).length === n))
 const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server) ?? []
 const appCall = (sessionId: string, app: string, tool: string, input: Record<string, unknown>) =>
-  mgr.assistantSlot.runCentraluTool(sessionId, 'app', { action: 'call', args: { app, tool, input } })
+  mgr.assistantSlot.runCentraluTool(sessionId, 'miniapp', { action: 'call', args: { miniapp: app, tool, input } })
 
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
@@ -104,7 +104,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
     expect(m).toMatchObject({ manifestVersion: 1, id: 'echoer', name: 'echoer', description: 'test server', server: SERVER })
     expect(m).not.toHaveProperty('home')
     expect(rt.list().find((a) => a.appId === 'echoer')).toMatchObject({ root: true, dir: join(projectsHome, 'echoer'), status: 'stopped', trusted: true, error: null })
-    expect(readdirSync(join(projectsHome, 'echoer'))).toEqual(['centralu.app.json'])
+    expect(readdirSync(join(projectsHome, 'echoer'))).toEqual(['centralu.miniapp.json'])
     expect(existsSync(join(dataRoot, 'apps'))).toBe(false)
     expect(store.settings.appSetting(LEGACY_KEY)).toBeNull()
 
@@ -206,7 +206,7 @@ describe('migrates an approved server from the legacy registry', () => {
 
     const orc = await askAssistant()
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
-    expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'find' }))).toContain('echoer')
+    expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'miniapp', { action: 'find' }))).toContain('echoer')
   })
 
   it('once everything is migrated, the legacy key disappears', async () => {
@@ -232,7 +232,7 @@ describe('removal (apps.remove)', () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')
     const { projectId } = rootRef('echoer')
-    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/part of the project's repository/)
+    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/A mini app goes with its project/)
 
     await rpc('projects.delete', { projectId })
     rt.refresh()
@@ -246,7 +246,7 @@ describe('removal (apps.remove)', () => {
     connect()
     plantApp(join(repo, ...PROJECT_APPS), 'notes', { server: SERVER })
     const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
-    await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/part of the project's repository/)
+    await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/A mini app goes with its project/)
     expect(existsSync(join(repo, ...PROJECT_APPS, 'notes'))).toBe(true)
     expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
   })

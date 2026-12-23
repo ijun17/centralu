@@ -1,0 +1,103 @@
+import { isAssistantKind } from '@cc/protocol/client'
+import { useMemo } from 'react'
+import type { SessionSummary } from '@cc/core'
+import { useStore } from '../../store/store.js'
+import { projectLabelOf } from '../../store/names.js'
+import { useToolMeta } from '../../store/selectors.js'
+import { Button } from '../../components/Button.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
+
+export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
+
+export function MessageAsk({
+  appTitle,
+  projectId,
+  ask,
+  onAnswer,
+}: {
+  appTitle: string
+  projectId: string
+  ask: MessageAskState
+  onAnswer: (sessionId: string | null) => void
+}) {
+  const sessions = useStore((s) => s.sessions)
+  const projects = useStore((s) => s.projects)
+  const targets = useMemo(() => messageTargets(Object.values(sessions), projectId), [sessions, projectId])
+  return (
+    <div
+      className="absolute inset-x-3 bottom-3 z-20 max-h-[70%] overflow-y-auto rounded-lg border border-line bg-surface-side p-3 shadow-(--shadow-popover)"
+      role="dialog"
+      aria-label={`${appTitle} wants to send a message`}
+      data-testid="pinned-message-ask"
+    >
+      <p className="text-sm text-ink">{appTitle} wants to send this to a session:</p>
+      <pre
+        className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-floor px-2.5 py-2 font-sans text-sm text-ink-muted"
+        data-testid="pinned-message-text"
+      >
+        {ask.text}
+      </pre>
+      {ask.dropped > 0 && (
+        <p className="mt-1 text-xs text-ink-faint">
+          {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
+        </p>
+      )}
+      <p className="mt-3 text-xs text-ink-faint">Send to</p>
+      {targets.length === 0 ? (
+        <p className="mt-1 text-sm text-ink-muted">There is no session to send it to.</p>
+      ) : (
+        <ul className="mt-1 space-y-0.5">
+          {targets.map((s) => (
+            <li key={s.id}>
+              <Target session={s} project={s.projectId ? projectLabelOf(projects, s.projectId) : undefined} onPick={() => onAnswer(s.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex justify-end">
+        <Button variant="ghost" size="md"
+          onClick={() => onAnswer(null)}
+          data-testid="pinned-message-cancel"
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Target({ session, project, onPick }: { session: SessionSummary; project: string | undefined; onPick: () => void }) {
+  const meta = useToolMeta(session.tool)
+  return (
+    <OptionRow
+      onClick={onPick}
+      data-testid={`pinned-message-to-${session.id}`}
+    >
+      <span className="readout flex size-[14px] shrink-0 items-center justify-center rounded-sm border border-line-strong text-2xs text-ink">
+        {meta.mark}
+      </span>
+      <span className="truncate">{isAssistantKind(session.kind) ? 'Assistant' : session.name}</span>
+      {project && <span className="ml-auto shrink-0 truncate text-2xs text-ink-faint">{project}</span>}
+    </OptionRow>
+  )
+}
+
+export function messageTargets(all: SessionSummary[], projectId: string): SessionSummary[] {
+  const rank = (s: SessionSummary) => {
+    if (s.projectId === projectId) return 0
+    if (isAssistantKind(s.kind)) return 1
+    return 2
+  }
+  return [...all].sort((a, b) => rank(a) - rank(b))
+}
+
+export function messageText(content: unknown[]): { text: string; dropped: number } {
+  const texts: string[] = []
+  let dropped = 0
+  for (const c of content) {
+    const block = c as { type?: unknown; text?: unknown }
+    if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text)
+    else dropped++
+  }
+  return { text: texts.join('\n\n').trim(), dropped }
+}

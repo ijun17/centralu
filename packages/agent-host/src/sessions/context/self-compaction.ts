@@ -73,7 +73,7 @@ export type SelfCompactionHost = {
   send(sessionId: string, text: string): void
   queued(sessionId: string): boolean | null
   dropped(sessionId: string): void
-  sendThen(sessionId: string, text: string, line: string, label: string, stands: () => boolean): Promise<void>
+  sendThen(sessionId: string, text: string, line: string, label: string, stands: () => boolean, compacted: boolean): Promise<void>
   keep: ThenKeep
   warnCycles(sessionId: string, count: number): void
   nudge(sessionId: string, text: string): boolean | Promise<boolean>
@@ -186,11 +186,11 @@ export class SelfCompaction {
     return true
   }
 
-  private async goOn(id: string, text: string, line: string, label: string): Promise<'sent' | 'dropped'> {
+  private async goOn(id: string, text: string, line: string, label: string, compacted = false): Promise<'sent' | 'dropped'> {
     const step = { opened: false, forgotten: false }
     this.stepping.set(id, step)
     try {
-      await this.host.sendThen(id, text, line, label, () => !step.forgotten)
+      await this.host.sendThen(id, text, line, label, () => !step.forgotten, compacted)
       return 'sent'
     } catch (err) {
       if (step.forgotten) return 'dropped'
@@ -471,7 +471,7 @@ export class SelfCompaction {
     }
     if (!won) return
     try {
-      const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter)
+      const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null)
       if (step === 'dropped') return
       this.erase(id)
       this.counted(id)

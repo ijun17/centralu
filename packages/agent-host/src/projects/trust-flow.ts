@@ -1,8 +1,8 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import type { LookupTexts, HostApps } from '../apps/port.js'
+import type { LookupTexts, HostApps } from '../miniapps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
-import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
+import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import { refusedReason } from '../kernel/rpc-error.js'
@@ -13,8 +13,6 @@ export type AgentLimitChanges = {
 
 export type ApprovalRuleRow = RpcResult<'approvals.rules'>[number]
 export type RuleOwners = { all: Projects; sessions: Map<string, string> }
-export type AppGrants = { app: ExternalAppInfo; answers: RpcResult<'apps.permissions'> | null }
-type Answer = RpcResult<'apps.permissions'>[number]
 export type LimitValue = { key: 'agentDepth'; value: string }
 
 export type TrustTexts = LookupTexts & {
@@ -30,9 +28,7 @@ export type TrustTexts = LookupTexts & {
   rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
   noRule(id: number): string
   ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
-  grants(f: { apps: readonly AppGrants[]; more: number; all: Projects }): string
-  noAnswer(label: string, capability: string): string
-  forgot(label: string, answer: Answer): string
+  grants(f: { apps: readonly ExternalAppInfo[]; more: number; all: Projects }): string
   limitsAsAsked(limits: readonly LimitValue[]): string
   limitsChanged(limits: readonly LimitValue[]): string
 }
@@ -45,8 +41,6 @@ export type TrustMethod =
   | 'approvals.rules'
   | 'approvals.deleteRule'
   | 'sessions.list'
-  | 'apps.permissions'
-  | 'apps.forgetPermission'
   | 'prefs.get'
   | 'prefs.set'
 type Calls = WindowCalls<TrustMethod>
@@ -58,7 +52,7 @@ export type TrustFlowHost = {
   readonly trustTexts: TrustTexts
 }
 
-export type ProjectApps = Pick<HostApps, 'atAdoptedFolder' | 'findApp' | 'onMachine'>
+export type ProjectApps = Pick<HostApps, 'findApp'>
 
 const manifestText = (text: string, max = 2000): string => plainQuoted(text, max).slice(1, -1)
 
@@ -74,7 +68,7 @@ function appLines(a: ExternalAppInfo): string[] {
   const title = a.name?.trim() ? a.name : a.appId
   const description = a.description?.trim() ? `: ${plainQuoted(a.description.trim(), 2000)}` : ''
   const out = [`- ${shown(title)} (id ${shown(a.appId)})${description}`]
-  if (a.root) out.push('  This project is this app: the Assistant and your other projects can use it.')
+  if (a.root) out.push('  This project is this mini app: the Assistant and your other projects can use it.')
   out.push(...canLines(a, '  '))
   return out
 }
@@ -102,7 +96,7 @@ const GRANT_ROWS = 50
 export class TrustFlow {
   constructor(
     private readonly host: TrustFlowHost,
-    private readonly apps: () => Pick<ProjectApps, 'findApp' | 'onMachine'>,
+    private readonly apps: () => Pick<ProjectApps, 'findApp'>,
   ) {}
 
   private get texts(): TrustTexts {
@@ -141,10 +135,10 @@ export class TrustFlow {
       const listed = p.machine ? ', as its machine listed them just now' : ''
       const question = [
         `Trust the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-        "Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
+        "Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
         ...(apps.length
-          ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
-          : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
+          ? [`${apps.length === 1 ? 'Its mini app' : `Its ${apps.length} mini apps`}${listed}:`, ...apps.flatMap(appLines)]
+          : [p.machine ? 'It has no mini app, as its machine listed them just now.' : 'It has no mini app.']),
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'trusted')
       if (refused) return { ok: false, error: refused }
@@ -156,7 +150,7 @@ export class TrustFlow {
   private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<FlowAnswer> {
     const question = [
       `Take trust away from the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-      "Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
+      "Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
       'Its idle sessions restart for it now, a busy one when its turn ends.',
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')
@@ -212,38 +206,8 @@ export class TrustFlow {
         if ('error' in found) return { ok: false, error: found.error }
         pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
       }
-      const listed: AppGrants[] = []
-      for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await call('apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.apps().onMachine(app) }).catch(() => null) })
-      return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
+      return { ok: true, text: this.texts.grants({ apps: pool.slice(0, GRANT_ROWS), more: Math.max(0, pool.length - GRANT_ROWS), all }) }
     })
-  }
-
-  forgetAnswer(caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<FlowAnswer> {
-    return this.windowed(async (call) => {
-      const found = await this.namedApp(call, named, project)
-      if ('error' in found) return { ok: false, error: found.error }
-      const { a, all, label } = found
-      const remembered = async () =>
-        (await call('apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.apps().onMachine(a) })).find((p) => p.capability === capability.trim())
-      const answer = await remembered()
-      if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
-      if (answer.decision !== 'allow') {
-        const question = [
-          `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
-          'The app declares it, so it can then do it without asking.',
-        ].join('\n')
-        const refused = await this.ask(caller, question, signal, 'forgotten')
-        if (refused) return { ok: false, error: refused }
-      }
-      await call('apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.apps().onMachine(a) })
-      return { ok: true, text: this.texts.forgot(label, answer) }
-    })
-  }
-
-  private async namedApp(call: Calls, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
-    const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
-    const found = this.apps().findApp(apps, all, named, project, this.texts)
-    return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
   setLimits(caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<FlowAnswer> {

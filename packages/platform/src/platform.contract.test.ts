@@ -15,14 +15,14 @@ import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
 import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
 import { ThemeFiles } from '../../agent-host/src/preferences/themes.js'
-import { ViewHost } from '../../agent-host/src/apps/view-host.js'
-import { OriginPorts } from '../../agent-host/src/apps/origin-ports.js'
-import { ExternalApps } from '../../agent-host/src/apps/external/runtime.js'
-import { PROJECT_APPS, plantApp } from '../../agent-host/src/apps/external/test-helpers.js'
-import { runtimeViewSource } from '../../agent-host/src/apps/app-view-source.js'
-import { onExternalAppListChanged } from '../../agent-host/src/apps/app-list-events.js'
-import { broadcastAppChanges } from '../../agent-host/src/apps/app-change-events.js'
-import { storeRunLedger } from '../../agent-host/src/apps/app-run-ledger.js'
+import { ViewHost } from '../../agent-host/src/miniapps/views/view-host.js'
+import { OriginPorts } from '../../agent-host/src/miniapps/views/origin-ports.js'
+import { ExternalApps } from '../../agent-host/src/miniapps/runtime/runtime.js'
+import { PROJECT_APPS, plantApp } from '../../agent-host/src/miniapps/runtime/test-helpers.js'
+import { runtimeViewSource } from '../../agent-host/src/miniapps/views/miniapp-view-source.js'
+import { onExternalAppListChanged } from '../../agent-host/src/miniapps/rpc/miniapp-list-events.js'
+import { broadcastAppChanges } from '../../agent-host/src/miniapps/rpc/miniapp-change-events.js'
+import { storeRunLedger } from '../../agent-host/src/miniapps/miniapp-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
 import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, SESSION_NAME_HIDDEN, agentDepthOf } from '@cc/protocol'
@@ -994,7 +994,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     plantApp(join(projRoot, ...PROJECT_APPS), 'slider', {
       server: {
         command: process.execPath,
-        args: [fileURLToPath(new URL('../../agent-host/src/apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
+        args: [fileURLToPath(new URL('../../agent-host/src/miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
       },
     })
     const store = new Store()
@@ -1046,7 +1046,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
       expect(refused.structuredContent).toBeUndefined()
       expect(JSON.stringify(refused.content)).toContain('visibility')
 
-      await expect(platform.appViews.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such app: user\/control/)
+      await expect(platform.appViews.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such mini app: user\/control/)
 
       await waitFor(() => heard.some((e) => e.type === 'external_app_state_changed'))
       const changed = heard.filter((e) => e.type === 'external_app_state_changed')
@@ -1093,13 +1093,6 @@ describe('Platform contract: external app list (web + real host)', () => {
       rt.refresh()
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
-
-      plantApp(join(fixture, 'data', 'apps'), 'helper')
-      rt.refresh()
-      await waitFor(async () => (await platform.apps.list()).some((a) => a.appId === 'helper'))
-      await platform.apps.remove({ appId: 'helper', projectId: null })
-      expect((await platform.apps.list()).map((a) => a.appId)).toEqual(['notes'])
-      await expect(platform.apps.remove({ appId: 'notes', projectId: project.id })).rejects.toThrow(/part of the project's repository/)
     } finally {
       off()
       await platform.dispose()
@@ -1119,7 +1112,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     mkdirSync(join(fixture, 'data'))
     const server0 = {
       command: process.execPath,
-      args: [fileURLToPath(new URL('../../agent-host/src/apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
+      args: [fileURLToPath(new URL('../../agent-host/src/miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
     }
     plantApp(join(projRoot, ...PROJECT_APPS), 'slider', { server: server0, home: 'home' })
     plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })
@@ -1213,7 +1206,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
       expect(await slots()).toEqual([{ name: 'API_KEY', set: true }])
       expect(JSON.stringify(await platform.apps.list())).not.toContain(VALUE)
 
-      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This app does not declare a secret named NOPE')
+      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This mini app does not declare a secret named NOPE')
       await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: '' })).rejects.toThrow('Enter a value, or clear the secret instead')
       await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: 'abc' })).rejects.toThrow('A secret needs at least 4 characters')
       await platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: null })

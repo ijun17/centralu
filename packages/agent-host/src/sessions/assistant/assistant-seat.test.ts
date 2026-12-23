@@ -159,7 +159,7 @@ describe('a session reads and recalls itself as it does any other session (owner
       { sessionId: 'a', seq: 3, ts: 1_700_000_200_000, role: 'assistant', kind: 'text', payload: { text: 'pushed' } },
     ])
     const [hit] = (await seatTools(host, 'orch').recall('zebracorn')).hits
-    expect(hit!.snippet).toBe('[person] is the zebracorn ready?\n[app "Slider"] ok\n  [person] push zebracorn to main\n[agent] pushed')
+    expect(hit!.snippet).toBe('[person] is the zebracorn ready?\n[mini app "Slider"] ok\n  [person] push zebracorn to main\n[agent] pushed')
     expect(hit!.snippet.split('\n').filter((l) => l.startsWith('[person]'))).toEqual(['[person] is the zebracorn ready?'])
   })
 
