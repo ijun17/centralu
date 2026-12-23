@@ -288,7 +288,7 @@ describe("a mail a session sends, in its sender's conversation (#2985)", () => {
     const w = world({ texts: MAIL_TEXTS })
     const line = (id: string) => ({ text: 'Sent a mail', sent: true, mail: [{ messageId: id }] })
     const sent = await w.tool('a', 'send', { to: 'person', kind: 'ask', text: 'Target main or dev?\n\nThe tests pass on both.' })
-    expect(sent.text).toMatch(/ The person reads it as Markdown\. The person sees this mail in full in this conversation and can answer it there\. Do not say it again in your reply: add only what the mail does not say, or end with one short line\. If they answer in the conversation instead of on its card, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
+    expect(sent.text).toMatch(/ The person reads it as Markdown\. The person sees this mail in full in this conversation and can answer it there\. Do not say it again in your reply: add only what the mail does not say, or end with one short line\. If they answer with a message of their own instead of a reply to this mail, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
     expect(w.notes).toEqual([{ sessionId: 'a', line: line(sentId(sent.text)) }])
     const asked = w.mailbox.send(PERSON, { to: A, text: 'Merge now?', needsReply: true, choices: ['Yes', 'Later'] })
     const answered = await w.tool('a', 'reply', { mailId: asked.id, kind: 'answer', choice: 2 })
