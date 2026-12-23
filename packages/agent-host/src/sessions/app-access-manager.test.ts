@@ -147,7 +147,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: true })
-    expect(store.settings.appSetting(`app_off:${beta}/board`)).toBe('1')
+    expect(store.settings.appSetting(`miniapp_off:${beta}/board`)).toBe('1')
     await eventually(() => servers(ownOpts)!.length === 1 && servers(otherOpts)!.length === 0)
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
@@ -158,7 +158,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })
-    expect(store.settings.appSetting(`app_off:${beta}/board`)).toBeNull()
+    expect(store.settings.appSetting(`miniapp_off:${beta}/board`)).toBeNull()
     await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
     await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such mini app/)
@@ -304,7 +304,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
     await expect(handOff(s, 'claude')).rejects.toThrow('the tool did not start')
     expect(claude.failedId).not.toBe('')
     expect(claude.startServers.get(claude.failedId)).toEqual(['app-board', 'app-ledger'])
-    expect(store.settings.appSetting(`session_apps:${claude.failedId}`)).toBeNull()
-    expect(store.settings.appSetting(`session_apps:${s.id}`)).not.toBeNull()
+    expect(store.settings.appSetting(`session_miniapps:${claude.failedId}`)).toBeNull()
+    expect(store.settings.appSetting(`session_miniapps:${s.id}`)).not.toBeNull()
   })
 })

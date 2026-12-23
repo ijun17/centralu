@@ -73,7 +73,7 @@ describe('a mini app that is a project of its own (#1141)', () => {
   })
 
   it('receives its own project\'s sessions and git status while nobody ever changed its "Used in" list', async () => {
-    expect(['used_in:', 'app_off:'].flatMap((prefix) => w.store.settings.settingKeys(prefix))).toEqual([])
+    expect(['used_in:', 'miniapp_off:'].flatMap((prefix) => w.store.settings.settingKeys(prefix))).toEqual([])
     expect(await ids()).toEqual([mine.id])
     expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({ isError: false, structured: { isRepo: true, branch: 'main' } })
   })

@@ -43,13 +43,13 @@ describe('the record of a deleted app-agent session (#378)', () => {
     keep(s)
     await s.trash.trashSession('s1', KEEP_ALL)
     await s.trash.purgeSession('s1')
-    const steps = db(s).prepare(`SELECT payload FROM app_run_subagent_messages WHERE run_id = 'run1'`).all() as { payload: string }[]
+    const steps = db(s).prepare(`SELECT payload FROM miniapp_run_subagent_messages WHERE run_id = 'run1'`).all() as { payload: string }[]
     expect(steps).toHaveLength(2)
     const [listed] = s.keptRuns.listKeptRuns()
     expect(listed!.bytes).toBeGreaterThan(steps.reduce((n, r) => n + Buffer.byteLength(r.payload), 0))
 
     expect(s.keptRuns.purgeKeptRuns(['run1'])).toBe(1)
-    expect(count(s, `SELECT COUNT(*) as n FROM app_run_subagent_messages`)).toBe(0)
+    expect(count(s, `SELECT COUNT(*) as n FROM miniapp_run_subagent_messages`)).toBe(0)
     s.close()
   })
 
@@ -57,7 +57,7 @@ describe('the record of a deleted app-agent session (#378)', () => {
     const s = seeded()
     keep(s)
     s.appRuns.pruneAppRuns(10)
-    expect([count(s, `SELECT COUNT(*) as n FROM app_run_records`), count(s, `SELECT COUNT(*) as n FROM app_run_subagent_messages`)]).toEqual([0, 0])
+    expect([count(s, `SELECT COUNT(*) as n FROM miniapp_run_records`), count(s, `SELECT COUNT(*) as n FROM miniapp_run_subagent_messages`)]).toEqual([0, 0])
     s.close()
   })
 })

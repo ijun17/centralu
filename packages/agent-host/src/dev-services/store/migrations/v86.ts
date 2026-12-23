@@ -74,16 +74,27 @@ const MINIAPP_TABLES = `
   );
 `
 
-const TABLES = ['runs', 'run_failures', 'run_records', 'run_messages', 'run_subagent_messages'] as const
+export const MIRRORED_TABLES = ['runs', 'run_failures', 'run_records', 'run_messages', 'run_subagent_messages'] as const
 
-const SETTING_KEYS = [
+export const MIRRORED_COLUMNS = [
+  ['sessions', ['miniapp_id']],
+  ['grid_layout', ['miniapp_id', 'remote_miniapp_id', 'miniapp_machine']],
+] as const
+
+export const MIRRORED_SETTING_KEYS = [
   ['apps.viewPorts', 'miniapps.viewPorts'],
   ['app_off:', 'miniapp_off:'],
   ['session_apps:', 'session_miniapps:'],
   ['session_app_names:', 'session_miniapp_names:'],
 ] as const
 
-const oldColumn = (column: string): string => column.replace('miniapp_', 'app_')
+export const oldColumn = (column: string): string => column.replace('miniapp_', 'app_')
+
+export const followedColumns = (table: string, to: readonly string[], from: readonly string[]): string =>
+  `UPDATE ${table} SET ${to.map((c, i) => `${c} = NEW.${from[i]}`).join(', ')} WHERE rowid = NEW.rowid;`
+
+export const mirroredKey = (pairs: readonly (readonly [string, string])[], key: string): string =>
+  `CASE ${pairs.map(([from, to]) => `WHEN substr(${key}, 1, ${from.length}) = '${from}' THEN '${to}' || substr(${key}, ${from.length + 1})`).join(' ')} END`
 
 export class StepsV86 extends MigrationRange {
   steps(): MigrationStep[] {
@@ -93,9 +104,8 @@ export class StepsV86 extends MigrationRange {
         breaksOlderReaders: false,
         run: () => {
           this.db.exec(MINIAPP_TABLES)
-          for (const name of TABLES) this.followTable(`app_${name}`, `miniapp_${name}`)
-          this.followColumns('sessions', ['miniapp_id'])
-          this.followColumns('grid_layout', ['miniapp_id', 'remote_miniapp_id', 'miniapp_machine'])
+          for (const name of MIRRORED_TABLES) this.followTable(`app_${name}`, `miniapp_${name}`)
+          for (const [table, columns] of MIRRORED_COLUMNS) this.followColumns(table, columns)
           this.followSettings()
         },
       },
@@ -129,7 +139,7 @@ export class StepsV86 extends MigrationRange {
     const old = columns.map(oldColumn)
     const taken = old.map((c) => `NEW.${c} IS NOT NULL`).join(' OR ')
     const differs = columns.map((c) => `NEW.${c} IS NOT NEW.${oldColumn(c)}`).join(' OR ')
-    const follow = `UPDATE ${table} SET ${columns.map((c) => `${c} = NEW.${oldColumn(c)}`).join(', ')} WHERE rowid = NEW.rowid;`
+    const follow = followedColumns(table, columns, old)
     this.db.exec(`
       UPDATE ${table} SET ${columns.map((c) => `${c} = ${oldColumn(c)}`).join(', ')} WHERE ${old.map((c) => `${c} IS NOT NULL`).join(' OR ')};
       CREATE TRIGGER IF NOT EXISTS ${table}_miniapp_added AFTER INSERT ON ${table} WHEN ${taken} BEGIN ${follow} END;
@@ -138,8 +148,7 @@ export class StepsV86 extends MigrationRange {
   }
 
   private followSettings(): void {
-    const named = (key: string) =>
-      `CASE ${SETTING_KEYS.map(([from, to]) => `WHEN substr(${key}, 1, ${from.length}) = '${from}' THEN '${to}' || substr(${key}, ${from.length + 1})`).join(' ')} END`
+    const named = (key: string) => mirroredKey(MIRRORED_SETTING_KEYS, key)
     const follow = `DELETE FROM app_settings WHERE key = ${named('NEW.key')}; INSERT INTO app_settings (key, value) VALUES (${named('NEW.key')}, NEW.value);`
     this.db.exec(`
       ${APP_SETTINGS_DDL}

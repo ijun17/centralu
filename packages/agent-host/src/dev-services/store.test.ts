@@ -1612,7 +1612,7 @@ describe('the session archive (#204)', () => {
       [`SELECT COUNT(*) as n FROM messages_fts WHERE session_id = ?`, 0],
       [`SELECT COUNT(*) as n FROM approval_rules WHERE session_id = ?`, 0],
       [`SELECT COUNT(*) as n FROM commit_sessions WHERE session_id = ?`, 0],
-      [`SELECT COUNT(*) as n FROM app_runs WHERE ? IN (session_id, caller_session_id)`, 0],
+      [`SELECT COUNT(*) as n FROM miniapp_runs WHERE ? IN (session_id, caller_session_id)`, 0],
       [`SELECT COUNT(*) as n FROM usage_buckets WHERE session_id = ?`, 0],
     ] as const) {
       expect([sql, count(sql, 's1')]).toEqual([sql, left])
@@ -1653,7 +1653,7 @@ describe('the session archive (#204)', () => {
     const db = (s as unknown as { db: Database.Database }).db
     const rows = (sql: string) => db.prepare(sql).all()
     expect(rows(`SELECT sha FROM commit_sessions`)).toEqual([{ sha: 'sha-s1' }])
-    expect(rows(`SELECT id FROM app_runs`)).toEqual([{ id: 'of-s1' }])
+    expect(rows(`SELECT id FROM miniapp_runs`)).toEqual([{ id: 'of-s1' }])
     expect(rows(`SELECT matcher FROM approval_rules`)).toEqual([{ matcher: 'Bash(ls)' }])
     s.close()
   })

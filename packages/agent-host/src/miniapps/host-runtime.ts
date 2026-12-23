@@ -78,7 +78,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
     sessionsMoved: (ids, projectId) => deps.projects.sessionsMovedToProject(ids, projectId),
     changed: () => push({ type: 'projects_changed' }),
   })
-  const VIEW_PORTS_KEY = 'apps.viewPorts'
+  const VIEW_PORTS_KEY = 'miniapps.viewPorts'
   let portBookSaid: string | null = null
   const parseStoredPortBook = (raw: string | null): PortBook | null =>
     parsePortBook(raw, (line) => {

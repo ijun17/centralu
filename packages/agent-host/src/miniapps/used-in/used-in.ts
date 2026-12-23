@@ -6,7 +6,7 @@ import { rpcError } from '../../kernel/rpc-error.js'
 import type { MiniappIdent, UsedInChange, UsedInStore } from './port.js'
 
 const LIST_PREFIX = 'used_in:'
-const OFF_PREFIX = 'app_off:'
+const OFF_PREFIX = 'miniapp_off:'
 
 const insideProject = (miniapp: MiniappIdent): boolean => miniapp.projectId !== null && miniapp.root !== true
 const ownProject = (miniapp: MiniappIdent): string[] => (miniapp.projectId === null ? [] : [miniapp.projectId])

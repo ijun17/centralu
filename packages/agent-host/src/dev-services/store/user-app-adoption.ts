@@ -2,13 +2,14 @@ import type Database from 'better-sqlite3'
 import { APP_SERVER_PREFIX, appKeyOf, sameApp } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
+import { miniappPanelKey } from './grid.js'
 import type { SettingsRecords } from './settings.js'
 import type { ProjectRootsSignal } from './projects.js'
 
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
 const APP_BUILDERS_KEY = 'apps.builders'
-const VIEW_PORTS_KEY = 'apps.viewPorts'
-const ATTACHED_PREFIX = 'session_apps:'
+const ATTACHED_PREFIX = 'session_miniapps:'
+const NAMES_PREFIX = 'session_miniapp_names:'
 
 export type AdoptedRecord = { projectId: string; mark: string; at: number }
 
@@ -44,29 +45,27 @@ export class UserAppAdoptionRecords {
       }
       const from = appKeyOf(null, appId)
       const to = appKeyOf(projectId, appId)
-      this.db.prepare(`UPDATE app_runs SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
-      this.db.prepare(`UPDATE app_run_failures SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
+      this.db.prepare(`UPDATE miniapp_runs SET project_id = ? WHERE project_id IS NULL AND miniapp_id = ?`).run(projectId, appId)
+      this.db.prepare(`UPDATE miniapp_run_failures SET project_id = ? WHERE project_id IS NULL AND miniapp_id = ?`).run(projectId, appId)
       const sessions = (
         this.db
           .prepare<unknown[], { id: string }>(
             `SELECT id FROM sessions
-              WHERE project_id IS NULL AND app_id = ? AND deleted_at IS NULL AND is_assistant = 0 AND scope_session_ids IS NULL`,
+              WHERE project_id IS NULL AND miniapp_id = ? AND deleted_at IS NULL AND is_assistant = 0 AND scope_session_ids IS NULL`,
           )
           .all(appId)
       )
         .map((r) => r.id)
       const move = this.db.prepare(`UPDATE sessions SET project_id = ? WHERE id = ? AND project_id IS NULL AND deleted_at IS NULL`)
       for (const id of sessions) move.run(projectId, id)
-      const has = this.db.prepare(`SELECT 1 FROM grid_layout WHERE panel_key = ?`).get(`app:${to}`)
-      if (has) this.db.prepare(`DELETE FROM grid_layout WHERE panel_key = ?`).run(`app:${from}`)
-      else
-        this.db
-          .prepare(`UPDATE grid_layout SET panel_key = ?, project_id = ? WHERE panel_key = ? AND kind = 'app' AND project_id IS NULL AND app_id = ?`)
-          .run(`app:${to}`, projectId, `app:${from}`, appId)
+      const panels = this.db.prepare<unknown[], { key: string; projectId: string | null }>(`SELECT panel_key AS key, project_id AS projectId FROM grid_layout WHERE miniapp_id = ?`).all(appId)
+      const old = panels.find((p) => p.projectId === null)
+      if (old && panels.some((p) => p.projectId === projectId)) this.db.prepare(`DELETE FROM grid_layout WHERE panel_key = ?`).run(old.key)
+      else if (old) this.db.prepare(`UPDATE grid_layout SET panel_key = ?, project_id = ? WHERE panel_key = ?`).run(miniappPanelKey(projectId, appId), projectId, old.key)
       this.updateJson(APP_BUILDERS_KEY, (map) => {
         if (typeof map[from] === 'string' && map[to] === undefined) map[to] = map[from]
       })
-      this.updateJson(VIEW_PORTS_KEY, (book) => {
+      this.updateJson('miniapps.viewPorts', (book) => {
         const assigned = book.assigned
         if (isObj(assigned) && typeof assigned[from] === 'number' && assigned[to] === undefined) assigned[to] = assigned[from]
       })
@@ -86,7 +85,7 @@ export class UserAppAdoptionRecords {
         }
         if (changed) this.settings.setAppSetting(row.key, JSON.stringify(list))
       }
-      const names = this.db.prepare<unknown[], { key: string; value: string }>(`SELECT key, value FROM app_settings WHERE key LIKE ? ESCAPE '\\'`).all('session\\_app\\_names:%')
+      const names = this.db.prepare<unknown[], { key: string; value: string }>(`SELECT key, value FROM app_settings WHERE key LIKE ? ESCAPE '\\'`).all(`${NAMES_PREFIX.replace(/_/g, '\\_')}%`)
       for (const row of names) {
         const book = parseJson(row.value)
         if (!isObj(book) || typeof book[from] !== 'string' || book[to] !== undefined) continue
@@ -96,7 +95,7 @@ export class UserAppAdoptionRecords {
       }
       const assistants = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM sessions WHERE is_assistant = 1 AND deleted_at IS NULL`).all()
       for (const { id } of assistants) {
-        const book = parseJson(this.settings.appSetting(`session_app_names:${id}`))
+        const book = parseJson(this.settings.appSetting(`${NAMES_PREFIX}${id}`))
         const server = isObj(book) ? book[to] : undefined
         if (typeof server !== 'string' || !server.startsWith(APP_SERVER_PREFIX)) continue
         const raw = parseJson(this.settings.appSetting(`${ATTACHED_PREFIX}${id}`))

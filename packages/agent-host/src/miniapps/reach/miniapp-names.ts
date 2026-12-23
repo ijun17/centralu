@@ -9,7 +9,7 @@ export type MiniappNameBook = {
   save(sessionId: string, names: Record<string, string>): void
 }
 
-export const MINIAPP_NAMES_PREFIX = 'session_app_names:'
+export const MINIAPP_NAMES_PREFIX = 'session_miniapp_names:'
 
 const nameSlug = (name: string) =>
   name

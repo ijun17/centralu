@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 86, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 87, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -654,7 +654,7 @@ Added in v42.
 | `remote_miniapp_id` | TEXT | yes |  |  | v86 |
 | `miniapp_machine` | TEXT | yes |  |  | v86 |
 
-Triggers: `grid_layout_miniapp_added`, `grid_layout_miniapp_changed`
+Triggers: `grid_layout_app_added`, `grid_layout_app_changed`, `grid_layout_miniapp_added`, `grid_layout_miniapp_changed`
 
 ### `linked_machines`
 
@@ -855,6 +855,8 @@ Added in v86.
 | `result` | TEXT | yes |  |  | v86 |
 | `created_at` | INTEGER | no |  |  | v86 |
 
+Triggers: `app_run_failures_added`, `app_run_failures_changed`, `app_run_failures_removed`
+
 ### `miniapp_run_messages`
 
 Added in v86.
@@ -867,6 +869,8 @@ Added in v86.
 | `kind` | TEXT | no |  |  | v86 |
 | `payload` | TEXT | no |  |  | v86 |
 | `ts` | INTEGER | no |  |  | v86 |
+
+Triggers: `app_run_messages_added`, `app_run_messages_changed`, `app_run_messages_removed`
 
 ### `miniapp_run_records`
 
@@ -896,6 +900,8 @@ Indexes:
 
 - `idx_miniapp_run_records_miniapp`: `miniapp_id`, `project_id`, `started_at`
 
+Triggers: `app_run_records_added`, `app_run_records_changed`, `app_run_records_removed`
+
 ### `miniapp_run_subagent_messages`
 
 Added in v86.
@@ -909,6 +915,8 @@ Added in v86.
 | `kind` | TEXT | no |  |  | v86 |
 | `payload` | TEXT | no |  |  | v86 |
 | `ts` | INTEGER | no |  |  | v86 |
+
+Triggers: `app_run_subagent_messages_added`, `app_run_subagent_messages_changed`, `app_run_subagent_messages_removed`
 
 ### `miniapp_runs`
 
@@ -941,6 +949,8 @@ Indexes:
 
 - `idx_miniapp_runs_miniapp`: `miniapp_id`, `project_id`, `created_at`
 - `idx_miniapp_runs_parent`: `parent_run_id`
+
+Triggers: `app_runs_added`, `app_runs_changed`, `app_runs_removed`
 
 ### `project_consents`
 
@@ -1034,7 +1044,7 @@ Indexes:
 
 - `idx_sessions_project`: `project_id`
 
-Triggers: `sessions_miniapp_added`, `sessions_miniapp_changed`
+Triggers: `sessions_app_added`, `sessions_app_changed`, `sessions_miniapp_added`, `sessions_miniapp_changed`
 
 ### `subagent_messages`
 

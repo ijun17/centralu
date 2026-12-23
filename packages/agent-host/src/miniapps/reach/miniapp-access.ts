@@ -58,7 +58,7 @@ export type AttachRefused = { ok: false; error: string } | { ok: false; unknown:
 export type AttachOutcome = { ok: true; server: string; tools: string[]; already?: boolean } | AttachRefused
 
 
-const KEY = (sessionId: string) => `session_apps:${sessionId}`
+const KEY = (sessionId: string) => `session_miniapps:${sessionId}`
 
 export class MiniappAccess implements OnDemandMiniapps {
   private cache = new Map<string, Record_[]>()

@@ -21,7 +21,7 @@ afterEach(() => {
   store.close()
 })
 
-const stored = () => ['used_in:', 'app_off:'].flatMap((p) => store.settings.settingKeys(p))
+const stored = () => ['used_in:', 'miniapp_off:'].flatMap((p) => store.settings.settingKeys(p))
 
 describe('the projects a mini app is used in', () => {
   it('is its own project until the person changes it, and nothing is stored for that', () => {
@@ -102,7 +102,7 @@ describe('off and an empty list are two things (#3018)', () => {
   })
 
   it.each([['1', true], ['true', false], ['', false]] as const)('reads what an earlier build stored as %j', (value, off) => {
-    store.settings.setAppSetting('app_off:p1/memory', value)
+    store.settings.setAppSetting('miniapp_off:p1/memory', value)
     expect([list.isOff(root), list.projectsOf(root)]).toEqual([off, ['p1']])
   })
 

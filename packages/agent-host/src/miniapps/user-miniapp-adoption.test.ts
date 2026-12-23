@@ -100,11 +100,11 @@ beforeEach(async () => {
   session('trashed', { appId: 'notes' })
   await store.trash.trashSession('trashed', { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
   store.settings.setAppSetting('apps.builders', JSON.stringify({ [OLD]: 'builder' }))
-  store.settings.setAppSetting('session_apps:worker-1', JSON.stringify([{ projectId: null, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 }]))
+  store.settings.setAppSetting('session_miniapps:worker-1', JSON.stringify([{ projectId: null, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 }]))
   store.grid.setGridView([{ kind: 'app', projectId: null, appId: 'notes', span: { cols: 2, rows: 1 } }])
-  store.settings.setAppSetting('apps.viewPorts', JSON.stringify({ assigned: { [OLD]: 21234 }, retired: [] }))
+  store.settings.setAppSetting('miniapps.viewPorts', JSON.stringify({ assigned: { [OLD]: 21234 }, retired: [] }))
   session('orch', { kind: 'orchestrator' })
-  store.settings.setAppSetting('session_app_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
+  store.settings.setAppSetting('session_miniapp_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
   store.settings.saveWorkspace({ appSpans: { [OLD]: { cols: 3, rows: 2 } }, focusedApp: { projectId: null, appId: 'notes' } })
   files.mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
@@ -184,7 +184,7 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('rewrites the attachments sessions made to it', () => {
-    expect(JSON.parse(store.settings.appSetting('session_apps:worker-1')!)).toEqual([
+    expect(JSON.parse(store.settings.appSetting('session_miniapps:worker-1')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 },
     ])
   })
@@ -194,11 +194,11 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('carries the names sessions have called it by, so the same app keeps its name and no other takes it', () => {
-    expect(JSON.parse(store.settings.appSetting('session_app_names:orch')!)).toEqual({ [newKey()]: 'app-notes', '_user/gone': 'app-gone' })
+    expect(JSON.parse(store.settings.appSetting('session_miniapp_names:orch')!)).toEqual({ [newKey()]: 'app-notes', '_user/gone': 'app-gone' })
   })
 
   it('keeps it attached to the Assistant that had it, under the name it called it by, as an attachment of its own', () => {
-    expect(JSON.parse(store.settings.appSetting('session_apps:orch')!)).toEqual([
+    expect(JSON.parse(store.settings.appSetting('session_miniapps:orch')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: expect.any(Number) },
     ])
     const hub = (mgr as unknown as { apps: { appsHub: { refsFor(k: MiniappSessionKey): { server: string; ref: { projectId: string | null } }[] } } }).apps.appsHub
@@ -206,7 +206,7 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('keeps its view origin port, so its browser storage stays its own', () => {
-    expect(JSON.parse(store.settings.appSetting('apps.viewPorts')!).assigned).toEqual({ [OLD]: 21234, [newKey()]: 21234 })
+    expect(JSON.parse(store.settings.appSetting('miniapps.viewPorts')!).assigned).toEqual({ [OLD]: 21234, [newKey()]: 21234 })
   })
 
   it("carries the window's span for it and the app it had open", () => {

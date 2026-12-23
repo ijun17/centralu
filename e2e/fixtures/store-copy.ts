@@ -66,7 +66,7 @@ export function scrubStore(dbPath: string): Scrubbed {
       run('linked_machines', `DELETE FROM linked_machines`)
       run('machine_headers', `DELETE FROM machine_headers`)
       run('machine_ask_consents', `DELETE FROM machine_ask_consents`)
-      run('grid_layout', `DELETE FROM grid_layout WHERE kind = 'app' OR remote_session_id IS NOT NULL OR remote_app_id IS NOT NULL OR app_machine IS NOT NULL`)
+      run('grid_layout', `DELETE FROM grid_layout WHERE kind = 'app' OR remote_session_id IS NOT NULL OR remote_miniapp_id IS NOT NULL OR miniapp_machine IS NOT NULL`)
       run('mail_recipients', `UPDATE mail_recipients SET released_at = ? WHERE released_at IS NULL AND recipient <> ?`, now, PERSON)
       run('app_settings mail_stopped', `INSERT INTO app_settings (key, value) SELECT 'mail_stopped:' || id, ? FROM sessions WHERE true ON CONFLICT(key) DO UPDATE SET value = excluded.value`, String(Number.MAX_SAFE_INTEGER))
       run('sessions.interruption', `UPDATE sessions SET interruption = json_remove(interruption, '$.autoContinue') WHERE json_valid(interruption) AND json_type(interruption, '$.autoContinue') IS NOT NULL`)
