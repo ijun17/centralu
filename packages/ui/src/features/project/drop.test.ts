@@ -56,7 +56,6 @@ describe('droppedPanelId', () => {
 
   it("refuses another project's app with the same id — the key carries the project", () => {
     expect(droppedPanelId(data({ [APP_MIME]: 'p2/slider' }), sessions, apps)).toBeNull()
-    expect(droppedPanelId(data({ [APP_MIME]: '_user/slider' }), sessions, apps)).toBeNull()
   })
 
   it('refuses a drop that carries neither', () => {

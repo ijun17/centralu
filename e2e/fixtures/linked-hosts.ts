@@ -83,8 +83,8 @@ function seedApps(hub: Side, remote: Side): void {
   }
   app(join(remote.project, '.centralu', 'apps', 'board'), 'board', 'Remote board')
   app(join(remote.project, '.centralu', 'apps', 'board-own'), 'board-own', 'Remote own origin', 'app')
-  app(join(remote.dir, 'data', 'apps', 'notes'), 'notes', 'Remote notes')
-  app(join(hub.dir, 'data', 'apps', 'notes'), 'notes', 'Hub notes')
+  app(join(remote.project, '.centralu', 'apps', 'notes'), 'notes', 'Remote notes')
+  app(join(hub.project, '.centralu', 'apps', 'notes'), 'notes', 'Hub notes')
 }
 
 export async function restartRemote(pair: LinkedPair): Promise<void> {

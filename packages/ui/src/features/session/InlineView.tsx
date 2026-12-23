@@ -15,7 +15,6 @@ export function InlineViewSlot({ sessionId, callId, leaving = false }: { session
 }
 
 function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view: InlineViewState; leaving: boolean }) {
-  const machine = useStore((s) => (view.projectId === null ? (s.sessions[sessionId]?.machine ?? null) : null))
   const app = useExternalApp(view.projectId, view.appId)
   const pinnable = !!app?.info.home
   const title = app?.title ?? view.appId
@@ -103,7 +102,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             key={view.instanceId}
             appId={view.appId}
             projectId={view.projectId}
-            machine={machine}
             instanceId={view.instanceId!}
             toolInput={view.toolInput}
             toolResult={view.toolResult}

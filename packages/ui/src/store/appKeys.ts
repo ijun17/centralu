@@ -7,8 +7,8 @@ export function projectAddonsOf(listed: readonly ExternalAppInfo[]): ProjectAddo
   return listed.filter((a): a is ProjectAddon => a.projectId !== null)
 }
 
-export function isApp(a: ExternalAppInfo, projectId: string | null | undefined, appId: string, machine?: string | null): boolean {
-  return sameApp(a, { projectId, appId, machine })
+export function isApp(a: ExternalAppInfo, projectId: string | null | undefined, appId: string): boolean {
+  return sameApp(a, { projectId, appId })
 }
 
 export function gridAppViewKey(projectId: string | null, appId: string): string {

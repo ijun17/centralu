@@ -30,7 +30,7 @@ export function appViewEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
       void get().closeInlineView(sessionId, e.callId, e.reason ?? 'This view was closed')
     }
     if (e.phase === 'open') {
-      const codeStamp = codeStampOf(get().externalApps, e.projectId, e.appId, get().sessions[sessionId]?.machine)
+      const codeStamp = codeStampOf(get().externalApps, e.projectId, e.appId)
       patchInlineView(set, sessionId, e.callId, { codeStamp }, true)
       capInlineViews(get, sessionId, e.callId)
     }

@@ -21,7 +21,6 @@ export type AppFrameMessage = { role: 'user'; content: unknown[] }
 export type AppFrameProps = {
   appId: AppId
   projectId?: string | null
-  machine?: string | null
   instanceId: string
   toolInput?: Record<string, unknown>
   toolResult?: AppToolResult
@@ -92,7 +91,7 @@ type Phase = 'loading' | 'reconnecting' | 'ready' | 'error' | 'closed'
 type LinkAsk = { url: string; answer: (open: boolean) => void }
 
 export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFrame(
-  { appId, projectId = null, machine = null, instanceId, toolInput, toolResult, toolCancelled, changeSignal, held = false, onMessage, onFailed, fill = false, loading, className },
+  { appId, projectId = null, instanceId, toolInput, toolResult, toolCancelled, changeSignal, held = false, onMessage, onFailed, fill = false, loading, className },
   ref,
 ) {
   const platform = usePlatform()
@@ -217,7 +216,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
         return delivered === false ? { isError: true } : {}
       }
       bridge.onloggingmessage = () => {}
-      const relay = new DragRelay(() => iframe, () => ({ appId, projectId, machine }), platform.capabilities.frameDragEndInPage)
+      const relay = new DragRelay(() => iframe, () => ({ appId, projectId }), platform.capabilities.frameDragEndInPage)
       bridge.fallbackNotificationHandler = async (n) => {
         if (n.method === APP_DRAG_NOTIFICATION) relay.take(n.params)
       }
@@ -255,7 +254,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
       heartbeats.clear()
       settleLink(false)
     }
-  }, [platform, appId, projectId, machine, instanceId, askToOpen, settleLink, reload])
+  }, [platform, appId, projectId, instanceId, askToOpen, settleLink, reload])
 
   const refreshing = useRef<{ url: string; request: Promise<void> } | null>(null)
   const resyncsSeen = useRef(hostResyncs)

@@ -61,8 +61,8 @@ const AUTO_RELOADS = 3
 const AUTO_RELOAD_WINDOW_MS = 60_000
 const autoReloads = reloadBudget(AUTO_RELOADS, AUTO_RELOAD_WINDOW_MS)
 
-export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string, machine?: string | null): string | null {
-  return apps.find((a) => isApp(a, projectId, appId, machine))?.codeStamp ?? null
+export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string): string | null {
+  return apps.find((a) => isApp(a, projectId, appId))?.codeStamp ?? null
 }
 
 export function patchInlineView(set: (fn: (s: AppState) => Partial<AppState>) => void, sessionId: string, callId: string, next: Partial<InlineView>, liveOnly = false): void {
@@ -88,7 +88,7 @@ function followAppCode(get: () => AppState, set: (fn: (s: AppState) => Partial<A
   for (const [sessionId, views] of Object.entries(inlineViews)) {
     for (const v of Object.values(views)) {
       if (v.state !== 'live' || !v.instanceId) continue
-      const now = codeStampOf(externalApps, v.projectId, v.appId, get().sessions[sessionId]?.machine)
+      const now = codeStampOf(externalApps, v.projectId, v.appId)
       const patch = (next: Partial<InlineView>) => patchInlineView(set, sessionId, v.callId, next)
       if ((v.codeStamp ?? null) === null) {
         if (now !== null) patch({ codeStamp: now })
@@ -291,7 +291,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
         cancelled: r.cancelled ?? now?.cancelled,
         reason: undefined,
         liveAt: ++inlineLiveSeq,
-        codeStamp: codeStampOf(get().externalApps, v.projectId, v.appId, get().sessions[sessionId]?.machine),
+        codeStamp: codeStampOf(get().externalApps, v.projectId, v.appId),
       })
       capInlineViews(get, sessionId, callId)
     } catch (e) {

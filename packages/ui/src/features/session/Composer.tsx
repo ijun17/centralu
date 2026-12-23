@@ -26,7 +26,7 @@ import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
 import type { AppLinkDrop } from '../addon-frame/dragRelay.js'
 import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
-import { appDropVerdict, appReachNotice, droppedAppTitle } from './appReachNotice.js'
+import { appReachNotice, droppedAppTitle } from './appReachNotice.js'
 import { projectLabelOf } from '../../store/names.js'
 import { usePlatform } from '../../app/PlatformProvider.js'
 import { ComposerFooter } from './ComposerFooter.jsx'
@@ -210,17 +210,11 @@ export const Composer = memo(function Composer({
     const ask = ++asked.current
     setAppNotice(null)
     const { appId, projectId: appProject } = drop.from
-    const here = useStore.getState()
-    const verdict = appDropVerdict(drop.from, here.sessions[sessionId]?.machine, here.externalApps, here.machines)
-    if (verdict.kind === 'tell') {
-      setAppNotice({ text: verdict.text, reason: verdict.reason })
-      return true
-    }
     platform.apps.reach({ sessionId, appId, projectId: appProject }).then(
       (r) => {
         if (ask !== asked.current || r.reachable) return
         const s = useStore.getState()
-        const project = appProject === null ? null : projectLabelOf(s.projects, appProject) || 'another project'
+        const project = (appProject && projectLabelOf(s.projects, appProject)) || 'another project'
         setAppNotice({ text: appReachNotice(r, droppedAppTitle(s.externalApps, drop.from), project), reason: r.reason })
       },
       () => {},

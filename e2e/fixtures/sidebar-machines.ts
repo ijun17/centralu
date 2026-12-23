@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newSession, setup as setupProjects } from './control.js'
+import { newSession, projectIdOf, setup as setupProjects } from './control.js'
 import { entrancesOver } from './motion.js'
 
 type MockWindow = { __mock: any; __store: any }
@@ -52,21 +52,6 @@ const opacities = (loc: Locator) =>
     return out
   })
 const opacity = async (loc: Locator) => (await opacities(loc))[0]!
-
-const NOTES = {
-  appId: 'notes',
-  projectId: null,
-  machine: 'box',
-  dir: '/home/me/.centralu/apps/notes',
-  name: 'Notes',
-  version: '0.1.0',
-  description: null,
-  home: 'home',
-  trusted: true,
-  status: 'stopped',
-  error: null,
-  warnings: [],
-}
 
 export function sidebarMachinesTests(): void {
   test.describe('one project list across machines (#734)', () => {
@@ -384,76 +369,6 @@ export function sidebarMachinesTests(): void {
       })
     })
 
-    test("a linked machine's user-folder apps (an older build there, #1141) stand in Other add-ons with its badge, dimmed while it is away", async ({ page }) => {
-      await setup(page)
-      await link(page, 'Box')
-      await page.evaluate((notes) => {
-        const mock = (window as unknown as MockWindow).__mock
-        mock.setExternalApps([...mock.externalAppList, notes])
-      }, NOTES)
-      const row = page.getByTestId('user-apps').getByTestId('app-row-box:_user/notes')
-      await expect(row).toBeVisible()
-      const badge = page.getByTestId('app-machine-box:_user/notes')
-      await expect(badge).toHaveText('Box')
-      expect(await border(page, 'app-machine-box:_user/notes')).toBe('solid')
-      expect(Math.abs((await midY(page, 'app-machine-box:_user/notes')) - (await midY(page, 'app-row-box:_user/notes')))).toBeLessThanOrEqual(1)
-      await expect(page.locator('[data-testid^="machine-apps-"]')).toHaveCount(0)
-      const item = page.getByTestId('user-apps').locator('li', { has: page.getByTestId('app-row-box:_user/notes') })
-      await expect(item).toHaveCSS('opacity', '1')
-
-      await setMachine(page, 'box', { status: 'unreachable' })
-      expect(await border(page, 'app-machine-box:_user/notes')).toBe('dashed')
-      await expect(item).toHaveCSS('opacity', '0.6')
-
-      await page.getByTestId('app-machine-box:_user/notes').click()
-      await expect(page.getByTestId('machine-menu-box')).toBeVisible()
-      await expect(page.getByTestId('pinned-app-box:_user/notes')).toHaveCount(0)
-      await page.getByTestId('machine-menu-settings-box').click()
-      await expect(page.getByTestId('settings-machines')).toBeVisible()
-      await expect(page.getByTestId('pinned-app-box:_user/notes')).toHaveCount(0)
-    })
-
-    test("a linked machine's app is not dimmed before its machine's row has arrived (the same rule as a project's)", async ({ page }) => {
-      await setup(page)
-      await link(page, 'Box')
-      await page.evaluate((notes) => {
-        const mock = (window as unknown as MockWindow).__mock
-        mock.setExternalApps([...mock.externalAppList, notes])
-      }, NOTES)
-      const item = page.getByTestId('user-apps').locator('li', { has: page.getByTestId('app-row-box:_user/notes') })
-      await expect(item).toHaveCSS('opacity', '1')
-      await page.evaluate(() => (window as unknown as MockWindow).__store.setState({ machines: {} }))
-      await expect(item).toHaveCSS('opacity', '1')
-    })
-
-    test("the app row's badge is a button of its own beside the row's, reached by keyboard, standing right after the title", async ({ page, browserName }) => {
-      await setup(page)
-      await link(page, 'Box')
-      await page.evaluate((notes) => {
-        const mock = (window as unknown as MockWindow).__mock
-        mock.setExternalApps([...mock.externalAppList, notes])
-      }, NOTES)
-      const row = page.getByTestId('app-row-box:_user/notes')
-      const badge = page.getByTestId('app-machine-box:_user/notes')
-      await expect(badge).toBeVisible()
-      await expect(row.getByTestId('app-machine-box:_user/notes')).toHaveCount(0)
-      expect(await badge.evaluate((el) => el.tagName)).toBe('BUTTON')
-      expect(await badge.evaluate((el, r) => el.parentElement === document.querySelector(`[data-testid="${r}"]`)!.parentElement, 'app-row-box:_user/notes')).toBe(true)
-      const title = (await row.locator('.truncate').first().boundingBox())!
-      const box = (await badge.boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(title.x + title.width)
-      expect(box.x - (title.x + title.width)).toBeLessThanOrEqual(10)
-      expect(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(1)
-      await row.focus()
-      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
-      await expect(badge).toBeFocused()
-      await page.keyboard.press('Enter')
-      await expect(page.getByTestId('machine-menu-box')).toBeVisible()
-      await page.getByTestId('machine-menu-settings-box').click()
-      await expect(page.getByTestId('settings-machines')).toBeVisible()
-      await expect(page.getByTestId('pinned-app-box:_user/notes')).toHaveCount(0)
-    })
-
     test('a long machine name is cut in its badge, so it cannot take the line from the project name', async ({ page }) => {
       await setup(page)
       const id = await link(page, 'Workstation in the back office')
@@ -474,13 +389,8 @@ export function sidebarMachinesTests(): void {
       await link(page, 'Box')
       await addOn(page, 'box', '/home/me/cc')
       const parent = await newSession(page, 'alpha')
-      const idOf = (name: string) =>
-        page.evaluate(
-          (n) => (Object.values<{ id: string; name: string }>((window as unknown as MockWindow).__store.getState().projects)).find((p) => p.name === n)?.id as string,
-          name,
-        )
-      const ccId = await idOf('cc')
-      const betaId = await idOf('beta')
+      const ccId = await projectIdOf(page, 'cc')
+      const betaId = await projectIdOf(page, 'beta')
       await page.evaluate(
         ([parentId, cc, beta]) => {
           const m = (window as unknown as MockWindow).__mock

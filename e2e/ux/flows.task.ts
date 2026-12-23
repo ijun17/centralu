@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
-import { inboxRows, unstar } from '../fixtures/control.js'
+import { inboxRows, projectIdOf, unstar } from '../fixtures/control.js'
 
 const OPEN = 'Finish the collapsed composer'
 const QUESTION = 'Pick the hero copy'
@@ -467,16 +467,16 @@ uxTask({
   budget: { operators: 7, M: 1, seconds: 3.5 },
 })
 
-const SLIDER = '_user/slider'
+const sliderKey = async (page: Page) => `${await projectIdOf(page, 'centralu')}/slider`
 
 async function withApp(page: Page): Promise<void> {
   await demo(page)
-  await page.evaluate(() =>
+  await page.evaluate((projectId) =>
     (window as any).__mock.setExternalApps([
       {
         appId: 'slider',
-        projectId: null,
-        dir: '/Users/you/.centralu/apps/slider',
+        projectId,
+        dir: '/Users/you/centralu/.centralu/apps/slider',
         name: 'Slider',
         version: '0.1.0',
         description: null,
@@ -487,8 +487,9 @@ async function withApp(page: Page): Promise<void> {
         warnings: [],
       },
     ]),
+    await projectIdOf(page, 'centralu'),
   )
-  await expect(page.getByTestId(`app-row-${SLIDER}`)).toBeVisible()
+  await expect(page.getByTestId(`app-row-${await sliderKey(page)}`)).toBeVisible()
 }
 
 uxTask({
@@ -501,9 +502,9 @@ uxTask({
   run: async (u, page) => {
     await u.click(page.getByTestId('grid-button'))
     await u.until('the grid', () => expect(page.getByTestId('grid')).toBeVisible())
-    await u.drag(page.getByTestId(`app-row-${SLIDER}`), page.getByTestId('grid'))
+    await u.drag(page.getByTestId(`app-row-${await sliderKey(page)}`), page.getByTestId('grid'), { label: 'app row "Slider" → grid' })
   },
-  goal: async (page) => expect(page.getByTestId(`grid-panel-app:${SLIDER}`)).toBeVisible(),
+  goal: async (page) => expect(page.getByTestId(`grid-panel-app:${await sliderKey(page)}`)).toBeVisible(),
   budget: { operators: 12, M: 2, seconds: 7.3 },
 })
 

@@ -369,7 +369,7 @@ export function gridAppTests(): void {
       )
       await setApps(page, [
         slider(pid, { trusted: false, status: 'untrusted' }),
-        slider(null, {
+        slider(pid, {
           appId: 'broken',
           name: 'Broken',
           status: 'invalid',
@@ -380,7 +380,7 @@ export function gridAppTests(): void {
         (p) =>
           (window as any).__store.getState().setGridPanels([
             { kind: 'app', projectId: p, appId: 'slider' },
-            { kind: 'app', projectId: null, appId: 'broken' },
+            { kind: 'app', projectId: p, appId: 'broken' },
           ]),
         pid,
       )
@@ -396,9 +396,9 @@ export function gridAppTests(): void {
       await expect(untrusted.getByTestId('pinned-trust')).toBeVisible()
       await expectOverSlot(page, `grid:${pid}/slider`, page.getByTestId(`grid-slot-app:${pid}/slider`))
 
-      const invalid = page.getByTestId('pinned-app-grid:_user/broken')
+      const invalid = page.getByTestId(`pinned-app-grid:${pid}/broken`)
       await expect(
-        page.getByTestId('grid-panel-app:_user/broken').getByTestId('app-panel-status'),
+        page.getByTestId(`grid-panel-app:${pid}/broken`).getByTestId('app-panel-status'),
       ).toHaveText('Invalid')
       await expect(invalid.getByTestId('pinned-reason')).toHaveText('centralu.addon.json: "home" is not a tool')
       await expect(page.getByTestId('app-frame')).toHaveCount(0)
@@ -422,12 +422,12 @@ export function gridAppTests(): void {
         return { pid: project.id, sessions: ids }
       })
       const [a, b] = sessions as [string, string]
-      await setApps(page, [slider(pid), slider(null, { appId: 'notes', name: 'Notes' })])
+      await setApps(page, [slider(pid), slider(pid, { appId: 'notes', name: 'Notes' })])
       await openGrid(page, [a, b])
-      await dragRowToGrid(page, page.getByTestId('app-row-_user/notes'), { panel: a, side: 'before' })
-      await expect.poll(() => gridOrder(page)).toEqual(['app:_user/notes', a, b])
+      await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/notes`), { panel: a, side: 'before' })
+      await expect.poll(() => gridOrder(page)).toEqual([`app:${pid}/notes`, a, b])
       await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/slider`), { panel: a, side: 'after' })
-      const arranged = ['app:_user/notes', a, `app:${pid}/slider`, b]
+      const arranged = [`app:${pid}/notes`, a, `app:${pid}/slider`, b]
       await expect.poll(() => gridOrder(page)).toEqual(arranged)
 
       await page.reload()
@@ -435,7 +435,7 @@ export function gridAppTests(): void {
       await useFixtureViews(page)
       await page.getByTestId('grid-button').click()
       await expect.poll(() => gridOrder(page)).toEqual([a, b])
-      await setApps(page, [slider(pid), slider(null, { appId: 'notes', name: 'Notes' })])
+      await setApps(page, [slider(pid), slider(pid, { appId: 'notes', name: 'Notes' })])
       await expect.poll(() => gridOrder(page)).toEqual(arranged)
       const view = page.getByTestId(`pinned-app-grid:${pid}/slider`)
       await expect(view.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')

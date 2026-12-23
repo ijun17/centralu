@@ -1491,7 +1491,7 @@
         },
         {
           "kind": "drag",
-          "label": "app-row-_user/slider → grid",
+          "label": "app row \"Slider\" → grid",
           "operators": "M P B P B",
           "seconds": 3.67,
           "pointer": {
@@ -2172,7 +2172,7 @@
       "steps": [
         {
           "kind": "click",
-          "label": "app-row-box:_user/notes",
+          "label": "app row \"Notes\"",
           "operators": "H M P B B",
           "seconds": 3.19,
           "pointer": {

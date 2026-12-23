@@ -64,6 +64,9 @@ async function withPair(opts: Parameters<typeof startPair>[0], body: (pair: Link
   }
 }
 
+const THEIR_NOTES = `${MACHINE}.p-remote/notes`
+const OUR_NOTES = 'p-hub/notes'
+
 function appView(page: Page, key: string) {
   return page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 }
@@ -147,7 +150,7 @@ export function linkedHostsUiTests(): void {
     })
   })
 
-  test('another machine’s apps open here through the hub: a project app, one with its own origin, and a user-folder app', async ({ page }) => {
+  test('another machine’s apps open here through the hub: a project app, one with its own origin, and one whose id this computer has too', async ({ page }) => {
     test.setTimeout(150_000)
     await withPair({ apps: true }, async (pair) => {
       await expect.poll(async () => (await machines(pair))[0]?.status, { timeout: 20_000 }).toBe('connected')
@@ -181,21 +184,21 @@ export function linkedHostsUiTests(): void {
         expect([pair.hub.port, pair.remotePort]).not.toContain(origin)
       })
 
-      await test.step('the machine’s user-folder add-on opens by its machine, apart from this computer’s add-on of the same id', async () => {
-        await page.getByTestId(`app-row-${MACHINE}:_user/notes`).click()
-        await expect(page.getByTestId(`pinned-app-${MACHINE}:_user/notes`).getByTestId('pinned-title')).toHaveText('Remote notes')
-        await expect(appView(page, `${MACHINE}:_user/notes`).locator('#count')).toHaveText('0', { timeout: 30_000 })
+      await test.step('the machine’s add-on opens apart from this computer’s add-on of the same id', async () => {
+        await page.getByTestId(`app-row-${THEIR_NOTES}`).click()
+        await expect(page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-title')).toHaveText('Remote notes')
+        await expect(appView(page, THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         const openKey = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
         expect(calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
-          { appId: 'notes', projectId: null, machine: MACHINE, lease: true, openKey },
+          { appId: 'notes', projectId: `${MACHINE}.p-remote`, lease: true, openKey },
         ])
 
-        await page.getByTestId('app-row-_user/notes').click()
-        await expect(page.getByTestId('pinned-app-_user/notes').getByTestId('pinned-title')).toHaveText('Hub notes')
-        await expect(appView(page, '_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
+        await page.getByTestId(`app-row-${OUR_NOTES}`).click()
+        await expect(page.getByTestId(`pinned-app-${OUR_NOTES}`).getByTestId('pinned-title')).toHaveText('Hub notes')
+        await expect(appView(page, OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         expect(calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
-          { appId: 'notes', projectId: null, machine: MACHINE, lease: true, openKey },
-          { appId: 'notes', projectId: null, lease: true, openKey },
+          { appId: 'notes', projectId: `${MACHINE}.p-remote`, lease: true, openKey },
+          { appId: 'notes', projectId: 'p-hub', lease: true, openKey },
         ])
       })
 
@@ -207,7 +210,7 @@ export function linkedHostsUiTests(): void {
         for (const { params } of opens) {
           const { lease: _lease, ...query } = params
           const recovered = await hubCall(pair.hub.port, 'apps.recoverView', query) as { instanceId: string }
-          const key = params.projectId ? `${params.projectId}/${params.appId}` : `${params.machine ? `${params.machine}:` : ''}_user/${params.appId}`
+          const key = `${params.projectId}/${params.appId}`
           const src = await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src')
           expect(src).toContain(`/views/${recovered.instanceId}/`)
         }
@@ -215,99 +218,41 @@ export function linkedHostsUiTests(): void {
     })
   })
 
-  test('another machine’s user-folder app has its own panels: its runs and versions are that machine’s, not this computer’s', async ({ page }) => {
+  test('another machine’s add-on has its own panels: its runs and versions are that machine’s, not this computer’s', async ({ page }) => {
     test.setTimeout(150_000)
     await withPair({ apps: true }, async (pair) => {
       await expect.poll(async () => (await machines(pair))[0]?.status, { timeout: 20_000 }).toBe('connected')
       const calls = watchCalls(page)
       await page.goto('/')
       await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected')
-      const theirs = `${MACHINE}:_user/notes`
       const tools = (key: string) => page.getByTestId(`pinned-app-${key}`).getByTestId('runs-panel').getByTestId('run-tool')
 
       await test.step('their notes: two calls from the view, and the Runs panel lists them from that machine', async () => {
-        await page.getByTestId(`app-row-${theirs}`).click()
-        const view = appView(page, theirs)
+        await page.getByTestId(`app-row-${THEIR_NOTES}`).click()
+        const view = appView(page, THEIR_NOTES)
         await expect(view.locator('#count')).toHaveText('0', { timeout: 30_000 })
         await view.locator('#increment').click()
         await expect(view.locator('#count')).toHaveText('1')
         await view.locator('#increment').click()
         await expect(view.locator('#count')).toHaveText('2')
-        await page.getByTestId(`pinned-app-${theirs}`).getByTestId('pinned-runs-toggle').click()
-        await expect.poll(async () => (await tools(theirs).allTextContents()).filter((t) => t === 'increment').length).toBe(2)
-        expect(calls.find((c) => c.method === 'apps.runs')?.params).toMatchObject({ appId: 'notes', projectId: null, machine: MACHINE })
+        await page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-runs-toggle').click()
+        await expect.poll(async () => (await tools(THEIR_NOTES).allTextContents()).filter((t) => t === 'increment').length).toBe(2)
+        expect(calls.find((c) => c.method === 'apps.runs')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
       })
 
       await test.step('their Versions panel asks that machine', async () => {
-        await page.getByTestId(`pinned-app-${theirs}`).getByTestId('pinned-versions-toggle').click()
-        await expect(page.getByTestId(`pinned-app-${theirs}`).getByTestId('versions-panel')).toBeVisible()
+        await page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-versions-toggle').click()
+        await expect(page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('versions-panel')).toBeVisible()
         await expect(page.getByTestId('versions-error')).toHaveCount(0)
-        await expect.poll(() => calls.find((c) => c.method === 'apps.versions')?.params).toMatchObject({ appId: 'notes', projectId: null, machine: MACHINE })
+        await expect.poll(() => calls.find((c) => c.method === 'apps.versions')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
       })
 
       await test.step('this computer’s notes keeps its own runs: none of their calls', async () => {
-        await page.getByTestId('app-row-_user/notes').click()
-        await expect(appView(page, '_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
-        await page.getByTestId('pinned-app-_user/notes').getByTestId('pinned-runs-toggle').click()
-        await expect.poll(async () => (await tools('_user/notes').allTextContents()).length).toBeGreaterThan(0)
-        expect((await tools('_user/notes').allTextContents()).filter((t) => t === 'increment')).toEqual([])
-      })
-    })
-  })
-
-  test('removing another machine’s user-folder app removes it there only: its views and panel go, this computer’s app of the same id stays', async ({ page }) => {
-    test.setTimeout(150_000)
-    await withPair({ apps: true }, async (pair) => {
-      await expect.poll(async () => (await machines(pair))[0]?.status, { timeout: 20_000 }).toBe('connected')
-      const calls = watchCalls(page)
-      await page.goto('/')
-      await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected')
-      const theirs = `${MACHINE}:_user/notes`
-      const theirFolder = join(pair.remoteSide.dir, 'data', 'apps', 'notes')
-      const ourFolder = join(pair.hubSide.dir, 'data', 'apps', 'notes')
-      const gridView = (key: string) =>
-        page.getByTestId(`pinned-app-grid:${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
-
-      await test.step('both notes stand on the grid and in their own pinned views', async () => {
-        await page.getByTestId('grid-button').click()
-        await expect(page.getByTestId('grid')).toBeVisible()
-        await dragRowToGrid(page, page.getByTestId(`app-row-${theirs}`), 'padding')
-        await expect(page.getByTestId(`grid-panel-app:${theirs}`)).toBeVisible()
-        await dragRowToGrid(page, page.getByTestId('app-row-_user/notes'), { panel: `app:${theirs}`, side: 'after' })
-        await expect(page.getByTestId('grid-panel-app:_user/notes')).toBeVisible()
-        await expect(gridView('_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
-        await page.getByTestId(`app-row-${theirs}`).click()
-        await expect(appView(page, theirs).locator('#count')).toHaveText('0', { timeout: 30_000 })
-        await page.getByTestId('app-row-_user/notes').click()
-        await expect(appView(page, '_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
-      })
-
-      await test.step('Settings → Add-ons removes theirs, saying where', async () => {
-        await page.getByTestId('open-settings').click()
-        await page.getByTestId('settings-tab-apps').click()
-        const row = page.getByTestId(`external-app-${theirs}`)
-        await row.getByTestId('external-app-remove').click()
-        await expect(row.getByTestId('external-app-remove-confirm')).toContainText('from Remote box')
-        await row.getByTestId('external-app-remove-yes').click()
-        await expect(row).toHaveCount(0, { timeout: 15_000 })
-        expect(calls.filter((c) => c.method === 'apps.remove').map((c) => c.params)).toEqual([{ appId: 'notes', projectId: null, machine: MACHINE }])
-        expect(existsSync(theirFolder)).toBe(false)
-        expect(existsSync(ourFolder)).toBe(true)
-        await expect(page.getByTestId('external-app-_user/notes')).toBeVisible()
-        await page.keyboard.press('Escape')
-      })
-
-      await test.step('their views and panel go; this computer’s notes keeps its row, view and panel', async () => {
-        await expect(page.getByTestId(`app-row-${theirs}`)).toHaveCount(0)
-        await expect(page.getByTestId(`pinned-app-${theirs}`)).toHaveCount(0)
-        await expect(page.getByTestId('app-row-_user/notes')).toBeVisible()
-        await expect(appView(page, '_user/notes').locator('#count')).toHaveText('0')
-        await page.getByTestId('grid-button').click()
-        await expect(page.getByTestId('grid')).toBeVisible()
-        await expect(page.getByTestId(`grid-panel-app:${theirs}`)).toHaveCount(0)
-        await expect(page.getByTestId(`pinned-app-grid:${theirs}`)).toHaveCount(0)
-        await expect(page.getByTestId('grid-panel-app:_user/notes')).toBeVisible()
-        await expect(gridView('_user/notes').locator('#count')).toHaveText('0')
+        await page.getByTestId(`app-row-${OUR_NOTES}`).click()
+        await expect(appView(page, OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
+        await page.getByTestId(`pinned-app-${OUR_NOTES}`).getByTestId('pinned-runs-toggle').click()
+        await expect.poll(async () => (await tools(OUR_NOTES).allTextContents()).length).toBeGreaterThan(0)
+        expect((await tools(OUR_NOTES).allTextContents()).filter((t) => t === 'increment')).toEqual([])
       })
     })
   })
@@ -322,7 +267,6 @@ export function linkedHostsUiTests(): void {
       await page.getByTestId('grid-button').click()
       await expect(page.getByTestId('grid')).toBeVisible()
       const board = `${MACHINE}.p-remote/board`
-      const theirNotes = `${MACHINE}:_user/notes`
       const gridView = (key: string) =>
         page.getByTestId(`pinned-app-grid:${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 
@@ -335,23 +279,23 @@ export function linkedHostsUiTests(): void {
         await expect(gridView(board).locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
 
-      await test.step('the machine’s user-folder add-on and this computer’s add-on of the same id are two panels', async () => {
-        await dragRowToGrid(page, page.getByTestId(`app-row-${theirNotes}`), { panel: `app:${board}`, side: 'after' })
-        await expect(page.getByTestId(`grid-panel-app:${theirNotes}`)).toBeVisible()
-        await dragRowToGrid(page, page.getByTestId('app-row-_user/notes'), { panel: `app:${theirNotes}`, side: 'after' })
-        await expect(page.getByTestId('grid-panel-app:_user/notes')).toBeVisible()
-        await expect(gridView(theirNotes).locator('#count')).toHaveText('0', { timeout: 30_000 })
-        await expect(gridView('_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
+      await test.step('the machine’s add-on and this computer’s add-on of the same id are two panels', async () => {
+        await dragRowToGrid(page, page.getByTestId(`app-row-${THEIR_NOTES}`), { panel: `app:${board}`, side: 'after' })
+        await expect(page.getByTestId(`grid-panel-app:${THEIR_NOTES}`)).toBeVisible()
+        await dragRowToGrid(page, page.getByTestId(`app-row-${OUR_NOTES}`), { panel: `app:${THEIR_NOTES}`, side: 'after' })
+        await expect(page.getByTestId(`grid-panel-app:${OUR_NOTES}`)).toBeVisible()
+        await expect(gridView(THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
+        await expect(gridView(OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         await expect
-          .poll(() => calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params.machine ?? null).sort())
-          .toEqual([MACHINE, null].sort())
+          .poll(() => calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params.projectId).sort())
+          .toEqual([`${MACHINE}.p-remote`, 'p-hub'])
       })
 
       await test.step('the hub keeps the panels, and a reload brings them back where they stood', async () => {
         const expected = [
           { kind: 'app', projectId: `${MACHINE}.p-remote`, appId: 'board' },
-          { kind: 'app', projectId: null, appId: 'notes', machine: MACHINE },
-          { kind: 'app', projectId: null, appId: 'notes' },
+          { kind: 'app', projectId: `${MACHINE}.p-remote`, appId: 'notes' },
+          { kind: 'app', projectId: 'p-hub', appId: 'notes' },
         ]
         await expect.poll(() => hubCall(pair.hub.port, 'grid.get', { tagged: true })).toEqual(expected)
         await page.reload()
@@ -362,8 +306,8 @@ export function linkedHostsUiTests(): void {
               [...document.querySelectorAll('[data-testid="grid"] [data-testid^="grid-panel-"]')].map((el) => el.getAttribute('data-testid')),
             ),
           )
-          .toEqual([`grid-panel-app:${board}`, `grid-panel-app:${theirNotes}`, 'grid-panel-app:_user/notes'])
-        await expect(gridView(theirNotes).locator('#count')).toHaveText('0', { timeout: 30_000 })
+          .toEqual([`grid-panel-app:${board}`, `grid-panel-app:${THEIR_NOTES}`, `grid-panel-app:${OUR_NOTES}`])
+        await expect(gridView(THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
     })
   })

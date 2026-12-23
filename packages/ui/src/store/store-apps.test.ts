@@ -14,10 +14,10 @@ describe('an external app\'s change signal', () => {
 
     mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
     mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: null } as NormalizedEvent)
-    await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf(null, 'notes')]).toBe(1))
+    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf('p2', 'notes')]).toBe(1))
 
-    expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, '_user/notes': 1 })
+    expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, 'p2/notes': 1 })
     expect(appKeyOf('p2', 'notes')).not.toBe(appKeyOf('p1', 'notes'))
   })
 
@@ -25,8 +25,8 @@ describe('an external app\'s change signal', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: null } as NormalizedEvent)
-    await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, '_user/notes': 1 }))
+    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, 'p2/notes': 1 }))
     expect(useStore.getState().externalAppChanges).toEqual({})
   })
 

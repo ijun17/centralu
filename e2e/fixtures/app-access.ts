@@ -82,7 +82,7 @@ export function appAccessTests(): void {
   test('a project app runs on this computer until its switch in Settings → Add-ons is turned off (#1938): then it reads Off with why', async ({ page }) => {
     await openMock(page)
     const pid = await addProject(page, '/tmp/ops')
-    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' }), app('helper', null)])
+    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' })])
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
 
@@ -92,7 +92,6 @@ export function appAccessTests(): void {
     await expect(line).toHaveText('Runs on this computer')
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Running')
-    await expect(page.getByTestId('external-app-_user/helper').getByTestId('external-app-runs-here')).toHaveCount(0)
 
     await box.uncheck()
     await expect(box).not.toBeChecked()

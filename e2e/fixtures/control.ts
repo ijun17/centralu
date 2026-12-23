@@ -15,6 +15,9 @@ export async function setup(page: Page, opts: { projects?: string[]; trusted?: b
   if (opts.trusted !== false) await trustProjects(page)
 }
 
+export const projectIdOf = (page: Page, name: string): Promise<string> =>
+  page.evaluate((n) => Object.values<{ id: string; name: string }>((window as any).__store.getState().projects).find((p) => p.name === n)?.id as string, name)
+
 export async function newSession(
   page: Page,
   projectName: string,

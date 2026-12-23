@@ -64,31 +64,32 @@ async function openAppsSettings(page: Page) {
 test('the settings app list: every app shows in one list, and status and reason follow the broadcast', async ({ page }) => {
   await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
+  const beta = await addProject(page, '/tmp/beta')
   await openAppsSettings(page)
   await expect(page.getByTestId('settings-apps-empty')).toBeVisible()
 
   await setApps(page, [
     app('notes', pid, { status: 'running' }),
     app('broken', pid, { name: null, status: 'invalid', error: 'centralu.addon.json is not JSON' }),
-    app('timer', null),
+    app('timer', beta),
   ])
 
   await expect(page.locator('[data-testid^="app-toggle-"]')).toHaveCount(0)
   await expect(page.getByTestId('settings-apps-empty')).toHaveCount(0)
   const list = page.getByTestId('settings-external-apps')
   await expect(list).toContainText('alpha')
-  await expect(list).toContainText('Other add-ons')
+  await expect(list).toContainText('beta')
   const notes = page.getByTestId(`external-app-${pid}/notes`)
   await expect(notes).toHaveAttribute('data-status', 'running')
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
   const broken = page.getByTestId(`external-app-${pid}/broken`)
   await expect(broken.getByTestId('external-app-status')).toHaveText('Invalid')
   await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.addon.json is not JSON')
-  await expect(page.getByTestId('external-app-_user/timer')).toBeVisible()
+  await expect(page.getByTestId(`external-app-${beta}/timer`)).toBeVisible()
 
   await setApps(page, [
     app('notes', pid, { status: 'failed', error: 'exited before it was ready (code 3)' }),
-    app('timer', null),
+    app('timer', beta),
   ])
   await expect(notes.getByTestId('external-app-status')).toHaveText('Failed')
   await expect(notes.getByTestId('external-app-reason')).toHaveText('exited before it was ready (code 3)')
@@ -150,27 +151,6 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
   await expect.poll(() => trustCalls(page)).toEqual([{ projectId: pid, trusted: true }])
   await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
   await expect(row.getByTestId('external-app-trust')).toHaveCount(0)
-})
-
-test('a user-folder app is removed from the list after asking once — cancelling sends nothing, and a project app has no remove option', async ({ page }) => {
-  await openMock(page)
-  const pid = await addProject(page, '/tmp/alpha')
-  await setApps(page, [app('notes', pid), app('github-mcp', null, { name: 'github-mcp', home: null, description: 'Approved MCP server' })])
-  await openAppsSettings(page)
-  const removed = () => page.evaluate(() => (window as any).__mock.removedApps as string[])
-
-  await expect(page.getByTestId(`external-app-${pid}/notes`).getByTestId('external-app-remove')).toHaveCount(0)
-  const row = page.getByTestId('external-app-_user/github-mcp')
-  await row.getByTestId('external-app-remove').click()
-  await expect(row.getByTestId('external-app-remove-confirm')).toContainText('Its folder is set aside, not deleted')
-  await row.getByTestId('external-app-remove-cancel').click()
-  await expect(row.getByTestId('external-app-remove-confirm')).toHaveCount(0)
-  expect(await removed()).toEqual([])
-
-  await row.getByTestId('external-app-remove').click()
-  await row.getByTestId('external-app-remove-yes').click()
-  await expect.poll(removed).toEqual(['github-mcp'])
-  await expect(row).toHaveCount(0)
 })
 
 test("an add-on's row draws the image its manifest names, and the generic icon for one the window cannot read", async ({ page }) => {
@@ -740,25 +720,14 @@ test.describe('pinned views', () => {
     await expect(pinned).toBeVisible()
   })
 
-  test('a user-folder app still listed (a linked machine on an older build, #1141) stands under Other add-ons, outside any project', async ({ page }) => {
-    await addProject(page, '/tmp/alpha')
-    await expect(page.getByTestId('user-apps')).toHaveCount(0)
-    await setApps(page, [app('timer', null, { name: 'Timer' })])
-    const group = page.getByTestId('user-apps')
-    await expect(group).toContainText('Other add-ons')
-    await expect(group.getByRole('button', { name: /New app|Import/ })).toHaveCount(0)
-    await group.getByTestId('app-row-_user/timer').click()
-    const pinned = page.getByTestId('pinned-app-_user/timer')
-    await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
-    expect(await opened(page)).toEqual([{ appId: 'timer', projectId: null }])
-  })
-
-  test("a linked machine's user-folder app dropped on the Grid button stands on the grid with its machine (#1143 U5)", async ({ page }) => {
-    await addProject(page, '/tmp/alpha')
-    await setApps(page, [app('timer', null, { name: 'Timer', machine: 'm1' })])
-    await page.dragAndDrop('[data-testid="app-row-m1:_user/timer"]', '[data-testid="grid-button"]', { sourcePosition: { x: 24, y: 10 } })
-    await expect(page.getByTestId('grid')).toBeVisible()
-    expect(await page.evaluate(() => (window as any).__store.getState().gridPanels)).toEqual([{ kind: 'app', projectId: null, appId: 'timer', machine: 'm1' }])
+  test('an add-on outside any project, as a linked machine on an older build may still list one, stands nowhere', async ({ page }) => {
+    const pid = await addProject(page, '/tmp/alpha')
+    await setApps(page, [app('timer', null, { name: 'Timer', machine: 'm1' }), app('slider', pid, { name: 'Slider' })])
+    await expect(page.getByTestId(`app-row-${pid}/slider`)).toBeVisible()
+    await expect(page.getByTestId('sidebar')).not.toContainText('Timer')
+    await openAppsSettings(page)
+    await expect(page.getByTestId(`external-app-${pid}/slider`)).toBeVisible()
+    await expect(page.getByTestId('settings-external-apps')).not.toContainText('Timer')
   })
 
   test("a root add-on's project is its add-on (#2880): its name and icon open it, the icon right after the name, no \"Open as app\" and no project screen; an ordinary project's name opens its screen", async ({ page }) => {

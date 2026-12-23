@@ -5,7 +5,7 @@ export const APP_LINK_DROP_EVENT = 'cc-app-link-drop'
 export type AppLinkDrop = {
   uri: string
   text: string
-  from: { appId: AppId; projectId: string | null; machine?: string | null }
+  from: { appId: AppId; projectId: string | null }
   landed: boolean
 }
 
