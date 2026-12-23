@@ -909,7 +909,7 @@ describe('RpcClient — the add-on names beside the app names (#2868)', () => {
     rpc.connect()
     const newer = FakeWebSocket.last
     newer.ready({ addonNames: true })
-    void rpc.call('apps.list', { projectId: null }).catch(() => {})
+    void rpc.call('apps.list', {}).catch(() => {})
     void rpc.call('sessions.list', {}).catch(() => {})
     expect(calls(newer)).toEqual(['addons.list', 'sessions.list'])
 
