@@ -101,8 +101,13 @@ describe('asking the add-ons at a hook point', () => {
 
   it('refuses a start on one no, with its reason on one line', async () => {
     const w = world({ memory: () => ok({ allow: true, text: 'note' }), queue: () => ok({ allow: false, reason: 'three are\nrunning' }) })
-    expect((await w.fire('session.start', { ...session, id: null }, { ...started, by: 'agent', askedBy: 's9' }))?.refused).toBe('Not started: the add-on "Queue" said: three are running')
+    expect((await w.fire('session.start', { ...session, id: null }, { ...started, by: 'agent', askedBy: 's9' }))?.refused).toBe('the add-on "Queue" said: three are running')
     expect(w.asked[0]!.caller).toEqual({ kind: 'hook', sessionId: 's9' })
+  })
+
+  it.each([undefined, '', ' \n'])('says so when a no comes with no reason (%j)', async (reason) => {
+    const w = world({ queue: () => ok({ allow: false, ...(reason === undefined ? {} : { reason }) }) })
+    expect((await w.fire('session.start', session, { ...started, by: 'agent' }))?.refused).toBe('the add-on "Queue" said: no reason given')
   })
 
   it('takes no for an answer only for a start an agent asked for', async () => {

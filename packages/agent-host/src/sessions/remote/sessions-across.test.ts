@@ -51,8 +51,8 @@ describe('a start through the sessions port', () => {
     const part = { addon: 'p1/memory', name: 'Memory', text: 'note' }
 
     it.each(Object.entries(PLACES))('does not start %s when one says no', async (_where, opts) => {
-      const { port, started } = world(1, { hook: async () => ({ parts: [], refused: 'Not started: no', missed: [] }) })
-      expect(await port.start('s', opts)).toEqual({ state: 'refused', text: 'Not started: no' })
+      const { port, started } = world(1, { hook: async () => ({ parts: [], refused: 'no', missed: [] }) })
+      expect(await port.start('s', opts)).toEqual({ state: 'refused', text: 'no' })
       expect(started()).toBe(0)
     })
 
