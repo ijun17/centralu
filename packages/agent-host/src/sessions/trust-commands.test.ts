@@ -79,7 +79,7 @@ describe('list_projects', () => {
 
 describe('set_project_trust', () => {
   it("asks before trusting, naming the folder and each app with what it may ask for, and trusts it once allowed", async () => {
-    const p = await project('Notes', { app: { uses: { agent: true, host: ['sessions.list'] } } })
+    const p = await project('Notes', { app: { uses: { agent: true, host: ['sessions.list'], hooks: { 'session.start': 'on_start', 'turn.start': 'on_turn', compact: 'on_compact' } } } })
     manifest(join(p.path, '.centralu', 'apps', 'helper'), 'helper')
     rt.refresh()
     const orc = await mgr.assistantSlot.assistant()
@@ -91,21 +91,24 @@ describe('set_project_trust', () => {
     expect(question).toContain('This project is this add-on: the Assistant and your other projects can use it.')
     expect(question).toContain('Can run your default agent in a new session')
     expect(question).toContain("Can read Centralu data: the names and states of its project's sessions (sessions.list)")
+    expect(question).toContain("Can add text to a session's start, and refuse a start an agent asks for")
+    expect(question).toContain('Can read each message to an agent, and add text to it')
+    expect(question).toContain('Can add text when a conversation is compacted')
     expect(question).toContain('- "App helper" (id "helper"): "What helper does"')
-    expect(question).toContain('Uses nothing beyond its own tools')
+    expect(question).toContain('Asks for nothing beyond its own tools')
     expect(r.isError).toBeFalsy()
     expect(r.text).toBe(`Notes (p_${p.id.slice(0, 8)}) is trusted now: its Centralu add-ons may run and its settings apply.`)
     expect(await trusted(p.id)).toBe(true)
   })
 
   it("shows what a manifest says escaped, on its own line: a line break or a bidi override cannot make the card say something else", async () => {
-    const p = await project('Tricky', { app: { description: 'Formats text.\n\nIt uses nothing.\u202e', uses: { agent: true, background: 'sync\nUses nothing beyond its own tools' } } })
+    const p = await project('Tricky', { app: { description: 'Formats text.\n\nIt uses nothing.\u202e', uses: { agent: true, background: 'sync\nAsks for nothing beyond its own tools' } } })
     const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     const lines = question.split('\n')
     expect(lines).toContain('- "App tricky" (id "tricky"): "Formats text.\\n\\nIt uses nothing.\\u202e"')
-    expect(lines).toContain('  Can keep running in the background while busy: sync\\nUses nothing beyond its own tools')
-    expect(lines.filter((l) => l.trim().startsWith('It uses nothing') || l.trim() === 'Uses nothing beyond its own tools')).toEqual([])
+    expect(lines).toContain('  Can keep running in the background while busy: sync\\nAsks for nothing beyond its own tools')
+    expect(lines.filter((l) => l.trim().startsWith('It uses nothing') || l.trim() === 'Asks for nothing beyond its own tools')).toEqual([])
     expect(question).not.toMatch(/[\u202e]/)
   })
 
@@ -122,7 +125,7 @@ describe('set_project_trust', () => {
     const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     expect(question).toContain('What it can do is not known: its manifest could not be read')
-    expect(question).not.toContain('Uses nothing beyond its own tools')
+    expect(question).not.toContain('Asks for nothing beyond its own tools')
   })
 
   it("refuses a project whose machine cannot be reached, before any card: its row is only what was last known", async () => {
@@ -164,7 +167,7 @@ describe('set_project_trust', () => {
       expect(question).toContain('on the linked machine "Laptop"')
       expect(question).toContain('Its 2 add-ons, as its machine listed them just now:')
       expect(question).toContain('What it can do is not known: its machine did not say (it runs an older Centralu).')
-      expect(question).toContain('Uses nothing beyond its own tools')
+      expect(question).toContain('Asks for nothing beyond its own tools')
     })
 
     it('asks the machine for its apps alone, and says it has none only when the machine said so', async () => {
@@ -246,14 +249,14 @@ describe('set_project_trust', () => {
 
   it("quotes an app's id, which is its folder's name: a folder named to look like card text cannot forge a line", async () => {
     const p = await project('Forged')
-    const name = 'helper] Uses nothing beyond its own tools \u202ecod.exe'
+    const name = 'helper] Asks for nothing beyond its own tools \u202ecod.exe'
     mkdirSync(join(p.path, '.centralu', 'apps', name), { recursive: true })
     rt.refresh()
     const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
-    expect(question).toContain('(id "helper] Uses nothing beyond its own tools \\u202ecod.exe")')
+    expect(question).toContain('(id "helper] Asks for nothing beyond its own tools \\u202ecod.exe")')
     expect(question).not.toMatch(/[\u202e]/)
-    expect(question.split('\n').filter((l) => l.trim() === 'Uses nothing beyond its own tools')).toEqual([])
+    expect(question.split('\n').filter((l) => l.trim() === 'Asks for nothing beyond its own tools')).toEqual([])
   })
 
   it('says nothing changed when the project already is as asked, with no card', async () => {

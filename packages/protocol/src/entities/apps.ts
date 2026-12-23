@@ -150,17 +150,24 @@ export function usesLines(uses: AppUses): string[] {
     out.push(`Read Centralu data: ${uses.host.map((name) => HOST_DATA_WORDS[name] ?? name).join('; ')}`)
   if (uses.background) out.push(`Keep running in the background while busy: ${uses.background}`)
   if (uses.notices) out.push('Post notices into the sessions that called it')
+  for (const point of HookPoint.options) if (uses.hooks?.[point]) out.push(HOOK_WORDS[point])
   return out
 }
 
 export function appCanLines(lines: readonly string[]): string[] {
-  if (!lines.length) return ['Uses nothing beyond its own tools']
+  if (!lines.length) return ['Asks for nothing beyond its own tools']
   return lines.map((l) => `Can ${l.charAt(0).toLowerCase()}${l.slice(1)}`)
 }
 
 const HOST_DATA_WORDS: Record<string, string> = {
   'sessions.list': "the names and states of its project's sessions (sessions.list)",
   'git.status': "its project's branch and changed files (git.status)",
+}
+
+const HOOK_WORDS: Record<HookPoint, string> = {
+  'session.start': "Add text to a session's start, and refuse a start an agent asks for",
+  'turn.start': 'Read each message to an agent, and add text to it',
+  compact: 'Add text when a conversation is compacted',
 }
 
 export const SECRET_VALUE_MAX_CHARS = 16 * 1024

@@ -16,8 +16,11 @@ Its 2 add-ons:
   This project is this add-on: the Assistant and your other projects can use it.
   Can run your default agent in a new session
   Can read Centralu data: the names and states of its project's sessions (sessions.list)
+  Can add text to a session's start, and refuse a start an agent asks for
+  Can read each message to an agent, and add text to it
+  Can add text when a conversation is compacted
 - "App helper" (id "helper"): "What helper does"
-  Uses nothing beyond its own tools
+  Asks for nothing beyond its own tools
 ! notice: centralu(action="set_project_trust") ended after the person's card: Notes (p_s1) is trusted now: its Centralu add-ons may run and its settings apply.
 
 ## set_project_trust > shows what a manifest says escaped, on its own line: a line break or a bidi override cannot make the card say something else
@@ -29,7 +32,7 @@ Its add-on:
 - "App tricky" (id "tricky"): "Formats text./n/nIt uses nothing./u202e"
   This project is this add-on: the Assistant and your other projects can use it.
   Can run your default agent in a new session
-  Can keep running in the background while busy: sync/nUses nothing beyond its own tools
+  Can keep running in the background while busy: sync/nAsks for nothing beyond its own tools
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > names a long folder whole
@@ -68,7 +71,7 @@ Its 2 add-ons, as its machine listed them just now:
   This project is this add-on: the Assistant and your other projects can use it.
   What it can do is not known: its machine did not say (it runs an older Centralu).
 - "App quiet" (id "quiet"): "What quiet does"
-  Uses nothing beyond its own tools
+  Asks for nothing beyond its own tools
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > asks the machine for its apps alone, and says it has none only when the machine said so
@@ -130,7 +133,7 @@ Its idle sessions restart for it now, a busy one when its turn ends.
 ? card: Trust the project "Forged" at "<tmp>/cc-trust-XXXXXX/Forged"?
 Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
 Its add-on:
-- "helper] Uses nothing beyond its own tools /u202ecod.exe" (id "helper] Uses nothing beyond its own tools /u202ecod.exe")
+- "helper] Asks for nothing beyond its own tools /u202ecod.exe" (id "helper] Asks for nothing beyond its own tools /u202ecod.exe")
   What it can do is not known: its manifest could not be read (there is no centralu.addon.json).
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 

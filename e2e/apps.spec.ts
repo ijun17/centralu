@@ -18,7 +18,7 @@ type AppInfo = {
   warnings: string[]
   root?: boolean
   machine?: string
-  uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string }
+  uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string; hooks?: Record<string, string> }
   shared?: boolean
   busy?: string
   icon?: { mime: string; data: string }
@@ -854,7 +854,7 @@ test.describe('pinned views', () => {
   test("the trust card lists the project's apps, root and inner alike, with what each may ask for; the menu's trust row opens it again", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [
-      app('board', pid, { name: 'Board', description: 'The team board\nwith more lines', dir: '/tmp/board', root: true, status: 'untrusted', trusted: false, uses: { agent: true, apps: ['notes'], host: ['sessions.list'] } }),
+      app('board', pid, { name: 'Board', description: 'The team board\nwith more lines', dir: '/tmp/board', root: true, status: 'untrusted', trusted: false, uses: { agent: true, apps: ['notes'], host: ['sessions.list'], hooks: { 'session.start': 'on_start', 'turn.start': 'on_turn', compact: 'on_compact' } } }),
       app('notes', pid, { name: 'Notes', description: 'Plain notes', status: 'untrusted', trusted: false }),
     ])
     const card = page.getByTestId('trust-ask-board')
@@ -866,8 +866,11 @@ test.describe('pinned views', () => {
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can run your default agent in a new session')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can call other add-ons: notes')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText("the names and states of its project's sessions (sessions.list)")
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText("Can add text to a session's start, and refuse a start an agent asks for")
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can read each message to an agent, and add text to it')
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can add text when a conversation is compacted')
     const notes = card.getByTestId(`trust-ask-app-${pid}/notes`)
-    await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Uses nothing beyond its own tools')
+    await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Asks for nothing beyond its own tools')
     await expect(notes.getByTestId('trust-ask-app-reach')).toHaveCount(0)
 
     await card.getByTestId('trust-ask-no-board').click()
