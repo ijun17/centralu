@@ -142,7 +142,7 @@ describe('the ask an answer ends', () => {
       `Sent to "alpha" (a) as ${sentId(sent.text)}, a note. It needs no answer. You still owe it the answer to ${task.id} "Fix it.": the result goes there as mail(action="reply", args={mailId: "${task.id}", kind: "answer", text: "…"}), a question about it with kind: "ask".`,
     )
     const other = await w.tool('w', 'send', { to: 'person', kind: 'note', text: 'FYI' })
-    expect(other.text).toBe(`Sent to the person as ${sentId(other.text)}, a note. It needs no answer. The person reads it as Markdown.`)
+    expect(other.text).toBe(`Sent to the person as ${sentId(other.text)}, a note. It needs no answer. The person reads it as Markdown. The person sees this mail in full in this conversation and can answer it there. Do not say it again in your reply: add only what the mail does not say, or end with one short line.`)
   })
 })
 
@@ -288,11 +288,11 @@ describe("a mail a session sends, in its sender's conversation (#2985)", () => {
     const w = world({ texts: MAIL_TEXTS })
     const line = (id: string) => ({ text: 'Sent a mail', sent: true, mail: [{ messageId: id }] })
     const sent = await w.tool('a', 'send', { to: 'person', kind: 'ask', text: 'Target main or dev?\n\nThe tests pass on both.' })
-    expect(sent.text).toMatch(/ The person reads it as Markdown\. If they answer in the conversation instead of on its card, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
+    expect(sent.text).toMatch(/ The person reads it as Markdown\. The person sees this mail in full in this conversation and can answer it there\. Do not say it again in your reply: add only what the mail does not say, or end with one short line\. If they answer with a message of their own instead of a reply to this mail, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
     expect(w.notes).toEqual([{ sessionId: 'a', line: line(sentId(sent.text)) }])
     const asked = w.mailbox.send(PERSON, { to: A, text: 'Merge now?', needsReply: true, choices: ['Yes', 'Later'] })
     const answered = await w.tool('a', 'reply', { mailId: asked.id, kind: 'answer', choice: 2 })
-    expect(answered.text).toMatch(/ The person reads it as Markdown\.$/)
+    expect(answered.text).toMatch(/ The person reads it as Markdown\. The person sees this mail in full in this conversation and can answer it there\. Do not say it again in your reply: add only what the mail does not say, or end with one short line\.$/)
     expect(w.notes[1]).toEqual({ sessionId: 'a', line: line(sentId(answered.text)) })
     expect((await w.tool('a', 'send', { to: 'person', kind: 'note', text: 'x', choices: ['a'] })).isError).toBe(true)
     expect(w.notes).toHaveLength(2)

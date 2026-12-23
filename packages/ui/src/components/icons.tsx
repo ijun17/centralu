@@ -128,11 +128,11 @@ export function ReportIcon({ size = 15 }: { size?: number }) {
 export function MailIcon({ size = 15 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
-      <rect x="2" y="3.5" width="12" height="9" rx="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="1.4" y="2.9" width="13.2" height="10.2" rx="1.7" stroke="currentColor" strokeWidth="1.2" />
       <path
-        d="m2.6 4.6 5.4 4 5.4-4"
+        d="M1.9 5 8 8.9 14.1 5"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

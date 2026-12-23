@@ -140,7 +140,7 @@ export function ChatStream({
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded: bottomPeek })
   const { stickyIndex } = sticky
-  const { onScroll, endLanding, noteInput, held, settling, letGo } = useChatScroll({
+  const { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
     scrollRef,
     chat,
@@ -208,6 +208,10 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
+        onClick={(e) => {
+          const fold = mailFold(e.target)
+          if (fold) (fold.ariaExpanded === 'true' ? followOnceFolded : letGo)()
+        }}
         className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
@@ -234,7 +238,7 @@ export function ChatStream({
               key={v.key}
               ref={virtualizer.measureElement}
               data-index={v.index}
-              className={`absolute left-0 w-full min-w-0 ${
+              className={`absolute left-0 w-full min-w-0 has-[[data-mail-whole]]:pb-6 ${
                 chat[v.index]?.kind === 'user'
                   ? 'pb-6 pt-3'
                   : joinsNext(bubbleOf(chat, v.index))
@@ -352,6 +356,8 @@ function DayDivider({ label }: { label: string }) {
     </div>
   )
 }
+
+const mailFold = (at: EventTarget): Element | null => (at instanceof Element ? at.closest('[data-mail] [aria-expanded]') : null)
 
 const FOLD_FADE_MS = 150
 

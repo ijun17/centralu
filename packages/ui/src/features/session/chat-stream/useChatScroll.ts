@@ -9,6 +9,7 @@ import {
   anchorAt,
   decideFollow,
   isAtBottom,
+  isAtEnd,
   isScrollUpKey,
   laidOutAsMeasured,
   MOVED_UP_SLACK,
@@ -132,7 +133,12 @@ export function useChatScroll({
     if (!on) syncStickyRef.current()
     setSettlingState(on)
   }, [])
+  const foldingBack = useRef(false)
+  const followOnceFolded = () => {
+    foldingBack.current = true
+  }
   const letGo = () => {
+    foldingBack.current = false
     stickToBottom.current = false
     setStickToBottom(sessionId, false)
   }
@@ -267,7 +273,10 @@ export function useChatScroll({
     if (stillLanding.current) return
 
     const cut = lastHeight.current - el.scrollHeight
-    if (cut > 0) lastTop.current = Math.max(0, lastTop.current - cut)
+    if (cut > 0) {
+      lastTop.current = Math.max(0, lastTop.current - cut)
+      if (foldingBack.current && isAtEnd(el)) stickToBottom.current = true
+    }
     lastHeight.current = el.scrollHeight
     const decision = decideFollow({
       sticking: stickToBottom.current,
@@ -292,5 +301,5 @@ export function useChatScroll({
     return () => cancelAnimationFrame(id)
   }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom])
 
-  return { onScroll, endLanding, noteInput, held, settling, letGo }
+  return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
 }

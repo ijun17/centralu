@@ -20,6 +20,7 @@ export function TextComposer({
   testId,
   sendTestId,
   files,
+  framed = true,
 }: {
   text: string
   setText: (next: string | ((prev: string) => string)) => void
@@ -31,6 +32,7 @@ export function TextComposer({
   testId: string
   sendTestId: string
   files?: FileAttach | undefined
+  framed?: boolean
 }) {
   const sendKey = useSendKey()
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -51,7 +53,7 @@ export function TextComposer({
 
   return (
     <form
-      className="border-t border-line-chrome px-conversation py-3"
+      className={framed ? 'border-t border-line-chrome px-conversation py-3' : undefined}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)

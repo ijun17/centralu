@@ -8,6 +8,8 @@ export const distanceFromBottom = (p: ScrollPos): number => p.scrollHeight - p.s
 
 export const isAtBottom = (p: ScrollPos): boolean => distanceFromBottom(p) < BOTTOM_SLACK
 
+export const isAtEnd = (p: ScrollPos): boolean => distanceFromBottom(p) <= 1
+
 export type FollowDecision = 'follow' | 'release' | 'ignore'
 
 export function decideFollow(p: {
@@ -36,8 +38,7 @@ export function stickAfterScroll(p: {
 }): { sticking: boolean; lastTop: number } {
   const top = p.pos.scrollTop
   if (isAtBottom(p.pos)) {
-    const atEnd = distanceFromBottom(p.pos) <= 1
-    return { sticking: true, lastTop: p.sticking && !atEnd ? Math.max(p.lastTop, top) : top }
+    return { sticking: true, lastTop: p.sticking && !isAtEnd(p.pos) ? Math.max(p.lastTop, top) : top }
   }
   if (p.sticking && top >= p.lastTop - MOVED_UP_SLACK) return { sticking: true, lastTop: Math.max(p.lastTop, top) }
   return { sticking: false, lastTop: top }

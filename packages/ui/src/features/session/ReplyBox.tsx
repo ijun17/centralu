@@ -10,7 +10,7 @@ export type MailReply = {
   send: (text: string) => Promise<boolean>
 }
 
-export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
+export const ReplyBox = memo(function ReplyBox({ mode, framed = true }: { mode: MailReply; framed?: boolean }) {
   const { mailId, sessionId, send } = mode
   const draft = useStore((s) => s.replyDrafts[mailId] ?? EMPTY_DRAFT)
   const patch = useCallback(
@@ -40,6 +40,7 @@ export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
         })
       }}
       sending={replying}
+      framed={framed}
       label="Your reply"
       placeholder="Reply"
       testId="mail-reply"
