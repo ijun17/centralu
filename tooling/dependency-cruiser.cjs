@@ -137,7 +137,7 @@ module.exports = {
       from: { path: APP_RUNTIME },
       to: {
         path: APP_CALLERS,
-        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
+        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder|image-bytes)\\.ts$'],
       },
     },
     {
