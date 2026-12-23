@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, type Dirent } from 'node:fs'
-import { join } from 'node:path'
+import type { Dirent } from 'node:fs'
 import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
 import { MANIFEST_FILE, MANIFEST_FILES, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from '../rules/manifest.js'
@@ -8,6 +7,13 @@ import { outsideAppCode } from './folder-walk.js'
 import { judgeImage } from '../../dev-services/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
+import { isMissing } from '../../os/errors.js'
+import { realOs } from '../../os/real.js'
+
+const {
+  files,
+  paths: { path: host },
+} = realOs()
 
 const PROJECT_ADDONS_REL = '.centralu/addons'
 const OLD_PROJECT_ADDONS_REL = '.centralu/apps'
@@ -15,7 +21,7 @@ const LEFT_USER_APPS_REL = 'apps'
 
 export const VERBATIM_DIR = 'runtime'
 
-const REQUIRED = [MANIFEST_FILE, 'server.mjs', join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), join(VERBATIM_DIR, 'mcp-app.js')]
+const REQUIRED = [MANIFEST_FILE, 'server.mjs', host.join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), host.join(VERBATIM_DIR, 'mcp-app.js')]
 
 export function appTemplateDir(): string {
   return shippedPath(
@@ -24,7 +30,7 @@ export function appTemplateDir(): string {
       new URL('../../../app-template/', import.meta.url),
     ],
     'add-on template not found (or its runtime is missing)',
-    (d) => REQUIRED.every((f) => existsSync(join(d, f))),
+    (d) => REQUIRED.every((f) => files.existsSync(host.join(d, f))),
   )
 }
 
@@ -52,12 +58,12 @@ function scanApps(root: string, rel: string, ancestors: readonly string[]): Scan
   let entries: Dirent[]
   try {
     assertExistingPathSync(root, rel)
-    entries = readdirSync(join(root, rel), { withFileTypes: true })
+    entries = files.readdirSync(host.join(root, rel), { withFileTypes: true })
   } catch (e) {
-    if (!isMissingPathError(e) && !isFsMissing(e)) {
+    if (!isMissingPathError(e) && !isMissing(e)) {
       return { apps: [], watch: [] }
     }
-    const deepest = [...ancestors].reverse().find((a) => existsSync(join(root, a)))
+    const deepest = [...ancestors].reverse().find((a) => files.existsSync(host.join(root, a)))
     return { apps: [], watch: deepest === undefined ? [] : [deepest] }
   }
 
@@ -66,7 +72,7 @@ function scanApps(root: string, rel: string, ancestors: readonly string[]): Scan
     if (e.name.startsWith('.')) continue
     if (!e.isDirectory() && !e.isSymbolicLink()) continue
     const folderRel = `${rel}/${e.name}`
-    const dir = join(root, rel, e.name)
+    const dir = host.join(root, rel, e.name)
     try {
       if (!assertExistingPathSync(root, folderRel).isDirectory()) continue
     } catch (err) {
@@ -84,7 +90,7 @@ const SUBFOLDERS_WATCHED = 8
 
 function subfoldersOf(root: string, appRel: string): string[] {
   try {
-    return readdirSync(join(root, appRel), { withFileTypes: true })
+    return files.readdirSync(host.join(root, appRel), { withFileTypes: true })
       .filter((d) => d.isDirectory() && !outsideAppCode(d.name))
       .map((d) => (appRel ? `${appRel}/${d.name}` : d.name))
       .sort()
@@ -94,16 +100,16 @@ function subfoldersOf(root: string, appRel: string): string[] {
   }
 }
 
-export const hasManifest = (dir: string): boolean => MANIFEST_FILES.some((file) => existsSync(join(dir, file)))
+export const hasManifest = (dir: string): boolean => MANIFEST_FILES.some((file) => files.existsSync(host.join(dir, file)))
 
 function readManifestFile(root: string, folderRel: string): { text: string; file: string } | { missing: true } | { error: string } {
   for (const file of MANIFEST_FILES) {
     const rel = folderRel ? `${folderRel}/${file}` : file
     try {
       if (!assertExistingPathSync(root, rel).isFile()) return { error: `${file} is not a file` }
-      return { file, text: readCapped(join(root, rel), MAX_MANIFEST_BYTES).toString('utf8') }
+      return { file, text: readCapped(host.join(root, rel), MAX_MANIFEST_BYTES).toString('utf8') }
     } catch (err) {
-      if (!isMissingPathError(err) && !isFsMissing(err)) return { error: `could not read ${file}: ${errorMessage(err)}` }
+      if (!isMissingPathError(err) && !isMissing(err)) return { error: `could not read ${file}: ${errorMessage(err)}` }
     }
   }
   return { missing: true }
@@ -136,12 +142,12 @@ function withIcon(dir: string, hash: string, { manifest, warnings }: { manifest:
 function readIcon(dir: string, rel: string): AddonIcon | { problem: string } {
   try {
     if (!assertExistingPathSync(dir, rel).isFile()) return { problem: 'it is not a file' }
-    const bytes = readCapped(join(dir, rel), MAX_ICON_BYTES)
+    const bytes = readCapped(host.join(dir, rel), MAX_ICON_BYTES)
     const judged = judgeImage(bytes)
     if (!judged) return { problem: 'it is not a PNG, JPEG, GIF, WebP or BMP image' }
     return 'note' in judged ? { problem: judged.note } : { mime: judged.mime, data: bytes.toString('base64') }
   } catch (err) {
-    return { problem: isMissingPathError(err) || isFsMissing(err) ? 'there is no such file' : errorMessage(err) }
+    return { problem: isMissingPathError(err) || isMissing(err) ? 'there is no such file' : errorMessage(err) }
   }
 }
 
@@ -211,26 +217,21 @@ function invalid(folder: string, dir: string, error: string): ScannedApp {
 }
 
 function readCapped(path: string, max: number): Buffer {
-  const fd = openSync(path, 'r')
+  const fd = files.openSync(path, 'r')
   try {
-    const size = fstatSync(fd).size
+    const size = files.fstatSync(fd).size
     if (size > max) {
       throw new Error(`it is over ${max} bytes (${size} bytes)`)
     }
     const buf = Buffer.alloc(size)
     let off = 0
     while (off < size) {
-      const n = readSync(fd, buf, off, size - off, off)
+      const n = files.readSync(fd, buf, off, size - off, off)
       if (n === 0) break
       off += n
     }
     return buf.subarray(0, off)
   } finally {
-    closeSync(fd)
+    files.closeSync(fd)
   }
-}
-
-function isFsMissing(e: unknown): boolean {
-  const code = (e as NodeJS.ErrnoException)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

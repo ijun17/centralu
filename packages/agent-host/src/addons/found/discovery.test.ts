@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  rt.dispose()
+  await rt.dispose()
   await removeTree(fixture)
 })
 

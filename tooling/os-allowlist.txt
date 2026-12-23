@@ -60,10 +60,8 @@ packages/agent-host/src/adapters/opencode/config-files.ts
 packages/agent-host/src/adapters/opencode/surface.ts
 packages/agent-host/src/adapters/surface-read.test.ts
 packages/agent-host/src/addons/broker/broker-records.test.ts
-packages/agent-host/src/addons/broker/host-data.test.ts
 packages/agent-host/src/addons/broker/mediation.test.ts
 packages/agent-host/src/addons/found/discovery.test.ts
-packages/agent-host/src/addons/found/discovery.ts
 packages/agent-host/src/addons/found/fingerprint.ts
 packages/agent-host/src/addons/found/folder-walk.test.ts
 packages/agent-host/src/addons/found/folder-walk.ts
@@ -81,7 +79,6 @@ packages/agent-host/src/addons/rpc/addon-list-events.test.ts
 packages/agent-host/src/addons/rules/limits.test.ts
 packages/agent-host/src/addons/rules/runtime-pins.test.ts
 packages/agent-host/src/addons/runtime/addon-entry.ts
-packages/agent-host/src/addons/runtime/addon-folders.ts
 packages/agent-host/src/addons/runtime/addon-start-env.ts
 packages/agent-host/src/addons/runtime/addon-template.test-helpers.ts
 packages/agent-host/src/addons/runtime/addon-template.test.ts

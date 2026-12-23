@@ -1,11 +1,10 @@
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { errorMessage, type ExternalAppInfo } from '@cc/protocol'
 import type { AppEntry } from './addon-entry.js'
 import { MANIFEST_FILE, MANIFEST_VERSION, appIdRefusal, parseManifest } from '../rules/manifest.js'
 import type { AppRef } from '../rules/ref.js'
 import type { ExternalAppsDeps } from './runtime-types.js'
 import { AppUnavailableError } from '../rules/unavailable.js'
+import { realOs } from '../../os/real.js'
 
 export type FoldersHost = {
   disposed(): boolean
@@ -50,8 +49,9 @@ export async function installRootApp(host: FoldersHost, spec: ServerAppSpec, mak
 
 async function placeRootApp(host: FoldersHost, appId: string, text: string, makeProject: MakeProject): Promise<ExternalAppInfo> {
   const project = await makeProject(appId, (path) => {
+    const { files, paths } = realOs()
     try {
-      writeFileSync(join(path, MANIFEST_FILE), text + '\n')
+      files.writeFileSync(paths.path.join(path, MANIFEST_FILE), text + '\n')
     } catch (err) {
       throw new AppUnavailableError(`Could not write the add-on's manifest in ${path}: ${errorMessage(err)}`)
     }
