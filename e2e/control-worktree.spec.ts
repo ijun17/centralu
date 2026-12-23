@@ -82,7 +82,7 @@ test('A worktree session the person makes stands on its own; one a session start
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const parent = [...m.sessions.values()][0]
+    const parent = [...m.heldSessions.values()][0]
     m.emit({
       type: 'session_created',
       sessionId: 'child-1',
@@ -101,7 +101,7 @@ test('A worktree session the person makes stands on its own; one a session start
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const parent = [...m.sessions.values()][0]
+    const parent = [...m.heldSessions.values()][0]
     m.emit({
       type: 'session_created',
       sessionId: 'child-2',
@@ -135,7 +135,7 @@ test('Naming the worktree branch becomes the session name', async ({ page }) => 
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('worktree-branch-input')).toHaveCount(0)
   await page.getByTestId('worktree-toggle').locator('input').check()
-  await page.getByTestId('worktree-branch-input').fill('feat/login-fix')
+  await page.getByRole('textbox', { name: 'Branch' }).fill('feat/login-fix')
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('new-session-dialog')).toBeHidden()
 
@@ -183,7 +183,7 @@ test('Worktree proposal: a line stays in the conversation, + lights up, and the 
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const manager = [...m.sessions.values()][0]
+    const manager = [...m.heldSessions.values()][0]
     ;(window as any).__store.getState().focusSession(manager.id)
     m.emit({
       type: 'tool_call',
@@ -278,7 +278,7 @@ test('Merging a branch shows a merged badge on the sidebar row', async ({ page }
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const child = [...m.sessions.values()].find((s: any) => s.worktree)
+    const child = [...m.heldSessions.values()].find((s: any) => s.worktree)
     m.emit({ type: 'worktree_merged', sessionId: child.id })
   })
 
@@ -298,7 +298,7 @@ test('Opening a PR shows a PR chip, and merging replaces it with the merged badg
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const child = [...m.sessions.values()].find((s: any) => s.worktree)
+    const child = [...m.heldSessions.values()].find((s: any) => s.worktree)
     m.emit({
       type: 'worktree_pr',
       sessionId: child.id,
@@ -309,7 +309,7 @@ test('Opening a PR shows a PR chip, and merging replaces it with the merged badg
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const child = [...m.sessions.values()].find((s: any) => s.worktree)
+    const child = [...m.heldSessions.values()].find((s: any) => s.worktree)
     m.emit({ type: 'worktree_merged', sessionId: child.id })
   })
   await expect(page.locator('[data-testid^="merged-badge-"]')).toHaveCount(1)
@@ -325,7 +325,7 @@ test('Two worktree proposals fill in order across two dialog openings', async ({
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const manager = [...m.sessions.values()][0]
+    const manager = [...m.heldSessions.values()][0]
     for (const branch of ['feat/first', 'feat/second']) {
       m.emit({
         type: 'tool_call',

@@ -1,6 +1,6 @@
 import type { UiPreferences, UiPreferencesPatch } from '@cc/protocol/client'
 import { isRecord, parseUiPreferences, readAutoCompact, readNotifyPolicy } from '@cc/protocol/client'
-import type { PreferencesPort, WorkspaceSnapshot } from '../ports/index.js'
+import type { HostCalls, WorkspaceSnapshot } from '../ports/index.js'
 import { readStored, writeStored } from './stored.js'
 import type { Emit } from './event-bus.js'
 
@@ -9,12 +9,12 @@ export class PreferencesMock {
 
   workspaceSnapshot: WorkspaceSnapshot | null = null
 
-  readonly workspace = {
-    save: async (s: WorkspaceSnapshot) => {
-      this.workspaceSnapshot = s
-      writeStored('cc-mock-workspace', s)
+  readonly workspace: HostCalls['workspace'] = {
+    save: async ({ layout }) => {
+      this.workspaceSnapshot = layout
+      writeStored('cc-mock-workspace', layout)
     },
-    load: async (): Promise<WorkspaceSnapshot | null> => {
+    load: async () => {
       if (this.workspaceSnapshot) return this.workspaceSnapshot
       const stored = readStored('cc-mock-workspace')
       return isRecord(stored) ? stored : null
@@ -23,8 +23,8 @@ export class PreferencesMock {
 
   uiPrefs: UiPreferences = parseUiPreferences(undefined)
 
-  readonly prefs: PreferencesPort = {
-    load: async () => {
+  readonly prefs: HostCalls['prefs'] = {
+    get: async () => {
       const kept = readStored('cc-mock-prefs')
       if (kept !== undefined) this.uiPrefs = parseUiPreferences(kept)
       if (this.uiPrefs.notifyPolicy === undefined) {
@@ -34,7 +34,7 @@ export class PreferencesMock {
       }
       return { ...this.uiPrefs }
     },
-    save: async (patch: UiPreferencesPatch) => {
+    set: async ({ patch }) => {
       this.write(patch)
       if (Object.keys(patch).length) this.emit({ type: 'prefs_changed' })
       return { ...this.uiPrefs }

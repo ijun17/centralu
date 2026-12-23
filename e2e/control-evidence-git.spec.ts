@@ -115,7 +115,7 @@ test('The Git tab is disabled when the project is not a git repository', async (
   await page.evaluate(async () => {
     const store = (window as any).__store
     const m = (window as any).__mock
-    m.projects.add = async (path: string) => ({
+    m.projects.add = async ({ path }: { path: string }) => ({
       id: 'p-nogit',
       path,
       name: 'nogit',
@@ -135,7 +135,7 @@ test('A permission denial is explained separately from "not a repository" (refle
   await setup(page)
   await page.evaluate(async () => {
     const m = (window as any).__mock
-    m.projects.add = async (path: string) => ({
+    m.projects.add = async ({ path }: { path: string }) => ({
       id: 'p-denied',
       path,
       name: 'denied',

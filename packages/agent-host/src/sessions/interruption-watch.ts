@@ -1,10 +1,14 @@
+import type { HostTenure } from './port.js'
 import type { SessionCore } from './session-core.js'
 import { SHUTDOWN_WORDS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
 
-export type InterruptionWatchHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'> & { readonly record: SessionRecord } & {
-  readonly disposing: boolean
+export type InterruptionWatchHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'>
+
+export type InterruptionWatchOwn = {
+  readonly record: Pick<SessionRecord, 'persistMessage'>
+  readonly tenure: Pick<HostTenure, 'disposing'>
 }
 
 const lostTurnLine = (reason: 'quit' | 'shutdown'): string => {
@@ -13,7 +17,10 @@ const lostTurnLine = (reason: 'quit' | 'shutdown'): string => {
 }
 
 export class InterruptionWatch {
-  constructor(private readonly host: InterruptionWatchHost) {}
+  constructor(
+    private readonly host: InterruptionWatchHost,
+    private readonly own: () => InterruptionWatchOwn,
+  ) {}
 
   readonly reconnecting = new Map<string, { since: number; timer: ReturnType<typeof setTimeout> }>()
 
@@ -37,7 +44,7 @@ export class InterruptionWatch {
   }
 
   private watchReconnecting(sessionId: string): void {
-    if (this.host.disposing) return
+    if (this.own().tenure.disposing) return
     const since = Date.now()
     const timer = setTimeout(() => {
       const m = this.host.meta.get(sessionId)
@@ -62,7 +69,7 @@ export class InterruptionWatch {
       label: 'stopped',
       text: lostTurnLine(reason),
     }
-    const seq = this.host.record.persistMessage(notice, m)
+    const seq = this.own().record.persistMessage(notice, m)
     if (!announce) return
     this.host.emit(seq != null ? ({ ...notice, seq } as NormalizedEvent) : notice)
     this.host.emit({ type: 'interruption', sessionId: m.id, interruption })

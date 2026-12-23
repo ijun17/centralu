@@ -1,6 +1,7 @@
-import { guard, keyOf, nameOf, plain, stringNodes, unwrap } from './eslint-guard-kit.js'
+import { posix } from 'node:path'
+import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from './eslint-guard-kit.js'
 import { noComments } from './eslint-no-comments.js'
-import { variableOf } from './eslint-const-init.js'
+import { constInit, variableOf } from './eslint-const-init.js'
 import { declaredRpcMethods } from './rpc-methods.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
@@ -136,6 +137,12 @@ const gitStart = guard('git-start', { git: 'git is started here by name: go thro
     const callee = nameOf(node.callee)
     const first = plain(unwrap(node.arguments[0]))
     if ((callee === 'programPath' && first === 'git') || (GIT_STARTERS.has(callee) && /^git(?:\.exe)?$/.test(first ?? ''))) add(node, 'git')
+  },
+}))
+
+const agentStart = guard('agent-start', { start: 'an agent process is started here: go through SessionStarts.bringUp (sessions/session-start.ts), which holds the time limit and the undo (#2953)' }, (_context, add) => ({
+  CallExpression(node) {
+    if (node.callee.type === 'MemberExpression' && nameOf(node.callee) === 'createSession' && nameOf(unwrap(node.callee.object)) === 'adapter') add(node, 'start')
   },
 }))
 
@@ -316,9 +323,15 @@ const heldFiles = guard('held-files', { held: "'{{name}}' from node:fs refuses a
   }
 })
 
-const PATH_RULES = new Set(['pathKey', 'samePath', 'expandHome'])
+const PATH_RULES = new Set(['pathKey', 'samePath', 'isInside', 'expandHome'])
 const TILDE = new Set(['~/', '~' + String.fromCharCode(92)])
-const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path rule: use pathKey, samePath, isInside or expandHome from os/rules.ts (#2160)" }, (_context, add) => {
+const PARENT = new Set(['..', '../', '..' + String.fromCharCode(92)])
+const isSep = (n) => (n?.type === 'Identifier' || n?.type === 'MemberExpression') && nameOf(n) === 'sep'
+const endsInSep = (n) =>
+  n?.type === 'BinaryExpression' ? isSep(n.right)
+  : n?.type === 'TemplateLiteral' ? n.quasis.at(-1).value.cooked === '' && isSep(n.expressions.at(-1))
+  : n?.type === 'ConditionalExpression' && (endsInSep(n.consequent) || endsInSep(n.alternate))
+const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path rule: use pathKey, samePath, isInside or expandHome from os/rules.ts, os.paths in the host, relativeInside in a plain Node script (#2160, #2953)" }, (_context, add) => {
   const exported = (node, name) => PATH_RULES.has(name) && add(node, 'copy', { what: `an exported '${name}'` })
   return {
     ExportNamedDeclaration(node) {
@@ -328,7 +341,11 @@ const onePathRule = guard('one-path-rule', { copy: "{{what}} is a copy of a path
       for (const s of node.specifiers ?? []) if (s.exported.type === 'Identifier') exported(s, s.exported.name)
     },
     CallExpression(node) {
-      if (node.callee.type === 'MemberExpression' && nameOf(node.callee.property) === 'startsWith' && TILDE.has(plain(node.arguments[0]))) add(node, 'copy', { what: "startsWith('~/')" })
+      if (node.callee.type !== 'MemberExpression' || nameOf(node.callee.property) !== 'startsWith') return
+      const [start] = node.arguments
+      if (TILDE.has(plain(start))) add(node, 'copy', { what: "startsWith('~/')" })
+      if (PARENT.has(plain(start))) add(node, 'copy', { what: "startsWith('..')" })
+      if (endsInSep(start)) add(node, 'copy', { what: 'startsWith(folder + sep)' })
     },
     Literal(node) {
       if (node.regex?.pattern.startsWith('^~')) add(node, 'copy', { what: `/${node.regex.pattern}/` })
@@ -354,20 +371,73 @@ const noToolNames = guard('no-tool-names', { tool: "the protocol names a tool ('
   }
 })
 
-const SLEEPS = new Set(['setTimeout', 'sleep', 'delay'])
-const noSleeps = guard('no-sleeps', { sleep: '{{what}} waits for time: wait for an event or a frame instead (tests that wait on wall-clock time fail under load, #1498)' }, (_context, add) => ({
-  CallExpression(node) {
-    const name = nameOf(node.callee)
-    if (name !== null && SLEEPS.has(name)) add(node, 'sleep', { what: name + '()' })
-    if (name?.startsWith('advanceTimers') && nameOf(node.callee.object) === 'vi') add(node, 'sleep', { what: 'vi.' + name })
+const isZero = (node) => node === undefined || (node.type === 'Literal' && node.value === 0)
+
+function resolvesOnly(callback, resolve) {
+  if (callback?.type === 'Identifier') return callback.name === resolve
+  if (callback?.type !== 'ArrowFunctionExpression' && callback?.type !== 'FunctionExpression') return false
+  const [only, more] = callback.body.type === 'BlockStatement' ? callback.body.body : [callback.body]
+  const done = only?.type === 'ExpressionStatement' ? only.expression : only
+  return more === undefined && done?.type === 'CallExpression' && nameOf(done.callee) === resolve
+}
+
+function isTimerPromise(timer) {
+  let n = timer.parent
+  if (n.type === 'AwaitExpression') return !isZero(timer.arguments[0])
+  if (n.type === 'UnaryExpression') n = n.parent
+  if (n.type === 'ExpressionStatement' && n.parent.type === 'BlockStatement' && n.parent.body.length === 1) n = n.parent.parent
+  const made = n.parent?.type === 'NewExpression' && nameOf(n.parent.callee) === 'Promise' && n.parent.arguments[0] === n
+  return made && n.params[0]?.type === 'Identifier' && resolvesOnly(timer.arguments[0], n.params[0].name) && !isZero(timer.arguments[1])
+}
+
+const noSleeps = guard('no-sleeps', { sleep: '{{what}} waits for time: wait for the event with eventually(), or say with quietFor() that nothing may happen (tooling/test-timing.ts; tests that wait on wall-clock time fail under load, #1498, #2953)' }, (context, add) => {
+  const everyTimer = context.options[0]?.everyTimer === true
+  return {
+    CallExpression(node) {
+      const name = nameOf(node.callee)
+      if (name === 'setTimeout' && (everyTimer || isTimerPromise(node))) add(node, 'sleep', { what: 'setTimeout()' })
+      if ((name === 'sleep' || name === 'delay') && !isZero(node.arguments[0])) add(node, 'sleep', { what: name + '()' })
+      if (everyTimer && name?.startsWith('advanceTimers') && nameOf(node.callee.object) === 'vi') add(node, 'sleep', { what: 'vi.' + name })
+    },
+    Identifier(node) {
+      if (node.name === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+    },
+    MemberExpression(node) {
+      if (node.computed && plain(node.property) === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+    },
+  }
+})
+
+const STARTS = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'fork'])
+const HOST_MAIN = /(^|\/)agent-host\/src\/main\.ts$/
+const oneTestHost = guard(
+  'one-test-host',
+  {
+    process: 'a test starts the host by hand: use startHostProcess (tooling/host-process.test-helpers.ts), which reads its first line and ends it (#2953)',
+    links: 'a test builds Links by hand: use hubSide (packages/agent-host/src/links/linked-pair.test-helpers.ts), which closes it (#2953)',
   },
-  Identifier(node) {
-    if (node.name === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
+  (context, add) => {
+    const namesHost = (node) => {
+      const text = plain(node)
+      if (text !== null) return HOST_MAIN.test(text)
+      if (node?.type === 'TemplateLiteral') return HOST_MAIN.test(node.quasis.at(-1).value.cooked)
+      if (node?.type === 'ArrayExpression') return node.elements.some(namesHost)
+      if (node?.type === 'SpreadElement') return namesHost(node.argument)
+      if (node?.type === 'NewExpression' && nameOf(node.callee) === 'URL') return HOST_MAIN.test(posix.join(posix.dirname(relativeFile(context)), plain(node.arguments[0]) ?? ''))
+      if (node?.type === 'CallExpression' && nameOf(node.callee) === 'fromSource' && node.arguments.length === 0) return true
+      if (node?.type === 'CallExpression') return HOST_MAIN.test(node.arguments.map((a) => plain(a) ?? '').join('/')) || node.arguments.some(namesHost)
+      return node?.type === 'Identifier' && namesHost(constInit(context.sourceCode, node)?.init)
+    }
+    return {
+      CallExpression(node) {
+        if (STARTS.has(nameOf(node.callee)) && node.arguments.some(namesHost)) add(node, 'process', {}, 'process')
+      },
+      NewExpression(node) {
+        if (nameOf(node.callee) === 'Links') add(node, 'links', {}, 'links')
+      },
+    }
   },
-  MemberExpression(node) {
-    if (node.computed && plain(node.property) === 'waitForTimeout') add(node, 'sleep', { what: 'waitForTimeout' })
-  },
-}))
+)
 
 const ASSISTANT_KIND_VALUES = new Set(['orchestrator'])
 const isDestructuredKind = (sourceCode, id) => {
@@ -476,6 +546,13 @@ const rpcDeclarations = guard(
   },
 )
 
+const oneCallToTheHost = guard('one-call-to-the-host', { call: "'{{method}}' is sent by hand: `hostCalls` gives every screen method its call from the protocol's table, `appViews` and `desktopFiles` hold the ones that do more (platform/src/web)" }, (_context, add) => ({
+  CallExpression(node) {
+    const method = plain(unwrap(node.arguments[0]))
+    if (unwrap(node.callee)?.type === 'MemberExpression' && nameOf(node.callee) === 'call' && RPC_METHODS.has(method)) add(node, 'call', { method })
+  },
+}))
+
 export const guards = {
   rules: {
     'no-hand-split': noHandSplit,
@@ -485,6 +562,7 @@ export const guards = {
     'ui-radius-scale': uiRadiusScale,
     'hidden-children': hiddenChildren,
     'git-start': gitStart,
+    'agent-start': agentStart,
     'repo-programs': repoPrograms,
     'timed-start': timedStart,
     'no-hand-coded-error': noHandCodedError,
@@ -493,10 +571,12 @@ export const guards = {
     'import-boundary': importBoundary,
     'no-tool-names': noToolNames,
     'no-sleeps': noSleeps,
+    'one-test-host': oneTestHost,
     'assistant-kind': assistantKind,
     'held-files': heldFiles,
     'one-path-rule': onePathRule,
     'rpc-declarations': rpcDeclarations,
+    'one-call-to-the-host': oneCallToTheHost,
     'no-comments': noComments,
     ...tsRules,
     ...stdoutRules,
@@ -507,6 +587,7 @@ export const guards = {
 const TESTS = ['**/*.test.ts', '**/*.test-helpers.ts']
 const UI = ['packages/ui/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}']
 const HOST_SRC = 'packages/agent-host/src'
+const TEST_CODE = ['**/*.test.{ts,tsx}', '**/*test-helpers.{ts,tsx}', 'e2e/**/*.{ts,tsx}']
 export const guardConfigs = [
   { files: ['packages/*/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}'], rules: { 'guard/no-hand-split': 'error' } },
   { files: ['packages/ui/src/**/*.{ts,tsx}'], rules: { 'guard/ui-no-os': 'error' } },
@@ -525,11 +606,20 @@ export const guardConfigs = [
     files: ['scripts/**/*.{ts,mts,js,mjs}', 'packages/*/scripts/**/*.{ts,mts,js,mjs}', '**/*.test.ts', '**/*.test-helpers.ts', 'tooling/**/*.{ts,mts,js,mjs}', 'e2e/**/*.ts'],
     rules: { 'guard/timed-start': ['error', { timed: false, sync: false }] },
   },
-  { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/rules.ts`], rules: { 'guard/one-path-rule': 'error' } },
+  {
+    files: [`${HOST_SRC}/**/*.{ts,mts}`, 'scripts/**/*.{mjs,mts,ts}', 'packages/*/scripts/**/*.{mjs,mts,ts}', 'e2e/**/*.{ts,mts}', '.centralu/apps/project-board/**/*.mjs'],
+    ignores: ['**/*.test.ts', `${HOST_SRC}/os/rules.ts`, 'scripts/relative-inside.mjs'],
+    rules: { 'guard/one-path-rule': 'error' },
+  },
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/real.ts`], rules: { 'guard/held-files': 'error' } },
-  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
+  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/agent-start': 'error', 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
   { files: ['packages/platform/src/mock/*.ts'], ignores: ['**/*.test.ts'], rules: { 'guard/no-hand-coded-error': 'error' } },
+  {
+    files: ['packages/platform/src/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/platform/src/web/app-views.ts', 'packages/platform/src/web/desktop-files.ts'],
+    rules: { 'guard/one-call-to-the-host': 'error' },
+  },
   {
     files: [`${HOST_SRC}/apps/external/**/*.{ts,tsx}`],
     rules: {
@@ -557,7 +647,9 @@ export const guardConfigs = [
       ],
     },
   },
-  { files: [`${HOST_SRC}/adapters/{acp,frames,grok}/*.test.ts`], rules: { 'guard/no-sleeps': 'error' } },
+  { files: TEST_CODE, ignores: ['e2e/perf-*.spec.ts'], rules: { 'guard/no-sleeps': 'error' } },
+  { files: TEST_CODE, rules: { 'guard/one-test-host': 'error' } },
+  { files: [`${HOST_SRC}/adapters/{acp,frames,grok}/*.test.ts`], rules: { 'guard/no-sleeps': ['error', { everyTimer: true }] } },
   { files: ['packages/*/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*.test-helpers.{ts,tsx}'], rules: { 'guard/assistant-kind': 'error' } },
   {
     name: 'no code comments, apart from the app template a new app starts from: its comments teach the person and agent who edit it',

@@ -29,5 +29,5 @@ export function useWindowListeners(platform: Platform): void {
 
   useEffect(() => markScrolling(window), [])
 
-  useEffect(() => startMemoryProbe(platform.diagnostics), [platform])
+  useEffect(() => startMemoryProbe(platform), [platform])
 }

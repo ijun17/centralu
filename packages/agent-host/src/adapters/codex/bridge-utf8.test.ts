@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { bridgePath } from '../bridge-path.js'
-import { SLOW } from '../../../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../../../tooling/test-timing.js'
 
 let wss: WebSocketServer | null = null
 let child: ChildProcessWithoutNullStreams | null = null
@@ -44,11 +44,7 @@ describe('the Codex bridge reading its stdin', () => {
     })
 
     const answered = async (id: number) => {
-      const t0 = Date.now()
-      while (!got.some((m) => m.id === id)) {
-        if (Date.now() - t0 > 8_000) throw new Error(`no answer to call ${id} within 8s`)
-        await new Promise((r) => setTimeout(r, 25))
-      }
+      await eventually(() => got.some((m) => m.id === id), 8_000)
       return got.find((m) => m.id === id)!
     }
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`)
@@ -59,7 +55,7 @@ describe('the Codex bridge reading its stdin', () => {
     )
     const cut = line.indexOf(Buffer.from('한')) + 1
     child.stdin.write(line.subarray(0, cut))
-    await new Promise((r) => setTimeout(r, 150))
+    await quietFor(150)
     child.stdin.write(line.subarray(cut))
 
     expect((await answered(7)).result?.isError).toBe(false)

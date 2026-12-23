@@ -1,6 +1,6 @@
 import type { AgentVersions, SleepPolicy } from '@cc/protocol/client'
 import { atRest, runsOlderCli } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
 import type { ToolsMock } from './tools.js'
@@ -15,14 +15,14 @@ export class AgentVersionsMock {
     this.agentVersions = { ...this.agentVersions, installed: { ...installed }, checkedAt: this.clock.now() }
     this.emit({ type: 'agent_versions', status: { ...this.agentVersions, installed: { ...installed } } })
   }
-  readonly agents: Pick<AgentPort, 'versions' | 'sleepPolicy' | 'setSleepPolicy' | 'setAutoApplyVersions' | 'applyVersions'> = {
+  readonly agents: Pick<HostCalls['agents'], 'versions' | 'sleepPolicy' | 'setSleepPolicy' | 'setAutoApplyVersions' | 'applyVersions'> = {
     versions: async () => ({ ...this.agentVersions, installed: { ...this.agentVersions.installed } }),
     sleepPolicy: async () => ({ ...this.sleepPolicy }),
-    setSleepPolicy: async (afterMinutes: number | null) => {
+    setSleepPolicy: async ({ afterMinutes }) => {
       this.sleepPolicy = { afterMinutes }
       return { ...this.sleepPolicy }
     },
-    setAutoApplyVersions: async (enabled: boolean) => {
+    setAutoApplyVersions: async ({ enabled }) => {
       this.agentVersions = { ...this.agentVersions, autoApply: enabled }
       this.emit({ type: 'agent_versions', status: { ...this.agentVersions } })
       return { ...this.agentVersions }

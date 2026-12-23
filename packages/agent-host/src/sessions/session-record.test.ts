@@ -27,7 +27,7 @@ function open(file?: string) {
   })
   m.lastSeq = 0
   const meta = new Map([['s', m]])
-  rec = new SessionRecord({ store, meta, writeSession: new SessionTable().writeSession } as unknown as SessionRecordHost, noModules)
+  rec = new SessionRecord({ store, meta, writeSession: new SessionTable().writeSession } as unknown as SessionRecordHost, () => ({}) as never, noModules)
 }
 beforeEach(() => open())
 afterEach(() => store.close())

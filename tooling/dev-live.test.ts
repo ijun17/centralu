@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DEFAULT_PORT, dataDir, keeperSocketPath, readHostDoor, run, servePort, type Launch } from '../scripts/dev-live.mjs'
-import { SLOW } from './test-timing.js'
+import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
 
 const unixIt = it.skipIf(process.platform === 'win32')
@@ -222,8 +222,7 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
     child.stdout.on('data', (d) => { output += d })
     child.stderr.on('data', (d) => { output += d })
     const exited = new Promise<number | null>((ok) => child.on('exit', (code, signal) => ok(code ?? (signal ? -1 : null))))
-    for (let i = 0; i < 400 && !existsSync(record); i++) await new Promise((ok) => setTimeout(ok, 50))
-    expect(existsSync(record)).toBe(true)
+    await eventually(() => existsSync(record), 20_000)
     const fakePid = (JSON.parse(readFileSync(record, 'utf8')) as { pid: number }).pid
     cleanups.push(() => { try { process.kill(fakePid, 'SIGKILL') } catch { } })
     return { child, exited, output: () => output, read: () => JSON.parse(readFileSync(record, 'utf8')) as Record<string, unknown> }
@@ -248,7 +247,7 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
   ] as const)('passes %s on to Vite and exits with 128 + the signal when Vite dies of it', async (signal, code) => {
     const d = await drive()
     d.child.kill(signal)
-    for (let i = 0; i < 400 && d.read().signal === undefined; i++) await new Promise((ok) => setTimeout(ok, 50))
+    await eventually(() => d.read().signal !== undefined, 20_000)
     expect(d.read().signal).toBe(signal)
     await d.exited
     expect(d.output()).toContain(`EXIT ${code} `)

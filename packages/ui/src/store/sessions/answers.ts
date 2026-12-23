@@ -23,7 +23,7 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
     set((s) => ({ approvalsInFlight: { ...s.approvalsInFlight, [flight]: true } }))
     const matcher = (decision === 'always' && pending && alwaysAllowKey(pending.detail)) || undefined
     try {
-      await get().platform!.agents.respondApproval(sessionId, requestId, decision, scope, matcher)
+      await get().platform!.agents.respondApproval({ sessionId, requestId, decision, scope, matcher })
       if (decision === 'always') {
         const access = pending?.detail.kind === 'project_access' ? pending.detail : null
         set({
@@ -51,7 +51,7 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
 
   async answerQuestion(sessionId, requestId, answers) {
     try {
-      await get().platform!.agents.answerQuestion(sessionId, requestId, answers)
+      await get().platform!.agents.answerQuestion({ sessionId, requestId, answers })
       return 'sent'
     } catch (e) {
       if (outlivedBudget(e)) return 'unsure'

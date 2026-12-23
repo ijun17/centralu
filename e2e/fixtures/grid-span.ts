@@ -16,8 +16,10 @@ async function expectCellsWide(page: Page, wide: string, cell: string, n: number
 
 async function pickSpan(page: Page, testId: string, cols: number, rows: number) {
   await page.getByTestId(testId).click()
+  await expect(page.getByTestId(`${testId}-picker`)).toBeFocused()
   await page.getByTestId(`${testId}-picker`).getByTestId(`${testId}-cell-${cols}x${rows}`).click()
   await expect(page.getByTestId(`${testId}-picker`)).toHaveCount(0)
+  await expect(page.getByTestId(testId)).toBeFocused()
 }
 
 async function pickDefault(page: Page, testId: string) {

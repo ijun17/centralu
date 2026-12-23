@@ -44,7 +44,7 @@ afterEach(() => {
 describe('attaching to a platform', () => {
   it('attaching again applies each event once, not once per attach', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('att-1', sessionInfo('att-1'))
+    mock.heldSessions.set('att-1', sessionInfo('att-1'))
     await useStore.getState().attach(mock)
     await useStore.getState().attach(mock)
     await useStore.getState().attach(mock)
@@ -56,10 +56,10 @@ describe('attaching to a platform', () => {
 
   it('a platform attached before is no longer listened to', async () => {
     const before = new MockPlatform()
-    before.sessions.set('att-2', sessionInfo('att-2'))
+    before.heldSessions.set('att-2', sessionInfo('att-2'))
     await useStore.getState().attach(before)
     const after = new MockPlatform()
-    after.sessions.set('att-2', sessionInfo('att-2'))
+    after.heldSessions.set('att-2', sessionInfo('att-2'))
     await useStore.getState().attach(after)
 
     before.emit(delta('att-2', 'from the old host'))
@@ -71,10 +71,10 @@ describe('attaching to a platform', () => {
 
   it('comes up connected with the lists it could read when the optional reads fail', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('att-3', sessionInfo('att-3'))
-    vi.spyOn(mock.agents, 'grid').mockRejectedValue(timedOut())
+    mock.heldSessions.set('att-3', sessionInfo('att-3'))
+    vi.spyOn(mock.grid, 'get').mockRejectedValue(timedOut())
     vi.spyOn(mock.agents, 'detect').mockRejectedValue(timedOut())
-    vi.spyOn(mock.prefs, 'load').mockRejectedValue(timedOut())
+    vi.spyOn(mock.prefs, 'get').mockRejectedValue(timedOut())
     vi.spyOn(mock.apps, 'list').mockRejectedValue(timedOut())
     vi.spyOn(mock.themes, 'list').mockRejectedValue(timedOut())
     vi.spyOn(mock.machines, 'list').mockRejectedValue(timedOut())
@@ -139,9 +139,9 @@ describe('after a reconnect', () => {
 
   it('wakes no session the new host does not run, whatever it was doing before the drop', async () => {
     const mock = new MockPlatform()
-    for (const c of cases) mock.sessions.set(c.id, sessionInfo(c.id, { live: true, state: c.state, backgroundTasks: c.backgroundTasks }))
+    for (const c of cases) mock.heldSessions.set(c.id, sessionInfo(c.id, { live: true, state: c.state, backgroundTasks: c.backgroundTasks }))
     await useStore.getState().attach(mock)
-    for (const c of cases) mock.sessions.get(c.id)!.live = false
+    for (const c of cases) mock.heldSessions.get(c.id)!.live = false
     await useStore.getState().recoverAfterReconnect()
 
     expect(mock.resumeCalls).toEqual([])
@@ -154,7 +154,7 @@ describe('the recovery\'s retries', () => {
   it('a newer recovery ends the retries of an older one', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const list = vi.spyOn(mock.agents, 'listSessions')
+    const list = vi.spyOn(mock.sessions, 'list')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     list.mockRejectedValueOnce(timedOut())
@@ -171,7 +171,7 @@ describe('the recovery\'s retries', () => {
   it('a drop ends the retries; the return recovers on its own', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const list = vi.spyOn(mock.agents, 'listSessions')
+    const list = vi.spyOn(mock.sessions, 'list')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     list.mockRejectedValueOnce(timedOut())
@@ -186,7 +186,7 @@ describe('the recovery\'s retries', () => {
   it('stops after its last step instead of asking a failing host forever', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const list = vi.spyOn(mock.agents, 'listSessions').mockRejectedValue(timedOut())
+    const list = vi.spyOn(mock.sessions, 'list').mockRejectedValue(timedOut())
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     const recovery = useStore.getState().recoverAfterReconnect()

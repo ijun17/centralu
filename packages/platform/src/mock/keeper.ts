@@ -1,4 +1,4 @@
-import type { RelaunchCheck, RelaunchPort } from '../ports/index.js'
+import type { HostCalls, RelaunchCheck, RelaunchPort } from '../ports/index.js'
 import type { UpdatesMock } from './updates.js'
 import { deliver } from '../deliver.js'
 
@@ -15,9 +15,9 @@ export class KeeperMock {
     },
   }
 
-  readonly processes = {
+  readonly processes: HostCalls['processes'] = {
     strays: async () => [...this.strayProcesses],
-    stop: async (pids: number[]) => {
+    stop: async ({ pids }) => {
       const before = this.strayProcesses.length
       this.strayProcesses = this.strayProcesses.filter((s) => !pids.includes(s.pid))
       return { stopped: before - this.strayProcesses.length }

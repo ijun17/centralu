@@ -14,7 +14,7 @@ export function pausedOnBackground(s: { state: unknown; backgroundTasks?: readon
   return (s.state === 'waiting_input' || s.state === 'idle') && !s.interruption && workTasks(s.backgroundTasks ?? []).length > 0
 }
 
-type CardFacts = { state: unknown; pendingApproval?: unknown; pendingQuestions?: { readonly length: number } }
+export type CardFacts = { state: unknown; pendingApproval?: unknown; pendingQuestions?: { readonly length: number } }
 
 export function needsAnswer(s: CardFacts): boolean {
   return s.state === 'waiting_approval' || !!s.pendingApproval || (s.pendingQuestions?.length ?? 0) > 0
@@ -22,6 +22,10 @@ export function needsAnswer(s: CardFacts): boolean {
 
 export function atRest(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean {
   return busyWith(s) === null
+}
+
+export function busyNow(s: CardFacts & { live: boolean; backgroundTasks?: readonly BackgroundTask[] }): boolean {
+  return s.live && !atRest(s)
 }
 
 export type BusyReason = 'approval' | 'question' | 'turn' | 'background'

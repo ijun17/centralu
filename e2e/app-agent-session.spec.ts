@@ -5,15 +5,15 @@ async function asAppAgentSession(page: Page, id: string) {
   await page.evaluate((sid: string) => {
     const w = window as any
     const m = w.__mock
-    const host = m.sessions.get(sid)
+    const host = m.heldSessions.get(sid)
     Object.assign(host, { appId: 'notes', lastReadSeq: host.lastSeq })
     const st = w.__store.getState()
     w.__store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], appId: 'notes', lastReadSeq: st.sessions[sid].lastSeq } } })
     w.__marks = []
-    const markRead = m.agents.markRead
-    m.agents.markRead = (sessionId: string, seq: number) => {
+    const markRead = m.sessions.markRead
+    m.sessions.markRead = ({ sessionId, seq }: { sessionId: string; seq: number }) => {
       w.__marks.push([sessionId, seq])
-      return markRead(sessionId, seq)
+      return markRead({ sessionId, seq })
     }
   }, id)
 }

@@ -1,6 +1,5 @@
 import type { AutoCompact, NormalizedEvent, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import type { SessionAppsHub } from '../apps/port.js'
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
@@ -18,7 +17,7 @@ const COMPACT_BESIDE = {
 const COMPACT_BESIDE_FIELDS = ['idleShare', 'nudge', 'nudgeFirst', 'nudgeSecond'] as const satisfies readonly (keyof typeof COMPACT_BESIDE)[]
 
 export type UiPreferenceStoreHost = { readonly emit: (e: NormalizedEvent) => void; readonly store: Store } &
-  { readonly appsHub: SessionAppsHub | null } & { readonly turnContinue: { settingsChanged(): void } }
+  { readonly turnContinue: { settingsChanged(): void } }
 
 export class UiPreferenceStore {
   constructor(private readonly host: UiPreferenceStoreHost) {}

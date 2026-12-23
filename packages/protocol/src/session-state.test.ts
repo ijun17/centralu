@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentLook, atRest, needsAnswer } from './session-state.js'
+import { agentLook, atRest, busyNow, needsAnswer } from './session-state.js'
 
 const task = (over: object = {}) => ({ id: 't', kind: 'shell', description: 'pnpm verify', status: 'running', ...over }) as never
 
@@ -19,6 +19,12 @@ describe('the one busy rule (#2158)', () => {
     expect(atRest({ state: 'idle', backgroundTasks: [task()] })).toBe(false)
     expect(atRest({ state: 'idle', backgroundTasks: [task({ timer: true })] })).toBe(false)
     expect(atRest({ state: 'idle', backgroundTasks: [task({ ambient: true }), task({ status: 'completed' })] })).toBe(true)
+  })
+
+  it('busy now only with a process: a sleeping session that holds a card is not', () => {
+    expect(busyNow({ state: 'waiting_approval', live: true })).toBe(true)
+    expect(busyNow({ state: 'waiting_approval', live: false })).toBe(false)
+    expect(busyNow({ state: 'idle', live: true })).toBe(false)
   })
 
   it('where a session stands: a card first, then a turn, paused work, a turn cut short, finished', () => {

@@ -1,6 +1,6 @@
 import type { UpdateStatus } from '@cc/protocol/client'
 import { APP_VERSION, isNewerVersion, REGISTRY_UNREACHABLE } from '@cc/protocol/client'
-import type { UpdatePort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 
@@ -21,8 +21,8 @@ export class UpdatesMock {
     checkedAt: null,
   }
 
-  readonly updates: UpdatePort = {
-    status: async (force = false) => {
+  readonly updates: HostCalls['updates'] = {
+    status: async ({ force = false } = {}) => {
       this.updateChecks.push(force)
       if (!force && !this.updateStatus.auto) return { ...this.updateStatus }
       if (!force && this.updateStatus.checkedAt !== null) return { ...this.updateStatus }
@@ -31,12 +31,12 @@ export class UpdatesMock {
       }
       return this.runUpdateCheck()
     },
-    setAuto: async (enabled: boolean) => {
+    setAuto: async ({ enabled }) => {
       if (this.updateStatus.auto === enabled) return { ...this.updateStatus }
       this.setUpdateStatus({ auto: enabled })
       return enabled ? this.runUpdateCheck() : { ...this.updateStatus }
     },
-    setAutoApply: async (enabled: boolean) => {
+    setAutoApply: async ({ enabled }) => {
       if (this.updateStatus.autoApply === enabled) return { ...this.updateStatus }
       this.setUpdateStatus({ autoApply: enabled })
       if (enabled) this.installIfAutomatic()
@@ -54,9 +54,10 @@ export class UpdatesMock {
     },
     reportApply: async (r) => {
       this.applyReports.push(r)
-      if (r.started) return
+      if (r.started) return {}
       this.applyOutcomes.get(r.ticket)?.(r.error)
       this.applyOutcomes.delete(r.ticket)
+      return {}
     },
   }
 

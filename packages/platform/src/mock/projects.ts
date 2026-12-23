@@ -1,6 +1,6 @@
 import type { ProjectInfo, SavedCommand, GitSource } from '@cc/protocol/client'
 import { osPathBaseName, folderNameError, PROJECTS_HOME_PARTS, gitSourceError, repoNameOf } from '@cc/protocol/client'
-import type { ProjectPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
 import type { ProjectStore } from './project-store.js'
@@ -56,12 +56,12 @@ export class ProjectsMock {
   }
   gitStatusCalls = 0
   readonly trustCalls: { projectId: string; trusted: boolean }[] = []
-  readonly projects: ProjectPort = {
-    reorder: async (orderedIds: string[]) => {
+  readonly projects: HostCalls['projects'] = {
+    reorder: async ({ orderedIds }) => {
       this.projectStore.list = putInOrder(this.projectStore.list, orderedIds)
       return [...this.projectStore.list]
     },
-    create: async (name: string, parent?: string, machine?: string | null, source?: GitSource) => {
+    create: async ({ name, parent, machine, source }) => {
       this.createProjectCalls.push({ name, ...(parent ? { parent } : {}), ...(machine ? { machine } : {}), ...(source ? { source } : {}) })
       const t = this.newProjectTarget(name, parent, machine, source)
       if (!t.path) throw mockError(t.error ?? 'Give the new folder a name.')
@@ -69,7 +69,7 @@ export class ProjectsMock {
       this.nextCloneError = null
       if (cloneError) throw mockError(cloneError)
       this.takenPaths.add(t.path)
-      const info = await this.projects.add(t.path, machine)
+      const info = await this.projects.add({ path: t.path, machine })
       const made: ProjectInfo = source
         ? { ...info, git: { branch: source.branch ?? 'main', changedFiles: 0, isRepo: true } }
         : { ...info, trusted: true, git: null }
@@ -77,8 +77,8 @@ export class ProjectsMock {
       this.emit({ type: 'projects_changed' })
       return made
     },
-    createPreview: async (name: string, parent?: string, machine?: string | null, source?: GitSource) => this.newProjectTarget(name, parent, machine, source),
-    add: async (path: string, machine?: string | null) => {
+    createPreview: async ({ name, parent, machine, source }) => this.newProjectTarget(name, parent, machine, source),
+    add: async ({ path, machine }) => {
       const existing = this.projectStore.list.find((p) => p.path === path && (p.machine ?? null) === (machine ?? null))
       if (existing) return existing
       const info = mockProjectInfo({
@@ -91,7 +91,7 @@ export class ProjectsMock {
       this.projectStore.list.push(info)
       return info
     },
-    setTrusted: async (projectId: string, trusted: boolean) => {
+    setTrusted: async ({ projectId, trusted }) => {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)
       const current = this.projectStore.list[at]
       if (at === -1 || !current) throw projectNotFound(projectId)
@@ -109,13 +109,13 @@ export class ProjectsMock {
       this.emit({ type: 'external_apps_changed' })
     },
     list: async () => this.projectStore.list.map((p) => this.projectStore.withGit(p)),
-    gitStatus: async (projectId: string) => {
+    gitStatus: async ({ projectId }) => {
       this.gitStatusCalls++
       const p = this.projectStore.list.find((x) => x.id === projectId)
       if (!p) throw projectNotFound(projectId)
       return this.projectStore.withGit(p)
     },
-    remove: async (projectId: string, options: { deleteFiles?: boolean } = {}) => {
+    delete: async ({ projectId, deleteFiles }) => {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)
       if (at === -1) throw projectNotFound(projectId)
       for (const s of [...this.store.sessions.values()].filter((s) => s.projectId === projectId)) {
@@ -123,16 +123,16 @@ export class ProjectsMock {
       }
       this.projectStore.list.splice(at, 1)
       this.gridMock.gridPanels = this.gridMock.gridPanels.filter((p) => !(p.kind === 'app' && p.projectId === projectId))
-      return options.deleteFiles ? { ok: true as const, ...this.folderTrash } : { ok: true as const }
+      return deleteFiles ? { ok: true as const, ...this.folderTrash } : { ok: true as const }
     },
-    deleteOutlook: async (projectId: string) => {
+    deleteOutlook: async ({ projectId }) => {
       if (this.deleteOutlookUnknown) throw mockError('Unknown method: projects.deleteOutlook')
       await this.deleteOutlookHold
       const p = this.projectStore.list.find((x) => x.id === projectId)
       this.deleteOutlooksAsked.push(projectId)
       return { folder: this.deleteOutlooks.get(projectId) ?? (p?.fromUserFolder ? ('may_move' as const) : ('stays' as const)) }
     },
-    setCommands: async (projectId: string, commands: SavedCommand[]) => {
+    setCommands: async ({ projectId, commands }) => {
       const p = this.projectStore.list.find((x) => x.id === projectId)
       if (!p) throw projectNotFound(projectId)
       const was = JSON.stringify(p.commands)
@@ -145,7 +145,7 @@ export class ProjectsMock {
       if (was !== JSON.stringify(p.commands)) this.emit({ type: 'projects_changed' })
       return [...p.commands]
     },
-    setWorktreeSetup: async (projectId: string, setup: { command: string; copyFiles: string[] } | null) => {
+    setWorktreeSetup: async ({ projectId, setup }) => {
       const p = this.projectStore.list.find((x) => x.id === projectId)
       if (!p) throw projectNotFound(projectId)
       const clean = setup
@@ -155,7 +155,10 @@ export class ProjectsMock {
       p.worktreeSetup = clean && (clean.command || clean.copyFiles.length) ? clean : null
       if (was !== JSON.stringify(p.worktreeSetup)) this.emit({ type: 'projects_changed' })
     },
-    setWorktreeTrunk: async (projectId: string, baseBranch: string) => {
+  }
+
+  readonly worktrees: HostCalls['worktrees'] = {
+    setTrunk: async ({ projectId, baseBranch }) => {
       const p = this.projectStore.list.find((x) => x.id === projectId)
       if (!p) throw projectNotFound(projectId)
       const branch = baseBranch.trim()

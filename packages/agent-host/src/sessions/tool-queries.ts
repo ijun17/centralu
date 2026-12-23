@@ -1,15 +1,14 @@
+import type { SessionAccess } from './session-access.js'
+import type { ToolRegistry } from './tool-registry.js'
 import { remember } from './folder-cache.js'
 import {
   errorMessage,
   type CacheStats,
   type ModelOption,
-  type CommandInfo,
-  type SessionInfo,
-  type UsageSnapshot,
-  type ToolName,
+  type CommandInfo, type UsageSnapshot,
+  type ToolName
 } from '@cc/protocol'
-import { NO_SESSION_FOR_MODELS, ownLimits, type AgentAdapter, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
+import { NO_SESSION_FOR_MODELS, ownLimits, type AgentAdapter, type LocalUsage } from '../adapters/contract.js'
 import { withTimeout } from '../timing.js'
 import { isSignedOut } from '../kernel/rpc-error.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
@@ -36,18 +35,17 @@ function withinAMinute(at: number): boolean {
   return !isFromTheFuture(at, Date.now()) && Date.now() - at < 60_000
 }
 
-export type ToolQueriesHost = {
-  readonly adapters: Map<string, AgentAdapter>
-  cwdFor: (m: SessionInfo) => string
-  readonly handles: ReadonlyMap<string, SessionHandle>
-  readonly meta: SessionCore['meta']
-  readonly store: Store
-  versionHint: (tool: ToolName) => string | null
+export type ToolQueriesHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'>
+
+export type ToolQueriesOwn = {
+  readonly access: Pick<SessionAccess, 'cwdFor'>
+  readonly toolRegistry: Pick<ToolRegistry, 'versionHint'>
 }
 
 export class ToolQueries {
   constructor(
     private readonly host: ToolQueriesHost,
+    private readonly own: () => ToolQueriesOwn,
     private readonly modules: () => Pick<SessionsModules, 'usage'>,
     private readonly signIns?: Pick<ToolSignIns, 'usageRead'>,
   ) {}
@@ -59,7 +57,7 @@ export class ToolQueries {
   async listCommands(sessionId: string): Promise<{ ready: boolean; commands: CommandInfo[] }> {
     const m = this.host.meta.get(sessionId)
     if (!m) return { ready: false, commands: [] }
-    const cwd = this.host.cwdFor(m)
+    const cwd = this.own().access.cwdFor(m)
     const key = `${m.tool}:${cwd}`
     const cached = this.commandCache.get(key) ?? this.host.store.settings.loadCommands(m.tool, cwd) ?? undefined
     if (cached) remember(this.commandCache, key, cached)
@@ -181,7 +179,7 @@ export class ToolQueries {
   private readonly modelFailures = new Map<ToolName, { at: number; version: string | null }>()
 
   private onInstalledCli(tool: ToolName): { version: string | null; sessions?: string[] } {
-    const version = this.host.versionHint(tool)
+    const version = this.own().toolRegistry.versionHint(tool)
     if (!version) return { version }
     const sessions = [...this.host.meta.values()].filter((s) => s.tool === tool && s.agentVersion === version && this.host.handles.has(s.id)).map((s) => s.id)
     return { version, sessions }
@@ -191,7 +189,7 @@ export class ToolQueries {
     const hit = this.modelCache.get(tool)
     if (!hit) return null
     const recent = !isFromTheFuture(hit.at, Date.now()) && Date.now() - hit.at < 5 * 60_000
-    return { models: hit.models, fresh: recent && hit.version === this.host.versionHint(tool) }
+    return { models: hit.models, fresh: recent && hit.version === this.own().toolRegistry.versionHint(tool) }
   }
 
   private fetchModels(tool: ToolName, adapter: AgentAdapter): Promise<ModelOption[]> {
@@ -201,7 +199,7 @@ export class ToolQueries {
     if (running?.asked === asked) return running.read
     const read = withTimeout(adapter.listModels!(from.sessions), MODEL_LIST_READ_MS, `${tool}'s model list`).then(
       (models) => {
-        if (from.version === this.host.versionHint(tool) || !this.modelCache.has(tool)) {
+        if (from.version === this.own().toolRegistry.versionHint(tool) || !this.modelCache.has(tool)) {
           this.modelCache.set(tool, { models, at: Date.now(), version: from.version })
           this.modelFailures.delete(tool)
         }
@@ -245,7 +243,7 @@ export class ToolQueries {
     if (kept?.fresh && !fresh) return { models: kept.models, cached: true }
     const failed = this.modelFailures.get(tool)
     const failedRecently =
-      failed?.version === this.host.versionHint(tool) && !isFromTheFuture(failed.at, Date.now()) && Date.now() - failed.at < MODEL_LIST_RETRY_MS && !this.modelFetches.has(tool)
+      failed?.version === this.own().toolRegistry.versionHint(tool) && !isFromTheFuture(failed.at, Date.now()) && Date.now() - failed.at < MODEL_LIST_RETRY_MS && !this.modelFetches.has(tool)
     if (failedRecently) return kept && !fresh ? { models: kept.models, cached: true } : null
     const read = this.fetchModels(tool, adapter)
     read.catch(() => {})

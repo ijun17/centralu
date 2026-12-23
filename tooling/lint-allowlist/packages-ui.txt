@@ -16,7 +16,6 @@ packages/ui/src/features/app-frame/AppFrame.tsx @typescript-eslint/no-non-null-a
 packages/ui/src/features/app-frame/AppFrame.tsx @typescript-eslint/no-unsafe-type-assertion 4
 packages/ui/src/features/app-frame/hostStyles.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/app-share/VersionsPanel.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/approval/ApprovalCard.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/approval/ApprovalCard.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/approval/QuestionCard.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/approval/QuestionCard.tsx @typescript-eslint/unbound-method 1
@@ -37,9 +36,6 @@ packages/ui/src/features/evidence/Terminal.tsx @typescript-eslint/unbound-method
 packages/ui/src/features/files/FileTree.tsx @typescript-eslint/no-base-to-string 1
 packages/ui/src/features/files/FileTree.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/files/FileTree.tsx @typescript-eslint/unbound-method 4
-packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/no-misused-promises 2
-packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/git/GitPanel.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/git/diff.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assertion 3
 packages/ui/src/features/grid/GridView.tsx @typescript-eslint/unbound-method 5
@@ -61,7 +57,7 @@ packages/ui/src/features/pinned-app/slots.ts @typescript-eslint/no-unsafe-type-a
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/no-misused-promises 1
-packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/unbound-method 4
+packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/project/ProjectView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/project/TrustCard.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/AgentVersionNotice.tsx @typescript-eslint/unbound-method 2
@@ -110,8 +106,7 @@ packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/no-misus
 packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/unbound-method 12
-packages/ui/src/features/settings/Settings.tsx @typescript-eslint/no-non-null-assertion 2
-packages/ui/src/features/settings/Settings.tsx @typescript-eslint/unbound-method 10
+packages/ui/src/features/settings/Settings.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/settings/SleepSection.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/settings/ThemeSection.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/settings/ThemeSection.tsx @typescript-eslint/unbound-method 5

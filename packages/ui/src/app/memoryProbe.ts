@@ -54,19 +54,20 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
   }
 }
 
-export function startMemoryProbe(diagnostics: Platform['diagnostics'], every = MEMORY_REPORT_MS): () => void {
+export function startMemoryProbe({ ui, events }: Pick<Platform, 'ui' | 'events'>, every = MEMORY_REPORT_MS): () => void {
   let on = false
   let beat = 0
   let stopped = false
-  const counts = () => memoryCounts(() => diagnostics.listeners())
+  const counts = () => memoryCounts(() => events.listeners())
+  const report = (counts?: Record<string, number>) => ui.reportMemory({ counts }).catch(() => ({ on: false }))
   const run = async () => {
     beat++
     if (!on && beat % MEMORY_ASK_EVERY !== 1) return
     const wasOn = on
-    const answer = await diagnostics.reportMemory(on ? counts() : undefined)
+    const answer = await report(on ? counts() : undefined)
     if (stopped) return
     on = answer.on
-    if (on && !wasOn) await diagnostics.reportMemory(counts())
+    if (on && !wasOn) await report(counts())
   }
   const timer = setInterval(() => void run().catch(() => {}), every)
   return () => {

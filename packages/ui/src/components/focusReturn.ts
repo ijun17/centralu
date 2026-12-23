@@ -1,6 +1,8 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
-export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | null>): void {
+export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | null>, opener: Element | null = null): void {
+  const lastOpener = useRef(opener)
+  lastOpener.current = opener
   const [wasOpen, setWasOpen] = useState(false)
   const [before, setBefore] = useState<readonly Element[]>([])
   if (open !== wasOpen) {
@@ -11,7 +13,7 @@ export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | nu
     if (!open) return
     const node = layer?.current ?? null
     return () => {
-      returnFocus(before, node)
+      returnFocus(lastOpener.current ? [...before, lastOpener.current] : before, node)
     }
   }, [open, before, layer])
 }

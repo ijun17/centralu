@@ -56,7 +56,7 @@ export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; on
         </>
       )}
       <div className="mt-2 flex justify-end gap-2">
-        <Button variant="subtle" size="sm" onClick={() => onAnswer(false)} data-testid={ids.no}>
+        <Button size="sm" onClick={() => onAnswer(false)} data-testid={ids.no}>
           Not now
         </Button>
         <Button variant="primary" onRaised size="sm" onClick={() => onAnswer(true)} data-testid={ids.yes}>

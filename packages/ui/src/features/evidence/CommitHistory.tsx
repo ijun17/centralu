@@ -10,13 +10,14 @@ import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useGitRefreshKey } from './GitChanges.jsx'
+import { OptionRow, ROW_HINT } from '../../components/OptionRow.jsx'
 
 export function CommitHistory({ projectId }: { projectId: string }) {
   const platform = usePlatform()
   const openCommit = useStore((s) => s.openCommit)
   const openSha = useStore((s) => (s.overlay?.kind === 'git' && s.overlay.sub === 'history' ? (s.overlay.sha ?? null) : null))
   const touched = useGitRefreshKey(projectId)
-  const log = useLoad(() => platform.git.log(projectId, COMMIT_LIMIT), [platform, projectId], [touched])
+  const log = useLoad(() => platform.git.log({ projectId, limit: COMMIT_LIMIT }), [platform, projectId], [touched])
   const commits = log.data
 
   const withAuthor = commits ? hasMultipleAuthors(commits) : false
@@ -57,22 +58,19 @@ export function CommitHistory({ projectId }: { projectId: string }) {
       {failed}
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {commits.map((c, i) => (
-          <li key={c.sha}>
-            <button
-              className={`flex w-full items-center gap-1.5 pr-3 text-left transition-colors ${
-                openSha === c.sha ? 'bg-surface-selected' : 'hover:bg-surface-hover/20'
-              }`}
-              style={{ height: ROW_H }}
+          <li key={c.sha} className="flex" style={{ height: ROW_H }}>
+            <OptionRow
+              selected={openSha === c.sha}
               onClick={() => openCommit(c.sha)}
               data-testid={`history-commit-${c.shortSha}`}
               title={`${c.subject} — ${c.author}`}
             >
               <CommitGraph row={graph.rows[i]!} commit={c} lanes={graph.lanes} head={i === 0} />
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-sm ${openSha === c.sha ? 'text-ink' : 'text-ink-muted'}`}>
+                <span className="block truncate">
                   {c.subject}
                 </span>
-                <span className="readout block truncate text-2xs text-ink-faint">
+                <span className={ROW_HINT}>
                   {c.shortSha} · <RelativeAge when={c.when} />
                   {[
                     ...(withAuthor ? [c.author] : []),
@@ -81,7 +79,7 @@ export function CommitHistory({ projectId }: { projectId: string }) {
                   ].map((text) => ` · ${text}`).join('')}
                 </span>
               </span>
-            </button>
+            </OptionRow>
           </li>
         ))}
       </ul>

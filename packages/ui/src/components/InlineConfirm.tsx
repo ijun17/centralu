@@ -1,12 +1,12 @@
+import { useId, type ReactNode } from 'react'
 import { Button } from './Button.jsx'
 
 export function InlineConfirm({
   text,
+  children,
   yesLabel,
-  noLabel = 'Cancel',
   tone = 'neutral',
   busy = false,
-  inline = false,
   onYes,
   onNo,
   testId,
@@ -14,12 +14,11 @@ export function InlineConfirm({
   noTestId = testId && `${testId}-no`,
   textTestId,
 }: {
-  text: string
+  text: ReactNode
+  children?: ReactNode
   yesLabel: string
-  noLabel?: string
   tone?: 'neutral' | 'danger'
   busy?: boolean
-  inline?: boolean
   onYes: () => void
   onNo: () => void
   testId?: string
@@ -27,46 +26,25 @@ export function InlineConfirm({
   noTestId?: string
   textTestId?: string
 }) {
-  const noButton = inline ? (
-    <button type="button" className="text-xs text-ink-faint hover:text-ink" onClick={onNo} data-testid={noTestId}>
-      {noLabel}
-    </button>
-  ) : (
-    <Button variant="ghost" size="sm" onClick={onNo} data-testid={noTestId}>
-      {noLabel}
-    </Button>
-  )
-  const yesButton = inline ? (
-    <button type="button" className="text-xs text-danger hover:text-ink disabled:opacity-50" disabled={busy} onClick={onYes} data-testid={yesTestId}>
-      {yesLabel}
-    </button>
-  ) : (
-    <Button variant={tone === 'danger' ? 'danger' : 'primary'} size="sm" disabled={busy} onClick={onYes} data-testid={yesTestId}>
-      {yesLabel}
-    </Button>
-  )
-  if (inline) {
-    return (
-      <>
-        <span className="text-xs text-ink-muted" data-testid={textTestId ?? testId}>
-          {text}
-        </span>
-        {noButton}
-        {yesButton}
-      </>
-    )
-  }
+  const question = useId()
   return (
     <div
-      className={`mt-2 rounded-md border px-2.5 py-2 ${tone === 'danger' ? 'border-danger bg-danger-bg' : 'border-line bg-surface-floor'}`}
+      role="group"
+      aria-labelledby={question}
+      className={`cc-fade mt-2 rounded-md border px-2.5 py-2 ${tone === 'danger' ? 'border-danger bg-danger-bg' : 'border-line bg-surface-floor'}`}
       data-testid={testId}
     >
-      <p className="text-xs leading-body text-ink" data-testid={textTestId}>
+      <p id={question} className="text-xs leading-body text-ink" data-testid={textTestId}>
         {text}
       </p>
+      {children}
       <div className="mt-2 flex justify-end gap-2">
-        {noButton}
-        {yesButton}
+        <Button variant="ghost" size="sm" onClick={onNo} data-testid={noTestId}>
+          Cancel
+        </Button>
+        <Button variant={tone === 'danger' ? 'danger' : 'primary'} size="sm" disabled={busy} onClick={onYes} data-testid={yesTestId}>
+          {yesLabel}
+        </Button>
       </div>
     </div>
   )

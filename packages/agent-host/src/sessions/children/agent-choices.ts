@@ -22,13 +22,16 @@ export type StartAgentOpts = {
   project?: { id: string }
 }
 
-export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
-  Pick<ToolQueries, 'modelsWithin'> &
-  { readonly startTexts: StartTexts }
+export type AgentChoicesHost = Pick<SessionCore, 'adapters'> & { readonly startTexts: StartTexts }
+
+export type AgentChoicesOwn = {
+  readonly toolQueries: Pick<ToolQueries, 'modelsWithin'>
+}
 
 export class AgentChoices {
   constructor(
     private readonly host: AgentChoicesHost,
+    private readonly own: () => AgentChoicesOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
@@ -64,12 +67,12 @@ export class AgentChoices {
       }
       return null
     }
-    let got = await this.host.modelsWithin(tool, within)
+    let got = await this.own().toolQueries.modelsWithin(tool, within)
     if (!got) return notChecked('late')
     if (got.models.length === 0) return notChecked('empty')
     let wrong = mismatch(got.models)
     if (wrong && got.cached) {
-      got = await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS, true)
+      got = await this.own().toolQueries.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS, true)
       if (!got) return notChecked('stale')
       if (got.models.length === 0) return notChecked('empty')
       wrong = mismatch(got.models)

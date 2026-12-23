@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { runTool } from './interrupts.mjs'
 import { tail } from './pre-pr-reports.mjs'
+import { relativeInside } from './relative-inside.mjs'
 
 export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' }
 
@@ -77,8 +78,8 @@ export function mirrorModules(root, worktree, folders = nodeModulesDirs(root)) {
   const rootReal = canonical(root)
   const dir = canonical(worktree)
   const inWorkspace = (target) => {
-    const rel = relative(rootReal, target)
-    return rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) && !rel.split(sep).includes('node_modules') ? rel : null
+    const rel = relativeInside(rootReal, target)
+    return rel && !rel.split(sep).includes('node_modules') ? rel : null
   }
   const link = (target, path) => {
     let st
@@ -162,8 +163,7 @@ export function unlinkLinksOut(worktree) {
     } catch {
       return false
     }
-    const rel = relative(home, target)
-    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+    return Boolean(relativeInside(home, target))
   }
   return unlinkLinks(home, 5, inside)
 }

@@ -15,7 +15,7 @@ describe('inheriting while-alive facts', () => {
 
   it('attach carries the host\'s pendingApproval into the session summary', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('lf-s1', sessionInfo('lf-s1', { state: 'waiting_approval', pendingApproval: approval }))
+    mock.heldSessions.set('lf-s1', sessionInfo('lf-s1', { state: 'waiting_approval', pendingApproval: approval }))
 
     await useStore.getState().attach(mock)
 
@@ -26,12 +26,12 @@ describe('inheriting while-alive facts', () => {
 
   it('the reconnect merge treats the host\'s approval state as the source of truth — a resolved one is cleared', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('lf-s2', sessionInfo('lf-s2', { state: 'waiting_approval', pendingApproval: approval }))
+    mock.heldSessions.set('lf-s2', sessionInfo('lf-s2', { state: 'waiting_approval', pendingApproval: approval }))
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['lf-s2']!.pendingApproval).toEqual(approval)
 
-    const resolved = { ...mock.sessions.get('lf-s2')!, state: 'idle' as const, pendingApproval: null }
-    mock.sessions.set('lf-s2', resolved)
+    const resolved = { ...mock.heldSessions.get('lf-s2')!, state: 'idle' as const, pendingApproval: null }
+    mock.heldSessions.set('lf-s2', resolved)
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
 
@@ -49,7 +49,7 @@ describe('inheriting stored session settings (issue #37)', () => {
 
   it('reopening the app leaves the model, effort, permissions and worktree the host gave untouched', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('ss-s1', sessionInfo('ss-s1', stored))
+    mock.heldSessions.set('ss-s1', sessionInfo('ss-s1', stored))
 
     await useStore.getState().attach(mock)
 
@@ -60,7 +60,7 @@ describe('inheriting stored session settings (issue #37)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
 
-    mock.sessions.set('ss-s2', sessionInfo('ss-s2', stored))
+    mock.heldSessions.set('ss-s2', sessionInfo('ss-s2', stored))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
 
@@ -71,7 +71,7 @@ describe('inheriting stored session settings (issue #37)', () => {
 describe('renaming a session (issue #5)', () => {
   it('a success changes the name and locks auto-naming', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rn-s1', sessionInfo('rn-s1'))
+    mock.heldSessions.set('rn-s1', sessionInfo('rn-s1'))
     await useStore.getState().attach(mock)
 
     await useStore.getState().rename('rn-s1', '  Guard MCP  ')
@@ -82,9 +82,9 @@ describe('renaming a session (issue #5)', () => {
 
   it('a failure leaves the name untouched and reports it as a toast', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rn-s2', sessionInfo('rn-s2', { name: 'old name' }))
+    mock.heldSessions.set('rn-s2', sessionInfo('rn-s2', { name: 'old name' }))
     await useStore.getState().attach(mock)
-    mock.sessions.delete('rn-s2')
+    mock.heldSessions.delete('rn-s2')
 
     await useStore.getState().rename('rn-s2', 'new name')
 
@@ -94,9 +94,9 @@ describe('renaming a session (issue #5)', () => {
 
   it('shows the new name before the host answers (#2786)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rn-s4', sessionInfo('rn-s4', { name: 'old name' }))
+    mock.heldSessions.set('rn-s4', sessionInfo('rn-s4', { name: 'old name' }))
     await useStore.getState().attach(mock)
-    mock.agents.rename = () => new Promise(() => {})
+    mock.sessions.rename = () => new Promise(() => {})
 
     void useStore.getState().rename('rn-s4', 'new name')
 
@@ -105,10 +105,10 @@ describe('renaming a session (issue #5)', () => {
 
   it('a refusal does not undo a name the host set since', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rn-s5', sessionInfo('rn-s5', { name: 'old name' }))
+    mock.heldSessions.set('rn-s5', sessionInfo('rn-s5', { name: 'old name' }))
     await useStore.getState().attach(mock)
     let refuse: (e: Error) => void = () => {}
-    mock.agents.rename = () => new Promise((_, no) => (refuse = no))
+    mock.sessions.rename = () => new Promise((_, no) => (refuse = no))
 
     const renaming = useStore.getState().rename('rn-s5', 'mine')
     expect(useStore.getState().sessions['rn-s5']!.name).toBe('mine')
@@ -122,7 +122,7 @@ describe('renaming a session (issue #5)', () => {
 
   it('an empty name is never sent, and is reported right there', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rn-s3', sessionInfo('rn-s3', { name: 'old name' }))
+    mock.heldSessions.set('rn-s3', sessionInfo('rn-s3', { name: 'old name' }))
     await useStore.getState().attach(mock)
 
     await useStore.getState().rename('rn-s3', '   ')
@@ -169,9 +169,9 @@ describe('wake — silently waking along the focus path', () => {
 describe('waking a sleeping session (#568)', () => {
   it('the grid\'s sleeping panels stay asleep when the app comes up', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('warm-a', sessionInfo('warm-a', { live: false }))
-    mock.sessions.set('warm-b', sessionInfo('warm-b', { live: false }))
-    await mock.agents.setGridView(['warm-a', 'warm-b'].map(sessionGridPanel))
+    mock.heldSessions.set('warm-a', sessionInfo('warm-a', { live: false }))
+    mock.heldSessions.set('warm-b', sessionInfo('warm-b', { live: false }))
+    await mock.grid.set({ panels: ['warm-a', 'warm-b'].map(sessionGridPanel) })
     await useStore.getState().attach(mock)
     await new Promise((r) => setTimeout(r, 50))
     expect(mock.resumeCalls).toEqual([])
@@ -180,7 +180,7 @@ describe('waking a sleeping session (#568)', () => {
 
   it('selecting a sleeping session shows it without waking it; its composer taking the keyboard does (wake)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('nap', sessionInfo('nap', { live: false }))
+    mock.heldSessions.set('nap', sessionInfo('nap', { live: false }))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('nap')
     await new Promise((r) => setTimeout(r, 50))
@@ -193,7 +193,7 @@ describe('waking a sleeping session (#568)', () => {
   it('a message to a sleeping session reads as waking until the host has resumed it, then live', async () => {
     const mock = new MockPlatform()
     mock.wakeDelayMs = 60
-    mock.sessions.set('nap', sessionInfo('nap', { live: false }))
+    mock.heldSessions.set('nap', sessionInfo('nap', { live: false }))
     await useStore.getState().attach(mock)
     const sent = useStore.getState().send('nap', 'hello again')
     expect(useStore.getState().resuming['nap']).toBe(true)
@@ -204,7 +204,7 @@ describe('waking a sleeping session (#568)', () => {
 
   it('the host putting a session to sleep, or waking it for someone else, reaches every window', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('s', sessionInfo('s'))
+    mock.heldSessions.set('s', sessionInfo('s'))
     await useStore.getState().attach(mock)
     mock.emit({ type: 'session_live', sessionId: 's', live: false, reason: 'asleep' })
     await vi.waitFor(() => expect(useStore.getState().sessions['s']!.live).toBe(false))
@@ -244,8 +244,8 @@ describe('the command run ledger (#60, moved into the terminal panel)', () => {
 
   it('loadCommandRuns projects the host\'s ledger — a running command stays visible even after a UI reload', async () => {
     const mock = new MockPlatform()
-    const p0 = await mock.projects.add('/tmp/cmd3')
-    await mock.commands.run(p0.id, 'pnpm dev', 80, 24)
+    const p0 = await mock.projects.add({ path: '/tmp/cmd3' })
+    await mock.commands.run({ projectId: p0.id, command: 'pnpm dev', cols: 80, rows: 24 })
 
     await useStore.getState().attach(mock)
     expect(useStore.getState().commandRuns[p0.id]).toBeUndefined()
@@ -304,7 +304,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     const platform = new MockPlatform()
     const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     const mark = stalled<void>()
-    vi.spyOn(platform.agents, 'markRead').mockReturnValue(mark.p as never)
+    vi.spyOn(platform.sessions, 'markRead').mockReturnValue(mark.p as never)
     useStore.setState({ platform, sessions: { [s.id]: { ...s, lastSeq: 5, lastReadSeq: 0 } as never } })
 
     const marking = useStore.getState().markRead(s.id)
@@ -351,7 +351,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
   it('a message that failed to send and went back to the draft survives the session\'s deletion', async () => {
     const s = 'del-sent-378'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s, { appId: 'notes' }))
+    mock.heldSessions.set(s, sessionInfo(s, { appId: 'notes' }))
     await useStore.getState().attach(mock)
     vi.spyOn(mock.agents, 'send').mockRejectedValue(new Error('The session was deleted'))
 
@@ -366,15 +366,15 @@ describe('a session deleted while awaited is never revived (#163)', () => {
 describe('an app-agent session on screen', () => {
   it('tells the host it is open even with nothing unread, without moving the read position', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('open-378', sessionInfo('open-378', { appId: 'notes', lastSeq: 1, lastReadSeq: 1 }))
-    mock.sessions.set('plain-378', sessionInfo('plain-378', { lastSeq: 1, lastReadSeq: 1 }))
+    mock.heldSessions.set('open-378', sessionInfo('open-378', { appId: 'notes', lastSeq: 1, lastReadSeq: 1 }))
+    mock.heldSessions.set('plain-378', sessionInfo('plain-378', { lastSeq: 1, lastReadSeq: 1 }))
     await useStore.getState().attach(mock)
-    const marked = vi.spyOn(mock.agents, 'markRead')
+    const marked = vi.spyOn(mock.sessions, 'markRead')
 
     await useStore.getState().markOpened('open-378')
     await useStore.getState().markOpened('plain-378')
 
-    expect(marked.mock.calls).toEqual([['open-378', 1]])
+    expect(marked.mock.calls).toEqual([[{ sessionId: 'open-378', seq: 1 }]])
   })
 })
 
@@ -485,7 +485,7 @@ describe('the session archive (#204)', () => {
     const p = await trustedProject(mock, `/tmp/trash-${how}`)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    await mock.agents.setStarred(s.id, false)
+    await mock.sessions.setStarred({ sessionId: s.id, starred: false })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
     useStore.getState().setToast('Restored x to the version from today', { label: 'Undo', run: () => {} })
 
@@ -513,7 +513,7 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     const p = await trustedProject(mock, path)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    await mock.agents.setStarred(s.id, false)
+    await mock.sessions.setStarred({ sessionId: s.id, starred: false })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
     return { mock, p, s }
   }
@@ -526,7 +526,7 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
       const asked = vi.spyOn(mock.agents, 'archiveIfAtRest')
       const deleted = vi.spyOn(mock.agents, 'deleteSession')
       expect(await useStore.getState().archiveSession(s.id, false, box)).toBeNull()
-      expect(asked).toHaveBeenCalledWith(s.id, box)
+      expect(asked).toHaveBeenCalledWith({ sessionId: s.id, deleteExternal: box })
       expect(deleted).not.toHaveBeenCalled()
       expect(useStore.getState().sessions[s.id]).toBeUndefined()
       expect(useStore.getState().toastAction).toBeNull()
@@ -540,12 +540,12 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     const asked = vi.spyOn(mock.agents, 'archiveIfAtRest').mockResolvedValue({ archived: false, asks: lines })
     const deleted = vi.spyOn(mock.agents, 'deleteSession')
     expect(await useStore.getState().archiveSession(s.id, false, false)).toEqual(lines)
-    expect(asked).toHaveBeenCalledWith(s.id, false)
+    expect(asked).toHaveBeenCalledWith({ sessionId: s.id, deleteExternal: false })
     expect(useStore.getState().sessions[s.id]).toBeDefined()
     expect(useStore.getState().toast).toBeNull()
     expect(deleted).not.toHaveBeenCalled()
     await useStore.getState().deleteSession(s.id, false, false)
-    expect(deleted).toHaveBeenCalledWith(s.id, false, false)
+    expect(deleted).toHaveBeenCalledWith({ sessionId: s.id, deleteWorktree: false, deleteExternal: false })
     expect(useStore.getState().sessions[s.id]).toBeUndefined()
   })
 
@@ -554,7 +554,7 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     const asked = vi.spyOn(mock.agents, 'archiveIfAtRest').mockResolvedValue({ archived: false, asks: [] })
     const deleted = vi.spyOn(mock.agents, 'deleteSession')
     expect(await useStore.getState().archiveSession(s.id, false, false)).toEqual([])
-    expect(asked).toHaveBeenCalledWith(s.id, false)
+    expect(asked).toHaveBeenCalledWith({ sessionId: s.id, deleteExternal: false })
     expect(deleted).not.toHaveBeenCalled()
     expect(useStore.getState().sessions[s.id]).toBeDefined()
   })
@@ -564,7 +564,7 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     const asked = vi.spyOn(mock.agents, 'archiveIfAtRest').mockRejectedValue(new Error('link lost'))
     const deleted = vi.spyOn(mock.agents, 'deleteSession')
     expect(await useStore.getState().archiveSession(s.id, false, false)).toBeNull()
-    expect(asked).toHaveBeenCalledWith(s.id, false)
+    expect(asked).toHaveBeenCalledWith({ sessionId: s.id, deleteExternal: false })
     expect(useStore.getState().toast).toBe('Could not archive: link lost')
     expect(deleted).not.toHaveBeenCalled()
     expect(useStore.getState().sessions[s.id]).toBeDefined()
@@ -573,11 +573,11 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
   it('with the worktree deleted too, reads the losses, gives them back and moves nothing', async () => {
     const { mock, s } = await oneSession('/tmp/archive-w1')
     const lines = ['A session it started owes it a report; it will not be told, and the report is dropped.']
-    const read = vi.spyOn(mock.agents, 'archiveLosses').mockResolvedValue(lines)
+    const read = vi.spyOn(mock.agents, 'archiveLosses').mockResolvedValue({ asks: lines })
     const quick = vi.spyOn(mock.agents, 'archiveIfAtRest')
     const deleted = vi.spyOn(mock.agents, 'deleteSession')
     expect(await useStore.getState().archiveSession(s.id, true, true)).toEqual(lines)
-    expect(read).toHaveBeenCalledWith(s.id)
+    expect(read).toHaveBeenCalledWith({ sessionId: s.id })
     expect(quick).not.toHaveBeenCalled()
     expect(deleted).not.toHaveBeenCalled()
     expect(useStore.getState().sessions[s.id]).toBeDefined()
@@ -585,10 +585,10 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
 
   it('with the worktree deleted too, gives no lines when there is nothing to list, and moves nothing: the dialog moves it if it is still open', async () => {
     const { mock, s } = await oneSession('/tmp/archive-w2')
-    const read = vi.spyOn(mock.agents, 'archiveLosses').mockResolvedValue([])
+    const read = vi.spyOn(mock.agents, 'archiveLosses').mockResolvedValue({ asks: [] })
     const deleted = vi.spyOn(mock.agents, 'deleteSession')
     expect(await useStore.getState().archiveSession(s.id, true, false)).toEqual([])
-    expect(read).toHaveBeenCalledWith(s.id)
+    expect(read).toHaveBeenCalledWith({ sessionId: s.id })
     expect(deleted).not.toHaveBeenCalled()
     expect(useStore.getState().sessions[s.id]).toBeDefined()
   })
@@ -630,8 +630,8 @@ describe('newSessionProjectOf (#529)', () => {
 describe('the preset a new session starts with (#1525)', () => {
   async function started(trusted: boolean, opts?: { permissionPreset?: 'ask' | 'auto' }, machine?: string) {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/preset-project')
-    await mock.projects.setTrusted(p.id, trusted)
+    const p = await mock.projects.add({ path: '/tmp/preset-project' })
+    await mock.projects.setTrusted({ projectId: p.id, trusted })
     await useStore.getState().attach(mock)
     if (machine) useStore.setState((st) => ({ projects: { ...st.projects, [p.id]: { ...st.projects[p.id]!, machine } } }))
     const created = await useStore.getState().createSession(p.id, { tool: 'claude', ...opts })
@@ -659,8 +659,8 @@ describe('the preset a new session starts with (#1525)', () => {
 describe('focusing the Assistant', () => {
   it('names it as the Assistant the screen shows, in the change that moves to its screen', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('orc-1647', sessionInfo('orc-1647', { projectId: null, kind: 'orchestrator' }))
-    mock.sessions.set('w-1647', sessionInfo('w-1647'))
+    mock.heldSessions.set('orc-1647', sessionInfo('orc-1647', { projectId: null, kind: 'orchestrator' }))
+    mock.heldSessions.set('w-1647', sessionInfo('w-1647'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('w-1647')
     expect(useStore.getState().assistantId).toBeNull()
@@ -677,12 +677,12 @@ describe('focusing the Assistant', () => {
 describe('the Assistant session being deleted', () => {
   it('forgets which session is the Assistant, so its screen shows the start state again', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('orc-1653', sessionInfo('orc-1653', { projectId: null, kind: 'orchestrator' }))
+    mock.heldSessions.set('orc-1653', sessionInfo('orc-1653', { projectId: null, kind: 'orchestrator' }))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('orc-1653')
     expect(useStore.getState().assistantId).toBe('orc-1653')
 
-    mock.sessions.delete('orc-1653')
+    mock.heldSessions.delete('orc-1653')
     mock.emit({ type: 'session_deleted', sessionId: 'orc-1653' })
 
     expect(useStore.getState().assistantId).toBeNull()
@@ -726,8 +726,8 @@ describe('registering a session from the host\'s answer (#2171)', () => {
 describe('the next waiting item (#2176)', () => {
   it('opens the session that waits on the person, approvals before the rest', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('nw-idle', sessionInfo('nw-idle'))
-    mock.sessions.set('nw-wait', sessionInfo('nw-wait', { state: 'waiting_approval', waitingSince: 1 }))
+    mock.heldSessions.set('nw-idle', sessionInfo('nw-idle'))
+    mock.heldSessions.set('nw-wait', sessionInfo('nw-wait', { state: 'waiting_approval', waitingSince: 1 }))
     await useStore.getState().attach(mock)
     expect(useStore.getState().focusedSessionId).not.toBe('nw-wait')
 
@@ -737,7 +737,7 @@ describe('the next waiting item (#2176)', () => {
 
   it('does nothing when nothing waits', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('nw-calm', sessionInfo('nw-calm'))
+    mock.heldSessions.set('nw-calm', sessionInfo('nw-calm'))
     await useStore.getState().attach(mock)
     const before = useStore.getState().focusedSessionId
     useStore.getState().openNextWaiting()
@@ -745,13 +745,37 @@ describe('the next waiting item (#2176)', () => {
   })
 })
 
+describe('a restart shows the state the host says (#2953)', () => {
+  it('a restart that fails or is refused leaves the error, which the Inbox goes on listing, and one that works takes it away', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('rs-1', sessionInfo('rs-1', { state: 'error', live: false }))
+    await useStore.getState().attach(mock)
+    const state = () => useStore.getState().sessions['rs-1']!.state
+    const restart = mock.agents.restartSession
+
+    mock.unresumable.add('rs-1')
+    expect(await useStore.getState().restartSession('rs-1')).toBe(false)
+    expect(state()).toBe('error')
+
+    mock.agents.restartSession = async () => { throw new Error('link down') }
+    expect(await useStore.getState().restartSession('rs-1')).toBe(false)
+    expect(state()).toBe('error')
+    expect(useStore.getState().resuming['rs-1']).toBeUndefined()
+
+    mock.agents.restartSession = restart
+    mock.unresumable.clear()
+    expect(await useStore.getState().restartSession('rs-1')).toBe(true)
+    await vi.waitFor(() => expect(state()).toBe('idle'))
+  })
+})
+
 describe('a star (#2786)', () => {
   it('shows at once, and a refused one goes back with a toast', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('st-s1', sessionInfo('st-s1'))
+    mock.heldSessions.set('st-s1', sessionInfo('st-s1'))
     await useStore.getState().attach(mock)
     let refuse: (e: Error) => void = () => {}
-    mock.agents.setStarred = () => new Promise((_, no) => (refuse = no))
+    mock.sessions.setStarred = () => new Promise((_, no) => (refuse = no))
 
     const starring = useStore.getState().setStarred('st-s1', true)
     expect(useStore.getState().sessions['st-s1']!.starred).toBe(true)
@@ -766,10 +790,10 @@ describe('a star (#2786)', () => {
 describe('two stars refused in a row (#2786)', () => {
   it('leave the star as the host holds it, not as the first one showed it', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('st-s2', sessionInfo('st-s2'))
+    mock.heldSessions.set('st-s2', sessionInfo('st-s2'))
     await useStore.getState().attach(mock)
     const refusals: ((e: Error) => void)[] = []
-    mock.agents.setStarred = () => new Promise((_, no) => refusals.push(no))
+    mock.sessions.setStarred = () => new Promise((_, no) => refusals.push(no))
 
     const star = useStore.getState().setStarred('st-s2', true)
     const unstar = useStore.getState().setStarred('st-s2', false)

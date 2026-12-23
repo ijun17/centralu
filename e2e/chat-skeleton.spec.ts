@@ -9,12 +9,12 @@ async function storedSession(page: Page, stored = true): Promise<string> {
     const project = Object.values(w.__store.getState().projects)[0] as { id: string; path: string }
     return m.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' }).then((info: any) => {
       const row = (seq: number, role: string, text: string) => ({ sessionId: info.id, seq, role, kind: 'text', payload: { text }, ts: Date.now() })
-      const read = m.agents.loadMessages
-      m.agents.loadMessages = (sid: string, ...rest: unknown[]) =>
-        sid === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(sid, ...rest)))) : read(sid, ...rest)
+      const read = m.messages.load
+      m.messages.load = (page: { sessionId: string }) =>
+        page.sessionId === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(page)))) : read(page)
       if (stored) {
-        m.messages.set(info.id, [row(1, 'user', 'What changed?'), row(2, 'assistant', 'Two files.')])
-        m.sessions.get(info.id).lastSeq = 2
+        m.heldMessages.set(info.id, [row(1, 'user', 'What changed?'), row(2, 'assistant', 'Two files.')])
+        m.heldSessions.get(info.id).lastSeq = 2
         w.__store.setState((s: any) => ({ sessions: { ...s.sessions, [info.id]: { ...s.sessions[info.id], lastSeq: 2 } } }))
       }
       return info.id as string

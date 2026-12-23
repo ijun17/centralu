@@ -60,6 +60,10 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   host-only method's params go in `<concept>.params.ts`, its result in `<concept>.results.ts`. Guard:
   `guard/import-boundary`, `screen-takes-protocol-through-client`, `no-test-helpers-in-shipped-code`,
   `tooling/styles.test.ts`.
+- **A screen calls the host by the protocol's names**: `platform.sessions.rename({ sessionId, name })` is the method
+  `sessions.rename` with its params, typed and sent from the protocol's table (`HostCalls`, `hostCalls`), so a new method
+  needs nothing in `platform` but its answer in the mock. Only `appViews` and `desktopFiles`, which do more than one
+  call, name methods by hand. Guard: `guard/one-call-to-the-host`.
 - **ui never knows its OS**: an OS difference belongs in a platform port or on the Rust side. Guard: `guard/ui-no-os`.
 - **Which OS this is is asked in a platform module only** (`PLATFORM_MODULES`, `tooling/os-layer.js`). Elsewhere,
   code asks one a question named for what differs (`hasProcessGroups`, `clonesFiles`), so each OS's answer is written
@@ -90,6 +94,11 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   `sub-module-siblings`, `store-through-repositories`, `base-blind-to-modules` (dependency-cruiser, an error once the
   module is on `STRICT` or `BLIND`); `no-circular`; [generated/module-graph.md](generated/module-graph.md) fails while
   stale or on a new import or cycle between two modules.
+- **Inside the sessions module, a class calls another directly.** It takes the core values, `own()` (the finished
+  sessions module) and `modules()` (the others), and declares its own `Pick` of each: never `SessionsModule` as a whole.
+  A call that needs no logic gets no arrow in `sessions/wire.ts`; one that needs some is a method of its owner. A type
+  of a sibling folder comes through `sessions/sub-modules.ts`. Guard: `tooling/sessions-wire.test.ts`, `sub-module-siblings`;
+  `SessionCore`'s size: `sessions/session-core.test.ts`; the narrow `Pick` UNGUARDED.
 - **Each RPC method is declared once, by the module that owns it** (`declare()`, `agent-host/src/rpc/declare.ts`): its
   rights, its route and its handler, which takes only the part of the host it reaches. Guard: `guard/rpc-declarations`,
   `rpc.test.ts`; [generated/method-rights.md](generated/method-rights.md).

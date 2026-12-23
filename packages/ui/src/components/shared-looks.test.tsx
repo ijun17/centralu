@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Badge } from './Badge.jsx'
 import { Button, buttonClass } from './Button.jsx'
+import { Disclosure } from './Disclosure.jsx'
+import { OptionRow } from './OptionRow.jsx'
 import { Pill } from './Pill.jsx'
 import { Segmented, segmentedTabStop, segmentedTarget } from './Segmented.jsx'
 import { TextField, TextInput } from './TextField.jsx'
@@ -21,20 +23,33 @@ describe('Button', () => {
     expect(buttonClass({ variant: 'primary' }).split(' ')).toContain('bg-surface-raised')
     expect(buttonClass({ variant: 'primary', onRaised: true }).split(' ')).toContain('bg-surface-floor')
     expect(buttonClass({ variant: 'primary', onRaised: true }).split(' ')).not.toContain('bg-surface-raised')
-    for (const variant of ['secondary', 'quiet', 'subtle', 'ghost'] as const) {
+    for (const variant of ['secondary', 'ghost'] as const) {
       expect(buttonClass({ variant }).split(' ').filter((c) => c.startsWith('bg-'))).toEqual([])
     }
   })
 
   it('wears the danger colour only as danger, and no frame as ghost', () => {
-    expect(buttonClass({ variant: 'danger' })).toContain('text-danger')
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
+    expect(buttonClass({ variant: 'danger' }).split(' ')).toEqual(expect.arrayContaining(['bg-(--danger-fill)', 'text-white', 'enabled:hover:bg-(--danger-fill-hover)']))
+    expect(buttonClass({ variant: 'danger', shape: 'pill' })).not.toContain('bg-surface-hover')
+    for (const variant of ['primary', 'secondary', 'ghost'] as const) expect(buttonClass({ variant })).not.toContain('danger')
     expect(buttonClass({ variant: 'ghost' }).split(' ')).not.toContain('border')
   })
 
-  it('keeps a control in a line of reading in the faint ink, and a quiet one a step brighter', () => {
-    expect(buttonClass({ variant: 'subtle' }).split(' ')).toContain('text-ink-faint')
-    expect(buttonClass({ variant: 'quiet' }).split(' ')).toContain('text-ink-muted')
+  it('as ghost is held filled while it is on, from the same attribute a screen reader hears', () => {
+    expect(buttonClass({ variant: 'ghost' }).split(' ')).toEqual(expect.arrayContaining(['aria-pressed:bg-surface-hover', 'enabled:hover:aria-pressed:bg-surface-hover', 'aria-pressed:text-ink']))
+  })
+
+  it('has one brightness for a framed button that is not the main action, a step under it', () => {
+    expect(buttonClass().split(' ')).toEqual(expect.arrayContaining(['border-line', 'text-ink-muted', 'enabled:hover:text-ink']))
+    expect(buttonClass({ variant: 'primary' }).split(' ')).toContain('text-ink')
+  })
+
+  it('that is on reads as a picked option of a switch, brighter than the ones that are off', () => {
+    const on = buttonClass().split(' ').filter((c) => c.startsWith('aria-pressed:')).map((c) => c.slice('aria-pressed:'.length))
+    const picked = tag(renderToStaticMarkup(<Segmented label="Size" value="a" options={[{ value: 'a', label: 'A' }]} onChange={() => {}} />), 'button')
+    expect(on).toEqual(['border-ink-muted', 'bg-surface-hover/40', 'text-ink'])
+    for (const look of on) expect(picked).toContain(look)
+    expect(buttonClass().split(' ')).toContain('enabled:hover:aria-pressed:border-ink-muted')
   })
 
   it('has one padding and one text size per size', () => {
@@ -45,7 +60,7 @@ describe('Button', () => {
   })
 
   it('reacts to hover only while it can be pressed', () => {
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost'] as const) {
+    for (const variant of ['primary', 'secondary', 'danger', 'ghost'] as const) {
       const hovers = buttonClass({ variant }).split(' ').filter((c) => c.includes('hover:'))
       expect(hovers.length).toBeGreaterThan(0)
       expect(hovers.every((c) => c.startsWith('enabled:hover:'))).toBe(true)
@@ -53,7 +68,7 @@ describe('Button', () => {
   })
 
   it('fades to half when disabled, as every shared control does', () => {
-    for (const variant of ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost'] as const) {
+    for (const variant of ['primary', 'secondary', 'danger', 'ghost'] as const) {
       const fades = buttonClass({ variant }).split(' ').filter((c) => c.includes('opacity-'))
       expect(fades).toEqual(['disabled:opacity-50'])
     }
@@ -72,16 +87,23 @@ describe('Button', () => {
   })
 
   it('as a pill is the capsule: one size whatever size is asked, a fill under the pointer while it can be pressed, the half fade when disabled', () => {
-    const pill = (variant: 'quiet' | 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
-    for (const variant of ['quiet', 'secondary'] as const) {
-      expect(pill(variant)).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
-      expect(pill(variant)).not.toContain('enabled:hover:border-line-strong')
-      expect(pill(variant)).not.toContain('rounded-md')
-    }
-    expect(pill('quiet', 'lg')).toEqual(pill('quiet', 'xs'))
-    expect(pill('quiet')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
+    const pill = (variant: 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
+    expect(pill('secondary')).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
+    expect(pill('secondary')).not.toContain('enabled:hover:border-line-strong')
+    expect(pill('secondary')).not.toContain('rounded-md')
+    expect(pill('secondary', 'lg')).toEqual(pill('secondary', 'xs'))
+    expect(pill('secondary')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
     expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:hover:bg-surface-selected']))
     expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
+  })
+
+  it('as an answer has no frame: one look whatever variant and size are asked, a fill under the pointer while it can be pressed', () => {
+    const answer = buttonClass({ shape: 'answer' })
+    expect(answer.split(' ')).toEqual(
+      expect.arrayContaining(['gap-1.5', 'rounded-md', 'px-1.5', 'py-1', 'text-sm', 'text-ink-muted', 'transition-colors', 'enabled:hover:bg-surface-hover', 'enabled:hover:text-ink', 'disabled:opacity-50']),
+    )
+    expect(answer).not.toMatch(/border|rounded-full/)
+    expect(buttonClass({ shape: 'answer', variant: 'choice', size: 'xs' })).toBe(answer)
   })
 
   it('puts a pill’s key before its label, and keeps it while busy', () => {
@@ -111,6 +133,52 @@ describe('Button', () => {
   })
 })
 
+describe('OptionRow', () => {
+  const row = (props: Partial<Parameters<typeof OptionRow>[0]>) =>
+    renderToStaticMarkup(
+      <OptionRow onClick={() => {}} data-testid="r" {...props}>
+        main
+      </OptionRow>,
+    )
+  const fill = (html: string) => classes(html, 'button').filter((c) => c.startsWith('bg-'))
+
+  it('fills the pick and the row the keys are on alike, strong enough to need no bar, and not at rest', () => {
+    expect(fill(row({}))).toEqual([])
+    expect(fill(row({ active: true }))).toEqual(['bg-surface-selected'])
+    expect(fill(row({ selected: true, active: true }))).toEqual(['bg-surface-selected'])
+  })
+
+  it('says the pick to a screen reader, and in a listbox the row the keys are on, out of the Tab order', () => {
+    expect(tag(row({ selected: true }), 'button')).toContain('aria-pressed="true"')
+    const option = tag(row({ role: 'option', active: true }), 'button')
+    expect(option).toContain('aria-selected="true"')
+    expect(option).toContain('tabindex="-1"')
+    expect(option).not.toContain('aria-pressed')
+  })
+
+  it('with nothing to press is a line, not a button', () => {
+    const html = row({ onClick: undefined })
+    expect(html).not.toContain('<button')
+    expect(html).toContain('data-testid="r"')
+  })
+})
+
+describe('Disclosure', () => {
+  it('says whether what it folds is open', () => {
+    const at = (open: boolean) =>
+      tag(
+        renderToStaticMarkup(
+          <Disclosure open={open} onToggle={() => {}} data-testid="d">
+            12 steps
+          </Disclosure>,
+        ),
+        'button',
+      )
+    expect(at(false)).toContain('aria-expanded="false"')
+    expect(at(true)).toContain('aria-expanded="true"')
+  })
+})
+
 describe('Segmented', () => {
   const options = [
     { value: 'dark', label: 'Dark', testId: 'mode-dark' },
@@ -125,6 +193,18 @@ describe('Segmented', () => {
     expect(html.match(/role="radio"/g)).toHaveLength(3)
     expect(byId(html, 'mode-light')).toContain('aria-checked="true"')
     expect(byId(html, 'mode-dark')).toContain('aria-checked="false"')
+  })
+
+  it('joined is one frame around small options, the picked one filled, and still a radio group', () => {
+    const html = renderToStaticMarkup(<Segmented label="Window" joined value="light" options={options} onChange={() => {}} />)
+    const cls = (id: string) => (/class="([^"]*)"/.exec(byId(html, id))?.[1] ?? '').split(' ')
+    expect(classes(html, 'div')).toEqual(expect.arrayContaining(['rounded-md', 'border', 'border-line', 'p-px']))
+    expect(classes(html, 'div').filter((c) => c.startsWith('gap-'))).toEqual([])
+    expect(cls('mode-light')).toEqual(expect.arrayContaining(['rounded', 'px-1.5', 'text-2xs', 'leading-body', 'bg-surface-hover', 'text-ink']))
+    expect(cls('mode-dark')).toEqual(expect.arrayContaining(['text-ink-faint', 'enabled:hover:text-ink-muted']))
+    expect([...cls('mode-light'), ...cls('mode-dark')].filter((c) => c.startsWith('border'))).toEqual([])
+    expect(tag(html, 'div')).toContain('role="radiogroup"')
+    expect(byId(html, 'mode-light')).toContain('aria-checked="true"')
   })
 
   it('takes Tab on the picked option only, so Tab leaves the group in one press', () => {

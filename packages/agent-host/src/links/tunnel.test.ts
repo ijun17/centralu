@@ -158,6 +158,9 @@ const logged = (): unknown[] =>
     .filter(Boolean)
     .map((l) => JSON.parse(l))
 
+const hangingSsh = () =>
+  eventually(() => (logged().find((l) => typeof l === 'object' && l !== null && 'hanging' in l) as { hanging: number } | undefined)?.hanging ?? 0)
+
 const hungGone = () =>
   eventually(() => logged().every((l) => !(typeof l === 'object' && l !== null && 'hanging' in l) || !isAlive((l as { hanging: number }).hanging)), 10_000)
 
@@ -367,12 +370,7 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
       const t = tunnel({ FAKE_SSH_HANG: '1' }, undefined, { detachTimeoutMs: 5000 })
       const starting = t.startHost()
       starting.catch(() => {})
-      let pid = 0
-      for (let i = 0; i < 400 && !pid; i++) {
-        pid = (logged().find((l) => typeof l === 'object' && l !== null && 'hanging' in l) as { hanging: number } | undefined)?.hanging ?? 0
-        if (!pid) await new Promise((r) => setTimeout(r, 10))
-      }
-      expect(pid).toBeGreaterThan(0)
+      const pid = await hangingSsh()
       await expect(starting).rejects.toThrow(/did not finish within 5 seconds/)
       await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 * SLOW })
     }, 30_000 * SLOW)
@@ -428,17 +426,10 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     const t = tunnel({ FAKE_SSH_LINE: line({ port: await freePort() }), FAKE_SSH_HANG: '1' })
     const opening = t.open()
     opening.catch(() => {})
-    let pid = 0
-    for (let i = 0; i < 250 && !pid; i++) {
-      pid = (logged().find((l) => typeof l === 'object' && l !== null && 'hanging' in l) as { hanging: number } | undefined)?.hanging ?? 0
-      if (!pid) await new Promise((r) => setTimeout(r, 20))
-    }
-    expect(pid).toBeGreaterThan(0)
+    const pid = await hangingSsh()
     await t.close()
     await expect(opening).rejects.toThrow(/was closed/)
-    const alive = () => isAlive(pid)
-    for (let i = 0; i < 250 && alive(); i++) await new Promise((r) => setTimeout(r, 20))
-    expect(alive()).toBe(false)
+    await eventually(() => !isAlive(pid))
     expect((logged() as string[][]).filter((a) => Array.isArray(a) && a.includes('-L'))).toEqual([])
   })
 

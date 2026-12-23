@@ -12,15 +12,15 @@
       "similarFunctions": 0,
       "sameNameHelpers": 0,
       "prosePairs": 0,
-      "classListPairs": 8
+      "classListPairs": 3
     },
     "packages/agent-host": {
       "files": 695,
       "ftaOver60": 69,
-      "clones": 14,
+      "clones": 12,
       "duplicatedPercent": 0.29,
       "similarFunctions": 3,
-      "sameNameHelpers": 57,
+      "sameNameHelpers": 56,
       "prosePairs": 59,
       "classListPairs": 0
     },
@@ -45,8 +45,8 @@
       "classListPairs": 0
     },
     "packages/platform": {
-      "files": 68,
-      "ftaOver60": 6,
+      "files": 64,
+      "ftaOver60": 5,
       "clones": 2,
       "duplicatedPercent": 0.31,
       "similarFunctions": 0,
@@ -66,35 +66,35 @@
     },
     "packages/ui": {
       "files": 381,
-      "ftaOver60": 40,
-      "clones": 7,
+      "ftaOver60": 36,
+      "clones": 6,
       "duplicatedPercent": 0.23,
       "similarFunctions": 1,
       "sameNameHelpers": 20,
-      "prosePairs": 14,
-      "classListPairs": 229
+      "prosePairs": 9,
+      "classListPairs": 210
     }
   },
   "hubs": {
     "fanOut": {
-      "packages/agent-host/src/sessions/wire.ts": 47,
+      "packages/agent-host/src/sessions/wire.ts": 44,
       "packages/ui/src/app/App.tsx": 40,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/ui/src/features/settings/Settings.tsx": 38,
+      "packages/ui/src/features/settings/Settings.tsx": 17,
       "packages/agent-host/src/apps/external/runtime.ts": 33,
       "packages/protocol/src/client.ts": 33,
       "packages/protocol/src/index.ts": 33,
       "packages/agent-host/src/main.ts": 31,
-      "packages/agent-host/src/links/links.test.ts": 30,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/adapters/codex/session.ts": 28,
       "packages/agent-host/src/adapters/claude/index.ts": 27,
       "packages/agent-host/src/adapters/opencode/index.ts": 27,
-      "packages/agent-host/src/assembly.ts": 27
+      "packages/agent-host/src/assembly.ts": 17,
+      "packages/agent-host/src/dev-services/store.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 655,
+      "packages/protocol/src/index.ts": 654,
       "packages/protocol/src/client.ts": 250,
       "packages/agent-host/src/adapters/contract.ts": 244,
       "packages/agent-host/src/dev-services/store.ts": 178,
@@ -102,8 +102,8 @@
       "packages/agent-host/src/kernel/json-value.ts": 137,
       "packages/agent-host/src/test-host.ts": 97,
       "packages/core/src/index.ts": 97,
+      "packages/agent-host/src/os/real.ts": 94,
       "packages/agent-host/src/temp-dir.test-helpers.ts": 94,
-      "packages/agent-host/src/os/real.ts": 87,
       "packages/agent-host/src/kernel/rpc-error.ts": 84,
       "packages/agent-host/src/rpc.ts": 82,
       "packages/platform/src/ports/index.ts": 65,

@@ -16,5 +16,5 @@ export type AssistantSlice = {
   askAssistant(text: string): Promise<boolean>
   assistantTool: ToolName | null
   completeIntro(tool: ToolName): Promise<void>
-  chooseAssistantTool(tool: ToolName): Promise<boolean>
+  chooseAssistantTool: (tool: ToolName) => Promise<boolean>
 }

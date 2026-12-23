@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type DragEvent } from 'react'
-import { appKeyOf, appPanelId, arrangePanels, columnsFor, isUnread, parsePanelId, rowsFor, sessionPanelId, withOrder, withPanel } from '@cc/core'
+import { appKeyOf, appPanelId, arrangePanels, columnsFor, parsePanelId, rowsFor, sessionLook, sessionPanelId, withOrder, withPanel } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { useSessionsOf } from '../../store/selectors.js'
 import { useProjectApps } from '../../store/app-catalog.js'
@@ -9,7 +9,6 @@ import { IconButton } from '../../components/IconButton.jsx'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
-import { lookOf } from '../session/look.js'
 import { PANEL_MIME, SESSION_MIME, dropsLeft, moveTo as reorderIds } from '../sidebar/reorder.js'
 import { GRID_GAP, wholePixelTracks } from '../grid/tracks.js'
 import { panelClass, usePanelDrag } from '../grid/panelCards.js'
@@ -148,7 +147,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
               const p = parsePanelId(id)
               const sessionId = p?.kind === 'session' ? p.id : null
               const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined
-              const look = session ? lookOf({ ...session, openQuestions: session.pendingQuestions.length, unread: isUnread(session) }) : 'idle'
+              const look = session ? sessionLook(session) : 'finished'
               return (
                 <div
                   key={id}

@@ -123,7 +123,7 @@ async function mirrorModules(root, tmp) {
   const rootReal = await realpath(root)
   const inWorkspace = (target) => {
     const rel = relative(rootReal, target)
-    return rel && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('node_modules') ? rel : null
+    return rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) && !rel.split(sep).includes('node_modules') ? rel : null
   }
   const link = async (target, path) => {
     try {

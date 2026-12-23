@@ -148,12 +148,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     try {
       const buf = await file.arrayBuffer()
       const b64 = toBase64(new Uint8Array(buf))
-      const saved = await platform.agents.saveAttachment(
-        sessionId,
-        file.name,
-        file.type || 'application/octet-stream',
-        b64,
-      )
+      const saved = await platform.attachments.save({ sessionId, name: file.name, mime: file.type || 'application/octet-stream', dataBase64: b64 })
       return saved.kind === 'image' ? { ...saved, data: b64 } : saved
     } catch (e) {
       set({ toast: `Could not attach: ${errorMessage(e)}` })
@@ -209,11 +204,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     const waking = get().sessions[sessionId]?.live === false && !get().resuming[sessionId]
     if (waking) set((st) => ({ resuming: { ...st.resuming, [sessionId]: true } }))
     try {
-      await get().platform!.agents.send(
-        sessionId,
-        text,
-        attachments?.map(({ data: _, ...a }) => a),
-      )
+      await get().platform!.agents.send({ sessionId, text, attachments: attachments?.map(({ data: _, ...a }) => a) })
       if (dropped.length) {
         const mark: ChatItem = { kind: 'mark', seq: nextChatKey(), text: droppedQuestionsText(dropped), mark: 'notice' }
         set((s) => {

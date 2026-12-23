@@ -7,6 +7,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 class Handle implements SessionHandle {
   externalId: string | null
@@ -92,11 +93,6 @@ async function session(h: ReturnType<typeof host>): Promise<string> {
   return s.id
 }
 
-async function until(ok: () => boolean): Promise<void> {
-  for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10))
-  expect(ok()).toBe(true)
-}
-
 describe('moving a session to a newly installed CLI without a keeper (#297)', () => {
   it('restarts an idle outdated session in a new process on the installed CLI, and leaves a working one alone', async () => {
     const h = host()
@@ -120,7 +116,7 @@ describe('moving a session to a newly installed CLI without a keeper (#297)', ()
     expect(info(busy).agentVersion).toBe('2.1.282')
 
     handleOf(busy).emit({ type: 'turn_complete', sessionId: busy })
-    await until(() => h.adapter.created.filter((c) => c.sessionId === busy).length === 2)
-    await until(() => info(busy).agentVersion === '2.1.290')
+    await eventually(() => h.adapter.created.filter((c) => c.sessionId === busy).length === 2)
+    await eventually(() => info(busy).agentVersion === '2.1.290')
   })
 })

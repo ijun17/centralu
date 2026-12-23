@@ -43,7 +43,7 @@ export function ThemeSection() {
     const file = usable.find((f) => f.id === current.id)
     const tokens = file ? { ...file.tokens } : readPresetTokens(current.preset)
     try {
-      const saved = await platform.themes.save(null, { name: `${current.name} copy`, base: current.base, tokens })
+      const saved = await platform.themes.save({ id: null, content: { name: `${current.name} copy`, base: current.base, tokens } })
       await useStore.getState().refreshThemes()
       await setPrefs({ [sideKey(saved.base)]: saved.id })
       setEditing(saved.id)
@@ -56,7 +56,7 @@ export function ThemeSection() {
     const path = await platform.system.pickFile({ title: 'Import a theme', extensions: ['json'] })
     if (!path) return
     try {
-      const saved = await platform.themes.importFile(path)
+      const saved = await platform.themes.import({ path })
       await useStore.getState().refreshThemes()
       setToast(`Imported “${saved.name}”`)
     } catch (e) {
@@ -86,10 +86,10 @@ export function ThemeSection() {
         hint="Customise copies the theme showing now into a file of your own."
         control={
           <>
-            <Button variant="quiet" size="sm" onClick={() => void importFile()} data-testid="settings-theme-import">
+            <Button size="sm" onClick={() => void importFile()} data-testid="settings-theme-import">
               Import…
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void duplicate()} data-testid="settings-theme-duplicate">
+            <Button size="sm" onClick={() => void duplicate()} data-testid="settings-theme-duplicate">
               Customise…
             </Button>
           </>
@@ -168,7 +168,7 @@ function ThemeFileRow({
   const breaks = useMemo(() => urgencyOf(shown), [shown])
 
   const remove = async () => {
-    const res = await platform.themes.remove(file.id).catch((e: unknown) => ({ supported: true, reason: errorMessage(e), failed: true }))
+    const res = await platform.desktopFiles.removeTheme(file.id).catch((e: unknown) => ({ supported: true, reason: errorMessage(e), failed: true }))
     if (!res.supported || 'failed' in res) {
       setToast(res.reason ?? 'Could not move the theme to the trash')
       return
@@ -185,33 +185,33 @@ function ThemeFileRow({
       <div className="flex items-center gap-2">
         <span className="min-w-0 truncate text-sm text-ink">{shown.name}</span>
         <span className="text-2xs text-ink-faint">{shown.base}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-xs">
-          <button type="button" className="text-ink-muted hover:text-ink" onClick={onToggle} data-testid={`theme-edit-${file.id}`}>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={onToggle} data-testid={`theme-edit-${file.id}`}>
             {open ? 'Close' : 'Edit'}
-          </button>
-          <button
-            type="button"
-            className="text-ink-muted hover:text-ink"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => void platform.system.openInIde(file.path).catch((e: unknown) => setToast(errorMessage(e)))}
             data-testid={`theme-open-${file.id}`}
           >
             Open file
-          </button>
-          <button
-            type="button"
-            className="text-ink-muted hover:text-ink"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() =>
-              void platform.themes.reveal(file.id).then((r) => {
+              void platform.desktopFiles.revealTheme(file.id).then((r) => {
                 if (!r.supported) setToast(r.reason ?? `Could not show it in ${fileManager}`)
               })
             }
             data-testid={`theme-reveal-${file.id}`}
           >
             Show in {fileManager}
-          </button>
-          <button type="button" className="text-ink-faint hover:text-danger" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
             Delete
-          </button>
+          </Button>
         </span>
       </div>
       {problems.length > 0 && (
@@ -255,7 +255,7 @@ function TokenEditor({ file }: { file: ThemeFileEntry }) {
   }
   const write = async (tokens: Record<string, string>, nextName = file.name) => {
     try {
-      await platform.themes.save(file.id, { name: nextName, base: file.base, tokens })
+      await platform.themes.save({ id: file.id, content: { name: nextName, base: file.base, tokens } })
       await useStore.getState().refreshThemes()
     } catch (e) {
       setToast(`Could not save the theme: ${errorMessage(e)}`)

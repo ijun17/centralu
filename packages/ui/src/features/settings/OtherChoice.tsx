@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react'
+import { useState, type ChangeEvent, type SelectHTMLAttributes } from 'react'
 import { isPlainEnter } from '../../app/keys.js'
 import { ChevronIcon } from '../../components/icons.jsx'
+import { TextInput, type TextInputProps } from '../../components/TextField.jsx'
 
 const SELECT_TONE = {
   compact: 'bg-surface-floor',
@@ -64,11 +65,10 @@ export function OtherInput({
   draft: string
   onDraft: (draft: string) => void
   commit: () => void
-} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown' | 'type'>) {
+} & Omit<TextInputProps, 'value' | 'onChange' | 'onBlur' | 'onKeyDown' | 'type'>) {
   return (
-    <input
+    <TextInput
       {...props}
-      type="text"
       value={draft}
       spellCheck={false}
       maxLength={200}

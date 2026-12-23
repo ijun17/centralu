@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
+import { Disclosure } from '../../components/Disclosure.jsx'
 import { Fold } from '../../components/Fold.jsx'
-import { ChevronIcon } from '../../components/icons.jsx'
 
 export function FoldedGroup({
   label,
@@ -21,23 +21,18 @@ export function FoldedGroup({
 }) {
   return (
     <>
-      <button
-        type="button"
-        className="flex items-center gap-1.5 px-4 py-2 text-left text-xs text-ink-faint transition-colors hover:text-ink-muted"
-        aria-expanded={open}
-        onClick={onToggle}
-        data-testid={`${testId}-toggle`}
-      >
-        <ChevronIcon open={open} />
-        {label}
-        <span className="readout">{count}</span>
-        {unread > 0 && (
-          <>
-            {' · '}
-            <span className="readout">{unread}</span> unread
-          </>
-        )}
-      </button>
+      <div className="px-4 py-1">
+        <Disclosure open={open} onToggle={onToggle} data-testid={`${testId}-toggle`}>
+          {label}
+          <span className="readout">{count}</span>
+          {unread > 0 && (
+            <>
+              {' · '}
+              <span className="readout">{unread}</span> unread
+            </>
+          )}
+        </Disclosure>
+      </div>
       <Fold open={open} testId={testId}>
         <ul className="flex flex-col gap-0.5 p-1">{children}</ul>
       </Fold>

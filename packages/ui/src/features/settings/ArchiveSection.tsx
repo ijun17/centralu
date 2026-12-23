@@ -13,6 +13,7 @@ import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { ArchiveRunReader, ArchiveRuns, runsHaveRow } from './ArchiveRuns.jsx'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './SubagentStepsArchive.jsx'
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
+import { Button } from '../../components/Button.jsx'
 
 export function ArchiveSection() {
   const platform = usePlatform()
@@ -30,8 +31,8 @@ export function ArchiveSection() {
   const [heldError, setHeldError] = useState<string | null>(null)
 
   const loadHeld = useCallback(() => {
-    platform.trash
-      .subagentUsage()
+    platform.subagents
+      .usage()
       .then((h) => {
         setHeld(h)
         setHeldError(null)
@@ -64,7 +65,7 @@ export function ArchiveSection() {
     }
   }
   const errorOf = (id: string) => (rowError?.id === id ? rowError.text : null)
-  const purgeStepsOf = (t: TrashedSubagentSteps) => platform.trash.purgeSubagentSteps(t.sessionId, t.deletedAt)
+  const purgeStepsOf = (t: TrashedSubagentSteps) => platform.trash.purgeSubagentSteps({ sessionId: t.sessionId, upTo: t.deletedAt })
   const purgeSteps = (t: TrashedSubagentSteps) =>
     act(`steps:${t.sessionId}`, () =>
       purgeStepsOf(t).then(
@@ -74,7 +75,7 @@ export function ArchiveSection() {
     )
   const purge = (s: TrashedSession) =>
     act(s.id, () =>
-      platform.trash.purge(s.id).then(
+      platform.trash.purge({ sessionId: s.id }).then(
         () => null,
         (e: unknown) => errorMessage(e),
       ),
@@ -82,7 +83,7 @@ export function ArchiveSection() {
   const purgeRunsOf = async (list: readonly TrashedRun[]) => {
     const byMachine = new Map<string | null, string[]>()
     for (const r of list) byMachine.set(r.machine ?? null, [...(byMachine.get(r.machine ?? null) ?? []), r.runId])
-    for (const [machine, runIds] of byMachine) await platform.trash.purgeRuns(runIds, machine)
+    for (const [machine, runIds] of byMachine) await platform.trash.purgeRuns({ runIds, machine })
   }
   const purgeRuns = (list: readonly TrashedRun[], at: string) =>
     act(at, () =>
@@ -142,15 +143,13 @@ export function ArchiveSection() {
             </span>
           }
           control={
-            <button
-              type="button"
-              className="rounded-md px-2 py-0.5 text-xs text-ink-faint transition-colors hover:text-danger disabled:opacity-50 disabled:hover:text-ink-faint"
+            <Button variant="ghost" size="sm"
               disabled={nothing || busy}
               onClick={() => setConfirming('all')}
               data-testid="trash-empty"
             >
               Delete all archived sessions…
-            </button>
+            </Button>
           }
         >
           {confirming === 'all' && (
@@ -190,24 +189,20 @@ export function ArchiveSection() {
                   {s.messages} {s.messages === 1 ? 'message' : 'messages'} · {formatBytes(s.bytes)}
                   <GoesWith session={s} />
                 </div>
-                <div className="mt-1.5 flex gap-3 text-xs">
-                  <button
-                    type="button"
-                    className="text-ink-faint hover:text-ink"
+                <div className="-ml-2 mt-1 flex">
+                  <Button variant="ghost" size="sm"
                     onClick={() => setReading(s)}
                     data-testid={`trash-read-${s.id}`}
                   >
                     Read
-                  </button>
-                  <button
-                    type="button"
-                    className="text-ink-faint hover:text-danger disabled:opacity-50"
+                  </Button>
+                  <Button variant="ghost" size="sm"
                     disabled={busy}
                     onClick={() => setConfirming(`session:${s.id}`)}
                     data-testid={`trash-purge-${s.id}`}
                   >
                     Delete for good…
-                  </button>
+                  </Button>
                 </div>
                 {rowError?.id === s.id && (
                   <p className="mt-1.5 text-xs leading-body text-ink" data-testid={`trash-error-${s.id}`}>
@@ -328,7 +323,7 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
       if (inFlight.current) return
       inFlight.current = true
       platform.trash
-        .read(session.id, PAGE, beforeSeq)
+        .read({ sessionId: session.id, limit: PAGE, beforeSeq })
         .then((got) => {
           setMsgs((cur) => mergeBySeq(cur ?? [], got))
           setMore(got.length >= PAGE)
@@ -346,18 +341,16 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
   return (
     <section data-testid="trash-reader">
       <div className="flex items-baseline gap-2">
-        <button
-          type="button"
-          className="text-xs text-ink-faint hover:text-ink"
+        <Button variant="ghost" size="sm" className="-ml-2"
           onClick={onBack}
           data-testid="trash-reader-back"
         >
           ← Archive
-        </button>
+        </Button>
         <span className="min-w-0 truncate text-sm text-ink">{session.name}</span>
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>
-      {error && <p className="mt-2 text-sm text-ink">Could not read it: {error}</p>}
+      {error && <LoadFailed what="the session" error={error} className="mt-2" />}
       <ReaderMessages items={items} older={more && oldest !== null ? () => page(oldest) : null} nothing="Nothing was said in this session" />
     </section>
   )

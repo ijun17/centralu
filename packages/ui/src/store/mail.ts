@@ -17,7 +17,7 @@ async function peekEach(platform: Platform, ids: readonly string[]): Promise<Rec
   const peeks = await Promise.all(
     ids.map(async (id): Promise<[string, MailPeek]> => {
       try {
-        return [id, { state: 'read', mail: (await platform.mail.peek(id)).mail }]
+        return [id, { state: 'read', mail: (await platform.mail.peek({ id })).mail }]
       } catch (e) {
         const refused = e instanceof Error && 'code' in e && e.code === 'refused'
         return [id, refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
@@ -46,7 +46,7 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
   const id = get().mailOpen?.mail.id
   if (!platform || id === undefined) return
   try {
-    const opened = await platform.mail.read(id)
+    const opened = await platform.mail.read({ id })
     if (get().platform === platform && get().mailOpen?.mail.id === id) set({ mailOpen: opened })
   } catch {}
 }
@@ -82,7 +82,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
           const shown = get().mail?.feed.length ?? 0
           let read = await platform.mail.inbox()
           while (read.older && read.feed.length < shown) {
-            const page = await platform.mail.inbox(read.feed.at(-1)?.id)
+            const page = await platform.mail.inbox({ before: read.feed.at(-1)?.id })
             read = { ...page, feed: [...read.feed, ...page.feed] }
           }
           return read
@@ -100,7 +100,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       const last = mail?.feed.at(-1)?.id
       if (!platform || !mail?.older || last === undefined) return
       try {
-        const page = await platform.mail.inbox(last)
+        const page = await platform.mail.inbox({ before: last })
         const now = get().mail
         if (get().platform !== platform || now?.feed.at(-1)?.id !== last) return
         set({ mail: { ...now, feed: [...now.feed, ...page.feed], older: page.older } })
@@ -115,7 +115,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       const stillShown = () => get().platform === platform && get().mailOpen?.mail.id === mail.id
       if (!stillShown()) set({ mailOpen: { mail, answers: null, replies: [], chain: [] } })
       try {
-        const opened = await platform.mail.read(mail.id)
+        const opened = await platform.mail.read({ id: mail.id })
         if (stillShown()) set({ mailOpen: opened })
       } catch (e) {
         if (stillShown()) set({ toast: `Could not open this mail: ${errorMessage(e)}` })
@@ -144,7 +144,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     },
 
     answerMail(id, text, choice) {
-      return act('send that', (platform) => platform.mail.answer(id, text, choice))
+      return act('send that', (platform) => platform.mail.answer({ id, text, choice }))
     },
 
     async doneMail(id) {
@@ -153,7 +153,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         read: () => !!get().mail?.waiting.some((m) => m.id === id),
         write: (v) => set((s) => waits(s, id, v)),
       }
-      return act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done(id)))
+      return act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id })))
     },
 
     setReplyDraft(mailId, draft) {

@@ -1,4 +1,4 @@
-import type { HostAskAnswer } from './cards/index.js'
+import type { HostAskAnswer } from './cards/port.js'
 
 export type ChangeAsker = {
   askHost(sessionId: string, detail: { kind: 'other'; about: string; raw: string }, signal?: AbortSignal): Promise<HostAskAnswer>

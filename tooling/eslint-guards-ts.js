@@ -50,16 +50,19 @@ const archiveWording = guard('archive-wording', { word: "says \"trash\": what Ce
 const archiveAllowedUsed = guard('archive-allowed-used', { used: '{{index}}' }, (context, add) => archiveVisitors(context, () => {}, (index, node) => add(node, 'used', { index })))
 
 const behindVariant = (token) => token.includes(':')
-const NOT_TEXT = new Set(['checkbox', 'radio', 'color', 'range', 'file', 'hidden'])
 const USE = {
-  button: 'Button (components/Button.tsx), or Segmented for one-of-several',
-  input: 'TextInput or TextField (components/TextField.tsx)',
+  button: 'Button, IconButton, OptionRow, ListRow, Disclosure or Segmented (components/)',
+  input: 'TextInput, TextField, CheckRow or Switch (components/)',
+  textarea: 'TextComposer (features/session/TextComposer.tsx) for a message',
+  select: 'SettingsSelect (features/settings/OtherChoice.tsx)',
+  dialog: 'Dialog or Modal (components/), or Popover with a role and a label',
   badge: 'Badge (components/Badge.tsx)',
   capsule: 'Pill (components/Pill.tsx)',
   menu: 'Menu (components/Menu.tsx)',
   popover: 'Popover (components/Popover.tsx), or Menu for a menu',
   surface: 'Surface (components/Surface.tsx)',
 }
+const RAW_CONTROLS = new Set(['button', 'input', 'textarea', 'select'])
 const POPOVER_SHADOWS = new Set(['shadow-(--shadow-popover)', 'shadow-(--shadow-popover-up)'])
 
 const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look}} look by hand: use {{use}}' }, (context, add) => {
@@ -89,10 +92,11 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
   return {
     JSXOpeningElement(node) {
       const tag = source.getText(node.name)
-      const typeAttr = node.attributes.find((a) => a.type === 'JSXAttribute' && source.getText(a.name) === 'type')
-      const inputType = typeAttr?.value?.type === 'Literal' && typeof typeAttr.value.value === 'string' ? typeAttr.value.value : null
+      if (RAW_CONTROLS.has(tag)) add(node, 'look', { tag: `<${tag}>`, look: tag, use: USE[tag] }, tag)
       const roleAttr = node.attributes.find((a) => a.type === 'JSXAttribute' && source.getText(a.name) === 'role')
-      if (roleAttr?.value?.type === 'Literal' && roleAttr.value.value === 'menu') add(node, 'look', { tag: `<${tag}>`, look: 'menu', use: USE.menu }, 'menu')
+      const role = roleAttr?.value?.type === 'Literal' ? roleAttr.value.value : null
+      if (role === 'menu') add(node, 'look', { tag: `<${tag}>`, look: 'menu', use: USE.menu }, 'menu')
+      if ((role === 'dialog' || role === 'alertdialog') && /^[a-z]/.test(tag)) add(node, 'look', { tag: `<${tag}>`, look: 'dialog', use: USE.dialog }, 'dialog')
       for (const attr of node.attributes) {
         if (attr.type !== 'JSXAttribute' || source.getText(attr.name) !== 'className' || !attr.value) continue
         const tokens = new Set(
@@ -102,10 +106,7 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
             .filter(Boolean)
             .filter((t) => !behindVariant(t)),
         )
-        const rounded = [...tokens].some((t) => t === 'rounded' || t.startsWith('rounded-'))
         const looks = []
-        if (tag === 'button' && tokens.has('border') && rounded) looks.push('button')
-        if (tag === 'input' && tokens.has('border') && !(inputType && NOT_TEXT.has(inputType))) looks.push('input')
         if (tokens.has('uppercase') && tokens.has('text-2xs')) looks.push('badge')
         if (tokens.has('rounded-full') && tokens.has('border')) looks.push('capsule')
         if ([...tokens].some((t) => POPOVER_SHADOWS.has(t))) looks.push('popover')

@@ -17,7 +17,7 @@ async function deleteSession(page: Page, id: string) {
   await page.getByTestId(`session-menu-${id}`).click()
   await expect(page.getByTestId(`delete-session-${id}`)).toHaveText('Archive session…')
   await page.getByTestId(`delete-session-${id}`).click()
-  await expect(page.getByTestId('confirm-delete')).toBeVisible()
+  await expect(page.getByTestId('confirm-delete').getByRole('dialog', { name: 'Archive this session?' })).toBeVisible()
   await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
@@ -155,7 +155,7 @@ test('a loss that appears after the dialog opened is shown at Archive, which mov
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
   await page.evaluate(() => {
-    ;(window as any).__mock.agents.archiveLosses = async () => []
+    ;(window as any).__mock.agents.archiveLosses = async () => ({ asks: [] })
   })
   await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
   await page.getByTestId(`session-menu-${id}`).click()
@@ -179,7 +179,7 @@ test('a dialog put away while the losses are being read moves nothing, also with
     ;(window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree: { path: '/tmp/alpha-wt', branch: 'feat/x' } } } }))
     const release: (() => void)[] = []
     ;(window as any).__release = () => release.splice(0).forEach((r) => r())
-    m.agents.archiveLosses = () => new Promise<string[]>((resolve) => release.push(() => resolve([])))
+    m.agents.archiveLosses = () => new Promise<{ asks: string[] }>((resolve) => release.push(() => resolve({ asks: [] })))
   }, id)
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -372,10 +372,10 @@ test('pressing "Load earlier messages" twice in a row reads one page and shows e
     const mock = (window as any).__mock
     const read = mock.trash.read
     mock.readsBefore = []
-    mock.trash.read = async (sessionId: string, limit: number, beforeSeq?: number) => {
+    mock.trash.read = async ({ sessionId, limit, beforeSeq }: { sessionId: string; limit: number; beforeSeq?: number }) => {
       mock.readsBefore.push(beforeSeq ?? null)
       await new Promise((r) => setTimeout(r, 300))
-      return read(sessionId, limit, beforeSeq)
+      return read({ sessionId, limit, beforeSeq })
     }
   })
   await openArchive(page)
@@ -399,8 +399,8 @@ test('an earlier page that overlaps what is shown does not draw a message twice'
   await page.evaluate(() => {
     const mock = (window as any).__mock
     const read = mock.trash.read
-    mock.trash.read = async (sessionId: string, limit: number, beforeSeq?: number) =>
-      read(sessionId, limit, beforeSeq === undefined ? undefined : beforeSeq + 5)
+    mock.trash.read = async ({ sessionId, limit, beforeSeq }: { sessionId: string; limit: number; beforeSeq?: number }) =>
+      read({ sessionId, limit, beforeSeq: beforeSeq === undefined ? undefined : beforeSeq + 5 })
   })
   await openArchive(page)
   await page.getByTestId(`trash-read-${id}`).click()

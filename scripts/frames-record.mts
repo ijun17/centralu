@@ -202,7 +202,7 @@ function seedFiles(cwd: string, files: Record<string, string | Buffer>): string[
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(cwd, name)), { recursive: true })
     writeFileSync(join(cwd, name), text)
-    if (name.startsWith('..')) outside.push(dirname(join(cwd, name)))
+    if (!realOs().paths.inside(cwd, join(cwd, name))) outside.push(dirname(join(cwd, name)))
   }
   return outside
 }

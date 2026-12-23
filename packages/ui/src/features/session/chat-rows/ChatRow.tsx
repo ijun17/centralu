@@ -1,24 +1,25 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
-import { centraluCallOf, launchesSubagent } from '@cc/protocol/client'
+import { launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
-import { ChevronIcon, FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
+import { FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
 import { MarkLine } from '../../../components/MarkLine.jsx'
-import { growFrom } from '../../../components/grow.js'
 import { ZoomableImage } from '../ZoomableImage.jsx'
-import { FileLink, Markdown } from '../Markdown.jsx'
-import { titlePieces } from '../filePath.js'
+import { Markdown } from '../Markdown.jsx'
 import { formatCount, formatSaidAt } from '../../../app/format.js'
 import { InlineViewSlot } from '../InlineView.jsx'
 import { NoticeMark } from '../NoticeMark.jsx'
 import { UserAttachment } from './attachments.jsx'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from './bubbleLook.js'
 import { WorktreeProposalRow } from './delegation.jsx'
-import { CentraluCallDetail, CentraluCallHeader } from './CentraluCall.jsx'
-import { CentraluCallBody } from './CentraluCallBody.jsx'
-import { Badge } from '../../../components/Badge.jsx'
 import { Surface } from '../../../components/Surface.jsx'
 import { EmptyState } from '../../../components/EmptyState.jsx'
+import { ToolCard } from './ToolCard.jsx'
+import { Button } from '../../../components/Button.jsx'
+import { Disclosure } from '../../../components/Disclosure.jsx'
+import { Fold } from '../../../components/Fold.jsx'
+import { LoadFailed } from '../../../components/LoadFailed.jsx'
+import { SkeletonLines } from '../../../components/Skeleton.jsx'
 
 export const ChatRow = memo(function ChatRow({
   item,
@@ -116,7 +117,16 @@ export const ChatRow = memo(function ChatRow({
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
-      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit} />
+      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit}>
+        {launchesSubagent(item.tool) && item.callId && (
+          <SubagentSteps
+            sessionId={sessionId}
+            callId={item.callId}
+            projectRoot={projectRoot}
+            projectId={projectId}
+          />
+        )}
+      </ToolCard>
       {item.callId && !nested && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
@@ -153,160 +163,6 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   )
 }
 
-function ToolCard({
-  item,
-  sessionId,
-  projectRoot,
-  projectId,
-  hit,
-}: {
-  item: Extract<ChatItem, { kind: 'tool' }>
-  sessionId: string
-  projectRoot: string | null
-  projectId: string | null
-  hit: boolean
-}) {
-  const [open, setOpen] = useState(hit)
-  const [wasHit, setWasHit] = useState(hit)
-  if (hit !== wasHit) {
-    setWasHit(hit)
-    if (hit) setOpen(true)
-  }
-  const read = useMemo(() => centraluCallOf(item), [item])
-  const knownApp = useStore(
-    (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
-  )
-  const call = knownApp ? read : null
-  const pieces = useMemo(
-    () => titlePieces(item.title, item.paths, projectRoot),
-    [item.title, item.paths, projectRoot],
-  )
-  const words = pieces.map((p, i) =>
-    p.ref ? (
-      <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-        {p.text}
-      </FileLink>
-    ) : (
-      <span key={i}>{p.text}</span>
-    ),
-  )
-  const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
-  const showInput =
-    !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
-  const running = item.result === undefined && item.ok === undefined
-
-  return (
-    <div
-      className={
-        call
-          ? `rounded-lg border bg-surface-hover/15 ${item.ok === false ? 'border-dashed border-ink-muted' : 'border-line-strong'}`
-          : `rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
-      }
-      data-testid="tool-card"
-      data-call={item.callId}
-      data-centralu-call={call ? (call.app ? 'app' : 'centralu') : undefined}
-    >
-      {call ? (
-        <CentraluCallHeader
-          item={item}
-          call={call}
-          sessionId={sessionId}
-          open={open}
-          onToggle={() => setOpen((o) => !o)}
-        />
-      ) : (
-        <button
-          className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          data-testid="tool-card-toggle"
-        >
-          <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
-            {item.tool}
-          </span>
-          <span className="flex-1" />
-          {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
-          {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
-          <span className="shrink-0 text-ink-faint">
-            <ChevronIcon open={open} />
-          </span>
-        </button>
-      )}
-
-      {call && open && <CentraluCallDetail item={item} call={call} />}
-
-      {!call && open && item.title !== item.tool && !showInput && (
-        <p className="readout break-words border-t border-line px-3 py-2 text-xs text-ink-muted" data-testid="tool-card-title">
-          {words}
-        </p>
-      )}
-
-      {showInput && (
-        <div className="border-t border-line px-3 py-2" data-testid="tool-card-input">
-          <Badge readout className="mb-1 block tracking-wide">
-            Input
-          </Badge>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
-            {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {words}
-          </pre>
-        </div>
-      )}
-
-      {call && open && item.result && item.result.trim() && (
-        <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
-          <CentraluCallBody result={item.result} open={open} onOpen={() => setOpen(true)} />
-        </div>
-      )}
-
-      {!call && open && output && (
-        <div className="border-t border-line px-2.5 py-1.5">
-          {showInput && (
-            <Badge readout className="mb-1 block px-0.5 tracking-wide">
-              Output
-            </Badge>
-          )}
-          <ToolOutput text={output} live={running} />
-        </div>
-      )}
-
-      {launchesSubagent(item.tool) && item.callId && (
-        <SubagentSteps
-          sessionId={sessionId}
-          callId={item.callId}
-          projectRoot={projectRoot}
-          projectId={projectId}
-        />
-      )}
-    </div>
-  )
-}
-
-function ToolOutput({ text, live }: { text: string; live: boolean }) {
-  const ref = useRef<HTMLPreElement>(null)
-  const liveHeight = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (live) {
-      liveHeight.current = el.clientHeight
-      el.scrollTop = el.scrollHeight
-    } else if (liveHeight.current !== null) {
-      growFrom(el, liveHeight.current, 'bottom')
-      liveHeight.current = null
-    }
-  }, [text, live])
-  return (
-    <pre
-      ref={ref}
-      className={`whitespace-pre-wrap break-words font-mono text-xs leading-body transition-colors ${live ? 'max-h-64 overflow-hidden text-ink-faint' : 'text-ink-muted'}`}
-      data-testid={live ? 'tool-card-live' : 'tool-card-output'}
-    >
-      {text}
-    </pre>
-  )
-}
-
 export function SubagentSteps({
   sessionId,
   callId,
@@ -327,22 +183,13 @@ export function SubagentSteps({
 
   return (
     <div className="border-t border-line" data-testid="subagent-steps">
-      <button
-        className="flex w-full items-center gap-2 px-2.5 py-1 text-left"
-        onClick={() => toggle(sessionId, callId)}
-        aria-expanded={open}
-        data-testid="subagent-steps-toggle"
-      >
-        <span className="shrink-0 text-ink-faint">
-          <ChevronIcon open={open} />
-        </span>
-        <span className="readout text-xs text-ink-faint">Subagent&apos;s steps</span>
-      </button>
-      {open && (
-        <div
-          className="flex flex-col gap-2 border-t border-line px-2.5 py-2"
-          data-testid="subagent-steps-list"
-        >
+      <div className="px-2.5">
+        <Disclosure open={open} onToggle={() => toggle(sessionId, callId)} data-testid="subagent-steps-toggle">
+          <span className="readout">Subagent&apos;s steps</span>
+        </Disclosure>
+      </div>
+      <Fold open={open}>
+        <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2" data-testid="subagent-steps-list">
           {items.map((it) => (
             <ChatRow
               key={it.seq}
@@ -353,17 +200,9 @@ export function SubagentSteps({
               nested
             />
           ))}
-          {steps?.loading && <p className="readout text-xs text-ink-faint">Loading the steps…</p>}
+          {steps?.loading && <SkeletonLines label="Loading the steps" />}
           {steps?.error && (
-            <p className="text-xs text-ink" data-testid="subagent-steps-error">
-              Could not load the steps — {steps.error}{' '}
-              <button
-                className="readout text-ink-faint underline hover:text-ink"
-                onClick={() => void loadMore(sessionId, callId)}
-              >
-                Try again
-              </button>
-            </p>
+            <LoadFailed what="the steps" error={steps.error} onRetry={() => void loadMore(sessionId, callId)} testId="subagent-steps-error" />
           )}
           {steps && !steps.loading && !steps.error && !!steps.trashed && (
             <p className="text-xs text-ink-faint" data-testid="subagent-steps-trashed">
@@ -377,16 +216,15 @@ export function SubagentSteps({
             </EmptyState>
           )}
           {steps?.more && !steps.loading && (
-            <button
-              className="readout self-start text-2xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="self-start -ml-2"
               onClick={() => void loadMore(sessionId, callId)}
               data-testid="subagent-steps-more"
             >
               Show more steps
-            </button>
+            </Button>
           )}
         </div>
-      )}
+      </Fold>
     </div>
   )
 }

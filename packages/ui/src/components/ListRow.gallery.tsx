@@ -39,7 +39,7 @@ export default entry({
             onClick={press}
             testId="gallery-list-row-do"
             trailing={
-              <Button shape="pill" variant="quiet" className="mr-2" onClick={press}>
+              <Button shape="pill" className="mr-2" onClick={press}>
                 Done
               </Button>
             }

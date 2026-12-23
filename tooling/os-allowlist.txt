@@ -190,7 +190,11 @@ packages/agent-host/src/links/install-windows-install.test.ts
 packages/agent-host/src/links/install-windows-switch.test.ts
 packages/agent-host/src/links/install-windows-update.test.ts
 packages/agent-host/src/links/install-windows.test-helpers.ts
-packages/agent-host/src/links/links.test.ts
+packages/agent-host/src/links/links-assistant.test.ts
+packages/agent-host/src/links/links-host-start.test.ts
+packages/agent-host/src/links/links-lifecycle.test.ts
+packages/agent-host/src/links/links-settings.test.ts
+packages/agent-host/src/links/links-start-agent.test.ts
 packages/agent-host/src/links/node-floor.test.ts
 packages/agent-host/src/links/probe.test.ts
 packages/agent-host/src/links/remote-client.test.ts

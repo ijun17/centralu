@@ -53,14 +53,14 @@ export function turnStopLabel(stop: TurnStop, now: number): string {
   }
 }
 
-export function StateDot({ state }: { state: SessionState }) {
+export function StateDot({ state, label = stateLabel(state) }: { state: SessionState; label?: string }) {
   const s = SIGNAL[state]
   return (
     <span
       className={`w-2.5 shrink-0 text-center text-2xs leading-none ${s.tone}`}
-      title={s.label}
+      title={label}
       data-testid={`dot-${state}`}
-      aria-label={s.label}
+      aria-label={label}
     >
       {s.glyph}
     </span>
@@ -138,6 +138,7 @@ export function Tooltip({
         pressed.current = true
         setOpen(false)
       }}
+      onClickCapture={() => setOpen(false)}
       onFocusCapture={() => {
         if (!pressed.current) setOpen(true)
       }}

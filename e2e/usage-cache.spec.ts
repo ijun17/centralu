@@ -87,6 +87,12 @@ async function answer(page: Page, cacheStats: unknown): Promise<void> {
   await expect(page.getByTestId('connection')).toHaveCount(0)
 }
 
+async function isOneFrame(page: Page, name: string): Promise<void> {
+  const group = page.getByRole('radiogroup', { name })
+  await expect(group).toHaveCSS('border-top-width', '1px')
+  await expect(group.getByRole('radio').first()).toHaveCSS('border-top-width', '0px')
+}
+
 test('the gauge says the cache hit rate on hover, and its dropdown breaks it down and opens the session that wrote most', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const cached = await newSession(page, 'alpha', 'the cached one', { tool: 'claude' })
@@ -103,6 +109,7 @@ test('the gauge says the cache hit rate on hover, and its dropdown breaks it dow
     await page.getByTestId('usage-donut-claude').click()
     const cache = page.getByTestId('usage-cache')
     await expect(cache).toHaveAttribute('data-window', '5h')
+    await isOneFrame(page, 'Cache window')
     await expect(page.getByTestId('usage-cache-rate')).toHaveText('94.1%')
     await expect(page.getByTestId('usage-cache-read')).toContainText('31.2M')
     await expect(page.getByTestId('usage-cache-written')).toContainText('1.9M')
@@ -125,6 +132,19 @@ test('the gauge says the cache hit rate on hover, and its dropdown breaks it dow
     await expect(page.getByTestId('usage-cache-rebuilds')).toContainText('9 of 412 requests')
     await expect(page.getByTestId('usage-cache-causes')).toHaveText('9 rebuilds · 1.5M written: 6 cache expired (idle 64 min) · 3 model change')
     await expect(page.getByTestId('usage-cache-write-share')).toHaveText('writes: 82.6% of cache cost')
+  })
+
+  await test.step('the keyboard reaches each window and picks it', async () => {
+    const [last5h, today] = [page.getByTestId('usage-cache-window-5h'), page.getByTestId('usage-cache-window-today')]
+    await last5h.focus()
+    await page.keyboard.press('Enter')
+    await expect(last5h).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('usage-cache')).toHaveAttribute('data-window', '5h')
+    await page.keyboard.press('ArrowRight')
+    await expect(today).toBeFocused()
+    await expect(today).toHaveAttribute('aria-checked', 'true')
+    await expect(last5h).toHaveAttribute('aria-checked', 'false')
+    await expect(page.getByTestId('usage-cache')).toHaveAttribute('data-window', 'today')
   })
 
   await test.step('a session that is gone is named, not a button', async () => {
@@ -162,7 +182,7 @@ test("a linked machine's donut shows that machine's own cache figures", async ({
   await page.getByTestId('usage-donut-box.claude').hover()
   await expect(page.getByTestId('usage-donut-cache-box.claude')).toHaveText('Cache hit 71.0% · last 5 h')
   await page.getByTestId('usage-donut-box.claude').click()
-  await expect(page.getByTestId('usage-drop')).toHaveAttribute('data-machine', 'box')
+  await expect(page.getByRole('dialog', { name: 'Claude Code usage on Box' })).toBeVisible()
   await expect(page.getByTestId('usage-cache-rate')).toHaveText('71.0%')
   await expect(page.getByTestId('usage-cache-session-box.s9')).toContainText('Remote work')
 })
@@ -240,12 +260,19 @@ test('the dropdown shows the last 7 days: the weekly window over time and the se
 
   const section = page.getByTestId('usage-history')
   await expect(section).toContainText('Last 7 days')
+  await isOneFrame(page, 'Group by')
   await expect(page.getByTestId('usage-history-line')).toContainText('41% now')
   await expect(page.getByTestId(`usage-history-row-${here}`)).toContainText('94.0% hit')
   await expect(page.getByTestId('usage-history-row-gone')).toContainText('Older work')
   expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.usageHistoryCalls.map((c: { by: string }) => c.by))).toEqual(['session'])
 
   await page.getByTestId('usage-history-by-project').click()
-  await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-checked', 'true')
   expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.usageHistoryCalls.map((c: { by: string }) => c.by))).toEqual(['session', 'project'])
+
+  await page.getByTestId('usage-history-by-project').focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByTestId('usage-history-by-session')).toBeFocused()
+  await expect(page.getByTestId('usage-history-by-session')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-checked', 'false')
 })

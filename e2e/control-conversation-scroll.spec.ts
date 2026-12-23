@@ -8,7 +8,7 @@ test('A long conversation renders only what is visible (virtual scroll)', async 
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const id = [...m.sessions.keys()][0]
+    const id = [...m.heldSessions.keys()][0]
     for (let i = 0; i < 200; i++) {
       m.emit({
         type: 'message_delta',
@@ -30,7 +30,7 @@ test('Auto-scroll does not interrupt while scrolled up reading', async ({ page }
   await newSession(page, 'alpha', 'long task')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const id = [...m.sessions.keys()][0]
+    const id = [...m.heldSessions.keys()][0]
     for (let i = 0; i < 100; i++)
       m.emit({
         type: 'message_delta',
@@ -61,7 +61,7 @@ test('Auto-scroll does not interrupt while scrolled up reading', async ({ page }
 
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const id = [...m.sessions.keys()][0]
+    const id = [...m.heldSessions.keys()][0]
     m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'new line\n' })
   })
   await expect(stream).toContainText('new line')
@@ -186,7 +186,7 @@ test("Scrolling pins the current turn's own message to the top", async ({ page }
   await page.getByTestId('send').click()
   await page.evaluate(() => {
     const m = (window as any).__mock
-    const id = [...m.sessions.keys()][0]
+    const id = [...m.heldSessions.keys()][0]
     for (let i = 0; i < 60; i++)
       m.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: `answer line ${i}\n\n` })
     m.emit({ type: 'turn_complete', sessionId: id })
@@ -289,7 +289,7 @@ test('reopening a session whose last turn runs past one page pins its question w
     const steps = Array.from({ length: 150 }, (_, i) => ({
       sessionId: sid, seq: i + 2, role: 'assistant', kind: 'text', payload: { text: `step ${i + 1}` }, ts: Date.now(),
     }))
-    m.messages.set(sid, [{ sessionId: sid, seq: 1, role: 'user', kind: 'text', payload: { text: 'Fix the build' }, ts: Date.now() }, ...steps])
+    m.heldMessages.set(sid, [{ sessionId: sid, seq: 1, role: 'user', kind: 'text', payload: { text: 'Fix the build' }, ts: Date.now() }, ...steps])
     const store = (window as any).__store
     store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, history: {} })
     return store.getState().loadHistory(sid)
@@ -306,7 +306,7 @@ test('coming back to a session whose question is held above the view never shows
   await page.evaluate(({ sid, other }) => {
     const m = (window as any).__mock
     const row = (seq: number, role: string, text: string) => ({ sessionId: sid, seq, role, kind: 'text', payload: { text }, ts: Date.now() })
-    m.messages.set(sid, Array.from({ length: 120 }, (_, i) =>
+    m.heldMessages.set(sid, Array.from({ length: 120 }, (_, i) =>
       i === 0 ? row(1, 'user', 'Old question') : i === 60 ? row(61, 'user', 'Recent question') : row(i + 1, 'assistant', `step ${i + 1}`)))
     const store = (window as any).__store
     store.setState({
@@ -586,8 +586,8 @@ for (const { name, height, callsPerNote, answers, calls } of [
         for (let i = 1; i <= answers; i++) say(`answer ${i}`)
         await frames(40)
         let pages = 0
-        const load = m.agents.loadMessages
-        m.agents.loadMessages = (...args: unknown[]) => {
+        const load = m.messages.load
+        m.messages.load = (...args: unknown[]) => {
           pages++
           return load(...args)
         }

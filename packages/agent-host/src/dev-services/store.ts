@@ -101,6 +101,10 @@ export class Store extends MigrationRunner {
     this.checkpoint()
   }
 
+  together(write: () => void): void {
+    this.db.transaction(write)()
+  }
+
   checkpoint(): boolean {
     if (!this.db.open) return false
     const wait = pragmaNumber(this.db, 'busy_timeout')

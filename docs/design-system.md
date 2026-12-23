@@ -10,7 +10,7 @@ What every screen of Centralu follows. The values are tokens in `packages/ui/src
 - **An approval has its own fill on the session mark** (`mark-waiting`, a token a theme sets), with its letter in `ink-signal`.
 - **A star and background work are faint marks**: a star after the name, a dot on the session mark, both `ink-faint`, as neither asks anything of the person.
 - **Dashed without white means it failed and nothing waits**: a failed tool call or background task is dashed in gray.
-- **No other hues.** The only colors are the diff's green and red (inside a diff only), `danger` (what destroys something or failed to go through), the focus ring and the selection, the terminal's ANSI palette, file-kind icons and Windows' close button under the pointer. `tooling/styles.test.ts` fails on any other chromatic hex.
+- **No other hues.** The only colors are the diff's green and red (inside a diff only), `danger` (the words for what is lost or failed to go through) with `--danger-fill` (the button that destroys), the focus ring and the selection, the terminal's ANSI palette, file-kind icons and Windows' close button under the pointer. `tooling/styles.test.ts` fails on any other chromatic hex.
 
 Surfaces climb from the floor up: `surface-floor` (the conversation), `surface-side` (sidebar, top bar), `surface-raised` (what rests on the floor), `surface-selected` (a picked option), `surface-hover` (hover, pressed, the person's bubble).
 
@@ -94,7 +94,8 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 10. States
 
 - **Hover**: a translucent `surface-hover` and the ink one step up, never white.
-- **Pressed, open**: `surface-hover`, held while what it opened is open.
+- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation, or a delete or revoke that does not ask first, on every row of a list too. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside something that is not lost.
+- **Pressed, open**: `surface-hover`, held while what it opened is open. A `ghost` button takes it from `aria-pressed`, so the look and what a screen reader hears are one.
 - **Selected**: `surface-selected` and `ink`; a picked option in a waiting card adds the white edge.
 - **Disabled**: `opacity-50` and no hover, one fade everywhere, held by the shared components.
 - **Focus**: `:focus-visible`, an outline in `--color-focus`; it always shows and never looks like the signal.
@@ -111,17 +112,20 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | An icon with no words | `IconButton` (its label is the tooltip and the accessible name) |
 | A tooltip, a key hint | `Tooltip`, `Kbd` (`primitives.tsx`; key names come from the platform port, never ⌘ written out) |
 | A session's state as a dot | `StateDot` (`primitives.tsx`) |
-| A dialog | `Modal` (counts itself as an open layer, so global keys know), with `useDialogFocus` / `useFocusReturn` |
+| A dialog that asks | `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know |
+| A choice to tick | `CheckRow`; `danger` when ticking it destroys something: red only while ticked |
+| A row to pick from a list (a past conversation, a branch, a command, a suggestion) | `OptionRow`: one height and corner, a light fill for the pointer and the selected fill for the pick (`selected`) and for the row the keys are on (`active`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own |
+| Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
-| A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
+| A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
-| The footer of a waiting card answered once or not at all (an agent's start, a worktree, a project) | `AllowDenyFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny |
+| The answers of a card that asks for permission | `AnswerFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny, then Always when the card offers it, each a `Button` with `shape="answer"`: no frame, its key before the label |
 | A session's row under something that is not a project (the Assistant's children, a user-folder app's sessions) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
-| "Are you sure?" in place | `InlineConfirm` (Cancel first, then the action, disabled while busy) |
+| "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |
 | A tool's setup (install, sign in, the terminal hint) | `ToolSetupLine` (`features/tools/`), one piece wherever a tool is set up; a button that halts work in progress reads **Stop**, never Cancel, which belongs to the dialog |
 | A bar for work with a known end | `ProgressBar` |
 | A list that failed to load | `LoadFailed` (what could not be read, why, Retry), never an empty list |
@@ -137,13 +141,15 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A grid span picker | `SpanButton` (`SpanPicker.tsx`) |
 | A command's log, a terminal | `CommandLogView`, `xterm.ts` with `terminalTheme.ts` |
 | An icon beside words or inside an `IconButton` | `ReportIcon`, `SidebarIcon`, `GridIcon` and the others in `icons.tsx` |
-| A framed text button | `Button`: `primary` only for the action a dialog is for, `choice` for an option a question offers; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label |
-| One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
+| A text button | `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row (Allow, Deny, Open, Continue, Done) or a question's Answer, `shape="answer"` for an answer of a card that asks for permission, the Assistant's proposals included; its key (`keyHint`) before the label |
+| One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
+| A setting picked along a range | `SettingSlider` (`features/settings/`): one width, its value beside it |
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` (`readout` among figures) |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |
+| A message to write that is not the session's composer (a reply, a first question to the Assistant) | `TextComposer` (`features/session/`): the composer's card, the text and Send |
 | Anything that waits on the person, in the Inbox | A row that reads as mail, two lines at most (`WaitingMailRow`): a mail to answer, or a line Centralu writes for a session, a proposal or a new app (`inboxLine`). Its pane (`MailView`) shows the whole mail or line, with its choices (`RowActions`) and Done |
 | The Inbox's list | One list in two groups, Needs your answer then To check, newest first, then all mail folded; the pane beside it shows only what the cursor's row waits on, never a session's conversation |
 | Who has the work, and their state | On a mail row, the party's name with its `StateDot` (`PartyName.tsx`) |
@@ -152,7 +158,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A conversation, on its own screen, or a piece of one inside another | `SessionPane`: the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces only through the session feature's own components (`LastAnswer`, `CompactHeader`, `ReplyBox`), never the stream, its rows or the composer (dependency rule `inbox-draws-conversations-through-session-components`). A reply in `ReplyBox` goes to the mail, never to the session as a turn |
 | The Inbox's panel, its list and the pane beside it | `InboxPanel`, with `InboxHeader` and `InboxPane`: `layout` `wide`, `narrow` or `covered` (the pane over the list); the list, not the conversation, sizes the panel (§6) |
 
-**The guard.** The lint rule `guard/hand-made-looks` fails when a screen outside `components/` draws a framed button, a framed text field, a small caps label, a capsule, a menu, a popover or a card surface by hand, naming the component to use. Its list of sites not moved yet (`tooling/guard-exceptions.js`) can only shrink.
+**The guard.** The lint rule `guard/hand-made-looks` fails when a screen outside `components/` writes a `<button>`, `<input>`, `<textarea>`, `<select>` or a dialog role of its own, or draws a small caps label, a capsule, a menu, a popover or a card surface by hand, naming the component to use. Its list (`tooling/guard-exceptions.js`) holds the controls whose look is their own, each with its reason; it can only shrink.
 
 ## Changing this
 

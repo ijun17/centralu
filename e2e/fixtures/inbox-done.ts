@@ -6,7 +6,7 @@ import { screenshots } from './screenshots.js'
 type Mock = {
   emit(e: Record<string, unknown>): void
   requestApproval(id: string, d: Record<string, unknown>): Promise<unknown>
-  sessions: Map<string, { lastSeq: number; lastReadSeq: number }>
+  heldSessions: Map<string, { lastSeq: number; lastReadSeq: number }>
 }
 
 async function twoSessions(page: Page): Promise<{ target: string; shown: string }> {
@@ -31,7 +31,7 @@ async function cutShort(page: Page, id: string, text: string) {
 
 const hostRead = (page: Page, id: string) =>
   page.evaluate((sid) => {
-    const s = ((window as any).__mock as Mock).sessions.get(sid)!
+    const s = ((window as any).__mock as Mock).heldSessions.get(sid)!
     return { lastSeq: s.lastSeq, lastReadSeq: s.lastReadSeq }
   }, id)
 
@@ -82,7 +82,7 @@ export function inboxDoneTests() {
     expect(after.lastReadSeq).toBe(after.lastSeq)
     await page.evaluate(async () => {
       const st = (window as any).__store.getState()
-      const list = await st.platform.agents.listSessions()
+      const list = await st.platform.sessions.list()
       ;(window as any).__listed = list
     })
     const listed = await page.evaluate((sid) => (window as any).__listed.find((s: any) => s.id === sid), target)
@@ -199,7 +199,7 @@ export function inboxDoneTests() {
       { sid: id, m: message },
     )
   const stateOf = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].state as string, id)
-  const hostStateOf = (page: Page, id: string) => page.evaluate((sid) => (((window as any).__mock).sessions.get(sid).state as string), id)
+  const hostStateOf = (page: Page, id: string) => page.evaluate((sid) => (((window as any).__mock).heldSessions.get(sid).state as string), id)
 
   test('Done on an error row moves the session to idle and takes the row off; the error line stays; a new error marks it again (#1549)', async ({ page }) => {
     const { target } = await twoSessions(page)
@@ -237,10 +237,12 @@ export function inboxDoneTests() {
     await fail(page, target, 'app-server exited (code 0)')
     await page.evaluate((sid) => ((window as any).__mock as Mock).emit({ type: 'interruption', sessionId: sid, interruption: { reason: 'network', at: Date.now(), detail: 'ECONNRESET' } }), target)
     await expect.poll(() => stateOf(page, target)).toBe('error')
-    await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
-    await expect(page.getByTestId('stop-note')).toBeVisible()
     const mark = page.getByTestId(`session-row-${target}`).locator('[data-look]')
     await expect(mark).toHaveAttribute('data-look', 'stopped')
+
+    await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
+    await expect(page.getByTestId('stop-note')).toBeVisible()
+    await expect(mark).toHaveAttribute('data-look', 'finished')
 
     await page.getByTestId('stop-note-done').click()
 
@@ -249,7 +251,7 @@ export function inboxDoneTests() {
     expect(await hostStateOf(page, target)).toBe('idle')
     await expect(waitingCount(page)).toContainText('0')
     await expect(page.getByTestId('session-view')).toContainText('app-server exited (code 0)')
-    await expect(mark).toHaveAttribute('data-look', 'idle')
+    await expect(mark).toHaveAttribute('data-look', 'finished')
     await expect(page.getByTestId('stop-note-continue')).toBeVisible()
   })
 
@@ -260,8 +262,8 @@ export function inboxDoneTests() {
     await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
     await page.evaluate((sid) => {
       const mock = (window as any).__mock as Mock
-      const agents = (window as any).__store.getState().platform.agents
-      agents.clearError = async () => {
+      const sessions = (window as any).__store.getState().platform.sessions
+      sessions.clearError = async () => {
         mock.emit({ type: 'state_change', sessionId: sid, state: 'working' })
         void mock.requestApproval(sid, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' })
         return { cleared: false }

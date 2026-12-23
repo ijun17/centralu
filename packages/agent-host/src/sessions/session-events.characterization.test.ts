@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import type { SessionEventsHost } from './session-events.js'
 import { type FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -9,6 +8,17 @@ const root = tempRoot('cc-session-events-')
 afterAll(() => removeTree(root))
 
 const MAP_WRITES: ReadonlySet<PropertyKey> = new Set(['set', 'delete', 'add', 'clear'])
+const NAMED: Record<string, string> = {
+  'context.observe': 'compactEvent',
+  'context.selfCompaction': 'selfCompaction',
+  'context.modelWindows': 'modelWindows',
+  'cards.cardRests': 'cardRests',
+  'cards.hostCards': 'hostCards',
+  'children.children': 'children',
+  'processes.running': 'running',
+  'toolQueries.usageFor': 'usageFor',
+  'access.cwdFor': 'cwdFor',
+}
 const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession'])
 
 function shower() {
@@ -45,7 +55,7 @@ function recording<T extends object>(target: T, log: string[], show: (v: unknown
   return new Proxy(target, {
     get(t, prop) {
       const value: unknown = Reflect.get(t, prop, t)
-      const name = `${path}${String(prop)}`
+      const name = NAMED[`${path}${String(prop)}`] ?? `${path}${String(prop)}`
       if (typeof value === 'function') {
         if (((t instanceof Map || t instanceof Set) && !MAP_WRITES.has(prop)) || UNLOGGED.has(prop)) return value.bind(t)
         return (...args: unknown[]) => {
@@ -63,11 +73,12 @@ async function world() {
   const w = managerWorld()
   const log: string[] = []
   const show = shower()
-  const parts: SessionEventsHost = w.mgr.parts
-  Reflect.set(w.mgr.events, 'host', recording(parts, log, show))
-  const modules: unknown = Reflect.get(w.mgr.events, 'modules')
-  if (typeof modules !== 'function') throw new Error('no modules')
-  Reflect.set(w.mgr.events, 'modules', () => recording(modules(), log, show))
+  Reflect.set(w.mgr.events, 'host', recording(Reflect.get(w.mgr.events, 'host'), log, show))
+  for (const late of ['own', 'modules']) {
+    const read: unknown = Reflect.get(w.mgr.events, late)
+    if (typeof read !== 'function') throw new Error(`no ${late}`)
+    Reflect.set(w.mgr.events, late, () => recording(read(), log, show))
+  }
   const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
     const s = (await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))
@@ -80,7 +91,7 @@ async function world() {
   const mark = (title: string) => {
     marks.push(`## ${title}`, ...log.splice(0))
   }
-  return { ...w, log, start, onEvent, mark, marks, parts }
+  return { ...w, log, start, onEvent, mark, marks }
 }
 
 const working = (sessionId: string): NormalizedEvent => ({ type: 'state_change', sessionId, state: 'working' })
@@ -184,9 +195,9 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.mark('a caller and the session it started')
 
     const observer = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<an observer reads ${e.type}>`) }
-    w.parts.turnObservers.set(id, new Set([observer as never]))
+    w.mgr.inputs.turnObservers.set(id, new Set([observer as never]))
     h.externalId = 'ext-2'
-    w.parts.restartPolicy.backgroundUnknown.set(id, 0)
+    w.mgr.restartPolicy.backgroundUnknown.set(id, 0)
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } }, h)
     w.mark('a stop while a call waits that nobody reads now, the tool’s conversation id moved, background state unknown')
@@ -196,20 +207,20 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.onEvent(working(id), h)
     w.onEvent(ended(id), h)
     w.mark('a turn a call waits on that is no delegation')
-    w.parts.turnObservers.delete(id)
+    w.mgr.inputs.turnObservers.delete(id)
 
-    Reflect.get(w.parts.selfCompaction, 'stepping').add(id)
+    Reflect.get(w.mgr.context.selfCompaction, 'stepping').set(id, { opened: false, forgotten: false })
     w.onEvent(working(id), h)
-    Reflect.get(w.parts.selfCompaction, 'compacting').set(id, { started: true, compacted: true, ended: false })
+    Reflect.get(w.mgr.context.selfCompaction, 'compacting').set(id, { started: true, compacted: true, ended: false })
     w.onEvent(ended(id), h)
-    Reflect.get(w.parts.selfCompaction, 'compacting').delete(id)
+    Reflect.get(w.mgr.context.selfCompaction, 'compacting').delete(id)
     w.mark('a compaction turn, opening as a step that goes on with the work')
 
-    Reflect.get(w.parts.restartPolicy, 'namedEndings').set(id, new Set(['dev server']))
+    Reflect.get(w.mgr.restartPolicy, 'namedEndings').set(id, new Set(['dev server']))
     w.onEvent({ type: 'notice', sessionId: id, level: 'info', label: 'background task', text: 'dev server stopped' }, h)
-    w.parts.record.unborn.set('unborn-1', [])
+    w.mgr.table.starting.set('unborn-1', { projectId: null, cwd: '', row: null, early: [] })
     w.onEvent({ type: 'message_delta', sessionId: 'unborn-1', role: 'assistant', text: 'early' })
-    expect(w.parts.record.unborn.get('unborn-1')?.map((e) => e.type)).toEqual(['message_delta'])
+    expect(w.mgr.table.starting.get('unborn-1')?.early.map((e) => e.type)).toEqual(['message_delta'])
     w.mark('a task ending a restart already named, and an event of a session not made yet')
 
     w.onEvent({ type: 'context_update', sessionId: id, used: 1000, window: 200000, exactness: 'exact' }, h)

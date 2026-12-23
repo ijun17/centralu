@@ -1,10 +1,13 @@
-import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import type { AgentAdapter, SessionHandle } from '../../adapters/contract.js'
-import type { CompactOutcome, CompactTexts, SelfCompaction, SelfCompactionHost } from './self-compaction.js'
-import type { ContextNudgesHost } from './context-nudges.js'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { HostTenure } from '../host-tenure.js'
+import type { RestartPolicy } from '../restart-policy.js'
+import type { SessionCore, SessionTable } from '../session-core.js'
+import type { SessionEvents } from '../session-events.js'
+import type { SessionProcesses } from '../session-processes.js'
+import type { SessionsModules } from '../other-modules.js'
+import type { CompactOutcome, CompactTexts, SelfCompaction } from './self-compaction.js'
 import type { ContextMeter } from './context-meter.js'
-import type { ModelWindows, WindowSettings } from './auto-compact.js'
-import type { ThenSettings } from './then-keep.js'
+import type { ModelWindows } from './auto-compact.js'
 
 export type { CompactOutcome, CompactTexts }
 
@@ -19,21 +22,19 @@ export type SessionContext = {
   start(): void
   stop(): void
   observe(e: NormalizedEvent, ended: boolean): void
-  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'requested' | 'goesOn' | 'observe'>
+  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'requested' | 'goesOn' | 'observe' | 'forget'>
   readonly modelWindows: Pick<ModelWindows, 'note' | 'shareWindow' | 'started' | 'forget' | 'of'>
   readonly contextMeter: Pick<ContextMeter, 'stale' | 'observe'>
 }
 
 export type ContextDeps = {
-  readonly settings: WindowSettings & ThenSettings
-  readonly texts: CompactTexts
-  setting(): AutoCompact
-  readonly compaction: Omit<SelfCompactionHost, 'texts' | 'window' | 'setting' | 'keep' | 'command' | 'queued' | 'nudge' | 'notice'> & {
-    readonly handle: (sessionId: string) => SessionHandle | undefined
-    readonly adapter: (tool: ToolName) => AgentAdapter | undefined
-    readonly mailWaiting: (sessionId: string) => boolean
-    readonly restarting: (sessionId: string) => Promise<void> | undefined
-    readonly note: (e: NormalizedEvent) => void
+  readonly host: Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'isLive' | 'listSessions'>
+  readonly own: () => {
+    readonly events: Pick<SessionEvents, 'deliverMail' | 'onEvent' | 'sendCompact'>
+    readonly processes: Pick<SessionProcesses, 'sessionIdle'>
+    readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'deferredRestarts'>
+    readonly tenure: Pick<HostTenure, 'disposing'>
   }
-  readonly nudges: Omit<ContextNudgesHost, 'texts' | 'window' | 'setting' | 'nudge' | 'notice'>
+  readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences'>
+  readonly texts: CompactTexts
 }

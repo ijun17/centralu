@@ -18,9 +18,17 @@ function tool(name: string) {
   return t
 }
 
+describe('with no version service yet', () => {
+  it('knows no installed version, and holds no start back', async () => {
+    const r = new ToolRegistry({ store: {} as never, adapters: new Map(), versions: { peek: () => undefined } }, () => ({}) as never)
+    expect(r.versionHint('codex')).toBeNull()
+    await expect(r.readyToStart('codex')).resolves.toBeUndefined()
+  })
+})
+
 describe('a switch reuses a recent detect that found the tool ready (#2786)', () => {
   const registry = (t: ReturnType<typeof tool>, clock: { now: number }, readyToStart = async () => {}) =>
-    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), readyToStart }, () => ({}) as never, () => clock.now)
+    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), versions: { peek: () => ({ installedNow: () => null, readyToStart }) } }, () => ({}) as never, () => clock.now)
 
   it('answers from the window\'s detect within a minute, and asks again after it', async () => {
     const t = tool('codex')

@@ -565,7 +565,7 @@ test('Focusing the composer wakes a dormant session', async ({ page }) => {
   await page.evaluate((sid: string) => {
     const st = (window as any).__store
     const m = (window as any).__mock
-    ;[...m.sessions.values()].find((x: any) => x.id === sid)!.live = false
+    ;[...m.heldSessions.values()].find((x: any) => x.id === sid)!.live = false
     st.setState({
       sessions: { ...st.getState().sessions, [sid]: { ...st.getState().sessions[sid], live: false } },
     })
@@ -618,9 +618,9 @@ test('Nothing sends while an attachment is uploading, and it goes out with the t
   await newSession(page, 'alpha', 'task')
   await page.evaluate(() => {
     const w = window as any
-    const save = w.__mock.agents.saveAttachment
+    const save = w.__mock.attachments.save
     w.__release = null
-    w.__mock.agents.saveAttachment = async (...a: unknown[]) => {
+    w.__mock.attachments.save = async (...a: unknown[]) => {
       await new Promise<void>((r) => (w.__release = r))
       return save(...a)
     }
@@ -654,12 +654,12 @@ test('Enter while the @ search for the latest keystroke is on its way picks noth
       { name: 'store.ts', path: 'src/store.ts', isDir: false, ignored: false },
       { name: 'stats.ts', path: 'src/stats.ts', isDir: false, ignored: false },
     ]
-    const real = m.fs.search
+    const real = m.files.search
     const waiting: (() => void)[] = []
     ;(window as any).__answerStat = () => waiting.splice(0).forEach((answer) => answer())
-    m.fs.search = (projectId: string, query: string, limit: number) => {
-      if (!query.startsWith('sta')) return real(projectId, query, limit)
-      return new Promise((done) => waiting.push(() => done(real(projectId, query, limit))))
+    m.files.search = ({ projectId, query, limit }: { projectId: string; query: string; limit: number }) => {
+      if (!query.startsWith('sta')) return real({ projectId, query, limit })
+      return new Promise((done) => waiting.push(() => done(real({ projectId, query, limit }))))
     }
   })
   await newSession(page, 'alpha', 'task')
@@ -683,9 +683,9 @@ test('a hung @ search stops holding Enter, and the message goes out', async ({ p
   await page.evaluate(() => {
     const m = (window as any).__mock
     m.fsState.entries[''] = [{ name: 'store.ts', path: 'src/store.ts', isDir: false, ignored: false }]
-    const real = m.fs.search
-    m.fs.search = (projectId: string, query: string, limit: number) =>
-      query === 'nev' ? new Promise(() => {}) : real(projectId, query, limit)
+    const real = m.files.search
+    m.files.search = ({ projectId, query, limit }: { projectId: string; query: string; limit: number }) =>
+      query === 'nev' ? new Promise(() => {}) : real({ projectId, query, limit })
   })
   await newSession(page, 'alpha', 'task')
   const input = page.getByTestId('prompt-input')
@@ -702,10 +702,10 @@ test('narrowing an @ query that found nothing does not bring the menu back', asy
   await page.evaluate(() => {
     const m = (window as any).__mock
     m.fsState.entries[''] = [{ name: 'store.ts', path: 'src/store.ts', isDir: false, ignored: false }]
-    const real = m.fs.search
+    const real = m.files.search
     ;(window as any).__answered = []
-    m.fs.search = (projectId: string, query: string, limit: number) =>
-      real(projectId, query, limit).then((r: unknown) => ((window as any).__answered.push(query), r))
+    m.files.search = ({ projectId, query, limit }: { projectId: string; query: string; limit: number }) =>
+      real({ projectId, query, limit }).then((r: unknown) => ((window as any).__answered.push(query), r))
     ;(window as any).__menuSeen = 0
     new MutationObserver(() => {
       if (document.querySelector('[data-testid="autocomplete"]')) (window as any).__menuSeen++

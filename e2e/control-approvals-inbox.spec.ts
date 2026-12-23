@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, injectApproval, emitEvent, failTurn, inboxRows } from './fixtures/control.js'
 
 async function failTurnOf(page: Page, sessionIdx: number) {
-  await failTurn(page, await page.evaluate((i) => [...(window as any).__mock.sessions.values()][i].id as string, sessionIdx))
+  await failTurn(page, await page.evaluate((i) => [...(window as any).__mock.heldSessions.values()][i].id as string, sessionIdx))
 }
 
 test('Approval: pressing y on the card approves it', async ({ page }) => {
@@ -162,7 +162,7 @@ test('The "jump to next waiting" shortcut goes from a session that waits for not
 
   const firstId = await page.evaluate(() => {
     const m = (window as any).__mock
-    return [...(m as any).sessions.values()][0].id
+    return [...(m as any).heldSessions.values()][0].id
   })
   await page.getByTestId(`session-row-${firstId}`).click()
   await expect(page.getByTestId('session-name')).toContainText('Finished session')
@@ -201,7 +201,7 @@ test('Scrubbing up and down through 10 inbox items never pushes the cursor out o
   for (let i = 0; i < 10; i++) await newSession(page, 'alpha', `task ${i}`)
   await page.evaluate(() => {
     const m = (window as any).__mock
-    for (const id of m.sessions.keys()) {
+    for (const id of m.heldSessions.keys()) {
       m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
     }
   })
@@ -222,7 +222,7 @@ test('The arrow keys keep the inbox row and the palette row they are on in view 
   for (let i = 0; i < 10; i++) await newSession(page, 'alpha', `task ${i}`)
   await page.evaluate(() => {
     const m = (window as any).__mock
-    for (const id of m.sessions.keys()) {
+    for (const id of m.heldSessions.keys()) {
       m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } })
     }
   })

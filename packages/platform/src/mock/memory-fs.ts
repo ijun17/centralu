@@ -1,5 +1,5 @@
 import { wireBaseName, wireJoin, wireParent, wireSegments } from '@cc/protocol/client'
-import type { FsEntry, FsFile } from '../ports/index.js'
+import type { FsEntry, FsFile } from '@cc/protocol/client'
 import { mockError } from './mock-error.js'
 
 export type MemoryFsState = { entries: Record<string, FsEntry[]>; files: Record<string, string> }

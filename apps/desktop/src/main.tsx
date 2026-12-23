@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { backgroundCount, isInTurn } from '@cc/core'
 import { errorMessage, sentenceStart, storeWorkWords } from '@cc/protocol/client'
-import { App, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
+import { App, Button, busyHere, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
 import {
   autoRestart,
   buildBar,
@@ -60,14 +59,14 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
   const [background, setBackground] = useState<boolean | null>(null)
   const [servesHost, setServesHost] = useState(platform.capabilities.servesHost)
   const [quitError, setQuitError] = useState<string | null>(null)
-  const running = useStore((s) => Object.values(s.sessions).filter((x) => !x.machine && !x.unreachable && (isInTurn(x.state) || backgroundCount(x.backgroundTasks) > 0)).length)
+  const running = useStore(busyHere)
   const [leaving, setLeaving] = useState(false)
   const leavingRef = useRef(false)
   const quit = useCallback(
     async (stopAgents = false) => {
       if (leavingRef.current) return
       if (alsoStop && strays.length > 0) {
-        await platform.processes.stop(strays.map((s) => s.pid)).catch(() => {})
+        await platform.processes.stop({ pids: strays.map((s) => s.pid) }).catch(() => {})
       }
       if (stopAgents) {
         await quitAndStopAgents().catch((e: Error) => setQuitError(e.message))
@@ -87,7 +86,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
       await keepRunningThenQuit({
         background: platform.background,
         stopStrays: async () => {
-          if (alsoStop && strays.length > 0) await platform.processes.stop(strays.map((s) => s.pid))
+          if (alsoStop && strays.length > 0) await platform.processes.stop({ pids: strays.map((s) => s.pid) })
         },
         quit: quitApp,
       })
@@ -308,12 +307,9 @@ function StartupFailure({
       <p className="max-w-md text-xs leading-body text-ink-faint">
         If restarting hits the same problem, check <span className="font-mono">~/.centralu/host.log</span>.
       </p>
-      <button
-        className="mt-1 rounded-md border border-line bg-surface-raised px-3 py-1 text-sm text-ink hover:border-line-strong"
-        onClick={onRetry}
-      >
+      <Button variant="primary" className="mt-1" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     </div>
   )
 }

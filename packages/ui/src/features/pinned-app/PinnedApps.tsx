@@ -15,6 +15,7 @@ import { SecretsPanel, missingSecrets } from './AppSecrets.jsx'
 import { VersionsPanel } from '../app-share/VersionsPanel.jsx'
 import { registerSlottedView } from './slots.js'
 import { registerShieldHost } from './dragShield.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 
 type Mode = 'full' | 'slot' | 'hidden'
 
@@ -174,78 +175,56 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               <span className="min-w-0 truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
                 Running: {busy}
               </span>
-              <button
-                type="button"
-                className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover/50 hover:text-ink"
+              <Button variant="ghost" size="sm" className="shrink-0"
                 onClick={() => void onStop()}
                 title="The app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
                 data-testid="pinned-stop"
               >
                 Stop
-              </button>
+              </Button>
             </>
           )}
           {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
           {pv.phase === 'open' && pv.stale && (
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover/50 hover:text-ink"
+            <Button variant="ghost" size="sm" className="shrink-0"
               onClick={() => void reload(pv.key)}
               title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
               data-testid="pinned-stale"
             >
               Changed · Reload
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className={`ml-auto rounded-md px-2 py-0.5 text-xs transition-colors ${
-              runsOpen ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:bg-surface-hover/50 hover:text-ink'
-            }`}
+          <Button variant="ghost" size="sm" className="ml-auto"
             aria-pressed={runsOpen}
             onClick={() => setRunsOpen((v) => !v)}
             data-testid="pinned-runs-toggle"
             title="Recent runs of this app — who called which tool, and how it ended"
           >
             Runs
-          </button>
+          </Button>
           {!!app?.info.secrets?.length && (
-            <button
-              type="button"
-              className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
-                secretsOpen ? 'bg-surface-hover text-ink' : `${missing ? 'text-ink' : 'text-ink-faint'} hover:bg-surface-hover/50 hover:text-ink`
-              }`}
+            <Button variant="ghost" size="sm"
               aria-pressed={secretsOpen}
               onClick={() => setSecretsOpen((v) => !v)}
               data-testid="pinned-secrets-toggle"
               title="The secrets this app declares — which are set, and a place to set them"
             >
-              {missing ? `Secrets · ${missing} missing` : 'Secrets'}
-            </button>
+              {missing ? <span className="text-ink">Secrets · {missing} missing</span> : 'Secrets'}
+            </Button>
           )}
           {app && (
-            <button
-              type="button"
-              className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
-                versionsOpen ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:bg-surface-hover/50 hover:text-ink'
-              }`}
+            <Button variant="ghost" size="sm"
               aria-pressed={versionsOpen}
               onClick={() => setVersionsOpen((v) => !v)}
               data-testid="pinned-versions-toggle"
               title={app.projectId ? 'Commits that touched this app (git keeps its versions)' : 'Earlier versions of this app, and a way back to them'}
             >
               Versions
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
-            aria-label={toPanel ? `Back to ${scope}, where ${app?.title ?? pv.appId} stays in its panel` : `Close ${app?.title ?? pv.appId}`}
-            onClick={() => void onClose()}
-            data-testid="pinned-close"
-          >
+          <IconButton label={toPanel ? `Back to ${scope}, where ${app?.title ?? pv.appId} stays in its panel` : `Close ${app?.title ?? pv.appId}`} onClick={() => void onClose()} testId="pinned-close" align="right">
             <CloseIcon />
-          </button>
+          </IconButton>
         </header>
       )}
       <div className="flex min-h-0 flex-1">

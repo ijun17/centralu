@@ -15,7 +15,7 @@ export function PendingSessionRow({ projectId, sessions }: { projectId: string; 
       <ul>
         <li className={`relative ${INDENT[1]} pr-1.5`} aria-busy="true" data-testid={`pending-session-${projectId}`}>
           <div className={`${rowButton(false, 'pr-3')} pointer-events-none opacity-60`}>
-            <ToolMark tool={tool} state="idle" unread={false} />
+            <ToolMark tool={tool} state="idle" look="finished" />
             <span className="truncate">New session</span>
           </div>
         </li>

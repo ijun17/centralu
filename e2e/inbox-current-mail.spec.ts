@@ -37,8 +37,8 @@ const holdRead = (page: Page, id: string) =>
     const real = mail.read.bind(mail)
     w.__release = () => {}
     w.__answered = false
-    mail.read = (asked: string) =>
-      asked === held ? new Promise((resolve) => (w.__release = () => resolve(real(asked).finally(() => (w.__answered = true))))) : real(asked)
+    mail.read = ({ id: asked }: { id: string }) =>
+      asked === held ? new Promise((resolve) => (w.__release = () => resolve(real({ id: asked }).finally(() => (w.__answered = true))))) : real({ id: asked })
   }, id)
 
 test('Inbox: wide, the mail shown leaving the list, answered or done, hands the highlight and the pane to the same next mail (#2886)', async ({ page }) => {

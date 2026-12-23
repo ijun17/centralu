@@ -86,9 +86,9 @@ export function sshHostsTests(): void {
       const real = mock.machines.probe
       const w = window as any
       w.__releaseWinPc = null
-      mock.machines.probe = async (target: string) => {
+      mock.machines.probe = async ({ sshTarget: target }: { sshTarget: string }) => {
         if (target === 'win-pc') await new Promise<void>((r) => (w.__releaseWinPc = r))
-        return real(target)
+        return real({ sshTarget: target })
       }
     })
     await page.getByTestId('machines-add-host-win-pc').click()

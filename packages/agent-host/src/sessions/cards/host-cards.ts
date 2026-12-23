@@ -1,15 +1,8 @@
+import type { SessionEvents } from '../port.js'
+import type { SessionAccess } from '../session-access.js'
 import { randomUUID } from 'node:crypto'
-import type {
-  ApprovalDecision,
-  ApprovalDetail,
-  NormalizedEvent,
-  PresetAction,
-  SessionInfo,
-  SessionState,
-} from '@cc/protocol'
+import type { ApprovalDecision, ApprovalDetail, PresetAction, SessionState } from '@cc/protocol'
 import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
-import type { SessionHandle } from '../../adapters/contract.js'
-import type { Store } from '../../dev-services/store.js'
 import { inTurn } from '../../idle.js'
 import type { SessionCore } from '../session-core.js'
 
@@ -24,18 +17,18 @@ export type HostAsk = {
 
 export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
 
-export type HostCardsHost = {
-  applyStateHint: (e: NormalizedEvent, m: SessionInfo) => void
-  settleState: (m: SessionInfo, change: Extract<NormalizedEvent, { type: 'state_change' }>) => void
-  presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
-  readonly emit: (e: NormalizedEvent) => void
-  readonly meta: SessionCore['meta']
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
-  readonly store: Store
+export type HostCardsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'>
+
+export type HostCardsOwn = {
+  readonly access: Pick<SessionAccess, 'presetAsks'>
+  readonly events: Pick<SessionEvents, 'applyStateHint' | 'onEvent' | 'settleState'>
 }
 
 export class HostCards {
-  constructor(private readonly host: HostCardsHost) {}
+  constructor(
+    private readonly host: HostCardsHost,
+    private readonly own: () => HostCardsOwn,
+  ) {}
 
   private readonly hostAsks = new Map<string, HostAsk>()
 
@@ -60,7 +53,7 @@ export class HostCards {
     card: { requestId?: string; shown?: boolean; log?: string; action?: PresetAction; risky?: boolean } = {},
   ): Promise<HostAskAnswer> {
     if (signal?.aborted) return Promise.resolve(null)
-    if (card.action && !this.host.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
+    if (card.action && !this.own().access.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
       const requestId = card.requestId ?? `${detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
@@ -102,7 +95,7 @@ export class HostCards {
     const standing = this.host.meta.get(ask.sessionId)?.pendingApproval?.requestId === ask.requestId
     if (standing) this.restAfterCard(ask)
     if (standing || answer !== null) {
-      this.host.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
+      this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     }
     ask.resolve(answer)
   }
@@ -120,10 +113,10 @@ export class HostCards {
     next.restState = next.shown && !inTurn(m.state) ? m.state : undefined
     if (!next.shown) {
       next.shown = true
-      this.host.onEvent(e)
+      this.own().events.onEvent(e)
       return
     }
-    this.host.applyStateHint(e, m)
+    this.own().events.applyStateHint(e, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(e)
   }
@@ -131,7 +124,7 @@ export class HostCards {
   restAfterCard(ask: HostAsk): void {
     const m = this.host.meta.get(ask.sessionId)
     if (!ask.restState || m?.pendingApproval?.requestId !== ask.requestId) return
-    this.host.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
+    this.own().events.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
   }
 
 }

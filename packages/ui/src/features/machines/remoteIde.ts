@@ -35,3 +35,31 @@ export function useRemoteIde(projectId: string | null | undefined): RemoteIde | 
     }
   }, [platform, root, machine, setToast])
 }
+
+export type OpenInIde = {
+  label: string
+  title?: string
+  open(file: string | null, line?: number): Promise<void>
+}
+
+export function useOpenInIde(projectId: string, sessionId?: string | null): OpenInIde | null {
+  const platform = usePlatform()
+  const elsewhere = useProjectMachine(projectId) !== null
+  const remote = useRemoteIde(projectId)
+  const setToast = useStore((s) => s.setToast)
+  if (elsewhere && !remote) return null
+  const open = async (file: string, line?: number) => {
+    if (remote) return remote.open(file, { line })
+    try {
+      const { path } = await platform.fs.resolve({ projectId, path: file, sessionId: sessionId ?? undefined })
+      await platform.system.openInIde(path, line)
+    } catch (e) {
+      setToast(`Could not open in IDE: ${errorMessage(e)}`)
+    }
+  }
+  return {
+    label: remote?.label ?? 'Open in IDE',
+    title: remote?.title,
+    open: async (file, line) => (file ? open(file, line) : setToast('Could not tell which file this line belongs to')),
+  }
+}

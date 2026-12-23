@@ -1,3 +1,4 @@
+import type { HostCalls } from '../ports/index.js'
 import type { MachineInfo, MachineProbe, SshHostList } from '@cc/protocol/client'
 import type { ProjectStore } from './project-store.js'
 import type { Emit } from './event-bus.js'
@@ -37,9 +38,9 @@ export class MachinesMock {
     })
     return { machine, current, previous, removed: [], left: [] }
   }
-  readonly machines = {
+  readonly machines: HostCalls['machines'] = {
     list: async () => this.machinesList.map((m) => ({ ...m })),
-    add: async (spec: { name: string; sshTarget: string; shell: MachineInfo['shell']; wslDistro?: string | null; command?: string | null }) => {
+    add: async ({ shell = 'posix', ...spec }) => {
       const base = spec.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 24) || 'machine'
       let id = base
       for (let n = 2; this.machinesList.some((m) => m.id === id); n++) id = `${base}-${n}`
@@ -47,7 +48,7 @@ export class MachinesMock {
         id,
         name: spec.name,
         sshTarget: spec.sshTarget,
-        shell: spec.shell,
+        shell,
         wslDistro: spec.wslDistro ?? null,
         command: spec.command ?? null,
         status: 'connected',
@@ -60,7 +61,7 @@ export class MachinesMock {
         hostStarted: null,
         install: null,
         operation: null,
-        autostart: { on: false, how: spec.shell === 'posix' ? 'systemd' : 'task', linger: null },
+        autostart: { on: false, how: shell === 'posix' ? 'systemd' : 'task', linger: null },
         elevated: null,
         logon: null,
         handover: null,
@@ -74,24 +75,24 @@ export class MachinesMock {
       this.emit({ type: 'machine_status', machine: { ...info } })
       return { ...info }
     },
-    sshHosts: async (): Promise<SshHostList> => ({
+    sshHosts: async () => ({
       ...this.sshConfig,
       hosts: this.sshConfig.hosts.map((h) => ({
         ...h,
         linked: this.machinesList.filter((m) => m.sshTarget === h.alias).map((m) => ({ machineId: m.id, name: m.name, shell: m.shell, wslDistro: m.wslDistro })),
       })),
     }),
-    probe: async (sshTarget: string): Promise<MachineProbe> => {
+    probe: async ({ sshTarget }) => {
       const answer = this.probeAnswers[sshTarget]
       if (answer) return { sshTarget, ...answer }
       return { sshTarget, reachable: false, os: null, windowsShell: null, wslDistros: [], error: `ssh: Could not resolve hostname ${sshTarget}: nodename nor servname provided, or not known` }
     },
-    remove: async (machineId: string) => {
+    remove: async ({ machineId }) => {
       this.machinesList = this.machinesList.filter((m) => m.id !== machineId)
       this.projectStore.list = this.projectStore.list.filter((p) => p.machine !== machineId)
       this.emit({ type: 'machine_resync', machineId })
     },
-    reconnect: async (machineId: string) => {
+    reconnect: async ({ machineId }) => {
       const was = this.machinesList.find((m) => m.id === machineId)?.status
       const plan = this.reconnectPlan
       if (plan && was !== undefined && was !== 'connected') {
@@ -105,47 +106,45 @@ export class MachinesMock {
       }
       return this.machineRow(machineId, was === 'disconnected' ? { status: 'connected', error: null } : {})
     },
-    disconnect: async (machineId: string) => this.machineRow(machineId, { status: 'disconnected', error: null }),
-    revokeCredential: async (machineId: string, credentialId: string) =>
-      this.machineRow(machineId, { otherCredentials: (this.machinesList.find((m) => m.id === machineId)?.otherCredentials ?? []).filter((c) => c.id !== credentialId) }),
-    setAutoReconnect: async (machineId: string, autoReconnect: boolean) =>
-      this.machineRow(machineId, { autoReconnect }),
-    acceptVersions: async (machineId: string) => {
+    disconnect: async ({ machineId }) => this.machineRow(machineId, { status: 'disconnected', error: null }),
+    revokeCredential: async ({ machineId, credentialId }) => this.machineRow(machineId, { otherCredentials: (this.machinesList.find((m) => m.id === machineId)?.otherCredentials ?? []).filter((c) => c.id !== credentialId) }),
+    setAutoReconnect: async ({ machineId, autoReconnect }) => this.machineRow(machineId, { autoReconnect }),
+    acceptVersions: async ({ machineId }) => {
       const v = this.machinesList.find((m) => m.id === machineId)?.versions
       if (v && !v.compatible) throw mockError('The two sides speak different protocols; one of them has to be updated first')
       return this.machineRow(machineId, { status: 'connected', error: null, versions: v ? { ...v, accepted: true } : null })
     },
-    install: async (machineId: string) => this.mockInstall(machineId, 'install'),
-    update: async (machineId: string, opts?: { when?: 'idle' | 'now' }) => {
-      this.updates.push({ machineId, when: opts?.when ?? 'idle' })
+    install: async ({ machineId }) => this.mockInstall(machineId, 'install'),
+    update: async ({ machineId, when = 'idle' }) => {
+      this.updates.push({ machineId, when })
       return this.mockInstall(machineId, 'update')
     },
-    cancelUpdate: async (machineId: string) => this.machineRow(machineId, {}),
-    rollback: async (machineId: string) => {
+    cancelUpdate: async ({ machineId }) => this.machineRow(machineId, {}),
+    rollback: async ({ machineId }) => {
       const prev = this.machinesList.find((m) => m.id === machineId)?.install?.previous
       if (!prev) throw mockError('There is no earlier version installed there to go back to')
       const machine = this.machineRow(machineId, { status: 'versions_differ', install: { managed: true, current: prev, previous: null } })
       return { machine, current: prev, previous: null, removed: [], left: [] }
     },
-    uninstall: async (machineId: string) => {
+    uninstall: async ({ machineId }) => {
       const was = this.machinesList.find((m) => m.id === machineId)?.autostart ?? null
       const machine = this.machineRow(machineId, { status: 'not_running', install: { managed: false, current: null, previous: null }, autostart: was && { ...was, on: false, linger: null } })
       return { machine, stopped: true }
     },
-    autostart: async (machineId: string, on?: boolean) => {
+    autostart: async ({ machineId, on }) => {
       const was = this.machinesList.find((m) => m.id === machineId)?.autostart
       if (!was?.how) throw mockError('Starting Centralu at boot is offered on Linux and Windows')
       const autostart = on === undefined ? was : { ...was, on, linger: on && was.how === 'systemd' ? true : null }
       return { machine: this.machineRow(machineId, { autostart }), autostart }
     },
-    activity: async () => ({ working: 1, approvals: 0, questions: 0, background: 0, terminals: 1, commandRuns: 0 }),
-    hubAuto: async (machineId: string, allowed?: boolean) => {
-      if (this.machinesList.find((m) => m.id === machineId)?.status !== 'connected') return 'unreachable' as const
+    activity: async () => ({ activity: { working: 1, approvals: 0, questions: 0, background: 0, terminals: 1, commandRuns: 0 } }),
+    hubAuto: async ({ machineId, allowed }) => {
+      if (this.machinesList.find((m) => m.id === machineId)?.status !== 'connected') return { state: 'unreachable' }
       if (allowed !== undefined) {
         if (allowed) this.hubAutoOff.delete(machineId)
         else this.hubAutoOff.add(machineId)
       }
-      return this.hubAutoOff.has(machineId) ? ('off' as const) : ('on' as const)
+      return { state: this.hubAutoOff.has(machineId) ? 'off' : 'on' }
     },
   }
 

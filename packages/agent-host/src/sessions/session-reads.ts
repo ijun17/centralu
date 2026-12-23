@@ -1,9 +1,8 @@
-import type { ProjectRegistry, SessionProjects } from '../projects/port.js'
+import type { SessionsModules } from './other-modules.js'
 import type { SessionTexts } from './session-texts.js'
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { SessionReads } from './ports.js'
 import type { RecallHit } from '../kernel/linked-sessions.js'
-import type { Store } from '../dev-services/store.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
@@ -16,15 +15,9 @@ export const readable = (s: SeatRow) => !isAssistantKind(s.kind)
 
 export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
 
-export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
-  { readonly sessionTexts: SessionTexts } &
-  {
-    readonly store: Store
-    readonly meta: SessionCore['meta']
-    readonly projects: Pick<SessionProjects, 'listedProject'>
-  }
+export type SessionReadsHost = Pick<SessionCore, 'meta' | 'store'> & { readonly sessionTexts: SessionTexts }
 
-export function sessionReads(host: SessionReadsHost, callerId: string, hubView?: boolean): SessionReads {
+export function sessionReads(host: SessionReadsHost, modules: () => Pick<SessionsModules, 'projects'>, callerId: string, hubView?: boolean): SessionReads {
   const assistantId = callerId
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
   const ownProjectId = () => host.meta.get(assistantId)?.projectId ?? null
@@ -36,8 +29,8 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
   }
   const NOT_TRUSTED = host.sessionTexts.notTrusted
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
-    host.projects.listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
-  const untrustedMark = () => (id: string) => !host.projectTrusted(id)
+    modules().projects.listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !modules().projects.registry.projectTrusted(projectId) ? NOT_TRUSTED : '')
+  const untrustedMark = () => (id: string) => !modules().projects.registry.projectTrusted(id)
   const readError = (id: string) => hinted(host.sessionTexts.notReadable(id), staleSessionHint(host, id, readable, () => true, 'read'))
 
   return {

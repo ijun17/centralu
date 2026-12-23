@@ -1,4 +1,4 @@
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
@@ -13,12 +13,12 @@ export class ProposalsMock {
   }
   proposalReads = 0
   readonly skillList: { name: string; content: string }[] = []
-  readonly agents: Pick<AgentPort, 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill'> = {
+  readonly agents: Pick<HostCalls['agents'], 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill'> = {
     mcpProposals: async () => {
       this.proposalReads++
       return { proposals: [...this.mcpProposalList] }
     },
-    resolveMcpProposal: async (name: string, approve: boolean) => {
+    resolveMcpProposal: async ({ name, approve }) => {
       const at = this.mcpProposalList.findIndex((p) => p.name === name)
       if (at === -1) throw mockError(`No pending proposal named "${name}"`)
       const [hit] = this.mcpProposalList.splice(at, 1)
@@ -29,7 +29,7 @@ export class ProposalsMock {
       this.proposalReads++
       return { proposals: [...this.skillProposalList] }
     },
-    resolveSkillProposal: async (name: string, approve: boolean) => {
+    resolveSkillProposal: async ({ name, approve }) => {
       const at = this.skillProposalList.findIndex((p) => p.name === name)
       if (at === -1) throw mockError(`No pending skill proposal named "${name}"`)
       const [hit] = this.skillProposalList.splice(at, 1)
@@ -37,7 +37,7 @@ export class ProposalsMock {
       this.emit({ type: 'assistant_proposals_changed' })
     },
     assistantSkills: async () => ({ skills: [...this.skillList] }),
-    deleteAssistantSkill: async (name: string) => {
+    deleteAssistantSkill: async ({ name }) => {
       const at = this.skillList.findIndex((s) => s.name === name)
       if (at === -1) throw mockError(`No skill named "${name}"`)
       this.skillList.splice(at, 1)

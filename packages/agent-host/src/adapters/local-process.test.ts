@@ -7,7 +7,7 @@ import { KILL_GRACE_MS, type WinProcRow } from '../os/kill-tree.js'
 import { CodexClient } from './codex/client.js'
 import { alive, fakeAgentCli, goneWithin, helperPid, killLeftovers, ownCli, ownPid } from './fake-agent-cli.test-helpers.js'
 import { spawnLocalAgent } from './local-process.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
@@ -242,12 +242,13 @@ describe('an agent CLI started without a keeper (Windows)', () => {
     const p = spawnLocalAgent({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: process.env }, os)
     orphan = p.pid! + 100_000
     started.push(ownCli(p))
-    await new Promise((r) => setTimeout(r, 150))
+    await quietFor(150)
     const exited = exitOf(p)
     expect(p.kill('SIGTERM')).toBe(true)
     await exited
     expect(killed[0]).toBe(p.pid)
-    await new Promise((r) => setTimeout(r, 100))
+    await eventually(() => killed.length === 2)
+    await quietFor(100)
     expect(listed).toBe(2)
     expect(killed).toEqual([p.pid, orphan])
   })

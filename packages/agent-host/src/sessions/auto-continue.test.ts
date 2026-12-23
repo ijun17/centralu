@@ -41,10 +41,11 @@ afterEach(() => {
 function host() {
   const adapter = new Adapter()
   adapter.apiUrl = () => API
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
+  const codex = new Adapter('codex')
+  const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codex]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir })
   const session = (id: string): SessionInfo => mgr.table.listSessions().find((s) => s.id === id)!
-  return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
+  return { mgr, adapter, codex, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
 async function started(a: ReturnType<typeof host>) {
@@ -161,6 +162,18 @@ describe('a turn the network stopped (#2238)', () => {
     expect(handle.sent.filter((t) => t === NETWORK_NOTE)).toEqual([])
     const s = a.mgr.table.listSessions().find((x) => x.id === id)
     expect(s?.interruption?.autoContinue).toBeUndefined()
+  })
+
+  it('a tool switch drops the wait and the stop: the new tool is never woken with it (#2999)', async () => {
+    const { a, id } = await cutByNetwork()
+    await a.mgr.processes.switchTool(id, 'codex')
+    expect(a.session(id).interruption ?? null).toBeNull()
+    expect(events.filter((e) => e.type === 'interruption' && e.sessionId === id).at(-1)).toMatchObject({ interruption: null })
+    expect(store.sessions.listSessions().find((s) => s.id === id)?.interruption ?? null).toBeNull()
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4])
+    expect(a.codex.created).toEqual([])
+    expect(a.session(id).state).toBe('idle')
   })
 
   it('is not armed with the setting off, and the stop keeps its Continue', async () => {

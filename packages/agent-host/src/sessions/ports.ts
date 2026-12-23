@@ -1,7 +1,13 @@
 import type { AttachRefused } from '../apps/port.js'
-import type { AgentDifficulty, Interruption, SessionInfo } from '@cc/protocol'
+import type { AgentDifficulty, Interruption, MachineInfo, SessionInfo } from '@cc/protocol'
 import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
+import type { SessionArchive } from './archive/port.js'
+import type { SessionAssistant } from './assistant/port.js'
+import type { SessionCards } from './cards/port.js'
+import type { SessionHandoff } from './handoff/port.js'
+import type { LevelsAllowed } from './levels.js'
 import type { LinkedProject } from './remote/port.js'
+import type { SessionCore } from './session-core.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
@@ -123,9 +129,18 @@ export type AppsPort = {
   check(caller: string, app?: string): Promise<{ ok: true; checked: AppChecked } | { ok: false; text: string; notEditable?: true }>
 }
 
+export type ToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & { machineList(): MachineInfo[] }
+
+export type ToolsOwn = {
+  readonly archive: Pick<SessionArchive, 'housekeepingFlow' | 'trashFlow'>
+  readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
+  readonly handoffs: Pick<SessionHandoff, 'handoffSession'>
+  readonly levelsAllowed: LevelsAllowed
+}
+
 export type AgentTools = {
   roleOf(sessionId: string): RoleName | null
-  starting(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): () => void
   roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName
   directs(sessionId: string): boolean
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls

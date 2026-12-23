@@ -16,19 +16,19 @@ async function workingCodex(page: Page) {
 test('a background Codex session keeps its answering look when re-attachment overtakes the host swap snapshot', async ({ page }) => {
   const id = await workingCodex(page)
   const mark = page.getByTestId(`session-row-${id}`).getByTestId('tool-mark-codex')
-  await expect(mark).toHaveAttribute('data-look', 'answering')
+  await expect(mark).toHaveAttribute('data-look', 'working')
   await page.evaluate(async (sessionId) => {
     const { __mock: mock, __store: store } = window as any
     mock.setConnectionState('disconnected')
-    const session = mock.sessions.get(sessionId)
+    const session = mock.heldSessions.get(sessionId)
     session.state = 'idle'
     session.live = false
-    const real = mock.agents.listSessions
+    const real = mock.sessions.list
     let release!: () => void
     let asked!: () => void
     const listed = new Promise<void>((resolve) => { asked = resolve })
-    mock.agents.listSessions = async () => {
-      mock.agents.listSessions = real
+    mock.sessions.list = async () => {
+      mock.sessions.list = real
       const snapshot = await real()
       const gate = new Promise<void>((resolve) => { release = resolve })
       asked()
@@ -45,7 +45,7 @@ test('a background Codex session keeps its answering look when re-attachment ove
   }, id)
   expect(await page.evaluate(() => (window as any).__mock.resumeCalls)).toEqual([])
   await expect(mark).toHaveAttribute('data-state', 'working')
-  await expect(mark).toHaveAttribute('data-look', 'answering')
+  await expect(mark).toHaveAttribute('data-look', 'working')
   await expect(mark).not.toHaveAttribute('data-asleep')
 })
 

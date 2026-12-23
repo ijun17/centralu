@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, type ExternalSession, type ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import type { Platform } from '@cc/platform/ports'
-import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { OptionRow } from '../../components/OptionRow.jsx'
+import { PastHint } from '../project/PastList.jsx'
 
 export function PastConversations({
   sessionId,
@@ -29,9 +30,9 @@ export function PastConversations({
   if (sessions.length === 0) return null
 
   const discardEmpty = () =>
-    void platform?.agents
-      .setStarred(sessionId, false)
-      .then(() => platform.agents.deleteSession(sessionId))
+    void platform?.sessions
+      .setStarred({ sessionId, starred: false })
+      .then(() => platform.agents.deleteSession({ sessionId }))
       .catch(() => {})
 
   const pick = async (s: ExternalSession) => {
@@ -61,25 +62,17 @@ export function PastConversations({
   return (
     <div className="mt-5 w-full" data-testid="past-conversations">
       <p className="mb-2 text-center text-xs text-ink-faint">Or continue a past conversation</p>
-      <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-bubble border border-line bg-surface-raised">
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line bg-surface-raised p-1">
         {sessions.map((s) => (
-          <button
+          <OptionRow
             key={s.externalId}
-            type="button"
             disabled={busy !== null}
             onClick={() => void pick(s)}
             data-testid={`past-conversation-${s.externalId}`}
-            className="flex w-full flex-col gap-0.5 px-4 py-2.5 text-left text-ink-muted transition-colors hover:bg-surface-hover/40 hover:text-ink disabled:opacity-50"
+            hint={<PastHint session={s} />}
           >
-            <span className="truncate text-sm leading-tight">
-              {busy === s.externalId ? 'Loading…' : s.title}
-            </span>
-            <span className="readout truncate text-2xs text-ink-faint">
-              last <RelativeAge when={s.updatedAt} />
-              {s.branch && ` · ${s.branch}`}
-              {s.importedAs && ' · Already open · click to jump'}
-            </span>
-          </button>
+            <span className="truncate">{busy === s.externalId ? 'Loading…' : s.title}</span>
+          </OptionRow>
         ))}
       </div>
     </div>
@@ -103,7 +96,7 @@ function useListsByTool(platform: Platform | null, projectId: string, tools: rea
       if (mark.tools.has(t)) continue
       mark.tools.add(t)
       void platform.agents
-        .listExternalSessions(projectId, t)
+        .listExternalSessions({ projectId, tool: t })
         .catch(() => {
           mark.tools.delete(t)
           return null
@@ -125,9 +118,9 @@ function PastSkeleton() {
   return (
     <div className="mt-5 w-full" data-testid="past-conversations-loading">
       <p className="mb-2 text-center text-xs text-ink-faint">Or continue a past conversation</p>
-      <div className="divide-y divide-line rounded-bubble border border-line bg-surface-raised">
+      <div className="rounded-md border border-line bg-surface-raised p-1">
         {[0, 1, 2].map((i) => (
-          <SkeletonLines key={i} lines={2} className="px-4 py-2.5" label="Looking for past conversations" />
+          <SkeletonLines key={i} lines={2} className="px-2 py-1" label="Looking for past conversations" />
         ))}
       </div>
     </div>

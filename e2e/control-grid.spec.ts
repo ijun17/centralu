@@ -269,7 +269,7 @@ test('A session never opened before still shows its conversation in the grid', a
 
   await page.evaluate((sid) => {
     const m = (window as any).__mock
-    m.messages.set(sid, [
+    m.heldMessages.set(sid, [
       {
         sessionId: sid,
         seq: 1,
@@ -441,14 +441,14 @@ test('Grid: only the responding panel has the answering border', async ({ page }
   const panelB = page.getByTestId(`grid-panel-${b}`)
 
   for (const idx of [0, 1]) await emitEvent(page, idx, { type: 'turn_complete' })
-  await expect(panelA).toHaveAttribute('data-look', 'idle')
-  await expect(panelB).toHaveAttribute('data-look', 'idle')
+  await expect(panelA).toHaveAttribute('data-look', 'finished')
+  await expect(panelB).toHaveAttribute('data-look', 'finished')
 
   await page.getByTestId(`grid-panel-${a}`).getByTestId('prompt-input').fill('something that takes a while')
   await page.getByTestId(`grid-panel-${a}`).getByTestId('send').click()
 
-  await expect(panelA).toHaveAttribute('data-look', 'answering')
-  await expect(panelB).toHaveAttribute('data-look', 'idle')
+  await expect(panelA).toHaveAttribute('data-look', 'working')
+  await expect(panelB).toHaveAttribute('data-look', 'finished')
 })
 
 test('stuck to the bottom of a grid panel, still there after looking away (#31)', async ({ page }) => {

@@ -21,7 +21,7 @@ export async function findSessions(args: { words?: string | string[]; project?: 
     const named = headingProject(projects, args.project)
     if (typeof named === 'string') return toolRefusal('listed', named)
   }
-  const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: `${isInTurn(s.state) ? 'working' : 'resting'}${s.id === ctx.sessionId ? ' · you' : ''}` }))
+  const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: isInTurn(s.state) ? 'working' : 'resting', you: s.id === ctx.sessionId }))
   const recalled = words.length ? await pastMatches(words, ctx, PAST_LINES) : []
   const lines = sidebarList(projects, listed, { ...(words.length ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}), lines: LIST_LINES - recalled.length }, ctx.me.projectId)
   if (!lines.length) lines.push('No project or session matches.')

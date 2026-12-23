@@ -209,9 +209,6 @@ packages/agent-host/src/lifecycle/work-job.ts @typescript-eslint/no-non-null-ass
 packages/agent-host/src/lifecycle/work-job.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/links/links.test.ts @typescript-eslint/await-thenable 7
-packages/agent-host/src/links/links.test.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/links/links.test.ts @typescript-eslint/prefer-promise-reject-errors 1
 packages/agent-host/src/links/node-floor.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/links/probe.ts @typescript-eslint/no-non-null-assertion 4
 packages/agent-host/src/links/probe.ts @typescript-eslint/no-unsafe-type-assertion 2

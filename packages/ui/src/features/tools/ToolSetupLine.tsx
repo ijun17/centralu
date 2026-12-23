@@ -15,6 +15,11 @@ export type TerminalHints = {
   missing: (label: string, detail: string) => string
 }
 
+const IN_A_TERMINAL: TerminalHints = {
+  login: (label, command) => `${label} needs a login — run ${command} in a terminal`,
+  missing: (label, detail) => `${label} not found (${detail})`,
+}
+
 export function ToolSetupLine({
   status,
   label,
@@ -22,7 +27,7 @@ export function ToolSetupLine({
   machine,
   shown,
   refusal,
-  terminal,
+  terminal = IN_A_TERMINAL,
   redetect,
   testId,
   className,
@@ -33,7 +38,7 @@ export function ToolSetupLine({
   machine?: MachineRef | null
   shown: boolean
   refusal?: string | null
-  terminal: TerminalHints
+  terminal?: TerminalHints
   redetect?: () => void
   testId: string
   className: string
@@ -93,7 +98,7 @@ export function ToolSetupLine({
               <span data-testid={id('progress-text')}>
                 {fraction !== null ? `Installing ${said.label}… ${Math.round(fraction * 100)}%` : `Installing ${said.label}… ${formatBytes(v.received)}`}
               </span>,
-              <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.cancelInstall()} data-testid={id('stop-install')}>
+              <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelInstall()} data-testid={id('stop-install')}>
                 Stop
               </Button>,
             )}
@@ -131,7 +136,7 @@ export function ToolSetupLine({
           <>
             {row(
               'Waiting for the browser…',
-              <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
+              <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
                 Stop
               </Button>,
             )}
@@ -162,7 +167,7 @@ export function ToolSetupLine({
                     Verify account
                   </Button>
                 )}
-                <Button size="sm" variant="quiet" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('sign-in')}>
+                <Button size="sm" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('sign-in')}>
                   Sign in again
                 </Button>
               </span>,

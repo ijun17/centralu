@@ -18,13 +18,13 @@ function stubPage(active: string | null = null, focused = true) {
   vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 840, devicePixelRatio: 2 })
 }
 
-function fakeDiagnostics(answers: () => boolean) {
+function fakePlatform(answers: () => boolean) {
   const calls: (Record<string, number> | undefined)[] = []
-  const diagnostics = {
-    reportMemory: async (counts?: Record<string, number>) => (calls.push(counts), { on: answers() }),
-    listeners: () => ({ events: 3, terminal: 0 }),
-  } as unknown as Platform['diagnostics']
-  return { diagnostics, calls }
+  const platform = {
+    ui: { reportMemory: async ({ counts }: { counts?: Record<string, number> }) => (calls.push(counts), { on: answers() }) },
+    events: { listeners: () => ({ events: 3, terminal: 0 }) },
+  } as unknown as Platform
+  return { platform, calls }
 }
 
 beforeEach(() => {
@@ -79,8 +79,8 @@ describe("the probe's split of what the window holds (#2792)", () => {
 
 describe("the window's side of the probe", () => {
   it('while off only asks, on the first beat and every fifth after, and counts nothing', async () => {
-    const { diagnostics, calls } = fakeDiagnostics(() => false)
-    const stop = startMemoryProbe(diagnostics)
+    const { platform, calls } = fakePlatform(() => false)
+    const stop = startMemoryProbe(platform)
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * (MEMORY_ASK_EVERY + 1))
     expect(calls).toEqual([undefined, undefined])
     stop()
@@ -88,8 +88,8 @@ describe("the window's side of the probe", () => {
 
   it('once switched on sends its counts at once and then every beat, and goes back to asking when switched off', async () => {
     let on = false
-    const { diagnostics, calls } = fakeDiagnostics(() => on)
-    const stop = startMemoryProbe(diagnostics)
+    const { platform, calls } = fakePlatform(() => on)
+    const stop = startMemoryProbe(platform)
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS)
     expect(calls).toEqual([undefined])
     on = true
@@ -103,9 +103,19 @@ describe("the window's side of the probe", () => {
     stop()
   })
 
+  it('reads a host that refuses the report as off, and goes on asking', async () => {
+    const { platform, calls } = fakePlatform(() => {
+      throw new Error('Unknown method: ui.reportMemory')
+    })
+    const stop = startMemoryProbe(platform)
+    await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * (MEMORY_ASK_EVERY + 1))
+    expect(calls).toEqual([undefined, undefined])
+    stop()
+  })
+
   it('stops with the window', async () => {
-    const { diagnostics, calls } = fakeDiagnostics(() => true)
-    const stop = startMemoryProbe(diagnostics)
+    const { platform, calls } = fakePlatform(() => true)
+    const stop = startMemoryProbe(platform)
     stop()
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * 10)
     expect(calls).toEqual([])

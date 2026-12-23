@@ -54,7 +54,7 @@ export type AppViewsSlice = {
   releasePinnedView(key: string): void
   closeApp(key: string): void
   restartApp(key: string): Promise<void>
-  stopApp(app: { key: string; appId: string; projectId: string | null; machine?: string | null }): Promise<void>
+  stopApp: (app: { key: string; appId: string; projectId: string | null; machine?: string | null }) => Promise<void>
   reloadPinnedView(key: string): Promise<void>
   reloadInlineView(sessionId: string, callId: string): Promise<void>
 }

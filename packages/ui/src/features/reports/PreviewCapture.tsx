@@ -26,11 +26,11 @@ export function PreviewCapture() {
       if (post?.kind !== 'preview') return
       clearTimeout(timer)
       live = false
-      void platform.reports.savePreview(shot.id, shot.modifiedAt, post.png, shot.machine).catch(() => false)
+      void platform.reports.savePreview({ id: shot.id, modifiedAt: shot.modifiedAt, png: post.png, machine: shot.machine }).catch(() => {})
       reportPreviews.put(shot, post.png)
     }
     window.addEventListener('message', heard)
-    platform.reports.frame(shot.id, { hostOrigin: window.location.origin, capture: true, machine: shot.machine }).then(
+    platform.reports.frame({ id: shot.id, hostOrigin: window.location.origin, capture: true, machine: shot.machine }).then(
       (f) => (live && f.url ? setUrl(f.url) : finish()),
       finish,
     )

@@ -6,6 +6,7 @@ import { useStore } from '../../store/store.js'
 import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
 import { AssistantDialogs, type AssistantAsk } from '../assistant/AssistantDialogs.jsx'
 import { AskedByRow } from './chat-rows/delegation.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 
 export function SessionHeaderMenu({ session }: { session: SessionSummary }) {
   const [open, setOpen] = useState(false)
@@ -16,17 +17,9 @@ export function SessionHeaderMenu({ session }: { session: SessionSummary }) {
   const pick = thenClose(() => setOpen(false))
   return (
     <span ref={anchor} className="flex shrink-0 items-center">
-      <button
-        type="button"
-        aria-label={`Actions for ${session.name}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        data-testid="session-more"
-        className={`flex items-center justify-center rounded-md p-1 transition-colors hover:bg-surface-hover/60 hover:text-ink ${open ? 'text-ink' : 'text-ink-faint'}`}
-      >
+      <IconButton label={`Actions for ${session.name}`} onClick={() => setOpen((o) => !o)} testId="session-more" haspopup="menu" expanded={open} lit={open} align="right">
         <DotsIcon />
-      </button>
+      </IconButton>
       <RowMenu open={open} anchorEl={anchor.current} testId="session-more-menu" onClose={() => setOpen(false)} className="w-64">
         {session.askedBy && <AskedByRow callerId={session.askedBy} projectId={session.projectId ?? null} onDone={() => setOpen(false)} />}
         {assistant && (

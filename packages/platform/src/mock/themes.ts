@@ -1,6 +1,6 @@
-import type { ThemeFileContent, ThemeFileEntry } from '@cc/protocol/client'
+import type { ThemeFileEntry } from '@cc/protocol/client'
 import { isRecord, parseThemeFile, formatThemeFile, freeThemeId, isPresetThemeId, presetIdRefusal } from '@cc/protocol/client'
-import type { ThemesPort } from '../ports/index.js'
+import type { HostCalls, DesktopFilesPort } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { readStored, writeStored } from './stored.js'
 import { mockError } from './mock-error.js'
@@ -31,18 +31,18 @@ export class ThemesMock {
     return parseThemeFile(id, `/mock/data/themes/${id}.json`, this.themeFiles.get(id) ?? '')
   }
 
-  readonly themes: ThemesPort = {
+  readonly themes: HostCalls['themes'] = {
     list: async () => {
       this.loadThemes()
       return [...this.themeFiles.keys()].sort().map((id) => this.themeEntry(id))
     },
-    save: async (id: string | null, content: ThemeFileContent) => {
+    save: async ({ id, content }) => {
       const target = id ?? freeThemeId(content.name, (id) => this.themeFiles.has(id))
       if (id !== null && isPresetThemeId(id) && !this.themeFiles.has(id)) throw mockError(presetIdRefusal(id))
       this.writeThemeFile(target, formatThemeFile(content))
       return this.themeEntry(target)
     },
-    importFile: async (path: string) => {
+    import: async ({ path }) => {
       const text = this.themeImportSources.get(path)
       if (text === undefined) throw mockError(`No such file: ${path}`)
       const parsed = parseThemeFile('import', path, text)
@@ -51,13 +51,16 @@ export class ThemesMock {
       this.writeThemeFile(id, text)
       return this.themeEntry(id)
     },
-    remove: async (id: string) => {
+  }
+
+  readonly desktopFiles: Pick<DesktopFilesPort, 'removeTheme' | 'revealTheme'> = {
+    removeTheme: async (id: string) => {
       this.themeFiles.delete(id)
       this.persistThemes()
       this.emit({ type: 'themes_changed' })
       return { supported: true }
     },
-    reveal: async (id: string) => {
+    revealTheme: async (id: string) => {
       this.revealedThemes.push(id)
       return { supported: true }
     },

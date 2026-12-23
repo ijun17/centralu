@@ -1,5 +1,5 @@
 import type { Interruption, InterruptionReason, SessionState } from './entities.js'
-import { isInTurn } from './session-state.js'
+import { isInTurn, needsAnswer, type CardFacts } from './session-state.js'
 
 export type TurnStop =
   | { kind: 'wait'; interruption: Interruption }
@@ -26,8 +26,8 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
-export function inboxListing(s: { state: SessionState; interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
-  if (s.interruption?.reason === 'reconnecting' || s.state === 'waiting_approval') return 'always'
+export function inboxListing(s: CardFacts & { interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
+  if (s.interruption?.reason === 'reconnecting' || needsAnswer(s)) return 'always'
   if (s.interruption && !isInTurn(s.state)) return 'unread'
   return s.state === 'error' ? 'always' : 'never'
 }

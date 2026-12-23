@@ -1,14 +1,11 @@
-import type { SessionCore } from './session-core.js'
+import type { HostValues, SessionCore } from './session-core.js'
 import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type ToolRegistryHost = Pick<SessionCore, 'store'> & {
-    readonly adapters: ReadonlyMap<ToolName, AgentAdapter>
-    readyToStart: (tool: ToolName) => Promise<void>
-  }
+export type ToolRegistryHost = Pick<SessionCore, 'store'> & Pick<HostValues, 'versions'> & { readonly adapters: ReadonlyMap<ToolName, AgentAdapter> }
 
 const READY_KEPT_MS = 60_000
 
@@ -52,10 +49,18 @@ export class ToolRegistry {
     private readonly now: () => number = Date.now,
   ) {}
 
+  versionHint(tool: ToolName): string | null {
+    return this.host.versions.peek()?.installedNow(tool) ?? null
+  }
+
+  async readyToStart(tool: ToolName): Promise<void> {
+    await this.host.versions.peek()?.readyToStart(tool)
+  }
+
   async detect(adapter: AgentAdapter): Promise<DetectResult> {
     let d = await adapter.detect()
     if (!d.installed) {
-      await this.host.readyToStart(adapter.tool)
+      await this.readyToStart(adapter.tool)
       d = await adapter.detect()
     }
     this.found.set(adapter.tool, { d, at: this.now() })

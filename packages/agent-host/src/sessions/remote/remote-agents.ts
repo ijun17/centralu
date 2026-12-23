@@ -1,11 +1,11 @@
-import type { RemoteStartTexts } from '../start-facts.js'
+import type { RemoteStartTexts, StartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
 import { presetWithin, readPreset, UNKNOWN_PRESET, type PermissionPreset, displayName, isAssistantKind } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
-import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
-import type { SessionCore } from '../session-core.js'
+import { agentStartGateError } from '../agent-start-gates.js'
+import type { HostValues, SessionCore } from '../session-core.js'
 import type { ChildRunResult, StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { ToolQueries } from '../tool-queries.js'
@@ -32,12 +32,11 @@ export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unkno
 
 export const REMOTE_PRESET: PermissionPreset = 'ask'
 
-export type RemoteAgentsHost = AgentStartGateHost &
-  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
-  Pick<ToolQueries, 'sameModelFor'> & {
-    readonly linkedReader: LinkedSessions | null
-    readonly remoteTexts: RemoteStartTexts
-  }
+export type RemoteAgentsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly remoteTexts: RemoteStartTexts; readonly startTexts: StartTexts }
+
+export type RemoteAgentsOwn = {
+  readonly toolQueries: Pick<ToolQueries, 'sameModelFor'>
+}
 
 type Target = { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
 
@@ -48,6 +47,7 @@ export class RemoteAgents {
 
   constructor(
     private readonly host: RemoteAgentsHost,
+    private readonly own: () => RemoteAgentsOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>,
   ) {}
 
@@ -95,7 +95,7 @@ export class RemoteAgents {
 
   private async startOn(callerId: string, opts: Start & { machine: string }, place: StartPlace): Promise<ChildRunResult> {
     const caller = this.host.meta.get(callerId)
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (!reader) return { ok: false, error: this.texts.noLinks }
     const machine = reader.machineNamed(opts.machine)
     if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
@@ -116,7 +116,7 @@ export class RemoteAgents {
     const tool = opts.tool ?? shown.defaultTool ?? caller.tool
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
     const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined
-    const same = await this.host.sameModelFor(opts, tool)
+    const same = await this.own().toolQueries.sameModelFor(opts, tool)
     const { model, effort, fellBack } = agentChoice(
       opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name), same,
     )
@@ -198,7 +198,7 @@ export class RemoteAgents {
   }
 
   private async caughtUp(machineId: unknown): Promise<void> {
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (!reader || typeof machineId !== 'string') return
     const mine = this.records().filter((r) => r.machineId === machineId)
     if (!mine.length) return
@@ -227,7 +227,7 @@ export class RemoteAgents {
     const rec = this.of(sessionId)
     if (!rec) return
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (reader && !reader.machineLinked(rec.machineId)) this.modules().mail.view.linkedMail?.gone(sessionId)
   }
 

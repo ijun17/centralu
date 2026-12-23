@@ -1,12 +1,12 @@
 import { FS_EXISTS_MAX_PATHS } from '@cc/protocol/client'
-import type { FsPort } from '@cc/platform/ports'
+import type { HostCalls } from '@cc/platform/ports'
 import { useEffect, useSyncExternalStore } from 'react'
 
 const KEPT_MS = 60_000
 const MAX_ANSWERS = 4_000
 
 type Answer = { found: boolean; at: number }
-type Files = Pick<FsPort, 'exists'>
+type Files = Pick<HostCalls['fs'], 'exists'>
 type Batch = { fs: Files; projectId: string; sessionId: string | null; paths: Set<string> }
 
 const answers = new Map<string, Answer>()
@@ -42,7 +42,7 @@ async function askBatch(batch: Batch): Promise<void> {
   for (let from = 0; from < paths.length; from += FS_EXISTS_MAX_PATHS) {
     const chunk = paths.slice(from, from + FS_EXISTS_MAX_PATHS)
     try {
-      const { exists } = await batch.fs.exists(batch.projectId, chunk, batch.sessionId ?? undefined)
+      const { exists } = await batch.fs.exists({ projectId: batch.projectId, paths: chunk, sessionId: batch.sessionId ?? undefined })
       answer(batch, chunk, (i) => exists[i] === true)
     } catch {
       answer(batch, chunk, () => true)

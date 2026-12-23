@@ -24,12 +24,12 @@ import { CommandLogView } from '../../components/CommandLogView.jsx'
 import { usePresence } from '../../components/presence.js'
 import { useStore, type ChatItem, type CommandRun } from '../../store/store.js'
 import { formatElapsed, nextElapsedTick } from './elapsed.js'
+import { agentCommands } from './agentCommands.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 const NO_COMMANDS: SavedCommand[] = []
 const NO_RUNS: Record<string, never> = {}
 const NO_ITEMS: ChatItem[] = []
-const SUGGESTIONS = 3
-
 export function CommandRunnerOverlay({
   projectId,
   sessionId,
@@ -268,7 +268,6 @@ export function CommandRunnerOverlay({
               />
             )}
             <Button
-              variant="quiet"
               size="sm"
               data-testid="run-add"
               onClick={() => add(draft, draftName)}
@@ -283,22 +282,16 @@ export function CommandRunnerOverlay({
             <div className="mt-1.5" data-testid="run-suggestions">
               <p className="px-2 pb-0.5 text-2xs text-ink-faint">Run by the agent in this session</p>
               {suggestions.map((command, i) => (
-                <button
+                <OptionRow
                   key={command}
-                  type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => add(command)}
                   data-testid={`run-suggest-${i}`}
                   aria-label={`Save ${command}`}
-                  className="group/sug flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-hover/60"
                 >
-                  <span className="shrink-0 text-ink-faint group-hover/sug:text-ink">
-                    <PlusIcon size={12} />
-                  </span>
-                  <span className="readout min-w-0 truncate text-xs text-ink-muted group-hover/sug:text-ink">
-                    {command}
-                  </span>
-                </button>
+                  <PlusIcon size={12} />
+                  <span className="readout truncate text-xs">{command}</span>
+                </OptionRow>
               ))}
             </div>
           )}
@@ -534,47 +527,4 @@ function Running({ startedAt, index: i }: { startedAt: number; index: number }) 
       {formatElapsed(Math.floor(Math.max(0, now - startedAt) / 1000))}
     </span>
   )
-}
-
-const LOOKS_AROUND = new Set([
-  'awk',
-  'cat',
-  'cd',
-  'echo',
-  'file',
-  'find',
-  'git',
-  'grep',
-  'head',
-  'less',
-  'ls',
-  'nl',
-  'pwd',
-  'rg',
-  'sed',
-  'sort',
-  'stat',
-  'tail',
-  'tree',
-  'wc',
-  'which',
-])
-
-const SHELL_WRAP = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/
-
-function agentCommands(items: readonly ChatItem[], saved: readonly SavedCommand[]): string[] {
-  const have = new Set(saved.map((c) => c.command))
-  const seen = new Map<string, { count: number; last: number }>()
-  items.forEach((it, at) => {
-    if (it.kind !== 'tool' || it.tool !== 'Bash') return
-    const command = (SHELL_WRAP.exec(it.title.trim())?.[2] ?? it.title).trim()
-    if (!command || command.length > 100 || command.includes('\n') || have.has(command)) return
-    if (LOOKS_AROUND.has(command.split(/\s+/)[0] ?? '')) return
-    const was = seen.get(command)
-    seen.set(command, { count: (was?.count ?? 0) + 1, last: at })
-  })
-  return [...seen.entries()]
-    .sort(([, a], [, b]) => b.count - a.count || b.last - a.last)
-    .slice(0, SUGGESTIONS)
-    .map(([command]) => command)
 }

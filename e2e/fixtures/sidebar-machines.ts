@@ -93,8 +93,8 @@ export function sidebarMachinesTests(): void {
       await setMachine(page, 'laptop', { status: 'unreachable' })
       await page.evaluate(async () => {
         const w = window as unknown as MockWindow
-        await w.__mock.projects.add('/home/me/notes-site', 'laptop')
-        await w.__mock.projects.add('/home/me/a-project-name-far-too-long-for-one-sidebar-line', 'laptop')
+        await w.__mock.projects.add({ path: '/home/me/notes-site', machine: 'laptop' })
+        await w.__mock.projects.add({ path: '/home/me/a-project-name-far-too-long-for-one-sidebar-line', machine: 'laptop' })
         await w.__store.getState().refreshProjects()
       })
       const cut = (name: string) => page.getByTestId(`project-header-${name}`).evaluate((el) => el.scrollWidth > el.clientWidth)
@@ -484,7 +484,7 @@ export function sidebarMachinesTests(): void {
       await page.evaluate(
         ([parentId, cc, beta]) => {
           const m = (window as unknown as MockWindow).__mock
-          const base = [...m.sessions.values()][0]
+          const base = [...m.heldSessions.values()][0]
           const emit = (id: string, name: string, extra: Record<string, unknown>) =>
             m.emit({ type: 'session_created', sessionId: id, session: { ...base, id, name, worktree: null, parentSessionId: null, askedBy: null, appId: null, ...extra } })
           for (let i = 0; i < 30; i++) emit(`filler-${i}`, `filler ${i}`, { projectId: beta })
@@ -539,7 +539,7 @@ export function sidebarMachinesTests(): void {
       const { parent } = await seed(page)
       await page.evaluate((pid) => {
         const m = (window as unknown as MockWindow).__mock
-        const base = [...m.sessions.values()][0]
+        const base = [...m.heldSessions.values()][0]
         m.emit({ type: 'session_created', sessionId: 'local-kid', session: { ...base, id: 'local-kid', name: 'local kid', worktree: null, parentSessionId: null, askedBy: pid, appId: null } })
       }, parent)
       await expect(page.getByTestId('project-alpha').getByTestId('session-row-local-kid')).toBeVisible()
@@ -574,7 +574,7 @@ export function sidebarMachinesTests(): void {
         const alpha = Object.values<{ name: string }>(projects).find((p) => p.name === 'alpha')!
         const place = (id: string) => ({ ...alpha, id, name: 'shop', path: `/places/${id}/shop`, placeOf: { hubId: 'hub', projectId: 'p-shop', hubName: 'Mac' } })
         store.setState({ projects: { ...projects, pl1: place('pl1'), pl2: place('pl2') } })
-        const base = [...m.sessions.values()][0]
+        const base = [...m.heldSessions.values()][0]
         for (const [id, projectId] of [['place-a', 'pl1'], ['place-b', 'pl2']])
           m.emit({ type: 'session_created', sessionId: id, session: { ...base, id, name: id, projectId, worktree: null, parentSessionId: null, askedBy: null, appId: null } })
       })

@@ -5,6 +5,7 @@ import { loadErrorText, useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
 import { filesView, skillsView, type FileAnswer, type Skills } from './autocompleteState.js'
 import { GUI_COMMANDS } from './guiCommands.js'
+import { OptionRow } from '../../components/OptionRow.jsx'
 
 export type Suggestion = { value: string; label: string; hint: string }
 
@@ -87,7 +88,7 @@ export function useAutocomplete({
     setAsks((n) => n + 1)
   }
   const skills = useLoad<Skills>(
-    () => (askedFor === sessionId ? platform.agents.commands(sessionId).then((r) => ({ sessionId, ...r })) : null),
+    () => (askedFor === sessionId ? platform.agents.commands({ sessionId }).then((r) => ({ sessionId, ...r })) : null),
     [askedFor, sessionId, platform],
     [live, asks],
   )
@@ -105,7 +106,7 @@ export function useAutocomplete({
     () => {
       const { fileKey: key, fileQuery: query } = wanted.current
       if (key === null || query === null) return null
-      return platform.fs.search(projectId, query, 20).then(
+      return platform.files.search({ projectId, query, limit: 20 }).then(
         (list) => ({ key, projectId, query, list, error: null }),
         (e: unknown) => ({ key, projectId, query, list: [], error: loadErrorText(e) }),
       )
@@ -235,28 +236,23 @@ export function AutocompleteMenu({
           {kind === 'command' ? 'Loading skills…' : 'Searching…'}
         </p>
       ) : (
-        <ul ref={listRef} id={listId} role="listbox" aria-label={kind === 'command' ? 'Commands' : 'Suggestions'} className="max-h-56 overflow-y-auto">
+        <ul ref={listRef} id={listId} role="listbox" aria-label={kind === 'command' ? 'Commands' : 'Suggestions'} className="max-h-56 overflow-y-auto p-1">
           {items.map((item, i) => (
             <li key={item.value} role="presentation">
-              <button
-                type="button"
+              <OptionRow
                 id={suggestionId(listId, i)}
                 role="option"
-                tabIndex={-1}
+                active={i === index}
                 data-idx={i}
                 data-testid={`autocomplete-item-${i}`}
-                aria-selected={i === index}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onPick(item)}
-                className={`flex w-full items-baseline gap-2 px-2.5 py-1 text-left transition-colors ${
-                  i === index ? 'bg-surface-hover/50 text-ink' : 'text-ink-muted hover:bg-surface-hover/25'
-                }`}
               >
                 <span className="shrink-0 truncate text-sm">{item.label}</span>
                 {item.hint && (
                   <span className="readout ml-auto truncate text-2xs text-ink-faint">{item.hint}</span>
                 )}
-              </button>
+              </OptionRow>
             </li>
           ))}
           {loading && (

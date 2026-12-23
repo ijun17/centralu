@@ -47,7 +47,8 @@ export function guard(name, messages, build) {
       const found = []
       const add = (node, messageId, data = {}, key = '') => found.push({ node, messageId, data, key })
       const visitors = build(context, add)
-      const entry = EXCEPTIONS[name]?.[relativeFile(context)]
+      const listed = EXCEPTIONS[name]?.[relativeFile(context)]
+      const entry = typeof listed === 'number' ? { count: listed } : listed
       const exit = visitors['Program:exit']
       return {
         ...visitors,

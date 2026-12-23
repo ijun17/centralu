@@ -43,7 +43,7 @@ test('Two replies with no human message between them render as two chunks — li
       payload: { text },
       ts: Date.now(),
     })
-    m.messages.set(info.id, [
+    m.heldMessages.set(info.id, [
       row(1, 'user', 'Imported question'),
       row(2, 'assistant', 'First imported reply.'),
       row(3, 'assistant', 'Second imported reply.'),
@@ -324,7 +324,7 @@ test('A working session has the answering look on its marker', async ({ page }) 
   await page.getByTestId('send').click()
 
   await expect(mark).toHaveAttribute('data-state', 'working')
-  await expect(mark).toHaveAttribute('data-look', 'answering')
+  await expect(mark).toHaveAttribute('data-look', 'working')
 })
 
 test('An image sent by the agent renders in the conversation — a failure states its reason', async ({
@@ -425,6 +425,17 @@ test('Hovering an icon button shows its description', async ({ page }) => {
 
   await page.getByTestId('restart-session').focus()
   await expect(page.getByRole('tooltip')).toBeVisible()
+})
+
+test('A menu opened with the keyboard is not under the description of its own button', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'work')
+
+  await page.getByTestId(`session-menu-${id}`).focus()
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId(`session-menu-open-${id}`)).toBeVisible()
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
 })
 
 test('When the screen breaks, it shows what happened instead of a blank page', async ({ page }) => {
@@ -582,7 +593,7 @@ test('A tool that prints for long keeps its card one height once the log fills i
     page.evaluate(
       ([a, b]) => {
         const m = (window as any).__mock
-        const sessionId = [...m.sessions.values()][0].id
+        const sessionId = [...m.heldSessions.values()][0].id
         for (let i = a; i < b; i++) m.emit({ type: 'tool_output_delta', sessionId, callId: 'long-1', text: `line ${i}\n` })
       },
       [from, to] as const,
@@ -667,7 +678,7 @@ test('A sent image shows as itself in the bubble and zooms on click', async ({ p
 test('A long error sentence does not push the conversation sideways', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
-  const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const id = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
 
   const long =
     'Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.'

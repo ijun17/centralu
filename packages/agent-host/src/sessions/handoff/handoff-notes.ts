@@ -1,4 +1,5 @@
-import type { SessionCore } from '../session-core.js'
+import type { SessionArchive } from '../sub-modules.js'
+import type { SessionCore, SessionTable } from '../session-core.js'
 import type { CreateSessionOpts } from '../../adapters/contract.js'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
 import { noteSeat } from '../session-facts.js'
@@ -6,21 +7,22 @@ import { asObj } from '../../kernel/json-value.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { agentLook, errorMessage, isAssistantKind, liveBackgroundTasks, type SessionInfo } from '@cc/protocol'
 import type { RecordChild, SessionTexts } from '../session-texts.js'
-import type { SessionAppWiringHost } from '../session-app-wiring.js'
 
-export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
-  {
-    readonly sessionTexts: SessionTexts
-    readonly trashing: { has(sessionId: string): boolean }
-  } &
-  Pick<SessionAppWiringHost, 'sessionOf'>
+export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly sessionTexts: SessionTexts }
+
+export type HandoffNotesOwn = {
+  readonly archive: Pick<SessionArchive, 'trash'>
+}
 
 export class HandoffNotes {
-  constructor(private readonly host: HandoffNotesHost) {}
+  constructor(
+    private readonly host: HandoffNotesHost,
+    private readonly own: () => HandoffNotesOwn,
+  ) {}
 
   handoffHeir(sessionId: string): string | null {
     try {
-      return this.host.store.handoffs.liveHeir(sessionId, (id) => this.host.meta.has(id) && !this.host.trashing.has(id))
+      return this.host.store.handoffs.liveHeir(sessionId, (id) => this.host.meta.has(id) && !this.own().archive.trash.trashing.has(id))
     } catch (e) {
       console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
       return null

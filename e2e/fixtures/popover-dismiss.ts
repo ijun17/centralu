@@ -102,13 +102,31 @@ export function popoverDismissTests(): void {
     test('the background list closes when the window loses focus, and Escape gives focus back to its button', async ({ page }) => {
       await withBackgroundTask(page)
       await page.getByTestId('background-badge').click()
-      await expect(page.getByTestId('background-list')).toBeVisible()
+      await expect(page.getByTestId('background-list')).toBeFocused()
       await leaveWindow(page)
       await expect(page.getByTestId('background-list')).toBeHidden()
+      expect(await focusedTestId(page)).toBe('background-badge')
 
       await page.getByTestId('background-badge').click()
       await expect(page.getByTestId('background-list')).toBeVisible()
       await page.keyboard.press('Escape')
+      await expect(page.getByTestId('background-list')).toBeHidden()
+      expect(await focusedTestId(page)).toBe('background-badge')
+    })
+
+    test('the background list gives focus back to its button where a click does not focus one, as on a Mac (#2953)', async ({ page }) => {
+      await withBackgroundTask(page)
+      await page.getByTestId('prompt-input').focus()
+      await page.evaluate(() => {
+        window.addEventListener('mousedown', (e) => {
+          if (!(e.target as Element).closest('button')) return
+          e.preventDefault()
+          ;(document.activeElement as HTMLElement).blur()
+        })
+      })
+      await page.getByTestId('background-badge').click()
+      await expect(page.getByTestId('background-list')).toBeFocused()
+      await leaveWindow(page)
       await expect(page.getByTestId('background-list')).toBeHidden()
       expect(await focusedTestId(page)).toBe('background-badge')
     })

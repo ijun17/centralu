@@ -1,5 +1,6 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
 import type { SessionTools } from '../../tools/session-tools.js'
+import type { SessionTable } from '../session-core.js'
 import type { SessionAssistant } from './port.js'
 import { HUB, INTERNAL } from '../../links/routes.js'
 import { rpcError } from '../../kernel/rpc-error.js'
@@ -11,11 +12,12 @@ type AssistantContext = {
     | 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill' | 'assistantPeek'
     | 'configureAssistant' | 'assistant' | 'runCentraluTool'
   >
-  readonly tools: Pick<SessionTools, 'rowOf' | 'roleOfRow' | 'standingOf'>
+  readonly table: Pick<SessionTable, 'rowOf'>
+  readonly tools: Pick<SessionTools, 'roleOfRow' | 'standingOf'>
 }
 
-const sessionToolSchemas = ({ tools }: AssistantContext, sessionId: string | undefined) => {
-  const m = sessionId ? tools.rowOf(sessionId) : null
+const sessionToolSchemas = ({ table, tools }: AssistantContext, sessionId: string | undefined) => {
+  const m = sessionId ? table.rowOf(sessionId) : null
   return m ? servedTools(tools.roleOfRow(m), tools.standingOf(m)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
 }
 

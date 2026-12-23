@@ -1,4 +1,4 @@
-import { backgroundCount, isInTurn, type SessionSummary } from '@cc/core'
+import { backgroundCount, isInTurn, toolStuck, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { ConfirmHandoff } from '../dialogs/ConfirmHandoff.jsx'
 import { ConfirmDelete } from '../dialogs/ConfirmDelete.jsx'
@@ -40,9 +40,9 @@ export function ProjectSessionDialogs({
         <ConfirmHandoff
           name={sessions.find((s) => s.id === handingOff)?.name ?? 'Session'}
           tool={sessions.find((s) => s.id === handingOff)?.tool ?? defaultTool}
-          dead={(() => {
+          toolStuck={(() => {
             const s = sessions.find((x) => x.id === handingOff)
-            return s ? s.state === 'error' || !!s.limit : false
+            return s ? toolStuck(s) : false
           })()}
           working={(() => {
             const s = sessions.find((x) => x.id === handingOff)

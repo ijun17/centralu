@@ -1,19 +1,17 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
-export const BUTTON_VARIANTS = ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost', 'choice'] as const
+export const BUTTON_VARIANTS = ['primary', 'secondary', 'danger', 'ghost', 'choice'] as const
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number]
 export const BUTTON_SIZES = ['xs', 'sm', 'md', 'lg'] as const
 export type ButtonSize = (typeof BUTTON_SIZES)[number]
-export const BUTTON_SHAPES = ['frame', 'pill'] as const
+export const BUTTON_SHAPES = ['frame', 'pill', 'answer'] as const
 export type ButtonShape = (typeof BUTTON_SHAPES)[number]
 
 const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: string }> = {
   primary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
-  secondary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
-  quiet: { rest: 'border border-line text-ink-muted', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
-  subtle: { rest: 'border border-line text-ink-faint', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong' },
-  danger: { rest: 'border border-line-strong bg-danger-bg text-danger', hover: 'enabled:hover:border-danger' },
-  ghost: { rest: 'text-ink-faint', ink: 'enabled:hover:text-ink' },
+  secondary: { rest: 'border border-line text-ink-muted aria-pressed:border-ink-muted aria-pressed:bg-surface-hover/40 aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong enabled:hover:aria-pressed:border-ink-muted' },
+  danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
+  ghost: { rest: 'text-ink-faint aria-pressed:bg-surface-hover aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:bg-surface-hover/60 enabled:hover:aria-pressed:bg-surface-hover' },
   choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-pressed:disabled:opacity-100', hover: 'enabled:hover:bg-surface-selected' },
 }
 
@@ -25,6 +23,7 @@ const SIZE: Record<ButtonSize, string> = {
 }
 
 const PILL = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs'
+const ANSWER = 'flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:opacity-50'
 
 export function buttonClass({
   variant = 'secondary',
@@ -32,9 +31,10 @@ export function buttonClass({
   shape = 'frame',
   onRaised = false,
 }: { variant?: ButtonVariant; size?: ButtonSize; shape?: ButtonShape; onRaised?: boolean } = {}): string {
+  if (shape === 'answer') return ANSWER
   const { rest, ink = '', hover = '' } = VARIANT[variant]
   const fill = variant === 'primary' ? (onRaised ? 'bg-surface-floor' : 'bg-surface-raised') : ''
-  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
+  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' || variant === 'danger' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
   return `transition disabled:opacity-50 ${rest} ${ink} ${fill} ${look}`.replace(/\s+/g, ' ').trim()
 }
 

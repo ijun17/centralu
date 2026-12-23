@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DirWatchers, MAX_WATCHED_DIRS } from './watch.js'
-import { eventually } from '../../../../tooling/test-timing.js'
+import { eventually, quietFor } from '../../../../tooling/test-timing.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 
 const dirs: string[] = []
@@ -21,6 +21,14 @@ function makeWatcher(onChange: (projectId: string, dirs: string[]) => void, flus
   return w
 }
 
+const writeUntil = (heard: () => boolean, dir: string) => {
+  let n = 0
+  return eventually(() => {
+    writeFileSync(join(dir, `new${n++}.ts`), 'x')
+    return heard()
+  })
+}
+
 afterEach(() => {
   for (const w of watchers.splice(0)) w.close()
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
@@ -34,10 +42,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     const w = makeWatcher((_p, d) => got.push(d))
     expect(w.setWatched('p1', root, ['', 'src'])).toBe(2)
 
-    for (let i = 0; i < 30 && got.length === 0; i++) {
-      writeFileSync(join(root, 'src', `new${i}.ts`), 'x')
-      await new Promise((r) => setTimeout(r, 100))
-    }
+    await writeUntil(() => got.length > 0, join(root, 'src'))
     expect(got.flat()).toContain('src')
   })
 
@@ -46,11 +51,11 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     const got: string[][] = []
     const w = makeWatcher((_p, d) => got.push(d))
     w.setWatched('p1', root, [''])
-    await new Promise((r) => setTimeout(r, 300))
+    await quietFor(300)
 
     for (let i = 0; i < 100; i++) writeFileSync(join(root, `f${i}.txt`), 'x')
     await eventually(() => got.length > 0)
-    await new Promise((r) => setTimeout(r, 300))
+    await quietFor(300)
     expect(got.length).toBeLessThanOrEqual(4)
     expect(got.flat()).toContain('')
   })
@@ -64,7 +69,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     expect(w.setWatched('p1', root, [])).toBe(0)
 
     writeFileSync(join(root, 'sub', 'after.txt'), 'x')
-    await new Promise((r) => setTimeout(r, 300))
+    await quietFor(300)
     expect(got).toEqual([])
   })
 
@@ -74,7 +79,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     const got: string[][] = []
     const w = makeWatcher((_p, d) => got.push(d))
     w.setWatched('p1', root, ['doomed'])
-    await new Promise((r) => setTimeout(r, 300))
+    await quietFor(300)
 
     rmSync(join(root, 'doomed'), { recursive: true })
     await eventually(() => got.flat().includes('doomed'))
@@ -113,7 +118,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     const w = makeWatcher((_p, d) => got.push(d), 40)
 
     expect(w.setWatched('p1', root, ['dangling'])).toBe(0)
-    await new Promise((r) => setTimeout(r, 120))
+    await quietFor(120)
     expect(got).toEqual([])
   })
 
@@ -123,7 +128,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     const got: string[][] = []
     const w = makeWatcher((_p, d) => got.push(d))
     expect(w.setWatched('p1', root, ['', 'src', 'src/components'])).toBe(3)
-    await new Promise((r) => setTimeout(r, 300))
+    await quietFor(300)
 
     renameSync(join(root, 'src'), join(root, 'lib'))
     await eventually(() => got.flat().includes(''))
@@ -131,12 +136,7 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
 
     got.length = 0
     expect(w.setWatched('p1', root, ['', 'lib', 'lib/components'])).toBe(3)
-    await new Promise((r) => setTimeout(r, 300))
-    for (let i = 0; i < 30 && !got.flat().includes('lib/components'); i++) {
-      writeFileSync(join(root, 'lib', 'components', `new${i}.ts`), 'x')
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    expect(got.flat()).toContain('lib/components')
+    await writeUntil(() => got.flat().includes('lib/components'), join(root, 'lib', 'components'))
     renameSync(join(root, 'lib', 'components'), join(root, 'lib', 'parts'))
     renameSync(join(root, 'lib'), join(root, 'src'))
   })
@@ -185,11 +185,7 @@ describe('each window keeps its own watch set (#842 item 6)', () => {
     const w = makeWatcher((_p, d) => got.push(d))
     w.setWatched('p1', root, ['b'], 2)
     w.setWatched('p1', root, [''], 1)
-    for (let i = 0; i < 30 && !got.flat().includes('b'); i++) {
-      writeFileSync(join(root, 'b', `n${i}.txt`), 'x')
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    expect(got.flat()).toContain('b')
+    await writeUntil(() => got.flat().includes('b'), join(root, 'b'))
   })
 })
 

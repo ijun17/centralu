@@ -127,7 +127,7 @@ test("a session's subagent steps go to the session archive and back from Setting
   await page.getByTestId(`subagent-steps-move-${sessionId}`).click()
   await expect(page.getByTestId(`trash-steps-holds-${sessionId}`)).toContainText('1 run · 2 steps ·')
   await emit(page, { ...step({ type: 'message_delta', role: 'assistant', text: 'One more thing.' }), parentCallId: 'toolu_later' })
-  await page.evaluate((id: string) => (window as any).__mock.trash.trashSubagentSteps(id), sessionId)
+  await page.evaluate((id: string) => (window as any).__mock.subagents.trash({ sessionId: id }), sessionId)
 
   await page.getByTestId('trash-empty').click()
   await page.getByTestId('trash-confirm-yes').click()

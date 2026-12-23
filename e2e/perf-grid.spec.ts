@@ -238,7 +238,7 @@ test('time to first open 9 panels', async ({ page }) => {
   await page.evaluate((list: string[]) => {
     const mock = (window as never as { __mock: any }).__mock
     for (const id of list) {
-      mock.messages.set(
+      mock.heldMessages.set(
         id,
         Array.from({ length: 200 }, (_, i) => ({
           sessionId: id, seq: i + 1, role: i % 2 ? 'assistant' : 'user',

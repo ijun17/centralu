@@ -4,7 +4,7 @@ import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions
 import type { RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { Store } from '../../dev-services/store.js'
-import { localSessions, type LocalPortsHost } from '../local-ports.js'
+import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
 import type { ActOutcome, SessionsImpl } from '../ports.js'
 import { remoteSessions } from './remote-sessions.js'
 import { Qualifier } from '../../links/qualifier.js'
@@ -34,17 +34,16 @@ function localWorld(): World {
   const meta = new Map([['w', row('w')], ['a', row('a', { kind: 'assistant', projectId: null })], ['k', row('k', { state: 'idle' })]])
   const stopped: string[] = []
   const archived: string[] = []
-  const host = {
-    meta,
-    store,
+  const own = {
     sessionReads: () => ({
       readSession: async (id: string) => (id === 'w' ? { ok: true, state: 'working', lines: LINES } : { ok: false, error: `Not a session you can read: ${id}` }),
       recall: async () => ({ hits: [HIT('w')] }),
     }),
-    archive: async (_caller: string, id: string) => (id === 'k' ? { state: 'refused', text: 'kept: refused where it lives' } : (archived.push(id), { state: 'done' })),
-    interrupt: (id: string) => void stopped.push(id),
-  } as unknown as LocalPortsHost
-  return { impl: localSessions(host, modulesOver({ mail: { view: { addressOf: () => undefined } } })), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
+    archive: { archive: async (id: string) => (id === 'k' ? { state: 'refused', text: 'kept: refused where it lives' } : (archived.push(id), { state: 'done' })) },
+    inputs: { interrupt: (id: string) => void stopped.push(id) },
+  } as unknown as LocalPortsOwn
+  const host = { meta, store } as unknown as LocalPortsHost
+  return { impl: localSessions(host, () => own, modulesOver({ mail: { view: { addressOf: () => undefined } } })), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
 }
 
 const KEPT: AcrossFact = { fact: 'failed', computer: 'Box', cause: 'kept: refused where it lives' }

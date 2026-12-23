@@ -10,5 +10,5 @@ export type NotificationsSlice = {
   raised: RaisedRow[]
   setAppFocused(focused: boolean): void
   takeRaised(): RaisedRow[]
-  setNotifyPolicy(p: NotifyPolicy): void
+  setNotifyPolicy: (p: NotifyPolicy) => void
 }

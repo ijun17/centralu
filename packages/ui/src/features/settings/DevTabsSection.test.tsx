@@ -12,7 +12,7 @@ vi.mock('../../app/useLoad.js', async (importOriginal) => ({
 }))
 
 const { DevTabsSection } = await import('./DevTabsSection.jsx')
-const platform = { requests: {} } as unknown as Platform
+const platform = { host: {} } as unknown as Platform
 const render = () =>
   renderToStaticMarkup(
     <PlatformProvider platform={platform}>

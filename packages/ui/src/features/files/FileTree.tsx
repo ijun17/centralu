@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent } from 'react'
-import type { FsEntry } from '@cc/platform/ports'
-import { errorMessage, wireParent } from '@cc/protocol/client'
+import { errorMessage, wireParent, type FsEntry } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
+import { CheckRow } from '../../components/CheckRow.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { useStore } from '../../store/store.js'
@@ -46,12 +46,12 @@ export function FileTree({ projectId }: { projectId: string }) {
   }, [hostResyncs, projectId, refresh])
   useEffect(() => {
     return () => {
-      void platform.fs.watch(projectId, []).catch(() => {})
+      void platform.fs.watch({ projectId, paths: [] }).catch(() => {})
     }
   }, [platform, projectId])
   useEffect(
     () =>
-      platform.agents.subscribe((e) => {
+      platform.events.subscribe((e) => {
         if (e.type === 'fs_changed' && e.projectId === projectId) refresh(...e.dirs)
       }),
     [platform, projectId, refresh],
@@ -76,19 +76,14 @@ export function FileTree({ projectId }: { projectId: string }) {
     <TreeCtx.Provider value={ctx}>
       <section className="flex min-h-0 flex-1 flex-col" data-testid="file-tree">
         <TabActions>
-          <label
-            className="flex shrink-0 items-center gap-1.5 text-xs text-ink-faint"
+          <CheckRow
+            checked={showIgnored}
+            onChange={setShowIgnored}
             title="Show what .gitignore hides — node_modules, build output, local files"
+            testId="toggle-ignored"
           >
-            <input
-              type="checkbox"
-              className="accent-line-strong"
-              checked={showIgnored}
-              onChange={(e) => setShowIgnored(e.target.checked)}
-              data-testid="toggle-ignored"
-            />
             Show ignored
-          </label>
+          </CheckRow>
         </TabActions>
         <TreeRoot showIgnored={showIgnored} projectId={projectId} />
       </section>
@@ -139,7 +134,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
     () => ({
       reveal: async (target: MenuTarget) => {
         try {
-          const res = await platform.fs.reveal(projectId, target.path)
+          const res = await platform.desktopFiles.reveal(projectId, target.path)
           if (!res.supported) setToast(res.reason ?? 'Showing files is not available here')
         } catch (e) {
           setToast(`Could not show ${target.name}: ${errorMessage(e)}`)
@@ -147,7 +142,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       },
       trash: async (target: MenuTarget) => {
         try {
-          const res = await platform.fs.trash(projectId, target.path)
+          const res = await platform.desktopFiles.trash(projectId, target.path)
           if (!res.supported) return setToast(res.reason ?? 'Deleting files is not available here')
           refresh(wireParent(target.path))
           setToast(`Moved to Trash: ${target.name} — put it back from there`)
@@ -157,7 +152,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       },
       move: async (from: string, toDir: string) => {
         try {
-          const res = await platform.fs.move(projectId, from, toDir)
+          const res = await platform.fs.move({ projectId, from, toDir })
           if (res.moved) refresh(wireParent(from), toDir)
         } catch (e) {
           setToast(errorMessage(e))
@@ -166,7 +161,7 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       importFiles: async (files: File[], toDir: string) => {
         for (const file of files) {
           try {
-            await platform.fs.importFile(projectId, toDir, file.name, await readBase64(file))
+            await platform.fs.importFile({ projectId, toDir, name: file.name, dataBase64: await readBase64(file) })
             refresh(toDir)
           } catch (e) {
             setToast(errorMessage(e))
@@ -237,7 +232,7 @@ function Dir({
   const open = defaultOpen
   const stamp = version[path] ?? 0
 
-  const read = useLoad(() => (open ? platform.fs.listDir(projectId, path) : null), [open, platform, projectId, path], [stamp])
+  const read = useLoad(() => (open ? platform.fs.listDir({ projectId, path }) : null), [open, platform, projectId, path], [stamp])
   const entries: FsEntry[] | undefined = read.data
 
   if (!open && depth > 0) return null

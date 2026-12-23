@@ -12,6 +12,6 @@ export type AppsSlice = {
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>
   dismissAppArrival(key: string): void
-  removeUserApp(appId: string, machine?: string | null): Promise<boolean>
+  removeUserApp: (appId: string, machine?: string | null) => Promise<boolean>
   setAppOff(projectId: string, appId: string, off: boolean): Promise<void>
 }

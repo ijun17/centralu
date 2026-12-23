@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { isRecord } from '@cc/protocol/client'
 import { Markdown } from '../Markdown.jsx'
+import { Button } from '../../../components/Button.jsx'
 
 const CLOSED_ROWS = 3
 
@@ -26,9 +27,9 @@ export function CentraluCallBody({ result, open, onOpen }: { result: string; ope
         {rows.map((r, i) => (shape.kind === 'transcript' ? <TranscriptRow key={i} row={r} /> : <ItemRow key={i} row={r} />))}
       </ul>
       {more > 0 && (
-        <button type="button" className="readout mt-1.5 text-2xs text-ink-faint transition-colors hover:text-ink" onClick={onOpen} data-testid="tool-card-more">
+        <Button variant="ghost" size="sm" className="mt-1.5 -ml-2" onClick={onOpen} data-testid="tool-card-more">
           {more} more
-        </button>
+        </Button>
       )}
     </div>
   )

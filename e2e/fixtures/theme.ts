@@ -140,7 +140,7 @@ export function presetTests() {
 
   test('a frame edge is its token (the panel) or the line (the bubble), and a custom light theme without them follows its own line and strong line', async ({ page }) => {
     const frames = (p: Page) => [
-      [p.locator('.cc-panel:not([data-look="answering"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
+      [p.locator('.cc-panel:not([data-look="working"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
       [p.locator('[data-bubble]').first(), '--color-line'],
     ] as const
     await page.goto('/?demo=grid')
@@ -173,7 +173,7 @@ export function presetTests() {
   test('a custom theme named like a preset gets its own id; both are in the picker, and each applies its own tokens (#2214)', async ({ page }) => {
     await openDemo(page)
     const saved = await page.evaluate(() =>
-      (window as any).__store.getState().platform.themes.save(null, { name: 'Dark', base: 'dark', tokens: { 'surface-floor': '#223344' } }),
+      (window as any).__store.getState().platform.themes.save({ id: null, content: { name: 'Dark', base: 'dark', tokens: { 'surface-floor': '#223344' } } }),
     )
     expect(saved.id).toBe('dark-2')
     await openAppearance(page)
@@ -220,6 +220,26 @@ export function presetTests() {
         for (const [ink, floor] of INK_FLOORS) expect(contrast(colors[ink]!, colors[surface]!), `${ink} on ${surface}`).toBeGreaterThanOrEqual(floor)
         if (preset.id.startsWith('hc-')) for (const [ink] of INK_ORDER) expect(contrast(colors[ink]!, colors[surface]!), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
+    })
+
+    test(`${preset.name} keeps white readable on a button that destroys, at rest and under the pointer, whatever a theme file sets`, async ({ page }) => {
+      const white: Rgba = [255, 255, 255, 1]
+      const fills = ['--danger-fill', '--danger-fill-hover']
+      const colors = await showPreset(page, preset, [...fills, ...READING_SURFACES.map(([n]) => n)])
+      for (const fill of fills) expect(contrast(white, colors[fill]!), fill).toBeGreaterThanOrEqual(4.5)
+      expect(colors[fills[0]!]).not.toEqual(colors[fills[1]!])
+      if (preset.id.startsWith('hc-')) for (const [surface] of READING_SURFACES) expect(contrast(colors[fills[0]!]!, colors[surface]!), surface).toBeGreaterThanOrEqual(3)
+
+      await writeFile(page, 'pale', { name: 'Pale', base: preset.base, tokens: { danger: '#ffffff', 'danger-bg': '#ffffff', 'danger-fill': '#ffffff' } })
+      await page.evaluate(
+        (base) => (window as any).__store.getState().setPrefs(base === 'dark' ? { themeDark: 'pale' } : { themeLight: 'pale' }),
+        preset.base,
+      )
+      await expect.poll(() => token(page, '--color-danger')).toBe('#ffffff')
+      expect(contrast(white, (await presetColors(page, fills))['--danger-fill']!)).toBeGreaterThanOrEqual(4.5)
+      await openAppearance(page)
+      await expect(page.getByTestId('theme-delete-pale')).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await expect(page.getByTestId('theme-delete-pale')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
     })
 
     test(`${preset.name} meets the line rule on the floor, the sidebar and a raised surface`, async ({ page }) => {

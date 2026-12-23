@@ -18,6 +18,17 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
+const stateRead = (side) => `:matches([${side}.property.name='state'], [${side}.expression.property.name='state'])`
+const DECIDED_STATE = '/^(idle|waiting_approval|waiting_input|limited|error)$/'
+const SESSION_STATE_RULE = {
+  selector: [
+    `BinaryExpression[operator=/^[!=]==?$/]${stateRead('left')}[right.value=${DECIDED_STATE}]`,
+    `BinaryExpression[operator=/^[!=]==?$/]${stateRead('right')}[left.value=${DECIDED_STATE}]`,
+    `SwitchStatement${stateRead('discriminant')} > SwitchCase[test.value=${DECIDED_STATE}]`,
+  ].join(', '),
+  message: "the UI works out no session state of its own: read sessionLook, waitsFor, doneMeans or toolStuck (@cc/core session/attention.ts, docs/domain-model.md §3)",
+}
+
 export default tseslint.config(
   { ignores: [...IGNORES, '**/*.cjs'] },
   js.configs.recommended,
@@ -176,9 +187,11 @@ export default tseslint.config(
         { selector: "NewExpression[callee.name='WebSocket']", message: 'no direct WS use from ui — go through a port' },
         { selector: "CallExpression[callee.name='fetch']", message: 'no fetch from ui — go through a port' },
         { selector: "MemberExpression[object.name='window'][property.name='fetch']", message: 'no fetch from ui — go through a port' },
+        SESSION_STATE_RULE,
       ],
     },
   },
+  { files: ['apps/*/src/**/*.{ts,tsx}'], rules: { 'no-restricted-syntax': ['error', SESSION_STATE_RULE] } },
   {
     name: 'ui tests run on the mock platform (docs/architecture.md §1)',
     files: ['packages/ui/**/*.test.{ts,tsx}'],
@@ -283,7 +296,7 @@ export default tseslint.config(
   { name: 'tests read free-form JSON', files: ['**/*.test.{ts,tsx}', 'e2e/**/*'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
   {
     name: 'test helpers hand the tests free-form JSON and state each test types for itself',
-    files: ['tooling/fake-gh.test-helpers.ts', 'tooling/launcher-serve.test-helpers.ts', 'tooling/project-board-contribute.test-helpers.ts', 'tooling/project-board-queue.test-helpers.ts', 'tooling/project-board-release.test-helpers.ts'],
+    files: ['packages/agent-host/src/links/linked-pair.test-helpers.ts', 'tooling/fake-gh.test-helpers.ts', 'tooling/launcher-serve.test-helpers.ts', 'tooling/project-board-contribute.test-helpers.ts', 'tooling/project-board-queue.test-helpers.ts', 'tooling/project-board-release.test-helpers.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {

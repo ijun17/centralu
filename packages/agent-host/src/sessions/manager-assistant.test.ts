@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -285,9 +285,9 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('an Assistant that switched tools inherits the past conversation', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
-    mgr.parts.store.messages.appendMessages([
+    store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
         payload: { text: 'Alpha has two tests failing.' }, ts: Date.now(),
       },
     ])
@@ -318,11 +318,29 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(codexAdapter.lastOpts?.systemPromptAppend).toBe(fresh)
   })
 
+  it('an Assistant whose tool switch was cut short goes on with its old conversation, handed no past one', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
+    const upsert = store.sessions.upsertSession.bind(store.sessions)
+    const stopped = vi.spyOn(store.sessions, 'upsertSession').mockImplementation((row) => {
+      if (row.externalId === null) throw new Error('the host stopped')
+      upsert(row)
+    })
+    await expect(mgr.processes.switchTool(orc.id, 'codex')).rejects.toThrow('the host stopped')
+    stopped.mockRestore()
+
+    expect(mgr.table.sessionInfo(orc.id)).toMatchObject({ tool: 'claude', externalId: 'ext-1' })
+    const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]]), () => {})
+    await next.processes.resumeSession(orc.id)
+    expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
+    expect(adapter.lastOpts?.systemPromptAppend).not.toContain('Past conversation')
+  })
+
   it('an Assistant that never started over is handed no past conversation, resumed or not', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
 
-    expect(mgr.parts.assistantMemory(orc.id)).toBe('')
+    expect(mgr.launchInputs.assistantMemory(orc.id)).toBe('')
     await mgr.tenure.disposeAll()
     await mgr.processes.resumeSession(orc.id)
 
@@ -332,13 +350,13 @@ describe("the Centralu tools see only this app's sessions", () => {
 
   it("an old row that has a source is not carried into the Assistant's handoff memory", async () => {
     const orc = await mgr.assistantSlot.assistant()
-    mgr.parts.store.messages.appendMessages([
+    store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'user', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id), role: 'user', kind: 'text',
         payload: { text: 'HOSTILE_LEGACY_FROM_SENTINEL', from: { sessionId: 'worker-1', name: 'worker' } }, ts: Date.now(),
       },
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
         payload: { text: 'HUMAN_MEMORY_CONTROL' }, ts: Date.now(),
       },
     ])

@@ -7,7 +7,7 @@ type Mock = {
   requestApproval(id: string, d: Record<string, unknown>, requestId?: string): string
   replaceApprovalUnseen(id: string, d: Record<string, unknown>, requestId: string): void
   approvalAnswers: { sessionId: string; requestId: string; decision: string }[]
-  sessions: Map<string, { pendingApproval: { requestId: string } | null }>
+  heldSessions: Map<string, { pendingApproval: { requestId: string } | null }>
 }
 
 const COMMAND = 'kill -TERM 40321 && rm -rf ./tmp/orphans'
@@ -30,7 +30,7 @@ async function ask(page: Page, id: string, detail: Record<string, unknown>, requ
 const answers = (page: Page) => page.evaluate(() => ((window as any).__mock as Mock).approvalAnswers.slice())
 const focused = (page: Page) => page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
 const hostPending = (page: Page, id: string) =>
-  page.evaluate((sid) => ((window as any).__mock as Mock).sessions.get(sid)?.pendingApproval?.requestId ?? null, id)
+  page.evaluate((sid) => ((window as any).__mock as Mock).heldSessions.get(sid)?.pendingApproval?.requestId ?? null, id)
 
 async function openInbox(page: Page) {
   await page.setViewportSize({ width: 800, height: 720 })

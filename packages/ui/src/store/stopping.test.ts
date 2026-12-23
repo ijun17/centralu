@@ -15,7 +15,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0))
 
 async function working(id: string) {
   const mock = new MockPlatform()
-  mock.sessions.set(id, info(id))
+  mock.heldSessions.set(id, info(id))
   await useStore.getState().attach(mock)
   mock.agents.interrupt = async () => {}
   mock.emit({ type: 'state_change', sessionId: id, state: 'working' } as NormalizedEvent)

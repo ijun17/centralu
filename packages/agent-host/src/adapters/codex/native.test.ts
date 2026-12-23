@@ -4,6 +4,7 @@ import { join, posix, win32 } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CodexClient } from './client.js'
 import { codexLaunch } from './native.js'
+import { eventually } from '../../../../../tooling/test-timing.js'
 
 const NPM_ROOT = '/opt/homebrew/lib/node_modules/@openai/codex'
 const NESTED = `${NPM_ROOT}/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex`
@@ -135,7 +136,7 @@ describe.skipIf(!triple)('a Codex client on an npm install', () => {
 
     const client = new CodexClient({ onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }, { command: join(dir, 'bin', 'codex'), cwd: dir })
     const mark = join(dir, 'ran-native')
-    for (let i = 0; i < 200 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 20))
+    await eventually(() => existsSync(mark) && readFileSync(mark, 'utf8') !== '')
     await client.dispose()
     expect(readFileSync(mark, 'utf8').trim()).toBe(`app-server 1 ${root}`)
     expect(existsSync(join(dir, 'ran-wrapper'))).toBe(false)

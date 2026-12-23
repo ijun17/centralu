@@ -29,6 +29,10 @@ export function isAssistantRow(m: Pick<SessionInfo, 'kind' | 'projectId'>): bool
   return isAssistantKind(m.kind) && !m.projectId
 }
 
+export function holdsConversation(m: Pick<SessionInfo, 'externalId' | 'importedFrom'>, externalId: string): boolean {
+  return m.externalId === externalId || m.importedFrom === externalId
+}
+
 export const freshStartKey = (sessionId: string) => `fresh_start:${sessionId}`
 
 export const ASSISTANT_NOTE_SEAT = 'assistant'

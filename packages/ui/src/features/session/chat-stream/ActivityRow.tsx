@@ -71,7 +71,6 @@ export function ActivityRow({ sessionId, activity }: { sessionId: string; activi
           </span>
         )}
         <Button
-          variant="subtle"
           size="sm"
           className={`${line ? '' : 'ml-auto '}shrink-0`}
           onClick={() => void interrupt(sessionId)}

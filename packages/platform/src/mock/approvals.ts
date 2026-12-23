@@ -1,6 +1,6 @@
-import type { ApprovalDecision, ApprovalDetail, ApprovalScope, QuestionAnswer } from '@cc/protocol/client'
+import type { ApprovalDecision, ApprovalDetail, ApprovalScope } from '@cc/protocol/client'
 import { alwaysAllowKey } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
 import type { Emit } from './event-bus.js'
@@ -11,14 +11,8 @@ export class ApprovalsMock {
   readonly approvalAnswers: { sessionId: string; requestId: string; decision: ApprovalDecision }[] = []
   readonly approvalScopes: (ApprovalScope | null)[] = []
   private readonly answered = new Map<string, string>()
-  readonly agents: Pick<AgentPort, 'respondApproval' | 'answerQuestion'> = {
-    respondApproval: async (
-      sessionId: string,
-      requestId: string,
-      decision: ApprovalDecision,
-      scope?: ApprovalScope,
-      matcher?: string,
-    ) => {
+  readonly agents: Pick<HostCalls['agents'], 'respondApproval' | 'answerQuestion'> = {
+    respondApproval: async ({ sessionId, requestId, decision, scope, matcher }) => {
       const held = this.store.sessions.get(sessionId)
       const pending = held?.pendingApproval?.requestId === requestId ? held.pendingApproval : null
       if (held && !pending && this.answered.get(requestId) === sessionId) return
@@ -50,7 +44,7 @@ export class ApprovalsMock {
         this.emit({ type: 'turn_complete', sessionId })
       }
     },
-    answerQuestion: async (sessionId: string, requestId: string, answers: QuestionAnswer[]) => {
+    answerQuestion: async ({ sessionId, requestId, answers }) => {
       this.emit({ type: 'question_resolved', sessionId, requestId })
       this.emit({
         type: 'message_delta',

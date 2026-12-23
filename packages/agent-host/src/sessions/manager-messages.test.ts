@@ -103,7 +103,7 @@ describe('approvals, read state, and messages', () => {
   })
 
   it('keeps nothing per session for a turn that ended or a session deleted mid-turn (#392)', async () => {
-    const internals = { pendingCommits: mgr.events['pendingCommits'], restartPolicy: mgr.parts.restartPolicy }
+    const internals = { pendingCommits: mgr.events['pendingCommits'], restartPolicy: mgr.restartPolicy }
     const p = await addProject()
     const ended = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: ended.id, text: 'commit it' })

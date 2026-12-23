@@ -10,6 +10,13 @@ export type SegmentedOption<T extends string> = {
 }
 
 const SIZE = { sm: 'px-2 py-0.5 text-xs', md: 'px-2.5 py-1 text-sm' } as const
+const LOOK = {
+  apart: {
+    on: 'border-ink-muted bg-surface-hover/40 text-ink',
+    off: 'border-line text-ink-muted enabled:hover:border-line-strong enabled:hover:text-ink disabled:opacity-50',
+  },
+  joined: { on: 'bg-surface-hover text-ink', off: 'text-ink-faint enabled:hover:text-ink-muted disabled:opacity-50' },
+} as const
 export const SEGMENTED_SIZES = ['sm', 'md'] as const satisfies readonly (keyof typeof SIZE)[]
 export const SEGMENTED_LAYOUTS = ['row', 'column', 'wrap'] as const
 
@@ -43,6 +50,7 @@ export function Segmented<T extends string>({
   onChange,
   size = 'md',
   layout = 'row',
+  joined = false,
   className = '',
   optionClassName = '',
   testId,
@@ -53,10 +61,12 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void
   size?: (typeof SEGMENTED_SIZES)[number]
   layout?: (typeof SEGMENTED_LAYOUTS)[number]
+  joined?: boolean
   className?: string
   optionClassName?: string
   testId?: string
 }) {
+  const look = joined ? LOOK.joined : LOOK.apart
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const disabled = options.map((o) => !!o.disabled)
   const tabStop = segmentedTabStop(
@@ -76,7 +86,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={`flex ${layout === 'column' ? 'flex-col gap-1' : layout === 'wrap' ? 'flex-wrap gap-1.5' : 'gap-1.5'} ${className}`}
+      className={`flex ${joined ? 'rounded-md border border-line p-px' : layout === 'column' ? 'flex-col gap-1' : layout === 'wrap' ? 'flex-wrap gap-1.5' : 'gap-1.5'} ${className}`}
       data-testid={testId}
     >
       {options.map((o, i) => {
@@ -98,13 +108,9 @@ export function Segmented<T extends string>({
               if (!on) onChange(o.value)
             }}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`rounded-md border transition-colors disabled:cursor-default ${SIZE[size]} ${
-              layout === 'column' ? 'text-left' : layout === 'wrap' ? 'whitespace-nowrap' : ''
-            } ${
-              on
-                ? 'border-ink-muted bg-surface-hover/40 text-ink'
-                : 'border-line text-ink-muted enabled:hover:border-line-strong enabled:hover:text-ink disabled:opacity-50'
-            } ${o.dim ? 'opacity-50' : ''} ${optionClassName}`}
+            className={`transition-colors disabled:cursor-default ${
+              joined ? 'rounded px-1.5 text-2xs leading-body' : `rounded-md border ${SIZE[size]}`
+            } ${layout === 'column' ? 'text-left' : layout === 'wrap' ? 'whitespace-nowrap' : ''} ${on ? look.on : look.off} ${o.dim ? 'opacity-50' : ''} ${optionClassName}`}
           >
             {o.label}
           </button>

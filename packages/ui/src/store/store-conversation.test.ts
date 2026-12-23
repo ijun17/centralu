@@ -9,7 +9,7 @@ beforeEach(resetStore)
 describe('the instant a turn started (issue #23)', () => {
   it('the instant does not move while streaming continues — elapsed time is derived from it', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('ws-s1', sessionInfo('ws-s1'))
+    mock.heldSessions.set('ws-s1', sessionInfo('ws-s1'))
     await useStore.getState().attach(mock)
 
     useStore.getState().dispatchEvent({ sessionId: 'ws-s1', type: 'state_change', state: 'working' })
@@ -23,7 +23,7 @@ describe('the instant a turn started (issue #23)', () => {
 
   it('the instant is released once a turn ends — the next turn must never inherit someone else\'s start', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('ws-s2', sessionInfo('ws-s2'))
+    mock.heldSessions.set('ws-s2', sessionInfo('ws-s2'))
     await useStore.getState().attach(mock)
 
     useStore.getState().dispatchEvent({ sessionId: 'ws-s2', type: 'state_change', state: 'working' })
@@ -36,7 +36,7 @@ describe('the instant a turn started (issue #23)', () => {
 
   it('a session that was already running before the app was opened also gets an instant stamped — with none, the screen has nothing to count from', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('ws-s3', sessionInfo('ws-s3', { state: 'working' }))
+    mock.heldSessions.set('ws-s3', sessionInfo('ws-s3', { state: 'working' }))
 
     await useStore.getState().attach(mock)
 
@@ -148,7 +148,7 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
   it('live: the parent\'s result to the parent\'s card, the agent\'s steps to the agent\'s card', async () => {
     const s = 'cid-live'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     const send = (e: object) => useStore.getState().dispatchEvent({ sessionId: s, ...e } as NormalizedEvent)
 
@@ -172,7 +172,7 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
   it('a message the parent writes while its tools run is one bubble live and read back (#2657)', async () => {
     const s = 'cid-interleaved'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     const say = (text: string) => ({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' }) as NormalizedEvent
     mock.emit(say('Checking'))
@@ -183,8 +183,8 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
     const drawn = (items: ChatItem[]) => items.map((i) => (i.kind === 'tool' ? i.tool : `${i.kind}: ${(i as { text: string }).text}`))
     const live = drawn(useStore.getState().chat[s] ?? [])
     expect(live).toEqual(['assistant: Checking the tree, then the tests.', 'Bash'])
-    expect(drawn(messagesToChat(mock.messages.get(s) ?? []))).toEqual(live)
-    expect(mock.sessions.get(s)!.lastSeq).toBe(3)
+    expect(drawn(messagesToChat(mock.heldMessages.get(s) ?? []))).toEqual(live)
+    expect(mock.heldSessions.get(s)!.lastSeq).toBe(3)
   })
 
   it('restoration: finds its own pair even when the stored order differs from the call order', () => {
@@ -222,7 +222,7 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
 
   const setup = async (s: string) => {
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     mock.emit({ sessionId: s, type: 'tool_call', callId: AGENT, summary: { tool: 'Agent', title: 'Research', paths: [] } } as NormalizedEvent)
     return mock
@@ -276,7 +276,7 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
   it('a closed card lets go of its steps when its conversation is cut back to the window, and reads them again when opened (#392)', async () => {
     const s = 'sub-trim'
     const mock = await setup(s)
-    mock.sessions.set('sub-other', sessionInfo('sub-other'))
+    mock.heldSessions.set('sub-other', sessionInfo('sub-other'))
     await useStore.getState().attach(mock)
     mock.emit(grep(s))
     useStore.getState().focusSession(s)
@@ -301,7 +301,7 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
   it('so does a closed card of a session that is not on screen, when the off-screen trim cuts it (#392)', async () => {
     const s = 'sub-offscreen'
     const mock = await setup(s)
-    mock.sessions.set('sub-seen', sessionInfo('sub-seen'))
+    mock.heldSessions.set('sub-seen', sessionInfo('sub-seen'))
     await useStore.getState().attach(mock)
     mock.emit(grep(s))
     useStore.getState().toggleSubagentSteps(s, AGENT)
@@ -354,7 +354,7 @@ describe('a failed turn reaches the screen (#107)', () => {
 
   it('the error stands as one line in the transcript, and the session does not pretend to be idle', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('err-1', sessionInfo('err-1'))
+    mock.heldSessions.set('err-1', sessionInfo('err-1'))
     await useStore.getState().attach(mock)
 
     mock.emit(boom('err-1', "The 'opus[1m]' model is not supported"))
@@ -405,7 +405,7 @@ describe('a model the provider refused (#1369)', () => {
 
   it("stands as a line of the tool's words alone, live: the note offers another model (#2360)", async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('mr-1', sessionInfo('mr-1'))
+    mock.heldSessions.set('mr-1', sessionInfo('mr-1'))
     await useStore.getState().attach(mock)
 
     mock.emit(refused('mr-1'))
@@ -488,8 +488,8 @@ describe('neighboring replies are split by stored number (#77)', () => {
 
   async function opened(id: string) {
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id))
-    mock.messages.set(id, [ask(id, 1, 'question'), reply(id, 2, 'reply'), ask(id, 3, 'Run the review'), reply(id, 4, 'Six reviews started.')])
+    mock.heldSessions.set(id, sessionInfo(id))
+    mock.heldMessages.set(id, [ask(id, 1, 'question'), reply(id, 2, 'reply'), ask(id, 3, 'Run the review'), reply(id, 4, 'Six reviews started.')])
     await useStore.getState().attach(mock)
     useStore.getState().focusSession(id)
     await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())
@@ -534,14 +534,14 @@ describe('neighboring replies are split by stored number (#77)', () => {
   it('neighboring replies stay separate even after merging the history page with the live tail (mergePage)', async () => {
     const id = 's77-d'
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id))
-    mock.messages.set(id, [ask(id, 1, 'Run the review'), reply(id, 2, 'One review is still running.'), reply(id, 3, 'All six reviews are in.')])
+    mock.heldSessions.set(id, sessionInfo(id))
+    mock.heldMessages.set(id, [ask(id, 1, 'Run the review'), reply(id, 2, 'One review is still running.'), reply(id, 3, 'All six reviews are in.')])
     await useStore.getState().attach(mock)
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const real = mock.agents.loadMessages.bind(mock.agents)
-    mock.agents.loadMessages = async (...args: Parameters<typeof real>) => {
+    const real = mock.messages.load.bind(mock.messages)
+    mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = real(...args)
       await gate
       return page
@@ -550,7 +550,7 @@ describe('neighboring replies are split by stored number (#77)', () => {
     mock.emit(delta(id, 'Here is the summary.'))
     release()
     await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())
-    mock.agents.loadMessages = real
+    mock.messages.load = real
     mock.emit({ type: 'turn_complete', sessionId: id } as never)
     mock.emit(delta(id, 'Anything else?'))
 
@@ -570,7 +570,7 @@ describe('a conversation item\'s identity — only a changed row becomes a new o
   it('a streaming chunk only creates a new object for the last row', async () => {
     const s = 'ident-s1'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     useStore.getState().dispatchEvent({ type: 'user_message', sessionId: s, seq: 1, text: 'question' } as NormalizedEvent)
     useStore.getState().dispatchEvent(delta(s, 'reply '))
@@ -587,7 +587,7 @@ describe('a conversation item\'s identity — only a changed row becomes a new o
   it('a tool result only creates a new object for that tool row — messages that came after it are untouched', async () => {
     const s = 'ident-s2'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     useStore.getState().dispatchEvent({
       type: 'tool_call', sessionId: s, callId: 'c1',
@@ -613,9 +613,9 @@ describe('one send is one row when the host labels it as a script’s (#2469)', 
   it('the echo before the answer takes the bubble’s place with the host’s label', async () => {
     const id = 'ls-before'
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id))
+    mock.heldSessions.set(id, sessionInfo(id))
     await useStore.getState().attach(mock)
-    mock.agents.send = async (sessionId, text) => {
+    mock.agents.send = async ({ sessionId, text }) => {
       useStore.getState().dispatchEvent({ type: 'user_message', sessionId, seq: 7, text, fromScript: asScript })
     }
 
@@ -629,7 +629,7 @@ describe('one send is one row when the host labels it as a script’s (#2469)', 
   it('the echo after the answer does the same, and the next send is a row of its own', async () => {
     const id = 'ls-after'
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id))
+    mock.heldSessions.set(id, sessionInfo(id))
     await useStore.getState().attach(mock)
     mock.agents.send = async () => {}
 
@@ -650,9 +650,9 @@ describe('restoring written text after a send failure', () => {
   it('a failure returns the sentence to the composer', async () => {
     const s = 'sf-s1'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
-    mock.sessions.delete(s)
+    mock.heldSessions.delete(s)
 
     await useStore.getState().send(s, 'a sentence that must not be lost')
 
@@ -664,9 +664,9 @@ describe('restoring written text after a send failure', () => {
   it('text written while waiting for the failure is not overwritten — the failed message is prepended in front of it', async () => {
     const s = 'sf-s2'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
-    mock.sessions.delete(s)
+    mock.heldSessions.delete(s)
 
     const inFlight = useStore.getState().send(s, 'the sentence sent first')
     useStore.getState().setDraft(s, { text: 'the sentence written meanwhile', attachments: [] })
@@ -678,7 +678,7 @@ describe('restoring written text after a send failure', () => {
   it('a success leaves the composer untouched', async () => {
     const s = 'sf-s3'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
 
     await useStore.getState().send(s, 'a sentence that goes through')
@@ -695,7 +695,7 @@ describe('messages a Stop left undelivered', () => {
   it('go into an empty composer as they are, and the session rests in waiting_input', async () => {
     const s = 'ud-s1'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     useStore.getState().dispatchEvent({ sessionId: s, type: 'state_change', state: 'working' })
 
@@ -709,7 +709,7 @@ describe('messages a Stop left undelivered', () => {
   it('go after what the person has written, after a blank line', async () => {
     const s = 'ud-s2'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
     useStore.getState().setDraft(s, { text: 'already typing', attachments: [] })
 
@@ -721,7 +721,7 @@ describe('messages a Stop left undelivered', () => {
   it('take only the person’s words: a drop with none of theirs, or an empty one, adds nothing to what came back', async () => {
     const s = 'ud-s3'
     const mock = new MockPlatform()
-    mock.sessions.set(s, sessionInfo(s))
+    mock.heldSessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
 
     useStore.getState().dispatchEvent(dropped(s, ['', 'mine']))
@@ -755,7 +755,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const second = useStore.getState().respondApproval(id, 'r1', 'deny')
     finish.forEach((f) => f())
     await Promise.all([first, second])
-    expect(spy.mock.calls.map((c) => c[2])).toEqual(['allow'])
+    expect(spy.mock.calls.map(([answer]) => answer.decision)).toEqual(['allow'])
   })
 
   it('an answer in flight in one session does not swallow the same request id in another', async () => {
@@ -772,7 +772,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const second = useStore.getState().respondApproval(other.id, 'r1', 'deny')
     finish.forEach((f) => f())
     await Promise.all([first, second])
-    expect(spy.mock.calls.map((c) => [c[0], c[2]])).toEqual([[id, 'allow'], [other.id, 'deny']])
+    expect(spy.mock.calls.map(([answer]) => [answer.sessionId, answer.decision])).toEqual([[id, 'allow'], [other.id, 'deny']])
   })
 
   it('nothing is sent for a request whose card is already dismissed', async () => {
@@ -811,7 +811,7 @@ describe('an open question and the composer (#174)', () => {
 
   async function withQuestions(...open: ReturnType<typeof q>[]) {
     const mock = new MockPlatform()
-    mock.sessions.set('q174', sessionInfo('q174', { state: 'waiting_approval', pendingQuestions: open as never }))
+    mock.heldSessions.set('q174', sessionInfo('q174', { state: 'waiting_approval', pendingQuestions: open as never }))
     await useStore.getState().attach(mock)
     const sent = vi.spyOn(mock.agents, 'send')
     const answered = vi.spyOn(mock.agents, 'answerQuestion')
@@ -839,7 +839,7 @@ describe('a failed send returns what was written (#180)', () => {
   it('text sent as an answer to a question comes back to the composer if it never lands', async () => {
     const mock = new MockPlatform()
     const open = [{ requestId: 'r1', questions: [{ question: 'Which DB?', header: 'DB', options: [{ label: 'pg', description: '' }], multiSelect: false }] }]
-    mock.sessions.set('a180', sessionInfo('a180', { state: 'waiting_approval', pendingQuestions: open as never }))
+    mock.heldSessions.set('a180', sessionInfo('a180', { state: 'waiting_approval', pendingQuestions: open as never }))
     await useStore.getState().attach(mock)
     useStore.getState().setDraft('a180', { text: 'typed after', attachments: [] })
     vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(
@@ -853,7 +853,7 @@ describe('a failed send returns what was written (#180)', () => {
   it('text sent as an answer stays sent when the call outlives its budget, and says it is still being sent (#2944)', async () => {
     const mock = new MockPlatform()
     const open = [{ requestId: 'r1', questions: [{ question: 'Which DB?', header: 'DB', options: [{ label: 'pg', description: '' }], multiSelect: false }] }]
-    mock.sessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open }))
+    mock.heldSessions.set('a2944', sessionInfo('a2944', { state: 'waiting_approval', pendingQuestions: open }))
     await useStore.getState().attach(mock)
     useStore.getState().setDraft('a2944', { text: 'typed after', attachments: [] })
     vi.spyOn(mock.agents, 'answerQuestion').mockRejectedValueOnce(Object.assign(new Error('RPC timed out: agents.answerQuestion'), { code: 'timeout', sent: true }))
@@ -880,7 +880,7 @@ describe('a failed send returns what was written (#180)', () => {
   it('never claims the first question went out if the Assistant failed to be born', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    vi.spyOn(mock.agents, 'assistant').mockRejectedValueOnce(new Error('no tool'))
+    vi.spyOn(mock.assistant, 'get').mockRejectedValueOnce(new Error('no tool'))
     expect(await useStore.getState().askAssistant('first question')).toBe(false)
     expect(useStore.getState().toast).toBe('Could not start the Assistant: no tool')
   })
@@ -889,7 +889,7 @@ describe('a failed send returns what was written (#180)', () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/wm180')
     await useStore.getState().attach(mock)
-    vi.spyOn(mock.projects, 'setWorktreeTrunk').mockRejectedValueOnce(new Error('not a git repository'))
+    vi.spyOn(mock.worktrees, 'setTrunk').mockRejectedValueOnce(new Error('not a git repository'))
     await expect(useStore.getState().setWorktreeTrunk(proj.id, 'main')).rejects.toThrow('Could not set the trunk: not a git repository')
     await useStore.getState().setWorktreeTrunk(proj.id, 'develop')
     expect(useStore.getState().projects[proj.id]?.worktreeManager?.baseBranch).toBe('develop')
@@ -897,12 +897,12 @@ describe('a failed send returns what was written (#180)', () => {
 
   it('counts an attachment while it is uploading — the composer refuses to send during that time', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u180', sessionInfo('u180'))
+    mock.heldSessions.set('u180', sessionInfo('u180'))
     await useStore.getState().attach(mock)
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    const save = mock.agents.saveAttachment.bind(mock.agents)
-    vi.spyOn(mock.agents, 'saveAttachment').mockImplementationOnce(async (...a) => {
+    const save = mock.attachments.save.bind(mock.attachments)
+    vi.spyOn(mock.attachments, 'save').mockImplementationOnce(async (...a) => {
       await gate
       return save(...a)
     })
@@ -918,8 +918,8 @@ describe('a failed send returns what was written (#180)', () => {
 describe('composerFocusFor (#528)', () => {
   it('is kept while the session asked for is shown, and withdrawn when another one is', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('cf-a', sessionInfo('cf-a'))
-    mock.sessions.set('cf-b', sessionInfo('cf-b'))
+    mock.heldSessions.set('cf-a', sessionInfo('cf-a'))
+    mock.heldSessions.set('cf-b', sessionInfo('cf-b'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('cf-a')
     useStore.getState().askComposerFocus('cf-a')

@@ -28,6 +28,19 @@ describe('ui layer boundary', () => {
     expect(msgs.length).toBeGreaterThan(0)
   })
 
+  it('a session state worked out in the UI or an app is an error; whether it is working is not (#2953)', async () => {
+    for (const file of ['packages/ui/src/x.tsx', 'apps/desktop/src/x.tsx']) {
+      expect(ruleIds(await lint(file, `export const a = (s: { state: string }) => s.state === 'error'`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export const a = (s?: { state: string }) => s?.state !== 'limited'`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export const a = (s: { state: string }) => 'error' === s.state`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export const a = (s?: { state: string }) => 'limited' !== s?.state`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export function a(s: { state: string }) { switch (s.state) { case 'idle': return 1; case 'working': return 2 } }`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export function a(s?: { state: string }) { switch (s?.state) { case 'error': return 1 } }`))).toEqual(['no-restricted-syntax'])
+      expect(await lint(file, `export const a = (s: { state: string }) => s.state === 'working' || 'working' === s.state`)).toEqual([])
+      expect(await lint(file, `export function a(s: { state: string }) { switch (s.state) { case 'working': return 1 } }`)).toEqual([])
+    }
+  })
+
   it('rejects importing @tauri-apps', async () => {
     const msgs = await lint('packages/ui/src/x.tsx', `import { invoke } from '@tauri-apps/api/core'\nexport const a = invoke`)
     expect(ruleIds(msgs)).toContain('no-restricted-imports')

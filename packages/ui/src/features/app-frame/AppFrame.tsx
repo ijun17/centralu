@@ -4,11 +4,11 @@ import type { AppBridge, McpUiHostContext, McpUiStyles, McpUiTheme } from '@mode
 import { errorMessage, APP_DRAG_NOTIFICATION, APP_VERSION, type AppId } from '@cc/protocol/client'
 import type { AppToolResult, AppViewFrame } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.js'
-import { Button } from '../../components/Button.jsx'
 import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
+import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type AppFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
 
@@ -168,7 +168,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
     void (async () => {
       const [{ AppBridge, PostMessageTransport }, frame] = await Promise.all([
         import('@modelcontextprotocol/ext-apps/app-bridge'),
-        known ?? viewReconnect(platform, () => platform.apps.viewFrame(appId, instanceId, { projectId, hostOrigin: window.location.origin }), () => { if (!cancelled) setPhase('reconnecting') }),
+        known ?? viewReconnect(platform, () => platform.apps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => { if (!cancelled) setPhase('reconnecting') }),
       ])
       if (cancelled) return
       bridge = new AppBridge(
@@ -190,12 +190,12 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
       bridge.oncalltool = async (params) => {
         const stop = keepAlive(live, params._meta?.progressToken, beats.current)
         try {
-          return (await platform.apps.callTool(appId, params.name, params.arguments ?? {}, from)) as never
+          return (await platform.appViews.callTool(appId, params.name, params.arguments ?? {}, from)) as never
         } finally {
           stop()
         }
       }
-      bridge.onreadresource = async (params) => (await platform.apps.readResource(appId, params.uri, from)) as never
+      bridge.onreadresource = async (params) => (await platform.apps.readResource({ appId, uri: params.uri, ...from })) as never
       bridge.onopenlink = async ({ url }) => {
         if (typeof url !== 'string' || !OPENABLE.test(url)) return { isError: true }
         if (!(await askToOpen(url))) return { isError: true }
@@ -264,7 +264,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
     resyncsSeen.current = hostResyncs
     const loaded = loadedUrl.current
     if (loaded === null || refreshing.current?.url === loaded) return
-    const request = viewReconnect(platform, () => platform.apps.viewFrame(appId, instanceId, { projectId, hostOrigin: window.location.origin }), () => {
+    const request = viewReconnect(platform, () => platform.apps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => {
       if (loadedUrl.current === loaded) setPhase('reconnecting')
     }).then(
       (frame) => {
@@ -402,22 +402,19 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
         }}
       />
       {linkAsk && (
-        <div className="mt-1 flex items-center gap-2 rounded-md border border-line bg-surface-raised px-3 py-2 text-sm text-ink" data-testid="app-frame-link-ask">
-          <span className="min-w-0 flex-1 truncate">
-            This app wants to open <span className="readout text-ink-muted">{linkAsk.url}</span>
-          </span>
-          <Button variant="secondary" data-testid="app-frame-link-open" onClick={() => settleLink(true)}>
-            Open
-          </Button>
-          <button
-            type="button"
-            className="rounded-md px-2 py-0.5 text-ink-muted hover:bg-surface-hover"
-            data-testid="app-frame-link-cancel"
-            onClick={() => settleLink(false)}
-          >
-            Cancel
-          </button>
-        </div>
+        <InlineConfirm
+          text={
+            <>
+              This app wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
+            </>
+          }
+          yesLabel="Open"
+          onYes={() => settleLink(true)}
+          onNo={() => settleLink(false)}
+          testId="app-frame-link-ask"
+          yesTestId="app-frame-link-open"
+          noTestId="app-frame-link-cancel"
+        />
       )}
     </div>
   )

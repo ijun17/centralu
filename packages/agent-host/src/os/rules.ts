@@ -124,7 +124,7 @@ function withoutVerbatimPrefix(full: string): string {
   const prefix = /^\\\\\?\\/.exec(full)
   if (!prefix) return full
   const unc = /^\\\\\?\\UNC\\/i.exec(full)
-  if (unc) return win32.resolve(`\\\\${full.slice(unc[0].length)}`)
+  if (unc) return /\\[^\\]/.test(full.slice(unc[0].length)) ? win32.resolve(`\\\\${full.slice(unc[0].length)}`) : full
   const plain = full.slice(prefix[0].length)
   return /^[A-Za-z]:(\\|$)/.test(plain) ? win32.resolve(plain.length === 2 ? `${plain}\\` : plain) : full
 }
@@ -152,6 +152,11 @@ export function isInside(root: string, candidate: string, family: OsFamily, cwd?
 export function expandHome(path: string, home: string, family: OsFamily): string | null {
   if (path === '~') return home
   return (family === 'windows' ? /^~[\\/]/ : /^~\//).test(path) ? pathRules(family).join(home, path.slice(2)) : null
+}
+
+export function tildePath(path: string, home: string, family: OsFamily): string {
+  const p = pathRules(family)
+  return home !== '' && p.isAbsolute(path) && isInside(home, path, family) ? p.join('~', p.relative(home, path)) : path
 }
 
 export function retarget(

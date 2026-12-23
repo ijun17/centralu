@@ -131,7 +131,7 @@ describe('guard/ui-type-scale', () => {
     const code = "const c = 'leading-[18px]'"
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', code, 'ui-type-scale')).toEqual([])
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', "const c = 'leading-[19px]'", 'ui-type-scale')).toEqual([1, 1])
-    expect(await lines('packages/ui/src/features/git/GitPanel.tsx', code, 'ui-type-scale')).toEqual([1, 1])
+    expect(await lines('packages/ui/src/features/git/DiffView.tsx', code, 'ui-type-scale')).toEqual([1, 1])
   })
   it('reads the three roots a screen is drawn from, not their tests', async () => {
     const code = "const c = 'text-[9px]'"
@@ -271,6 +271,18 @@ describe('guard/git-start', () => {
   })
 })
 
+describe('guard/agent-start', () => {
+  it('reports a start of an agent process anywhere in the host but its one place, and a second one there', async () => {
+    const code = 'adapter.createSession(opts, sink)'
+    expect(await lines('packages/agent-host/src/sessions/x.ts', code, 'agent-start')).toEqual([1])
+    expect(await lines('packages/agent-host/src/sessions/x.ts', 'how.adapter.createSession(opts, sink)', 'agent-start')).toEqual([1])
+    const own = 'packages/agent-host/src/sessions/session-start.ts'
+    expect(await lines(own, code, 'agent-start')).toEqual([])
+    expect(await lines(own, code + NL + code, 'agent-start')).toEqual([1, 2])
+    await quiet('packages/agent-host/src/sessions/x.ts', 'agent-start', 'this.host.createSession(params)', code)
+  })
+})
+
 describe('guard/repo-programs', () => {
   const file = 'packages/agent-host/src/sessions/x.ts'
   it.each([
@@ -401,16 +413,27 @@ describe('guard/one-path-rule', () => {
     ['function expandHome() {}' + NL + 'export { expandHome }'],
     ["if (p.startsWith('~/')) p = home"],
     ['const home = /^~(?=$|[/])/.test(p)'],
+    ['export function isInside(root: string, p: string) { return p > root }'],
+    ['if (p.startsWith(root + sep)) note()'],
+    ['if (p.startsWith(root + path.sep)) note()'],
+    ['if (p.startsWith(`${root}${sep}`)) note()'],
+    ['if (p.startsWith(root.endsWith(sep) ? root : root + sep)) note()'],
+    ["if (relative(root, p).startsWith('..')) note()"],
+    ['if (!rel.startsWith(`..${sep}`)) note()'],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'one-path-rule')).length).toBeGreaterThan(0)
   })
-  it.each([["if (p.startsWith('~')) note()"], ['function pathKey(p: string) { return p }'], ["import { pathKey } from '../os/rules.js'"], ['const r = /~$/']])('does not report %s', async (code) => {
+  it.each(['scripts/x.mjs', 'packages/agent-host/scripts/x.mjs', 'e2e/fixtures/x.ts', 'packages/agent-host/src/x.test-helpers.ts', '.centralu/apps/project-board/x.mjs'])('reads %s too', async (path) => {
+    expect(await lines(path, 'if (p.startsWith(root + sep)) note()', 'one-path-rule')).toEqual([1])
+  })
+  it.each([["if (p.startsWith('~')) note()"], ['if (p.startsWith(sep)) note()'], ['if (p.startsWith(a + b)) note()'], ["if (n.startsWith('.')) note()"], ['function pathKey(p: string) { return p }'], ["import { pathKey } from '../os/rules.js'"], ['const r = /~$/']])('does not report %s', async (code) => {
     await quiet(file, 'one-path-rule', code, "p.startsWith('~/')")
   })
   it('lets os/rules.ts and tests through', async () => {
     const code = 'export function pathKey(p: string) { return p }'
     expect(await lines('packages/agent-host/src/os/rules.ts', code, 'one-path-rule')).toEqual([])
     expect(await lines('packages/agent-host/src/os/x.test.ts', code, 'one-path-rule')).toEqual([])
+    expect(await lines('scripts/relative-inside.mjs', 'rel.startsWith(`..${sep}`)', 'one-path-rule')).toEqual([])
   })
 })
 
@@ -601,6 +624,21 @@ describe('guard/rpc-declarations', () => {
   })
 })
 
+describe('guard/one-call-to-the-host (#2953)', () => {
+  const file = 'packages/platform/src/web/index.ts'
+  it.each([["rpc.call('git.status', { projectId })"], ["this.rpc.call('git.status', {})"], ['rpc.call(`git.status`, {})'], ["rpc?.call('git.status', {})"]])('reports %s', async (code) => {
+    expect(await lines(file, code, 'one-call-to-the-host')).toEqual([1])
+  })
+  it.each([['platform.git.status({ projectId })'], ['rpc.call(method, params)'], ["fn.call('a word')"], ["call('git.status', {})"]])('does not report %s', async (code) => {
+    await quiet(file, 'one-call-to-the-host', code, "rpc.call('git.status', {})")
+  })
+  it('lets the app views and the desktop files send their own, and no other file of the platform package', async () => {
+    const files = ['web/app-views.ts', 'web/desktop-files.ts', 'web/host-calls.ts', 'tauri/index.ts', 'mock/index.ts']
+    const found = await Promise.all(files.map(async (f) => [f, await lines(`packages/platform/src/${f}`, "rpc.call('git.status', {})", 'one-call-to-the-host')] as const))
+    expect(Object.fromEntries(found)).toEqual({ 'web/app-views.ts': [], 'web/desktop-files.ts': [], 'web/host-calls.ts': [1], 'tauri/index.ts': [1], 'mock/index.ts': [1] })
+  })
+})
+
 describe('guard/import-boundary, the UI protocol entry (#1648)', () => {
   const POSITIVE = "import { a } from '@cc/protocol'"
   it.each(['packages/ui/src/x.tsx', 'packages/platform/src/web/x.ts', 'packages/platform/src/mock/x.ts', 'packages/core/src/x.ts', 'apps/web/src/x.tsx'])('reports the whole protocol in %s', async (file) => {
@@ -686,29 +724,89 @@ describe('guard/no-tool-names', () => {
 })
 
 describe('guard/no-sleeps', () => {
-  const file = 'packages/agent-host/src/adapters/frames/x.test.ts'
-  it.each([['setTimeout(() => {}, 10)'], ['await sleep(10)'], ['await delay(5)'], ['await page.waitForTimeout(5)'], ['vi.advanceTimersByTime(100)'], ['await vi.advanceTimersToNextTimerAsync()'], ['globalThis.setTimeout(f, 1)'], ["await page['waitForTimeout'](5)"], ['await page[`waitForTimeout`](5)']])('reports %s', async (code) => {
+  const file = 'packages/agent-host/src/x.test.ts'
+  it.each([
+    ['await new Promise((r) => setTimeout(r, 50))'],
+    ['const settle = (ms) => new Promise((r) => setTimeout(r, ms))'],
+    ['await new Promise((done) => setTimeout(() => done(), 50))'],
+    ['await new Promise((r) => { setTimeout(r, 50) })'],
+    ['await new Promise((r) => void setTimeout(r, 50))'],
+    ['await new Promise((r) => setTimeout(() => { r() }, 50))'],
+    ['await new Promise((r) => setTimeout(function () { r() }, 50))'],
+    ['await setTimeout(50)'],
+    ['await sleep(10)'],
+    ['await delay(5)'],
+    ['await page.waitForTimeout(5)'],
+    ["await page['waitForTimeout'](5)"],
+    ['await page[`waitForTimeout`](5)'],
+  ])('reports %s', async (code) => {
     expect((await lines(file, code, 'no-sleeps')).length).toBeGreaterThan(0)
   })
-  it.each([['// setTimeout(f, 1) is what waiting for time looks like'], ["const s = 'sleep(1)'"], ['await vi.waitFor(() => ok)'], ['clearTimeout(t)'], ['const sleepy = 1']])('does not report %s', async (code) => {
+  it.each([
+    ['await new Promise((r) => setTimeout(r, 0))'],
+    ['await new Promise((r) => setTimeout(r))'],
+    ['await new Promise((r) => setTimeout(() => { socket.send(1); r() }, 50))'],
+    ['const answer = () => setTimeout(() => socket.send(1), 50)'],
+    ["await Promise.race([gone, new Promise((_, no) => setTimeout(() => no(new Error('late')), 50))])"],
+    ['await quietFor(50)'],
+    ['await eventually(() => ok)'],
+    ['test.setTimeout(60_000)'],
+    ['vi.advanceTimersByTime(100)'],
+    ["const s = 'sleep(1)'"],
+    ['const sleepy = 1'],
+  ])('does not report %s', async (code) => {
     await quiet(file, 'no-sleeps', code, 'await sleep(1)')
   })
-  it('reads the frame-replayed adapters tests only', async () => {
-    const code = 'await sleep(1)'
-    const found = Object.fromEntries(
-      await Promise.all(
-        ['packages/agent-host/src/adapters/acp/x.test.ts', 'packages/agent-host/src/adapters/grok/x.test.ts', 'packages/agent-host/src/adapters/codex/x.test.ts', 'packages/agent-host/src/adapters/acp/sub/x.test.ts', 'packages/agent-host/src/adapters/frames/x.ts'].map(
-          async (f) => [f, await lines(f, code, 'no-sleeps')] as const,
-        ),
-      ),
-    )
-    expect(found).toEqual({
-      'packages/agent-host/src/adapters/acp/x.test.ts': [1],
-      'packages/agent-host/src/adapters/grok/x.test.ts': [1],
-      'packages/agent-host/src/adapters/codex/x.test.ts': [],
-      'packages/agent-host/src/adapters/acp/sub/x.test.ts': [],
-      'packages/agent-host/src/adapters/frames/x.ts': [],
-    })
+
+  const framed = 'packages/agent-host/src/adapters/frames/x.test.ts'
+  it.each([['setTimeout(() => {}, 10)'], ['vi.advanceTimersByTime(100)'], ['await vi.advanceTimersToNextTimerAsync()'], ['globalThis.setTimeout(f, 1)'], ['await sleep(10)']])('reports %s in the frame-replayed adapters tests, which use no timer at all', async (code) => {
+    expect((await lines(framed, code, 'no-sleeps')).length).toBeGreaterThan(0)
+  })
+  it.each([['// setTimeout(f, 1) is what waiting for time looks like'], ['await vi.waitFor(() => ok)'], ['clearTimeout(t)']])('does not report %s there', async (code) => {
+    await quiet(framed, 'no-sleeps', code, 'await sleep(1)')
+  })
+
+  it('reads tests, their helpers and e2e, not the product, the measurements of time or the file that owns the waits', async () => {
+    const reported = async (f: string) => (await lines(f, 'await sleep(1)', 'no-sleeps')).length > 0
+    for (const f of ['packages/ui/src/x.test.tsx', 'tooling/x.test.ts', 'packages/agent-host/src/x.test-helpers.ts', 'packages/agent-host/src/apps/external/test-helpers.ts', 'e2e/x.spec.ts', 'e2e/fixtures/x.ts']) expect(await reported(f), f).toBe(true)
+    for (const f of ['packages/agent-host/src/x.ts', 'e2e/perf-x.spec.ts', 'tooling/test-timing.ts']) expect(await reported(f), f).toBe(false)
+  })
+
+  it('holds the pauses that were there before it, and no more', () => {
+    const counts = Object.values(EXCEPTIONS['no-sleeps']!)
+    expect(counts.every((n) => typeof n === 'number' && n > 0)).toBe(true)
+    expect(counts.reduce<number>((sum, n) => sum + Number(n), 0)).toBeLessThanOrEqual(168)
+  })
+})
+
+describe('guard/one-test-host', () => {
+  const file = 'packages/agent-host/src/x.test.ts'
+  it.each([
+    ["spawn(process.execPath, ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--port', '0'])"],
+    ["cp.spawnSync('node', ['packages/agent-host/src/main.ts'])"],
+    ["fork('../agent-host/src/main.ts')"],
+    ['spawn(process.execPath, [`${ROOT}/packages/agent-host/src/main.ts`])'],
+    ["spawn(process.execPath, [join(ROOT, 'packages', 'agent-host', 'src', 'main.ts')])"],
+    ["const MAIN = join(ROOT, 'packages/agent-host/src/main.ts')" + NL + 'spawn(process.execPath, [MAIN])'],
+    ["const args = ['--import', 'tsx', 'packages/agent-host/src/main.ts']" + NL + 'spawn(process.execPath, [...args, 0])'],
+    ['new Links({ registry })'],
+  ])('reports %s', async (code) => {
+    expect((await lines(file, code, 'one-test-host')).length).toBe(1)
+  })
+  it.each([["startHostProcess({ args: ['--port', '0'] })"], ["readFileSync('packages/agent-host/src/main.ts')"], ["spawn('node', ['e2e/fixtures/linked-host-main.ts'])"], ['hubSide(store).link(deps)']])('does not report %s', async (code) => {
+    await quiet(file, 'one-test-host', code, 'new Links({})')
+  })
+  it('reads which file new URL() and fromSource() name', async () => {
+    const found = async (argument: string) => (await lines(file, `spawn(process.execPath, [${argument}])`, 'one-test-host')).length
+    expect(await found("fileURLToPath(new URL('./main.ts', import.meta.url))")).toBe(1)
+    expect(await found("fileURLToPath(new URL('./other.ts', import.meta.url))")).toBe(0)
+    expect(await found('...fromSource()')).toBe(1)
+    expect(await found("...fromSource('e2e/fixtures/linked-host-main.ts')")).toBe(0)
+  })
+  it('reads tests, their helpers and e2e, and not the host that builds its own links', async () => {
+    const found = async (f: string) => (await lines(f, 'new Links({})', 'one-test-host')).length
+    for (const f of ['e2e/x.spec.ts', 'e2e/fixtures/x.ts', 'tooling/x.test.ts']) expect(await found(f), f).toBe(1)
+    expect(await found('packages/agent-host/src/main.ts')).toBe(0)
   })
 })
 
@@ -845,8 +943,12 @@ describe('the guard rules as a set', () => {
     let count = 0
     for (const [rule, files] of Object.entries(EXCEPTIONS)) {
       for (const [file, entry] of Object.entries(files)) {
-        count++
         expect(tracked.has(file), `${rule}: ${file} is a tracked file`).toBe(true)
+        if (typeof entry === 'number') {
+          expect(rule, `${file}: a number alone gives no reason, so only no-sleeps takes one`).toBe('no-sleeps')
+          continue
+        }
+        count++
         const reasons = typeof entry.reason === 'string' ? { '': entry.reason } : entry.reason
         for (const [kind, reason] of Object.entries(reasons)) expect(reason.length, `${rule}: ${file} ${kind} says why`).toBeGreaterThan(10)
         if (entry.count !== undefined) expect(entry.count, `${rule}: ${file}`).toBeGreaterThan(0)
@@ -856,7 +958,7 @@ describe('the guard rules as a set', () => {
         }
       }
     }
-    expect(count).toBeLessThanOrEqual(41)
+    expect(count).toBeLessThanOrEqual(70)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })

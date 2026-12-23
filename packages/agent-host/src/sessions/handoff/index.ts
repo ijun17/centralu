@@ -9,16 +9,16 @@ export type { HandoffDeps, SessionHandoff } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: HandoffDeps): SessionHandoff {
-  const handoffChildren = new HandoffChildren(deps.host, deps.modules)
-  const handoffFlow = new HandoffFlow(deps.host, deps.modules, handoffChildren)
+  const handoffChildren = new HandoffChildren(deps.host, deps.own, deps.modules)
+  const handoffFlow = new HandoffFlow(deps.host, deps.own, deps.modules, handoffChildren)
   return {
     handoffFlow,
-    handoffNotes: new HandoffNotes(deps.host),
+    handoffNotes: new HandoffNotes(deps.host, deps.own),
     handoffChildren,
     writeNote: writeHandoffNoteSync,
     noteBytes: handoffNoteBytes,
     handoffSession: async (callerId, spec, signal) => {
-      const t = deps.host.seatTarget(callerId, spec.sessionId)
+      const t = deps.own().assistantSlot.target(callerId, spec.sessionId)
       if (!t.ok) return loggedHandoffRefusal(callerId, spec.sessionId, t.refused)
       return handoffFlow.handoff(callerId, t.target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },

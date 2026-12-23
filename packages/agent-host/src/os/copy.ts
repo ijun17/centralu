@@ -66,6 +66,9 @@ function cpError(code: string, message: string, path: string): OsError {
   return Object.assign(new Error(message), { code, syscall: 'cp', path })
 }
 
+export const folderOverOther = (from: string, to: string): OsError =>
+  cpError('ERR_FS_CP_DIR_TO_NON_DIR', `Cannot overwrite non-directory ${to} with directory ${from}`, to)
+
 const sameEntry = (a: OsStats, b: OsStats) => !!a.ino && !!a.dev && a.ino === b.ino && a.dev === b.dev
 
 type Kind = 'file' | 'dir' | 'link' | 'other'
@@ -101,11 +104,7 @@ export function* copySteps(
       to,
     )
   if (srcKind === 'dir' && dest && !dest.isDirectory())
-    throw cpError(
-      'ERR_FS_CP_DIR_TO_NON_DIR',
-      `Cannot overwrite non-directory ${to} with directory ${from}`,
-      to,
-    )
+    throw folderOverOther(from, to)
   if (srcKind !== 'dir' && dest?.isDirectory())
     throw cpError(
       'ERR_FS_CP_NON_DIR_TO_DIR',
@@ -170,11 +169,7 @@ export function* copySteps(
       if (!o.recursive)
         throw cpError('ERR_FS_EISDIR', `Recursive option is required to copy a directory: ${t.from}`, t.from)
       if (there && !there.isDirectory())
-        throw cpError(
-          'ERR_FS_CP_DIR_TO_NON_DIR',
-          `Cannot overwrite non-directory ${t.to} with directory ${t.from}`,
-          t.to,
-        )
+        throw folderOverOther(t.from, t.to)
       if (!there) {
         yield { op: 'mkdir', path: t.to, parents: false }
         tasks.push({ kind: 'mode', to: t.to, mode: stat.mode })

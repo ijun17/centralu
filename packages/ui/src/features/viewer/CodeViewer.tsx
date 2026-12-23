@@ -1,11 +1,9 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, type FsFile } from '@cc/protocol/client'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
-import type { FsFile } from '@cc/platform/ports'
 import { useStore } from '../../store/store.js'
-import { useProjectMachine } from '../../store/selectors.js'
-import { useRemoteIde } from '../machines/remoteIde.js'
+import { useOpenInIde } from '../machines/remoteIde.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { formatBytes } from '../../app/format.js'
 import { isPlainEnter } from '../../app/keys.js'
@@ -19,10 +17,10 @@ import { TRUNCATED_NOTICE, wholeFileText } from './copy.js'
 import { useVirtualCopy } from './useVirtualCopy.js'
 import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from './jump.js'
 import { suffixMatches } from './resolve.js'
+import { Button } from '../../components/Button.jsx'
 
 export function CodeViewer({ projectId, sessionId = null }: { projectId: string; sessionId?: string | null }) {
-  const remote = useProjectMachine(projectId) !== null
-  const remoteIde = useRemoteIde(projectId)
+  const ide = useOpenInIde(projectId, sessionId)
   const platform = usePlatform()
   const path = useStore((s) => s.viewerPath)
   const setToast = useStore((s) => s.setToast)
@@ -53,12 +51,12 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     if (!path) return
     let alive = true
     void platform.fs
-      .readFile(projectId, path, sessionId ?? undefined)
+      .readFile({ projectId, path, sessionId: sessionId ?? undefined })
       .then((f) => alive && setFile(f))
       .catch((e: unknown) => {
         if (!alive) return
-        void platform.fs
-          .search(projectId, path, 20)
+        void platform.files
+          .search({ projectId, query: path, limit: 20 })
           .catch(() => [] as { path: string; name: string }[])
           .then((hits) => {
             if (!alive) return
@@ -205,29 +203,17 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           </>
         )}
         {isSvg && <ShowAs preview={svgPreview} onChange={setSvgPreview} testId="viewer-svg" />}
-        {!remote && (
-          <button
-            className="ml-auto shrink-0 text-xs text-ink-faint hover:text-ink"
-            onClick={() => {
-              void platform.fs
-                .resolve(projectId, path, sessionId ?? undefined)
-                .then(({ path: abs }) => platform.system.openInIde(abs))
-                .catch((e) => setToast(`Could not open in IDE: ${errorMessage(e)}`))
-            }}
+        {ide && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto shrink-0"
+            onClick={() => void ide.open(path)}
+            title={ide.title}
             data-testid="viewer-open-ide"
           >
-            Open in IDE
-          </button>
-        )}
-        {remoteIde && (
-          <button
-            className="ml-auto shrink-0 text-xs text-ink-faint hover:text-ink"
-            onClick={() => void remoteIde.open(path, {})}
-            title={remoteIde.title}
-            data-testid="viewer-open-ide"
-          >
-            {remoteIde.label}
-          </button>
+            {ide.label}
+          </Button>
         )}
       </header>
 

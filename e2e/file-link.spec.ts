@@ -173,11 +173,11 @@ test('a path written from a subdirectory still opens (#39)', async ({ page }) =>
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    m.fs.readFile = async (_p: string, path: string) => {
+    m.fs.readFile = async ({ path }: { path: string }) => {
       if (path !== 'Cli/Media/ImageSearch.cs') throw new Error('ENOENT: no such file or directory')
       return { text: 'found me', truncated: false, binary: false, bytes: 8 }
     }
-    m.fs.search = async () => [{ path: 'Cli/Media/ImageSearch.cs', name: 'ImageSearch.cs' }]
+    m.files.search = async () => [{ path: 'Cli/Media/ImageSearch.cs', name: 'ImageSearch.cs' }]
   })
   await agentSays(page, 'Look at `Media/ImageSearch.cs:2`.')
 
@@ -192,11 +192,11 @@ test('when several files share the tail the viewer asks which one', async ({ pag
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    m.fs.readFile = async (_p: string, path: string) => {
+    m.fs.readFile = async ({ path }: { path: string }) => {
       if (path !== 'app/Media/ImageSearch.cs') throw new Error('ENOENT: no such file or directory')
       return { text: 'the app one', truncated: false, binary: false, bytes: 11 }
     }
-    m.fs.search = async () => [
+    m.files.search = async () => [
       { path: 'app/Media/ImageSearch.cs', name: 'ImageSearch.cs' },
       { path: 'cli/Media/ImageSearch.cs', name: 'ImageSearch.cs' },
     ]

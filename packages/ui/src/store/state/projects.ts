@@ -28,12 +28,9 @@ export type ProjectsSlice = {
   refreshProjectGit(projectId: string): void
   gitStage(projectId: string, paths: string[], unstage?: boolean): Promise<void>
   gitCommit(projectId: string, message: string): Promise<{ ok: boolean; message?: string; cancelled?: true }>
-  gitCheckout(
-    projectId: string,
-    branch: string,
-  ): Promise<{ ok: boolean; conflicts: string[]; message?: string }>
+  gitCheckout: (projectId: string, branch: string) => Promise<{ ok: boolean; conflicts: string[]; message?: string }>
   setProjectCommands(projectId: string, commands: SavedCommand[]): Promise<void>
-  saveWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
+  saveWorktreeSetup: (projectId: string, setup: { command: string; copyFiles: string[] } | null) => Promise<void>
   loadCommandRuns(projectId: string): Promise<void>
   runCommand(projectId: string, command: string): Promise<void>
   stopCommand(projectId: string, command: string): Promise<void>

@@ -101,7 +101,7 @@ export class SessionSleeper {
     return this.afterMinutes === null ? null : this.afterMinutes * 60_000
   }
 
-  observe(e: NormalizedEvent): void {
+  readonly observe = (e: NormalizedEvent): void => {
     if (e.sessionId) this.lastEvent.set(e.sessionId, this.deps.now())
     if (e.type === 'session_deleted' && e.sessionId) this.lastEvent.delete(e.sessionId)
   }

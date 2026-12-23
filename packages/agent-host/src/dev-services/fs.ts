@@ -6,9 +6,10 @@ import { constants } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readdir, readlink, realpath, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { folderNameError, IMAGE_PREVIEW_MAX_BYTES, wireBaseName, wireJoin, type FsEntry, type FsFile } from '@cc/protocol'
-import { assertCreatePath, assertExistingPath, canonicalPath, isInside, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
+import { assertCreatePath, assertExistingPath, assertInside, canonicalPath, insideOnDisk, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
 import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
+import { folderOverOther } from '../os/copy.js'
 import { realOs } from '../os/real.js'
 import { retarget } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -34,11 +35,8 @@ function imageMime(path: string): string | undefined {
 }
 
 export function safeJoin(root: string, rel: string): string {
-  const target = resolve(root, rel || '.')
-  if (!isInside(resolve(root), target)) {
-    throw rpcError('Path is outside the project')
-  }
-  return target
+  assertInside(resolve(root), resolve(root, rel))
+  return join(resolve(root), ...pathParts(root, rel))
 }
 
 function fail(message: string): never {
@@ -65,7 +63,7 @@ export async function moveEntry(root: string, from: string, toDir: string): Prom
   await assertExistingPath(root, toDir)
   const dstState = await assertCreatePath(root, rel)
   if (src === dst) return { path: rel, moved: false }
-  if (dst.startsWith(src + sep)) fail(`Cannot move ${baseName(from)} into itself`)
+  if (!realOs().paths.same(src, dst) && insideOnDisk(src, dst)) fail(`Cannot move ${baseName(from)} into itself`)
   if (dstState.exists) fail(`${rel} already exists — nothing was moved`)
   await realOs().files.promises.rename(src, dst)
   return { path: rel, moved: true }
@@ -100,7 +98,7 @@ export async function resolveExisting(root: string, rel: string): Promise<string
   const rootReal = await realpath(root)
   const expected = await assertExistingPath(root, rel)
   const canonical = await realpath(abs)
-  safeJoin(rootReal, relative(rootReal, canonical))
+  assertInside(rootReal, canonical)
   const current = await lstat(canonical, { bigint: true })
   if (current.isSymbolicLink() || current.dev !== expected.dev || current.ino !== expected.ino) {
     throw new UnsafePathError('Path changed while resolving the file')
@@ -122,7 +120,7 @@ export async function resolveEntry(root: string, rel: string): Promise<string> {
     if (isMissing(error)) throw new MissingPathError(rel)
     throw error
   })
-  if (!isInside(parent, entry) || entry === parent) throw new UnsafePathError('Path is outside the project')
+  if (!realOs().paths.inside(parent, entry) || entry === parent) throw new UnsafePathError('Path is outside the project')
   return entry
 }
 
@@ -296,14 +294,29 @@ async function copyTreeWindows(src: string, dst: string, links: { from: string; 
         continue
       }
       walked.add(real)
+      if (await isLink(target)) throw folderOverOther(source, target)
       await mkdir(target, { recursive: true })
       for (const entry of await readdir(source, { withFileTypes: true })) {
         pending.push({ source: join(source, entry.name), target: join(target, entry.name), kind: kind(entry), depth: depth + 1 })
       }
     } else if (what === 'file') {
+      await clearLink(target)
       await copyFile(source, target)
     }
   }
+}
+
+const isLink = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    (s) => s.isSymbolicLink(),
+    (e: unknown) => {
+      if (isMissing(e)) return false
+      throw e
+    },
+  )
+
+async function clearLink(path: string): Promise<void> {
+  if (await isLink(path)) await realOs().files.promises.rm(path, { force: true })
 }
 
 type CopyKind = 'link' | 'folder' | 'file' | 'other'
@@ -315,8 +328,9 @@ async function copyLinkWindows(source: string, target: string, from: string, to:
   const written = await readlink(source).catch(() => null)
   if (written === null) return 'its target cannot be read'
   const real = canonicalPath(resolve(dirname(source), written))
-  const there = retarget(real, { from, to }, 'windows')
+  const there = insideOnDisk(from, real) ? retarget(real, { from, to }, 'windows') : null
   if (there === null) return `points outside ${from}`
+  await clearLink(target)
   const folder = await stat(real).then(
     (s) => s.isDirectory(),
     () => true,
@@ -344,7 +358,7 @@ async function cloneTree(src: string, dst: string): Promise<boolean> {
 }
 
 export async function prepareCopyTarget(root: string, rel: string): Promise<string> {
-  const parts = relative(resolve(root), resolve(root, rel || '.')).split(sep).filter((part) => part.length > 0)
+  const parts = pathParts(root, rel)
   for (let i = 1; i < parts.length; i++) {
     const branch = parts.slice(0, i).join(sep)
     if (!(await assertCreatePath(root, branch)).exists) await mkdir(join(root, branch))
@@ -356,7 +370,7 @@ export async function prepareCopyTarget(root: string, rel: string): Promise<stri
 export async function dropEscapingLinks(root: string, start: string, from?: string): Promise<string[]> {
   const rootReal = await realpath(root)
   const startReal = await realpath(start)
-  if (!isInside(rootReal, startReal)) throw new UnsafePathError('Path is outside the project')
+  assertInside(rootReal, startReal)
   const fromReal = from === undefined ? null : await realpath(from).catch(() => null)
 
   const removed: string[] = []
@@ -374,9 +388,9 @@ export async function dropEscapingLinks(root: string, start: string, from?: stri
       const abs = join(dir, entry.name)
       if (entry.isSymbolicLink()) {
         const target = await linkTarget(abs)
-        if (isInside(rootReal, target)) continue
+        if (insideOnDisk(rootReal, target)) continue
         await realOs().files.promises.rm(abs, { force: true })
-        const there = fromReal === null ? null : retarget(target, { from: fromReal, to: rootReal }, familyOf())
+        const there = fromReal === null || !insideOnDisk(fromReal, target) ? null : retarget(target, { from: fromReal, to: rootReal }, familyOf())
         const kind = there !== null && (await stat(there).then((s) => s.isDirectory(), () => false)) ? 'junction' : undefined
         if (there === null || !(await symlink(there, abs, kind).then(() => true, () => false))) removed.push(relative(rootReal, abs))
       } else if (entry.isDirectory()) {
@@ -388,6 +402,10 @@ export async function dropEscapingLinks(root: string, start: string, from?: stri
 }
 
 async function linkTarget(link: string): Promise<string> {
-  return realpath(link).catch(async () => resolve(dirname(link), await readlink(link)))
+  return realpath(link).catch(async () => {
+    const written = await readlink(link)
+    if (familyOf() === 'windows') return canonicalPath(resolve(dirname(link), written))
+    return written.split(sep).reduce((at, part) => canonicalPath(join(at, part)), isAbsolute(written) ? sep : dirname(link))
+  })
 }
 

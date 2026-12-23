@@ -290,18 +290,9 @@ describe('centralu serve, end to end (a host from source, a temporary data folde
       expect(hostPid).not.toBe(s.child.pid)
       s.child.kill('SIGKILL')
       await s.exited
-      const deadline = Date.now() + 30_000
-      let alive = true
-      while (alive && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 100))
-        try {
-          process.kill(hostPid, 0)
-        } catch {
-          alive = false
-        }
-      }
-      if (alive) process.kill(hostPid, 'SIGKILL')
-      expect(alive).toBe(false)
+      const left = await eventually(() => !isAlive(hostPid), 30_000).then(() => false, () => true)
+      if (left) process.kill(hostPid, 'SIGKILL')
+      expect(left).toBe(false)
     },
     90_000 * SLOW,
   )

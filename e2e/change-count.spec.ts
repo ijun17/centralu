@@ -11,7 +11,7 @@ test('a partly staged file counts once, the same in the sidebar and the panel, a
       { path: 'a.ts', staged: false, status: 'M' },
       { path: 'b.ts', staged: false, status: 'M' },
     ]
-    for (const s of [...m.sessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
+    for (const s of [...m.heldSessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
   })
 
   await expect(page.getByTestId('evidence-git').getByText('a.ts')).toHaveCount(2)

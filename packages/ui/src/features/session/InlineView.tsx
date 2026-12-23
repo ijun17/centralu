@@ -6,6 +6,7 @@ import { useMessageAsk } from '../pinned-app/useMessageAsk.js'
 import { UpdatedCue } from '../pinned-app/UpdatedCue.jsx'
 import { AppIcon } from '../../components/icons.jsx'
 import { Button } from '../../components/Button.jsx'
+import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export function InlineViewSlot({ sessionId, callId, leaving = false }: { sessionId: string; callId: string; leaving?: boolean }) {
   const view = useStore((s) => s.inlineViews[sessionId]?.[callId])
@@ -70,26 +71,28 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
         </span>
         {view.state === 'live' && view.updatedAt && <UpdatedCue key={view.updatedAt} at={view.updatedAt} testId="inline-view-updated" />}
         {view.state === 'live' && view.stale && (
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
             onClick={() => void reload(sessionId, callId)}
             title="The app now runs new code. It changed several times in a row, so this view was not reopened on its own"
             data-testid="inline-view-stale"
           >
             Changed · Reload
-          </button>
+          </Button>
         )}
         {pinnable && !view.rejected && (
-          <button
-            type="button"
-            className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto shrink-0"
             onClick={() => openApp(view.projectId, view.appId, { machine })}
             title={`Open ${title} in its own view, beside your sessions`}
             data-testid="inline-view-pin"
           >
             Pin
-          </button>
+          </Button>
         )}
       </div>
       <div className="px-2 pb-2">
@@ -117,10 +120,17 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
           />
         )}
         {ask && (
-          <div className="mt-1.5 rounded-md border border-line bg-surface-side px-3 py-2 text-sm" role="dialog" data-testid="inline-view-ask">
-            <p className="text-ink">{title} wants to send this to this conversation:</p>
+          <InlineConfirm
+            text={`${title} wants to send this to this conversation:`}
+            yesLabel="Send"
+            onYes={() => void answer(true)}
+            onNo={() => void answer(false)}
+            testId="inline-view-ask"
+            yesTestId="inline-view-ask-send"
+            noTestId="inline-view-ask-cancel"
+          >
             <pre
-              className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-floor px-2.5 py-2 font-sans text-sm text-ink-muted"
+              className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-raised px-2.5 py-2 font-sans text-sm text-ink-muted"
               data-testid="inline-view-ask-text"
             >
               {ask.text}
@@ -131,20 +141,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
               </p>
             )}
             <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the app&apos;s message, not as yours.</p>
-            <div className="mt-2 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-md px-2 py-1 text-ink-faint transition-colors hover:text-ink"
-                onClick={() => void answer(false)}
-                data-testid="inline-view-ask-cancel"
-              >
-                Cancel
-              </button>
-              <Button variant="primary" onRaised size="md" onClick={() => void answer(true)} data-testid="inline-view-ask-send">
-                Send
-              </Button>
-            </div>
-          </div>
+          </InlineConfirm>
         )}
       </div>
     </div>
@@ -191,14 +188,9 @@ function Placeholder({
         </Button>
       )}
       {canOpen && (
-        <button
-          type="button"
-          className="shrink-0 rounded-md px-2 py-0.5 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
-          onClick={onOpen}
-          data-testid="inline-view-open-app"
-        >
+        <Button variant="ghost" size="md" className="shrink-0" onClick={onOpen} data-testid="inline-view-open-app">
           Open app
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -3,7 +3,7 @@ import { DEFAULT_UI_PREFERENCES } from '@cc/protocol'
 import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import { START_TEXTS } from '../../tools/start-texts.js'
 import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
-import type { LocalPortsHost } from '../local-ports.js'
+import type { LocalPortsHost, LocalPortsOwn } from '../local-ports.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
@@ -19,12 +19,12 @@ describe('a start through the sessions port', () => {
     const host = {
       meta: new Map([['s', { projectId: o.own === undefined ? 'p1' : o.own, level }]]),
       store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }] } },
-      linkedReader: reader as LinkedSessions,
+      linkedReader: () => reader as LinkedSessions,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
       startTexts: START_TEXTS,
-      startAgent,
     } as unknown as AcrossHost & LocalPortsHost
-    const port = sessionsAcross(host, modulesOver({ projects: PROJECT_HELPERS, preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } } }), { reader: () => reader as LinkedSessions, remote: () => ({ start: remoteStart, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: () => '', notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
+    const own = (() => ({ children: { start: startAgent } })) as unknown as () => LocalPortsOwn
+    const port = sessionsAcross(host, own, modulesOver({ projects: PROJECT_HELPERS, preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } } }), { reader: () => reader as LinkedSessions, remote: () => ({ start: remoteStart, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: () => '', notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
     return { port, startAgent, remoteStart, started: () => startAgent.mock.calls.length + remoteStart.mock.calls.length }
   }
   const PLACES = {

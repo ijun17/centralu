@@ -1,18 +1,15 @@
-import { importedSessionIds, oneLineText, recordedRowKind, type LaunchDemands, errorMessage } from '@cc/protocol'
+import type { SessionProcesses } from './port.js'
+import type { SessionAccess } from './session-access.js'
+import type { ToolRegistry } from './tool-registry.js'
+import { importedSessionIds, oneLineText, recordedRowKind, errorMessage } from '@cc/protocol'
 import { remember } from './folder-cache.js'
-import type {
-  ExternalSession,
-  NormalizedEvent,
-  SessionInfo,
-  StoredMessage,
-  ToolName,
-} from '@cc/protocol'
-import type { AgentAdapter, HistoryMessage, SessionHandle } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
+import type { ExternalSession, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
+import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { isCentraluNote } from '../adapters/input-receipts.js'
 import { folderBeforeMove } from '../lifecycle/folder-move.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
+import { holdsConversation } from './session-facts.js'
 
 const HISTORY_LIMIT = 200
 
@@ -49,21 +46,18 @@ export function truncate(s: string, max = 40): string {
   return oneLineText(s, max)
 }
 
-export type ExternalConversationsHost = {
-  readonly adapters: Map<string, AgentAdapter>
-  cwdFor: (m: SessionInfo) => string
-  readonly emit: (e: NormalizedEvent) => void
-  readonly handles: ReadonlyMap<string, SessionHandle>
-  readonly meta: SessionCore['meta']
-  writeSession: SessionCore['writeSession']
-  readonly store: Store
-  refusal: (tool: ToolName, demands: LaunchDemands) => string | null
-  readonly processes: { startRefusal(m: SessionInfo): string | null }
+export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'>
+
+export type ExternalConversationsOwn = {
+  readonly access: Pick<SessionAccess, 'cwdFor'>
+  readonly processes: Pick<SessionProcesses, 'startRefusal'>
+  readonly toolRegistry: Pick<ToolRegistry, 'refusal'>
 }
 
 export class ExternalConversations {
   constructor(
     private readonly host: ExternalConversationsHost,
+    private readonly own: () => ExternalConversationsOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
@@ -115,13 +109,13 @@ export class ExternalConversations {
   }
 
   private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
-    return this.modules().projects.registry.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { projectTrusted: true })
+    return this.modules().projects.registry.trustGate(null, projectId, 'starting sessions') ?? this.own().toolRegistry.refusal(tool, { projectTrusted: true })
   }
 
   holderOf(externalId: string, exceptSessionId?: string): SessionInfo | null {
     for (const s of this.host.meta.values()) {
       if (s.id === exceptSessionId || !this.host.handles.has(s.id)) continue
-      if (s.externalId === externalId || s.importedFrom === externalId) return s
+      if (holdsConversation(s, externalId)) return s
     }
     return null
   }
@@ -129,8 +123,8 @@ export class ExternalConversations {
   async syncImportedHistory(info: Readonly<SessionInfo>, adapter: AgentAdapter): Promise<number> {
     const externalId = info.externalId ?? info.importedFrom
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
-    if (this.host.processes.startRefusal(info)) return 0
-    const cwd = this.host.cwdFor(info)
+    if (this.own().processes.startRefusal(info)) return 0
+    const cwd = this.own().access.cwdFor(info)
 
     const changedAt = (await this.externalIndexOf(info, cwd))?.ids.get(externalId) ?? null
     const key = externalSyncedKey(info.id)
@@ -149,6 +143,7 @@ export class ExternalConversations {
     } catch {
       return 0
     }
+    if (!holdsConversation(info, externalId)) return 0
     if (history.length === 0) {
       mark()
       return 0
@@ -276,7 +271,7 @@ export class ExternalConversations {
   } | null> {
     const tool = m.tool
     const adapter = this.host.adapters.get(tool)
-    if (!adapter?.listExternalSessions || this.host.processes.startRefusal(m)) return null
+    if (!adapter?.listExternalSessions || this.own().processes.startRefusal(m)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)

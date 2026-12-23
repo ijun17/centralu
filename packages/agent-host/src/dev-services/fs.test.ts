@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -30,6 +30,7 @@ import {
   safeJoin,
 } from './fs.js'
 import { runGit } from './git-exec.js'
+import { assertCreatePath, assertExistingPathSync } from './path-guard.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 
 let root = ''
@@ -177,6 +178,33 @@ describe('copyTree — the ordinary copy after a clone stops partway (#167)', ()
     const worktree = join(root, 'worktree')
     await copyTree(project, worktree, { clone: async () => false })
     expect(realpathSync.native(join(worktree, 'linked'))).toBe(realpathSync.native(join(worktree, 'packages', 'a')))
+  })
+
+  it('never writes a folder through a link that is already in the copy', async () => {
+    const outside = outsideDir()
+    writeFileSync(join(outside, 'app.conf'), 'theirs')
+    mkdirSync(join(root, 'src', 'local'), { recursive: true })
+    writeFileSync(join(root, 'src', 'local', 'app.conf'), 'mine')
+    mkdirSync(join(root, 'dst'))
+    linkDir(outside, join(root, 'dst', 'local'))
+
+    await expect(copyTree(join(root, 'src'), join(root, 'dst'), { clone: async () => false })).rejects.toThrow(/Cannot overwrite non-directory/)
+    expect(readFileSync(join(outside, 'app.conf'), 'utf8')).toBe('theirs')
+  })
+
+  itSymlink('replaces a link that is already in the copy', async () => {
+    const outside = outsideDir()
+    writeFileSync(join(outside, 'app.conf'), 'theirs')
+    mkdirSync(join(root, 'src'))
+    writeFileSync(join(root, 'src', 'app.conf'), 'mine')
+    symlinkSync('app.conf', join(root, 'src', 'alias.conf'))
+    mkdirSync(join(root, 'dst'))
+    for (const name of ['app.conf', 'alias.conf']) symlinkSync(join(outside, 'app.conf'), join(root, 'dst', name))
+
+    await copyTree(join(root, 'src'), join(root, 'dst'), { clone: async () => false })
+    expect(readFileSync(join(outside, 'app.conf'), 'utf8')).toBe('theirs')
+    expect(lstatSync(join(root, 'dst', 'app.conf')).isFile()).toBe(true)
+    expect(readFileSync(join(root, 'dst', 'alias.conf'), 'utf8')).toBe('mine')
   })
 })
 
@@ -337,6 +365,11 @@ describe('moveEntry', () => {
     await expect(moveEntry(root, 'pkg', 'pkg/sub')).rejects.toThrow(/into itself/)
   })
 
+  it.runIf(process.platform === 'win32')('a folder spelled in another case is still itself', async () => {
+    mkdirSync(join(root, 'pkg/sub'), { recursive: true })
+    await expect(moveEntry(root, 'pkg', 'PKG/sub')).rejects.toThrow(/into itself/)
+  })
+
   it('rejects when the source is outside the project', async () => {
     await expect(moveEntry(root, '../outside.txt', '')).rejects.toThrow(/outside the project/)
   })
@@ -491,7 +524,98 @@ describe('a .. past a symlink cannot split the guard from the syscall (#119)', (
   })
 })
 
+function twoNamesApartByCase(): { project: string; sibling: string } | null {
+  const top = realpathSync.native(outsideDir())
+  if (process.platform === 'win32') spawnSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', top, 'enable'])
+  const project = join(top, 'proj')
+  const sibling = join(top, 'Proj')
+  mkdirSync(join(project, 'sub'), { recursive: true })
+  if (existsSync(sibling)) return null
+  mkdirSync(sibling)
+  writeFileSync(join(project, 'mine.txt'), 'mine')
+  writeFileSync(join(sibling, 'theirs.txt'), 'theirs')
+  return { project, sibling }
+}
+
+const itApartByCase = (name: string, fn: (folders: { project: string; sibling: string }) => Promise<void>) =>
+  it(name, (ctx) => {
+    const folders = twoNamesApartByCase()
+    return folders ? fn(folders) : ctx.skip('this disk keeps no two names that differ only in case')
+  })
+
+describe('a project beside a folder whose name differs only in case', () => {
+  itApartByCase('Given a path that names the sibling When it is listed, written or moved Then only the project itself is ever used', async ({ project, sibling }) => {
+    const listed = await listDir(project, '../Proj').catch(() => [])
+    expect(listed.map((e) => e.name)).not.toContain('theirs.txt')
+    await moveEntry(project, '../Proj/theirs.txt', 'sub').catch(() => undefined)
+    await moveEntry(project, 'mine.txt', '../Proj').catch(() => undefined)
+    await expect(readTextFile(project, '../Proj/theirs.txt')).rejects.toThrow()
+    await expect(importFile(project, '../Proj', 'planted.txt', Buffer.from('x'))).rejects.toThrow(/outside the project/i)
+    expect(readdirSync(project).sort()).toEqual(['mine.txt', 'sub'])
+    expect(readdirSync(sibling)).toEqual(['theirs.txt'])
+  })
+
+  itApartByCase('Given two folders in the project that differ only in case When one is moved into the other Then it is not taken for itself', async ({ project }) => {
+    const top = join(project, '..')
+    await expect(moveEntry(top, 'Proj', 'proj/sub')).resolves.toEqual({ path: 'proj/sub/Proj', moved: true })
+    expect(existsSync(join(project, 'sub', 'Proj', 'theirs.txt'))).toBe(true)
+  })
+
+  itApartByCase('Given a link in the project to the sibling When anything goes through it Then it is refused and nothing is written', async ({ project, sibling }) => {
+    linkDir(sibling, join(project, 'link'))
+    await expect(listDir(project, 'link')).rejects.toThrow(/outside the project/i)
+    await expect(readTextFile(project, 'link/theirs.txt')).rejects.toThrow(/outside the project/i)
+    await expect(importFile(project, 'link', 'planted.txt', Buffer.from('x'))).rejects.toThrow(/outside the project/i)
+    await expect(moveEntry(project, 'mine.txt', 'link')).rejects.toThrow(/outside the project/i)
+    await expect(prepareCopyTarget(project, 'link/new/.env')).rejects.toThrow(/outside the project/i)
+    await expect(resolveEntry(project, 'link/theirs.txt')).rejects.toThrow(/outside the project/i)
+    await expect(assertCreatePath(project, 'link/new.txt')).rejects.toThrow(/outside the project/i)
+    expect(() => assertExistingPathSync(project, 'link/theirs.txt')).toThrow(/outside the project/i)
+    expect(readdirSync(sibling)).toEqual(['theirs.txt'])
+  })
+
+  itApartByCase('Given a copied tree with a link to the sibling When escaping links are dropped Then that one goes and the rest stays', async ({ project, sibling }) => {
+    linkDir(sibling, join(project, 'away'))
+    linkDir(join(sibling, 'not-yet'), join(project, 'later'))
+    linkDir(join(project, 'sub'), join(project, 'kept'))
+    expect((await dropEscapingLinks(project, project)).sort()).toEqual(['away', 'later'])
+    expect(lstatSync(join(project, 'kept')).isSymbolicLink()).toBe(true)
+    await expect(dropEscapingLinks(project, sibling)).rejects.toThrow(/outside the project/i)
+  })
+
+  itApartByCase('Given a project with links to the sibling When it is copied Then nothing of the sibling comes along', async ({ project, sibling }) => {
+    const copy = outsideDir()
+    mkdirSync(join(sibling, 'sub'))
+    symlinkSync(join(sibling, 'theirs.txt'), join(project, 'file'))
+    linkDir(join(sibling, 'sub'), join(project, 'folder'))
+    await copyTree(project, copy, { clone: async () => false })
+    linkDir(join(sibling, 'sub'), join(copy, 'late'))
+
+    expect(await dropEscapingLinks(copy, copy, project)).toContain('late')
+    expect(readdirSync(copy).sort()).toEqual(['mine.txt', 'sub'])
+  })
+})
+
 describe('links left in a copied tree', () => {
+  it('a broken link is judged by where the links on its way lead', async () => {
+    const outside = outsideDir()
+    mkdirSync(join(root, 'copied'))
+    linkDir(outside, join(root, 'hop'))
+    linkDir(join(root, 'hop', 'not-yet'), join(root, 'copied', 'later'))
+
+    expect(await dropEscapingLinks(root, join(root, 'copied'))).toEqual([join('copied', 'later')])
+  })
+
+  itSymlink.skipIf(process.platform === 'win32')('a .. in a broken link is taken from the folder the link before it leads to', async () => {
+    const outside = outsideDir()
+    mkdirSync(join(outside, 'deep'))
+    mkdirSync(join(root, 'copied'))
+    linkDir(join(outside, 'deep'), join(root, 'hop'))
+    symlinkSync('../hop/../not-yet', join(root, 'copied', 'later'))
+
+    expect(await dropEscapingLinks(root, join(root, 'copied'))).toEqual([join('copied', 'later')])
+  })
+
   itSymlink('a broken link is judged by the text it points to too — becoming a window the moment its target comes to exist', async () => {
     const outside = outsideDir()
     symlinkSync(join(outside, 'not-yet'), join(root, 'later'))

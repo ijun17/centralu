@@ -11,7 +11,7 @@ beforeEach(resetStore)
 describe('events arriving before session registration (U2)', () => {
   it('when attach registers the list, events held in the pen are replayed — a session that was already running before the app was opened', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u2-s1', sessionInfo('u2-s1'))
+    mock.heldSessions.set('u2-s1', sessionInfo('u2-s1'))
 
     useStore.getState().dispatchEvent(delta('u2-s1', 'output that arrived first'))
     expect(useStore.getState().chat['u2-s1']).toBeUndefined()
@@ -25,7 +25,7 @@ describe('events arriving before session registration (U2)', () => {
 
   it('overlapping with the createSession path still applies it only once (cleared from the pen before replay)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u2-s2', sessionInfo('u2-s2'))
+    mock.heldSessions.set('u2-s2', sessionInfo('u2-s2'))
     useStore.getState().dispatchEvent(delta('u2-s2', 'once'))
 
     await useStore.getState().attach(mock)
@@ -39,10 +39,10 @@ describe('events arriving before session registration (U2)', () => {
 describe('handling resync_required (U3)', () => {
   it('marks the connection as connected and runs a full resync', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u3-s1', sessionInfo('u3-s1'))
+    mock.heldSessions.set('u3-s1', sessionInfo('u3-s1'))
     await useStore.getState().attach(mock)
 
-    mock.sessions.set('u3-s2', sessionInfo('u3-s2', { name: 'created during the disconnect' }))
+    mock.heldSessions.set('u3-s2', sessionInfo('u3-s2', { name: 'created during the disconnect' }))
     mock.setConnectionState('resync_required')
 
     expect(useStore.getState().connection).toBe('connected')
@@ -52,7 +52,7 @@ describe('handling resync_required (U3)', () => {
 
   it('a resync re-reads the conversation being viewed from the store (events from the gap never come again)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u3-s3', sessionInfo('u3-s3'))
+    mock.heldSessions.set('u3-s3', sessionInfo('u3-s3'))
     await useStore.getState().attach(mock)
     useStore.setState({ focusedSessionId: 'u3-s3' })
 
@@ -67,17 +67,17 @@ describe('handling resync_required (U3)', () => {
       Array.from({ length: to - from + 1 }, (_, i) => ({
         sessionId: id, seq: from + i, role: 'user' as const, kind: 'text' as const, payload: { text: `L${from + i}` }, ts: from + i,
       }))
-    mock.sessions.set('u3-f', sessionInfo('u3-f', { lastSeq: 5, lastReadSeq: 5 }))
-    mock.sessions.set('u3-g', sessionInfo('u3-g', { lastSeq: 5, lastReadSeq: 5 }))
-    mock.messages.set('u3-f', rows('u3-f', 1, 5))
-    mock.messages.set('u3-g', rows('u3-g', 1, 5))
+    mock.heldSessions.set('u3-f', sessionInfo('u3-f', { lastSeq: 5, lastReadSeq: 5 }))
+    mock.heldSessions.set('u3-g', sessionInfo('u3-g', { lastSeq: 5, lastReadSeq: 5 }))
+    mock.heldMessages.set('u3-f', rows('u3-f', 1, 5))
+    mock.heldMessages.set('u3-g', rows('u3-g', 1, 5))
     await useStore.getState().attach(mock)
     await useStore.getState().loadHistory('u3-g')
     useStore.getState().focusSession('u3-f')
     await vi.waitFor(() => expect(useStore.getState().history['u3-f']).toBeDefined())
     expect(useStore.getState().chat['u3-g']!.map(line)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
 
-    mock.messages.get('u3-g')!.push(...rows('u3-g', 6, 8))
+    mock.heldMessages.get('u3-g')!.push(...rows('u3-g', 6, 8))
     mock.setConnectionState('resync_required')
     await vi.waitFor(() =>
       expect(useStore.getState().chat['u3-g']!.map(line)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']),
@@ -92,7 +92,7 @@ describe('what the window could not read is said', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     await settle()
-    mock.agents.listSessions = async () => {
+    mock.sessions.list = async () => {
       throw new Error('RPC timed out')
     }
     useStore.setState({ toast: null })
@@ -109,7 +109,7 @@ describe('what the window could not read is said', () => {
 
   it('startup reads that came up empty are named in one toast', async () => {
     const mock = new MockPlatform()
-    mock.agents.grid = async () => {
+    mock.grid.get = async () => {
       throw new Error('no')
     }
     mock.apps.list = async () => {
@@ -165,12 +165,12 @@ describe('reconnect recovery against live events', () => {
   it('a relaunched window keeps re-attachment events when recovery overtakes its initial list (#640)', async () => {
     const mock = new MockPlatform()
     const id = 'swap-relaunched'
-    mock.sessions.set(id, sessionInfo(id, { tool: 'codex', state: 'idle', live: false }))
+    mock.heldSessions.set(id, sessionInfo(id, { tool: 'codex', state: 'idle', live: false }))
     const list = holdList(mock)
     const attaching = useStore.getState().attach(mock)
     await list.asked
     await useStore.getState().recoverAfterReconnect(true)
-    mock.sessions.get(id)!.state = 'working'
+    mock.heldSessions.get(id)!.state = 'working'
     mock.emit({ type: 'session_live', sessionId: id, live: true })
     mock.emit({ type: 'state_change', sessionId: id, state: 'working', reason: 'reattached' })
     list.release()
@@ -181,15 +181,15 @@ describe('reconnect recovery against live events', () => {
   it.each(['reattached'] as const)('keeps a mid-turn Codex session %s during a host swap over the stale startup list (#640)', async (signal) => {
     const mock = new MockPlatform()
     const id = `swap-${signal}`
-    mock.sessions.set(id, sessionInfo(id, { tool: 'codex', projectId: 'background', state: 'working', live: true }))
+    mock.heldSessions.set(id, sessionInfo(id, { tool: 'codex', projectId: 'background', state: 'working', live: true }))
     await useStore.getState().attach(mock)
     useStore.setState({ focusedProjectId: 'another-project' })
     mock.setConnectionState('disconnected')
-    mock.sessions.set(id, sessionInfo(id, { tool: 'codex', projectId: 'background', state: 'idle', live: false, name: 'renamed during swap' }))
+    mock.heldSessions.set(id, sessionInfo(id, { tool: 'codex', projectId: 'background', state: 'idle', live: false, name: 'renamed during swap' }))
     const list = holdList(mock)
     const recovery = useStore.getState().recoverAfterReconnect(true)
     await list.asked
-    mock.sessions.get(id)!.state = 'working'
+    mock.heldSessions.get(id)!.state = 'working'
     mock.emit({ type: 'session_live', sessionId: id, live: true })
     mock.emit({ type: 'state_change', sessionId: id, state: 'working', reason: signal })
     expect(useStore.getState().sessions[id]).toMatchObject({ state: 'working', live: true })
@@ -207,13 +207,13 @@ describe('reconnect recovery against live events', () => {
 
   it('a session created by a live event while the list is out is not treated as deleted', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-a', sessionInfo('rl-a'))
+    mock.heldSessions.set('rl-a', sessionInfo('rl-a'))
     await useStore.getState().attach(mock)
     const list = holdList(mock)
     mock.setConnectionState('resync_required')
     await list.asked
 
-    mock.sessions.set('rl-b', sessionInfo('rl-b'))
+    mock.heldSessions.set('rl-b', sessionInfo('rl-b'))
     mock.emit({ type: 'session_created', sessionId: 'rl-b', session: sessionInfo('rl-b') } as NormalizedEvent)
     expect(useStore.getState().sessions['rl-b']).toBeDefined()
     list.release()
@@ -224,9 +224,9 @@ describe('reconnect recovery against live events', () => {
 
   it('an approval, a state and a read position that changed while the list is out are not overwritten by its older row', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-c', sessionInfo('rl-c', { name: 'before the gap', lastSeq: 4, lastReadSeq: 2 }))
+    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'before the gap', lastSeq: 4, lastReadSeq: 2 }))
     await useStore.getState().attach(mock)
-    mock.sessions.set('rl-c', sessionInfo('rl-c', { name: 'renamed in the gap', lastSeq: 4, lastReadSeq: 2 }))
+    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'renamed in the gap', lastSeq: 4, lastReadSeq: 2 }))
     const list = holdList(mock)
     mock.setConnectionState('resync_required')
     await list.asked
@@ -249,8 +249,8 @@ describe('reconnect recovery against live events', () => {
 
   it('a session deleted by a live event while the list is out is not brought back by its older row', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-d', sessionInfo('rl-d'))
-    mock.sessions.set('rl-e', sessionInfo('rl-e'))
+    mock.heldSessions.set('rl-d', sessionInfo('rl-d'))
+    mock.heldSessions.set('rl-e', sessionInfo('rl-e'))
     await useStore.getState().attach(mock)
     const list = holdList(mock)
     mock.setConnectionState('resync_required')
@@ -266,10 +266,10 @@ describe('reconnect recovery against live events', () => {
 
   it('a session deleted during the gap, which no live event names, still leaves', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-f', sessionInfo('rl-f'))
-    mock.sessions.set('rl-g', sessionInfo('rl-g'))
+    mock.heldSessions.set('rl-f', sessionInfo('rl-f'))
+    mock.heldSessions.set('rl-g', sessionInfo('rl-g'))
     await useStore.getState().attach(mock)
-    mock.sessions.delete('rl-f')
+    mock.heldSessions.delete('rl-f')
     mock.setConnectionState('resync_required')
     await vi.waitFor(() => expect(useStore.getState().sessions['rl-f']).toBeUndefined())
     expect(useStore.getState().sessions['rl-g']).toBeDefined()
@@ -277,10 +277,10 @@ describe('reconnect recovery against live events', () => {
 
   it('a session list that fails to arrive is read again, so the gap is still recovered', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-h', sessionInfo('rl-h'))
+    mock.heldSessions.set('rl-h', sessionInfo('rl-h'))
     await useStore.getState().attach(mock)
-    mock.sessions.set('rl-i', sessionInfo('rl-i', { name: 'created during the disconnect' }))
-    vi.spyOn(mock.agents, 'listSessions').mockRejectedValueOnce(Object.assign(new Error('RPC timed out'), { code: 'timeout' }))
+    mock.heldSessions.set('rl-i', sessionInfo('rl-i', { name: 'created during the disconnect' }))
+    vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(Object.assign(new Error('RPC timed out'), { code: 'timeout' }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       mock.setConnectionState('resync_required')
@@ -295,14 +295,14 @@ describe('reconnect recovery against live events', () => {
 
   it('a conversation page a resync fails to read is read again, so its gap is filled', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('rl-j', sessionInfo('rl-j', { lastSeq: 3, lastReadSeq: 3 }))
-    mock.messages.set('rl-j', rows('rl-j', 1, 3))
+    mock.heldSessions.set('rl-j', sessionInfo('rl-j', { lastSeq: 3, lastReadSeq: 3 }))
+    mock.heldMessages.set('rl-j', rows('rl-j', 1, 3))
     await useStore.getState().attach(mock)
     await useStore.getState().loadHistory('rl-j')
     expect(useStore.getState().chat['rl-j']!.map(line)).toEqual(['L1', 'L2', 'L3'])
 
-    mock.messages.get('rl-j')!.push(...rows('rl-j', 4, 5))
-    vi.spyOn(mock.agents, 'loadMessages').mockRejectedValueOnce(Object.assign(new Error('RPC timed out'), { code: 'timeout' }))
+    mock.heldMessages.get('rl-j')!.push(...rows('rl-j', 4, 5))
+    vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(Object.assign(new Error('RPC timed out'), { code: 'timeout' }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       mock.setConnectionState('resync_required')
@@ -331,13 +331,13 @@ describe('reconnect recovery against live events', () => {
 describe('merging the session list on reconnect (U4)', () => {
   it('a session created, renamed or deleted while disconnected is reflected on screen', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u4-s1', sessionInfo('u4-s1'))
-    mock.sessions.set('u4-gone', sessionInfo('u4-gone'))
+    mock.heldSessions.set('u4-s1', sessionInfo('u4-s1'))
+    mock.heldSessions.set('u4-gone', sessionInfo('u4-gone'))
     await useStore.getState().attach(mock)
 
-    mock.sessions.delete('u4-gone')
-    mock.sessions.get('u4-s1')!.name = 'changed name'
-    mock.sessions.set('u4-new', sessionInfo('u4-new'))
+    mock.heldSessions.delete('u4-gone')
+    mock.heldSessions.get('u4-s1')!.name = 'changed name'
+    mock.heldSessions.set('u4-new', sessionInfo('u4-new'))
 
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
@@ -352,12 +352,12 @@ describe('merging the session list on reconnect (U4)', () => {
 
   it('a session a linked computer started is read as such from the list, new or already held', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('fh-1', sessionInfo('fh-1', { startedFromHub: true, permissionPreset: 'auto' }))
-    mock.sessions.set('fh-2', sessionInfo('fh-2'))
+    mock.heldSessions.set('fh-1', sessionInfo('fh-1', { startedFromHub: true, permissionPreset: 'auto' }))
+    mock.heldSessions.set('fh-2', sessionInfo('fh-2'))
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['fh-1']).toMatchObject({ startedFromHub: true, permissionPreset: 'auto' })
     expect(useStore.getState().sessions['fh-2']!.startedFromHub).toBe(false)
-    mock.sessions.get('fh-2')!.startedFromHub = true
+    mock.heldSessions.get('fh-2')!.startedFromHub = true
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().sessions['fh-2']!.startedFromHub).toBe(true))
@@ -365,15 +365,15 @@ describe('merging the session list on reconnect (U4)', () => {
 
   it('a session deleted while disconnected leaves nothing behind, the way a deletion does (#163)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u4-kept', sessionInfo('u4-kept'))
-    mock.sessions.set('u4-vanished', sessionInfo('u4-vanished'))
+    mock.heldSessions.set('u4-kept', sessionInfo('u4-kept'))
+    mock.heldSessions.set('u4-vanished', sessionInfo('u4-vanished'))
     await useStore.getState().attach(mock)
     useStore.setState((s) => ({
       drafts: { ...s.drafts, 'u4-vanished': { text: 'unsent', attachments: [] } },
       history: { ...s.history, 'u4-vanished': { oldestSeq: 1, more: false, loading: false } },
     }))
 
-    mock.sessions.delete('u4-vanished')
+    mock.heldSessions.delete('u4-vanished')
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
 
@@ -385,13 +385,13 @@ describe('merging the session list on reconnect (U4)', () => {
 
   it('local derived state (like preview) survives the merge', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u4-s2', sessionInfo('u4-s2'))
+    mock.heldSessions.set('u4-s2', sessionInfo('u4-s2'))
     await useStore.getState().attach(mock)
     useStore.getState().dispatchEvent(delta('u4-s2', 'reply that was in progress'))
     expect(useStore.getState().sessions['u4-s2']!.preview).not.toBe('')
     const preview = useStore.getState().sessions['u4-s2']!.preview
 
-    mock.sessions.get('u4-s2')!.name = 'merge-complete marker'
+    mock.heldSessions.get('u4-s2')!.name = 'merge-complete marker'
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().sessions['u4-s2']!.name).toBe('merge-complete marker'))
@@ -401,11 +401,11 @@ describe('merging the session list on reconnect (U4)', () => {
 
   it('a deleted session that was focused also has its focus released', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('u4-s3', sessionInfo('u4-s3'))
+    mock.heldSessions.set('u4-s3', sessionInfo('u4-s3'))
     await useStore.getState().attach(mock)
     useStore.setState({ focusedSessionId: 'u4-s3' })
 
-    mock.sessions.delete('u4-s3')
+    mock.heldSessions.delete('u4-s3')
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
 
@@ -417,12 +417,12 @@ describe('merging the session list on reconnect (U4)', () => {
 describe('a message sent at the instant of disconnect (#173)', () => {
   async function sendingWhenTheLineDrops(delivered: boolean) {
     const mock = new MockPlatform()
-    mock.sessions.set('cl-1', sessionInfo('cl-1'))
+    mock.heldSessions.set('cl-1', sessionInfo('cl-1'))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('cl-1')
     await vi.waitFor(() => expect(useStore.getState().history['cl-1']).toBeDefined())
-    vi.spyOn(mock.agents, 'send').mockImplementationOnce(async (sessionId, text) => {
-      if (delivered) mock.messages.set(sessionId, [{ sessionId, seq: 1, role: 'user', kind: 'text', payload: { text }, ts: 1 }])
+    vi.spyOn(mock.agents, 'send').mockImplementationOnce(async ({ sessionId, text }) => {
+      if (delivered) mock.heldMessages.set(sessionId, [{ sessionId, seq: 1, role: 'user', kind: 'text', payload: { text }, ts: 1 }])
       mock.setConnectionState('disconnected')
       throw Object.assign(new Error('Connection lost'), { code: 'connection_lost', retryable: true })
     })
@@ -512,8 +512,8 @@ describe('linked machines (#82)', () => {
     const counted = (projectId: string) => resyncsOf(useStore.getState(), projectId)
     const [remoteCount, hereCount] = [counted(remote.id), counted(here.id)]
 
-    await mock.commands.run(remote.id, 'pnpm dev', 100, 30)
-    await mock.commands.run(here.id, 'pnpm dev', 100, 30)
+    await mock.commands.run({ projectId: remote.id, command: 'pnpm dev', cols: 100, rows: 30 })
+    await mock.commands.run({ projectId: here.id, command: 'pnpm dev', cols: 100, rows: 30 })
     mock.emit({ type: 'machine_resync', machineId: 'box' })
 
     await vi.waitFor(() => expect(runId(remote.id)).not.toBe(remoteWas))
@@ -528,7 +528,7 @@ describe('linked machines (#82)', () => {
     await useStore.getState().attach(mock)
     await useStore.getState().runCommand(here.id, 'pnpm dev')
     const was = useStore.getState().commandRuns[here.id]?.['pnpm dev']?.runId
-    await mock.commands.run(here.id, 'pnpm dev', 100, 30)
+    await mock.commands.run({ projectId: here.id, command: 'pnpm dev', cols: 100, rows: 30 })
     mock.setConnectionState('resync_required')
     await vi.waitFor(() => expect(useStore.getState().commandRuns[here.id]?.['pnpm dev']?.runId).not.toBe(was))
   })
@@ -537,17 +537,17 @@ describe('linked machines (#82)', () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('mr-local', sessionInfo('mr-local'))
-    mock.sessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box' }))
-    mock.sessions.set('box.mr-gone', sessionInfo('box.mr-gone', { projectId: remote.id, machine: 'box' }))
+    mock.heldSessions.set('mr-local', sessionInfo('mr-local'))
+    mock.heldSessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box' }))
+    mock.heldSessions.set('box.mr-gone', sessionInfo('box.mr-gone', { projectId: remote.id, machine: 'box' }))
     await useStore.getState().attach(mock)
     const localBefore = useStore.getState().sessions['mr-local']
     useStore.setState((st) => ({ drafts: { ...st.drafts, 'box.mr-gone': { text: 'unsent', attachments: [] } } }))
 
-    mock.sessions.get('box.mr-a')!.name = 'renamed there'
-    mock.sessions.delete('box.mr-gone')
-    mock.sessions.set('box.mr-new', sessionInfo('box.mr-new', { projectId: remote.id, machine: 'box' }))
-    mock.sessions.get('mr-local')!.name = 'renamed here, not announced'
+    mock.heldSessions.get('box.mr-a')!.name = 'renamed there'
+    mock.heldSessions.delete('box.mr-gone')
+    mock.heldSessions.set('box.mr-new', sessionInfo('box.mr-new', { projectId: remote.id, machine: 'box' }))
+    mock.heldSessions.get('mr-local')!.name = 'renamed here, not announced'
     mock.emit({ type: 'machine_resync', machineId: 'box' })
 
     await vi.waitFor(() => expect(useStore.getState().sessions['box.mr-new']).toBeDefined())
@@ -563,10 +563,10 @@ describe('linked machines (#82)', () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('mr-local', sessionInfo('mr-local'))
-    mock.sessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box', live: false }))
-    mock.sessions.set('box.mr-lock', sessionInfo('box.mr-lock', { projectId: remote.id, machine: 'box', live: false }))
-    mock.sessions.set('box.mr-gone', sessionInfo('box.mr-gone', { projectId: remote.id, machine: 'box', live: false }))
+    mock.heldSessions.set('mr-local', sessionInfo('mr-local'))
+    mock.heldSessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box', live: false }))
+    mock.heldSessions.set('box.mr-lock', sessionInfo('box.mr-lock', { projectId: remote.id, machine: 'box', live: false }))
+    mock.heldSessions.set('box.mr-gone', sessionInfo('box.mr-gone', { projectId: remote.id, machine: 'box', live: false }))
     await useStore.getState().attach(mock)
     useStore.setState({
       wakeError: {
@@ -577,7 +577,7 @@ describe('linked machines (#82)', () => {
       },
       wakeLocked: { 'box.mr-lock': true },
     })
-    mock.sessions.delete('box.mr-gone')
+    mock.heldSessions.delete('box.mr-gone')
 
     mock.emit({ type: 'machine_resync', machineId: 'box' })
     await vi.waitFor(() => expect(useStore.getState().wakeError['box.mr-a']).toBeUndefined())
@@ -595,7 +595,7 @@ describe('linked machines (#82)', () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('box.ml-a', sessionInfo('box.ml-a', { projectId: remote.id, machine: 'box' }))
+    mock.heldSessions.set('box.ml-a', sessionInfo('box.ml-a', { projectId: remote.id, machine: 'box' }))
     await useStore.getState().attach(mock)
     const list = holdList(mock)
     mock.emit({ type: 'machine_resync', machineId: 'box' })
@@ -619,15 +619,15 @@ describe('linked machines (#82)', () => {
     const work = [{ id: 'bg-1', kind: 'shell' as const, description: 'npm run dev', status: 'running' as const }]
     const ids = SessionState.options.flatMap((state) => {
       const id = `box.mw-${state}`
-      mock.sessions.set(id, sessionInfo(id, { projectId: remote.id, machine: 'box', state }))
-      mock.sessions.set(`${id}-work`, sessionInfo(`${id}-work`, { projectId: remote.id, machine: 'box', state, backgroundTasks: work }))
+      mock.heldSessions.set(id, sessionInfo(id, { projectId: remote.id, machine: 'box', state }))
+      mock.heldSessions.set(`${id}-work`, sessionInfo(`${id}-work`, { projectId: remote.id, machine: 'box', state, backgroundTasks: work }))
       return [id, `${id}-work`]
     })
-    mock.sessions.set('mw-local', sessionInfo('mw-local'))
+    mock.heldSessions.set('mw-local', sessionInfo('mw-local'))
     await useStore.getState().attach(mock)
     const resume = vi.spyOn(mock.agents, 'resumeSession')
 
-    for (const id of [...ids, 'mw-local']) mock.sessions.get(id)!.live = false
+    for (const id of [...ids, 'mw-local']) mock.heldSessions.get(id)!.live = false
     await useStore.getState().recoverMachine('box')
 
     expect(resume).not.toHaveBeenCalled()
@@ -648,32 +648,32 @@ describe('linked machines (#82)', () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('mh-local', sessionInfo('mh-local'))
-    mock.sessions.set('box.mh-1', sessionInfo('box.mh-1', { projectId: remote.id, machine: 'box' }))
+    mock.heldSessions.set('mh-local', sessionInfo('mh-local'))
+    mock.heldSessions.set('box.mh-1', sessionInfo('box.mh-1', { projectId: remote.id, machine: 'box' }))
     await useStore.getState().attach(mock)
     await useStore.getState().loadHistory('mh-local')
     await useStore.getState().loadHistory('box.mh-1')
-    const load = vi.spyOn(mock.agents, 'loadMessages')
+    const load = vi.spyOn(mock.messages, 'load')
 
     mock.emit({ type: 'machine_resync', machineId: 'box' })
 
-    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('box.mh-1', expect.anything()))
-    expect(load.mock.calls.map(([id]) => id)).not.toContain('mh-local')
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'box.mh-1' })))
+    expect(load.mock.calls.map(([{ sessionId }]) => sessionId)).not.toContain('mh-local')
   })
 
   it('a session of a machine that is away is never woken, not by focus and not by the reconnect recovery', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box({ status: 'unreachable' })]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('box.ma-1', sessionInfo('box.ma-1', { projectId: remote.id, machine: 'box', live: false, unreachable: true }))
-    mock.sessions.set('box.ma-2', sessionInfo('box.ma-2', { projectId: remote.id, machine: 'box', live: true }))
+    mock.heldSessions.set('box.ma-1', sessionInfo('box.ma-1', { projectId: remote.id, machine: 'box', live: false, unreachable: true }))
+    mock.heldSessions.set('box.ma-2', sessionInfo('box.ma-2', { projectId: remote.id, machine: 'box', live: true }))
     await useStore.getState().attach(mock)
     const resume = vi.spyOn(mock.agents, 'resumeSession')
 
     useStore.getState().focusSession('box.ma-1')
     await useStore.getState().wake('box.ma-1')
-    mock.sessions.get('box.ma-2')!.live = false
-    mock.sessions.get('box.ma-2')!.unreachable = true
+    mock.heldSessions.get('box.ma-2')!.live = false
+    mock.heldSessions.get('box.ma-2')!.unreachable = true
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().sessions['box.ma-2']!.unreachable).toBe(true))
@@ -699,7 +699,7 @@ describe('linked machines (#82)', () => {
     await useStore.getState().attach(mock)
     const add = vi.spyOn(mock.projects, 'add')
     const p = await trustedProject(useStore,'/srv/other', 'box')
-    expect(add).toHaveBeenCalledWith('/srv/other', 'box')
+    expect(add).toHaveBeenCalledWith({ path: '/srv/other', machine: 'box' })
     expect(useStore.getState().projects[p.id]?.machine).toBe('box')
   })
 })
@@ -716,10 +716,10 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   function mirrored(mock: MockPlatform, n = 1) {
     const mark = <T extends { machine?: string | null }>(rows: T[]) => rows.map((x) => (x.machine === 'box' ? { ...x, unreachable: true } : x))
-    const sessions = mock.agents.listSessions
+    const sessions = mock.sessions.list
     const projects = mock.projects.list
     const left = { sessions: n, projects: n }
-    mock.agents.listSessions = async () => {
+    mock.sessions.list = async () => {
       const rows = await sessions()
       return left.sessions-- > 0 ? mark(rows) : rows
     }
@@ -733,7 +733,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     const mock = new MockPlatform()
     mock.machinesList = [box()]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    mock.sessions.set('box.cm-1', sessionInfo('box.cm-1', { projectId: remote.id, machine: 'box', live: false }))
+    mock.heldSessions.set('box.cm-1', sessionInfo('box.cm-1', { projectId: remote.id, machine: 'box', live: false }))
     return { mock, remote }
   }
 
@@ -750,7 +750,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   it('a session working on a machine whose link drops is no longer working, until the machine is read again', async () => {
     const { mock } = await pair()
-    mock.sessions.get('box.cm-1')!.state = 'working'
+    mock.heldSessions.get('box.cm-1')!.state = 'working'
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['box.cm-1']!.state).toBe('working')
     expect(useStore.getState().workingSince['box.cm-1']).toBeDefined()
@@ -764,7 +764,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   it('a session paused on background work on a machine whose link drops is no longer paused, until the machine is read again', async () => {
     const { mock } = await pair()
-    const there = mock.sessions.get('box.cm-1')!
+    const there = mock.heldSessions.get('box.cm-1')!
     there.state = 'waiting_input'
     there.backgroundTasks = [{ id: 'agent-1', kind: 'agent', description: 'review', status: 'running' }]
     await useStore.getState().attach(mock)
@@ -778,7 +778,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   it('a session list that lands after the link dropped keeps the session not working', async () => {
     const { mock } = await pair()
-    mock.sessions.get('box.cm-1')!.state = 'working'
+    mock.heldSessions.get('box.cm-1')!.state = 'working'
     await useStore.getState().attach(mock)
     const held = holdList(mock)
     mock.emit({ type: 'machine_resync', machineId: 'box' })
@@ -817,19 +817,19 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
   it.each(['sessions', 'projects'] as const)('a resync whose %s read failed is read again at the machine\'s next status, and nothing is dimmed meanwhile', async (which) => {
     const { mock, remote } = await pair()
     await useStore.getState().attach(mock)
-    mock.sessions.get('box.cm-1')!.name = 'renamed there'
-    const added = await mock.projects.add('/srv/other', 'box')
-    const realSessions = mock.agents.listSessions
+    mock.heldSessions.get('box.cm-1')!.name = 'renamed there'
+    const added = await mock.projects.add({ path: '/srv/other', machine: 'box' })
+    const realSessions = mock.sessions.list
     const realProjects = mock.projects.list
     const failing = async () => {
       throw new Error('hub busy')
     }
-    if (which === 'sessions') mock.agents.listSessions = failing
+    if (which === 'sessions') mock.sessions.list = failing
     else mock.projects.list = failing
     mock.emit({ type: 'machine_resync', machineId: 'box' })
     await settle()
     await settle()
-    mock.agents.listSessions = realSessions
+    mock.sessions.list = realSessions
     mock.projects.list = realProjects
     if (which === 'sessions') expect(useStore.getState().sessions['box.cm-1']!.name).not.toBe('renamed there')
     else expect(useStore.getState().projects[added.id]).toBeUndefined()
@@ -840,7 +840,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     await vi.waitFor(() => expect(useStore.getState().projects[added.id]).toBeDefined())
     expect(useStore.getState().projects[remote.id]).toBeDefined()
 
-    const sessions = vi.spyOn(mock.agents, 'listSessions')
+    const sessions = vi.spyOn(mock.sessions, 'list')
     const projects = vi.spyOn(mock.projects, 'list')
     mock.emit({ type: 'machine_status', machine: box() })
     await settle()
@@ -865,7 +865,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
     mirrored(mock)
-    const read = vi.spyOn(mock.agents, 'listSessions')
+    const read = vi.spyOn(mock.sessions, 'list')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(2))
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']?.unreachable).toBeFalsy())
@@ -874,18 +874,18 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   it('a row the hub still lists from its mirror is never woken, though its machine is connected: its live is last heard, not a fact', async () => {
     const { mock } = await pair()
-    mock.sessions.get('box.cm-1')!.live = true
+    mock.heldSessions.get('box.cm-1')!.live = true
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['box.cm-1']!.live).toBe(true)
     const resume = vi.spyOn(mock.agents, 'resumeSession')
-    mock.sessions.get('box.cm-1')!.live = false
+    mock.heldSessions.get('box.cm-1')!.live = false
     mirrored(mock, 2)
     mock.emit({ type: 'machine_resync', machineId: 'box' })
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']!.unreachable).toBe(true))
     expect(away().session).toBe(false)
-    mock.sessions.get('box.cm-1')!.live = true
+    mock.heldSessions.get('box.cm-1')!.live = true
     mock.setConnectionState('disconnected')
-    mock.sessions.get('box.cm-1')!.live = false
+    mock.heldSessions.get('box.cm-1')!.live = false
     mock.setConnectionState('connected')
     await settle()
     await settle()
@@ -923,7 +923,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     const { mock, remote } = await pair()
     await useStore.getState().attach(mock)
     const reorder = mock.projects.reorder
-    mock.projects.reorder = async (ids) => (await reorder(ids)).map((p) => (p.machine === 'box' ? { ...p, unreachable: true } : p))
+    mock.projects.reorder = async ({ orderedIds: ids }) => (await reorder({ orderedIds: ids })).map((p) => (p.machine === 'box' ? { ...p, unreachable: true } : p))
     await useStore.getState().reorderProjects([remote.id])
     await vi.waitFor(() => expect(useStore.getState().projects[remote.id]?.unreachable).toBeFalsy())
     expect(away().project).toBe(false)
@@ -939,7 +939,7 @@ describe('the pen for events before registration is bounded (#392)', () => {
       const id = `pen-cap-${n}`
       for (let i = 1; i <= n; i++) useStore.getState().dispatchEvent(call(id, i))
       const mock = new MockPlatform()
-      mock.sessions.set(id, sessionInfo(id))
+      mock.heldSessions.set(id, sessionInfo(id))
       await useStore.getState().attach(mock)
       const rows = useStore.getState().chat[id]!.map(line)
       expect(rows.length).toBeLessThanOrEqual(PENDING_EVENTS_MAX)
@@ -959,8 +959,8 @@ describe('the pen for events before registration is bounded (#392)', () => {
       now.mockRestore()
     }
     const mock = new MockPlatform()
-    mock.sessions.set('pen-never', sessionInfo('pen-never'))
-    mock.sessions.set('pen-later', sessionInfo('pen-later'))
+    mock.heldSessions.set('pen-never', sessionInfo('pen-never'))
+    mock.heldSessions.set('pen-later', sessionInfo('pen-later'))
     await useStore.getState().attach(mock)
     expect(useStore.getState().chat['pen-never']).toBeUndefined()
     expect(useStore.getState().chat['pen-later']!.map(line)).toEqual(['read 1'])
@@ -974,7 +974,7 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
 
   it('when a newer error exists the mark stays and the toast says so', async () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.agents, 'clearError').mockResolvedValue({ cleared: false, newer: true })
+    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ ok: true, cleared: false, newer: true })
     failed(platform)
     await useStore.getState().markDone('e')
     expect(useStore.getState().sessions.e!.state).toBe('error')
@@ -983,7 +983,7 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
 
   it('a cleared error says nothing', async () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.agents, 'clearError').mockResolvedValue({ cleared: true, newer: false })
+    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ ok: true, cleared: true, newer: false })
     failed(platform)
     useStore.setState({ toast: null })
     await useStore.getState().markDone('e')
@@ -994,7 +994,7 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
 describe('markRead offline (#842 item 14)', () => {
   it('a mark the host refuses resolves, says so, and the session stays unread', async () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.agents, 'markRead').mockRejectedValue(new Error('offline'))
+    vi.spyOn(platform.sessions, 'markRead').mockRejectedValue(new Error('offline'))
     useStore.setState({ platform, sessions: { m: sessionInfo('m', { lastSeq: 4, lastReadSeq: 1 }) as never } })
 
     await expect(useStore.getState().markRead('m')).resolves.toBeUndefined()
@@ -1005,7 +1005,7 @@ describe('markRead offline (#842 item 14)', () => {
   it('a mark shows at once, before the host answers (#2815): Done never waits on a machine that is away', async () => {
     const platform = new MockPlatform()
     let answer!: () => void
-    vi.spyOn(platform.agents, 'markRead').mockReturnValue(new Promise<void>((r) => (answer = r)))
+    vi.spyOn(platform.sessions, 'markRead').mockReturnValue(new Promise<void>((r) => (answer = r)))
     useStore.setState({ platform, sessions: { m: sessionInfo('m', { lastSeq: 4, lastReadSeq: 1 }) as never } })
 
     const marking = useStore.getState().markRead('m')

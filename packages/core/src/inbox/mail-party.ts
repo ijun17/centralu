@@ -14,11 +14,3 @@ export function partyName(p: Pick<MailParty, 'kind' | 'name' | 'address'>): stri
       return p.name ?? p.address
   }
 }
-
-const DOTTED = ['working', 'error', 'waiting_approval'] as const
-export type PartyLive = (typeof DOTTED)[number]
-
-export function partyLive(p: Pick<MailParty, 'state'>, live?: string | null): PartyLive | null {
-  const state = live ?? p.state
-  return DOTTED.find((s) => s === state) ?? null
-}

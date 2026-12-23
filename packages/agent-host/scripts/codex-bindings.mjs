@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { relativeInside } from '../../../scripts/relative-inside.mjs'
 import { paramFields, variantFields } from '../src/adapters/codex/type-fields.js'
 import { execTool } from '../src/tool-run.js'
 
@@ -145,7 +146,7 @@ function importedFromGenerated(dir) {
   const found = new Set()
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     const full = join(entry.parentPath, entry.name)
-    if (!entry.isFile() || !/\.tsx?$/.test(entry.name) || full.startsWith(DEST + sep)) continue
+    if (!entry.isFile() || !/\.tsx?$/.test(entry.name) || relativeInside(DEST, full) !== null) continue
     for (const m of readFileSync(full, 'utf8').matchAll(/(?:from|import\()\s*'(\.[^']*\/generated\/[^']+?)(?:\.js)?'/g)) {
       found.add(relative(DEST, resolve(dirname(full), m[1])).split('\\').join('/'))
     }

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { alive as isAlive, cleanUp, consoleHosts, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { TerminalService, commandShell, interactiveShell, shellPath, type PtyModule } from './terminal.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { releaseEnded, spawnPty } from './pty-slot.js'
 import { ownProcesses, pidIn } from '../process.test-helpers.js'
 import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
@@ -160,9 +160,7 @@ describe('multiple terminals', () => {
     const own = ownProcesses()
     try {
       svc.close(t.id)
-      for (let i = 0; i < 150 && (own.alive(server) || own.alive(shells[0]!.pid!)); i++) await new Promise((r) => setTimeout(r, 20))
-      expect(own.alive(shells[0]!.pid!)).toBe(false)
-      expect(own.alive(server)).toBe(false)
+      await eventually(() => !own.alive(shells[0]!.pid!) && !own.alive(server))
     } finally {
       shells[0]!.kill('SIGKILL')
       own.end([server])

@@ -1,9 +1,11 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronIcon, MarkIcon } from '../../components/icons.jsx'
+import { MarkIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { MailMark } from './MailMark.jsx'
 import { audienceShown, audienceText, type NoticeLine } from '../../store/store.js'
+import { Disclosure } from '../../components/Disclosure.jsx'
+import { Fold } from '../../components/Fold.jsx'
 
 function quoted(text: string): ReactNode[] {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <span key={i} className="text-ink-muted">{part}</span> : part))
@@ -36,7 +38,6 @@ export function NoticeMark({ notice, sessionId }: { notice: NoticeLine; sessionI
 
 function Explanation({ notice }: { notice: NoticeLine }) {
   const [open, setOpen] = useState(false)
-  const originalId = useId()
   return (
     <div className="mx-auto flex max-w-[34rem] flex-col items-center pt-1 text-center text-2xs text-ink-faint">
       <p className="max-w-full break-words" data-testid="notice-summary">
@@ -57,26 +58,18 @@ function Explanation({ notice }: { notice: NoticeLine }) {
         </p>
       )}
       {notice.original && (
-        <button
-          type="button"
-          className="mt-0.5 inline-flex items-center gap-1 text-ink-faint hover:text-ink-muted"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          aria-controls={originalId}
-          data-testid="notice-original-toggle"
-        >
-          <ChevronIcon open={open} size={10} />
-          {notice.from}'s words
-        </button>
-      )}
-      {open && notice.original && (
-        <pre
-          id={originalId}
-          className="mt-1 max-w-full whitespace-pre-wrap break-words border-l border-line pl-2 text-left font-mono text-2xs text-ink-faint"
-          data-testid="notice-original"
-        >
-          {notice.original}
-        </pre>
+        <>
+          <div className="max-w-full">
+            <Disclosure open={open} onToggle={() => setOpen((o) => !o)} data-testid="notice-original-toggle">
+              {notice.from}'s words
+            </Disclosure>
+          </div>
+          <Fold open={open}>
+            <pre className="whitespace-pre-wrap break-words border-l border-line pl-2 text-left font-mono text-2xs text-ink-faint" data-testid="notice-original">
+              {notice.original}
+            </pre>
+          </Fold>
+        </>
       )}
     </div>
   )

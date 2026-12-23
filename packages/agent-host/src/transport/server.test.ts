@@ -10,7 +10,7 @@ import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
 import { DEV_TAB_TRUST_MS, DevTabs } from './dev-tabs.js'
 import { hostProof } from './host-proof.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { refuse } from '../mail/mail.test-helpers.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 
@@ -38,13 +38,7 @@ function connect(port: number, origin?: string) {
     open: () => new Promise<void>((r) => ws.on('open', () => r())),
     closed: () => new Promise<number>((r) => ws.on('close', (code) => r(code))),
     send: (o: unknown) => ws.send(JSON.stringify(o)),
-    wait: async (pred: () => boolean, ms = 2000) => {
-      const t0 = Date.now()
-      while (!pred()) {
-        if (Date.now() - t0 > ms) throw new Error('timeout')
-        await new Promise((r) => setTimeout(r, 10))
-      }
-    },
+    wait: eventually,
   }
 }
 
@@ -74,7 +68,7 @@ async function rawUpgrade(port: number): Promise<{ sock: Socket; closed: Promise
     `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
       `Sec-WebSocket-Key: ${Buffer.from('0123456789abcdef').toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
   )
-  for (let i = 0; i < 500 && !got.toString('latin1').includes('\r\n\r\n'); i++) await new Promise((r) => setTimeout(r, 10))
+  await eventually(() => got.toString('latin1').includes('\r\n\r\n'))
   expect(got.toString('latin1')).toContain('101')
   return { sock, closed, received: () => got }
 }
@@ -438,8 +432,7 @@ describe('handshake', () => {
   it('gives a waiting slot back when its socket is gone, and not when the handshake deadline only starts closing it', async () => {
     const { port } = await start(undefined, { maxPendingHandshakes: 1, handshakeTimeoutMs: 100, closeGraceMs: 1500 })
     const { sock, closed, received } = await rawUpgrade(port)
-    for (let i = 0; i < 500 && !received().includes(Buffer.from([0x88])); i++) await new Promise((r) => setTimeout(r, 10))
-    expect(received().includes(Buffer.from([0x88]))).toBe(true)
+    await eventually(() => received().includes(Buffer.from([0x88])))
     expect(sock.destroyed).toBe(false)
     expect(await upgradeStatus(port)).toBe(503)
     await closed
@@ -520,7 +513,7 @@ describe('RPC round trip', () => {
     stranger.ws.close()
     a.ws.close()
     await a.wait(() => gone.length === 1)
-    await new Promise((r) => setTimeout(r, 100))
+    await quietFor(100)
     expect(gone).toEqual(of('from-a'))
     b.ws.terminate()
     await b.wait(() => gone.length === 2)
@@ -917,7 +910,7 @@ describe('HTTP door', () => {
         method: 'GET',
         path: '/slow',
         handle: async () => {
-          await new Promise((r) => setTimeout(r, 30))
+          await quietFor(30)
           return { status: 200, body: 'late' }
         },
       },
@@ -1243,7 +1236,7 @@ describe('bounded outbound work (#82)', () => {
     }
     expect(errors.mock.calls.some((c) => String(c[0]).includes('stopped reading'))).toBe(true)
     errors.mockRestore()
-    await healthy.wait(() => healthy.frames.filter((f) => f.kind === 'event').length === 200, 60_000 * SLOW)
+    await healthy.wait(() => healthy.frames.filter((f) => f.kind === 'event').length === 200, 60_000)
     stalledSocket.resume()
     await expect(stalledClosed).resolves.toBe(1006)
     expect(stalled.frames.filter((f) => f.kind === 'event').length).toBeLessThan(200)
@@ -1276,7 +1269,7 @@ describe('listening', () => {
     try {
       const busy = new HostServer({ rights: METHOD_RIGHTS, port: taken, token: TOKEN, onRpc: async () => ({}) })
       await expect(busy.listen()).rejects.toThrow(`Port ${taken} is already in use.`)
-      await new Promise((r) => setTimeout(r, 50))
+      await quietFor(50)
       expect(uncaught).toEqual([])
     } finally {
       process.off('uncaughtException', onUncaught)
@@ -1295,7 +1288,7 @@ describe('deterministic shutdown (#82)', () => {
     const socket = createConnection({ host: '127.0.0.1', port })
     await new Promise<void>((r) => socket.once('connect', () => r()))
     socket.write('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n')
-    await new Promise((r) => setTimeout(r, 20))
+    await quietFor(20)
     try {
       const outcome = await closeOutcome(srv)
       expect(outcome).toBe('closed')
@@ -1469,7 +1462,7 @@ describe('a dev browser tab the person trusted (dev-tabs.ts)', () => {
     expect(await h.sendsAsPerson(a, '2')).toBe(true)
     expect(h.devTabs.list()).toHaveLength(1)
     copy.ws.close()
-    await new Promise((r) => setTimeout(r, 50))
+    await quietFor(50)
     expect(await h.sendsAsPerson(a, '3')).toBe(true)
     const again = await tab(h.port, { key })
     h.devTabs.revoke(h.devTabs.list()[0]!.id)

@@ -1,6 +1,6 @@
 import { setupOfDetection, type AdapterCapabilities, type ToolName, type ToolSetup, type ToolStatus } from '@cc/protocol/client'
 import type { Emit } from './event-bus.js'
-import type { AgentPort, MachineRef } from '../ports/index.js'
+import type { HostCalls, MachineRef } from '../ports/index.js'
 
 const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false }
 
@@ -85,29 +85,29 @@ export class ToolsMock {
     const t = ((machine && this.machineDetected[machine]) || this.detected).find((x) => x.name === tool)
     return t?.setup ?? setupOfDetection(t?.installed ?? false, t?.loggedIn ?? false)
   }
-  readonly agents: Pick<AgentPort, 'models' | 'commands' | 'capabilities' | 'detect' | 'installTool' | 'cancelInstallTool' | 'signInTool' | 'cancelSignInTool'> = {
-    installTool: async (tool: ToolName, machine?: MachineRef) => {
+  readonly agents: Pick<HostCalls['agents'], 'installTool' | 'cancelInstallTool' | 'signIn' | 'cancelSignIn' | 'models' | 'commands' | 'capabilities' | 'detect'> = {
+    installTool: async ({ tool, machine }) => {
       this.setupCalls.push({ action: 'install', tool, machine })
       return this.setSetup(tool, { ...this.setupOf(tool, machine), state: 'installing', failure: undefined, appFound: undefined, progress: { received: 0, total: 100 } }, machine)
     },
-    cancelInstallTool: async (tool: ToolName, machine?: MachineRef) => {
+    cancelInstallTool: async ({ tool, machine }) => {
       this.setupCalls.push({ action: 'cancelInstall', tool, machine })
       return this.setSetup(tool, { ...this.setupOf(tool, machine), state: 'not_installed', progress: undefined, failure: { reason: 'cancelled', message: 'Install cancelled' } }, machine)
     },
-    signInTool: async (tool: ToolName) => {
+    signIn: async ({ tool }) => {
       this.setupCalls.push({ action: 'signIn', tool })
       return this.setSetup(tool, { ...this.setupOf(tool), state: 'signing_in', failure: undefined })
     },
-    cancelSignInTool: async (tool: ToolName) => {
+    cancelSignIn: async ({ tool }) => {
       this.setupCalls.push({ action: 'cancelSignIn', tool })
       return this.setSetup(tool, { ...this.setupOf(tool), state: 'signed_out', failure: { reason: 'cancelled', message: 'Sign-in cancelled' } })
     },
-    models: async (tool: ToolName) => ({ supported: true, models: this.mockToolProfiles.get(tool)?.models ?? [] }),
-    commands: async (_sessionId: string) => {
+    models: async ({ tool }) => ({ supported: true, models: this.mockToolProfiles.get(tool)?.models ?? [] }),
+    commands: async () => {
       if (this.commandsError !== null) throw new Error(this.commandsError)
       return { ...this.commandState }
     },
-    capabilities: async (tool: ToolName): Promise<AdapterCapabilities> => ({
+    capabilities: async ({ tool }) => ({
       approvals: true,
       contextUsage: 'exact',
       resume: true,
@@ -119,6 +119,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
       ...this.capabilityLimits[tool],
     }),
-    detect: async (machine?: MachineRef) => (machine && this.machineDetected[machine]) || this.detected,
+    detect: async ({ machine } = {}) => (machine && this.machineDetected[machine]) || this.detected,
   }
 }

@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import type { MouseEventHandler, ReactNode, Ref } from 'react'
 import { Tooltip } from './primitives.jsx'
 
 export function IconButton({
@@ -17,7 +17,7 @@ export function IconButton({
   className = '',
 }: {
   label: string
-  onClick?: () => void
+  onClick?: MouseEventHandler<HTMLButtonElement>
   children: ReactNode
   testId?: string
   disabled?: boolean

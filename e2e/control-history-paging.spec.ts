@@ -77,7 +77,7 @@ test('Picking and loading a past conversation from the create-session modal', as
   expect(params.resumeExternalId).toBe('ext-1')
   expect(params.importHistory).toBe(true)
 
-  const sessionId = await page.evaluate(() => [...(window as any).__mock.sessions.keys()].at(-1))
+  const sessionId = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()].at(-1))
   await expect(page.getByTestId(`session-row-${sessionId}`)).not.toHaveAttribute('data-unread', 'true')
 })
 
@@ -123,7 +123,7 @@ test('Old conversation can still be read back through even after compaction', as
       payload: { text: `old message ${i + 1}` },
       ts: Date.now(),
     }))
-    m.messages.set(sid, rows)
+    m.heldMessages.set(sid, rows)
   }, id)
   await page.evaluate((sid) => {
     const store = (window as any).__store
@@ -179,7 +179,7 @@ test('Older conversation also loads by clicking a button', async ({ page }) => {
       payload: { text: `old message ${i + 1}` },
       ts: Date.now(),
     }))
-    m.messages.set(sid, rows)
+    m.heldMessages.set(sid, rows)
   }, id)
   await page.evaluate((sid) => {
     const store = (window as any).__store
@@ -228,7 +228,7 @@ test('A session whose events arrive first: an older-conversation path stands eve
   await page.evaluate(
     ({ g, f }) => {
       const m = (window as any).__mock
-      m.messages.set(
+      m.heldMessages.set(
         g,
         Array.from({ length: 250 }, (_, i) => ({
           sessionId: g,
@@ -310,7 +310,7 @@ test('New messages added to a session loaded from history do not collide with ex
   await page.evaluate((sid) => {
     const m = (window as any).__mock
     const store = (window as any).__store
-    m.messages.set(
+    m.heldMessages.set(
       sid,
       Array.from({ length: 5 }, (_, i) => ({
         sessionId: sid,
@@ -383,7 +383,7 @@ test('Picking an already-open conversation again navigates to that session inste
 
   await expect(page.getByTestId('new-session-dialog')).toBeHidden()
   expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(id)
-  expect(await page.evaluate(() => (window as any).__mock.sessions.size)).toBe(1)
+  expect(await page.evaluate(() => (window as any).__mock.heldSessions.size)).toBe(1)
 })
 
 test('Two sessions cannot open the same conversation (blocked here before the tool would refuse it)', async ({
@@ -417,7 +417,7 @@ test('Two sessions cannot open the same conversation (blocked here before the to
 
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('past-ext-1')).toContainText('Already open')
-  expect(await page.evaluate(() => (window as any).__mock.sessions.size)).toBe(1)
+  expect(await page.evaluate(() => (window as any).__mock.heldSessions.size)).toBe(1)
 })
 
 test('A loaded conversation shows the most recent messages first', async ({ page }) => {
@@ -469,8 +469,8 @@ test('A conversation continued externally shows up on screen once it comes back'
 
   await page.evaluate((sid) => {
     const m = (window as any).__mock
-    const rows = m.messages.get(sid) ?? []
-    m.messages.set(sid, [
+    const rows = m.heldMessages.get(sid) ?? []
+    m.heldMessages.set(sid, [
       ...rows,
       {
         sessionId: sid,

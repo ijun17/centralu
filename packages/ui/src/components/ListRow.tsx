@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 
+export const rowFill = ({ selected = false, active = false }: { selected?: boolean; active?: boolean }) =>
+  `transition-colors ${selected ? 'bg-surface-selected' : active ? 'bg-surface-hover/50' : 'hover:bg-surface-hover/25'}`
+
 export function ListRow({
   active = false,
   current = false,
@@ -23,7 +26,7 @@ export function ListRow({
     <li
       data-cursor={active || undefined}
       inert={leaving || undefined}
-      className={`group/listrow @container rounded-field transition-colors ${current ? 'bg-surface-selected text-ink' : active ? 'bg-surface-hover/50' : 'hover:bg-surface-hover/25'} ${leaving ? 'cc-fade-out pointer-events-none' : ''}`}
+      className={`group/listrow @container rounded-field ${rowFill({ selected: current, active })} ${current ? 'text-ink' : ''} ${leaving ? 'cc-fade-out pointer-events-none' : ''}`}
     >
       <div className="flex items-center">
         <button

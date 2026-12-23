@@ -5,7 +5,7 @@ import * as fsp from 'node:fs/promises'
 import { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import { devNull, homedir, tmpdir, userInfo } from 'node:os'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import { collectAllOrphansWindows, pidAlive, stopTree, stopTreeWindows, stopTreesWindows } from './kill-tree.js'
 import {
   killHandle,
@@ -68,8 +68,7 @@ const heldAsync = <T>(op: () => Promise<T>, cannotClear?: CannotClear): Promise<
 function renameCannotClear(from: string, to: string): boolean {
   try {
     const source = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })
-    const inside = relative(from, to)
-    if (!source?.isSymbolicLink() && inside !== '' && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return true
+    if (!source?.isSymbolicLink() && isInside(from, to, HOST_FAMILY) && !samePath(from, to, HOST_FAMILY)) return true
     const target = fs.lstatSync(to, { bigint: true, throwIfNoEntry: false })
     if (!target || target.ino === source?.ino) return false
     return target.isDirectory() || (target.mode & 0o200n) === 0n

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { eventually } from '../../../../../tooling/test-timing.js'
 
 const cli = vi.hoisted(() => ({ results: 0, release: null as null | (() => void) }))
 
@@ -26,17 +27,14 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
-const until = async (check: () => boolean) => {
-  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10))
-}
 
 async function reading(opts: Record<string, unknown>): Promise<Extract<NormalizedEvent, { type: 'context_update' }> | undefined> {
   const events: NormalizedEvent[] = []
   const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
-  await until(() => cli.release !== null)
+  await eventually(() => cli.release !== null)
   cli.release?.()
   cli.release = null
-  await until(() => events.some((e) => e.type === 'context_update'))
+  await eventually(() => events.some((e) => e.type === 'context_update'))
   await handle.dispose()
   return events.find((e): e is Extract<NormalizedEvent, { type: 'context_update' }> => e.type === 'context_update')
 }

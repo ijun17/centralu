@@ -8,7 +8,7 @@ export async function viewReconnect<T>(
   let generation = 0
   let connected = true
   let wake: (() => void) | null = null
-  const unsubscribe = platform.agents.onConnectionChange((state) => {
+  const unsubscribe = platform.events.onConnectionChange((state) => {
     connected = state === 'connected' || state === 'resync_required'
     if (connected) generation += 1
     wake?.()

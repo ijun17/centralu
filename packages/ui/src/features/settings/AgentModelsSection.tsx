@@ -3,7 +3,6 @@ import { useStore } from '../../store/store.js'
 import { useTools } from '../../store/selectors.js'
 import { useModels } from '../session/SessionSettings.jsx'
 import { OtherInput, OtherOption, SettingsSelect, useOtherChoice } from './OtherChoice.jsx'
-import { textInputClass } from '../../components/TextField.jsx'
 import { More, SettingsCard } from './SettingsLayout.jsx'
 
 const LEVELS: { id: AgentDifficulty; label: string }[] = [
@@ -136,7 +135,9 @@ function LevelRow({
             autoFocus={choice.asked}
             placeholder="Model name"
             aria-label={`${label} model name`}
-            className={`w-full ${textInputClass({ size: 'sm', text: 'sm' })}`}
+            size="sm"
+            text="sm"
+            className="w-full"
             data-testid={`${testId}-other`}
           />
         )}

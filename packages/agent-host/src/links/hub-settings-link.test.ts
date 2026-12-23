@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { APP_VERSION, HUB_PATH_MAX, HubSettingsStamp, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
+import { HUB_PATH_MAX, HubSettingsStamp, type UiPreferencesPatch } from '@cc/protocol'
 import { hubOffer, hubSettingsOf, setPreferences } from '../preferences/preferences.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
-import { HostServer } from '../transport/server.js'
-import { Links } from '../machines/machines.test-helpers.js'
-import { Router } from './router.js'
+import { createRpcHandler } from '../rpc.js'
+import type { HostServer } from '../transport/server.js'
 import { DirectTunnel } from './tunnel.js'
-import { storeMirror, storeRegistry } from './stored.js'
+import { hubSide, machineServer, withMachine } from './linked-pair.test-helpers.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
-import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 afterEach(runCleanups)
 
@@ -29,7 +26,7 @@ async function machineHost(o: { older?: boolean } = {}) {
         ? Promise.resolve(mgr.preferences.store.uiPreferences())
         : Promise.reject(new Error(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`))
       : handler(method, ...rest)
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
+  const server: HostServer = machineServer(onRpc)
   const port = await server.listen()
   cleanups.push(async () => {
     await mgr.tenure.disposeAll()
@@ -39,37 +36,10 @@ async function machineHost(o: { older?: boolean } = {}) {
 }
 
 async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
-  const store = new Store()
-  const adapters = scriptedAdapters()
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-  const registry = storeRegistry(store)
-  registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-  const links = new Links({
-    mailSwitch: MAIL_SWITCH,
-    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
-    broadcast: (e) => {
-      server.broadcast(e)
-      mgr.remote.linkedHost.observeLinked(e)
-    },
-    terminal: (f) => server.pushTerminal(f),
-    mirror: storeMirror(store),
-    ...nothingOwed(),
-    registry,
-    tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)),
-    retryMs: [50, 200],
-    client: { maxBackoffMs: 100 },
-    hubSettings: () => hubOffer(mgr.preferences.store),
-  })
-  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
-  await server.listen()
+  const { mgr, link } = hubSide(withMachine(new Store()))
+  const { links, router } = await link({ tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)), hubSettings: () => hubOffer(mgr.preferences.store) })
   mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.5 }, ...prefs })
   links.start()
-  cleanups.push(async () => {
-    await links.stop()
-    await mgr.tenure.disposeAll()
-    await server.close()
-  })
   return { mgr, router, links, machine: () => links.list()[0]! }
 }
 
@@ -172,42 +142,18 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
 })
 
 async function meshHost() {
-  const store = new Store()
-  const adapters = scriptedAdapters()
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-  const registry = storeRegistry(store)
+  const { store, mgr, link: linkUp } = hubSide(new Store())
   const ports = new Map<string, number>()
-  const links = new Links({
-    mailSwitch: MAIL_SWITCH,
-    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
-    broadcast: (e) => server.broadcast(e),
-    terminal: (f) => server.pushTerminal(f),
-    mirror: storeMirror(store),
-    ...nothingOwed(),
-    registry,
-    tunnelFor: (record) => new DirectTunnel(() => lineFor(ports.get(record.id)!)),
-    retryMs: [50, 200],
-    client: { maxBackoffMs: 100 },
-    hubSettings: () => hubOffer(mgr.preferences.store),
-  })
-  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const handed = { sets: 0 }
-  const onRpc: typeof router.handle = (method, ...rest) => {
-    if (method === 'prefs.set') handed.sets++
-    return router.handle(method, ...rest)
-  }
-  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
-  const port = await server.listen()
+  const { links, router, port } = await linkUp(
+    { tunnelFor: (record) => new DirectTunnel(() => lineFor(ports.get(record.id)!)), hubSettings: () => hubOffer(mgr.preferences.store) },
+    { onCall: (method) => void (method === 'prefs.set' && handed.sets++) },
+  )
   mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.5 } })
-  cleanups.push(async () => {
-    await links.stop()
-    await mgr.tenure.disposeAll()
-    await server.close()
-  })
   const link = (machinePort: number) => {
     const id = `m${ports.size + 1}`
     ports.set(id, machinePort)
-    registry.add({ id, name: `Box ${id}`, sshTarget: `box-${id}`, remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    withMachine(store, { id, name: `Box ${id}`, sshTarget: `box-${id}` })
   }
   const depth = () => mgr.preferences.store.uiPreferences().agentDepth
   return { mgr, router, links, handed, port, link, depth, other: () => links.get('m1')! }

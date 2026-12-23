@@ -6,7 +6,7 @@ import type { Route } from './links/routes.js'
 import { rpcError } from './kernel/rpc-error.js'
 import { createUiCrashLog } from './ui-crash-log.js'
 import type { Declaration } from './rpc/declare.js'
-import type { HostMembers, RpcMembers, RpcServices, WholeHostContext } from './rpc/whole-host.js'
+import { rpcMembers, type HostMembers, type RpcServices, type WholeHostContext } from './rpc/whole-host.js'
 import { DECLARATIONS as sessions } from './sessions/index.js'
 import { DECLARATIONS as projects } from './projects/index.js'
 import { DECLARATIONS as mail } from './mail/index.js'
@@ -40,11 +40,6 @@ const BY_METHOD: ReadonlyMap<string, Declaration<WholeHostContext>> = new Map(DE
 export const METHOD_RIGHTS: ReadonlyMap<string, Rights> = new Map(DECLARATIONS.map((d) => [d.method, d.rights]))
 
 export const ROUTES: ReadonlyMap<string, Route> = new Map(DECLARATIONS.map((d) => [d.method, d.route]))
-
-function rpcMembers(mgr: HostMembers): RpcMembers {
-  const { apps, appsModule, archive, assistantSlot, cards, context, externals, handoffs, inputs, layout, mail, preferences, processes, projects, record, remote, sessionSettings, starts, table, toolQueries, toolRegistry, tools, turnContinue, usage, worktree } = mgr
-  return { apps, appsModule, archive, assistantSlot, cards, context, externals, handoffs, inputs, layout, mail, prefs: preferences.store, processes, projects, record, remote, sessionSettings, starts, table, toolQueries, toolRegistry, tools, turnContinue, usage, worktree }
-}
 
 const SLOW_RPC_MS = 300
 

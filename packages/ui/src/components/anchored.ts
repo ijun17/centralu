@@ -38,10 +38,10 @@ export function placeAt(
   return placeUnder({ top: point.y, bottom: point.y, left: point.x }, size, win, { gap: 0 })
 }
 
-export type Anchor = RefObject<Element | null> | Element | null | { x: number; y: number }
+export type Anchor = RefObject<HTMLElement | null> | HTMLElement | null | { x: number; y: number }
 
 const isPoint = (a: Anchor): a is { x: number; y: number } => a !== null && 'x' in a && 'y' in a
-export const elementOf = (a: Anchor): Element | null => (a === null || isPoint(a) ? null : 'current' in a ? a.current : a)
+export const elementOf = (a: Anchor): HTMLElement | null => (a === null || isPoint(a) ? null : 'current' in a ? a.current : a)
 
 export function useAnchoredPlacement(
   anchor: Anchor,

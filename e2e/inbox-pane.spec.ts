@@ -139,8 +139,8 @@ test('a reply box takes text and links dropped on it, and no file', async ({ pag
   await page.evaluate(() => {
     const w = window as any
     w.__saves = 0
-    const save = w.__mock.agents.saveAttachment.bind(w.__mock.agents)
-    w.__mock.agents.saveAttachment = (...a: unknown[]) => (w.__saves++, save(...a))
+    const save = w.__mock.attachments.save.bind(w.__mock.attachments)
+    w.__mock.attachments.save = (...a: unknown[]) => (w.__saves++, save(...a))
   })
   const drop = (kind: 'file' | 'text') =>
     page.evaluate((k) => {
@@ -351,11 +351,11 @@ async function failedUnread(page: Page): Promise<string> {
     const project = Object.values(w.__store.getState().projects)[0] as { id: string; path: string }
     return m.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' }).then((info: any) => {
       const row = (seq: number, role: string, text: string) => ({ sessionId: info.id, seq, role, kind: 'text', payload: { text }, ts: Date.now() })
-      const read = m.agents.loadMessages
-      m.agents.loadMessages = (s: string, ...rest: unknown[]) =>
-        s === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(s, ...rest)))) : read(s, ...rest)
-      m.messages.set(info.id, [row(1, 'user', 'What changed?'), row(2, 'assistant', 'Two files.')])
-      m.sessions.get(info.id).lastSeq = 2
+      const read = m.messages.load
+      m.messages.load = (page: { sessionId: string }) =>
+        page.sessionId === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(page)))) : read(page)
+      m.heldMessages.set(info.id, [row(1, 'user', 'What changed?'), row(2, 'assistant', 'Two files.')])
+      m.heldSessions.get(info.id).lastSeq = 2
       return info.id as string
     })
   })

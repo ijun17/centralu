@@ -24,7 +24,7 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState(false)
 
-  const status = useLoad(() => platform.git.status(projectId), [platform, projectId], [touched])
+  const status = useLoad(() => platform.git.status({ projectId }), [platform, projectId], [touched])
   const files = status.data
   const refresh = status.reload
 
@@ -47,7 +47,7 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
   const cancel = async () => {
     setCancelling(true)
     try {
-      await platform.git.cancel(projectId)
+      await platform.git.cancel({ projectId })
     } catch (e) {
       setCancelling(false)
       setToast(errorMessage(e))
@@ -150,13 +150,12 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
               Commit
             </Button>
             <Button
-              variant="quiet"
               size="sm"
               disabled={busy}
               data-testid="evidence-push"
               onClick={() =>
                 void run(async () => {
-                  const r = await platform.git.push(projectId)
+                  const r = await platform.git.push({ projectId })
                   setToast(r.ok ? 'Pushed' : r.cancelled ? 'Push cancelled' : failure('push', r.message))
                 }, 'push')
               }
@@ -165,7 +164,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
             </Button>
             {busy && (
               <Button
-                variant="quiet"
                 size="sm"
                 disabled={cancelling}
                 data-testid="evidence-git-cancel"

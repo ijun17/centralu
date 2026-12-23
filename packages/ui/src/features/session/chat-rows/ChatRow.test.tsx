@@ -296,7 +296,7 @@ describe('ChatRow: tool cards', () => {
     state = { subagentSteps: { s1: { c1: { open: true, more: false, loading: false, error: 'host went away', rows: [] } } } }
     const failed = row(tool({ tool: 'Agent', title: 'x', callId: 'c1' }))
     expect(testIds(failed.html)).toContain('subagent-steps-error')
-    expect(failed.text).toContain('Could not load the steps — host went away Try again')
+    expect(failed.text).toContain('Could not read the steps: host went away Retry')
     expect(testIds(failed.html)).not.toContain('subagent-steps-empty')
   })
 

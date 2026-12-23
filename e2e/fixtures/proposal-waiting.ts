@@ -49,6 +49,7 @@ export function proposalWaitingTests() {
     await page.getByTestId('assistant-button').click()
     await expect(page.getByTestId('mcp-proposal-playwright')).toBeVisible()
     await expect(page.getByTestId('mcp-proposal-playwright')).toContainText('drive a browser')
+    await expect(page.getByTestId('mcp-approve-playwright')).toHaveCSS('border-top-width', '0px')
   })
 
   test('a skill proposal saved after its tool_call shows the card without a reload', async ({ page }) => {
@@ -60,6 +61,7 @@ export function proposalWaitingTests() {
 
     await page.getByTestId('assistant-button').click()
     await expect(page.getByTestId('skill-proposal-weekly-report')).toBeVisible()
+    await expect(page.getByTestId('skill-dismiss-weekly-report')).toHaveCSS('border-top-width', '0px')
   })
 
   test('from another session the wait is seen in the count and in the waiting list, and the list leads to the card', async ({ page }) => {

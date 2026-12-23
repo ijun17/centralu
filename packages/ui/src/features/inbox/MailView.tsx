@@ -63,7 +63,7 @@ export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onB
       {theirs && <Reply mail={m} />}
       <Fold open={waits}>
         <div className="flex items-center gap-1.5 border-t border-line px-4 py-2">
-          <Button size="sm" variant="quiet" onClick={() => void done(m.id)} data-testid={`mail-done-${m.id}`}>
+          <Button size="sm" onClick={() => void done(m.id)} data-testid={`mail-done-${m.id}`}>
             Done
           </Button>
         </div>

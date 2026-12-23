@@ -1,28 +1,27 @@
+import type { SessionChildren, SessionRemote } from '../sub-modules.js'
+import type { SessionAppWiring, SessionEvents, TurnInputs } from '../port.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { HandedOverMessage } from '../../mail/port.js'
-import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
+import { labelOf } from '../transcript-view.js'
 import type { SessionsModules } from '../other-modules.js'
 
-export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
-  {
-    readonly children: { moveOwner(from: string, to: string, sessions: readonly string[]): void }
-    nameOf: (sessionId: string) => string
-    readonly sessionTexts: SessionTexts
-  } &
-  {
-    readonly remoteAgents: { moveCaller(from: string, to: string): string[] }
-  } &
-  {
-    turnRunning: (m: SessionInfo) => boolean
-    readonly apps: Pick<SessionAppWiring, 'appAccess'>
-  }
+export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 'writeSession'> & { readonly sessionTexts: SessionTexts }
+
+export type HandoffChildrenOwn = {
+  readonly apps: Pick<SessionAppWiring, 'appAccess'>
+  readonly children: Pick<SessionChildren, 'children'>
+  readonly events: Pick<SessionEvents, 'onEvent'>
+  readonly inputs: Pick<TurnInputs, 'turnRunning'>
+  readonly remote: Pick<SessionRemote, 'remoteAgents'>
+}
 
 export class HandoffChildren {
   constructor(
     private readonly host: HandoffChildrenHost,
+    private readonly own: () => HandoffChildrenOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail'>,
   ) {}
 
@@ -32,14 +31,14 @@ export class HandoffChildren {
     if (!original || !heir || from === to || original.projectId !== heir.projectId) return []
     const tellOriginal = (moved: readonly MovedChild[] = []) => {
       const text = this.host.sessionTexts.originalTold({ handedOffBy: handedOffBy ?? null, heir: { name: heir.name, id: to }, moved })
-      if (text) this.host.onEvent({ type: 'notice', sessionId: from, level: 'info', from: 'Centralu', label: 'handoff', text })
+      if (text) this.own().events.onEvent({ type: 'notice', sessionId: from, level: 'info', from: 'Centralu', label: 'handoff', text })
     }
-    const remote = this.host.remoteAgents.moveCaller(from, to)
+    const remote = this.own().remote.remoteAgents.moveCaller(from, to)
     const removed = scope === 'removed' || scope === 'reset'
     const stateOf = (s: SessionInfo): MovedState => {
       const card = busyWith(s)
       if (card === 'question' || card === 'approval') return card
-      if (this.host.turnRunning(s)) return 'working'
+      if (this.own().inputs.turnRunning(s)) return 'working'
       return 'finished'
     }
     const childIds = [...this.host.meta.values()].filter((s) => s.id !== from && s.id !== to && (s.askedBy === from || s.parentSessionId === from)).map((s) => s.id)
@@ -54,7 +53,7 @@ export class HandoffChildren {
       const project = s.projectId !== original.projectId ? (projects.get(s.projectId ?? '') ?? s.projectId ?? '') : undefined
       const can: MovedCan = project !== undefined && original.projectId ? 'read' : s.askedBy === from ? 'stop' : 'none'
       const folded = state === 'finished' && can === 'stop'
-      moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
+      moved.push({ handle: id, name: this.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
     const mailChildren = [...sessions, ...remote]
     const mailWhich = scope === 'kept' ? (mailChildren.length ? { senders: mailChildren } : null) : 'all'
@@ -87,10 +86,10 @@ export class HandoffChildren {
       this.host.writeSession(s, { ...(s.askedBy === from ? { askedBy: to } : {}), ...(s.parentSessionId === from ? { parentSessionId: to } : {}) })
       this.host.emit({ type: 'session_owner', sessionId: id, askedBy: s.askedBy ?? null, parentSessionId: s.parentSessionId ?? null })
     }
-    if (childCount) this.host.children.moveOwner(from, to, sessions)
+    if (childCount) this.own().children.children.moveOwner(from, to, sessions)
     if (removed) {
       const fact = { original: { name: original.name, id: from }, moved }
-      this.host.onEvent({
+      this.own().events.onEvent({
         type: 'notice', sessionId: to, level: 'info', from: 'Centralu', label: 'handoff',
         text: scope === 'reset' ? this.host.sessionTexts.resetTold(fact) : this.host.sessionTexts.heirTold(fact),
       })
@@ -99,8 +98,13 @@ export class HandoffChildren {
     return moved
   }
 
+  private nameOf(id: string): string {
+    const m = this.host.meta.get(id)
+    return m ? labelOf(this.host.store.messages, m) : id
+  }
+
   carriedApps(to: string): MovedChild[] {
-    const access = this.host.apps.appAccess
+    const access = this.own().apps.appAccess
     return [
       ...(access?.held(to) ?? []).map((a): MovedChild => ({
         handle: a.server, name: a.ref, app: true, state: 'attached',

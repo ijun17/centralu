@@ -7,6 +7,7 @@ import { AppIcon, CloseIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { registerSlot } from './slots.js'
 import { DragShield } from './dragShield.jsx'
+import { Button } from '../../components/Button.jsx'
 
 const FROM_WORDS: Record<Exclude<GridSpanSource, 'placement'>, string> = {
   setting: 'from Settings',
@@ -94,15 +95,13 @@ export function AppPanel({
             />
           </span>
         )}
-        <button
-          type="button"
-          className={`${span ? '' : 'ml-auto '}shrink-0 rounded-md px-2 py-0.5 text-xs text-ink-faint transition-colors hover:bg-surface-hover/50 hover:text-ink`}
+        <Button variant="ghost" size="sm" className={`${span ? '' : 'ml-auto '}shrink-0`}
           onClick={onOpen}
           title="Open this app on its own, with its runs, secrets and versions"
           data-testid={openTestId}
         >
           Open
-        </button>
+        </Button>
         <IconButton label={remove.label} onClick={remove.onClick} testId={remove.testId} align="right">
           <CloseIcon size={14} />
         </IconButton>

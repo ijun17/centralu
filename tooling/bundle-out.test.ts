@@ -12,7 +12,7 @@ describe('the folder a host bundle may be written to', () => {
   })
 
   it('refuses the checkout, any folder in it, a folder above it, and a relative path', () => {
-    for (const out of [root, join(root, 'packages'), join(root, 'apps', 'desktop', 'src-tauri', 'resources', 'host'), tmpdir()]) {
+    for (const out of [root, join(root, 'packages'), join(root, 'apps', 'desktop', 'src-tauri', 'resources', 'host'), tmpdir(), join(root, '..out')]) {
       expect(() => bundleOutFolder(out, root), out).toThrow(/must be outside the checkout/)
     }
     expect(() => bundleOutFolder('out/host', root)).toThrow(/must be an absolute path/)

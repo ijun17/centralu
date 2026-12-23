@@ -113,6 +113,58 @@ describe('loading past sessions', () => {
     expect(res.sessions[0]!.imported).toBe(true)
   })
 
+  describe('when the session switches its tool while the past conversation loads (#2999)', () => {
+    class NewTool extends FakeAdapter {
+      override readonly tool: ToolName = 'codex'
+      resumed: (string | undefined)[] = []
+      override async createSession(opts: CreateSessionOpts, emit: EventSink) {
+        this.resumed.push(opts.resumeExternalId)
+        const h = await super.createSession(opts, emit)
+        h.externalId = 'codex-1'
+        return h
+      }
+    }
+
+    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}) {
+      const a = new ListingAdapter()
+      const codex = new NewTool()
+      const adapters = new Map<ToolName, AgentAdapter>([['claude', a], ['codex', codex]])
+      const m = testHost(store, adapters, (e) => events.push(e))
+      const call = createRpcHandler(m, adapters)
+      const read = a.readExternalHistory.bind(a)
+      a.readExternalHistory = async (externalId, cwd) => {
+        const id = m.table.listSessions()[0]!.id
+        await m.processes.switchTool(id, 'codex')
+        await before(m, id)
+        return read(externalId, cwd)
+      }
+      const p = (await trustedProject(call, tmpdir())) as { id: string }
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true })) as { id: string }
+      return { a, codex, m, id: s.id }
+    }
+
+    it('keeps the new tool, which starts a conversation of its own below the loaded one', async () => {
+      const { codex, m, id } = await switchedWhileLoading()
+      expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'codex', externalId: null, importedFrom: null })
+      expect(store.messages.loadMessages(id, 10)).toHaveLength(2)
+      expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
+      expect(codex.resumed).toEqual([undefined])
+    })
+
+    it('starts afresh as well when it is back on the first tool before the load ends', async () => {
+      const { a, m, id } = await switchedWhileLoading((m, id) => m.processes.switchTool(id, 'claude'))
+      expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'claude', externalId: null, importedFrom: null })
+      expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
+      expect(a.lastOpts?.resumeExternalId).toBeUndefined()
+    })
+
+    it('leaves the conversation the new tool already began', async () => {
+      const { m, id } = await switchedWhileLoading((m, id) => m.processes.resumeSession(id))
+      expect(m.table.sessionInfo(id)).toMatchObject({ tool: 'codex', externalId: 'codex-1' })
+      expect(store.sessions.listSessions().find((x) => x.id === id)?.externalId).toBe('codex-1')
+    })
+  })
+
   it('the session still comes alive even if the history cannot be read — there is no reason to block the conversation too', async () => {
     const { a, m, rpc: call } = withListing()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -429,6 +481,20 @@ describe('when the tool cannot find the conversation', () => {
       store.messages.appendMessages([{ sessionId: id, seq: 1, role: 'system', kind: 'tool_call', payload: { name: 'shell' }, ts: 1 }])
       expect((await m.processes.resumeSession(id)).resumed).toBe(false)
       expect(a.opened).toEqual(['ext-old'])
+    })
+
+    it('still wakes when the host stopped before it stored where the new conversation begins', async () => {
+      const { a, m, id } = await open()
+      store.messages.appendMessages([{ sessionId: id, seq: 1, role: 'user', kind: 'text', payload: { text: 'hello' }, ts: 1 }])
+      const set = store.settings.setAppSetting.bind(store.settings)
+      const stopped = vi.spyOn(store.settings, 'setAppSetting').mockImplementation((key, value) => {
+        if (key.startsWith('fresh_start:')) throw new Error('the host stopped')
+        set(key, value)
+      })
+      await expect(m.processes.resumeSession(id)).rejects.toThrow('the host stopped')
+      stopped.mockRestore()
+      const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', a]]), () => {})
+      expect(await next.processes.resumeSession(id)).toMatchObject({ resumed: true, session: { externalId: 'ext-new' } })
     })
 
     it('starts over once: a new conversation the tool also refuses does not start another', async () => {
@@ -933,6 +999,27 @@ describe('when the resume identifier does not exist yet', () => {
     const r = (await m.processes.restartSession(s.id)) as { resumed: boolean; reason?: string }
     expect(r.resumed).toBe(false)
     expect(r.reason).toMatch(/Lost this session's resume id/)
+  })
+
+  const mail = [{ messageId: 'm_1', title: 'Hello', sender: { kind: 'person' }, kind: 'note' }]
+  it.each<[string, Pick<StoredMessage, 'role' | 'kind'>, Record<string, unknown>, boolean]>([
+    ['a notice', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'warning', from: 'Centralu', text: 'Setup failed' }, true],
+    ['an error', { role: 'system', kind: 'marker' }, { type: 'error', error: { message: 'exited' } }, true],
+    ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, false],
+    ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, false],
+    ['mail the agent sent', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail }, true],
+    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, false],
+    ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, false],
+    ['a message', { role: 'user', kind: 'text' }, { text: 'hello' }, false],
+    ['a reply', { role: 'assistant', kind: 'text' }, { text: 'hi' }, false],
+    ['a tool step', { role: 'system', kind: 'tool_call' }, { type: 'tool_call' }, false],
+  ])('with no identifier and only %s in the record, starts fresh or states the loss', async (_what, row, payload, fresh) => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    store.messages.appendMessages([{ sessionId: s.id, seq: 1, ...row, payload: { ...payload, sessionId: s.id }, ts: 1 }])
+
+    expect((await m.processes.restartSession(s.id)).resumed).toBe(fresh)
   })
 
   it('a fresh-start boundary that is not a number excuses no history since', async () => {

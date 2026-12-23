@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BranchIcon, ChevronIcon } from '../../components/icons.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
+import { Button } from '../../components/Button.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { useShortcut } from '../../app/shortcut.js'
 import { evidenceProjectOf, useStore, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useTextZoom } from '../../store/store.js'
@@ -116,15 +117,16 @@ function PanelHeader({ projectName, branch }: { projectName: string; branch: str
       </span>
       {branch && (
         <Tooltip content="Switch branch">
-          <button
-            type="button"
-            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+          <Button
+            variant="ghost"
+            size="xs"
+            className="flex min-w-0 items-center gap-1 py-0.5"
             onClick={openBranches}
             data-testid="evidence-branch"
           >
             <BranchIcon size={12} />
             <span className="readout truncate">{branch}</span>
-          </button>
+          </Button>
         </Tooltip>
       )}
       <span className="ml-auto flex shrink-0">

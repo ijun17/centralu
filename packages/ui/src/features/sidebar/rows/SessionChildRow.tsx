@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { isMirrored, isUnread, type SessionSummary } from '@cc/core'
+import { isMirrored, isUnread, sessionLook, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SESSION_MIME } from '../reorder.js'
@@ -51,10 +51,9 @@ export function SessionMarkName({ s, focused, background }: { s: SessionSummary;
       <ToolMark
         tool={s.tool}
         state={s.state}
+        look={sessionLook(s)}
         asleep={!s.live && !isMirrored(s, machines)}
         interruption={s.interruption ?? null}
-        openQuestions={s.pendingQuestions.length}
-        unread={unread}
         background={background}
       />
       <span className={`truncate ${unread && !focused ? 'text-ink' : ''}`}>{s.name}</span>

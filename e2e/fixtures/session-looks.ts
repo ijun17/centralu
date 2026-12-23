@@ -4,16 +4,18 @@ import { expect, test, type Page, type PageScreenshotOptions } from '@playwright
 import { addSessionPanels, newSession, setup } from './project-screen.js'
 import { screenshots, useScheme } from './screenshots.js'
 
-type Look = 'idle' | 'answering' | 'stopped' | 'waiting'
+type Look = 'finished' | 'working' | 'stopped' | 'waiting'
 
 const CASES: { name: string; look: Look; patch: Record<string, unknown>; approval?: true }[] = [
-  { name: 'idle', look: 'idle', patch: { state: 'idle' } },
-  { name: 'a finished turn (waiting_input)', look: 'idle', patch: { state: 'waiting_input' } },
-  { name: 'working', look: 'answering', patch: { state: 'working' } },
+  { name: 'idle', look: 'finished', patch: { state: 'idle' } },
+  { name: 'a finished turn (waiting_input)', look: 'finished', patch: { state: 'waiting_input' } },
+  { name: 'working', look: 'working', patch: { state: 'working' } },
   { name: 'error', look: 'stopped', patch: { state: 'error' } },
-  { name: 'limited', look: 'stopped', patch: { state: 'limited' } },
+  { name: 'an unread usage limit', look: 'stopped', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'limit', at: 1 } } },
+  { name: 'a read usage limit', look: 'finished', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'limit', at: 1 } } },
+  { name: 'a read network failure', look: 'finished', patch: { state: 'error', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'network', at: 1 } } },
   { name: 'an unread interruption', look: 'stopped', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'quit', at: 1 } } },
-  { name: 'a read interruption', look: 'idle', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
+  { name: 'a read interruption', look: 'finished', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
   { name: 'waiting_approval', look: 'waiting', patch: { state: 'waiting_approval' }, approval: true },
   { name: 'an open question', look: 'waiting', patch: { state: 'idle', pendingQuestions: [{ requestId: 'q-look', questions: [] }] } },
 ]
@@ -22,8 +24,8 @@ const LOOKS: Record<
   Look,
   { width: string; style: string; panelStyle: string; line: 'signal' | 'muted' | 'faint-line'; chip: 'floor' | 'selected' }
 > = {
-  idle: { width: '1px', style: 'solid', panelStyle: 'solid', line: 'faint-line', chip: 'floor' },
-  answering: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'muted', chip: 'floor' },
+  finished: { width: '1px', style: 'solid', panelStyle: 'solid', line: 'faint-line', chip: 'floor' },
+  working: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'muted', chip: 'floor' },
   stopped: { width: '2px', style: 'dashed', panelStyle: 'dashed', line: 'signal', chip: 'selected' },
   waiting: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'signal', chip: 'selected' },
 }
@@ -127,9 +129,9 @@ export function sessionLookTests() {
         await expect(panel).toBeVisible()
         const c = await colours(page)
         const panelLine = (look: Look, tokens: Awaited<ReturnType<typeof colours>>) => {
-          if (scheme === 'light' && look === 'idle') return 'rgb(212, 212, 212)'
-          if (scheme === 'light' && look === 'answering') return 'rgb(158, 158, 158)'
-          return tokens[look === 'idle' ? 'lineStrong' : LOOKS[look].line]
+          if (scheme === 'light' && look === 'finished') return 'rgb(212, 212, 212)'
+          if (scheme === 'light' && look === 'working') return 'rgb(158, 158, 158)'
+          return tokens[look === 'finished' ? 'lineStrong' : LOOKS[look].line]
         }
 
         for (const { name, look, patch } of CASES) {
@@ -165,6 +167,29 @@ export function sessionLookTests() {
       })
     })
   }
+
+  test('a stop with a known cause loses its mark once it was read, and an error with none keeps it', async ({ page }) => {
+    await setup(page, ['/tmp/alpha'])
+    const unread = { lastSeq: 5, lastReadSeq: 0 }
+    const read = { lastSeq: 5, lastReadSeq: 5 }
+    const network = { state: 'error', interruption: { reason: 'network', at: 1 } }
+    const limit = { state: 'limited', interruption: { reason: 'limit', at: 1 } }
+    const rows: { title: string; look: Look; patch: Record<string, unknown> }[] = [
+      { title: 'Unread net', look: 'stopped', patch: { ...network, ...unread } },
+      { title: 'Read net', look: 'finished', patch: { ...network, ...read } },
+      { title: 'Unread limit', look: 'stopped', patch: { ...limit, ...unread } },
+      { title: 'Read limit', look: 'finished', patch: { ...limit, ...read } },
+      { title: 'Read error', look: 'stopped', patch: { state: 'error', ...read } },
+    ]
+    const ids: string[] = []
+    for (const _row of rows) ids.push(await newSession(page, 'alpha'))
+    for (const [i, { title, patch }] of rows.entries()) await patchSession(page, ids[i]!, { name: title, ...patch })
+    for (const [i, { title, look }] of rows.entries()) {
+      const mark = page.getByTestId(`session-row-${ids[i]}`).locator('[data-testid^="tool-mark-"][data-state]')
+      await expect(mark, title).toHaveAttribute('data-look', look)
+    }
+    await screenshots(page, 'session-marks')
+  })
 
   test('the screenshots helper shoots the screen dark, then light, and leaves the theme as it was', async ({ page }, info) => {
     await setup(page, ['/tmp/alpha'])

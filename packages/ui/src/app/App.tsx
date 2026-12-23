@@ -398,7 +398,6 @@ function Toast() {
       <span>{toast}</span>
       {action && (
         <Button
-          variant="subtle"
           size="sm"
           data-testid="toast-action"
           onClick={() => {

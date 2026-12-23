@@ -3,7 +3,7 @@ import { newSession, setup } from './fixtures/project-screen.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-async function failing(page: Page, port: 'git' | 'rules' | 'agents', method: string, message: string): Promise<() => Promise<void>> {
+async function failing(page: Page, port: 'git' | 'approvals' | 'agents', method: string, message: string): Promise<() => Promise<void>> {
   await page.evaluate(
     ([port, method, message]) => {
       const target = (window as any).__mock[port]
@@ -55,7 +55,7 @@ test('the history tab says a failed read of the commits failed, not that there a
 
 test('settings say a failed read of the always-allow rules failed, not that there are none', async ({ page }) => {
   await setup(page, [])
-  const heal = await failing(page, 'rules', 'list', 'rules did not answer')
+  const heal = await failing(page, 'approvals', 'rules', 'rules did not answer')
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
   await page.getByTestId('settings-tab-permissions').click()
 
@@ -78,7 +78,7 @@ test('a refresh of the changes that fails keeps the last list, with the error be
   await failing(page, 'git', 'status', 'git did not answer')
   await page.evaluate(() => {
     const m = (window as any).__mock
-    for (const s of [...m.sessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
+    for (const s of [...m.heldSessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
   })
   await expect(page.getByTestId('evidence-git-failed')).toContainText('git did not answer')
   await expect(page.getByTestId('evidence-git').getByText('a.ts')).toBeVisible()

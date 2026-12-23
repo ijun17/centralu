@@ -130,7 +130,7 @@ export function sidebarSelectionTests(): void {
         const m = (window as any).__mock
         const id = 'coord-plain-1'
         const session = {
-          ...m.sessions.get(memberId),
+          ...m.heldSessions.get(memberId),
           id,
           projectId: null,
           kind: 'coordinator',
@@ -140,7 +140,7 @@ export function sidebarSelectionTests(): void {
           parentSessionId: null,
           scopeSessionIds: [memberId],
         }
-        m.sessions.set(id, session)
+        m.heldSessions.set(id, session)
         m.emit({ type: 'session_created', sessionId: id, session })
         return id
       }, worker)
@@ -168,16 +168,16 @@ export function sidebarSelectionTests(): void {
           { appId: 'timer', projectId: null, dir: '/mock/data/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
         ])
         const made = await m.agents.createSession({ projectId: (await m.projects.list())[0].id, cwd: '/mock/data/apps/timer', tool: 'claude', permissionPreset: 'auto' })
-        const session = { ...m.sessions.get(made.id), id: 'timer-builder-1', projectId: null, appId: 'timer', name: 'Timer · builder', autoNamed: false }
-        m.sessions.set(session.id, session)
+        const session = { ...m.heldSessions.get(made.id), id: 'timer-builder-1', projectId: null, appId: 'timer', name: 'Timer · builder', autoNamed: false }
+        m.heldSessions.set(session.id, session)
         m.emit({ type: 'session_created', sessionId: session.id, session })
         return session.id as string
       })
       const [agent, foreman, stray] = await page.evaluate((base) => {
         const m = (window as any).__mock
         const plant = (id: string, extra: Record<string, unknown>) => {
-          const session = { ...m.sessions.get(base), id, projectId: null, autoNamed: false, roleAppend: null, ...extra }
-          m.sessions.set(id, session)
+          const session = { ...m.heldSessions.get(base), id, projectId: null, autoNamed: false, roleAppend: null, ...extra }
+          m.heldSessions.set(id, session)
           m.emit({ type: 'session_created', sessionId: id, session })
           return id
         }
@@ -227,8 +227,8 @@ export function sidebarSelectionTests(): void {
           m.setExternalApps([
             { appId: 'timer', projectId: pid, dir: '/tmp/alpha/.centralu/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
           ])
-          const session = { ...m.sessions.get(base), id: 'timer-builder-1', appId: 'timer', name: 'Timer · builder', autoNamed: false }
-          m.sessions.set(session.id, session)
+          const session = { ...m.heldSessions.get(base), id: 'timer-builder-1', appId: 'timer', name: 'Timer · builder', autoNamed: false }
+          m.heldSessions.set(session.id, session)
           m.emit({ type: 'session_created', sessionId: session.id, session })
           return session.id as string
         },
@@ -237,7 +237,7 @@ export function sidebarSelectionTests(): void {
       const [appAgent, removedAppAgent, startedAgent, worktree, builderChild] = await page.evaluate(
         ([id, parent, builder]) => {
           const mock = (window as any).__mock
-          const base = mock.sessions.get(parent)
+          const base = mock.heldSessions.get(parent)
           const plant = (sessionId: string, extra: Record<string, unknown>) => {
             const session = {
               ...base,
@@ -247,7 +247,7 @@ export function sidebarSelectionTests(): void {
               roleAppend: null,
               ...extra,
             }
-            mock.sessions.set(sessionId, session)
+            mock.heldSessions.set(sessionId, session)
             mock.emit({ type: 'session_created', sessionId, session })
             return sessionId
           }
@@ -308,7 +308,7 @@ export function sidebarSelectionTests(): void {
           { appId: 'timer', projectId: id, dir: '/tmp/alpha/.centralu/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
         ])
         const session = {
-          ...mock.sessions.get(base),
+          ...mock.heldSessions.get(base),
           id: 'timer-finished-1',
           projectId: id,
           appId: 'timer',
@@ -317,7 +317,7 @@ export function sidebarSelectionTests(): void {
           pendingQuestions: [],
           pendingApproval: null,
         }
-        mock.sessions.set(session.id, session)
+        mock.heldSessions.set(session.id, session)
         mock.emit({ type: 'session_created', sessionId: session.id, session })
       }, [projectId, base])
 

@@ -221,7 +221,6 @@ test('dropping leaves it exactly as previewed — the preview moves no panel nod
   await page.evaluate((sid: string) => {
     const panel = document.querySelector<HTMLElement>(`[data-testid="grid-panel-${sid}"]`)!
     panel.dataset.probe = 'same-node'
-    panel.querySelector<HTMLElement>('[data-testid="chat-stream"]')!.scrollTop = 40
   }, a)
   const readScroll = () =>
     page.evaluate(
@@ -230,24 +229,19 @@ test('dropping leaves it exactly as previewed — the preview moves no panel nod
           .scrollTop,
       a,
     )
-  const afterFrames = (frames: number, write?: number) =>
+  const scrolled = 40
+  const scrollOnceMeasured = () =>
     page.evaluate(
-      async ({ sid, n, top }) => {
+      async ({ sid, top }) => {
         const el = document.querySelector<HTMLElement>(`[data-testid="grid-panel-${sid}"] [data-testid="chat-stream"]`)!
-        if (top !== undefined) el.scrollTop = top
-        const before = el.scrollTop
-        for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r))
-        return { before, after: el.scrollTop }
+        el.scrollTop = top
+        for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r))
+        const row = (index: number) => el.querySelector(`[data-index="${index}"]`)?.getBoundingClientRect()
+        return { top: el.scrollTop, rowsMeet: Math.abs((row(1)?.top ?? NaN) - (row(0)?.bottom ?? NaN)) < 1 }
       },
-      { sid: a, n: frames, top: write },
+      { sid: a, top: scrolled },
     )
-  await expect.poll(async () => (await afterFrames(2, 40)).after).toBe(40)
-  await expect.poll(async () => {
-    const { before, after } = await afterFrames(3)
-    return before === after
-  }).toBe(true)
-  const scrolled = await readScroll()
-  expect(scrolled).toBe(40)
+  await expect.poll(scrollOnceMeasured).toEqual({ top: scrolled, rowsMeet: true })
 
   await page.evaluate(() => {
     const w = window as never as { __moved: number }

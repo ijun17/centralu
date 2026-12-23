@@ -205,10 +205,10 @@ export function usageDonutStatesTests(): void {
         w.__codex = []
         const was = w.__mock.agents.usage
         let failed = false
-        w.__mock.agents.usage = (tool: string, machine?: string, opts?: { settle?: boolean }) => {
-          if (tool !== 'codex') return was(tool, machine, opts)
-          w.__codex.push({ settle: opts?.settle === true })
-          if (opts?.settle) return Promise.resolve({ supported: false, reason: 'Codex is not logged in on this computer', usage: null })
+        w.__mock.agents.usage = (ask: { tool: string; settle?: boolean }) => {
+          if (ask.tool !== 'codex') return was(ask)
+          w.__codex.push({ settle: ask.settle === true })
+          if (ask.settle) return Promise.resolve({ supported: false, reason: 'Codex is not logged in on this computer', usage: null })
           if (!failed) {
             failed = true
             return Promise.reject(new Error('the tool is busy'))

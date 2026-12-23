@@ -66,17 +66,43 @@ export type RpcServices = {
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }
 
-export type RpcMembers = Pick<SessionsModule<SessionTools>, 'apps' | 'archive' | 'assistantSlot' | 'cards' | 'context' | 'externals' | 'handoffs' | 'inputs' | 'layout' | 'processes' | 'record' | 'remote' | 'sessionSettings' | 'starts' | 'table' | 'toolQueries' | 'toolRegistry' | 'tools' | 'turnContinue' | 'worktree'> & {
+export type HostMembers = SessionsModule<SessionTools> & {
   readonly appsModule: HostApps
   readonly mail: SessionMail
-  readonly prefs: UiPreferenceStore
+  readonly preferences: { readonly store: UiPreferenceStore }
   readonly projects: SessionProjects
   readonly usage: HostUsage
 }
 
-export type HostMembers = Omit<RpcMembers, 'prefs'> & { readonly preferences: { readonly store: RpcMembers['prefs'] } }
+export const rpcMembers = (mgr: HostMembers) => ({
+  apps: mgr.apps,
+  appsModule: mgr.appsModule,
+  archive: mgr.archive,
+  assistantSlot: mgr.assistantSlot,
+  cards: mgr.cards,
+  context: mgr.context,
+  externals: mgr.externals,
+  handoffs: mgr.handoffs,
+  inputs: mgr.inputs,
+  layout: mgr.layout,
+  mail: mgr.mail,
+  processes: mgr.processes,
+  projects: mgr.projects,
+  record: mgr.record,
+  remote: mgr.remote,
+  sessionSettings: mgr.sessionSettings,
+  starts: mgr.starts,
+  table: mgr.table,
+  toolQueries: mgr.toolQueries,
+  toolRegistry: mgr.toolRegistry,
+  tools: mgr.tools,
+  turnContinue: mgr.turnContinue,
+  usage: mgr.usage,
+  worktree: mgr.worktree,
+  prefs: mgr.preferences.store,
+})
 
-export type WholeHostContext = RpcServices & RpcMembers & {
+export type WholeHostContext = RpcServices & ReturnType<typeof rpcMembers> & {
   adapters: Map<ToolName, AgentAdapter>
   reportUiCrash: (c: UiCrash) => void
 }

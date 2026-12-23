@@ -684,7 +684,7 @@ test.describe('pinned views', () => {
   const sentTo = (page: Page, sid: string) =>
     page.evaluate(
       (id) =>
-        (((window as any).__mock.messages.get(id) ?? []) as { role: string; payload: { text?: string } }[])
+        (((window as any).__mock.heldMessages.get(id) ?? []) as { role: string; payload: { text?: string } }[])
           .filter((m) => m.role === 'user')
           .map((m) => m.payload.text),
       sid,

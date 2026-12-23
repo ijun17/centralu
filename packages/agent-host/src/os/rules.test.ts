@@ -4,6 +4,7 @@ import { forAll, name, recase, sameOnNtfs, type Rng } from './property.test-help
 import {
   envValue,
   expandHome,
+  tildePath,
   fileUrlToPath,
   findOnPath,
   foldCase,
@@ -23,6 +24,7 @@ import {
   traitsOf,
   type OsFamily,
 } from './rules.js'
+import { INSIDE_CASES } from './inside-cases.test-helpers.js'
 
 const FAMILIES: OsFamily[] = ['windows', 'posix']
 
@@ -144,11 +146,8 @@ describe('paths by the family’s rules', () => {
     expect(pathRulesFrom('posix', () => '/work').resolve('rel')).toBe('/work/rel')
   })
 
-  it('another drive and a parent are outside; a name that only starts with two dots is inside', () => {
-    expect(isInside('C:\\a', 'D:\\a\\b', 'windows')).toBe(false)
-    expect(isInside('C:\\a\\b', 'C:\\a', 'windows')).toBe(false)
-    expect(isInside('/a', '/a/..cache', 'posix')).toBe(true)
-    expect(isInside('C:\\a', 'C:\\a\\..cache', 'windows')).toBe(true)
+  it.each(INSIDE_CASES)('$family: $path in $root is $rel', ({ root, path, family, rel }) => {
+    expect(isInside(root, path, family)).toBe(rel !== null)
   })
 })
 
@@ -168,6 +167,18 @@ describe('a leading ~ by the family’s rules', () => {
     ['windows', '~me', 'C:\\Users\\me', null],
   ] as const)('%s: %s', (family, path, home, expected) => {
     expect(expandHome(path, home, family)).toBe(expected)
+  })
+
+  it.each([
+    ['posix', '/home/me/a/b', '/home/me', '~/a/b'],
+    ['posix', '/home/me', '/home/me/', '~'],
+    ['posix', '/home/meg/a', '/home/me', '/home/meg/a'],
+    ['posix', '/a', '', '/a'],
+    ['posix', '~/a', '/', '~/a'],
+    ['windows', 'c:\\users\\Me\\a', 'C:\\Users\\me', '~\\a'],
+    ['windows', 'D:\\a', 'C:\\Users\\me', 'D:\\a'],
+  ] as const)('%s: %s is written from the home folder', (family, path, home, expected) => {
+    expect(tildePath(path, home, family)).toBe(expected)
   })
 })
 

@@ -64,7 +64,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
     setBusy(true)
     setError(null)
     try {
-      await platform.apps.setSecret(app.appId, app.projectId, name, value, userAppMachine(app.info))
+      await platform.apps.setSecret({ appId: app.appId, projectId: app.projectId, name, value, machine: userAppMachine(app.info) })
       setDraft('')
       setEditing(false)
       setToast(value === null ? `Cleared ${name}` : `Saved ${name}. ${app.title} gets it the next time it starts`)
@@ -85,24 +85,16 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
         </span>
         {set && !editing && (
           <>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="shrink-0"
               onClick={() => setEditing(true)}
               disabled={busy}
               data-testid="secret-replace"
             >
               Replace
-            </button>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink-signal"
-              onClick={() => void write(null)}
-              disabled={busy}
-              data-testid="secret-clear"
-            >
+            </Button>
+            <Button variant="danger" size="sm" className="shrink-0" onClick={() => void write(null)} disabled={busy} data-testid="secret-clear">
               Clear
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -128,9 +120,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
             data-testid="secret-input"
           />
           {editing && (
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1.5 py-1 text-xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="sm" className="shrink-0"
               onClick={() => {
                 setDraft('')
                 setEditing(false)
@@ -138,7 +128,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
               }}
             >
               Cancel
-            </button>
+            </Button>
           )}
           <Button
             type="submit"

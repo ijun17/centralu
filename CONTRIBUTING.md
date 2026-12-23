@@ -358,8 +358,18 @@ The desktop app is WKWebView. If a UI bug does not reproduce in Chromium, try
 `test.use({ browserName: 'webkit' })`. Playwright's WebKit forces overlay scrollbars, so
 scrollbar bugs need the real app.
 
-**A test that waits on wall-clock time fails under load.** Wait for an event, or give generous
-bounds scaled by `SLOW` (the guard pass's `test-limits/scaled-by-slow` checks a test's own limits).
+**A test that waits on wall-clock time fails under load.** Wait for the event with `eventually`, and give
+generous bounds scaled by `SLOW` (the guard pass's `test-limits/scaled-by-slow` checks a test's own limits).
+A test waits for time only when the time is its subject, mostly to see that nothing happens: `quietFor(ms)`
+says so (both in `tooling/test-timing.ts`). `guard/no-sleeps` reports any other pause in a test, a test helper or
+an e2e file, apart from the measurements (`e2e/perf-*`). The pauses from before it are counted
+per file in `tooling/guard-exceptions.js`, and the counts only fall: change one, and lower its count.
+
+**A test starts a host through its one starter.** A host process comes from `startHostProcess`
+(`tooling/host-process.test-helpers.ts`), a hub and its links from `hubSide`
+(`packages/agent-host/src/links/linked-pair.test-helpers.ts`): they wait for it to be ready and end it.
+`guard/one-test-host` reports one started by hand; a host that must refuse to start is read by its exit code
+(`refusedHost`, `packages/agent-host/src/lifecycle/host-process.test-helpers.ts`).
 
 **Where the keyboard goes is tested by typing the way a person does.** `locator.fill()` and
 `locator.press()` focus their target before they type, so a test written with them cannot see
@@ -649,6 +659,13 @@ running, possibly the very session doing the work.
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
   `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
   past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
+- **Link a real machine with a temporary data folder there too.** A linked machine's host uses that machine's own
+  `~/.centralu` unless the link names another folder. Start the hub on a temporary `CC_DATA_DIR` and add the machine by
+  its call, as no screen offers the folder: `machines.add` with `dataDir` (`client.call` in
+  `packages/agent-host/scripts/host-client.mjs`), such as `/tmp/centralu-try` or `C:\centralu-try`. Every command the link
+  runs there then sets `CC_DATA_DIR` to it. It excludes `command`. Two hosts on one computer need no link:
+  `startPair` in `e2e/fixtures/linked-hosts.ts`, with `mail: true` for a mailbox on both sides;
+  for mail from one host to the other, `rig` in `packages/agent-host/src/links/reverse-link.test-helpers.ts`.
 - **Never install a release from a test.** Hosts a test or script starts carry `TEST_HOST_ENV` / `SCRIPT_HOST_ENV` (updates off).
 - **Tests leave nothing in the temporary folder.** Each test file runs with a temporary folder of its own as its
   `tmpdir()`, removed when the file ends, and the run fails, naming what is left, if one cannot be removed

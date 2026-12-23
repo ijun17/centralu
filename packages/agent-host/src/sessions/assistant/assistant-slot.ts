@@ -1,40 +1,41 @@
-import type { SessionCore } from '../session-core.js'
-import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionAppWiring, SessionProcesses, SessionStarts } from '../port.js'
+import type { AgentTools } from '../ports.js'
+import type { HostValues, SessionCore } from '../session-core.js'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import type { SessionAppsHub } from '../../apps/port.js'
 import { ASSISTANT_DEMANDS, ASSISTANT_KIND, NEW_SESSION_PRESET, errorMessage } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
-import type { RestartHost } from '../restart-policy.js'
-import type { SessionStartsHost, SessionStarts } from '../session-start.js'
 import { unfitError } from '../tool-fit.js'
-import { seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant-seat.js'
+import { seatTarget, type SeatTarget } from './assistant-seat.js'
+import type { SessionTexts } from '../session-texts.js'
 import type { SessionSettings } from '../session-settings.js'
 import type { SessionsModules } from '../other-modules.js'
 
-export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
-  Pick<ToolRegistry, 'firstTool'> &
-  Pick<SessionStarts, 'createSession'> &
-  Pick<SessionSettings, 'rename'> &
-  { readonly appsHub: SessionAppsHub | null } &
-  Pick<RestartHost, 'restartSession'> &
-  Pick<SessionStartsHost, 'tools'> & {
-    refusal: (tool: ToolName, demands: LaunchDemands) => string | null
-    seat: () => AssistantSeatHost
-  }
+export type AssistantSlotHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly sessionTexts: SessionTexts }
+
+export type AssistantSlotOwn = {
+  readonly apps: Pick<SessionAppWiring, 'appsHub'>
+  readonly processes: Pick<SessionProcesses, 'restartSession'>
+  readonly sessionSettings: Pick<SessionSettings, 'rename'>
+  readonly starts: Pick<SessionStarts, 'createSession'>
+  readonly toolRegistry: Pick<ToolRegistry, 'firstTool' | 'refusal'>
+  readonly tools: Pick<AgentTools, 'calls'>
+}
 
 export class AssistantSlot {
   readonly proposals: AssistantProposals
 
   constructor(
     private readonly host: AssistantSlotHost,
+    private readonly own: () => AssistantSlotOwn,
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {
     this.proposals = new AssistantProposals(
       host.store.settings,
-      () => this.host.appsHub?.rt,
+      () => this.own().apps.appsHub?.rt,
       (...a) => this.modules().apps.proposedMcpServerNameError(...a),
       async (name, fill) => {
         const made = await this.modules().projects.creation.createProject(name, undefined, undefined, fill)
@@ -66,7 +67,7 @@ export class AssistantSlot {
 
   private async restartAssistant(): Promise<void> {
     const orch = this.assistantPeek()
-    if (orch) await this.host.restartSession(orch.id, 'instructions').catch(() => {})
+    if (orch) await this.own().processes.restartSession(orch.id, 'instructions').catch(() => {})
   }
 
   async resolveMcpProposal(name: string, approve: boolean): Promise<{ ok: boolean; error?: string }> {
@@ -79,13 +80,13 @@ export class AssistantSlot {
   }
 
   target(assistantId: string, id: string): SeatTarget {
-    return seatTarget(this.host.seat(), assistantId, id)
+    return seatTarget(this.host, assistantId, id)
   }
 
   async runCentraluTool(sessionId: string, name: string, args: Record<string, unknown>) {
     const m = this.host.meta.get(sessionId)
     if (!m) throw rpcError('This session is not here')
-    return this.host.tools.calls(m).run(name, args, { waitMs: BRIDGE_ANSWER_MS })
+    return this.own().tools.calls(m).run(name, args, { waitMs: BRIDGE_ANSWER_MS })
   }
 
   assistantPeek(): SessionInfo | null {
@@ -94,7 +95,7 @@ export class AssistantSlot {
   }
 
   configureAssistant(tool: ToolName): void {
-    const refused = this.host.refusal(tool, ASSISTANT_DEMANDS)
+    const refused = this.own().toolRegistry.refusal(tool, ASSISTANT_DEMANDS)
     if (refused) throw unfitError(refused)
     this.host.store.settings.setAssistantTool(tool)
   }
@@ -129,20 +130,20 @@ export class AssistantSlot {
   renameFromOldName(): void {
     const id = this.host.store.sessions.assistantId()
     const m = id ? this.host.meta.get(id) : undefined
-    if (m?.name === 'Orchestrator') this.host.rename(m.id, 'Assistant')
+    if (m?.name === 'Orchestrator') this.own().sessionSettings.rename(m.id, 'Assistant')
   }
 
   private async createAssistant(): Promise<SessionInfo> {
 
     const configured = this.host.store.settings.assistantTool()
-    const info = await this.host.createSession({
+    const info = await this.own().starts.createSession({
       projectId: null,
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
-      tool: this.host.firstTool(configured),
+      tool: this.own().toolRegistry.firstTool(configured),
       permissionPreset: NEW_SESSION_PRESET,
     })
-    this.host.rename(info.id, 'Assistant')
+    this.own().sessionSettings.rename(info.id, 'Assistant')
     return this.host.meta.get(info.id)!
   }
 }

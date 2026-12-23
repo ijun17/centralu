@@ -1,49 +1,46 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionEvents } from './port.js'
+import type { SessionAssistant } from './assistant/port.js'
+import type { ToolRegistry } from './tool-registry.js'
+import type { AgentTools } from './ports.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
-import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
-import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppAccess, AppCallTexts, AppRef, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
 import { later } from '../kernel/later.js'
 import { NO_EXTERNAL_APPS, requireService, rpcError } from '../kernel/rpc-error.js'
-import type { SessionCards } from './cards/index.js'
-import type { RestartHost } from './restart-policy.js'
+import type { SessionCards } from './cards/port.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
-  { readonly sessionTexts: SessionTexts } &
-  { readonly restartPolicy: RestartPolicy } &
-  Pick<RestartHost, 'restartSession'> &
-  { roleOf: (sessionId: string) => RoleName | null } & {
-    sessionOf: (sessionId: string) => SessionInfo
-    defaultToolFor: (projectId: string | null) => ToolName | null
-    readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
-    migrateApprovedMcpServers: (rt: ExternalApps) => Promise<void>
-    readonly appCallTexts: AppCallTexts
-    readonly attachTexts: AttachTexts
-    readonly runStatusSpec: Omit<AppToolSpec, 'name'>
-  }
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts }
+
+export type SessionAppWiringOwn = {
+  readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
+  readonly events: Pick<SessionEvents, 'onEvent'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
+  readonly tools: Pick<AgentTools, 'roleOf'>
+}
 
 export class SessionAppWiring {
   constructor(
     private readonly host: SessionAppWiringHost,
+    private readonly own: () => SessionAppWiringOwn,
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {}
 
   appsHub: SessionAppsHub | null = null
   appAccess: AppAccess | null = null
-  readonly starting = new Map<string, { permissionPreset: PermissionPreset; role: RoleName | null }>()
 
   private brokerHost(): BrokerHost {
     return {
-      defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
+      defaultAgentTool: (projectId) => this.own().toolRegistry.defaultToolFor(projectId),
       startAgent: (req) => this.modules().apps.sessions.startAppAgent(req),
       hostData: (name, app) => this.modules().apps.sessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
@@ -86,8 +83,8 @@ export class SessionAppWiring {
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
       approval: {
-        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? UNKNOWN_PRESET,
-        ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal),
+        preset: (id) => this.host.rowOf(id)?.permissionPreset ?? UNKNOWN_PRESET,
+        ask: (id, detail, signal) => this.own().cards.hostCards.askHost(id, detail, signal),
       },
       names: {
         load: (id) => {
@@ -99,10 +96,7 @@ export class SessionAppWiring {
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
         attached: (id) => this.appAccess?.attached(id) ?? [],
-        allowed: (session, app) => {
-          const role = this.host.roleOf(session.id) ?? this.starting.get(session.id)?.role ?? null
-          return role !== null && (this.appAccess?.allowed(session, app) ?? false)
-        },
+        allowed: (session, app) => this.own().tools.roleOf(session.id) !== null && (this.appAccess?.allowed(session, app) ?? false),
       },
     })
     this.appAccess = new (this.modules().apps.AppAccess)({
@@ -120,10 +114,10 @@ export class SessionAppWiring {
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     this.appsHub.onCallProgress((p) => {
-      if (this.host.meta.has(p.sessionId)) this.host.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
+      if (this.host.meta.has(p.sessionId)) this.own().events.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
     rt.attachBrokerHost(this.brokerHost())
-    this.host.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[apps] moving approved MCP servers into root apps failed: ${errorMessage(err)}`))
+    this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[apps] moving approved MCP servers into root apps failed: ${errorMessage(err)}`))
   }
 
   appReach(sessionId: string, ref: AppRef): AppReach {
@@ -137,9 +131,19 @@ export class SessionAppWiring {
     return this.appsHub
   }
 
+  namesMoved(): void {
+    this.appAccess?.reload()
+    this.appsHub?.reloadNames()
+  }
+
+  userAppFolders(): string[] {
+    const rt = this.appsHub?.rt
+    return rt ? Object.keys(this.host.store.adoption.adopted()).map((appId) => rt.userAppDir(appId)) : []
+  }
+
   recordAppView(e: Extract<NormalizedEvent, { type: 'app_view' }>): void {
     if (!this.host.meta.has(e.sessionId)) return
-    this.host.onEvent(e)
+    this.own().events.onEvent(e)
   }
 
   rootAppsNotice(sessionId: string): string | null {

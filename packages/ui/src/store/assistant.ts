@@ -31,7 +31,7 @@ function raiseProposals(kind: PendingProposal['kind'], before: Proposed, now: Pr
 
 async function recordChoice(set: StoreSet, get: StoreGet, tool: ToolName): Promise<boolean> {
   try {
-    await get().platform?.agents.configureAssistant(tool)
+    await get().platform?.assistant.configure({ tool })
     set({ assistantTool: tool })
     return true
   } catch (e) {
@@ -47,7 +47,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     set(assistantScreen())
     get().saveWorkspace()
     try {
-      const info = await platform.agents.assistantPeek()
+      const info = await platform.assistant.peek()
       if (!info) return
       set((s) => ({
         assistantId: info.id,
@@ -70,7 +70,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     if (!id) {
       set({ assistantWaking: true })
       try {
-        const info = await platform.agents.assistant()
+        const info = await platform.assistant.get()
         set((s) => ({
           assistantId: info.id,
           sessions: {
@@ -104,7 +104,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     let id = get().assistantId
     if (!id) {
       try {
-        id = (await platform.agents.assistantPeek())?.id ?? null
+        id = (await platform.assistant.peek())?.id ?? null
       } catch (e) {
         set({ toast: `Could not switch the agent: ${errorMessage(e)}` })
         return false
@@ -128,7 +128,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     const platform = get().platform
     if (!platform) return
     try {
-      await platform.agents.resolveMcpProposal(name, approve)
+      await platform.agents.resolveMcpProposal({ name, approve })
       set({
         toast: approve
           ? `Installing ${name} — restarting the Assistant so it can use the new tools`
@@ -155,7 +155,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     const platform = get().platform
     if (!platform) return
     try {
-      await platform.agents.resolveSkillProposal(name, approve)
+      await platform.agents.resolveSkillProposal({ name, approve })
       set({
         toast: approve
           ? `Skill saved: ${name} — restarting the Assistant so it takes effect`

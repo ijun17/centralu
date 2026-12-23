@@ -27,7 +27,7 @@ export function knownLinks(sessionId: string, written: readonly string[]): Repor
 
 export async function resolveLinks(platform: Platform, sessionId: string, written: readonly string[]): Promise<ReportEntry[]> {
   const one = async (w: string) => {
-    const r = resolved.get(linkKey(sessionId, w)) ?? (await platform.reports.resolve(sessionId, w).catch(() => null))
+    const r = resolved.get(linkKey(sessionId, w)) ?? (await platform.reports.resolve({ sessionId, path: w }).catch(() => null))
     if (r) resolved.set(linkKey(sessionId, w), r)
     return r
   }

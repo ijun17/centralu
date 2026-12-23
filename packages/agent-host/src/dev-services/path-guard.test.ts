@@ -3,8 +3,7 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { basename, join, posix, win32 } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isInside as rulesIsInside } from '../os/rules.js'
-import { assertCreatePath, assertExistingPath, assertExistingPathSync, isInside, pathParts, UnsafePathError } from './path-guard.js'
+import { assertCreatePath, assertExistingPath, assertExistingPathSync, pathParts, UnsafePathError } from './path-guard.js'
 
 describe('path segments under Windows rules', () => {
   const root = 'C:\\Users\\me\\proj'
@@ -20,6 +19,10 @@ describe('path segments under Windows rules', () => {
 
   it('a UNC path is refused, not walked as evil/share/x inside the project', () => {
     expect(() => pathParts(root, '\\\\evil\\share\\x', win32)).toThrow(UnsafePathError)
+  })
+
+  it('a path below a drive root splits as below any folder', () => {
+    expect(pathParts('D:\\', 'src\\a.ts', win32)).toEqual(['src', 'a.ts'])
   })
 
   it('a drive-letter case difference is still the same project (Windows paths ignore case)', () => {
@@ -112,38 +115,5 @@ describe.skipIf(process.platform !== 'win32')('a junction to a volume path', () 
 describe('path segments under POSIX rules', () => {
   it('splits only on / (a backslash is part of a file name there)', () => {
     expect(pathParts('/home/me/proj', 'src/a\\b.ts', posix)).toEqual(['src', 'a\\b.ts'])
-  })
-})
-
-describe('isInside (#428)', () => {
-  it('judges by segment, under POSIX rules', () => {
-    expect(isInside('/a/wt', '/a/wt')).toBe(true)
-    expect(isInside('/a/wt', '/a/wt/x')).toBe(true)
-    expect(isInside('/a/wt', '/a/wt-old')).toBe(false)
-    expect(isInside('/a/wt', '/a')).toBe(false)
-    expect(isInside('/a/wt', '/a/wt/../b')).toBe(false)
-    expect(isInside('/a/wt', '/a/wt/..cache/x')).toBe(true)
-    expect(isInside('/', '/etc/hosts')).toBe(true)
-  })
-
-  it('judges by segment under Windows rules: case aside, another drive and a share outside', () => {
-    expect(isInside('C:\\Work\\Proj', 'c:\\work\\proj\\src\\a.ts', win32)).toBe(true)
-    expect(isInside('C:\\Work\\Proj', 'C:\\Work\\Proj-old', win32)).toBe(false)
-    expect(isInside('C:\\Work\\Proj', 'D:\\Work\\Proj\\a', win32)).toBe(false)
-    expect(isInside('C:\\Work\\Proj', '\\\\evil\\share\\Proj\\a', win32)).toBe(false)
-  })
-
-  it('takes the Kelvin sign for another letter than k on Windows, as the OS layer does', () => {
-    const kelvin = '\u212a'
-    expect(isInside('C:\\a\\k', 'C:\\a\\K\\f', win32)).toBe(true)
-    expect(isInside('C:\\a\\k', `C:\\a\\${kelvin}\\f`, win32)).toBe(false)
-    expect(isInside('C:\\a\\k', `C:\\a\\${kelvin}\\f`, win32)).toBe(rulesIsInside('C:\\a\\k', `C:\\a\\${kelvin}\\f`, 'windows'))
-  })
-
-  it('takes a drive root as holding everything on that drive, and nothing on another', () => {
-    expect(isInside('D:\\', 'D:\\src\\a.ts', win32)).toBe(true)
-    expect(isInside('D:\\', 'd:\\', win32)).toBe(true)
-    expect(isInside('D:\\', 'C:\\src', win32)).toBe(false)
-    expect(pathParts('D:\\', 'src\\a.ts', win32)).toEqual(['src', 'a.ts'])
   })
 })

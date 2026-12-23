@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, relative, resolve, isAbsolute } from 'node:path'
+import { join, resolve } from 'node:path'
 import { DATA_DIR } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { PERSON } from '../../packages/agent-host/src/kernel/address.js'
+import { realOs } from '../../packages/agent-host/src/os/real.js'
 
 export type StoreRun = {
   longSessionId: string
@@ -32,10 +33,7 @@ function insideRealDataFolder(file: string): boolean {
   const fold = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase())
   return [join(homedir(), DATA_DIR), process.env.CC_DATA_DIR]
     .filter((d): d is string => !!d && existsSync(d))
-    .some((d) => {
-      const rel = relative(fold(realpathSync.native(d)), fold(realpathSync.native(file)))
-      return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
-    })
+    .some((d) => realOs().paths.inside(fold(realpathSync.native(d)), fold(realpathSync.native(file))))
 }
 
 export function copyStore(from: string, dataDir: string): string {

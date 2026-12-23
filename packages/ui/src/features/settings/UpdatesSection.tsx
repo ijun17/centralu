@@ -46,16 +46,16 @@ export function UpdatesSection() {
         hint={<span data-testid="update-state">{updateStateText(update, offer)}</span>}
         control={
           <>
-            <Button variant="quiet" size="sm" data-testid="update-check-now" disabled={busy} onClick={() => void checkUpdate(true)}>
+            <Button size="sm" data-testid="update-check-now" disabled={busy} onClick={() => void checkUpdate(true)}>
               Check now
             </Button>
             {update?.newer && update.latest && update.phase !== 'restart_required' && (
-              <Button variant="secondary" size="sm" data-testid="update-apply" disabled={busy} onClick={() => void applyUpdate()}>
+              <Button size="sm" data-testid="update-apply" disabled={busy} onClick={() => void applyUpdate()}>
                 Update to {update.latest}
               </Button>
             )}
             {offer?.kind === 'apply' && (
-              <Button variant="secondary" size="sm" data-testid="update-apply-now-settings" onClick={() => void applyUpdateNow()}>
+              <Button size="sm" data-testid="update-apply-now-settings" onClick={() => void applyUpdateNow()}>
                 Apply now
               </Button>
             )}

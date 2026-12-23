@@ -11,6 +11,7 @@ import { barWindow, resetText, snapshotBarWindow } from './weekly.js'
 import { HistorySection } from './HistorySection.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { useLoad } from '../../app/useLoad.js'
+import { Badge } from '../../components/Badge.jsx'
 
 function groupWindows(windows: UsageWindow[]): UsageWindow[][] {
   const scopes = windows.map((w) => w.scope).filter((s): s is string => typeof s === 'string' && s !== '')
@@ -44,9 +45,9 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
     focusSession(id)
   }
 
-  const read = useLoad(() => platform.agents.usage(tool, machine ?? undefined), [platform, tool, machine])
+  const read = useLoad(() => platform.agents.usage({ tool, machine }), [platform, tool, machine])
   const provisional = read.data?.provisional === true
-  const settled = useLoad(() => (provisional ? platform.agents.usage(tool, machine ?? undefined, { settle: true }) : null), [platform, tool, machine, provisional])
+  const settled = useLoad(() => (provisional ? platform.agents.usage({ tool, machine, settle: true }) : null), [platform, tool, machine, provisional])
   const r = settled.data ?? read.data
   const state: { usage: UsageSnapshot | null; reason?: string; cache?: CacheStats; sameAccount?: boolean; notReported?: boolean } = r
     ? {
@@ -169,7 +170,7 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
       {usage?.providers?.map((p) => (
         <section key={p.id} className="cc-row-in mt-5 border-t border-line pt-3 first:mt-0 first:border-t-0 first:pt-0" data-testid={`usage-provider-${p.id}`}>
           <div className="flex items-baseline gap-2">
-            <span className="text-xs uppercase text-ink-faint">{p.label}</span>
+            <Badge>{p.label}</Badge>
             {p.plan && <span className="ml-auto text-xs text-ink">{NOT_REPORTED_COPY.plan(p.plan)}</span>}
           </div>
           {p.reason ? (
@@ -187,7 +188,7 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
       ))}
       {totals && totals.rows.length > 0 && (
         <section key={totals.asOf ?? 'unread'} className="cc-row-in mt-5 border-t border-line pt-3" data-testid="usage-totals">
-          <span className="text-xs uppercase text-ink-faint">{NOT_REPORTED_COPY.totalsTitle(totals.scope)}</span>
+          <Badge>{NOT_REPORTED_COPY.totalsTitle(totals.scope)}</Badge>
           <ul className="mt-2 space-y-1">
             {totals.rows.map((row) => (
               <li key={row.id} className="flex items-baseline gap-2" data-testid={`usage-total-${row.id}`}>
@@ -272,7 +273,7 @@ function DailyTokens({ daily }: { daily: { date: string; tokens: number }[] }) {
   return (
     <section className="mt-5 border-t border-line pt-3" data-testid="usage-daily">
       <div className="flex items-baseline gap-2">
-        <span className="text-xs uppercase text-ink-faint">Daily tokens</span>
+        <Badge>Daily tokens</Badge>
         {today && (
           <span className="readout ml-auto text-xs text-ink">Today {formatCount(today.tokens)}</span>
         )}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, SessionInfo } from '@cc/protocol'
 import { NO_SESSION_FOR_MODELS, type AgentAdapter, type SessionHandle } from '../adapters/contract.js'
-import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
+import { ToolQueries, type ToolQueriesHost, type ToolQueriesOwn } from './tool-queries.js'
 import { modulesOver, noModules } from './other-modules.test-helpers.js'
 
 let reads: number
@@ -34,8 +34,9 @@ beforeEach(() => {
       return answer()
     },
   } as unknown as AgentAdapter
-  const host = { adapters: new Map([['claude', adapter]]), meta: sessions, handles, versionHint: () => installed }
-  queries = new ToolQueries(host as unknown as ToolQueriesHost, noModules)
+  const host = { adapters: new Map([['claude', adapter]]), meta: sessions, handles }
+  const own = () => ({ toolRegistry: { versionHint: () => installed } }) as unknown as ToolQueriesOwn
+  queries = new ToolQueries(host as unknown as ToolQueriesHost, own, noModules)
 })
 afterEach(() => vi.useRealTimers())
 
@@ -162,7 +163,7 @@ describe("a tool's models", () => {
   })
 
   it('a tool that cannot list says so', async () => {
-    const none = new ToolQueries({ adapters: new Map([['codex', {} as AgentAdapter]]) } as unknown as ToolQueriesHost, noModules)
+    const none = new ToolQueries({ adapters: new Map([['codex', {} as AgentAdapter]]) } as unknown as ToolQueriesHost, () => ({}) as never, noModules)
     expect(await none.listModels('codex')).toEqual({ supported: false, reason: 'codex does not support listing models', models: [] })
     expect(await none.modelsWithin('codex', 1_000)).toBeNull()
   })
@@ -175,7 +176,7 @@ describe('a usage read says how the sign-in stands (#2903)', () => {
     const adapter = { descriptor: { label: 'Codex' }, listUsage: () => answer() } as unknown as AgentAdapter
     const host = { adapters: new Map([['codex', adapter]]), meta: { get: () => undefined }, handles: new Map() } as unknown as ToolQueriesHost
     const usage = modulesOver({ usage: { ledger: { stats: () => ({ writes: false, countingSince: '', windows: [] }) }, recorder: { snapshot: async () => {} } } })
-    const q = new ToolQueries(host, usage, { usageRead: (_tool, outcome) => void said.push(outcome) })
+    const q = new ToolQueries(host, () => ({}) as never, usage, { usageRead: (_tool, outcome) => void said.push(outcome) })
     await q.usageFor('codex')
     answer = async () => Promise.reject(new Error('the tool did not answer'))
     await q.usageFor('codex')

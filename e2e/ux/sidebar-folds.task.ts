@@ -8,7 +8,7 @@ async function parentWithKids(page: Page, folded: boolean): Promise<string> {
   await expect(page.getByTestId('project-centralu')).toBeVisible()
   const id = await page.evaluate((name) => {
     const m = (window as any).__mock
-    const parent = [...m.sessions.values()].find((s: any) => s.name === name)
+    const parent = [...m.heldSessions.values()].find((s: any) => s.name === name)
     for (const i of [1, 2]) {
       m.emit({
         type: 'session_created',
@@ -36,7 +36,7 @@ uxTask({
     await parentWithKids(page, false)
   },
   run: async (u, page) => {
-    const id = await page.evaluate((name) => ([...(window as any).__mock.sessions.values()].find((s: any) => s.name === name) as any).id as string, PARENT)
+    const id = await page.evaluate((name) => ([...(window as any).__mock.heldSessions.values()].find((s: any) => s.name === name) as any).id as string, PARENT)
     await u.click(page.getByTestId(`children-fold-${id}`), { label: 'fold-children' })
   },
   goal: async (page) => {
@@ -55,7 +55,7 @@ uxTask({
     await parentWithKids(page, true)
   },
   run: async (u, page) => {
-    const id = await page.evaluate((name) => ([...(window as any).__mock.sessions.values()].find((s: any) => s.name === name) as any).id as string, PARENT)
+    const id = await page.evaluate((name) => ([...(window as any).__mock.heldSessions.values()].find((s: any) => s.name === name) as any).id as string, PARENT)
     await u.click(page.getByTestId(`children-fold-${id}`), { label: 'unfold-children' })
   },
   goal: async (page) => expect(page.getByTestId('session-row-fold-kid-1')).toBeVisible(),

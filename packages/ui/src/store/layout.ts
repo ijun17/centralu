@@ -153,7 +153,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
       return
     }
     try {
-      const res = await s.platform.fs.reveal(projectId, path, sessionId ?? undefined)
+      const res = await s.platform.desktopFiles.reveal(projectId, path, sessionId ?? undefined)
       if (!res.supported) set({ toast: res.reason ?? 'Showing files is not available here' })
     } catch (e) {
       set({ toast: `Could not show ${path}: ${errorMessage(e)}` })
@@ -261,7 +261,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     const platform = get().platform
     if (!platform) return
     const mine = ++foldSaveSeq
-    platform.prefs.save({ foldedGroups: next }).catch((e: unknown) => {
+    platform.prefs.set({ patch: { foldedGroups: next } }).catch((e: unknown) => {
       if (mine === foldSaveSeq && sameKeys(get().prefs.foldedGroups, next)) {
         set((s) => ({ prefs: { ...s.prefs, foldedGroups: before } }))
       }
@@ -309,7 +309,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     }
     set({ gridPanels: panels })
     try {
-      set({ gridPanels: sanitizeGridPanels(await platform.agents.setGridView(panels)) })
+      set({ gridPanels: sanitizeGridPanels(await platform.grid.set({ panels })) })
     } catch (e) {
       set({ gridPanels: before, toast: `Could not save layout: ${errorMessage(e)}` })
     }

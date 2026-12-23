@@ -83,6 +83,7 @@ describe('a session whose process is being restarted (#2994)', () => {
       asleep()
       return w.mgr.processes.resumeSession(id)
     }],
+    ['being created', another],
   ])('a host that ends while the process of a session %s comes up ends once that one is closed', async (_, start) => {
     w.adapter.hangCreate = true
     const starting = start()
@@ -95,7 +96,7 @@ describe('a session whose process is being restarted (#2994)', () => {
     w.adapter.resolveLate!()
     await leaving
     expect(w.adapter.lateHandle?.disposed).toBe(true)
-    expect(session().live).toBe(false)
+    expect(w.mgr.table.listSessions().map((s) => [s.id, s.live])).toEqual([[id, false]])
   })
 
   it('a host that ends for an update waits no longer than its bound for a session that does not come up, and records the turns it ends', async () => {

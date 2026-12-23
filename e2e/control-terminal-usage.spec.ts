@@ -94,7 +94,7 @@ test('A terminal belongs to the project, so it persists across switching session
     return t.id
   })
 
-  const first = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  const first = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()][0])
   await page.getByTestId(`session-row-${first}`).click()
   await page.getByTestId('evidence-tab-terminal').click()
   await expect(page.getByTestId('evidence-terminal')).toBeVisible()
@@ -235,8 +235,8 @@ test('output that arrives between the terminal list and the view mounting is not
   await page.evaluate((tid) => {
     const m = (window as any).__mock
     const real = m.terminal.list
-    m.terminal.list = (projectId: string) => {
-      const answer = real(projectId)
+    m.terminal.list = ({ projectId }: { projectId: string }) => {
+      const answer = real({ projectId })
       void answer
         .then(() => Promise.resolve())
         .then(() => Promise.resolve())
@@ -372,8 +372,10 @@ test('Pressing Enter on /usage opens the usage screen instead of sending it — 
   await expect(page.getByTestId('usage-drop')).toBeVisible()
   expect(await page.evaluate(userCount, id)).toBe(before)
   await expect(page.getByTestId('prompt-input')).toHaveValue('')
+  await expect(page.getByTestId('usage-drop')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('usage-drop')).toBeHidden()
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
 
   await page.getByTestId('prompt-input').fill('/usage summarize last week')
   await page.getByTestId('prompt-input').press('Enter')

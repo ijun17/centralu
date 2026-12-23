@@ -11,7 +11,7 @@ async function openFile(page: Page, names: string[]) {
   await page.evaluate((files) => {
     const m = (window as any).__mock
     m.fsState.entries[''] = files.map((name) => ({ name, path: name, isDir: false, ignored: false }))
-    m.fs.readFile = async (_root: string, path: string) => {
+    m.fs.readFile = async ({ path }: { path: string }) => {
       const text = Array.from({ length: 200 }, (_, i) => `${path} line ${i}`).join('\n')
       return { text, truncated: false, binary: false, bytes: text.length }
     }
@@ -50,18 +50,22 @@ const select = (page: Page, pane: string, line: number, outside: string) =>
   )
 
 const selectOutside = (page: Page) =>
-  page.evaluate(() => document.getSelection()!.selectAllChildren(document.querySelector('[data-testid="evidence-project"]')!))
+  page.evaluate(() => {
+    const seen = new Promise<void>((seen) => document.addEventListener('selectionchange', () => seen(), { once: true }))
+    document.getSelection()!.selectAllChildren(document.querySelector('[data-testid="evidence-project"]')!)
+    return seen
+  })
 
-async function caretIn(page: Page, pane: string, line: number) {
-  await page.evaluate(
+const caretIn = (page: Page, pane: string, line: number) =>
+  page.evaluate(
     ([paneId, row]) => {
+      const seen = new Promise<void>((seen) => document.addEventListener('selectionchange', () => seen(), { once: true }))
       const code = document.querySelector(`[data-testid="${paneId}"] [data-line="${row}"] [data-code]`)!
       document.getSelection()!.collapse(code.firstChild!, 2)
+      return seen
     },
     [pane, line] as const,
   )
-  await page.waitForTimeout(100)
-}
 
 const copyOf = async (page: Page) => {
   await pressCopy(page)
@@ -94,10 +98,11 @@ export function virtualCopyTests(): void {
       await page.getByTestId('file-b.ts').click()
       await expect(page.locator('[data-testid="code-viewer"] [data-line="10"] [data-code]')).toHaveText('b.ts line 10')
       await page.evaluate(() => {
+        const seen = new Promise<void>((seen) => document.addEventListener('selectionchange', () => seen(), { once: true }))
         const out = document.querySelector('[data-testid="viewer-open-ide"]')!
         document.getSelection()!.collapse(out.firstChild ?? out, 0)
+        return seen
       })
-      await page.waitForTimeout(100)
       await page.evaluate(() => {
         const row = document.querySelector('[data-testid="code-viewer"] [data-line="10"] [data-code]')!
         document.getSelection()!.extend(row.firstChild!, 4)
@@ -140,7 +145,6 @@ export function virtualCopyTests(): void {
       await page.keyboard.press('ControlOrMeta+a')
       expect(await copyOf(page)).toMatch(/^a\.ts line 0\n[\s\S]*a\.ts line 199$/)
       await selectOutside(page)
-      await page.waitForTimeout(100)
       await pressCopy(page)
       await expect(copied(page)).rejects.toThrow('left this copy to the browser')
     })

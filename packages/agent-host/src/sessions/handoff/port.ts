@@ -1,9 +1,10 @@
-import type { SessionInfo, ToolName } from '@cc/protocol'
+import type { ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from './handoff-refusal.js'
 export type { HandoffRefused }
-import type { HandoffChildren, HandoffChildrenHost } from './handoff-children.js'
-import type { HandoffFlow, HandoffFlowHost } from './handoff-flow.js'
-import type { HandoffNotes, HandoffNotesHost } from './handoff-notes.js'
+import type { HandoffChildren, HandoffChildrenHost, HandoffChildrenOwn } from './handoff-children.js'
+import type { HandoffFlow, HandoffFlowHost, HandoffFlowOwn } from './handoff-flow.js'
+import type { HandoffNotes, HandoffNotesHost, HandoffNotesOwn } from './handoff-notes.js'
+import type { SessionAssistant } from '../sub-modules.js'
 import type { SessionsModules } from '../other-modules.js'
 
 export type SessionHandoff = {
@@ -17,7 +18,6 @@ export type SessionHandoff = {
 
 export type HandoffDeps = {
   readonly modules: () => SessionsModules
-  readonly host: HandoffFlowHost & HandoffNotesHost & HandoffChildrenHost & {
-    seatTarget(callerId: string, sessionId: string): { ok: true; target: SessionInfo } | { ok: false; refused: HandoffRefused }
-  }
+  readonly host: HandoffFlowHost & HandoffNotesHost & HandoffChildrenHost
+  readonly own: () => HandoffFlowOwn & HandoffNotesOwn & HandoffChildrenOwn & { readonly assistantSlot: Pick<SessionAssistant, 'target'> }
 }

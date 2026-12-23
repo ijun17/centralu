@@ -12,7 +12,7 @@ describe('a store listener that throws during a conversation event (#2070)', () 
   it('leaves the other listeners and the event\'s own steps after it running: the card is raised', async () => {
     const s = 'throwing-listener'
     const mock = new MockPlatform()
-    mock.sessions.set(s, { ...sessionInfo(s), state: 'working' })
+    mock.heldSessions.set(s, { ...sessionInfo(s), state: 'working' })
     await useStore.getState().attach(mock)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const later: (() => void)[] = []
@@ -162,7 +162,7 @@ describe('update status (#43)', () => {
     const installed = { ...status, current: '0.0.1', latest: '9999.0.0', phase: 'restart_required' as const }
     function windowOf(platform: MockPlatform) {
       useStore.setState({ platform, update: installed })
-      return platform.agents.subscribe((e) => useStore.getState().dispatchEvent(e))
+      return platform.events.subscribe((e) => useStore.getState().dispatchEvent(e))
     }
 
     it('a request reaches the window, which relaunches through applyUpdateNow once', async () => {
@@ -266,7 +266,7 @@ describe('agent CLI versions (#297)', () => {
 describe('MCP server suggestions', () => {
   it('the card appears when the host saves the proposal after the tool_call arrived (#703)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('mcp-s1', sessionInfo('mcp-s1'))
+    mock.heldSessions.set('mcp-s1', sessionInfo('mcp-s1'))
     await useStore.getState().attach(mock)
 
     mock.emit({
@@ -286,7 +286,7 @@ describe('MCP server suggestions', () => {
 
   it('a tool_call alone does not read the lists: the host broadcast is the signal', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('mcp-s2', sessionInfo('mcp-s2'))
+    mock.heldSessions.set('mcp-s2', sessionInfo('mcp-s2'))
     await useStore.getState().attach(mock)
     const read = vi.spyOn(mock.agents, 'mcpProposals')
 
@@ -302,9 +302,9 @@ describe('MCP server suggestions', () => {
 
   it('the tool_result of a proposal call re-reads both lists, for a host that does not broadcast', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('mcp-s3', sessionInfo('mcp-s3'))
+    mock.heldSessions.set('mcp-s3', sessionInfo('mcp-s3'))
     await useStore.getState().attach(mock)
-    mock.sessions.set('mcp-s3b', sessionInfo('mcp-s3b'))
+    mock.heldSessions.set('mcp-s3b', sessionInfo('mcp-s3b'))
     const call = (tool: string, callId: string, sessionId = 'mcp-s3') =>
       mock.emit({ type: 'tool_call', sessionId, callId, summary: { tool, title: tool, paths: [] } } as NormalizedEvent)
     const result = (callId: string, sessionId = 'mcp-s3') => mock.emit({ type: 'tool_result', sessionId, callId, ok: true, summary: '' } as NormalizedEvent)
@@ -398,7 +398,7 @@ describe('MCP server suggestions', () => {
 describe('skill suggestions', () => {
   it('the card appears when the host saves the proposal after the tool_call, and approving leads to a save', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('sk-s1', sessionInfo('sk-s1'))
+    mock.heldSessions.set('sk-s1', sessionInfo('sk-s1'))
     await useStore.getState().attach(mock)
 
     mock.emit({
@@ -423,7 +423,7 @@ describe('skill suggestions', () => {
 describe('pending proposals wait on the person', () => {
   it('count and list with the approvals, and a jump lands on the Assistant screen', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('pw-s1', sessionInfo('pw-s1'))
+    mock.heldSessions.set('pw-s1', sessionInfo('pw-s1'))
     await useStore.getState().attach(mock)
     expect(computeInbox(useStore.getState())).toEqual([])
 
@@ -481,7 +481,7 @@ describe('the always-allow notification (#170)', () => {
       sessions: { [s.id]: { ...s, pendingApproval: { requestId: 'r1', detail } } as never },
     })
     await useStore.getState().respondApproval(s.id, 'r1', 'always', scope)
-    return { matcher: spy.mock.calls[0]?.[4], toast: useStore.getState().toast }
+    return { matcher: spy.mock.calls[0]?.[0].matcher, toast: useStore.getState().toast }
   }
 
   it('a file edit sends its path, and the notification states that path', async () => {
@@ -510,7 +510,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a reset and a notice each stand as one line, and the reset empties the context gauge', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('n-1', sessionInfo('n-1'))
+    mock.heldSessions.set('n-1', sessionInfo('n-1'))
     await useStore.getState().attach(mock)
 
     mock.emit({ type: 'context_update', sessionId: 'n-1', used: 15967, window: 200000, exactness: 'exact' })
@@ -546,7 +546,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
     ]
     const kinds = ['compaction', 'failed', 'reset', 'notice', 'failed']
     const mock = new MockPlatform()
-    mock.sessions.set('n-6', sessionInfo('n-6'))
+    mock.heldSessions.set('n-6', sessionInfo('n-6'))
     await useStore.getState().attach(mock)
     events.forEach((e) => mock.emit(e))
     const live = (useStore.getState().chat['n-6'] ?? []).filter((i) => i.kind === 'mark')
@@ -594,7 +594,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
       },
     }
     const mock = new MockPlatform()
-    mock.sessions.set('n-5', sessionInfo('n-5'))
+    mock.heldSessions.set('n-5', sessionInfo('n-5'))
     await useStore.getState().attach(mock)
     mock.emit(notice)
     const live = (useStore.getState().chat['n-5'] ?? []).filter((i) => i.kind === 'mark')
@@ -645,7 +645,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a model switch the tool made updates the model shown without a toast; the Assistant still raises one', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('n-3', sessionInfo('n-3', { model: 'opus' }))
+    mock.heldSessions.set('n-3', sessionInfo('n-3', { model: 'opus' }))
     await useStore.getState().attach(mock)
     useStore.setState({ toast: null })
 
@@ -659,8 +659,8 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a change a session above it made names that session; one this window does not list is "A session" (#2749)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('n-5', sessionInfo('n-5', { model: 'opus' }))
-    mock.sessions.set('n-6', sessionInfo('n-6', { name: 'Release lead' }))
+    mock.heldSessions.set('n-5', sessionInfo('n-5', { model: 'opus' }))
+    mock.heldSessions.set('n-6', sessionInfo('n-6', { name: 'Release lead' }))
     await useStore.getState().attach(mock)
     useStore.setState({ toast: null })
 
@@ -673,11 +673,11 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a settings change another client made shows the new model and permission preset, without the Assistant toast (#659)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('n-4', sessionInfo('n-4', { model: 'fable', permissionPreset: 'ask' }))
+    mock.heldSessions.set('n-4', sessionInfo('n-4', { model: 'fable', permissionPreset: 'ask' }))
     await useStore.getState().attach(mock)
     useStore.setState({ toast: null })
 
-    await mock.agents.updateSettings('n-4', { model: 'opus', permissionPreset: 'auto' })
+    await mock.agents.updateSettings({ sessionId: 'n-4', model: 'opus', permissionPreset: 'auto' })
 
     expect(useStore.getState().sessions['n-4']).toMatchObject({ model: 'opus', permissionPreset: 'auto' })
     expect(useStore.getState().toast).toBeNull()
@@ -685,10 +685,10 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a settings change that lands back on the value a pending list was asked with is kept over the list (#642, #659)', async () => {
     const mock = new MockPlatform()
-    mock.sessions.set('n-5', sessionInfo('n-5', { model: 'fable', permissionPreset: 'ask' }))
+    mock.heldSessions.set('n-5', sessionInfo('n-5', { model: 'fable', permissionPreset: 'ask' }))
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
-    mock.sessions.get('n-5')!.permissionPreset = 'ask'
+    mock.heldSessions.get('n-5')!.permissionPreset = 'ask'
     const list = holdList(mock)
     const recovery = useStore.getState().recoverAfterReconnect(true)
     await list.asked

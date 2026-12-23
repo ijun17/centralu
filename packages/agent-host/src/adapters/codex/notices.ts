@@ -1,5 +1,7 @@
 import { homedir } from 'node:os'
 import { APP_SERVER_PREFIX, RESERVED_NAME_PREFIX } from '@cc/protocol'
+import { familyOf } from '../../os.js'
+import { tildePath } from '../../os/rules.js'
 
 export type NoticeWords = {
   from: 'Codex'
@@ -29,17 +31,12 @@ const HYDRATION = /^Full-history hydration is deprecated\b/
 
 const API_METHOD = /`?\b(thread|turn|review)\/[a-z]/
 
-function tilde(path: string): string {
-  const home = homedir()
-  return home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
-}
-
 function ignoredSettings(text: string): Pick<NoticeWords, 'summary' | 'items' | 'hint'> | null {
   const lines = text.split('\n')
   if (!IGNORED_HEAD.test(lines[0] ?? '')) return null
   const found = lines.slice(1).flatMap((l) => {
     const m = IGNORED_LINE.exec(l)
-    return m ? [{ file: tilde(m[1]!), key: m[2]! }] : []
+    return m ? [{ file: tildePath(m[1]!, homedir(), familyOf()), key: m[2]! }] : []
   })
   if (found.length === 0) return null
   const files = [...new Set(found.map((f) => f.file))]

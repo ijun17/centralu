@@ -27,7 +27,7 @@ async function workingGrid(page: Page): Promise<string[]> {
     })
   }, ids)
   await page.getByTestId('grid-button').click()
-  for (const id of ids) await expect(page.getByTestId(`grid-panel-${id}`)).toHaveAttribute('data-look', 'answering')
+  for (const id of ids) await expect(page.getByTestId(`grid-panel-${id}`)).toHaveAttribute('data-look', 'working')
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.mouse.move(1, 1)
   return ids

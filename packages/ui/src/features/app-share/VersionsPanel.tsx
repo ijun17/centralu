@@ -17,7 +17,7 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   const [busy, setBusy] = useState(false)
   const machine = userAppMachine(app.info)
 
-  const read = useLoad(() => platform.apps.versions(app.appId, app.projectId, machine), [platform, app.appId, app.projectId, machine], [app.info.codeStamp])
+  const read = useLoad(() => platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine }), [platform, app.appId, app.projectId, machine], [app.info.codeStamp])
   const versions: AppVersions | null = read.data ?? null
   const error = restoreError ?? read.error
   useEffect(() => setRestoreError(null), [read.data])
@@ -26,11 +26,11 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
     setBusy(true)
     setRestoreError(null)
     try {
-      const before = await platform.apps.versions(app.appId, app.projectId, machine)
+      const before = await platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine })
       const kept = before.kind === 'snapshots' ? before.snapshots : []
       const wasCurrent = kept.find((s) => s.current)
-      await platform.apps.restoreVersion(app.appId, app.projectId, snap.id, userAppMachine(app.info))
-      const now = await platform.apps.versions(app.appId, app.projectId, machine).catch(() => null)
+      await platform.apps.restoreVersion({ appId: app.appId, projectId: app.projectId, id: snap.id, machine: userAppMachine(app.info) })
+      const now = await platform.apps.versions({ appId: app.appId, projectId: app.projectId, machine }).catch(() => null)
       const copy = now?.kind === 'snapshots' ? now.snapshots.find((s) => s.reason === 'before restore' && !kept.some((k) => k.id === s.id)) : undefined
       const back = wasCurrent && wasCurrent.id !== snap.id ? wasCurrent : copy && copy.id !== snap.id ? copy : null
       const text = `Restored ${app.title} to the version from ${when(snap.at)}`
@@ -93,15 +93,13 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
                         current
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-ink-faint transition-colors hover:text-ink"
+                      <Button variant="ghost" size="sm" className="ml-auto shrink-0"
                         onClick={() => void restore(s)}
                         disabled={busy}
                         data-testid="version-restore"
                       >
                         Restore
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <p className="mt-0.5 text-ink-faint">

@@ -36,7 +36,11 @@ export type ArchiveTexts = {
 export type TrashMethod = 'trash.list' | 'trash.restoreSubagentSteps' | 'subagents.usage' | 'subagents.trash' | 'trash.purge' | 'trash.purgeSubagentSteps' | 'trash.purgeRuns'
 type Calls = WindowCalls<TrashMethod>
 
-export type TrashFlowHost = { readonly window: WindowPort<TrashMethod>; readonly hostCards: ChangeAsker;readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
+export type TrashFlowHost = { readonly archiveTexts: ArchiveTexts; readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>>; readonly window: WindowPort<TrashMethod> }
+
+export type TrashFlowOwn = {
+  readonly cards: { readonly hostCards: ChangeAsker }
+}
 
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {
   return a.deletedAt === b.deletedAt && a.messages === b.messages && a.conversationFile === b.conversationFile && a.worktree?.path === b.worktree?.path && a.worktree?.remove === b.worktree?.remove
@@ -45,6 +49,7 @@ function sameRow(a: TrashedSession, b: TrashedSession): boolean {
 export class TrashFlow {
   constructor(
     private readonly host: TrashFlowHost,
+    private readonly own: () => TrashFlowOwn,
     private readonly trash?: Pick<SessionTrash, 'trashSession'>,
   ) {}
 
@@ -206,6 +211,6 @@ export class TrashFlow {
   }
 
   private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
-    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied('deleted'), withdrawn: this.texts.withdrawn('nothing was deleted') } })
+    return askChange(this.own().cards.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied('deleted'), withdrawn: this.texts.withdrawn('nothing was deleted') } })
   }
 }

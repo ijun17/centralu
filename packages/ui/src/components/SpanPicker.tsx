@@ -1,8 +1,7 @@
-import { useRef, useState, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { useRef, useState } from 'react'
 import { GRID_SPAN_MAX, type GridSpan } from '@cc/protocol/client'
-import { useAnchoredPlacement } from './anchored.js'
-import { useDismiss } from './useDismiss.js'
+import { Button } from './Button.jsx'
+import { Popover } from './Popover.jsx'
 
 const spanLabel = (s: GridSpan): string => `${s.cols}×${s.rows}`
 const spanWords = (s: GridSpan): string => `${s.cols} × ${s.rows}`
@@ -30,9 +29,6 @@ export function SpanButton({
 }) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const popRef = useRef<HTMLDivElement>(null)
-
-  useDismiss({ open, onClose: () => setOpen(false), refs: [buttonRef, popRef], returnFocusTo: buttonRef })
 
   const hint = clamped && shown ? `This window fits ${spanWords(shown)}, so it stands at that until there is room` : null
   return (
@@ -56,32 +52,26 @@ export function SpanButton({
       >
         {spanLabel(value)}
       </button>
-      {open &&
-        createPortal(
-          <SpanPopover
-            anchorRef={buttonRef}
-            popRef={popRef}
-            value={value}
-            chosen={chosen}
-            fallback={fallback}
-            room={room}
-            hint={hint}
-            title={title}
-            testId={testId}
-            onPick={(s) => {
-              setOpen(false)
-              onPick(s)
-            }}
-          />,
-          document.body,
-        )}
+      <Popover open={open} onClose={() => setOpen(false)} anchor={buttonRef} role="dialog" label={title} testId={`${testId}-picker`} className="w-max">
+        <SpanChoice
+          value={value}
+          chosen={chosen}
+          fallback={fallback}
+          room={room}
+          hint={hint}
+          title={title}
+          testId={testId}
+          onPick={(s) => {
+            setOpen(false)
+            onPick(s)
+          }}
+        />
+      </Popover>
     </>
   )
 }
 
-function SpanPopover({
-  anchorRef,
-  popRef,
+function SpanChoice({
   value,
   chosen,
   fallback,
@@ -91,8 +81,6 @@ function SpanPopover({
   testId,
   onPick,
 }: {
-  anchorRef: RefObject<HTMLElement | null>
-  popRef: RefObject<HTMLDivElement | null>
   value: GridSpan
   chosen: boolean
   fallback: { span: GridSpan; label: string }
@@ -102,25 +90,12 @@ function SpanPopover({
   testId: string
   onPick: (span: GridSpan | null) => void
 }) {
-  const at = useAnchoredPlacement(anchorRef, popRef, true)
   const [hover, setHover] = useState<GridSpan | null>(null)
   const shownSpan = hover ?? value
   const past = (s: GridSpan) => !!room && (s.cols > room.cols || s.rows > room.rows)
   const sides = Array.from({ length: GRID_SPAN_MAX }, (_, i) => i + 1)
   return (
-    <div
-      ref={popRef}
-      role="dialog"
-      aria-label={title}
-      data-testid={`${testId}-picker`}
-      className="fixed z-50 w-max overflow-y-auto rounded-md border border-line bg-surface-raised p-2.5 shadow-(--shadow-popover)"
-      style={{
-        top: at?.top ?? 0,
-        left: at?.left ?? 0,
-        maxHeight: at ? `${at.maxHeight}px` : undefined,
-        visibility: at ? 'visible' : 'hidden',
-      }}
-    >
+    <div className="p-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs text-ink-muted">{title}</span>
         <span className="readout text-2xs text-ink" data-testid={`${testId}-readout`}>
@@ -164,15 +139,9 @@ function SpanPopover({
           {hint}.
         </p>
       )}
-      <button
-        type="button"
-        disabled={!chosen}
-        onClick={() => onPick(null)}
-        data-testid={`${testId}-default`}
-        className="mt-2 block w-full rounded-md px-1.5 py-1 text-left text-xs text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-      >
+      <Button variant="ghost" size="sm" className="-mx-2 mt-2 text-left" disabled={!chosen} onClick={() => onPick(null)} data-testid={`${testId}-default`}>
         Use the default: {spanWords(fallback.span)}, {fallback.label}
-      </button>
+      </Button>
     </div>
   )
 }

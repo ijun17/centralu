@@ -1,5 +1,5 @@
-import { importedSessionIds, type ExternalSession, type ToolName } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import { importedSessionIds, type ExternalSession } from '@cc/protocol/client'
+import type { HostCalls } from '../ports/index.js'
 import type { SessionStore } from './session-store.js'
 
 export class ExternalSessionsMock {
@@ -14,8 +14,8 @@ export class ExternalSessionsMock {
     this.holdExternalSessions = false
     for (const go of this.held.splice(0)) go()
   }
-  readonly agents: Pick<AgentPort, 'listExternalSessions'> = {
-    listExternalSessions: async (_projectId: string, tool: ToolName, _limit = 30) => {
+  readonly agents: Pick<HostCalls['agents'], 'listExternalSessions'> = {
+    listExternalSessions: async ({ tool }) => {
       if (this.holdExternalSessions) await new Promise<void>((go) => this.held.push(go))
       const known = importedSessionIds(this.store.sessions.values(), tool)
       return {

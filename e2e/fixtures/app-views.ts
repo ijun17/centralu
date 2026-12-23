@@ -1,9 +1,8 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { ViewHost, type AppRef, type OriginMode, type ViewSource } from '../../packages/agent-host/src/apps/view-host.js'
-import { OriginPorts } from '../../packages/agent-host/src/apps/origin-ports.js'
+import type { AppRef, OriginMode, ViewSource } from '../../packages/agent-host/src/apps/view-host.js'
 import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/apps/view-document.js'
+import { startViewServer, type ViewServer } from './view-server.js'
 
 const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url))
 
@@ -97,17 +96,9 @@ export function appScreenHtml(appDir: URL, fill: Record<string, string> = {}): s
 
 type Served = { html: string }
 
-export type FixtureHost = {
-  views: ViewHost
-  port: number
-  open(app: AppRef, uri: string): string
-  close(): Promise<void>
-}
+export type FixtureHost = ViewServer & { open(app: AppRef, uri: string): string }
 
 export async function startFixtureHost(docs: Record<string, Served>): Promise<FixtureHost> {
-  const secret = `e2e-${Math.random().toString(36).slice(2)}-${'x'.repeat(40)}`.replace(/[^A-Za-z0-9_-]/g, 'x')
-  let port: number | null = null
-  let book: string | null = null
   const source: ViewSource = {
     async readResource(app, uri) {
       const doc = docs[`${app.appId} ${uri}`]
@@ -116,23 +107,6 @@ export async function startFixtureHost(docs: Record<string, Served>): Promise<Fi
     },
     originMode: (app): OriginMode => (app.appId.endsWith('-port') ? 'app' : 'opaque'),
   }
-  const views = new ViewHost({
-    secret,
-    allowedOrigins: ['http://127.0.0.1:5174', 'http://localhost:5174'],
-    source,
-    ports: new OriginPorts({ load: () => (book ? JSON.parse(book) : null), save: (b) => void (book = JSON.stringify(b)) }, { log: () => {} }),
-    hostPort: () => port,
-    log: () => {},
-  })
-  const server = new HostServer({ rights: new Map(), port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
-  port = await server.listen()
-  return {
-    views,
-    port,
-    open: (app, uri) => views.open(app, uri).instanceId,
-    close: async () => {
-      await views.dispose()
-      await server.close()
-    },
-  }
+  const server = await startViewServer(source)
+  return { ...server, open: (app, uri) => server.views.open(app, uri).instanceId }
 }

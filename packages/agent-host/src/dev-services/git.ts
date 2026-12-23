@@ -1,6 +1,7 @@
 import { execFailure } from './exec-error.js'
 import { isAbsolute, relative, resolve } from 'node:path'
-import { assertExistingPath, isInside, isMissingPathError } from './path-guard.js'
+import { assertExistingPath, isMissingPathError } from './path-guard.js'
+import { realOs } from '../os/real.js'
 import type { GitBranch, GitCommit, GitFileStatus } from '@cc/protocol'
 import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { duSizes, walkedSizes } from './entry-sizes.js'
@@ -123,7 +124,7 @@ function assertLexicalGitPath(cwd: string, path: string): string {
   const target = isAbsolute(path) ? resolve(path) : resolve(root, path)
   const rel = relative(root, target)
   if (rel === '') throw rpcError('Path is the project root, not a file in it')
-  if (isInside(root, target)) return rel
+  if (realOs().paths.inside(root, target)) return rel
   throw rpcError('Path is outside the project')
 }
 

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { parseProbe, probeCommand, probeTarget } from './probe.js'
 import { WINDOWS_INLINE_MAX } from './tunnel.js'
 import { fakeExe } from '../fake-exe.test-helpers.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { alive as isAlive } from '../process.test-helpers.js'
 
 const FAKE_SSH = String.raw`#!/usr/bin/env node
@@ -143,9 +143,7 @@ describe('what it tells apart', () => {
     const r = await probeTarget('win-pc', { ssh: stubborn, env: process.env, timeoutMs: 2000 })
     expect(r).toMatchObject({ reachable: false, error: 'ssh to win-pc did not answer in time' })
     const pid = Number(readFileSync(pidFile, 'utf8'))
-    const alive = () => isAlive(pid)
-    for (let i = 0; i < 100 && alive(); i++) await new Promise((res) => setTimeout(res, 50))
-    const left = alive()
+    const left = await eventually(() => !isAlive(pid)).then(() => false, () => true)
     if (left) process.kill(pid, 'SIGKILL')
     expect(left).toBe(false)
   }, 20_000 * SLOW)

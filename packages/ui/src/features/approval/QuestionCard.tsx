@@ -171,7 +171,7 @@ export function QuestionCard({
                     value={otherText[qi] ?? ''}
                     onChange={(e) => setOtherText((t) => ({ ...t, [qi]: e.target.value }))}
                     placeholder="Type your answer"
-                    className="w-full resize-y rounded-field border border-line bg-surface-floor px-2 py-1.5 text-sm text-ink outline-none focus:border-ink-signal"
+                    className="w-full resize-y rounded-field border border-line bg-surface-floor px-2 py-1.5 text-sm text-ink outline-none focus:border-line-strong"
                   />
                 )}
               </div>

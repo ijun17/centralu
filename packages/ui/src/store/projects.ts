@@ -102,7 +102,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     if (!platform) return
     await writingProject(projectId, () => void get().refreshProjects(), async () => {
       try {
-        await platform.projects.setWorktreeTrunk(projectId, baseBranch)
+        await platform.worktrees.setTrunk({ projectId, baseBranch })
       } catch (e) {
         throw new Error(`Could not set the trunk: ${errorMessage(e)}`)
       }
@@ -116,13 +116,13 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
   },
 
   async addProject(path, machine) {
-    const p = await get().platform!.projects.add(path, machine)
+    const p = await get().platform!.projects.add({ path, machine })
     set((s) => joinProject(s, p))
     return p
   },
 
   async createProject(name, parent, machine, source) {
-    const p = await get().platform!.projects.create(name, parent, machine, source)
+    const p = await get().platform!.projects.create({ name, parent, machine, source })
     set((s) => joinProject(s, p))
     return p
   },
@@ -155,7 +155,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     if (!platform || !get().projects[projectId]) return
     await writingProject(projectId, () => void get().refreshProjects(), async () => {
       try {
-        await platform.projects.setTrusted(projectId, trusted)
+        await platform.projects.setTrusted({ projectId, trusted })
         set((s) => {
           const p = s.projects[projectId]
           return p ? { projects: { ...s.projects, [projectId]: { ...p, trusted } } } : {}
@@ -174,10 +174,10 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const machine = get().projects[projectId]?.machine
     if (!platform || !get().projects[projectId]) return
     if (deleteFiles && !machine) {
-      const r = await platform.fs.trashProjectFolder(projectId)
+      const r = await platform.desktopFiles.trashProjectFolder(projectId)
       if (!r.supported) throw new Error(r.reason ?? 'This build cannot delete files')
     }
-    const removed = await platform.projects.remove(projectId, machine && deleteFiles ? { deleteFiles: true } : {})
+    const removed = await platform.projects.delete({ projectId, ...(machine && deleteFiles ? { deleteFiles: true } : {}) })
     if (machine && removed.folder === 'stayed') {
       set({ toast: `The project is deleted, but its folder stayed on ${machineNameOf(get().machines, machine)}: ${removed.reason ?? 'it could not be moved'}.` })
     }
@@ -216,7 +216,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
         if (!platform || !get().projects[projectId]) return
         set((s) => ({ gitEpoch: { ...s.gitEpoch, [projectId]: (s.gitEpoch[projectId] ?? 0) + 1 } }))
         void platform.projects
-          .gitStatus(projectId)
+          .gitStatus({ projectId })
           .then(({ git }) =>
             set((s) => {
               const cur = s.projects[projectId]
@@ -231,18 +231,18 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
   },
 
   async gitStage(projectId, paths, unstage) {
-    await get().platform!.git.stage(projectId, paths, unstage)
+    await get().platform!.git.stage({ projectId, paths, unstage })
     get().refreshProjectGit(projectId)
   },
 
   async gitCommit(projectId, message) {
-    const res = await get().platform!.git.commit(projectId, message)
+    const res = await get().platform!.git.commit({ projectId, message })
     get().refreshProjectGit(projectId)
     return res
   },
 
   async gitCheckout(projectId, branch) {
-    const res = await get().platform!.git.checkout(projectId, branch)
+    const res = await get().platform!.git.checkout({ projectId, branch })
     get().refreshProjectGit(projectId)
     return res
   },
@@ -252,7 +252,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const before = get().projects[projectId]
     if (!platform || !before) return
     await writingProject(projectId, () => void get().refreshProjects(), async () => {
-      await platform.projects.setWorktreeSetup(projectId, setup)
+      await platform.projects.setWorktreeSetup({ projectId, setup })
       const clean = setup && (setup.command || setup.copyFiles.length) ? setup : null
       set((s) => {
         const now = s.projects[projectId]
@@ -268,7 +268,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     await writingProject(projectId, () => void get().refreshProjects(), async () => {
       set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), commands } } }))
       try {
-        const saved = await platform.projects.setCommands(projectId, commands)
+        const saved = await platform.projects.setCommands({ projectId, commands })
         set((s) => {
           const now = s.projects[projectId]
           return now ? { projects: { ...s.projects, [projectId]: { ...now, commands: saved } } } : {}
@@ -294,7 +294,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      const runs = await platform.commands.state(projectId)
+      const runs = (await platform.commands.state({ projectId })).runs
       set((s) => {
         const before = s.commandRuns[projectId] ?? {}
         return {
@@ -316,7 +316,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      const info = await platform.commands.run(projectId, command, 100, 30)
+      const info = await platform.commands.run({ projectId, command, cols: 100, rows: 30 })
       set((s) => ({
         commandRuns: {
           ...s.commandRuns,
@@ -344,7 +344,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
       })
     mark(true)
     try {
-      await platform.commands.stop(projectId, command)
+      await platform.commands.stop({ projectId, command })
     } catch (e) {
       mark(false)
       set({ toast: `Could not stop: ${errorMessage(e)}` })
@@ -355,7 +355,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     if (!platform) return
     try {
-      await platform.fs.watch(projectId, dirs)
+      await platform.fs.watch({ projectId, paths: dirs })
       watchFailureSaid.delete(projectId)
     } catch (e) {
       if (watchFailureSaid.has(projectId)) return
@@ -370,7 +370,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const before = get().projects
     set({ projects: Object.fromEntries(orderedIds.map((id) => [id, before[id]!]).filter(([, v]) => v)) })
     try {
-      const fresh = await platform.projects.reorder(orderedIds)
+      const fresh = await platform.projects.reorder({ orderedIds })
       set({ projects: Object.fromEntries(fresh.map((p) => [p.id, p])) })
       for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
     } catch (e) {

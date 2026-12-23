@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, PermissionPreset, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { RestartPolicy, type RestartHost } from './restart-policy.js'
+import { RestartPolicy, type RestartOwn } from './restart-policy.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
-let running: RestartHost['running']
+let running: RestartOwn['processes']['running']
 let restarts: { id: string; cause?: RebuildCause }[]
 let policy: RestartPolicy
 let queued: boolean
@@ -21,22 +21,20 @@ beforeEach(() => {
   running = new Map([['s', { ...settings }]])
   restarts = []
   queued = false
-  const host: RestartHost = {
-    store,
-    meta,
-    running,
-    handles: new Map([['s', {} as SessionHandle]]),
-    backgroundTasksKey: (id) => `background_tasks:${id}`,
-    lettingGo: false,
-    inputQueued: () => queued,
-    onEvent: () => {},
-    rememberBackgroundTasks: () => {},
-    restartSession: async (id, cause) => {
-      restarts.push({ id, ...(cause ? { cause } : {}) })
-      return { session: meta.get(id)!, resumed: true }
+  const own: RestartOwn = {
+    events: { onEvent: () => {} },
+    launches: { backgroundTasksKey: (id) => `background_tasks:${id}`, rememberBackgroundTasks: () => {} },
+    processes: {
+      running,
+      inputQueued: () => queued,
+      restartSession: async (id, cause) => {
+        restarts.push({ id, ...(cause ? { cause } : {}) })
+        return { session: meta.get(id)!, resumed: true }
+      },
     },
+    tenure: { lettingGo: () => false },
   }
-  policy = new RestartPolicy(host)
+  policy = new RestartPolicy({ store, meta, handles: new Map([['s', {} as SessionHandle]]) }, () => own)
 })
 afterEach(() => {
   policy.clearBackgroundHold('s')

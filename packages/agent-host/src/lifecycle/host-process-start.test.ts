@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -9,7 +8,7 @@ import { LAUNCH_VARIABLES } from './launch-env.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { alive, pidIn } from '../process.test-helpers.js'
-import { ROOT, MAIN, posix, setup, env, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon } from './host-process.test-helpers.js'
+import { refusedHost, posix, setup, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon } from './host-process.test-helpers.js'
 
 afterEach(endHosts)
 
@@ -96,7 +95,7 @@ describe('the host process, started for real', () => {
     const file = join(dirname(db), 'host.log')
     const log = () => (existsSync(file) ? readFileSync(file, 'utf8') : '')
     const said = `kept 1 folder(s) in ${join(worktrees, project)} that no session owns`
-    for (const deadline = Date.now() + 30_000 * SLOW; !log().includes(said) && Date.now() < deadline; ) await settle(50)
+    await eventually(() => log().includes(said), 30_000)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(log()).toContain(said)
@@ -153,12 +152,7 @@ describe('the host process, started for real', () => {
   it('refuses a --db that names no file, saying why, before it touches anything', () => {
     const s = setup()
     const home = join(s.dir, 'home')
-    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--port', '0', '--db', ''], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: env(s, { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home }),
-    })
+    const r = refusedHost(s, ['--port', '0', '--db', ''], { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('--db names no file')
     expect(existsSync(home)).toBe(false)
@@ -169,12 +163,7 @@ describe('the host process, started for real', () => {
     const owner = acquireInstanceLock(s.db)
     expect(owner.ok).toBe(true)
     try {
-      const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0'], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        timeout: 60_000,
-        env: env(s),
-      })
+      const r = refusedHost(s, ['--db', s.db, '--port', '0'])
       expect(r.status).toBe(1)
       const log = s.log()
       const banner = log.indexOf('[agent-host] started')
@@ -193,7 +182,7 @@ describe('the host process, started for real', () => {
     db.prepare("INSERT INTO app_settings (key, value) VALUES ('min_reader_version', '9999')").run()
     db.pragma('user_version = 10000')
     db.close()
-    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0'], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s) })
+    const r = refusedHost(s, ['--db', s.db, '--port', '0'])
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('This data was written by a newer Centralu')
     expect(s.log()).toContain('This data was written by a newer Centralu')
@@ -205,12 +194,7 @@ describe('the host process, started for real', () => {
 
   it('a host started to stand by for a swap exits 1 before it touches the data folder', () => {
     const s = setup()
-    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', '--standby'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: env(s, { CC_KEEPER: '1' }),
-    })
+    const r = refusedHost(s, ['--db', s.db, '--port', '0', '--standby'], { CC_KEEPER: '1' })
     expect(r.status).toBe(1)
     expect(r.stderr).toContain('not standing by: this build does not swap hosts')
     expect(r.stdout).toContain('quit Centralu completely')
@@ -221,7 +205,7 @@ describe('the host process, started for real', () => {
     const launchers: Record<string, string>[] = [{ CC_STARTED_BY: 'app' }, { CC_KEEPER: '1' }, { CC_SERVE: '1' }]
     for (const launcher of launchers) {
       const s = setup()
-      const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', '--without-user-settings'], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, launcher) })
+      const r = refusedHost(s, ['--db', s.db, '--port', '0', '--without-user-settings'], launcher)
       expect(r.status, JSON.stringify(launcher)).toBe(1)
       expect(r.stderr).toContain('--without-user-settings is for a host a script starts')
       for (const f of ['host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)

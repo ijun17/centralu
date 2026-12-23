@@ -1,8 +1,8 @@
-import { appArrivalCandidates, buildInbox, countWaiting, listedState, pendingProposals, proposalCandidates, type InboxCandidate, type InboxItem, type WaitingCounts } from '@cc/core'
+import { appArrivalCandidates, buildInbox, countWaiting, pendingProposals, proposalCandidates, type InboxCandidate, type InboxItem, type WaitingCounts } from '@cc/core'
 import type { AppState } from './state.js'
 
 export function candidates(state: Pick<AppState, 'sessions' | 'mcpProposals' | 'skillProposals' | 'appArrivals'>): InboxCandidate[] {
-  return [...Object.values(state.sessions).map((s) => ({ ...s, state: listedState(s) })), ...proposalCandidates(pendingProposals(state)), ...appArrivalCandidates(state.appArrivals)]
+  return [...Object.values(state.sessions), ...proposalCandidates(pendingProposals(state)), ...appArrivalCandidates(state.appArrivals)]
 }
 
 export function computeInbox(state: AppState, now = Date.now()): InboxItem[] {

@@ -41,6 +41,10 @@ In dark, brightness is urgency; stated so that it also holds in light, **contras
 
 Every preset is checked (`packages/ui/src/app/theme.test.ts`). For a custom theme Settings measures the order and warns next to it when it breaks: a warning, not a refusal, as a theme is the person's. A session's state is drawn with these inks, with no hue.
 
+## The red of a button that destroys
+
+`--danger-fill` and its hover are set by the presets and are not tokens of a theme file: the text on them is always white, so a fill a file could choose might hide what the button does. White reads at 4.5:1 or more on both, in every preset (`presetTests` in `e2e/fixtures/theme.ts`), and the fill stands at 3:1 or more off every reading surface in the high-contrast presets. `danger` stays the ink of a failure or a loss said in words, and a file sets it freely.
+
 ## The lines
 
 - Three tokens draw every edge: `line` (the hairline), `line-chrome` (the window chrome's line) and `line-strong` (what has to read). On the floor, the sidebar and a raised surface, `line-strong` is stronger than `line-chrome`, which is stronger than `line`, strictly, and `line` is at least 1.1:1, below which a line is lost.

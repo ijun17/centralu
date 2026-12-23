@@ -56,7 +56,6 @@ export function OlderSentinel({
   return (
     <div ref={ref} className="flex justify-center py-2" data-testid="load-older">
       <Button
-        variant="subtle"
         size="xs"
         className="readout"
         onClick={() => void loadOlder(sessionId)}

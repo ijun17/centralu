@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedHubs } from './linked-hubs.js'
-import { reverseTable } from './reverse-link.test-helpers.js'
+import { reverseTable } from './linked-pair.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import { runCleanups } from './links-world.test-helpers.js'
 

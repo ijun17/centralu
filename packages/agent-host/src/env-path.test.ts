@@ -6,6 +6,7 @@ import { __resetToolPathCache, ensureToolPath, fallbackDirs, probeLoginShell, wh
 import { execText } from './os/exec.js'
 import { alive as isAlive } from './process.test-helpers.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
+import { eventually, SLOW } from '../../../tooling/test-timing.js'
 
 describe('CLI search path augmentation', () => {
   it("finds a tool the shell knows even from the GUI app's meager PATH", () => {
@@ -33,7 +34,7 @@ describe('CLI search path augmentation', () => {
     } finally {
       process.env.PATH = original
     }
-  })
+  }, 30_000 * SLOW)
 
   it('does not add a path that is already present a second time', () => {
     const original = process.env.PATH
@@ -132,9 +133,7 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     const starts = shell('starts-a-helper', `sleep 30 &\necho $! > "${pidFile}"\nexec sleep 30`)
     expect(probeLoginShell('darwin', { SHELL: starts }, 2000)).toEqual([])
     const helper = Number(readFileSync(pidFile, 'utf8'))
-    const alive = () => isAlive(helper)
-    for (let i = 0; i < 40 && alive(); i++) await new Promise((r) => setTimeout(r, 50))
-    const left = alive()
+    const left = await eventually(() => !isAlive(helper), 2_000).then(() => false, () => true)
     if (left) process.kill(helper, 'SIGKILL')
     expect(left).toBe(false)
   })

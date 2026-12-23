@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, injectApproval, emitEvent, watchAppearance } from './fixtures/control.js'
 
 async function sessionIds(page: Page): Promise<string[]> {
-  return page.evaluate(() => [...(window as any).__mock.sessions.values()].map((s: { id: string }) => s.id))
+  return page.evaluate(() => [...(window as any).__mock.heldSessions.values()].map((s: { id: string }) => s.id))
 }
 
 const finished = (page: Page, id: string) => expect.poll(() => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].state, id)).toBe('waiting_input')
@@ -15,7 +15,7 @@ test('Unread indicator and marking as read', async ({ page }) => {
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'Here are the results' })
   const sessionId = await page.evaluate(() => {
     const m = (window as any).__mock
-    return [...(m as any).sessions.values()][0].id
+    return [...(m as any).heldSessions.values()][0].id
   })
   const row = page.getByTestId(`session-row-${sessionId}`)
   await expect(row).toHaveAttribute('data-unread', 'true')

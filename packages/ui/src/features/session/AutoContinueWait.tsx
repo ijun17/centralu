@@ -30,7 +30,6 @@ export function AutoContinueWait({
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <Button
-          variant="secondary"
           size="sm"
           className="shrink-0"
           onClick={() => void useStore.getState().send(sessionId, CONTINUE_WORDS)}
@@ -40,7 +39,6 @@ export function AutoContinueWait({
           Continue now
         </Button>
         <Button
-          variant="secondary"
           size="sm"
           className="shrink-0"
           onClick={() => void stopContinue(sessionId)}

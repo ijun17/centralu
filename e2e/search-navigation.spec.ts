@@ -8,7 +8,7 @@ async function longSearchableSession(page: Page, needle = 'needle from the early
   await page.evaluate(
     ({ target, needle }) => {
       const m = (window as any).__mock
-      m.messages.set(
+      m.heldMessages.set(
         target,
         Array.from({ length: 260 }, (_, i) => ({
           sessionId: target,
@@ -64,7 +64,7 @@ test('a search hit opens an asleep session without waking it (#590)', async ({ p
   await page.evaluate((sid) => {
     const m = (window as any).__mock
     const store = (window as any).__store
-    m.sessions.get(sid).live = false
+    m.heldSessions.get(sid).live = false
     store.setState({ sessions: { ...store.getState().sessions, [sid]: { ...store.getState().sessions[sid], live: false } } })
   }, target)
 

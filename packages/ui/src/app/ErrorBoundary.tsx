@@ -10,7 +10,7 @@ const cut = (s: string) => s.slice(0, REPORT_FIELD_MAX)
 export function reportCrash(platform: Platform | null | undefined, thrown: unknown, componentStack: string | null | undefined): void {
   try {
     const error = thrown instanceof Error ? thrown : null
-    void platform?.diagnostics
+    void platform?.ui
       .reportCrash({
         message: cut(error ? error.message : String(thrown)),
         stack: cut(error?.stack ?? ''),
@@ -51,7 +51,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; platform: Pl
           {detail}
         </pre>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="md" data-testid="app-crashed-reload" onClick={() => location.reload()}>
+          <Button size="md" data-testid="app-crashed-reload" onClick={() => location.reload()}>
             Reload
           </Button>
           <CopyDetails text={`${error.message}
@@ -65,7 +65,7 @@ ${error.stack ?? ''}`} />
 function CopyDetails({ text }: { text: string }) {
   const { copied, copy } = useCopied()
   return (
-    <Button variant="quiet" size="md" data-testid="app-crashed-copy" onClick={() => copy(text)}>
+    <Button size="md" data-testid="app-crashed-copy" onClick={() => copy(text)}>
       {copied ? 'Copied' : 'Copy details'}
     </Button>
   )

@@ -230,7 +230,7 @@ test.describe('a pinned view\'s ui/message', () => {
       .toEqual([{ sessionId: sid, instanceId, text: 'hello from the view' }])
     await expect(page.getByTestId('toast')).toContainText('Sent to')
     const stored = await page.evaluate(
-      (id) => (((window as any).__mock.messages.get(id) ?? []) as { role: string; payload: Record<string, unknown> }[]).filter((m) => m.role === 'user').map((m) => m.payload),
+      (id) => (((window as any).__mock.heldMessages.get(id) ?? []) as { role: string; payload: Record<string, unknown> }[]).filter((m) => m.role === 'user').map((m) => m.payload),
       sid,
     )
     expect(stored).toEqual([expect.objectContaining({ text: 'hello from the view', fromApp: { appId: 'slider', projectId: pid, name: 'Slider' } })])

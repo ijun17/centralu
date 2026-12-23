@@ -8,6 +8,7 @@ import { appTitleOf } from '../../store/names.js'
 import { isApp, useStore } from '../../store/store.js'
 import { Badge } from '../../components/Badge.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { Button } from '../../components/Button.jsx'
 
 export function RunsPanel({ appId, projectId, machine }: { appId: string; projectId: string | null; machine?: string | null }) {
   const platform = usePlatform()
@@ -15,7 +16,7 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
   const sessions = useStore((s) => s.sessions)
   const apps = useStore((s) => s.externalApps)
   const focusSession = useStore((s) => s.focusSession)
-  const read = useLoad(() => platform.apps.runs(appId, projectId, 100, machine), [platform, appId, projectId, machine], [changed])
+  const read = useLoad(() => platform.apps.runs({ appId, projectId, limit: 100, machine }), [platform, appId, projectId, machine], [changed])
   const runs = read.data ?? null
   const error = read.error
   const load = read.reload
@@ -25,14 +26,12 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="runs-panel" aria-label="Runs">
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
         <Badge readout>Runs</Badge>
-        <button
-          type="button"
-          className="ml-auto rounded-md px-1.5 py-0.5 text-xs text-ink-faint transition-colors hover:text-ink"
+        <Button variant="ghost" size="sm" className="ml-auto"
           onClick={() => void load()}
           data-testid="runs-refresh"
         >
           Refresh
-        </button>
+        </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Permissions appId={appId} projectId={projectId} machine={machine} changed={changed} />
@@ -67,13 +66,13 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
   const setToast = useStore((s) => s.setToast)
   const [again, setAgain] = useState(0)
   const list: AppPermission[] | undefined = useLoad(
-    () => platform.apps.permissions(appId, projectId, machine),
+    () => platform.apps.permissions({ appId, projectId, machine }),
     [platform, appId, projectId, machine],
     [changed, again],
   ).data
   const forget = async (p: AppPermission) => {
     try {
-      await platform.apps.forgetPermission(appId, projectId, p.capability, machine)
+      await platform.apps.forgetPermission({ appId, projectId, capability: p.capability, machine })
     } catch (e) {
       setToast(`Could not forget: ${errorMessage(e)}`)
     }
@@ -94,14 +93,12 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
             <span className={`readout shrink-0 ${p.decision === 'deny' ? 'text-ink' : 'text-ink-faint'}`} data-testid="permission-decision">
               {p.current ? 'denied' : 'outdated'}
             </span>
-            <button
-              type="button"
-              className="shrink-0 rounded-md px-1 text-2xs text-ink-faint transition-colors hover:text-ink"
+            <Button variant="ghost" size="xs" className="shrink-0"
               onClick={() => void forget(p)}
               data-testid="permission-forget"
             >
               Forget
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -111,7 +108,7 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
 
 function AgentUseSection({ appId, projectId, machine, runs }: { appId: string; projectId: string | null; machine?: string | null; runs: AppRun[] | null }) {
   const platform = usePlatform()
-  const use: AppUsage | undefined = useLoad(() => platform.apps.usage(appId, projectId, machine), [platform, appId, projectId, machine], [runs]).data
+  const use: AppUsage | undefined = useLoad(() => platform.apps.usage({ appId, projectId, machine }), [platform, appId, projectId, machine], [runs]).data
   if (!use || use.month.runs === 0) return null
   return (
     <section className="border-b border-line px-3 py-2" data-testid="runs-agent-use">
@@ -230,14 +227,12 @@ function RunRow({
           </span>
         )}
         {onOpenSession && (
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1 text-2xs text-ink-faint underline-offset-2 transition-colors hover:text-ink hover:underline"
+          <Button variant="ghost" size="xs" className="shrink-0"
             onClick={onOpenSession}
             data-testid="run-open-session"
           >
             Open session
-          </button>
+          </Button>
         )}
         {!onOpenSession && run.kept && (
           <span className="shrink-0 text-2xs text-ink-faint" data-testid="run-kept">

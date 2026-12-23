@@ -6,6 +6,7 @@ import { useSelectedSessionId } from '../../store/selectors.js'
 import { INDENT, rowMenuSpot } from './layout.js'
 import { RowMenu } from './menus/RowMenu.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 import { ConfirmDelete } from './dialogs/ConfirmDelete.jsx'
 import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
@@ -122,18 +123,16 @@ function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirm
           <span
             className={rowMenuSpot(!!menu)}
           >
-            <button
-              type="button"
-              aria-label={`Actions for ${s.name}`}
+            <IconButton
+              label={`Actions for ${s.name}`}
               onClick={(e) => {
                 const el = e.currentTarget
                 setMenu((cur) => (cur ? null : el))
               }}
-              data-testid={`session-menu-${s.id}`}
-              className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+              testId={`session-menu-${s.id}`}
             >
               <DotsIcon size={14} />
-            </button>
+            </IconButton>
           </span>
           <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
             {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void interrupt(s.id))} testId={`stop-session-${s.id}`} />}

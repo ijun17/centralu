@@ -14,11 +14,9 @@ import { scaffoldApp } from '../packages/agent-host/src/apps/external/app-templa
 import { Store } from '../packages/agent-host/src/dev-services/store.js'
 import { attachInlineViews } from '../packages/agent-host/src/apps/inline-views.js'
 import { SessionAppsHub } from '../packages/agent-host/src/apps/session-apps.js'
-import { HostServer } from '../packages/agent-host/src/transport/server.js'
-import { OriginPorts } from '../packages/agent-host/src/apps/origin-ports.js'
-import { ViewHost } from '../packages/agent-host/src/apps/view-host.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
+import { startViewServer } from './fixtures/view-server.js'
 import { removeTree } from '../tooling/remove-tree.js'
 
 const APP = 'counter'
@@ -88,18 +86,8 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
       return { sessionId: 's-agent', mailId: 'm_count' }
     },
   })
-  const secret = `e2e-${Math.random().toString(36).slice(2)}-${'x'.repeat(40)}`.replace(/[^A-Za-z0-9_-]/g, 'x')
-  let port: number | null = null
-  const views = new ViewHost({
-    secret,
-    allowedOrigins: ['http://127.0.0.1:5174', 'http://localhost:5174'],
-    source: runtimeViewSource(rt),
-    ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
-    hostPort: () => port,
-    log: () => {},
-  })
-  const server = new HostServer({ rights: new Map(), port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
-  port = await server.listen()
+  const server = await startViewServer(runtimeViewSource(rt))
+  const { views } = server
   const hub = new SessionAppsHub(rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
   const inline = attachInlineViews({ sessionAppsHub: () => hub, recordAppView: toPage }, rt, views, { log: () => {} })
   const ref: AppRef = { projectId, appId: APP }
@@ -143,7 +131,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
       inline.dispose()
       hub.dispose()
       await rt.dispose()
-      await views.dispose()
       await server.close()
       store.close()
       await removeTree(root)

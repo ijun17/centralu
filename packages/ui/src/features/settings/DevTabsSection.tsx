@@ -6,7 +6,7 @@ import { SettingsGroup } from './SettingsLayout.jsx'
 
 export function DevTabsSection() {
   const platform = usePlatform()
-  const read = useLoad(() => platform.requests.devTabs(), [platform])
+  const read = useLoad(() => platform.host.devTabs(), [platform])
   if (!read.error && !read.data?.length) return null
   return (
     <SettingsGroup testId="dev-tabs" title="Trusted browser tabs" hint="Messages from these dev preview tabs read as yours. Closing a tab ends it; each is listed until a day after you allowed it.">
@@ -15,7 +15,7 @@ export function DevTabsSection() {
         keyOf={(t: DevTab) => t.id}
         row={(t) => <span className="min-w-0 truncate font-mono text-sm text-ink">{t.origin}</span>}
         dateOf={(t) => t.grantedAt}
-        action={{ label: 'Revoke', failed: 'Could not revoke it', testId: (t) => `revoke-dev-tab-${t.id}`, run: (t) => platform.requests.revokeDevTab(t.id) }}
+        action={{ label: 'Revoke', failed: 'Could not revoke it', testId: (t) => `revoke-dev-tab-${t.id}`, run: (t) => platform.host.revokeDevTab({ id: t.id }) }}
         what="the trusted tabs"
         empty="No trusted browser tabs"
         testIds={{ list: 'dev-tabs-list', empty: 'dev-tabs-empty', failed: 'dev-tabs-failed', error: 'dev-tabs-error' }}

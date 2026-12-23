@@ -45,7 +45,7 @@ export class Handle implements SessionHandle {
 }
 
 export class Adapter implements AgentAdapter {
-  readonly tool: ToolName = 'claude'
+  constructor(readonly tool: ToolName = 'claude') {}
   apiUrl?: () => string
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {

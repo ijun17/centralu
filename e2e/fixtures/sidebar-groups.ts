@@ -14,7 +14,7 @@ async function seed(page: Page): Promise<{ plain: string; projectId: string; app
   await page.evaluate(
     ([pid, ids]) => {
       const m = (window as any).__mock
-      const base = [...m.sessions.values()][0]
+      const base = [...m.heldSessions.values()][0]
       const emit = (id: string, name: string, extra: Record<string, unknown>) =>
         m.emit({
           type: 'session_created',
@@ -469,7 +469,7 @@ export function sidebarGroupTests(): void {
 
       await page.evaluate((kid: string) => {
         const m = (window as any).__mock
-        m.sessions.set(kid, { ...[...m.sessions.values()][0], ...(window as any).__store.getState().sessions[kid] })
+        m.heldSessions.set(kid, { ...[...m.heldSessions.values()][0], ...(window as any).__store.getState().sessions[kid] })
       }, KIDS[0]!)
       await page.dragAndDrop(`[data-testid="session-row-${KIDS[0]}"]`, '[data-testid="grid-button"]')
       await expect(page.getByTestId(`grid-panel-${KIDS[0]}`)).toBeVisible()

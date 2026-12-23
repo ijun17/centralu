@@ -1,26 +1,15 @@
 import type { UiPreferenceStore } from '../preferences/port.js'
-import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
-import { isAssistantKind, type MachineInfo, type SessionInfo } from '@cc/protocol'
+import type { AgentTools, AppsPort, SessionsPort, ToolsHost, ToolsOwn } from '../sessions/port.js'
+import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
-import type { SessionCards } from '../sessions/cards/index.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
 import { changeRefusalIn, roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
-
-export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
-  readonly levelsAllowed: LevelsAllowed
-  readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
-  machineList(): MachineInfo[]
-  readonly proposals: ToolContext['proposals']
-  readonly handoffs: ToolContext['handoff']
-  readonly archiveCommands: ToolContext['archive']
-  readonly housekeeping: ToolContext['housekeeping']
-}
 
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
 
@@ -36,30 +25,18 @@ export type ToolModules = {
 
 export class SessionTools implements AgentTools {
   constructor(
-    private readonly host: SessionToolsHost,
+    private readonly host: ToolsHost,
+    private readonly own: () => ToolsOwn,
     private readonly ports: { sessions: SessionsPort; apps: AppsPort },
     private readonly modules: () => ToolModules,
   ) {}
-
-  private readonly unstored = new Map<string, ToolsRow>()
-
-  starting(m: ToolsRow): () => void {
-    this.unstored.set(m.id, m)
-    return () => {
-      if (this.unstored.get(m.id) === m) this.unstored.delete(m.id)
-    }
-  }
 
   changeRefused(callerId: string, targetId: string): boolean {
     return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
   }
 
-  rowOf(sessionId: string): ToolsRow | null {
-    return this.host.meta.get(sessionId) ?? this.unstored.get(sessionId) ?? null
-  }
-
   roleOf(sessionId: string): RoleName | null {
-    const m = this.rowOf(sessionId)
+    const m = this.host.rowOf(sessionId)
     return m ? roleOf(isAssistantKind(m.kind)) : null
   }
 
@@ -94,16 +71,16 @@ export class SessionTools implements AgentTools {
   }
 
   standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {
-    return { level: m.level ?? null, levels: this.host.levelsAllowed(this.modules().preferences.store.uiPreferences()), byApp: !!m.appId && !m.askedBy }
+    return { level: m.level ?? null, levels: this.own().levelsAllowed(this.modules().preferences.store.uiPreferences()), byApp: !!m.appId && !m.askedBy }
   }
 
   context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
     const role = this.roleOf(sessionId)
     if (!role) return null
     const m = this.modules()
-    const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => m.mail.view.notice(sessionId, text) }
+    const cards = { raised: (fn: () => void) => this.own().cards.hostCards.watchRaised(sessionId, fn), notice: (text: string) => m.mail.view.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: m.mail.view.hooks.peek()?.mail ?? null, bodyRefusal: m.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: m.machines.osOf }, machineFlow: m.machines.flow, usage: m.usage, appsModule: m.apps, updates: m.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: m.projects.creation, trust: m.projects.trust, preferences: m.preferences.flow, appUpkeep: m.apps.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: m.mail.view.hooks.peek()?.mail ?? null, bodyRefusal: m.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: m.machines.osOf }, machineFlow: m.machines.flow, usage: m.usage, appsModule: m.apps, updates: m.updates.asked, proposals: this.own().assistantSlot.proposals, handoff: this.own().handoffs, projects: m.projects.creation, trust: m.projects.trust, preferences: m.preferences.flow, appUpkeep: m.apps.upkeep, archive: this.own().archive.trashFlow, housekeeping: this.own().archive.housekeepingFlow, ...this.ports, guide: guideSeats, cards, ...call }
   }
 }
 

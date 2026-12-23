@@ -1,3 +1,5 @@
+import type { HostTenure, SessionEvents, SessionProcesses } from './port.js'
+import type { LaunchRecords } from './launch-records.js'
 import type {
   RebuildCause,
   NormalizedEvent,
@@ -8,30 +10,28 @@ import {
 } from '@cc/protocol'
 import { endedTaskName } from '../adapters/background-events.js'
 import type { SessionHandle } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
-import type { RunningConfig, SessionCore } from './session-core.js'
+import type { SessionCore } from './session-core.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 
 const BACKGROUND_UNKNOWN_MAX_MS = 2 * HOUR_MS
 
 const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
-export type RestartHost = {
-  backgroundTasksKey: (sessionId: string) => string
-  inputQueued: (sessionId: string) => boolean
-  readonly handles: ReadonlyMap<string, SessionHandle>
-  readonly lettingGo: boolean
-  readonly meta: SessionCore['meta']
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
-  rememberBackgroundTasks: (m: SessionInfo) => void
-  restartSession: (sessionId: string, cause?: RebuildCause) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; }>
-  readonly running: Map<string, RunningConfig>
-  readonly store: Store
+export type RestartHost = Pick<SessionCore, 'handles' | 'meta' | 'store'>
+
+export type RestartOwn = {
+  readonly events: Pick<SessionEvents, 'onEvent'>
+  readonly launches: Pick<LaunchRecords, 'backgroundTasksKey' | 'rememberBackgroundTasks'>
+  readonly processes: Pick<SessionProcesses, 'inputQueued' | 'restartSession' | 'running'>
+  readonly tenure: Pick<HostTenure, 'lettingGo'>
 }
 
 export class RestartPolicy {
-  constructor(private readonly host: RestartHost) {}
+  constructor(
+    private readonly host: RestartHost,
+    private readonly own: () => RestartOwn,
+  ) {}
 
   readonly restartReasons = new Map<string, RebuildCause>()
 
@@ -66,14 +66,14 @@ export class RestartPolicy {
         `${Math.round(BACKGROUND_UNKNOWN_MAX_MS / 3_600_000)} h; taking it as none`,
     )
     const m = this.host.meta.get(sessionId)
-    if (m) this.host.rememberBackgroundTasks(m)
+    if (m) this.own().launches.rememberBackgroundTasks(m)
     return true
   }
 
   forgetBackground(sessionId: string): void {
     this.backgroundUnknown.delete(sessionId)
     this.clearBackgroundHold(sessionId)
-    this.host.store.settings.deleteAppSetting(this.host.backgroundTasksKey(sessionId))
+    this.host.store.settings.deleteAppSetting(this.own().launches.backgroundTasksKey(sessionId))
   }
 
   private readonly namedEndings = new Map<string, ReadonlySet<string>>()
@@ -100,7 +100,7 @@ export class RestartPolicy {
       cause === 'launch_settings' ? 'changed launch settings'
       : cause === 'instructions' ? "changed Centralu tool definitions"
       : cause === 'model_change' ? 'a model change'
-      : this.host.running.get(sessionId)?.permissionPreset !== m.permissionPreset ? 'a permission change'
+      : this.own().processes.running.get(sessionId)?.permissionPreset !== m.permissionPreset ? 'a permission change'
       : 'changed settings'
     const tasks = liveBackgroundTasks(m.backgroundTasks)
     const text =
@@ -112,19 +112,19 @@ export class RestartPolicy {
             `(a dev server, a watcher) stops with it; ask the agent to start it again if you still need it.`
           : null
     if (!text) return
-    this.host.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', label: 'restart', text })
+    this.own().events.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', label: 'restart', text })
     if (tasks.length > 0) this.namedEndings.set(sessionId, new Set(tasks.map(endedTaskName)))
   }
 
   restartCause(sessionId: string): RebuildCause | undefined {
-    const live = this.host.running.get(sessionId)
+    const live = this.own().processes.running.get(sessionId)
     const m = this.host.meta.get(sessionId)
     return live && m && live.model !== m.model ? 'model_change' : undefined
   }
 
   settingsDrifted(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
-    const live = this.host.running.get(sessionId)
+    const live = this.own().processes.running.get(sessionId)
     return (
       !!m &&
       !!live &&
@@ -137,7 +137,7 @@ export class RestartPolicy {
   }
 
   applyDeferredRestart(sessionId: string): void {
-    if (this.host.lettingGo) return
+    if (this.own().tenure.lettingGo()) return
     const session = this.host.meta.get(sessionId)
     if (!session || inTurn(session.state) || this.deferredRestarts.has(sessionId) || !(this.restartAfterTurn.has(sessionId) || this.rightsChanged(sessionId))) return
     const hold = this.backgroundHolds.get(sessionId)
@@ -160,16 +160,16 @@ export class RestartPolicy {
     const definitions = this.definitionsRestartAfterTurn.delete(sessionId)
     const launchSettings = this.launchSettingsRestartAfterTurn.delete(sessionId)
     if (!(definitions || launchSettings || this.settingsDrifted(sessionId)) || !this.host.handles.has(sessionId)) return
-    await this.host.restartSession(sessionId, launchSettings ? 'launch_settings' : definitions ? 'instructions' : this.restartCause(sessionId))
+    await this.own().processes.restartSession(sessionId, launchSettings ? 'launch_settings' : definitions ? 'instructions' : this.restartCause(sessionId))
   }
 
   waitsForInput(sessionId: string, session: SessionInfo): boolean {
-    return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.host.inputQueued(sessionId))
+    return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.own().processes.inputQueued(sessionId))
   }
 
   rightsChanged(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
-    const live = this.host.running.get(sessionId)
+    const live = this.own().processes.running.get(sessionId)
     return this.trustRestartNotice.has(sessionId) || (!!m && !!live && live.permissionPreset !== m.permissionPreset)
   }
 

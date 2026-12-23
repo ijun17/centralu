@@ -114,6 +114,7 @@ test('Delete asks, moves the folder to the Trash and takes the card away', async
   await expect(page.getByTestId('report-go-session')).toHaveCount(0)
   await page.getByTestId('report-delete-open').click()
   const dialog = page.getByTestId('report-delete')
+  await expect(dialog.getByRole('dialog', { name: 'Delete this report?' })).toBeVisible()
   await expect(dialog).toContainText('Delete this report?')
   await expect(dialog).toContainText('Its folder moves to the Trash.')
   await screenshots(page, 'report-delete')
@@ -145,6 +146,15 @@ test('a report deleted outside leaves the full view for the grid', async ({ page
     m.emit({ type: 'reports_changed' })
   })
   await expect(page.getByTestId('report-empty')).toBeVisible()
+})
+
+test('a press in a report closes the usage panel, as a press anywhere else outside it does (#2953)', async ({ page }) => {
+  await start(page, [{ id: '2026-12-15-costs', title: 'Costs', ago: HOUR }])
+  await page.getByTestId('report-card').getByRole('button', { name: /Costs/ }).click()
+  await page.getByTestId('usage-donut-claude').click()
+  await expect(page.getByTestId('usage-drop')).toBeVisible()
+  await page.frameLocator('[data-testid="report-frame"]').locator('h1').click()
+  await expect(page.getByTestId('usage-drop')).toHaveCount(0)
 })
 
 test('a link the report posts asks before it opens, keeps the first link asked, and drops one that is not web or mail', async ({ page }) => {

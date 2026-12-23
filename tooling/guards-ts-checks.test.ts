@@ -78,7 +78,7 @@ describe('guard/archive-wording', () => {
     expect(lintFailed({ errorsLeft: 0, recording: false, othersLeft: 0, archiveStale: 0 })).toBe(false)
   })
   it('does not show the uses as findings: they are warnings the run takes out', async () => {
-    const [result] = await eslint.lintText("const a = 'Move to Trash'", { filePath: join(ROOT, 'packages/ui/src/features/files/FileTree.tsx'), warnIgnored: false })
+    const [result] = await eslint.lintText("const a = 'Move the report to the Trash'", { filePath: join(ROOT, 'packages/ui/src/features/reports/DeleteReportDialog.tsx'), warnIgnored: false })
     expect(result?.messages.map((m) => [m.ruleId, m.severity])).toEqual([['guard/archive-allowed-used', 1]])
     archiveUses(result ? [result] : [])
     expect(result?.messages).toEqual([])
@@ -110,29 +110,27 @@ describe('guard/hand-made-looks', () => {
   const file = 'packages/ui/src/features/x.tsx'
   const looks = async (code: string) => (await messages(file, code, 'hand-made-looks')).map((m) => /draws the (\w+) look/.exec(m)?.[1])
 
-  it('a framed button: a <button> with border and a radius', async () => {
+  it('a raw control: a button, an input of any kind, a text area or a select, framed or not', async () => {
     expect(await looks('const a = <button className="rounded-md border border-line px-2 text-xs">x</button>')).toEqual(['button'])
-    expect(await looks('const a = <button className={`rounded-lg border ${on ? "a" : "b"}`}>x</button>')).toEqual(['button'])
-    expect(await looks('const a = <button className="rounded-md hover:border px-2">x</button>')).toEqual([])
-    expect(await looks('const a = <button className="rounded-md border-b border-line">x</button>')).toEqual([])
-    expect(await looks('const a = <button className="border border-line">x</button>')).toEqual([])
+    expect(await looks('const a = <button onClick={f}>x</button>')).toEqual(['button'])
+    expect(await looks('const a = <input type="checkbox" />')).toEqual(['input'])
+    expect(await looks('const a = <textarea rows={2} />')).toEqual(['textarea'])
+    expect(await looks('const a = <select><option>x</option></select>')).toEqual(['select'])
+    expect(await looks('const a = <Button onClick={f}>x</Button>')).toEqual([])
     expect(await looks('const a = <div className="rounded-md border border-line">x</div>')).toEqual([])
   })
-  it('reads a class string through a let or var of the same file too, as the old scan followed any name', async () => {
-    expect(await looks('let cls = "rounded-md border px-2"' + NL + 'const A = () => <button className={cls}>x</button>')).toEqual(['button'])
-    expect(await looks('var cls = "rounded-md border px-2"' + NL + 'const A = () => <button className={cls}>x</button>')).toEqual(['button'])
+  it('a dialog: role="dialog" or "alertdialog" on an element, not on a component that takes the role', async () => {
+    expect(await looks('const a = <div role="dialog" aria-label="x">x</div>')).toEqual(['dialog'])
+    expect(await looks('const a = <section role="alertdialog">x</section>')).toEqual(['dialog'])
+    expect(await looks('const a = <Popover role="dialog" label="x">x</Popover>')).toEqual([])
   })
-  it('reads a class string through a const of the same file and through every branch of a ternary', async () => {
-    expect(await looks('const cls = "rounded-md border px-2"' + NL + 'const A = () => <button className={cls}>x</button>')).toEqual(['button'])
-    expect(await looks('const A = () => <button className={on ? "rounded-md" : "border"}>x</button>')).toEqual(['button'])
-    expect(await looks('const a = <button className={cn("rounded-md", on && "border")}>x</button>')).toEqual(['button'])
-  })
-  it('a framed text field: an <input> with a border, unless it is a swatch or a box to tick', async () => {
-    expect(await looks('const a = <input className="w-full rounded-md border border-line" />')).toEqual(['input'])
-    expect(await looks('const a = <input type="text" className="border" />')).toEqual(['input'])
-    expect(await looks('const a = <input type="color" className="h-5 w-8 rounded-sm border" />')).toEqual([])
-    expect(await looks('const a = <input type="checkbox" className="border" />')).toEqual([])
-    expect(await looks('const a = <input className="min-w-0 flex-1 bg-transparent outline-none" />')).toEqual([])
+  it('reads a class string through a name of the same file, declared any way, and through every branch', async () => {
+    for (const kind of ['const', 'let', 'var']) {
+      expect(await looks(`${kind} cls = "rounded-full border px-2"` + NL + 'const A = () => <span className={cls}>x</span>'), kind).toEqual(['capsule'])
+    }
+    expect(await looks('const A = () => <span className={on ? "rounded-full" : "border"}>x</span>')).toEqual(['capsule'])
+    expect(await looks('const a = <span className={cn("rounded-full", on && "border")}>x</span>')).toEqual(['capsule'])
+    expect(await looks('const a = <span className="rounded-full hover:border px-2">x</span>')).toEqual([])
   })
   it('a small caps label: text-2xs with uppercase, on any element', async () => {
     expect(await looks('const a = <h3 className="readout text-2xs uppercase text-ink-faint">x</h3>')).toEqual(['badge'])
@@ -164,7 +162,7 @@ describe('guard/hand-made-looks', () => {
     expect(await messages(file, '<div className="rounded-lg border border-line bg-surface-raised">x</div>', 'hand-made-looks')).toEqual([expect.stringContaining('Surface (components/Surface.tsx)')])
   })
   it('does not count the shared components themselves at their call sites', async () => {
-    await quiet(file, 'hand-made-looks', 'const a = <Button variant="quiet" className="mt-2">x</Button>' + NL + 'const b = <TextInput size="sm" className="w-full" />', 'const c = <span className="rounded-full border">x</span>')
+    await quiet(file, 'hand-made-looks', 'const a = <Button variant="ghost" className="mt-2">x</Button>' + NL + 'const b = <TextInput size="sm" className="w-full" />', 'const c = <span className="rounded-full border">x</span>')
   })
   it('names the component to use, and reads the screens, not the shared components or tests', async () => {
     const code = 'const a = <span className="rounded-full border">x</span>'

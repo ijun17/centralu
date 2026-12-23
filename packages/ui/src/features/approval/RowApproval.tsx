@@ -82,7 +82,6 @@ export function RowApproval({
           <>
             <Button
               shape="pill"
-              variant="quiet"
               keyHint={keys && <Kbd live>y</Kbd>}
               disabled={!ready}
               onClick={() => answer('allow')}
@@ -95,7 +94,6 @@ export function RowApproval({
             </Button>
             <Button
               shape="pill"
-              variant="quiet"
               keyHint={keys && <Kbd live>n</Kbd>}
               disabled={!ready}
               onClick={() => answer('deny')}
@@ -110,7 +108,6 @@ export function RowApproval({
         ) : (
           <Button
             shape="pill"
-            variant="quiet"
             onClick={onOpen}
             title={why}
             aria-label={`Open ${name} to answer its approval`}

@@ -8,8 +8,8 @@ describe('mock registry defaults', () => {
     try {
       mock.detected[0] = { ...mock.detected[0]!, installed: false, loggedIn: false }
       expect(mock.detected[1]!.installed).toBe(true)
-      expect((await mock.projects.add('/tmp/registry-default')).defaultTool).toBe(mock.detected[0].name)
-      expect((await mock.agents.assistant()).tool).toBe(mock.detected[0].name)
+      expect((await mock.projects.add({ path: '/tmp/registry-default' })).defaultTool).toBe(mock.detected[0].name)
+      expect((await mock.assistant.get()).tool).toBe(mock.detected[0].name)
     } finally {
       await mock.dispose()
     }
@@ -20,7 +20,7 @@ describe('mock registry defaults', () => {
     try {
       const p = await trustedProject(mock.projects, '/tmp/default-moves')
       const events: string[] = []
-      mock.agents.subscribe((e) => events.push(e.type))
+      mock.events.subscribe((e) => events.push(e.type))
       const other = mock.detected.find((t) => t.name !== p.defaultTool)!.name
       const start = (tool: typeof other) => mock.agents.createSession({ projectId: p.id, cwd: p.path, tool, permissionPreset: 'ask' })
       await start(other)

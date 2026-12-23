@@ -1,4 +1,4 @@
-import type { AppReach } from '@cc/protocol/client'
+import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, isAssistantKind, sameApp } from '@cc/protocol/client'
 import type { SessionStore } from './session-store.js'
 import type { AppRegistry } from './app-registry.js'
@@ -7,8 +7,8 @@ export class AppReachMock {
   readonly appAttachments = new Map<string, 'restart' | 'failed'>()
   readonly reachAsks: { sessionId: string; appId: string; projectId: string | null }[] = []
 
-  readonly apps = {
-    reach: async (sessionId: string, appId: string, projectId: string | null): Promise<AppReach> => {
+  readonly apps: Pick<HostCalls['apps'], 'reach'> = {
+    reach: async ({ sessionId, appId, projectId }) => {
       this.reachAsks.push({ sessionId, appId, projectId })
       const s = this.store.sessions.get(sessionId)
       if (!s) throw new Error(`Session not found: ${sessionId}`)

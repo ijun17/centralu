@@ -1,25 +1,22 @@
-import { turnStop, type BackgroundTask, type Interruption, type SessionState, type ToolName } from '@cc/protocol/client'
+import { turnStop, type AgentLook, type BackgroundTask, type Interruption, type SessionState, type ToolName } from '@cc/protocol/client'
 import { useToolMeta } from '../../../store/selectors.js'
 import { Tooltip, interruptionLabel, stateLabel, turnStopLabel } from '../../../components/primitives.jsx'
-import { lookOf } from '../../session/look.js'
 import { backgroundNote } from '../../session/BackgroundTasks.jsx'
 import { usePresence } from '../../../components/presence.js'
 
 export function ToolMark({
   tool,
   state,
+  look,
   asleep = false,
   interruption = null,
-  openQuestions = 0,
-  unread = true,
   background,
 }: {
   tool: ToolName
   state: SessionState
+  look: AgentLook
   asleep?: boolean
   interruption?: Interruption | null
-  openQuestions?: number
-  unread?: boolean
   background?: { tasks: readonly BackgroundTask[]; testId: string }
 }) {
   const meta = useToolMeta(tool)
@@ -30,7 +27,6 @@ export function ToolMark({
   const base = `${meta.label} · ${stateLabel(state)}${why ? ` · ${why}` : ''}`
   const lines = note ? [`${base} · ${note.summary}`, ...note.running] : [base]
   const label = lines.join('\n')
-  const look = lookOf({ state, interruption, openQuestions, unread })
 
   return (
     <Tooltip

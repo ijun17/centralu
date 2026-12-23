@@ -22,6 +22,8 @@ const RpcResults = {
   ...reportsResults,
 }
 
+export const rpcMethodNames: readonly string[] = Object.keys(RpcResults)
+
 export function parseRpcResult<M extends RpcMethodName>(method: M, raw: unknown): RpcResult<M>
 export function parseRpcResult(method: RpcMethodName, raw: unknown): unknown {
   return parseTolerant(RpcResults[method], raw)

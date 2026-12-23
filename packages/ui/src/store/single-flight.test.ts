@@ -54,7 +54,7 @@ describe('a list read that finishes after the platform was swapped', () => {
     const next = new MockPlatform()
     const oldList = deferred<ProjectInfo[]>()
     old.projects.list = () => oldList.promise
-    const kept = await next.projects.add('/tmp/single-flight-next')
+    const kept = await next.projects.add({ path: '/tmp/single-flight-next' })
 
     useStore.setState({ platform: old })
     void useStore.getState().refreshProjects()

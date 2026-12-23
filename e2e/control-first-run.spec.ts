@@ -37,7 +37,7 @@ test('First run: intro screen -> pick a card -> empty assistant conversation (no
   await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
   await expect(page.getByTestId('suggest-create-project')).toBeVisible()
   await expect(page.getByTestId('assistant-pick-folder')).toBeVisible()
-  const sessionCount = await page.evaluate(() => (window as any).__mock.sessions.size)
+  const sessionCount = await page.evaluate(() => (window as any).__mock.heldSessions.size)
   expect(sessionCount).toBe(0)
 })
 
@@ -55,7 +55,7 @@ test('Clicking a suggested question sends it immediately — only then is the As
   await expect(page.getByTestId('assistant-suggestions')).toHaveCount(0)
   const tool = await page.evaluate(() => {
     const m = (window as any).__mock
-    return [...m.sessions.values()].find((s: any) => s.projectId === null)?.tool
+    return [...m.heldSessions.values()].find((s: any) => s.projectId === null)?.tool
   })
   expect(tool).toBe('codex')
 })

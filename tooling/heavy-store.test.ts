@@ -102,6 +102,8 @@ describe('heavy-store fixture', () => {
     const withMail = seedHeavyStore(dir, 'small', 1, { mailAt: at })
     expect(digest(withMail)).toBe(without)
     expect(withMail.mail).toBe(40)
+    await turn()
+    expect(seedHeavyStore(join(dir, 'in-a-folder-with-a-longer-path'), 'small', 1, { mailAt: at }).mailRoots).toEqual(withMail.mailRoots)
     const store = new Store(withMail.db)
     try {
       const mail = store.mailbox.messages.search({ party: PERSON })

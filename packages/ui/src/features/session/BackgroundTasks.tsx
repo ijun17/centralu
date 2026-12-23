@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { backgroundCount } from '@cc/core'
 import type { BackgroundTask } from '@cc/protocol/client'
-import { useAnchoredPlacement } from '../../components/anchored.js'
-import { useDismiss } from '../../components/useDismiss.js'
+import { Popover } from '../../components/Popover.jsx'
 import { BackgroundIcon, StopIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { useStore } from '../../store/store.js'
+import { Button } from '../../components/Button.jsx'
 
 const KIND: Record<BackgroundTask['kind'], string> = {
   agent: 'agent',
@@ -38,18 +37,15 @@ export function BackgroundTasksBadge({
 }) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
   const running = backgroundCount(tasks) > 0
   const shownTasks = useHeld(running ? tasks : null) ?? tasks
   const count = backgroundCount(shownTasks)
 
-  useDismiss({ open, onClose: () => setOpen(false), refs: [buttonRef, listRef], returnFocusTo: buttonRef })
   useEffect(() => {
     if (!running) setOpen(false)
   }, [running])
 
   const capsule = usePresence(running)
-  const { shown: listShown, leaving } = usePresence(open)
 
   if (!capsule.shown) return null
   return (
@@ -80,18 +76,17 @@ export function BackgroundTasksBadge({
           <span className="readout translate-y-px text-xs leading-none">{count}</span>
         </button>
       </Tooltip>
-      {listShown &&
-        createPortal(
-          <BackgroundTaskList
-            sessionId={sessionId}
-            tasks={shownTasks}
-            renderSteps={renderSteps}
-            anchorRef={buttonRef}
-            listRef={listRef}
-            leaving={leaving}
-          />,
-          document.body,
-        )}
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={buttonRef}
+        role="dialog"
+        label="Background tasks"
+        testId="background-list"
+        className="w-[420px] max-w-[calc(100vw/var(--text-zoom)_-_1rem)]"
+      >
+        <BackgroundTaskList sessionId={sessionId} tasks={shownTasks} renderSteps={renderSteps} />
+      </Popover>
     </span>
   )
 }
@@ -100,56 +95,35 @@ function BackgroundTaskList({
   sessionId,
   tasks,
   renderSteps,
-  anchorRef,
-  listRef,
-  leaving = false,
 }: {
   sessionId: string
   tasks: readonly BackgroundTask[]
   renderSteps?: (callId: string) => ReactNode
-  anchorRef: RefObject<HTMLElement | null>
-  listRef: RefObject<HTMLDivElement | null>
-  leaving?: boolean
 }) {
   const clear = useStore((s) => s.clearBackgroundTasks)
   const hasEnded = tasks.some((t) => t.status !== 'running')
-  const at = useAnchoredPlacement(anchorRef, listRef, true)
   return (
-    <div
-      ref={listRef}
-      role="dialog"
-      aria-label="Background tasks"
-      data-testid="background-list"
-      className={`fixed z-40 w-[420px] max-w-[calc(100vw/var(--text-zoom)_-_1rem)] overflow-y-auto rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) ${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'}`}
-      style={{
-        top: at?.top ?? 0,
-        left: at?.left ?? 0,
-        maxHeight: at ? `min(24rem, ${at.maxHeight}px)` : '24rem',
-        visibility: at ? 'visible' : 'hidden',
-      }}
-    >
-      <header className="flex items-baseline gap-2 border-b border-line px-4 py-2.5">
+    <>
+      <header className="-mx-1 flex items-baseline gap-2 border-b border-line px-4 pb-2.5 pt-1.5">
         <h2 className="text-sm font-medium text-ink">Background</h2>
         <span className="readout text-xs text-ink-faint">
           {listCount(tasks)}
         </span>
         {hasEnded && (
-          <button
-            type="button"
-            className="ml-auto rounded-md px-1.5 py-0.5 text-xs text-ink-faint transition-colors hover:bg-surface-hover/50 hover:text-ink"
+          <Button variant="ghost" size="sm" className="ml-auto"
             onClick={() => void clear(sessionId)}
             data-testid="background-clear"
           >
             Clear ended
-          </button>
+          </Button>
         )}
       </header>
-      <ul className="flex flex-col py-1">
+      <ul className="-mx-1 flex max-h-[21rem] flex-col overflow-y-auto pt-1">
         {tasks.map((t) => (
           <BackgroundTaskRow key={t.id} sessionId={sessionId} task={t} renderSteps={renderSteps} />
         ))}
       </ul>
-    </div>
+    </>
   )
 }
 

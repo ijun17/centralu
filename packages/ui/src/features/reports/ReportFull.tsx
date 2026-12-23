@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { errorMessage, type ReportEntry } from '@cc/protocol/client'
-import type { ReportFrame } from '@cc/platform/ports'
+import { errorMessage, type ReportEntry, type RpcResult } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Button } from '../../components/Button.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
@@ -10,13 +9,14 @@ import { useStore } from '../../store/store.js'
 import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
+import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
 
 export function ReportFull({ report }: { report: ReportEntry }) {
   const platform = usePlatform()
   const frameRef = useRef<HTMLIFrameElement>(null)
-  const [frame, setFrame] = useState<ReportFrame | null>(null)
+  const [frame, setFrame] = useState<RpcResult<'reports.frame'> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
 
@@ -24,7 +24,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame(report.id, { hostOrigin: window.location.origin, machine: report.machine }).then(
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine }).then(
       (f) => live && setFrame(f),
       (e: unknown) => live && setFailed(errorMessage(e)),
     )
@@ -52,7 +52,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor" data-testid="report-full">
       <DragRegion className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-        <Button variant="quiet" size="sm" onClick={() => useStore.getState().openReport(null)} data-testid="report-back">
+        <Button size="sm" onClick={() => useStore.getState().openReport(null)} data-testid="report-back">
           <span className="flex items-center gap-1">
             <StepIcon dir={-1} size={12} />
             All reports
@@ -64,16 +64,20 @@ export function ReportFull({ report }: { report: ReportEntry }) {
         <ReportMenu report={report} />
       </DragRegion>
       {link && (
-        <div className="cc-fade flex shrink-0 items-center gap-2 border-b border-line bg-surface-raised px-3 py-2 text-sm text-ink" data-testid="report-link-ask">
-          <span className="min-w-0 flex-1 truncate">
-            This report wants to open <span className="readout text-ink-muted">{link}</span>
-          </span>
-          <Button variant="secondary" data-testid="report-link-open" onClick={() => openLink(link)}>
-            Open
-          </Button>
-          <button type="button" className="rounded-md px-2 py-0.5 text-ink-muted hover:bg-surface-hover" data-testid="report-link-cancel" onClick={() => setLink(null)}>
-            Cancel
-          </button>
+        <div className="shrink-0 border-b border-line px-2 pb-2">
+          <InlineConfirm
+            text={
+              <>
+                This report wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{link}</span>
+              </>
+            }
+            yesLabel="Open"
+            onYes={() => openLink(link)}
+            onNo={() => setLink(null)}
+            testId="report-link-ask"
+            yesTestId="report-link-open"
+            noTestId="report-link-cancel"
+          />
         </div>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col bg-surface-deck">

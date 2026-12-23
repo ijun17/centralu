@@ -354,7 +354,7 @@ async function failedTurns(page: Page): Promise<string[]> {
       ['Tidy the tests', 'Removed four tests that checked nothing.'],
     ]) {
       const s = await w.__mock.agents.createSession({ projectId, cwd: '', tool: w.__mock.assistantTool, permissionPreset: 'ask' })
-      await w.__mock.agents.rename(s.id, name)
+      await w.__mock.sessions.rename({ sessionId: s.id, name })
       w.__mock.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
       w.__mock.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: said })
       w.__mock.emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'the API key is not valid', retryable: false } })

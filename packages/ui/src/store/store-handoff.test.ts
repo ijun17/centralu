@@ -8,7 +8,7 @@ import { line, readAll, resetStore, sessionInfo, trustedProject } from './store.
 beforeEach(resetStore)
 
 const notePathOf = (mock: MockPlatform, sessionId: string) =>
-  `/mock-data/handoff/${mock.sessions.get(sessionId)!.projectId}/${sessionId}.md`
+  `/mock-data/handoff/${mock.heldSessions.get(sessionId)!.projectId}/${sessionId}.md`
 
 function oldRepoNote(mock: MockPlatform, sessionId: string): string {
   const path = `.centralu/handoff/${sessionId}.md`
@@ -26,7 +26,7 @@ describe('handing off and starting fresh', () => {
   it('makes a new session from the record, hands on the name, and moves the original to the session archive (#204)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho1')
-    mock.sessions.set('ho-s1', sessionInfo('ho-s1', { projectId: proj.id, name: 'Mea', model: 'gpt-5.6', tool: 'codex', externalId: 'rollout-1' }))
+    mock.heldSessions.set('ho-s1', sessionInfo('ho-s1', { projectId: proj.id, name: 'Mea', model: 'gpt-5.6', tool: 'codex', externalId: 'rollout-1' }))
     const old = oldRepoNote(mock, 'ho-s1')
     await useStore.getState().attach(mock)
     const notePath = notePathOf(mock, 'ho-s1')
@@ -42,11 +42,11 @@ describe('handing off and starting fresh', () => {
     expect(mock.lastCreateParams?.handoff).toEqual({ from: 'Mea', note: record, fromSessionId: 'ho-s1', removesOriginal: true })
     expect(mock.lastCreateParams?.tool).toBe('codex')
     expect(mock.lastCreateParams?.model).toBe('gpt-5.6')
-    const heir = [...mock.sessions.values()].find((r) => r.name === 'Mea')
+    const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Mea')
     expect(heir).toBeDefined()
     expect(heir!.id).not.toBe('ho-s1')
     expect(useStore.getState().sessions[heir!.id]).toMatchObject({ model: 'gpt-5.6', effort: null })
-    expect(mock.sessions.has('ho-s1')).toBe(false)
+    expect(mock.heldSessions.has('ho-s1')).toBe(false)
     expect(mock.externallyDeleted).not.toContain('ho-s1')
     expect((await mock.trash.list()).sessions.find((x) => x.id === 'ho-s1')?.conversationFile).toBe('remove')
     expect(useStore.getState().focusedSessionId).toBe(heir!.id)
@@ -55,33 +55,33 @@ describe('handing off and starting fresh', () => {
   it('a record the host cannot write stops the handoff, says why, and deletes nothing — destruction only follows success', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-fail')
-    mock.sessions.set('ho-f1', sessionInfo('ho-f1', { projectId: proj.id, name: 'Mea' }))
+    mock.heldSessions.set('ho-f1', sessionInfo('ho-f1', { projectId: proj.id, name: 'Mea' }))
     mock.agents.exportHandoffRecord = async () => {
       throw new Error('EACCES: permission denied')
     }
     await useStore.getState().attach(mock)
-    const before = mock.sessions.size
+    const before = mock.heldSessions.size
 
     await useStore.getState().handoffSession('ho-f1', { tool: 'claude', deleteOld: true })
 
     expect(useStore.getState().toast).toBe('Handoff failed: EACCES: permission denied')
-    expect(mock.sessions.size).toBe(before)
-    expect(mock.sessions.has('ho-f1')).toBe(true)
+    expect(mock.heldSessions.size).toBe(before)
+    expect(mock.heldSessions.has('ho-f1')).toBe(true)
     expect(mock.externallyDeleted).not.toContain('ho-f1')
   })
 
   it('inherits the grid slot — the successor stands at the same index, and the order does not shift', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho7')
-    mock.sessions.set('ho-g1', sessionInfo('ho-g1', { projectId: proj.id }))
-    mock.sessions.set('ho-g2', sessionInfo('ho-g2', { projectId: proj.id, name: 'Middle' }))
-    mock.sessions.set('ho-g3', sessionInfo('ho-g3', { projectId: proj.id }))
-    await mock.agents.setGridView(['ho-g1', 'ho-g2', 'ho-g3'].map(sessionGridPanel))
+    mock.heldSessions.set('ho-g1', sessionInfo('ho-g1', { projectId: proj.id }))
+    mock.heldSessions.set('ho-g2', sessionInfo('ho-g2', { projectId: proj.id, name: 'Middle' }))
+    mock.heldSessions.set('ho-g3', sessionInfo('ho-g3', { projectId: proj.id }))
+    await mock.grid.set({ panels: ['ho-g1', 'ho-g2', 'ho-g3'].map(sessionGridPanel) })
     await useStore.getState().attach(mock)
 
     await useStore.getState().handoffSession('ho-g2', { tool: 'claude', deleteOld: true })
 
-    const heir = [...mock.sessions.values()].find((r) => r.name === 'Middle' && r.id !== 'ho-g2')!
+    const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Middle' && r.id !== 'ho-g2')!
     expect(useStore.getState().gridPanels).toEqual(['ho-g1', heir.id, 'ho-g3'].map(sessionGridPanel))
     expect(useStore.getState().focusedSessionId).toBe(heir.id)
   })
@@ -89,8 +89,8 @@ describe('handing off and starting fresh', () => {
   it('moves the panel on the event, before the original leaves the list, and the window makes the one call', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock, '/tmp/ho-ev')
-    mock.sessions.set('ho-e1', sessionInfo('ho-e1', { projectId: proj.id, name: 'Watched' }))
-    await mock.agents.setGridView([sessionGridPanel('ho-e1')])
+    mock.heldSessions.set('ho-e1', sessionInfo('ho-e1', { projectId: proj.id, name: 'Watched' }))
+    await mock.grid.set({ panels: [sessionGridPanel('ho-e1')] })
     await useStore.getState().attach(mock)
     const calls = vi.spyOn(mock.agents, 'handoff')
     let gridWhenGone: unknown = null
@@ -101,8 +101,8 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-e1', { tool: 'claude', deleteOld: true })
     stop()
 
-    expect(calls.mock.calls).toEqual([['ho-e1', { tool: 'claude', deleteOld: true }]])
-    const heir = [...mock.sessions.values()].find((r) => r.name === 'Watched')!
+    expect(calls.mock.calls).toEqual([[{ sessionId: 'ho-e1', tool: 'claude', deleteOld: true }]])
+    const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Watched')!
     expect(gridWhenGone).toEqual([sessionGridPanel(heir.id)])
     expect(useStore.getState().focusedSessionId).toBe(heir.id)
     expect(useStore.getState().toast).toBe('Handed off: Watched')
@@ -114,8 +114,8 @@ describe('handing off and starting fresh', () => {
   ])('falls back to the steps on %s', async (_who, said) => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock, '/tmp/ho-old')
-    mock.sessions.set('ho-o1', sessionInfo('ho-o1', { projectId: proj.id, name: 'Older', starred: true }))
-    await mock.agents.setGridView([sessionGridPanel('ho-o1')])
+    mock.heldSessions.set('ho-o1', sessionInfo('ho-o1', { projectId: proj.id, name: 'Older', starred: true }))
+    await mock.grid.set({ panels: [sessionGridPanel('ho-o1')] })
     mock.agents.handoff = async () => {
       throw new Error(said)
     }
@@ -123,10 +123,10 @@ describe('handing off and starting fresh', () => {
 
     await useStore.getState().handoffSession('ho-o1', { tool: 'claude', deleteOld: true })
 
-    const heir = [...mock.sessions.values()].find((r) => r.name === 'Older')!
+    const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Older')!
     expect(heir.id).not.toBe('ho-o1')
     expect(mock.lastCreateParams?.handoff).toMatchObject({ from: 'Older', fromSessionId: 'ho-o1', removesOriginal: true })
-    expect(mock.sessions.has('ho-o1')).toBe(false)
+    expect(mock.heldSessions.has('ho-o1')).toBe(false)
     expect(useStore.getState().gridPanels).toEqual([sessionGridPanel(heir.id)])
     expect(useStore.getState().toast).toBe('Handed off: Older')
   })
@@ -134,7 +134,7 @@ describe('handing off and starting fresh', () => {
   it("says the host's own words when the one call fails, and takes no step of its own", async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock, '/tmp/ho-no')
-    mock.sessions.set('ho-n1', sessionInfo('ho-n1', { projectId: proj.id, name: 'Refused' }))
+    mock.heldSessions.set('ho-n1', sessionInfo('ho-n1', { projectId: proj.id, name: 'Refused' }))
     mock.agents.handoff = async () => {
       throw new Error('This session is starred. Unstar it to archive it.')
     }
@@ -145,7 +145,7 @@ describe('handing off and starting fresh', () => {
 
     expect(useStore.getState().toast).toBe('Handoff failed: This session is starred. Unstar it to archive it.')
     expect(record).not.toHaveBeenCalled()
-    expect(mock.sessions.has('ho-n1')).toBe(true)
+    expect(mock.heldSessions.has('ho-n1')).toBe(true)
   })
 
   it.each([
@@ -154,7 +154,7 @@ describe('handing off and starting fresh', () => {
   ] as const)('asks %s nothing, and a kept original stays standing', async (_what, id, state) => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,`/tmp/${id}`)
-    mock.sessions.set(id, sessionInfo(id, { projectId: proj.id, name: 'Kept', tool: 'codex', state }))
+    mock.heldSessions.set(id, sessionInfo(id, { projectId: proj.id, name: 'Kept', tool: 'codex', state }))
     await useStore.getState().attach(mock)
 
     await useStore.getState().handoffSession(id, { tool: 'claude', deleteOld: false })
@@ -163,15 +163,15 @@ describe('handing off and starting fresh', () => {
     expect(mock.lastCreateParams?.handoff?.note).toContain('Handoff Record')
     expect(mock.lastCreateParams?.tool).toBe('claude')
     expect(mock.lastCreateParams?.handoff).not.toHaveProperty('removesOriginal')
-    expect(mock.sessions.has(id)).toBe(true)
+    expect(mock.heldSessions.has(id)).toBe(true)
     expect(mock.externallyDeleted).not.toContain(id)
-    expect([...mock.sessions.values()].filter((r) => r.name === 'Kept')).toHaveLength(2)
+    expect([...mock.heldSessions.values()].filter((r) => r.name === 'Kept')).toHaveLength(2)
   })
 
   it('handing off to a different agent never carries over tool-specific settings', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho5')
-    mock.sessions.set('ho-s5', sessionInfo('ho-s5', { projectId: proj.id, name: 'Switching', tool: 'codex', model: 'gpt-5.6', effort: 'high' }))
+    mock.heldSessions.set('ho-s5', sessionInfo('ho-s5', { projectId: proj.id, name: 'Switching', tool: 'codex', model: 'gpt-5.6', effort: 'high' }))
     await useStore.getState().attach(mock)
 
     await useStore.getState().handoffSession('ho-s5', { tool: 'claude', deleteOld: true })
@@ -179,13 +179,13 @@ describe('handing off and starting fresh', () => {
     expect(mock.lastCreateParams?.tool).toBe('claude')
     expect(mock.lastCreateParams?.model).toBeUndefined()
     expect(mock.lastCreateParams?.effort).toBeUndefined()
-    expect(mock.sessions.has('ho-s5')).toBe(false)
+    expect(mock.heldSessions.has('ho-s5')).toBe(false)
   })
 
   it('even a long note never becomes a huge first message — what is handed over is a path, not the content (#102)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-big')
-    mock.sessions.set('ho-big', sessionInfo('ho-big', { projectId: proj.id, name: 'a session that lived long' }))
+    mock.heldSessions.set('ho-big', sessionInfo('ho-big', { projectId: proj.id, name: 'a session that lived long' }))
     const huge = '# 1. Project and objective\n' + 'This session ran long, and the note is just as long. '.repeat(20_000)
     const bigPath = '/mock-data/handoff/big.md'
     mock.agents.exportHandoffRecord = async () => ({ text: huge, path: bigPath })
@@ -204,14 +204,14 @@ describe('handing off and starting fresh', () => {
   it('the note survives even if the first turn fails — nothing is ever cleared at a turn boundary (#106)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-sweep')
-    mock.sessions.set('ho-sw', sessionInfo('ho-sw', { projectId: proj.id, name: 'Cleanup' }))
+    mock.heldSessions.set('ho-sw', sessionInfo('ho-sw', { projectId: proj.id, name: 'Cleanup' }))
     await useStore.getState().attach(mock)
 
     await useStore.getState().handoffSession('ho-sw', { tool: 'claude', deleteOld: false })
     const notePath = notePathOf(mock, 'ho-sw')
     const written = mock.handoffNotes.get(notePath)
 
-    const heir = [...mock.sessions.values()].find((r) => r.name === 'Cleanup' && r.id !== 'ho-sw')!
+    const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Cleanup' && r.id !== 'ho-sw')!
     mock.emit({
       type: 'error', sessionId: heir.id,
       error: { code: 'internal', message: "The 'opus[1m]' model is not supported", retryable: true },
@@ -226,8 +226,8 @@ describe('handing off and starting fresh', () => {
   it('two handoffs in the same project never overwrite or clear each other\'s text (#104)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-pair')
-    mock.sessions.set('ho-a', sessionInfo('ho-a', { projectId: proj.id, name: 'Left' }))
-    mock.sessions.set('ho-b', sessionInfo('ho-b', { projectId: proj.id, name: 'Right' }))
+    mock.heldSessions.set('ho-a', sessionInfo('ho-a', { projectId: proj.id, name: 'Left' }))
+    mock.heldSessions.set('ho-b', sessionInfo('ho-b', { projectId: proj.id, name: 'Right' }))
     await useStore.getState().attach(mock)
     const pathA = notePathOf(mock, 'ho-a')
     const pathB = notePathOf(mock, 'ho-b')
@@ -243,7 +243,7 @@ describe('handing off and starting fresh', () => {
     expect(paramsOf('Left')?.initialPrompt).toContain(pathA)
     expect(paramsOf('Right')?.initialPrompt).toContain(pathB)
 
-    const heirA = [...mock.sessions.values()].find((r) => r.name === 'Left' && r.id !== 'ho-a')!
+    const heirA = [...mock.heldSessions.values()].find((r) => r.name === 'Left' && r.id !== 'ho-a')!
     mock.emit({ type: 'turn_complete', sessionId: heirA.id } as NormalizedEvent)
     await new Promise((r) => setTimeout(r, 50))
     expect(pathA).not.toBe(pathB)
@@ -254,7 +254,7 @@ describe('handing off and starting fresh', () => {
   it('filters out worktree sessions — a worktree\'s lifetime is bound to its session', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho3')
-    mock.sessions.set(
+    mock.heldSessions.set(
       'ho-s3',
       sessionInfo('ho-s3', { projectId: proj.id, worktree: { path: '/tmp/wt', branch: 'centralu/x' } }),
     )
@@ -264,7 +264,7 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-s3', { tool: 'claude', deleteOld: false })
 
     expect(asked).not.toHaveBeenCalled()
-    expect(mock.sessions.has('ho-s3')).toBe(true)
+    expect(mock.heldSessions.has('ho-s3')).toBe(true)
     expect((useStore.getState().chat['ho-s3'] ?? []).length).toBe(0)
     expect(useStore.getState().toast).toMatch(/Worktree sessions/)
   })
@@ -273,7 +273,7 @@ describe('handing off and starting fresh', () => {
 describe("the Assistant's handoff and reset", () => {
   async function withAssistant(id: string) {
     const mock = new MockPlatform()
-    mock.sessions.set(id, sessionInfo(id, { projectId: null, kind: 'assistant', name: 'Assistant', model: 'opus' }))
+    mock.heldSessions.set(id, sessionInfo(id, { projectId: null, kind: 'assistant', name: 'Assistant', model: 'opus' }))
     await useStore.getState().attach(mock)
     useStore.setState({ assistantId: id })
     return mock
@@ -281,19 +281,19 @@ describe("the Assistant's handoff and reset", () => {
 
   it('hands it off from a note in its own folder; the screen follows the heir, the one before goes even when asked to stay, and another session with no project stays', async () => {
     const mock = await withAssistant('as-h1')
-    mock.sessions.set('loose-1', sessionInfo('loose-1', { projectId: null }))
+    mock.heldSessions.set('loose-1', sessionInfo('loose-1', { projectId: null }))
     await useStore.getState().attach(mock)
     const asked = vi.spyOn(mock.agents, 'handoff')
     await useStore.getState().handoffSession('loose-1', { tool: 'claude', deleteOld: true })
     expect(asked).not.toHaveBeenCalled()
-    expect(mock.sessions.has('loose-1')).toBe(true)
+    expect(mock.heldSessions.has('loose-1')).toBe(true)
     await useStore.getState().handoffSession('as-h1', { tool: 'claude', deleteOld: false })
     const heir = useStore.getState().assistantId!
     expect(heir).not.toBe('as-h1')
-    expect(mock.sessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
+    expect(mock.heldSessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
     expect(useStore.getState().sessions[heir]).toBeDefined()
     expect(mock.handoffNotes.has('/mock-data/handoff/assistant/as-h1.md')).toBe(true)
-    expect(mock.sessions.has('as-h1')).toBe(false)
+    expect(mock.heldSessions.has('as-h1')).toBe(false)
     expect(useStore.getState().toast).toBe('Handed off: Assistant')
   })
 
@@ -302,16 +302,16 @@ describe("the Assistant's handoff and reset", () => {
     await useStore.getState().resetAssistant()
     const heir = useStore.getState().assistantId!
     expect(heir).not.toBe('as-r1')
-    expect(mock.sessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
+    expect(mock.heldSessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
     expect([...mock.handoffNotes.keys()]).toEqual([])
-    expect(mock.sessions.has('as-r1')).toBe(false)
+    expect(mock.heldSessions.has('as-r1')).toBe(false)
     expect(useStore.getState().toast).toBe('The Assistant was reset')
   })
 
   it('marks the session from the confirm until the call ends, refused or not, and takes no second call meanwhile', async () => {
     const mock = await withAssistant('as-m1')
     const proj = await trustedProject(mock, '/tmp/ho-mark')
-    mock.sessions.set('ho-m1', sessionInfo('ho-m1', { projectId: proj.id, name: 'Mea' }))
+    mock.heldSessions.set('ho-m1', sessionInfo('ho-m1', { projectId: proj.id, name: 'Mea' }))
     await useStore.getState().attach(mock)
     let refuse!: (e: Error) => void
     const handoff = vi.spyOn(mock.agents, 'handoff').mockImplementation(() => new Promise((_, reject) => (refuse = reject)))
@@ -325,7 +325,7 @@ describe("the Assistant's handoff and reset", () => {
     expect(useStore.getState().toast).toBe('Handoff failed: "Mea" is already being handed off.')
 
     let reset!: () => void
-    mock.agents.resetAssistant = () => new Promise((_, reject) => (reset = () => reject(new Error('no'))))
+    mock.assistant.reset = () => new Promise((_, reject) => (reset = () => reject(new Error('no'))))
     const resetting = useStore.getState().resetAssistant()
     expect(useStore.getState().replacing).toEqual({ 'as-m1': 'reset' })
     reset()
@@ -335,7 +335,7 @@ describe("the Assistant's handoff and reset", () => {
 
   it('says why a reset failed, and the screen stays on the Assistant it had', async () => {
     const mock = await withAssistant('as-r2')
-    mock.agents.resetAssistant = async () => {
+    mock.assistant.reset = async () => {
       throw new Error('Could not start claude session')
     }
     await useStore.getState().resetAssistant()
@@ -349,10 +349,10 @@ describe('the first screen of a session born from a handoff (#172)', () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho172')
     await useStore.getState().attach(mock)
-    const load = mock.agents.loadMessages.bind(mock.agents)
+    const load = mock.messages.load.bind(mock.messages)
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    vi.spyOn(mock.agents, 'loadMessages').mockImplementation(async (...a) => {
+    vi.spyOn(mock.messages, 'load').mockImplementation(async (...a) => {
       await gate
       return load(...a)
     })

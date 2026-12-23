@@ -40,17 +40,21 @@ export const namesProject = (p: ProjectRow, ref: string) => {
   return [p.name.toLowerCase(), p.id.toLowerCase(), projectShortId(p).toLowerCase()].includes(r)
 }
 
-const before = (a: ListedSession, b: ListedSession) =>
+type SidebarSession = ListedSession & { you?: boolean }
+
+const stateText = (s: SidebarSession) => `${s.state}${s.you ? ' · you' : ''}`
+
+const before = (a: SidebarSession, b: SidebarSession) =>
   Number(b.starred) - Number(a.starred) || Number(b.state === 'working') - Number(a.state === 'working') || b.lastActive - a.lastActive
 
-type Tree = { s: ListedSession; depth: number }[]
+type Tree = { s: SidebarSession; depth: number }[]
 
-function trees(sessions: readonly ListedSession[]): Tree[] {
+function trees(sessions: readonly SidebarSession[]): Tree[] {
   const ids = new Set(sessions.map((s) => s.id))
-  const kids = new Map<string, ListedSession[]>()
+  const kids = new Map<string, SidebarSession[]>()
   for (const s of sessions) if (s.parent && ids.has(s.parent)) kids.set(s.parent, [...(kids.get(s.parent) ?? []), s])
   const seen = new Set<string>()
-  const walk = (s: ListedSession, depth: number): Tree => {
+  const walk = (s: SidebarSession, depth: number): Tree => {
     if (seen.has(s.id)) return []
     seen.add(s.id)
     return [{ s, depth }, ...[...(kids.get(s.id) ?? [])].sort(before).flatMap((c) => walk(c, depth + 1))]
@@ -62,18 +66,18 @@ function trees(sessions: readonly ListedSession[]): Tree[] {
 }
 
 const treeLine = ({ s, depth }: Tree[number], p: ProjectRow) =>
-  `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${sessionLabel(s)} · ${s.state}${s.machine && s.machine !== p.machine ? ` · on ${s.machine}` : ''}`
+  `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${sessionLabel(s)} · ${stateText(s)}${s.machine && s.machine !== p.machine ? ` · on ${s.machine}` : ''}`
 
 function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
   const folded = rest.flat()
   if (alone) return `  +${folded.length} older: add words or since`
-  const states = new Set(folded.map((x) => x.s.state))
+  const states = new Set(folded.map((x) => stateText(x.s)))
   const [state] = states
   return `  +${folded.length} more${states.size === 1 && state ? ` ${state}` : ''}: find {project: ${JSON.stringify(project.name)}}`
 }
 
-export function sidebarList(listedProjects: readonly ProjectRow[], sessions: readonly ListedSession[], q: ListQuery, mine: string | null): string[] {
-  const inProject = new Map<string, ListedSession[]>()
+export function sidebarList(listedProjects: readonly ProjectRow[], sessions: readonly SidebarSession[], q: ListQuery, mine: string | null): string[] {
+  const inProject = new Map<string, SidebarSession[]>()
   const into = placesInto(listedProjects)
   const projects = headed(listedProjects, into)
   const keys = new Map(projects.map((p) => [p, projectKey(p.id, p.machine)]))
@@ -98,7 +102,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     const named = new Set(find(q.words, shown, (p) => [p.name]).map((p) => keyOf(p)))
     for (const p of shown) {
       const k = keyOf(p)
-      if (!named.has(k)) inProject.set(k, find(q.words, inProject.get(k) ?? [], (s) => [s.name, s.state, s.machine]))
+      if (!named.has(k)) inProject.set(k, find(q.words, inProject.get(k) ?? [], (s) => [s.name, stateText(s), s.machine]))
     }
     shown = shown.filter((p) => named.has(keyOf(p)) || (inProject.get(keyOf(p)) ?? []).length)
   }

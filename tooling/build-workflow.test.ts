@@ -942,8 +942,6 @@ describe("every file the host's tests on the remote's Node read is a change to t
     'packages/agent-host/src/dev-services/store-durability.test.ts': { why: CWD },
     'packages/agent-host/src/dev-services/store-min-reader.test.ts': { why: CWD },
     'packages/agent-host/src/lifecycle/host-process.test-helpers.ts': { why: CWD },
-    'packages/agent-host/src/lifecycle/host-process-resume.test.ts': { why: CWD },
-    'packages/agent-host/src/lifecycle/host-process-start.test.ts': { why: CWD },
     'packages/agent-host/src/lifecycle/work-job.test.ts': { why: CWD },
     'packages/agent-host/src/tool-run.test.ts': { why: CWD },
     'tooling/launcher-install.test.ts': { why: CWD },
@@ -953,6 +951,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
     'tooling/launcher-serve.test.ts': { why: CWD },
     'tooling/launcher-serve-detach.test.ts': { why: CWD },
     'tooling/launcher-serve-run.test.ts': { why: CWD },
+    'tooling/host-process.test-helpers.ts': { why: CWD },
   }
   const place = (p: string) => norm(p).replace(/(.)\/$/, '$1')
   const outside = (at: string) => !tracked.has(at) && (at === '.' || at.startsWith('..') || !OWN.test(`${at}/`))

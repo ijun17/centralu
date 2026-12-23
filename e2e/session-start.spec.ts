@@ -38,7 +38,7 @@ const toasts = (page: Page) => page.evaluate(() => (window as any).__toasts as s
 
 const focused = (page: Page) => page.evaluate(() => (window as any).__store.getState().focusedSessionId as string | null)
 const stored = (page: Page, id: string) => page.evaluate((s) => (window as any).__store.getState().sessions[s] ?? null, id)
-const inMock = (page: Page, id: string) => page.evaluate((s) => (window as any).__mock.sessions.has(s) as boolean, id)
+const inMock = (page: Page, id: string) => page.evaluate((s) => (window as any).__mock.heldSessions.has(s) as boolean, id)
 
 async function plus(page: Page): Promise<string> {
   const id = await startSession(page, 'alpha')
@@ -52,8 +52,8 @@ test("a linked machine's session offers the tool picker only once its conversati
     const w = window as any
     const project = Object.values(w.__store.getState().projects)[0] as { id: string; path: string }
     const info = await w.__mock.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
-    const read = w.__mock.agents.loadMessages.bind(w.__mock.agents)
-    w.__mock.agents.loadMessages = (...a: unknown[]) => new Promise((done) => (w.__readHistory = () => done(read(...a))))
+    const read = w.__mock.messages.load.bind(w.__mock.messages)
+    w.__mock.messages.load = (...a: unknown[]) => new Promise((done) => (w.__readHistory = () => done(read(...a))))
     w.__store.setState((s: any) => ({ sessions: { ...s.sessions, [info.id]: { ...s.sessions[info.id], machine: 'studio' } } }))
     return info.id as string
   })
@@ -104,7 +104,7 @@ test('a past conversation already open is a jump to its session, and the empty o
   await page.getByTestId('past-conversation-ext-1').click()
   await expect(page.getByTestId('msg-user')).toContainText("yesterday's work")
   const open = (await focused(page))!
-  const count = await page.evaluate(() => (window as any).__mock.sessions.size as number)
+  const count = await page.evaluate(() => (window as any).__mock.heldSessions.size as number)
 
   await recordToasts(page)
   const empty = await plus(page)
@@ -113,7 +113,7 @@ test('a past conversation already open is a jump to its session, and the empty o
   await row.click()
   await expect.poll(() => focused(page)).toBe(open)
   await expect.poll(() => inMock(page, empty)).toBe(false)
-  expect(await page.evaluate(() => (window as any).__mock.sessions.size as number)).toBe(count)
+  expect(await page.evaluate(() => (window as any).__mock.heldSessions.size as number)).toBe(count)
   expect(await toasts(page)).toEqual([])
 })
 
@@ -121,7 +121,7 @@ test('the tool buttons switch the same session, keep a typed draft, and read tha
   await setup(page, { projects: ['/tmp/alpha'] })
   await seed(page, [PAST('claude', 'ext-1', 'a claude thread'), PAST('codex', 'ext-x', 'a codex thread')])
   const id = await plus(page)
-  const count = await page.evaluate(() => (window as any).__mock.sessions.size as number)
+  const count = await page.evaluate(() => (window as any).__mock.heldSessions.size as number)
   await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('past-conversation-ext-1')).toBeVisible()
   await page.getByTestId('prompt-input').fill('half a thought')
@@ -130,7 +130,7 @@ test('the tool buttons switch the same session, keep a typed draft, and read tha
   await expect(page.getByTestId('session-start-tool-codex')).toHaveAttribute('aria-checked', 'true')
   expect(await focused(page)).toBe(id)
   expect((await stored(page, id))?.tool).toBe('codex')
-  expect(await page.evaluate(() => (window as any).__mock.sessions.size as number)).toBe(count)
+  expect(await page.evaluate(() => (window as any).__mock.heldSessions.size as number)).toBe(count)
   await expect(page.getByTestId('prompt-input')).toHaveValue('half a thought')
   await expect(page.getByTestId('past-conversation-ext-x')).toBeVisible()
   await expect(page.getByTestId('past-conversation-ext-1')).toHaveCount(0)
@@ -246,8 +246,8 @@ test('an earlier pick answered after a later one does not flip the screen back',
     const w = window as any
     const real = w.__mock.agents.switchTool
     w.__answers = []
-    w.__mock.agents.switchTool = (sessionId: string, tool: string) =>
-      new Promise((resolve) => w.__answers.push(() => resolve(real(sessionId, tool))))
+    w.__mock.agents.switchTool = ({ sessionId, tool }: { sessionId: string; tool: string }) =>
+      new Promise((resolve) => w.__answers.push(() => resolve(real({ sessionId, tool }))))
   })
   await page.getByTestId('session-start-tool-codex').click()
   await page.getByTestId('session-start-tool-claude').click()

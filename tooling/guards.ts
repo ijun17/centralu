@@ -77,6 +77,7 @@ export const GUARDS: readonly Guard[] = [
     tests: 'docs/generated/module-graph.md',
     reads: ['tooling/modules.js', 'tooling/module-graph.ts', 'tooling/dependency-cruiser.cjs'],
   },
+  { test: 'tooling/sessions-wire.test.ts', tests: 'has no arrow, method or getter that only passes a call on', reads: [] },
 ]
 
 export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
@@ -163,6 +164,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/project-board-wait-checks.test.ts',
     'tooling/project-board-wait-policy.test.ts',
     'tooling/quality.test.ts',
+    'tooling/relative-inside.test.ts',
     'tooling/release-guard.test.ts',
     'tooling/release-registry.test.ts',
     'tooling/release-workflow.test.ts',

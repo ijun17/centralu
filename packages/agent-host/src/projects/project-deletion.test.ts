@@ -65,14 +65,14 @@ describe('deleting a project', () => {
         sessions: { sessionCwd: () => null },
       },
       worktreeRoot: path.join(root, 'worktrees'),
-      record: { startingIn: new Map() },
+      starting: new Map(),
     } as unknown as ProjectDeletionHost
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
 
     expect(await deletion.settlePlace(id)).toBe('left')
     expect([reads, fs.existsSync(clone)]).toEqual([2, true])
     arrived.length = 0
-    host.record.startingIn.set('s2', { projectId: null, cwd: clone })
+    host.starting.set('s2', { projectId: null, cwd: clone, row: null, early: [] })
     expect(await deletion.settlePlace(id)).toBe('left')
     expect(fs.existsSync(clone)).toBe(true)
   })
@@ -93,7 +93,7 @@ describe('deleting a project', () => {
         sessions: { sessionCwd: () => null },
       },
       worktreeRoot: path.join(root, 'worktrees'),
-      record: { startingIn: new Map() },
+      starting: new Map(),
     } as unknown as ProjectDeletionHost
     const forgetProject = vi.fn()
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
@@ -120,7 +120,7 @@ describe('deleting a project', () => {
         sessions: { sessionCwd: () => null },
       },
       worktreeRoot: path.join(root, 'worktrees'),
-      record: { startingIn: new Map() },
+      starting: new Map(),
     } as unknown as ProjectDeletionHost
     const deleteProject = vi.fn()
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: deleteProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })

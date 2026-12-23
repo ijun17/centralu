@@ -65,7 +65,7 @@ async function flushWorkspace(get: () => AppState, set: StoreSet): Promise<void>
     const snap = workspaceSave.pending ?? first
     workspaceSave.sending = true
     try {
-      await platform.workspace.save(snap)
+      await platform.workspace.save({ layout: snap })
       return { snap, stored: true }
     } catch (e) {
       if (workspaceSave.pending !== snap || get().connection !== 'connected') return { snap, stored: false }
@@ -237,8 +237,8 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     workspaceUnread = true
     set({ platform })
     subscriptions.push(
-      platform.agents.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
-      platform.agents.onConnectionChange((connection) => {
+      platform.events.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
+      platform.events.onConnectionChange((connection) => {
         const was = get().connection
         const resync = connection === 'resync_required'
         if (resync) {
@@ -256,7 +256,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         }
         if (resync) void get().recoverAfterReconnect(true)
       }),
-      platform.terminal.onExit((e) => {
+      platform.events.onTerminalExit((e) => {
         set((s) => {
           for (const [pid, runs] of Object.entries(s.commandRuns)) {
             for (const [cmd, r] of Object.entries(runs)) {
@@ -287,14 +287,14 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     const [projects, sessions, gridPanels, tools, prefs, externalApps, themeFiles, machines] =
       await Promise.all([
         platform.projects.list(),
-        platform.agents.listSessions(),
-        platform.agents
-          .grid()
+        platform.sessions.list(),
+        platform.grid
+          .get({ tagged: true })
           .then(sanitizeGridPanels)
           .catch(orEmpty('the grid layout', [] as GridPanel[])),
         platform.agents.detect().catch(orEmpty('the installed agent CLIs', [] as ToolStatus[])),
         platform.prefs
-          .load()
+          .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
         platform.apps.list().catch(orEmpty('the app list', [] as ExternalAppInfo[])),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
@@ -407,7 +407,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         () => {
           asked = get().sessions
           watch.touched.clear()
-          return platform.agents.listSessions()
+          return platform.sessions.list()
         },
         () => generation === recoveryGeneration && get().platform === platform && get().connection === 'connected',
         undefined,

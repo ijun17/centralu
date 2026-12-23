@@ -1,4 +1,4 @@
-import { ShellBanner } from '@cc/ui'
+import { Button, ShellBanner } from '@cc/ui'
 import { DesktopDialog } from './dialog-layer.js'
 import type { ShellHostBuild } from '@cc/platform/tauri'
 import { olderBuildText, type BuildBar } from '../../../packages/platform/src/tauri/switch-plan.js'
@@ -52,18 +52,14 @@ export function BuildBarView({
         </span>
       )}
       {bar.kind === 'other' && !restarting && (
-        <button
-          className="shrink-0 rounded-md border border-line px-2 py-0.5 text-ink hover:border-line-strong"
-          onClick={onRestart}
-          data-testid="host-restart-keeper"
-        >
+        <Button size="sm" className="shrink-0" onClick={onRestart} data-testid="host-restart-keeper">
           {bar.older ? 'Go back to this build' : 'Restart into this build'}
-        </button>
+        </Button>
       )}
       {!restarting && (
-        <button className="shrink-0 text-ink-faint hover:text-ink" onClick={onDismiss} data-testid="host-bar-dismiss">
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={onDismiss} data-testid="host-bar-dismiss">
           {bar.kind === 'other' ? 'Not now' : 'Dismiss'}
-        </button>
+        </Button>
       )}
     </ShellBanner>
   )
@@ -80,16 +76,12 @@ export function RestartKeeperDialog({ loses, onCancel, onConfirm }: { loses: str
         {loses}
       </p>
       <div className="mt-4 flex justify-end gap-2">
-        <button className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Not now
-        </button>
-        <button
-          className="rounded-md border border-line-strong bg-danger-bg px-3 py-1 text-sm text-danger hover:border-danger"
-          data-testid="confirm-restart-keeper-yes"
-          onClick={onConfirm}
-        >
+        </Button>
+        <Button variant="primary" data-testid="confirm-restart-keeper-yes" onClick={onConfirm}>
           Restart
-        </button>
+        </Button>
       </div>
     </DesktopDialog>
   )
