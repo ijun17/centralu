@@ -240,7 +240,7 @@ describe('a host request (#1405)', () => {
     const { question } = await h.nextCard()
     expect(question).toContain('Allow apps.remove for the add-on "Notes" [notes]?')
     expect(question).toContain('Nothing changes')
-    expect(effectOf('apps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toContain("moves to app-trash in that machine's data folder")
+    expect(effectOf('apps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toContain("moves out of its project into that machine's data folder, which keeps it")
     h.requests.closeAll()
     await caught(asked)
   })
