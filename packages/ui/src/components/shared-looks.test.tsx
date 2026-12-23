@@ -97,6 +97,15 @@ describe('Button', () => {
     expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
   })
 
+  it('as an answer has no frame: one look whatever variant and size are asked, a fill under the pointer while it can be pressed', () => {
+    const answer = buttonClass({ shape: 'answer' })
+    expect(answer.split(' ')).toEqual(
+      expect.arrayContaining(['gap-1.5', 'rounded-md', 'px-1.5', 'py-1', 'text-sm', 'text-ink-muted', 'transition-colors', 'enabled:hover:bg-surface-hover', 'enabled:hover:text-ink', 'disabled:opacity-50']),
+    )
+    expect(answer).not.toMatch(/border|rounded-full/)
+    expect(buttonClass({ shape: 'answer', variant: 'choice', size: 'xs' })).toBe(answer)
+  })
+
   it('puts a pill’s key before its label, and keeps it while busy', () => {
     const html = renderToStaticMarkup(
       <Button shape="pill" keyHint={<kbd>y</kbd>} busy busyText="Allowing…">

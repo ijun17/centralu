@@ -4,7 +4,7 @@ export const BUTTON_VARIANTS = ['primary', 'secondary', 'danger', 'ghost', 'choi
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number]
 export const BUTTON_SIZES = ['xs', 'sm', 'md', 'lg'] as const
 export type ButtonSize = (typeof BUTTON_SIZES)[number]
-export const BUTTON_SHAPES = ['frame', 'pill'] as const
+export const BUTTON_SHAPES = ['frame', 'pill', 'answer'] as const
 export type ButtonShape = (typeof BUTTON_SHAPES)[number]
 
 const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: string }> = {
@@ -23,6 +23,7 @@ const SIZE: Record<ButtonSize, string> = {
 }
 
 const PILL = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs'
+const ANSWER = 'flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:opacity-50'
 
 export function buttonClass({
   variant = 'secondary',
@@ -30,6 +31,7 @@ export function buttonClass({
   shape = 'frame',
   onRaised = false,
 }: { variant?: ButtonVariant; size?: ButtonSize; shape?: ButtonShape; onRaised?: boolean } = {}): string {
+  if (shape === 'answer') return ANSWER
   const { rest, ink = '', hover = '' } = VARIANT[variant]
   const fill = variant === 'primary' ? (onRaised ? 'bg-surface-floor' : 'bg-surface-raised') : ''
   const look = shape === 'pill' ? `${PILL} ${variant === 'choice' || variant === 'danger' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`

@@ -341,7 +341,7 @@ function AnswerFooter({
 }) {
   const answer = (decision: 'allow' | 'deny' | 'always', label: string, title?: string) => (
     <Button
-      shape="pill"
+      shape="answer"
       keyHint={<Kbd live>{keys[decision]}</Kbd>}
       disabled={busy}
       title={title}

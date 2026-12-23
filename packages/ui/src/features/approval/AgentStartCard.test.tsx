@@ -44,6 +44,26 @@ describe('the start-agent card', () => {
   })
 })
 
+describe('the answers of a card', () => {
+  it('have no frame, whatever the card asks for: Allow, Allow once, Create, Add, Deny and Always', () => {
+    const cards: ApprovalDetail[] = [
+      { kind: 'command', command: 'git push', cwd: '/srv/api' },
+      { kind: 'project_access', from: { id: 'a', name: 'admin' }, to: { id: 'b', name: 'kit' }, text: 'go' },
+      here,
+      { kind: 'project_create', name: 'api', path: '/srv/api' },
+      { kind: 'project_add', name: 'api', path: '/srv/api', exists: true, folder: true, git: false, origin: null, text: 'add it' },
+    ]
+    const labels = cards.flatMap((detail) =>
+      [...render(detail).html.matchAll(/<button[^>]*class="([^"]*)"[^>]*data-testid="approve-[^>]*>.*?<\/kbd>([^<]*)<\/button>/g)].map(([, look, label]) => {
+        expect(look, label).toContain('rounded-md')
+        expect(look, label).not.toMatch(/border|rounded-full/)
+        return label
+      }),
+    )
+    expect(new Set(labels)).toEqual(new Set(['Allow', 'Deny', 'Always allow', 'Allow once', 'Always for this pair', 'Create', 'Add']))
+  })
+})
+
 describe('names on every line of a card', () => {
   const hidden = /[\u00ad\u200c\u200d]/
   it('shows each with no joiner: the question, what Always remembers, the untrusted note, the readouts and the notes', () => {
