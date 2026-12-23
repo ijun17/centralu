@@ -11,7 +11,13 @@ export const modelOptionOf = (options: readonly ConfigOption[]): ConfigOption | 
 export const effortOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined =>
   options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
 
-function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
+const currentOf = (option: ConfigOption | undefined): string | null => (typeof option?.currentValue === 'string' ? option.currentValue : null)
+
+export const currentModelOf = (options: readonly ConfigOption[]): string | null => currentOf(modelOptionOf(options))
+
+export const currentEffortOf = (options: readonly ConfigOption[]): string | null => currentOf(effortOptionOf(options))
+
+export function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
   if (!Array.isArray(options)) return []
   const out: { value: string; name?: string }[] = []
   const add = (raw: unknown) => {
@@ -43,17 +49,38 @@ export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOpt
   return result
 }
 
-const SavedModels = z.object({ version: z.string(), models: z.array(ModelOption).min(1) })
+export const KeptModel = ModelOption.extend({ newSessionEffort: z.string().nullable().optional() })
+export type KeptModel = z.infer<typeof KeptModel>
+
+export type NewSessionSettings = { model: string; effort: string | null }
+
+export function newSessionOf(models: readonly KeptModel[]): NewSessionSettings | null {
+  const model = models.find((m) => m.newSessionEffort !== undefined)
+  return model ? { model: model.id, effort: model.newSessionEffort ?? null } : null
+}
+
+export function keptModels(options: readonly ConfigOption[], ofNewSession: boolean, before: readonly KeptModel[]): KeptModel[] {
+  const start = ofNewSession ? { model: currentModelOf(options), effort: currentEffortOf(options) } : newSessionOf(before)
+  return toModelOptions(options).map((m) => (m.id === start?.model ? { ...m, newSessionEffort: start.effort } : m))
+}
+
+export const listedModels = (models: readonly KeptModel[]): ModelOption[] => z.array(ModelOption).parse(models)
+
+const SavedModels = z.object({ version: z.string(), models: z.array(KeptModel).min(1) })
 
 export function offeredModels(
   file: string,
   version: () => Promise<string | null>,
-): { onConfigOptions(options: readonly ConfigOption[]): Promise<void>; list(): Promise<ModelOption[]> } {
-  let latest: { models: ModelOption[]; version: Promise<string | null> } | null = null
+): { onConfigOptions: (options: readonly ConfigOption[], ofNewSession?: boolean) => Promise<void>; newSession: () => Promise<NewSessionSettings | null>; list: () => Promise<ModelOption[]> } {
+  let latest: { models: KeptModel[]; version: Promise<string | null> } | null = null
   let onDisk: string | null | undefined
+  const known = async (): Promise<KeptModel[]> => {
+    const saved = latest ? null : await readSaved(file)
+    return latest?.models ?? saved?.models ?? []
+  }
   return {
-    async onConfigOptions(options) {
-      const models = toModelOptions(options)
+    async onConfigOptions(options, ofNewSession = false) {
+      const models = keptModels(options, ofNewSession, await known())
       if (models.length === 0) return
       const offered = { models, version: version() }
       latest = offered
@@ -70,11 +97,14 @@ export function offeredModels(
         })
         .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
     },
+    async newSession() {
+      return newSessionOf(await known())
+    },
     async list() {
       const now = await version()
-      if (now && latest && (await latest.version) === now) return latest.models
+      if (now && latest && (await latest.version) === now) return listedModels(latest.models)
       const saved = now ? await readSaved(file) : null
-      if (saved?.version === now) return saved.models
+      if (saved?.version === now) return listedModels(saved.models)
       throw new Error(NO_SESSION_FOR_MODELS)
     },
   }

@@ -63,8 +63,9 @@ export class SessionSettings {
     const running = this.own().processes.running.get(sessionId)
     if (running && handle?.updateSettings && !this.own().restartPolicy.rightsChanged(sessionId)) {
       handle.updateSettings(s)
-      if (s.model !== undefined) running.model = s.model
-      if (s.effort !== undefined) running.effort = s.effort
+      const resetsEffort = s.effort === null && !!s.model && s.model !== running.model
+      if (s.model) running.model = s.model
+      if (s.effort || resetsEffort) running.effort = s.effort ?? null
     }
 
     const drifted = this.own().restartPolicy.settingsDrifted(sessionId)

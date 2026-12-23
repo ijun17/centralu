@@ -423,6 +423,7 @@ export class SessionStarts {
       ...this.autoCompactFor(m),
       permissionPreset: launched.permissionPreset,
       resumeExternalId: how.resumeExternalId ?? undefined,
+      ...(how.resumeExternalId && !m.externalId ? { openedElsewhere: true } : {}),
       runningCost: this.own().launches.runningCostFor(m.id, !!how.resumeExternalId),
       ...(how.resumeExternalId && m.goal ? { knownGoal: m.goal } : {}),
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),

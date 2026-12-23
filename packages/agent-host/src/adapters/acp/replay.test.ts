@@ -107,6 +107,22 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('default-again')) {
+      it('default-again: the agent reopens the conversation on the pick, and is put back on what its new session opened with', async () => {
+        const recording = loadRecording(join(RECORDINGS, dir, 'default-again.jsonl'))
+        const offered = recording.frames.flatMap((f) => {
+          const options = (f.dir === 'in' ? (f.msg?.result as { configOptions?: { id: string; currentValue: string }[] } | undefined)?.configOptions : undefined) ?? []
+          return options.length > 0 ? [options.filter((o) => o.id !== 'mode').map((o) => o.currentValue)] : []
+        })
+        const [standard, , pick, reopened, again] = offered
+        expect(reopened).toEqual(pick)
+        expect(again).toEqual(standard)
+        const { sent } = await replay(dir, 'default-again')
+        const last = sent.filter((m) => m.method === 'session/set_config_option').at(-1)
+        expect((last?.params as { value: string }).value).toBe(standard![0])
+      })
+    }
+
     if (names.includes('repo-rules-trusted') && names.includes('repo-rules-untrusted')) {
       it("repo-rules: the project's AGENTS.md is followed in a trusted project and not in another", async () => {
         const said = async (name: string) => of((await replay(dir, name)).events, 'message_delta').map((e) => e.text).join('')

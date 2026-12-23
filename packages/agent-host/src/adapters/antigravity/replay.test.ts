@@ -266,7 +266,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(first.externalId).toBe('ses-1')
     await first.dispose()
     const before = w.events.length
-    const handle = await open(w, 'ask', first.externalId ?? undefined)
+    const handle = await open(w, 'ask', first.externalId ?? undefined, { openedElsewhere: true })
     expect(handle.externalId).toBe('ses-1')
     await turn(w, handle, 'What exact shell command did you run earlier?', 'allow')
     await handle.dispose()

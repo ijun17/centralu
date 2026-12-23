@@ -4,6 +4,7 @@ import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, Loc
 import type { AdapterSurface } from '../contract/surface.js'
 import type { UpdateRun } from '../self-update.js'
 import type { RpcError } from './connection.js'
+import type { NewSessionSettings } from './models.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
@@ -74,6 +75,7 @@ export type AcpToolShape = {
   refusalOf?(line: string, conversation: string): string | null
   readonly supportsModelOption?: boolean
   readonly interruptForInput?: boolean
-  onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
+  onConfigOptions?(options: readonly ConfigOption[], ofNewSession: boolean): Promise<void> | void
+  newSession?(): Promise<NewSessionSettings | null>
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined
 }

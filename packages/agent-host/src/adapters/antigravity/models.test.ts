@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeInstall, fakeSignIn, HOST_TEST_ARCHIVE, pathIn, tempData, write } from './agent-files.test-helpers.js'
+import { newSessionOf } from '../acp/models.js'
+import type { ConfigOption } from '../acp/wire.js'
 import { AgySetup } from './setup.js'
-import { AGY_BASELINE_MODELS, listAgyModels, saveAgyModels } from './models.js'
+import { AGY_BASELINE_MODELS, listAgyModels, readAgyModels, saveAgyModels } from './models.js'
 
 const data: { done(): void }[] = []
 afterEach(() => {
   for (const d of data.splice(0)) d.done()
 })
+
+const argonPicked = (effort: string): ConfigOption[] => [
+  { id: 'model', category: 'model', type: 'select', currentValue: 'custom-argon', options: [{ value: 'custom-argon', name: 'Custom Argon' }] },
+  { id: 'thinking_level', category: 'thought_level', type: 'select', currentValue: effort, options: [{ value: 'low' }, { value: 'high' }] },
+]
 
 describe('listAgyModels and saveAgyModels', () => {
   it('throws toolNotInstalled when archive is null or tool is not installed', async () => {
@@ -43,19 +50,19 @@ describe('listAgyModels and saveAgyModels', () => {
     fakeInstall(t.home, HOST_TEST_ARCHIVE)
     fakeSignIn(t.home)
     const setup = new AgySetup({ home: t.home, archive: HOST_TEST_ARCHIVE, version: '1.4.3', appFound: () => false })
-    const customModels = [
-      {
-        id: 'custom-argon',
-        label: 'Custom Argon',
-        efforts: ['low', 'high'],
-        defaultEffort: 'high',
-        tiers: [],
-      },
-    ]
-    await saveAgyModels(t.home, customModels)
+    await saveAgyModels(t.home, argonPicked('low'), false)
     const signedOut = () => new Error('signed out')
     const models = await listAgyModels(t.home, HOST_TEST_ARCHIVE, setup, signedOut, 'Antigravity')
-    expect(models).toEqual(customModels)
+    expect(models).toEqual([{ id: 'custom-argon', label: 'Custom Argon', efforts: ['low', 'high'], defaultEffort: 'low', tiers: [] }])
+  })
+
+  it('remembers the model and effort a new session opened with, through later reports of a picked effort', async () => {
+    const t = tempData()
+    data.push(t)
+    fakeInstall(t.home, HOST_TEST_ARCHIVE)
+    await saveAgyModels(t.home, argonPicked('high'), true)
+    await saveAgyModels(t.home, argonPicked('low'), false)
+    expect(newSessionOf(await readAgyModels(t.home))).toEqual({ model: 'custom-argon', effort: 'high' })
   })
 
   it('falls back to baseline models when models.json is corrupted', async () => {

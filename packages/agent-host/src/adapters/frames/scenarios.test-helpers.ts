@@ -324,6 +324,16 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'default-again',
+    tools: ['opencode'],
+    async run(d) {
+      d.session().updateSettings!({ model: 'opencode/deepseek-v4.1-flash-free', effort: 'high' })
+      await turn(d, 'Reply with exactly: noted')
+      await d.reopen()
+      await turn(d, 'Reply with exactly: again')
+    },
+  },
+  {
     name: 'powershell',
     tools: ['claude'],
     preset: 'auto',

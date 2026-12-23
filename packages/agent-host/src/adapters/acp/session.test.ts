@@ -772,6 +772,49 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  describe('a reopened conversation the agent brings back on an earlier pick', () => {
+    const option = (id: string, category: string, currentValue: string, values: string[]) => ({ id, category, type: 'select', currentValue, options: values.map((value) => ({ value })) })
+    const agent = (efforts: string[], remembers = { model: 'picked', effort: 'high' }): PeerScript => {
+      const now = { ...remembers }
+      const reported = () => [option('model', 'model', now.model, ['standard', 'picked']), option('effort', 'thought_level', now.effort, efforts)]
+      return (method, params, peer) => {
+        if (method === 'session/load' || method === 'session/new') return { result: { sessionId: SID, configOptions: reported() } }
+        if (method !== 'session/set_config_option') return base(method, params, peer)
+        now[params.configId as 'model' | 'effort'] = String(params.value)
+        return { result: { configOptions: reported() } }
+      }
+    }
+    const NAMED = ['default', 'low', 'high']
+    const UNNAMED = ['low', 'high']
+    const STANDARD = { model: 'standard', effort: 'low' }
+    const reopen = async (script: PeerScript, start: { model: string; effort: string | null } | null, opts: Partial<CreateSessionOpts> = {}) => {
+      const w = world(script, { resumeExternalId: SID, ...opts }, { ...profile, shape: { supportsModelOption: true, newSession: async () => start } })
+      const s = await w.start()
+      return { w, s, sent: sentTo(w.peers[0]!), opened: s.takeOpenedSettings?.() }
+    }
+    const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
+
+    it.each([
+      ['on the default, it gets the model and effort of a new session', UNNAMED, STANDARD, {}, ['standard', 'low'], { model: null, effort: null }],
+      ['on the default, it gets the effort the agent calls default', NAMED, STANDARD, {}, ['standard', 'default'], { model: null, effort: null }],
+      ['with a model of its own and no effort, only its effort goes to the default', NAMED, STANDARD, { model: 'picked' }, ['picked', 'default'], { model: 'picked', effort: null }],
+      ['with a model of its own and no name for the default effort, its effort stays', UNNAMED, STANDARD, { model: 'picked' }, ['picked'], { model: 'picked', effort: 'high' }],
+      ['with no default known, it stays as it is', UNNAMED, null, {}, [], { model: 'picked', effort: 'high' }],
+      ['opened outside Centralu before, it stays as it is', NAMED, STANDARD, { openedElsewhere: true as const }, [], { model: 'picked', effort: 'high' }],
+    ])('%s', async (_, efforts, start, opts, sent, opened) => {
+      const r = await reopen(agent(efforts), start, opts)
+      expect(r.sent).toEqual(sent)
+      expect(r.opened).toEqual(opened)
+      await r.s.dispose()
+    })
+
+    it('already on the default, nothing is sent', async () => {
+      const r = await reopen(agent(UNNAMED, STANDARD), STANDARD)
+      expect(r.sent).toEqual([])
+      await r.s.dispose()
+    })
+  })
+
   it('a message sent right after a model is picked waits for the pick, so its turn runs on that model', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, modelProfile)

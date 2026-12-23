@@ -48,6 +48,7 @@ export type CreateSessionOpts = {
   noCodeIntelligence?: boolean
   readableDirs?: string[]
   resumeExternalId?: string
+  openedElsewhere?: true
   runningCost?: { last: number | null; keep(total: number): void }
   knownGoal?: SessionGoal
   agentVersion?: string
