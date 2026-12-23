@@ -1,7 +1,7 @@
 import type { LinkedAppNoticeParams } from '@cc/protocol'
 import type { wireReports } from './reports/wire-reports.js'
 import type { LinkedAppCalls } from './linked-app-calls.js'
-import type { AppAccess, writeAppOff } from './app-access.js'
+import type { AppAccess } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import type { FindApp, onMachine } from './app-lookup.js'
 import type { AppSessions, AppSessionsHost, AppsMail } from './app-sessions.js'
@@ -51,7 +51,6 @@ export type HostApps = {
   readonly appsNotAsked: typeof appsNotAsked
   readonly atAdoptedFolder: typeof atAdoptedFolder
   readonly AppAccess: typeof AppAccess
-  readonly writeAppOff: typeof writeAppOff
   readonly SessionAppsHub: typeof SessionAppsHub
   readonly APP_NAMES_PREFIX: typeof APP_NAMES_PREFIX
   readonly namedApp: typeof namedApp

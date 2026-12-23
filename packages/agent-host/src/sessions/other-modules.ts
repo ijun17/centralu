@@ -10,6 +10,6 @@ export type SessionsModules = {
   readonly usage: Pick<HostUsage, 'ledger' | 'recorder' | 'startHistory' | 'historyFor' | 'addRow' | 'tokensOf'>
   readonly preferences: Pick<HostPreferences, 'store' | 'adoptOpenedSettings' | 'flow'>
   readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists' | 'updateNote'>
-  readonly apps: Pick<HostApps, 'sessions' | 'APP_NAMES_PREFIX' | 'AppAccess' | 'LINKED_FRESH_MS' | 'SessionAppsHub' | 'proposedMcpServerNameError' | 'writeAppOff'>
+  readonly apps: Pick<HostApps, 'sessions' | 'APP_NAMES_PREFIX' | 'AppAccess' | 'LINKED_FRESH_MS' | 'SessionAppsHub' | 'proposedMcpServerNameError'>
   readonly mail: Pick<SessionMail, 'view' | 'MailNotAtRest' | 'bodyRefusal' | 'isHubSender' | 'takeInput' | 'mailLine'>
 }

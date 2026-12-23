@@ -11,7 +11,7 @@ import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { AppAccess, AppCallTexts, AppRef, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
 import { later } from '../kernel/later.js'
-import { NO_EXTERNAL_APPS, requireService, rpcError } from '../kernel/rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
@@ -158,15 +158,6 @@ export class SessionAppWiring {
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
     return hadRootApp ? this.host.sessionTexts.rootApps : null
-  }
-
-  setAppOff(ref: { projectId: string; appId: string }, off: boolean): void {
-    const rt = requireService(this.appsHub, NO_EXTERNAL_APPS).rt
-    if (!rt.list().some((a) => sameApp(a, ref))) {
-      throw rpcError(`No such app: ${ref.appId}`)
-    }
-    this.modules().apps.writeAppOff(this.host.store.settings, ref, off)
-    rt.appSettingsChanged(ref)
   }
 
   appsFor(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): SessionApps | undefined {

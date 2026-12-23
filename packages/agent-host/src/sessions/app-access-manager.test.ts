@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps, readAppOff } from '../apps/apps.test-helpers.js'
+import { UsedIn } from '../addons/used-in/used-in.test-helpers.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -87,10 +88,11 @@ beforeEach(async () => {
   ])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
+  const usedIn = new UsedIn(store.settings)
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], usedIn })
   mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })
   store.projectRoots.onChanged(() => rt.refresh())
-  rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
+  rpc = createRpcHandler(mgr, adapters, { externalApps: rt, usedIn })
   alpha = ((await rpc('projects.add', { path: a })) as { id: string }).id
   beta = ((await rpc('projects.add', { path: b })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId: alpha, trusted: true })
@@ -159,7 +161,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect(store.settings.appSetting(`app_off:${beta}/board`)).toBeNull()
     await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
-    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/No such app/)
+    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such app/)
   })
 })
 

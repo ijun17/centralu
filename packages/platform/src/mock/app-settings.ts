@@ -1,6 +1,6 @@
 import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
-import type { AppPermission, AppUsage } from '@cc/protocol/client'
+import type { AppPermission, AppUsage, ExternalAppInfo } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
@@ -25,9 +25,8 @@ export class AppSettingsMock {
     setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
       if (!a) throw new Error(`No such app: ${appId}`)
-      if (off) Object.assign(a, { off: true, status: 'stopped' })
-      else delete a.off
-      this.emit({ type: 'external_apps_changed' })
+      if (off) this.useIn(a, [])
+      else if (a.off) this.useIn(a, [projectId])
     },
     setSecret: async ({ appId, projectId, name, value, machine }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
@@ -42,6 +41,21 @@ export class AppSettingsMock {
       if (slot) slot.set = value !== null
       this.emit({ type: 'external_apps_changed' })
     },
+  }
+
+  readonly addons: HostCalls['addons'] = {
+    setUsedIn: async ({ addonId, projectId, projects }) => {
+      const a = this.registry.externalAppList.find((x) => sameApp(x, { appId: addonId, projectId }))
+      if (!a) throw new Error(noSuchAppText({ projectId, appId: addonId }))
+      this.useIn(a, projects)
+    },
+  }
+
+  private useIn(a: ExternalAppInfo, projects: string[]): void {
+    a.usedIn = projects
+    if (projects.length === 0) Object.assign(a, { off: true, status: 'stopped' })
+    else delete a.off
+    this.emit({ type: 'external_apps_changed' })
   }
 
   constructor(

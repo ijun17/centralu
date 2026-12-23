@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppLifecycle, type LifecycleHost } from './app-lifecycle.js'
 import type { AppEntry } from './app-entry.js'
 import type { AppProcess } from './app-process.js'
+import { memoryUsedIn } from '../../addons/used-in/used-in.test-helpers.js'
 import { ExternalApps, resultText, type AppRef } from './runtime.js'
 import { DEFAULT_TIMING } from './runtime-types.js'
 import { appTemplateDir } from './discovery.js'
@@ -18,7 +19,7 @@ let projRoot = ''
 let rt: ExternalApps | null = null
 
 beforeEach(() => {
-  off = new Set()
+  usedIn = memoryUsedIn()
   root = tempRoot('cc-app-busy-')
   dataRoot = join(root, 'data')
   projRoot = join(root, 'proj')
@@ -62,14 +63,14 @@ serveStdio(() => {
   )
 }
 
-let off = new Set<string>()
+let usedIn = memoryUsedIn()
 
 function runtime(): ExternalApps {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
-    off: (r) => off.has(r.appId),
+    usedIn,
     timing: { idleMs: IDLE_MS, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, resumeBusyMs: RESUME_MS },
   })
   rt.refresh()
@@ -174,7 +175,7 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     await call(first, 'queue', 'hold', { reason: 'work' })
     await first.dispose()
     expect(recorded()).toEqual(['queue'])
-    off.add('queue')
+    usedIn.setOff(ref('queue'), true)
 
     const r = runtime()
     await pastResume()
@@ -207,8 +208,7 @@ describe('an app turned off on this computer (#1938)', () => {
     expect(info(r, 'queue')).toMatchObject({ status: 'running', busy: 'work' })
     expect(info(r, 'queue')?.off).toBeUndefined()
 
-    off.add('queue')
-    r.appSettingsChanged(ref('queue'))
+    usedIn.setOff(ref('queue'), true)
     await until(() => alive(pid), (a) => !a)
     expect(info(r, 'queue')).toMatchObject({ status: 'stopped', off: true })
     expect(info(r, 'queue')?.busy).toBeUndefined()
@@ -217,8 +217,7 @@ describe('an app turned off on this computer (#1938)', () => {
     await pastIdle()
     expect(info(r, 'queue')?.status).toBe('stopped')
 
-    off.delete('queue')
-    r.appSettingsChanged(ref('queue'))
+    usedIn.setOff(ref('queue'), false)
     expect(info(r, 'queue')?.status).toBe('stopped')
     expect(info(r, 'queue')?.off).toBeUndefined()
     expect(Number(await call(r, 'queue', 'pid'))).not.toBe(pid)
@@ -229,8 +228,7 @@ describe('an app turned off on this computer (#1938)', () => {
     const r = runtime()
     const running = r.call(ref('queue'), 'stall', {}, caller)
     await until(() => info(r, 'queue')?.busy, (b) => b === 'stalling')
-    off.add('queue')
-    r.appSettingsChanged(ref('queue'))
+    usedIn.setOff(ref('queue'), true)
     expect(await running).toMatchObject({
       status: 'error',
       error: 'queue was stopped while this call ran (turned off on this computer), so it may have done part of it.',

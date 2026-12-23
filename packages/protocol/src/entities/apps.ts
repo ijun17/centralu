@@ -50,6 +50,7 @@ export const ExternalAppInfo = z.object({
   span: GridSpan.optional(),
   icon: AddonIcon.optional(),
   off: z.boolean().optional(),
+  usedIn: z.array(z.string()).optional(),
   root: z.boolean().optional(),
   uses: AppUses.optional(),
   busy: z.string().optional(),

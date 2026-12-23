@@ -2,7 +2,7 @@ import { storePermissionBook } from './app-permission-book.js'
 import { storeRunLedger } from './app-run-ledger.js'
 import { ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
-import { readAppOff } from './app-access.js'
+import { UsedIn } from '../addons/used-in/used-in.test-helpers.js'
 import type { Host } from '../wire-host.js'
 import { plantAttachApp, type PlantKit } from './session-apps.test-helpers.js'
 import { LinkedApps } from './linked-apps.js'
@@ -11,13 +11,14 @@ import { cleanups, folder } from '../links/links-world.test-helpers.js'
 export function hostApps(store: Store, mgr: Host) {
   const dataRoot = folder()
   const logs = folder()
+  const usedIn = new UsedIn(store.settings)
   const rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
     runs: storeRunLedger(store),
     permissions: storePermissionBook(store),
-    off: (ref) => readAppOff(store.settings, ref),
+    usedIn,
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -28,6 +29,7 @@ export function hostApps(store: Store, mgr: Host) {
   const gates = new Map<string, { open(): void }>()
   return {
     rt,
+    usedIn,
     linked,
     projectName,
     plant(kit: PlantKit, projectId: string, id: string, o: { root?: boolean } = {}) {

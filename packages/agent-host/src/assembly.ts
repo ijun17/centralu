@@ -153,6 +153,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       sleeper: mgr.sleeper,
       commands: host.commandRuns,
       externalApps: apps.externalApps,
+      usedIn: apps.usedIn,
       views: apps.views,
       inlineViews: apps.inlineViews,
       machines: links,

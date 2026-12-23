@@ -5,7 +5,7 @@ import { namedApp } from './session-apps.js'
 import type { HostApps } from './port.js'
 
 export { proposedMcpServerNameError } from './contract.js'
-export { AppAccess, readAppOff } from './app-access.js'
+export { AppAccess } from './app-access.js'
 export { gitStatusForApp } from './app-sessions.js'
 export { appsBackNotice, appsBackOn, appsPeers, appsReverse, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
 export { BROKER_TOOLS } from './external/broker.js'
