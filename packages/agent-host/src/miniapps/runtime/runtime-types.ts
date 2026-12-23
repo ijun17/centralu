@@ -71,6 +71,6 @@ export type RuntimeDeps = {
   runs?: RunLedger
   emitRunsChanged?: (ref: MiniappRef) => void
   handover?: HandoverOptions
-  usedIn?: Pick<UsedIn, 'projectsOf' | 'forgetProject' | 'onChanged'>
+  usedIn?: Pick<UsedIn, 'projectsOf' | 'isOff' | 'forgetProject' | 'onChanged'>
   adoptedProjectOf?: (appId: string) => string | undefined
 }

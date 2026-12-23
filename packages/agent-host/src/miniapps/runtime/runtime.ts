@@ -505,7 +505,7 @@ export class Miniapps {
   }
 
   private isOff(e: MiniappEntry): boolean {
-    return this.deps.usedIn?.projectsOf(miniappOf(e)).length === 0
+    return this.deps.usedIn?.isOff(miniappOf(e)) === true
   }
 
   private status(e: MiniappEntry): MiniappInfo['status'] {

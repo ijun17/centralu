@@ -179,8 +179,8 @@ MCP server. A person uses it through its screen, and agents call the same tools.
   mini app tool that has a screen, the screen opens under that call's card in the conversation.
 - Which sessions call which mini apps: a project's sessions call that project's mini apps; the Assistant, and
   the sessions of a trusted project, also call other trusted projects' root mini apps, found with miniapp find.
-- "Used in", under a mini app in Settings → Mini apps, lists the projects it reads and pushes into, at first its own. An
-  empty list turns the mini app off, its tools too.
+- "Used in", under a mini app in Settings → Mini apps, lists the projects it reads and pushes into, at first its own. With an
+  empty list its screen and tools still work; the "Runs on this computer" switch beside it turns the mini app off.
 - Settings → Mini apps lists every mini app with its status and, when something is wrong, why.`
 }
 

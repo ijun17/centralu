@@ -49,7 +49,7 @@ describe('the projects a mini app is used in', () => {
     list.write({ ...inner, root: true }, ['p2'])
     expect(list.projectsOf(inner)).toEqual(['p1'])
     list.write(inner, [])
-    expect(list.projectsOf(inner)).toEqual([])
+    expect([list.projectsOf(inner), list.isOff(inner)]).toEqual([[], false])
   })
 
   it('tells what was added and what was removed, and nothing when nothing changed', () => {
@@ -68,32 +68,48 @@ describe('the projects a mini app is used in', () => {
   })
 })
 
-describe('the off switch of older windows', () => {
-  it('empties the list, and on again gives back its own project', () => {
+describe('off and an empty list are two things (#3018)', () => {
+  it('off is used in no project and keeps the list, which on again gives back', () => {
     list.write(root, ['p1', 'p2'])
     list.setOff(root, true)
-    expect(list.projectsOf(root)).toEqual([])
+    expect([list.isOff(root), list.projectsOf(root), list.isOnFor(root, 'p1')]).toEqual([true, ['p1', 'p2'], false])
     list.setOff(root, false)
-    expect(list.projectsOf(root)).toEqual(['p1'])
+    expect([list.isOff(root), list.projectsOf(root), list.isOnFor(root, 'p2')]).toEqual([false, ['p1', 'p2'], true])
   })
 
-  it('leaves the list alone when it is on already', () => {
-    list.write(root, ['p2'])
-    list.setOff(root, false)
-    expect(list.projectsOf(root)).toEqual(['p2'])
-  })
-
-  it.each([['1', []], ['true', ['p1']], ['', ['p1']]] as const)('reads what an earlier build stored as %j', (value, projects) => {
-    store.settings.setAppSetting('app_off:p1/memory', value)
-    expect(list.projectsOf(root)).toEqual(projects)
-  })
-
-  it('stores an empty list where an earlier build reads it', () => {
-    list.write(root, ['p2'])
+  it('an empty list is not off, and a list changed while off stays off', () => {
     list.write(root, [])
-    expect(stored()).toEqual(['app_off:p1/memory'])
+    expect([list.isOff(root), list.projectsOf(root)]).toEqual([false, []])
+    list.setOff(root, true)
     list.write(root, ['p2'])
+    expect([list.isOff(root), list.isOnFor(root, 'p2')]).toEqual([true, false])
+  })
+
+  it('tells of the switch as of the projects it takes away and gives back, also when there are none', () => {
+    list.setOff(root, true)
+    list.setOff(root, true)
+    list.write(root, ['p2'])
+    list.setOff(root, false)
+    list.write(root, [])
+    list.setOff(root, true)
+    expect(changes).toEqual([
+      { miniapp: root, added: [], removed: ['p1'] },
+      { miniapp: root, added: [], removed: [] },
+      { miniapp: root, added: ['p2'], removed: [] },
+      { miniapp: root, added: [], removed: ['p2'] },
+      { miniapp: root, added: [], removed: [] },
+    ])
+  })
+
+  it.each([['1', true], ['true', false], ['', false]] as const)('reads what an earlier build stored as %j', (value, off) => {
+    store.settings.setAppSetting('app_off:p1/memory', value)
+    expect([list.isOff(root), list.projectsOf(root)]).toEqual([off, ['p1']])
+  })
+
+  it('stores an empty list as a list, which an earlier build reads as no project, so as off', () => {
+    list.write(root, [])
     expect(stored()).toEqual(['used_in:p1/memory'])
+    expect(store.settings.appSetting('used_in:p1/memory')).toBe('[]')
   })
 })
 
@@ -102,10 +118,16 @@ describe('a deleted project', () => {
     const other: MiniappIdent = { projectId: 'p2', appId: 'board', root: true }
     list.write(root, ['p1', 'p2'])
     list.write(other, ['p1'])
-    list.write({ projectId: 'p2', appId: 'gone' }, [])
+    list.setOff({ projectId: 'p2', appId: 'gone' }, true)
     list.forgetProject('p2')
     expect(list.projectsOf(root)).toEqual(['p1'])
     expect(stored()).toEqual([])
+  })
+
+  it('that was the only one on a list leaves the mini app on, with an empty list', () => {
+    list.write(root, ['p2'])
+    list.forgetProject('p2')
+    expect([list.projectsOf(root), list.isOff(root)]).toEqual([[], false])
   })
 
   it('that an earlier build deleted leaves every list at the next start', () => {

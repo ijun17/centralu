@@ -4,4 +4,4 @@ export const refusedText = (miniapp: string, reason: string): string => `the min
 
 export const missedText = (miniapp: string): string => `The mini app "${miniapp}" did not answer in time, so it was not asked.`
 
-export const offText = (miniapp: string): string => `the mini app "${miniapp}" is off; what it added at your start no longer applies.`
+export const offText = (miniapp: string): string => `the mini app "${miniapp}" no longer adds to this project; what it added at your start no longer applies.`

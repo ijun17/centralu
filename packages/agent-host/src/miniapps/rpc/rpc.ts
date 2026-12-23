@@ -38,7 +38,7 @@ function listOf(ref: { projectId: string | null; appId: string }, { externalApps
   return { miniapp, list: requireService(usedIn, NO_EXTERNAL_APPS) }
 }
 
-const turnsOn = (params: unknown): boolean => {
+const namesAProject = (params: unknown): boolean => {
   const { projects } = asObj(params)
   return !Array.isArray(projects) || projects.length > 0
 }
@@ -241,7 +241,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
     handler: async (p, host, ctx) => ack(await miniappsHub(host, ctx).notice(p)),
   }),
   declare('miniapps.setUsedIn', {
-    rights: { asks: turnsOn, when: 'the list names a project' },
+    rights: { asks: namesAProject, when: 'the list names a project' },
     route: project(undefined, (p, q) => ({ ...p, projects: Array.isArray(p.projects) ? p.projects.map((id: unknown) => q.strip(id, 'The project')) : p.projects })),
     handler: async ({ miniappId, projectId, projects }, ctx) => {
       const { miniapp, list } = listOf({ appId: miniappId, projectId }, ctx)

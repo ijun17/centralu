@@ -84,7 +84,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     changed files of the project this mini app is in, and is refused while that project is not on the list.
 13. **Reading and watching Centralu's resources**: anywhere (a timer included),
     `await centralu.read(uri)` returns JSON. It covers the projects this mini app is used in (its
-    "Used in" list) and nothing else; there is nothing to declare. Three resources:
+    "Used in" list) and nothing else, so nothing while that list is empty; there is nothing to declare. Three resources:
     - `centralu://sessions`: `{ sessions }`, one row per session, the same rows as `sessions.list`, archived
       ones left out. Among the fields: `askedBy` (the session that started it; null when
       that one is in a project this mini app is not used in), `level`, `look` (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),

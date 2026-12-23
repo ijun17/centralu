@@ -170,7 +170,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 12. **A project's sessions call its mini apps, and a root mini app is called from everywhere.** A notice goes to an address the
     calling session gave, so it belongs to calling. Guard: `miniapps/rules/reach.test.ts`.
 13. **Trust lets a mini app run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
-    list is off, tools included. Guard: `miniapps/used-in/used-in.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
+    list only closes that door; its switch turns the mini app off. Guard: `miniapps/used-in/used-in.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
 14. **A hook fails open.** A mini app that is late, broken or gone is gone on without, also when it would have refused a
     start; a refusal counts only for a start an agent asked for. Only the host calls a hook tool, and what comes back
     is cut and labeled as information. Guard: `miniapps/hooks/fire.test.ts`, `sessions/miniapp-hooks-host.test.ts`.

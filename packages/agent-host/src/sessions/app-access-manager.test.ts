@@ -165,6 +165,24 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
   })
 })
 
+describe('a mini app whose "Used in" list is empty (#3018)', () => {
+  it('keeps its process and answers tool calls from its own project and from another, until it is turned off', async () => {
+    const own = await create(beta, 'claude')
+    const other = await create(alpha, 'codex')
+    expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
+    await rpc('miniapps.setUsedIn', { miniappId: 'board', projectId: beta, projects: [] })
+    const board = () => rt.list().find((a) => a.appId === 'board')
+    expect(board()).toMatchObject({ status: 'running', usedIn: [] })
+    expect(board()?.off).toBeUndefined()
+    expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
+    await attach(other.id, 'beta/board')
+    expect((await call(other.id, 'board', 'peek')).isError).toBe(false)
+    await rpc('apps.setOff', { appId: 'board', projectId: beta, off: true })
+    await eventually(() => board()?.status === 'stopped')
+    expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
+  })
+})
+
 describe('reaching an app from a session (app find, app call)', () => {
   it.each(['claude', 'codex'] as const)("%s: another project's root app is the session's at once through the app tool, with no card and nothing restarted", async (cli) => {
     const adapter = cli === 'claude' ? claude : codex

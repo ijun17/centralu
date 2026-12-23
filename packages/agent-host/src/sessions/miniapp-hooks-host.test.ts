@@ -28,7 +28,7 @@ const asked = (id: string) => w.records(id).flatMap((r) => (r.given ? [r.given] 
 const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
 const handle = (id: string) => w.claude.handles.get(id)!
 const turnRuns = (id: string) => handle(id).emit({ type: 'state_change', sessionId: id, state: 'working' })
-const OWN_OFF = '[Centralu] Notice: the mini app "Own" is off; what it added at your start no longer applies.'
+const OWN_OFF = '[Centralu] Notice: the mini app "Own" no longer adds to this project; what it added at your start no longer applies.'
 const own = async () => {
   const { id } = await trustedProject(w.rpc, `${w.root}/own`)
   w.rt.refresh()
@@ -111,7 +111,7 @@ describe('a mini app with hooks, in a host', () => {
     const s = await start()
     w.usedIn.write({ projectId: w.projectId, appId: 'memory' }, [])
     await send(s.id, 'hello')
-    expect(handle(s.id).sent).toEqual(['[Centralu] Notice: the mini app "Memory" is off; what it added at your start no longer applies.\n\nhello'])
+    expect(handle(s.id).sent).toEqual(['[Centralu] Notice: the mini app "Memory" no longer adds to this project; what it added at your start no longer applies.\n\nhello'])
     expect(asked('memory')).toHaveLength(1)
   })
 

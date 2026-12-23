@@ -120,7 +120,8 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
       )}
       <SecretsLine app={app} />
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">
-        {app.info.root && app.info.usedIn ? <UsedInLine app={app} usedIn={app.info.usedIn} /> : <RunsHereLine app={app} />}
+        <RunsHereLine app={app} />
+        {app.info.root && app.info.usedIn && <UsedInLine app={app} usedIn={app.info.usedIn} />}
         <GridSpanLine app={app} />
       </div>
     </li>

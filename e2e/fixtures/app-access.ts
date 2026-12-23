@@ -52,7 +52,7 @@ async function newSession(page: Page, project: string): Promise<string> {
 }
 
 export function appAccessTests(): void {
-  test('a mini app for every project shows the projects it is used in as chips: one leaves with a click, another comes from the menu, and none is off (#2868)', async ({ page }) => {
+  test('a mini app for every project shows the projects it is used in as chips: one leaves with a click, another comes from the menu, and with none it still runs until its switch is turned off (#2868, #3018)', async ({ page }) => {
     await openMock(page)
     const memory = await addProject(page, '/tmp/memory')
     const shop = await addProject(page, '/tmp/shop')
@@ -64,7 +64,8 @@ export function appAccessTests(): void {
     const chip = (id: string) => row.getByTestId(`external-app-used-in-${id}`)
     await expect(chip(memory)).toHaveText('memory')
     await expect(chip(shop)).toHaveCount(0)
-    await expect(row.getByTestId('external-app-runs-here')).toHaveCount(0)
+    const runs = row.getByTestId('external-app-runs-here').getByRole('checkbox')
+    await expect(runs).toBeChecked()
 
     await row.getByTestId('external-app-used-in-add').click()
     await page.getByTestId(`external-app-used-in-add-${shop}`).click()
@@ -76,7 +77,14 @@ export function appAccessTests(): void {
     await expect(row.getByTestId('external-app-status')).not.toHaveText('Off')
     await chip(shop).click()
     await expect(row.getByTestId('external-app-used-in')).toContainText('no project')
+    await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
+    await expect(runs).toBeChecked()
+
+    await row.getByTestId('external-app-used-in-add').click()
+    await page.getByTestId(`external-app-used-in-add-${memory}`).click()
+    await runs.uncheck()
     await expect(row.getByTestId('external-app-status')).toHaveText('Off')
+    await expect(chip(memory)).toHaveText('memory')
   })
 
   test('a project app runs on this computer until its switch in Settings → Mini apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
