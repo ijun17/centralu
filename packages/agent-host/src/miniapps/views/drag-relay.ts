@@ -1,7 +1,5 @@
-import { APP_DRAG_NOTIFICATION, APP_DRAG_TEXT_MAX, INTERNAL_DRAG_MIME, markPictureDrag } from '@cc/protocol'
-
-export const MARK_DRAGS = `${markPictureDrag.toString()}
-  window.addEventListener('dragstart', function (e) { ${markPictureDrag.name}(e, '${INTERNAL_DRAG_MIME}') }, true)`
+import { APP_DRAG_NOTIFICATION, APP_DRAG_TEXT_MAX } from '@cc/protocol'
+import { MARK_DRAGS } from '../../transport/mark-drags.js'
 
 export const DRAG_RELAY_SCRIPT = `(function () {
   'use strict'

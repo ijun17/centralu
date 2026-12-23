@@ -1,5 +1,5 @@
 import { REPORT_POST, REPORT_PREVIEW } from '@cc/protocol'
-import { MARK_DRAGS } from '../drag-relay.js'
+import { MARK_DRAGS } from '../transport/mark-drags.js'
 
 const POST = `function post(m) { try { window.parent.postMessage({ ${REPORT_POST}: m }, '*') } catch (e) {} }`
 

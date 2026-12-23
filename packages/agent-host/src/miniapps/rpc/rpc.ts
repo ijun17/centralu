@@ -14,7 +14,6 @@ import type { Miniapps } from '../runtime/runtime.js'
 import type { ViewHost } from '../views/view-host.js'
 import type { InlineViews } from '../views/inline-views.js'
 import type { MiniappSessions } from '../reach/miniapp-sessions.js'
-import type { Reports } from '../views/reports/reports.js'
 import type { SessionAppWiring, TurnInputs } from '../../sessions/port.js'
 import type { SessionProjects } from '../../projects/port.js'
 
@@ -29,11 +28,9 @@ type MiniappsContext = {
   inlineViews?: InlineViews
   hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
   appsAcross?: MiniappsAcrossDoor
-  reports?: Reports
 }
 
 const NO_VIEWS = 'Mini app views are unavailable'
-const reportsOf = ({ reports }: MiniappsContext) => requireService(reports, 'Reports are unavailable')
 
 function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: MiniappsContext): { miniapp: MiniappIdent; list: UsedIn } {
   const miniapp = requireService(externalApps, NO_EXTERNAL_APPS).list().find((a) => sameApp(a, ref))
@@ -243,13 +240,6 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
     route: HUB,
     handler: async (p, host, ctx) => ack(await miniappsHub(host, ctx).notice(p)),
   }),
-  declare('reports.list', { rights: 'everyday', route: MERGE, handler: async (_p, c) => reportsOf(c).list() }),
-  declare('reports.resolve', { rights: 'everyday', route: session((r, q) => q.report(r)), handler: async (p, c) => reportsOf(c).resolve(p.sessionId, p.path) }),
-  declare('reports.frame', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).frameOn(p.machine, p.id, p.hostOrigin, p.capture) }),
-  declare('reports.document', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).documentHtml(p.id) }),
-  declare('reports.preview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).preview(p.id) }),
-  declare('reports.savePreview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).savePreview(p.id, p.modifiedAt, p.png) }),
-  declare('reports.folder', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).folder(p.id) }),
   declare('miniapps.setUsedIn', {
     rights: { asks: turnsOn, when: 'the list names a project' },
     route: project(undefined, (p, q) => ({ ...p, projects: Array.isArray(p.projects) ? p.projects.map((id: unknown) => q.strip(id, 'The project')) : p.projects })),

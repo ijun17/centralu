@@ -16,7 +16,8 @@ import type {
   InlineViews,
   ViewHost,
 } from '../miniapps/port.js'
-import type { MiniappsAcrossDoor, HostMiniapps, Reports } from '../miniapps/port.js'
+import type { MiniappsAcrossDoor, HostMiniapps } from '../miniapps/port.js'
+import type { Reports } from '../reports/port.js'
 import type { UsedIn } from '../miniapps/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'

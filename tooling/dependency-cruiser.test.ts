@@ -144,7 +144,7 @@ describe('remote-through-link-port', () => {
 
   it('refuses sessions/remote a links file past the port, and lets it take the port and the routes', async () => {
     expect(await remoteFindings(['src/links/router.ts'])).toEqual(['error src/sessions/remote/probe.ts -> src/links/router.ts'])
-    expect(await remoteFindings(['src/links/link-port.ts', 'src/links/routes.ts'])).toEqual([])
+    expect(await remoteFindings(['src/links/link-port.ts', 'src/links/routes.ts', 'src/rpc/declare.ts'])).toEqual([])
   })
 })
 

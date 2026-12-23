@@ -7,7 +7,7 @@ export const MODULES = [
   { id: 'base/os', base: true, open: true, home: 'src/os/', files: ['src/dev-services/attachments.ts', 'src/dev-services/entry-sizes.ts', 'src/dev-services/exec-error.ts', 'src/dev-services/file-search.ts', 'src/dev-services/fs.ts', 'src/dev-services/git-attrib.ts', 'src/dev-services/git-exec.ts', 'src/dev-services/git-worktree.ts', 'src/dev-services/git-write.ts', 'src/dev-services/git.ts', 'src/dev-services/grouped-child.ts', 'src/dev-services/image-bytes.ts', 'src/dev-services/link-walk.ts', 'src/dev-services/path-guard.ts', 'src/dev-services/proc-table.ts', 'src/dev-services/watch.ts', 'src/os.ts'] },
   { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
   { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/memory-probe.ts', 'src/timing.ts'] },
-  { id: 'base/link', base: true, open: true, home: 'src/links/' },
+  { id: 'base/link', base: true, open: true, home: 'src/links/', files: ['src/rpc/declare.ts'] },
   { id: 'sessions', home: 'src/sessions/', testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/manager.test-helpers.ts', 'src/sessions/other-modules.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
   { id: 'sessions/context', home: 'src/sessions/context/' },
   { id: 'sessions/archive', home: 'src/sessions/archive/' },
@@ -24,17 +24,18 @@ export const MODULES = [
   { id: 'miniapps/hooks', home: 'src/miniapps/hooks/' },
   { id: 'miniapps/used-in', home: 'src/miniapps/used-in/', testDoor: ['src/miniapps/used-in/used-in.test-helpers.ts'] },
   { id: 'miniapps/resources', home: 'src/miniapps/resources/' },
+  { id: 'reports', home: 'src/reports/' },
   { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
   { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
   { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
   { id: 'usage', home: 'src/usage/', testDoor: ['src/usage/usage.test-helpers.ts'] },
   { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
-  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
+  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
 ]
 
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'miniapps/main', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'machines', 'preferences', 'updates', 'usage', 'terminal']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'miniapps/main', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'reports', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
 export const MINIAPP_RUNTIME = ['rules', 'found', 'process', 'runtime', 'broker'].map((f) => `${HOST}src/miniapps/${f}/`)
 export const MINIAPP_CONTRACT = `${HOST}src/miniapps/rules/contract`

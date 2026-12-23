@@ -93,10 +93,10 @@ function remoteThroughLinkPort(map, files) {
   const of = (id) => files.filter((f) => map.moduleOf(f) === id)
   return {
     name: 'remote-through-link-port',
-    comment: 'sessions/remote takes the links through links/link-port.ts only.',
+    comment: 'sessions/remote takes the links through links/link-port.ts, and declares its methods with a route.',
     severity: 'error',
     from: { path: exactly(of('sessions/remote')), pathNot: TEST },
-    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`]) },
+    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`, `${HOST}src/rpc/declare.ts`]) },
   }
 }
 

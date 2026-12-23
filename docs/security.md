@@ -158,7 +158,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.
 8. **A report is shown as an opaque view with nothing declared.** It is named by its folder, reads no network, and only
-   the person or the Assistant deletes it. Guard: `miniapps/views/reports/reports.test.ts`.
+   the person or the Assistant deletes it. Guard: `reports/reports.test.ts`.
 9. **Nothing sends a mini app's error bundles to an agent by itself**: an agent could break and fix a mini app in a loop
    behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
@@ -183,7 +183,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: `dev-services/path-guard.test.ts`, `dev-services/path-guard-share.test.ts`,
    `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
 2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
-   `sessions/message-image.test.ts`, `miniapps/views/reports/reports.test.ts`.
+   `sessions/message-image.test.ts`, `reports/reports.test.ts`.
    `messages.image` also reads the files the person attached: only those in the named session's own attachments folder,
    by their name there, and for an archived session until it is deleted from the archive. Guard:
    `sessions/message-image-rpc.test.ts`.

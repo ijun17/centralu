@@ -10,6 +10,7 @@ import { createStopGate } from './lifecycle/stop-gate.js'
 import { hubSelfId } from './links/self-id.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import type { HostTerminal } from './terminal/index.js'
+import { wire as wireReports } from './reports/index.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
@@ -63,7 +64,8 @@ export function assemble(deps: AssembleDeps) {
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
   wireMiniapps(mgr, apps, late)
-  const reports = mgr.appsModule.reports({
+  const reports = wireReports({
+    page: mgr.appsModule.opaquePage,
     dataRoot: deps.dataRoot,
     links: store.reportLinks,
     liveSession: (id) => mgr.record.projectOf(id) !== null,

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Store } from '../../../dev-services/store.js'
-import { memoryOs, type MemoryOs } from '../../../os/memory.js'
-import type { OsFamily } from '../../../os/rules.js'
+import { Store } from '../dev-services/store.js'
+import { memoryOs, type MemoryOs } from '../os/memory.js'
+import type { OsFamily } from '../os/rules.js'
 import { REPORT_MAX_BYTES, reportTitle } from './report-files.js'
-import { DECLARATIONS } from '../../rpc/rpc.js'
+import { DECLARATIONS } from './rpc.js'
 import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
@@ -184,7 +184,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     write(r, '2026-12-15-plan', '<p>here</p>')
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
     const frame = DECLARATIONS.find((d) => d.method === 'reports.frame')!
-    const ask = (params: object) => frame.handler(params as never, { reports: r.reports } as never)
+    const ask = (params: object) => frame.handler(params as never, { reports: r.reports })
     expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN, machine: 'm1' })).toMatchObject({ url: expect.stringContaining('&machine=m1') })
     expect(r.linkedAsked).toHaveLength(1)
     expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN })).toMatchObject({ url: expect.not.stringContaining('machine') })

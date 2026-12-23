@@ -11,6 +11,7 @@ import { DECLARATIONS as sessions } from './sessions/index.js'
 import { DECLARATIONS as projects } from './projects/index.js'
 import { DECLARATIONS as mail } from './mail/index.js'
 import { DECLARATIONS as apps } from './miniapps/index.js'
+import { DECLARATIONS as reports } from './reports/index.js'
 import { DECLARATIONS as machines } from './machines/index.js'
 import { DECLARATIONS as preferences } from './preferences/index.js'
 import { DECLARATIONS as updates } from './updates/index.js'
@@ -25,6 +26,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
   ...projects,
   ...mail,
   ...apps,
+  ...reports,
   ...machines,
   ...preferences,
   ...updates,

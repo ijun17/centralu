@@ -23,6 +23,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | miniapps/main | 1 |
 | assembly | preferences | 1 |
 | assembly | projects | 1 |
+| assembly | reports | 1 |
 | assembly | sessions | 2 |
 | assembly | terminal | 2 |
 | assembly | updates | 1 |
@@ -44,7 +45,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/link | base/lifecycle | 3 |
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |
-| base/link | base/transport | 2 |
+| base/link | base/transport | 4 |
 | base/os | base/agents | 2 |
 | base/os | base/kernel | 8 |
 | base/os | base/lifecycle | 6 |
@@ -54,7 +55,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/transport | base/lifecycle | 4 |
 | machines | base/kernel | 11 |
 | machines | base/lifecycle | 5 |
-| machines | base/link | 36 |
+| machines | base/link | 37 |
 | machines | base/os | 2 |
 | machines | base/store | 1 |
 | machines | base/transport | 2 |
@@ -63,10 +64,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | preferences | 2 |
 | machines | sessions | 2 |
 | machines | sessions/remote | 1 |
-| machines | window | 1 |
 | mail | base/agents | 3 |
 | mail | base/kernel | 38 |
-| mail | base/link | 7 |
+| mail | base/link | 8 |
 | mail | base/store | 20 |
 | mail | base/transport | 1 |
 | mail | miniapps/main | 2 |
@@ -74,7 +74,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions | 2 |
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
-| mail | window | 1 |
 | mcp | base/agents | 22 |
 | mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 5 |
@@ -97,12 +96,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/main | 1 |
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
-| miniapps/main | base/agents | 10 |
-| miniapps/main | base/kernel | 37 |
+| miniapps/main | base/agents | 9 |
+| miniapps/main | base/kernel | 35 |
 | miniapps/main | base/lifecycle | 10 |
-| miniapps/main | base/link | 18 |
-| miniapps/main | base/os | 26 |
-| miniapps/main | base/store | 7 |
+| miniapps/main | base/link | 17 |
+| miniapps/main | base/os | 21 |
+| miniapps/main | base/store | 6 |
 | miniapps/main | base/transport | 6 |
 | miniapps/main | mail | 3 |
 | miniapps/main | miniapps/resources | 7 |
@@ -110,22 +109,22 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/main | projects | 5 |
 | miniapps/main | projects/workspace | 2 |
 | miniapps/main | sessions | 2 |
-| miniapps/main | window | 2 |
+| miniapps/main | window | 1 |
 | miniapps/resources | miniapps/used-in | 2 |
 | miniapps/used-in | base/kernel | 2 |
 | miniapps/used-in | base/store | 1 |
 | preferences | base/agents | 1 |
 | preferences | base/kernel | 6 |
-| preferences | base/link | 2 |
+| preferences | base/link | 3 |
 | preferences | base/os | 2 |
 | preferences | base/store | 1 |
 | preferences | base/transport | 1 |
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
-| preferences | window | 2 |
+| preferences | window | 1 |
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 3 |
-| projects | base/link | 1 |
+| projects | base/link | 2 |
 | projects | base/os | 20 |
 | projects | base/store | 1 |
 | projects | miniapps/main | 1 |
@@ -133,18 +132,23 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | sessions | 4 |
 | projects | sessions/cards | 1 |
 | projects | terminal | 1 |
-| projects | window | 3 |
+| projects | window | 2 |
 | projects/workspace | base/agents | 1 |
 | projects/workspace | base/kernel | 2 |
-| projects/workspace | base/link | 1 |
+| projects/workspace | base/link | 2 |
 | projects/workspace | base/os | 10 |
 | projects/workspace | base/store | 1 |
 | projects/workspace | projects | 1 |
-| projects/workspace | window | 1 |
+| reports | base/agents | 1 |
+| reports | base/kernel | 3 |
+| reports | base/link | 4 |
+| reports | base/os | 5 |
+| reports | base/store | 1 |
+| reports | base/transport | 2 |
 | sessions | base/agents | 27 |
 | sessions | base/kernel | 40 |
 | sessions | base/lifecycle | 19 |
-| sessions | base/link | 4 |
+| sessions | base/link | 5 |
 | sessions | base/os | 13 |
 | sessions | base/store | 4 |
 | sessions | base/transport | 4 |
@@ -163,89 +167,80 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/worktree | 7 |
 | sessions | updates | 4 |
 | sessions | usage | 1 |
-| sessions | window | 3 |
+| sessions | window | 2 |
 | sessions/archive | base/kernel | 11 |
 | sessions/archive | base/lifecycle | 1 |
-| sessions/archive | base/link | 1 |
+| sessions/archive | base/link | 2 |
 | sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 1 |
 | sessions/archive | miniapps/main | 1 |
 | sessions/archive | sessions | 20 |
-| sessions/archive | window | 5 |
+| sessions/archive | window | 4 |
 | sessions/assistant | base/agents | 1 |
 | sessions/assistant | base/kernel | 3 |
 | sessions/assistant | base/lifecycle | 1 |
-| sessions/assistant | base/link | 1 |
+| sessions/assistant | base/link | 2 |
 | sessions/assistant | base/store | 1 |
 | sessions/assistant | mcp | 2 |
 | sessions/assistant | miniapps/main | 1 |
 | sessions/assistant | sessions | 14 |
-| sessions/assistant | window | 1 |
 | sessions/cards | base/kernel | 2 |
 | sessions/cards | base/lifecycle | 1 |
-| sessions/cards | base/link | 1 |
+| sessions/cards | base/link | 2 |
 | sessions/cards | sessions | 6 |
-| sessions/cards | window | 1 |
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
 | sessions/children | sessions | 21 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
-| sessions/context | base/link | 1 |
+| sessions/context | base/link | 2 |
 | sessions/context | base/store | 1 |
 | sessions/context | sessions | 9 |
-| sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
 | sessions/handoff | base/lifecycle | 3 |
-| sessions/handoff | base/link | 1 |
+| sessions/handoff | base/link | 2 |
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 24 |
-| sessions/handoff | window | 1 |
 | sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |
-| sessions/remote | base/link | 3 |
+| sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
 | sessions/remote | sessions | 31 |
-| sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
-| sessions/worktree | base/link | 1 |
+| sessions/worktree | base/link | 2 |
 | sessions/worktree | base/os | 9 |
 | sessions/worktree | sessions | 10 |
-| sessions/worktree | window | 1 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
-| terminal | base/link | 1 |
+| terminal | base/link | 2 |
 | terminal | base/os | 14 |
 | terminal | projects | 1 |
 | terminal | updates | 2 |
-| terminal | window | 1 |
 | updates | base/agents | 6 |
 | updates | base/kernel | 11 |
 | updates | base/lifecycle | 8 |
-| updates | base/link | 1 |
+| updates | base/link | 2 |
 | updates | base/os | 13 |
 | updates | base/store | 2 |
 | updates | base/transport | 1 |
 | updates | machines | 1 |
 | updates | sessions | 1 |
 | updates | sessions/cards | 1 |
-| updates | window | 1 |
 | usage | base/agents | 3 |
 | usage | base/kernel | 5 |
-| usage | base/link | 1 |
+| usage | base/link | 2 |
 | usage | base/store | 4 |
 | usage | sessions | 1 |
-| usage | window | 1 |
 | window | base/agents | 6 |
 | window | base/kernel | 8 |
 | window | base/lifecycle | 9 |
-| window | base/link | 7 |
+| window | base/link | 10 |
 | window | base/os | 1 |
 | window | base/store | 1 |
-| window | base/transport | 11 |
+| window | base/transport | 9 |
 | window | machines | 2 |
 | window | mail | 2 |
 | window | mcp | 1 |
@@ -253,6 +248,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | miniapps/used-in | 1 |
 | window | preferences | 3 |
 | window | projects | 2 |
+| window | reports | 2 |
 | window | sessions | 4 |
 | window | sessions/archive | 1 |
 | window | sessions/cards | 1 |
@@ -273,35 +269,27 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
-| module-front-door | machines | window | 1 |
 | module-front-door | mail | mcp | 2 |
-| module-front-door | mail | window | 1 |
 | module-front-door | miniapps/main | assembly | 1 |
 | module-front-door | miniapps/main | mcp | 4 |
-| module-front-door | miniapps/main | window | 6 |
+| module-front-door | miniapps/main | window | 5 |
 | module-front-door | preferences | mcp | 1 |
-| module-front-door | preferences | window | 3 |
+| module-front-door | preferences | window | 2 |
 | module-front-door | projects | mcp | 1 |
-| module-front-door | projects | window | 3 |
-| module-front-door | projects/workspace | window | 1 |
+| module-front-door | projects | window | 2 |
 | module-front-door | sessions | mcp | 24 |
-| module-front-door | sessions | window | 53 |
-| module-front-door | sessions/archive | window | 5 |
+| module-front-door | sessions | window | 52 |
+| module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
-| module-front-door | sessions/assistant | window | 2 |
-| module-front-door | sessions/cards | window | 1 |
+| module-front-door | sessions/assistant | window | 1 |
 | module-front-door | sessions/context | mcp | 2 |
-| module-front-door | sessions/context | window | 2 |
+| module-front-door | sessions/context | window | 1 |
 | module-front-door | sessions/handoff | mcp | 1 |
-| module-front-door | sessions/handoff | window | 1 |
 | module-front-door | sessions/remote | mcp | 7 |
-| module-front-door | sessions/remote | window | 1 |
 | module-front-door | sessions/worktree | mcp | 3 |
-| module-front-door | sessions/worktree | window | 2 |
-| module-front-door | terminal | window | 2 |
-| module-front-door | updates | window | 1 |
+| module-front-door | sessions/worktree | window | 1 |
+| module-front-door | terminal | window | 1 |
 | module-front-door | usage | mcp | 1 |
-| module-front-door | usage | window | 1 |
 | module-front-door | window | mcp | 3 |
 
 ## Cycles
@@ -336,7 +324,6 @@ other's port is no cycle.
 | machines | preferences port | 2 |
 | machines | sessions | 1 |
 | machines | sessions port | 2 |
-| machines | window | 1 |
 | machines port | machines | 4 |
 | mail | mail port | 18 |
 | mail | miniapps/main port | 2 |
@@ -344,7 +331,6 @@ other's port is no cycle.
 | mail | sessions port | 2 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
-| mail | window | 1 |
 | mail port | mail | 16 |
 | mcp | machines port | 2 |
 | mcp | mail port | 8 |
@@ -364,8 +350,8 @@ other's port is no cycle.
 | miniapps/main | projects port | 5 |
 | miniapps/main | projects/workspace port | 2 |
 | miniapps/main | sessions port | 2 |
-| miniapps/main | window | 2 |
-| miniapps/main port | miniapps/main | 26 |
+| miniapps/main | window | 1 |
+| miniapps/main port | miniapps/main | 25 |
 | miniapps/resources | miniapps/resources port | 3 |
 | miniapps/resources port | miniapps/resources | 5 |
 | miniapps/used-in | miniapps/used-in port | 2 |
@@ -373,7 +359,7 @@ other's port is no cycle.
 | preferences | machines port | 1 |
 | preferences | preferences port | 1 |
 | preferences | sessions port | 1 |
-| preferences | window | 2 |
+| preferences | window | 1 |
 | preferences port | preferences | 5 |
 | projects | miniapps/main port | 1 |
 | projects | projects port | 3 |
@@ -381,10 +367,12 @@ other's port is no cycle.
 | projects | sessions | 1 |
 | projects | sessions port | 4 |
 | projects | terminal | 1 |
-| projects | window | 4 |
+| projects | window | 2 |
 | projects port | projects | 9 |
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
+| reports | reports port | 1 |
+| reports port | reports | 1 |
 | sessions | mail port | 4 |
 | sessions | mcp | 2 |
 | sessions | miniapps/main port | 6 |
@@ -402,7 +390,7 @@ other's port is no cycle.
 | sessions | sessions/worktree port | 6 |
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
-| sessions | window | 13 |
+| sessions | window | 5 |
 | sessions port | sessions | 24 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
@@ -416,17 +404,14 @@ other's port is no cycle.
 | terminal | projects port | 1 |
 | terminal | terminal port | 1 |
 | terminal | updates port | 2 |
-| terminal | window | 1 |
 | terminal port | terminal | 5 |
 | updates | machines port | 1 |
 | updates | sessions | 1 |
 | updates | sessions port | 1 |
 | updates | updates port | 1 |
-| updates | window | 1 |
 | updates port | updates | 8 |
 | usage | sessions port | 1 |
 | usage | usage port | 2 |
-| usage | window | 1 |
 | usage port | usage | 3 |
 | window | machines | 1 |
 | window | machines port | 1 |
