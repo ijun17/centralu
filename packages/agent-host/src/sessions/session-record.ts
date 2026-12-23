@@ -26,7 +26,7 @@ import {
   stripFileLocation,
   writtenForms,
 } from './message-image.js'
-import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import { readAttachment, saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
@@ -287,7 +287,7 @@ export class SessionRecord {
             p.attachments.map(async (a) => {
               if (a.kind !== 'image') return a
               try {
-                return { ...a, data: (await readFile(a.path)).toString('base64') }
+                return { ...a, data: await readAttachment(sessionId, a.path) }
               } catch {
                 return a
               }

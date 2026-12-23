@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
@@ -333,25 +334,33 @@ describe('a streaming message is stored as a single row (#66)', () => {
     expect(rows).toEqual(['**One**\n\n**Two**', '**Three**'])
   })
 
-  it('an attachment is stored as a path in the payload, and loadMessages re-reads the image bytes from the file', async () => {
+  it('an attachment is stored as a path in the payload, and loadMessages re-reads the image bytes from the session’s attachments folder', async () => {
     const { s } = await openSession()
-    const dir = mkdtempSync(join(tmpdir(), 'cc-att-'))
-    const img = join(dir, 'shot.png')
-    writeFileSync(img, Buffer.from('PNG bytes'))
+    const bytes = Buffer.from('PNG bytes')
+    const shot = await mgr.record.saveAttachment(s.id, 'shot.png', 'image/png', bytes.toString('base64'))
+    const folder = dirname(shot.path)
+    const elsewhere = mkdtempSync(join(tmpdir(), 'cc-att-'))
+    writeFileSync(join(elsewhere, 'other.png'), bytes)
+    symlinkSync(join(elsewhere, 'other.png'), join(folder, 'linked.png'), 'file')
+    const other = await mgr.record.saveAttachment(randomUUID(), 'other.png', 'image/png', bytes.toString('base64'))
+    const without = [
+      join(folder, 'gone.png'),
+      join(elsewhere, 'other.png'),
+      `${folder}${sep}..${sep}${relative(dirname(folder), other.path)}`,
+      other.path,
+      join(folder, 'linked.png'),
+      folder,
+      '',
+    ]
     await mgr.inputs.send(s.id, 'take a look at this screen', [
-      { kind: 'image', path: img, name: 'shot.png', mime: 'image/png', bytes: 9 },
-      { kind: 'image', path: join(dir, 'gone.png'), name: 'gone.png', mime: 'image/png', bytes: 9 },
+      shot,
+      ...without.map((path) => ({ kind: 'image' as const, path, name: 'other.png', mime: 'image/png', bytes: 9 })),
     ])
 
-    const raw = store.messages.loadMessages(s.id, 50).find((r) => r.role === 'user')!
-    const rawAtts = (raw.payload as { attachments: { data?: string }[] }).attachments
-    expect(rawAtts.map((a) => a.data)).toEqual([undefined, undefined])
-
-    const served = (await mgr.record.loadMessages(s.id, 50)).find((r) => r.role === 'user')!
-    const atts = (served.payload as { attachments: { name: string; data?: string }[] }).attachments
-    expect(atts[0]?.data).toBe(Buffer.from('PNG bytes').toString('base64'))
-    expect(atts[1]?.data).toBeUndefined()
-    rmSync(dir, { recursive: true, force: true })
+    const images = (rows: StoredMessage[]) => (rows.find((r) => r.role === 'user')!.payload as { attachments: { data?: string }[] }).attachments.map((a) => a.data)
+    expect(images(store.messages.loadMessages(s.id, 50))).toEqual([undefined, ...without.map(() => undefined)])
+    expect(images(await mgr.record.loadMessages(s.id, 50))).toEqual([bytes.toString('base64'), ...without.map(() => undefined)])
+    rmSync(elsewhere, { recursive: true, force: true })
   })
 
   it('an image the agent viewed is a stored row with its own copy of the bytes, and one it could not read is a row with the reason (#1464)', async () => {

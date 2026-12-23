@@ -1,9 +1,9 @@
 import { chmod, mkdtemp, readdir, symlink, writeFile, mkdir, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAttachments, saveAttachment, sweepAttachments } from './attachments.js'
+import { clearAttachments, readAttachment, saveAttachment, sweepAttachments } from './attachments.js'
 
 let dir: string
 beforeEach(async () => {
@@ -69,6 +69,26 @@ describe('sweepAttachments', () => {
 
   it('quietly returns 0 even when the folder does not exist yet', async () => {
     expect(await sweepAttachments(10)).toBe(0)
+  })
+})
+
+describe('readAttachment', () => {
+  it.each([
+    ['relative', () => relative(process.cwd(), dir)],
+    ['reached through a link', () => `${dir}-link`],
+  ])('a data folder that is %s: a saved file reads back, also once the folder is spelled in full', async (_, spelling) => {
+    await symlink(dir, `${dir}-link`, 'junction')
+    try {
+      vi.stubEnv('CC_DATA_DIR', spelling())
+      const id = randomUUID()
+      const data = Buffer.from('png').toString('base64')
+      const saved = await saveAttachment(id, 'shot.png', 'image/png', data)
+      expect(await readAttachment(id, saved.path)).toBe(data)
+      vi.stubEnv('CC_DATA_DIR', dir)
+      expect(await readAttachment(id, saved.path)).toBe(data)
+    } finally {
+      await rm(`${dir}-link`)
+    }
   })
 })
 
