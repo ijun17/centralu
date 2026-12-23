@@ -81,8 +81,24 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     each one you use in `"uses": { "host": [...] }`. `sessions.list` gives this project's sessions
     (the names shown in the sidebar and their states, never the conversations); `git.status` gives this project's branch and changed
     files (project add-ons only).
+13. **Reading and watching Centralu's resources**: anywhere (a timer included),
+    `await centralu.read(uri)` returns JSON. It covers the projects this add-on is used in (its
+    "Used in" list) and nothing else; there is nothing to declare. Three resources:
+    - `centralu://sessions`: `{ sessions }`, one row per session, the same rows as `sessions.list`, archived
+      ones left out. Among the fields: `askedBy` (the session that started it), `level`, `look`
+      (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),
+      `pr` and `merged`. Sessions on linked computers are not in the list yet, so `machine` is null.
+    - `centralu://sessions/{id}/transcript`: `{ messages }`, the whole conversation, oldest first.
+      Tool calls are there without their inputs and outputs.
+    - `centralu://git/{project}`: the branch and changed files; `{project}` is a project's id.
 
-All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
+    `const stop = await centralu.subscribe(uri, onChange)` calls `onChange()` after that resource
+    changed, at most once a second, while the add-on runs; `await stop()` ends it. The call says that
+    something changed, not what: read again. After a start, subscribe again and read once, because
+    nothing was kept for the time it did not run. A change does not oblige you to read: for a long
+    conversation, read when the session rests (`centralu://sessions` says so), not at every change.
+
+Items 10 to 13 throw an error that says what Centralu answered. What the manifest declares in `uses` runs
 with no question: the person trusted the add-on with it. A call to another add-on's tool is decided as the
 session that started the chain decides its own: under `ask` a tool that changes something waits on a card
 in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:

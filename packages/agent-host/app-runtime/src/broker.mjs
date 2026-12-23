@@ -28,6 +28,7 @@ function open() {
   }
   sock.unref()
   const pending = new Map()
+  const watchers = new Map()
   let nextId = 1
   let buf = ''
   let closedWith = null
@@ -52,6 +53,10 @@ function open() {
       }
       if (msg.method === 'notifications/progress') {
         pending.get(msg.params?.progressToken)?.progress(msg.params?.message)
+        continue
+      }
+      if (msg.method === 'notifications/resources/updated') {
+        for (const changed of watchers.get(msg.params?.uri) ?? []) changed()
         continue
       }
       if (msg.id === undefined || !pending.has(msg.id)) continue
@@ -125,7 +130,7 @@ function open() {
     })
     send({ method: 'notifications/initialized' })
   })()
-  conn = { request, ready }
+  conn = { request, ready, watchers }
   return conn
 }
 
@@ -133,4 +138,32 @@ export async function callBroker(tool, args, runId, signal, onProgress) {
   const c = open()
   await c.ready
   return c.request('tools/call', { name: tool, arguments: args, _meta: { [RUN_META]: runId } }, { signal, onProgress })
+}
+
+async function ask(method, params) {
+  const c = open()
+  await c.ready
+  return c.request(method, params)
+}
+
+export async function readResource(uri) {
+  const { contents } = await ask('resources/read', { uri })
+  return JSON.parse(contents[0].text)
+}
+
+export async function watchResource(uri, changed) {
+  const { watchers } = open()
+  const watching = watchers.get(uri) ?? new Set()
+  watchers.set(uri, watching)
+  watching.add(changed)
+  const leave = () => watching.delete(changed) && watching.size === 0 && watchers.delete(uri)
+  try {
+    await ask('resources/subscribe', { uri })
+  } catch (e) {
+    leave()
+    throw e
+  }
+  return async () => {
+    if (leave()) await ask('resources/unsubscribe', { uri })
+  }
 }

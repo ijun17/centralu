@@ -3,6 +3,8 @@ import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { FIXTURE_APP, CapturingAdapter } from '../../apps/session-apps.test-helpers.js'
 import { PROJECT_APPS, plantApp } from '../../apps/external/test-helpers.js'
+import { appTemplateDir } from '../../apps/apps.test-helpers.js'
+import { scaffoldApp } from '../../apps/external/app-template.test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { runGit } from '../../dev-services/git-exec.js'
 import { wireHostMail } from '../../sessions/host-mail.test-helpers.js'
@@ -158,5 +160,52 @@ describe.each(['modern', 'legacy'] as const)('a change reaches a subscribed add-
     expect((await rows(board))[0]!.name).toBe('a new name')
     expect(far.updates()).toEqual([])
     expect(board.updates().filter((u) => u.startsWith('centralu://git/'))).toEqual([])
+  })
+})
+
+const BOARD_SERVER = `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'
+const names = []
+let stop = null
+const reread = async () => void names.push((await centralu.read('centralu://sessions')).sessions.map((s) => s.name))
+serveStdio(() => {
+  const server = new McpServer({ name: 'watcher', version: '0' }, { capabilities: { tools: {} } })
+  const say = (t) => ({ content: [{ type: 'text', text: JSON.stringify(t) }] })
+  centralu.tool(server, 'watch', { description: 'Watch' }, async () => {
+    stop = await centralu.subscribe('centralu://sessions', reread)
+    await reread()
+    return say(names)
+  })
+  centralu.tool(server, 'seen', { description: 'Seen' }, async () => say(names))
+  centralu.tool(server, 'stop', { description: 'Stop' }, async () => say(await stop() ?? null))
+  centralu.tool(server, 'none', { description: 'None' }, async () => say(await centralu.read('centralu://sessions/none/transcript')))
+  return server
+})
+`
+
+describe('the helpers an add-on author has', () => {
+  it('read a resource, hear its changes while they run, and stop on request', { timeout: 40_000 * SLOW }, async () => {
+    const here = await project('here')
+    const dir = join(here.path, ...PROJECT_APPS, 'watcher')
+    files.mkdirSync(join(here.path, ...PROJECT_APPS), { recursive: true })
+    scaffoldApp(appTemplateDir(), dir, { id: 'watcher', name: 'watcher', description: 'watches the sessions' })
+    files.writeFileSync(join(dir, 'server.mjs'), BOARD_SERVER)
+    apps.externalApps.refresh()
+    const call = async (tool: string) => {
+      const { result } = await apps.externalApps.call({ projectId: here.id, appId: 'watcher' }, tool, {}, { kind: 'view' })
+      return { failed: result?.isError === true, text: result!.content.map((c) => (c.type === 'text' ? c.text : '')).join('') }
+    }
+    const seen = async () => JSON.parse((await call('seen')).text) as string[][]
+    const s = await session(here)
+    expect(JSON.parse((await call('watch')).text)).toEqual([[s.name]])
+    mgr.sessionSettings.rename(s.id, 'renamed')
+    await eventually(async () => (await seen()).at(-1)?.[0] === 'renamed')
+    expect(await call('none')).toMatchObject({ failed: true, text: expect.stringMatching(/refused resources\/read/) as string })
+    await call('stop')
+    const heard = (await seen()).length
+    const board = addon(here, 'board')
+    await board.call('subscribe', { uri: 'centralu://sessions' })
+    mgr.sessionSettings.rename(s.id, 'renamed again')
+    await eventually(() => board.updates().includes('centralu://sessions'))
+    expect((await seen()).length).toBe(heard)
   })
 })

@@ -4,7 +4,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
-import { BrokerError, RUN_META, callBroker } from './broker.mjs'
+import { BrokerError, RUN_META, callBroker, readResource, watchResource } from './broker.mjs'
 
 const BRIDGE_TAG = '<script src="centralu:mcp-app.js"></script>'
 const APP_ID = process.env.CENTRALU_ADDON_ID ?? process.env.CENTRALU_APP_ID ?? basename(process.cwd())
@@ -162,6 +162,20 @@ export const centralu = {
   async host(name) {
     const r = await askBroker(`centralu.host(${JSON.stringify(name)})`, 'host_data', { name })
     return r.structuredContent ?? JSON.parse(textOf(r))
+  },
+
+  read(uri) {
+    return readResource(uri)
+  },
+
+  subscribe(uri, onChange) {
+    return watchResource(uri, async () => {
+      try {
+        await onChange()
+      } catch (e) {
+        console.error(`[centralu] centralu.subscribe(${JSON.stringify(uri)}): its onChange threw:`, e)
+      }
+    })
   },
 
   busy(reason) {
