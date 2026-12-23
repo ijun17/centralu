@@ -7,6 +7,7 @@ import { FileLink } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
 import { CentraluCallDetail, CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody } from './CentraluCallBody.jsx'
+import { shownCall } from './callName.js'
 import { Badge } from '../../../components/Badge.jsx'
 
 export function ToolCard({
@@ -31,10 +32,8 @@ export function ToolCard({
     if (hit) setOpen(true)
   }
   const read = useMemo(() => centraluCallOf(item), [item])
-  const knownApp = useStore(
-    (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
-  )
-  const call = knownApp ? read : null
+  const known = useStore((s) => shownCall(item, s.externalApps) !== null)
+  const call = known ? read : null
   const pieces = useMemo(
     () => titlePieces(item.title, item.paths, projectRoot),
     [item.title, item.paths, projectRoot],

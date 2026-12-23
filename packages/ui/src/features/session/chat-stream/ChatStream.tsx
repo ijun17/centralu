@@ -175,6 +175,7 @@ export function ChatStream({
   const fade = useEdgeFade(scrollRef, stickToBottom, [virtualizer.getTotalSize(), bottomPad, bottomPeek, yieldSpace, pending, questions.length, working])
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
+  const step = useStore((s) => (live ? liveStep(chat, live, s.externalApps) : null))
   const dayBreaks = useMemo(
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
     [chat, runs, folds],
@@ -254,7 +255,7 @@ export function ChatStream({
                 <FoldLine
                   fold={head.fold}
                   open={head.open && !head.closing}
-                  step={head.fold === live ? liveStep(chat, head.fold) : null}
+                  step={head.fold === live ? step : null}
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
               )}

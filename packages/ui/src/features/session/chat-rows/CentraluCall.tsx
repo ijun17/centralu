@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { centraluCallLabel, centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
+import { centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { Pill } from '../../../components/Pill.jsx'
 import { AddonIcon } from '../../../components/AddonIcon.jsx'
 import { CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
+import { callName } from './callName.js'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -62,7 +63,7 @@ export function CentraluCallHeader({
 }) {
   const addon = useStore((s) => (call.app ? s.externalApps.find((a) => a.appId === call.app) : undefined))
   const named = useNamedSession(item, call, sessionId)
-  const label = centraluCallLabel(call, addon?.name ?? undefined)
+  const label = useStore((s) => callName(item, s.externalApps))
   const focus = useStore((s) => s.focusSession)
   const running = item.result === undefined && item.ok === undefined
   return (

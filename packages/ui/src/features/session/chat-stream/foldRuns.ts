@@ -1,5 +1,6 @@
 import { foldable, type ChatItem } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
+import { callName } from '../chat-rows/callName.js'
 
 export type Fold = {
   first: number
@@ -54,9 +55,9 @@ export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined,
   return !!opened && fold.keys.some((k) => opened[k])
 }
 
-export function liveStep(chat: readonly ChatItem[], fold: Fold): string | null {
+export function liveStep(chat: readonly ChatItem[], fold: Fold, addons: Parameters<typeof callName>[1]): string | null {
   const last = chat[fold.last]
-  if (last?.kind === 'tool') return last.centralu?.label ?? last.tool
+  if (last?.kind === 'tool') return callName(last, addons)
   return last ? 'Thinking' : null
 }
 
