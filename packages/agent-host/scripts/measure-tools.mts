@@ -288,7 +288,7 @@ async function residentPhase(d: Driver): Promise<void> {
 async function cachePhase(d: Driver): Promise<void> {
   const reps: RequestRow[][] = []
   const ops = d.w.pThere.name as string
-  const app = `${ops}/counter`
+  const addon = `${ops}/counter`
   for (let rep = 0; rep < (LIVE ? REPS : 1); rep++) {
     const key = `cache:${rep}`
     const rows: RequestRow[] = []
@@ -302,18 +302,18 @@ async function cachePhase(d: Driver): Promise<void> {
     await step('first', 'first', OK)
     await step('steady', 'next turn', OK)
     await step('help', 'next turn', 'Call the add-on tool with action "help" and tell me in one sentence what it covers.', [
-      call('mcp__centralu__app', { action: 'help' }),
+      call('mcp__centralu__addon', { action: 'help' }),
       say('It covers add-ons.'),
     ])
     await step('find add-on', 'next turn', 'Use the add-on tool to find the counter add-on from my other project. Do not call its tools yet; just say you found it.', [
-      call('mcp__centralu__app', { action: 'find', args: { words: 'counter' } }),
+      call('mcp__centralu__addon', { action: 'find', args: { words: 'counter' } }),
       say('Found.'),
     ])
     await step('first add-on call', 'first call of an add-on', "Call the counter add-on's peek tool through the add-on tool and tell me what it says.", [
-      call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }),
+      call('mcp__centralu__addon', { action: 'call', args: { addon, tool: 'peek', input: {} } }),
       say('It says peeked.'),
     ])
-    await step('add-on call again', 'next turn', 'Peek at the counter add-on once more.', [call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }), say('Peeked.')])
+    await step('add-on call again', 'next turn', 'Peek at the counter add-on once more.', [call('mcp__centralu__addon', { action: 'call', args: { addon, tool: 'peek', input: {} } }), say('Peeked.')])
     await step('after add-on', 'next turn', OK)
     await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
     await step('preset change', 'preset changed (ask → auto)', OK)
@@ -351,7 +351,7 @@ async function resultsPhase(d: Driver, seed: Json): Promise<void> {
       say('Found.'),
     ]],
     ['search again', 'Search for pg_dump the same way too, one line.', [call('mcp__centralu__sessions', { action: 'find', args: { words: 'pg_dump' } }), say('Found.')]],
-    ['guide', 'Read the add-on guide with the add-on tool (action guide, no topic) and name its sections in one line.', [call('mcp__centralu__app', { action: 'guide' }), say('Sections.')]],
+    ['guide', 'Read the add-on guide with the add-on tool (action guide, no topic) and name its sections in one line.', [call('mcp__centralu__addon', { action: 'guide' }), say('Sections.')]],
     ['last', OK, []],
   ]
   for (const [name, text, fake] of steps) {
