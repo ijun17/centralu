@@ -87,6 +87,12 @@ async function answer(page: Page, cacheStats: unknown): Promise<void> {
   await expect(page.getByTestId('connection')).toHaveCount(0)
 }
 
+async function isOneFrame(page: Page, name: string): Promise<void> {
+  const group = page.getByRole('radiogroup', { name })
+  await expect(group).toHaveCSS('border-top-width', '1px')
+  await expect(group.getByRole('radio').first()).toHaveCSS('border-top-width', '0px')
+}
+
 test('the gauge says the cache hit rate on hover, and its dropdown breaks it down and opens the session that wrote most', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const cached = await newSession(page, 'alpha', 'the cached one', { tool: 'claude' })
@@ -103,6 +109,7 @@ test('the gauge says the cache hit rate on hover, and its dropdown breaks it dow
     await page.getByTestId('usage-donut-claude').click()
     const cache = page.getByTestId('usage-cache')
     await expect(cache).toHaveAttribute('data-window', '5h')
+    await isOneFrame(page, 'Cache window')
     await expect(page.getByTestId('usage-cache-rate')).toHaveText('94.1%')
     await expect(page.getByTestId('usage-cache-read')).toContainText('31.2M')
     await expect(page.getByTestId('usage-cache-written')).toContainText('1.9M')
@@ -253,6 +260,7 @@ test('the dropdown shows the last 7 days: the weekly window over time and the se
 
   const section = page.getByTestId('usage-history')
   await expect(section).toContainText('Last 7 days')
+  await isOneFrame(page, 'Group by')
   await expect(page.getByTestId('usage-history-line')).toContainText('41% now')
   await expect(page.getByTestId(`usage-history-row-${here}`)).toContainText('94.0% hit')
   await expect(page.getByTestId('usage-history-row-gone')).toContainText('Older work')
