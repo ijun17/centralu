@@ -154,7 +154,7 @@ describe('a request the gatekeeper never accepted is also a row — with no pare
       ['run_agent', 'rejected', null],
       ['run_agent', 'rejected', null],
     ])
-    expect(refused[0]!.error).toContain('rejected: a broker call must carry the run id')
+    expect(refused[0]!.error).toContain('rejected: run_agent acts for the one who called this add-on, so it must carry the run id')
     expect(refused[1]!.error).toBe(`rejected: ${otherRun} is not an open run of this add-on`)
     expect(ledger.rows.filter((r) => r.parentRunId === otherRun).map((r) => r.appId)).toEqual(['other'])
   })

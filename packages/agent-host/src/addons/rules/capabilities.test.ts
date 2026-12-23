@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppCaller, type AppRef } from '../runtime/runtime.js'
-import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp } from '../runtime/test-helpers.js'
+import { PROJECT_APPS, fakeBrokerHost, fakeResources, memoryLedger, plantApp } from '../runtime/test-helpers.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -26,8 +26,8 @@ const make = () => {
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    resources: { open: () => ({ projects: () => [], sessions: () => ({ sessions: [] }), transcript: () => null, git: async () => null, listen: () => () => {} }) },
     runs: memoryLedger(),
+    resources: fakeResources(),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()

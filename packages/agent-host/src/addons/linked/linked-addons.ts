@@ -1,3 +1,4 @@
+import { mayCall } from '../rules/reach.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { LinkedAppCallResult, LinkedAppsResult, type ExternalAppInfo, type LinkedApp, displayName } from '@cc/protocol'
@@ -168,7 +169,7 @@ export class LinkedApps {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
           if (r.success) {
-            const apps = peer.gives ? r.data.apps : r.data.apps.filter((a) => a.root === true)
+            const apps = peer.gives ? r.data.apps : r.data.apps.filter((a) => mayCall(a, null))
             this.lists.set(k, { apps, at: Date.now() })
             for (const a of apps) this.labels.set(qualify(peer.id, a.projectId), `${peer.name}/${displayName(a.project, 120) || a.projectId}`)
             return

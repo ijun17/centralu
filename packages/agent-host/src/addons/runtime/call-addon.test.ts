@@ -169,13 +169,13 @@ describe('call_app — a project that is an app (#1141)', () => {
     expect(rt.runs(ref('p2', 'kanban'))).toEqual([])
   })
 
-  it('the rule, in order: own project, then the one root app of that id — two of one id reach neither', () => {
-    const present = new Set(['p1/own', 'p2/kanban', 'p2/twin', 'p3/twin'])
-    const has = (r: AppRef) => present.has(`${r.projectId}/${r.appId}`)
-    const roots = (id: string): AppRef[] => [...present].filter((k) => k.endsWith(`/${id}`) && id !== 'own').map((k) => ref(k.split('/')[0]!, id))
-    expect(resolveCallTarget(ref('p1', 'notes'), 'own', has, roots)).toEqual(ref('p1', 'own'))
-    expect(resolveCallTarget(ref('p1', 'notes'), 'kanban', has, roots)).toEqual(ref('p2', 'kanban'))
-    expect(resolveCallTarget(ref('p1', 'notes'), 'twin', has, roots)).toBeNull()
+  it('the rule, in order: own project, then the one root app of that id — two of one id reach neither, and an inner one of another project is not there', () => {
+    const at = (projectId: string, appId: string, root: boolean) => ({ projectId, appId, root })
+    const asker = ref('p1', 'notes')
+    expect(resolveCallTarget(asker, [at('p2', 'own', true), at('p1', 'own', false)])).toEqual(ref('p1', 'own'))
+    expect(resolveCallTarget(asker, [at('p2', 'kanban', true)])).toEqual(ref('p2', 'kanban'))
+    expect(resolveCallTarget(asker, [at('p2', 'twin', true), at('p3', 'twin', true)])).toBe('several')
+    expect(resolveCallTarget(asker, [at('p2', 'inner', false)])).toBe('none')
+    expect(resolveCallTarget(asker, [])).toBe('none')
   })
 })
-

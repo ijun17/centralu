@@ -45,8 +45,7 @@ function relay(run) {
   }
 }
 
-async function askBroker(what, tool, args) {
-  const run = currentRun(what)
+async function askBroker(what, tool, args, run = currentRun(what)) {
   let result
   try {
     result = await callBroker(tool, args, run.runId, run.signal, relay(run))
@@ -160,7 +159,7 @@ export const centralu = {
   },
 
   async host(name) {
-    const r = await askBroker(`centralu.host(${JSON.stringify(name)})`, 'host_data', { name })
+    const r = await askBroker(`centralu.host(${JSON.stringify(name)})`, 'host_data', { name }, runs.getStore() ?? {})
     return r.structuredContent ?? JSON.parse(textOf(r))
   },
 

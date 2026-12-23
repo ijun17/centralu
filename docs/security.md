@@ -143,7 +143,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 2. **An untrusted project's add-ons run nowhere.** They start nowhere and attach to no session under any preset, and
    trust is read again at every call. Guard: `addons/reach/addon-access.test.ts`, `sessions/app-access-manager.test.ts`.
 3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs. Guard: `addons/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
-4. **A broker call must cite a live run of the same add-on on the same pipe.** Guard: `addons/broker/mediation.test.ts`,
+4. **What an add-on does with its caller's rights (`run_agent`, `call_app`) must cite a live run of the same add-on on the
+   same pipe.** Reading and the add-on's own acts need no run. Guard: `addons/broker/mediation.test.ts`,
    `addons/broker/broker-records.test.ts`.
 5. **An add-on gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
    record, list, event or answer, only its name. Guard: `addons/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
@@ -163,9 +164,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
     a machine and the hub, is refused. Guard: `addons/linked/linked-views.test.ts`, `links/router.test.ts`.
 11. **A session an add-on starts reaches that add-on's tools and no other's.** Its preset is never above the lowest one
     among the sessions with a call open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
-12. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
+12. **A project's sessions call its add-ons, and a root add-on is called from everywhere.** A notice goes to an address the
+    calling session gave, so it belongs to calling. Guard: `addons/rules/reach.test.ts`.
+13. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
     list is off, tools included. Guard: `addons/used-in/used-in.test.ts`, `sessions/addon-hooks-host.test.ts`.
-13. **A hook fails open.** An add-on that is late, broken or gone is gone on without, also when it would have refused a
+14. **A hook fails open.** An add-on that is late, broken or gone is gone on without, also when it would have refused a
     start; a refusal counts only for a start an agent asked for. Only the host calls a hook tool, and what comes back
     is cut and labeled as information. Guard: `addons/hooks/fire.test.ts`, `sessions/addon-hooks-host.test.ts`.
 

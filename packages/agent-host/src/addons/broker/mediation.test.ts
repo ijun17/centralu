@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CALLER_TOOLS } from './broker.js'
 import { ExternalApps, resultText, type AppCaller, type AppRef, type BrokerHost } from '../runtime/runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, plantApp, until } from '../runtime/test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -204,9 +205,10 @@ describe('the broker server (fd 3)', () => {
     expect(await brokerAnswer('notes', { mode: 'run', tool: 'host_data' })).toContain('host_data refused: "sessions.list" is not in this add-on\'s "uses.host"')
   })
 
-  it('a broker call with no run id is refused (an app waking itself up on its own)', async () => {
+  it('what borrows the rights of its caller is refused with no run id (an app waking itself up on its own)', async () => {
     make()
-    expect(await brokerAnswer('notes', { mode: 'none' })).toContain('rejected: a broker call must carry the run id')
+    for (const tool of CALLER_TOOLS)
+      expect(await brokerAnswer('notes', { mode: 'none', tool })).toContain(`rejected: ${tool} acts for the one who called this add-on, so it must carry the run id of the call being handled`)
   })
 
   it('a made-up id, a finished run\'s id, and another app\'s live id are all refused', async () => {

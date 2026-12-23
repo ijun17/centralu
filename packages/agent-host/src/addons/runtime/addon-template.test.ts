@@ -12,7 +12,7 @@ import { ExternalApps, resultText, type AgentRunRequest, type AppRef } from './r
 import { appTemplateDir } from '../found/discovery.js'
 import { scaffoldApp } from './addon-template.test-helpers.js'
 import { StreamTransport } from '../process/stream-transport.js'
-import { fakeBrokerHost, until } from './test-helpers.js'
+import { fakeBrokerHost, fakeResources, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
@@ -46,11 +46,12 @@ function scaffold(id: string, name = 'Counter'): string {
   return dir
 }
 
-function runtime(timing: Record<string, number> = {}) {
+function runtime(timing: Record<string, number> = {}, resources = fakeResources()) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
+    resources,
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
   })
   rt.refresh()
@@ -205,6 +206,25 @@ describe('the helper', () => {
     expect([ping.status, resultText(ping.result!)]).toEqual(['ok', 'pong'])
   })
 
+  it('centralu.host answers outside a tool call too: work the add-on does on its own reads what it declared', async () => {
+    const dir = scaffold('watcher')
+    const manifest = join(dir, 'centralu.addon.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), uses: { host: ['sessions.list'] } }))
+    writeFileSync(
+      join(dir, 'server.mjs'),
+      serverUsing(`const atStart = centralu.host('sessions.list').then(JSON.stringify, (e) => e.message)
+serveStdio(() => {
+  const server = new McpServer({ name: 'watcher', version: '0' }, { capabilities: { tools: {} } })
+  centralu.tool(server, 'seen', { description: 'What it read at its start', annotations: { readOnlyHint: true } },
+    async () => ({ content: [{ type: 'text', text: await atStart }] }))
+  return server
+})`),
+    )
+    const r = runtime({}, fakeResources({ sessions: () => ({ sessions: [{ id: 's7' }] }) }))
+    const seen = await r.call(ref('watcher'), 'seen', {}, { kind: 'session', sessionId: 's1' })
+    expect(resultText(seen.result!)).toBe('{"sessions":[{"id":"s7"}]}')
+  })
+
   it('centralu.agent relays the desk\'s denial verbatim — in both the tool\'s failure result and stderr (an app that never declared it)', async () => {
     const dir = scaffold('asker')
     writeFileSync(
@@ -320,7 +340,7 @@ describe('centralu.agent', () => {
     })
     const fd3 = child.stdio[3] as Socket
     const slow: BrokerHandler = () => new Promise((resolve) => setTimeout(() => resolve({ content: [{ type: 'text', text: 'started' }], structuredContent: { sessionId: 's', mailId: 'finally done' } }), 1_200))
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }) }, slow, { keepaliveMs })
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }), hostData: async () => ({ content: [] }) }, slow, { keepaliveMs })
     const relayed: unknown[] = []
     try {
       const c = new Client({ name: 'host', version: '0' }, { versionNegotiation: { mode: 'auto' } })
@@ -376,7 +396,7 @@ describe('the shutdown promise', () => {
     )
     const child = spawn('node', ['server.mjs'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'overlapped'], env: { PATH: process.env.PATH! } })
     const fd3 = child.stdio[3] as Socket
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }) }, async () => ({
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }), hostData: async () => ({ content: [] }) }, async () => ({
       content: [{ type: 'text', text: 'started' }],
       structuredContent: { sessionId: 's', mailId: 'the session started' },
     }))

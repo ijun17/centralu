@@ -4,6 +4,7 @@ import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, asksAbout, errorM
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../../adapters/contract.js'
 import { runsUnasked, type RiskTool } from '../rules/contract.js'
+import { mayCall } from '../rules/reach.js'
 import { issuesText } from '../../kernel/tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../runtime/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../linked/linked-addons.js'
@@ -308,7 +309,7 @@ export class SessionAppsHub {
     if (!app) return { reachable: false, reason: 'unavailable' }
     const own = session?.id ? this.opts.onDemand?.attached(session.id).find((x) => sameApp(x.ref, ref)) : undefined
     const onDemand = !!session && !!own && this.opts.onDemand!.allowed(session, app)
-    const selfServed = !!session && !own && isAssistantKind(session.kind) && app.root === true && !!this.opts.onDemand
+    const selfServed = !!session && !own && isAssistantKind(session.kind) && mayCall(app, session.projectId) && !!this.opts.onDemand
     const lostTrust = !!own && app.status === 'untrusted'
     if (!session || (!givesApp(session, app) && !onDemand && !selfServed && !lostTrust)) return { reachable: false, reason: 'other-project' }
     if (runsNotHere(this.opts.linked, session, app)) return { reachable: false, reason: 'unavailable' }

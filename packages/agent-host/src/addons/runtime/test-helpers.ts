@@ -4,6 +4,7 @@ import { inspect } from 'node:util'
 import { MANIFEST_FILE, MANIFEST_VERSION } from '../rules/manifest.js'
 import type { AgentTokens, AppRunListed, AppRunRow, RunLedger } from './runs.js'
 import type { BrokerHost } from '../broker/desk.js'
+import type { AddonResources, ResourceDoor } from '../resources/port.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
 
 export const PROJECT_APPS = ['.centralu', 'addons'] as const
@@ -102,4 +103,9 @@ export function fakeBrokerHost(over: Partial<BrokerHost> = {}): BrokerHost {
     startAgent: never('startAgent'),
     ...over,
   }
+}
+
+export function fakeResources(over: Partial<ResourceDoor> = {}): Pick<AddonResources, 'open'> {
+  const door: ResourceDoor = { projects: () => [], sessions: () => ({ sessions: [] }), transcript: () => null, git: async () => null, listen: () => () => {}, ...over }
+  return { open: () => door }
 }

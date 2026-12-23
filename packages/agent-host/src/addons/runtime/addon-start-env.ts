@@ -18,7 +18,7 @@ export class AppStartEnv {
     private readonly timing: RuntimeTiming,
     private readonly secrets: SecretStore,
     private readonly calls: Pick<AppCalls, 'openRuns'>,
-    private readonly desk: Pick<BrokerDesk, 'refused' | 'handle' | 'notice' | 'answers' | 'archive'>,
+    private readonly desk: Pick<BrokerDesk, 'refused' | 'handle' | 'notice' | 'answers' | 'archive' | 'hostData'>,
     private readonly lifecycle: Pick<AppLifecycle, 'setBusy'>,
   ) {}
 
@@ -65,6 +65,7 @@ export class AppStartEnv {
             notify: (to, text) => this.desk.notice({ ref: e.ref, name: m.name, manifest: m }, to, text),
             answers: (mailId) => this.desk.answers(e.ref, mailId),
             archive: (sessionId) => this.desk.archive({ ref: e.ref, name: m.name, manifest: m }, sessionId),
+            hostData: (args, parentRunId) => this.desk.hostData({ ref: e.ref, name: m.name, manifest: m }, args, parentRunId),
             refused: (tool, args, why) => this.desk.refused({ ref: e.ref, name: m.name, manifest: m }, tool, args, why),
           },
           (tool, args, call) => this.desk.handle({ ref: e.ref, name: m.name, manifest: m }, tool, args, call),

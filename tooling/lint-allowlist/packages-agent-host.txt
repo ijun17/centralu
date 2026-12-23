@@ -142,7 +142,7 @@ packages/agent-host/src/adapters/surface-read.ts @typescript-eslint/no-non-null-
 packages/agent-host/src/adapters/tool-titles.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/addons/broker/broker.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/addons/broker/broker.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/addons/broker/desk.ts @typescript-eslint/no-non-null-assertion 2
+packages/agent-host/src/addons/broker/desk.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/addons/broker/desk.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/addons/found/discovery.test.ts @typescript-eslint/no-floating-promises 1
 packages/agent-host/src/addons/found/discovery.ts @typescript-eslint/no-unsafe-type-assertion 2

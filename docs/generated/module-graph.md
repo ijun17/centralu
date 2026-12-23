@@ -16,8 +16,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | addons/resources | addons/used-in | 2 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
-| apps | addons/resources | 6 |
-| apps | addons/used-in | 3 |
+| apps | addons/resources | 7 |
+| apps | addons/used-in | 4 |
 | apps | base/agents | 7 |
 | apps | base/kernel | 36 |
 | apps | base/lifecycle | 10 |

@@ -118,8 +118,7 @@ export class ExternalApps {
     })
     this.desk = new BrokerDesk(
       {
-        has: (ref) => this.find(ref) !== undefined,
-        roots: (id) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).filter((e) => e.found.root === true && e.scope.trusted && e.ref.appId === id).map((e) => e.ref),
+        called: (id) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).filter((e) => e.scope.trusted && e.ref.appId === id).map(addonOf),
         name: (ref) => this.find(ref)?.manifest?.name ?? ref.appId,
         redactor: (ref) => this.startEnv.masker(ref),
         agentCallers: (ref) => this.calls.agentCallers(ref),

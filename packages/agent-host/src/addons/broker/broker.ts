@@ -7,8 +7,12 @@ import { serveResources, type ResourceDoor } from '../resources/port.js'
 
 export const RUN_META = 'centralu/runId'
 
-export const BROKER_TOOLS = ['run_agent', 'call_app', 'host_data'] as const
-export type BrokerToolName = (typeof BROKER_TOOLS)[number]
+export const CALLER_TOOLS = ['run_agent', 'call_app'] as const
+export type CallerTool = (typeof CALLER_TOOLS)[number]
+
+export const HOST_DATA_TOOL = 'host_data'
+export const NOTICE_TOOL = 'notify'
+export type BrokerToolName = CallerTool | typeof HOST_DATA_TOOL | typeof NOTICE_TOOL
 
 export const BROKER_KEEPALIVE_MS = 10_000
 
@@ -18,7 +22,7 @@ export type BrokerCall = {
   progress(message: string): void
 }
 
-export type BrokerHandler = (tool: BrokerToolName, args: Record<string, unknown>, call: BrokerCall) => Promise<CallToolResult>
+export type BrokerHandler = (tool: CallerTool, args: Record<string, unknown>, call: BrokerCall) => Promise<CallToolResult>
 
 export type BrokerAdmission = {
   openRun(runId: string): AbortSignal | null
@@ -27,10 +31,11 @@ export type BrokerAdmission = {
   notify(address: string, text: string): Promise<string | null>
   answers(mailId: string): { answers: Record<string, unknown> } | { refused: string }
   archive(sessionId: string): Promise<{ archived: string } | { refused: string }>
-  refused(tool: BrokerToolName, args: Record<string, unknown>, why: string): void
+  hostData(args: Record<string, unknown>, parentRunId: string | null): Promise<CallToolResult>
+  refused(tool: CallerTool, args: Record<string, unknown>, why: string): void
 }
 
-const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<z.ZodRawShape> }> = {
+const schemas: Record<CallerTool, { description: string; input: z.ZodObject<z.ZodRawShape> }> = {
   run_agent: {
     description:
       "Start a session of the person's agent under this add-on, whose work is task: a mail from this add-on that needs a reply, with choices when given. Answers at once with sessionId and mailId in structuredContent; the session's reply is read with answers",
@@ -44,16 +49,9 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
     description: "Call a tool of another add-on that this add-on's manifest lists in uses.addons (its tools open to agents only)",
     input: z.object({ app: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
   },
-  host_data: {
-    description:
-      "Read Centralu's own data by name — a closed list (sessions.list, git.status), only the names this add-on declares in uses.host. All of it is read-only",
-    input: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
-  },
 }
 
 export const BUSY_TOOL = 'busy'
-
-export const NOTICE_TOOL = 'notify'
 
 export const ANSWERS_TOOL = 'answers'
 
@@ -127,11 +125,22 @@ export function serveBroker(
           return 'refused' in r ? text(r.refused, true) : text(r.archived)
         },
       )
-      for (const tool of BROKER_TOOLS) {
+      server.registerTool(
+        HOST_DATA_TOOL,
+        {
+          description: "Read Centralu's own data by name: sessions.list or git.status, only the names this add-on declares in uses.host; no run id",
+          inputSchema: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
+        },
+        (args, ctx) => {
+          const given = ctx.mcpReq._meta?.[RUN_META]
+          return admission.hostData(args, typeof given === 'string' && admission.openRun(given) ? given : null)
+        },
+      )
+      for (const tool of CALLER_TOOLS) {
         server.registerTool(tool, { description: schemas[tool].description, inputSchema: schemas[tool].input }, async (args, ctx) => {
           const presented = ctx.mcpReq._meta?.[RUN_META]
           if (typeof presented !== 'string' || presented.length === 0) {
-            const why = 'rejected: a broker call must carry the run id of the call being handled (an add-on waking up by itself is out of scope)'
+            const why = `rejected: ${tool} acts for the one who called this add-on, so it must carry the run id of the call being handled`
             admission.note(`broker rejected ${tool}: no run id`)
             admission.refused(tool, args as Record<string, unknown>, why)
             return text(why, true)

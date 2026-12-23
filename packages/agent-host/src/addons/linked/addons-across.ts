@@ -1,5 +1,6 @@
 import { HubMethods, LinkedApproveResult, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
 import { insideProjectRefusal, type ExternalApps } from '../runtime/runtime.js'
+import { mayCall } from '../rules/reach.js'
 import { sessionAddress } from '../../kernel/address.js'
 import type { Mailbox } from '../../mail/port.js'
 import { startingHub } from '../../links/starting-hub.js'
@@ -28,9 +29,9 @@ export function hubAppCalls(rt: Runtime, o: { selfName: () => string; parentProj
 export function machineAppCalls(rt: Runtime, o: { projectName: (id: string) => string }): LinkedAppCalls {
   return new LinkedAppCalls({
     rt,
-    reach: (_from, _session, app) => app.root === true,
+    reach: (_from, _session, app) => mayCall(app, null),
     refusal: () => null,
-    appRefusal: (app) => (app.projectId !== null && app.root !== true ? insideProjectRefusal(`${o.projectName(app.projectId)}/${app.appId}`) : null),
+    appRefusal: (app) => (app.projectId !== null && !mayCall(app, null) ? insideProjectRefusal(`${o.projectName(app.projectId)}/${app.appId}`) : null),
     projectName: o.projectName,
   })
 }

@@ -1,6 +1,7 @@
 import { find } from '../../kernel/find.js'
-import { APP_SERVER_PREFIX, appKeyOf, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { APP_SERVER_PREFIX, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { unusableAs, type AppRef } from '../runtime/runtime.js'
+import { mayCall } from '../rules/reach.js'
 import { TOOL_LIST_WAIT_MS } from './addon-call-bounds.js'
 import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-addons.js'
 import { withTimeout } from '../../timing.js'
@@ -72,10 +73,9 @@ export class AppAccess implements OnDemandApps {
 
   allowed(session: AppSessionKey, app: ExternalAppInfo): boolean {
     if (session.only) return false
-    if (isAssistantKind(session.kind)) return app.root === true && app.status !== 'untrusted'
     const from = session.projectId
-    if (from === null || this.deps.trustGate(session.id, from, 'attaching add-ons')) return false
-    return app.root === true && app.projectId !== from && app.status !== 'untrusted'
+    if (!isAssistantKind(session.kind) && (from === null || this.deps.trustGate(session.id, from, 'attaching add-ons'))) return false
+    return attachable(session, app) && app.status !== 'untrusted'
   }
 
   async refreshLinked(sessionId: string): Promise<{ name: string; why: string }[]> {
@@ -156,11 +156,10 @@ export class AppAccess implements OnDemandApps {
   private candidates(session: AppSessionKey): ExternalAppInfo[] {
     if (session.only) return []
     const have = this.deps.hub.refsFor(session)
-    const assistant = isAssistantKind(session.kind)
     return this.deps.hub
       .appsOf(session.id)
       .filter((a) => unusableAs(a) === null)
-      .filter((a) => a.root === true && (assistant || a.projectId !== session.projectId))
+      .filter((a) => attachable(session, a))
       .filter((a) => !have.some((h) => sameApp(h.ref, a)))
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
@@ -172,7 +171,7 @@ export class AppAccess implements OnDemandApps {
     if (app.projectId === session.projectId) return { ref, why: 'own' }
     if (app.status === 'untrusted') return { ref, why: 'untrusted' }
     if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
-    if (app.root !== true) return { ref, why: 'insideProject' }
+    if (!mayCall(app, session.projectId)) return { ref, why: 'insideProject' }
     return { ref, why: 'other' }
   }
 
@@ -205,10 +204,6 @@ export class AppAccess implements OnDemandApps {
     }
     if (!app) return { ok: false, unknown: true }
     return { ok: true, app }
-  }
-
-  private match(mine: Record_[], ref: string): Record_ | undefined {
-    return mine.find((r) => r.server === ref || this.refOf(r) === ref || (r.projectId !== null && appKeyOf(r.projectId, r.appId) === ref)) ?? mine.find((r) => r.appId === ref)
   }
 
   private describe(sessionId: string, a: ExternalAppInfo, among: readonly ExternalAppInfo[]): FoundApp {
@@ -272,6 +267,8 @@ export class AppAccess implements OnDemandApps {
     this.deps.store.settings.deleteAppSetting(KEY(sessionId))
   }
 }
+
+const attachable = (session: AppSessionKey, app: ExternalAppInfo): boolean => mayCall(app, session.projectId) && app.projectId !== session.projectId
 
 function isUsableRecord(x: Record<string, unknown>): boolean {
   return (

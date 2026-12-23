@@ -76,7 +76,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     else the one root add-on with that id.
     A chain of add-ons calling add-ons stops at 3 calls deep, and an add-on tool already in the chain cannot
     be called again from inside it.
-12. **Reading Centralu's data**: inside a tool handler, `await centralu.host('sessions.list')` or
+12. **Reading Centralu's data**: anywhere (a timer included), `await centralu.host('sessions.list')` or
     `await centralu.host('git.status')` returns JSON. These two names are the whole list; declare
     each one you use in `"uses": { "host": [...] }`. `sessions.list` gives the sessions of the projects
     this add-on is used in: its own project, until the person changes its "Used in" list in Settings

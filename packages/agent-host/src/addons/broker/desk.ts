@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { NOTICE_TOOL, type BrokerCall, type BrokerToolName } from './broker.js'
+import { HOST_DATA_TOOL, NOTICE_TOOL, type BrokerCall, type BrokerToolName, type CallerTool } from './broker.js'
 import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability } from '../rules/capabilities.js'
 import type { AppManifest } from '../rules/manifest.js'
+import { mayCall } from '../rules/reach.js'
 import type { AppRef } from '../rules/ref.js'
 import type { ResourceDoor } from '../resources/port.js'
+import type { AddonIdent } from '../used-in/port.js'
 import { RunRow, type RunLedger } from '../runtime/runs.js'
-import { sameApp } from '@cc/protocol'
+import { errorMessage, sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
 export type DeskApp = {
@@ -30,8 +32,7 @@ export type AgentCaller = { kind: 'session'; sessionId: string } | { kind: 'pers
 export type AgentRunResult = { sessionId: string; mailId: string }
 
 export type DeskApps = {
-  has(ref: AppRef): boolean
-  roots(id: string): AppRef[]
+  called(id: string): AddonIdent[]
   name(ref: AppRef): string
   redactor(ref: AppRef): (text: string) => string
   chain(runId: string): { ref: AppRef; tool: string }[]
@@ -66,13 +67,11 @@ const CallAppArgs = z.object({
   args: z.record(z.string(), z.unknown()).optional(),
 })
 
-export function resolveCallTarget(asker: AppRef, id: string, has: (ref: AppRef) => boolean, roots: (id: string) => AppRef[] = () => []): AppRef | null {
-  if (asker.projectId !== null) {
-    const same = { projectId: asker.projectId, appId: id }
-    if (has(same)) return same
-  }
-  const found = roots(id)
-  return found.length === 1 ? found[0]! : null
+export function resolveCallTarget(asker: AppRef, called: readonly AddonIdent[]): AppRef | 'none' | 'several' {
+  const within = called.filter((a) => mayCall(a, asker.projectId))
+  const target = within.find((a) => a.projectId === asker.projectId) ?? within[0]
+  if (!target) return 'none'
+  return target.projectId === asker.projectId || within.length === 1 ? { projectId: target.projectId, appId: target.appId } : 'several'
 }
 
 const HostDataArgs = z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() })
@@ -91,7 +90,7 @@ const refuse = (text: string): Answer => ({ status: 'rejected', result: { conten
 const fail = (text: string): Answer => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
 const firstText = (r: CallToolResult): string => r.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')?.text ?? ''
 
-function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName | typeof NOTICE_TOOL, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
+function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
   return new RunRow(
     ledger,
     {
@@ -141,12 +140,11 @@ export class BrokerDesk {
     this.host = host
   }
 
-  async handle(app: DeskApp, tool: BrokerToolName, args: Record<string, unknown>, call: BrokerCall): Promise<CallToolResult> {
+  async handle(app: DeskApp, tool: CallerTool, args: Record<string, unknown>, call: BrokerCall): Promise<CallToolResult> {
     const row = brokerRow(this.ledger, app.ref, tool, args, call.parentRunId, this.apps.redactor(app.ref))
     if (tool !== 'call_app') row.open()
     try {
-      const a =
-        tool === 'run_agent' ? await this.runAgent(app, args, call, row) : tool === 'call_app' ? await this.callApp(app, args, call) : await this.hostData(app, args)
+      const a = tool === 'run_agent' ? await this.runAgent(app, args, call, row) : await this.callApp(app, args, call)
       if (a.status !== 'delegated') row.close(a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
       return a.result
     } catch (e) {
@@ -155,7 +153,15 @@ export class BrokerDesk {
     }
   }
 
-  refused(app: DeskApp, tool: BrokerToolName, args: Record<string, unknown>, why: string): void {
+  async hostData(app: DeskApp, args: Record<string, unknown>, parentRunId: string | null): Promise<CallToolResult> {
+    const row = brokerRow(this.ledger, app.ref, HOST_DATA_TOOL, args, parentRunId, this.apps.redactor(app.ref))
+    row.open()
+    const a = await this.readHostData(app, args).catch((e: unknown) => fail(`host_data failed: ${errorMessage(e)}`))
+    row.close(a.status === 'delegated' ? 'ok' : a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
+    return a.result
+  }
+
+  refused(app: DeskApp, tool: CallerTool, args: Record<string, unknown>, why: string): void {
     brokerRow(this.ledger, app.ref, tool, args, null, this.apps.redactor(app.ref)).close('rejected', why)
   }
 
@@ -193,7 +199,7 @@ export class BrokerDesk {
     return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this add-on sent` }
   }
 
-  private async hostData(app: DeskApp, raw: Record<string, unknown>): Promise<Answer> {
+  private async readHostData(app: DeskApp, raw: Record<string, unknown>): Promise<Answer> {
     const parsed = HostDataArgs.safeParse(raw)
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { name } = parsed.data
@@ -242,11 +248,10 @@ export class BrokerDesk {
           'an add-on may call only the add-ons its manifest lists',
       )
     }
-    const target = resolveCallTarget(app.ref, id, (r) => this.apps.has(r), (i) => this.apps.roots(i))
-    if (!target) {
-      const several = this.apps.roots(id).length > 1
+    const target = resolveCallTarget(app.ref, this.apps.called(id))
+    if (typeof target === 'string') {
       return fail(
-        several
+        target === 'several'
           ? `call_app: more than one project is an add-on called "${id}", so it is not clear which one to call`
           : `call_app: there is no add-on "${id}" in this project, and no project is an add-on called that`,
       )
