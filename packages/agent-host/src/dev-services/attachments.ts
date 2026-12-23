@@ -1,8 +1,9 @@
-import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
 import { isSessionId, type Attachment } from '@cc/protocol'
 import { dataRoot } from '../data-dir.js'
 import { dataBytes, removeData } from './data-folder.js'
+import { resolveExisting } from './fs.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
 
@@ -35,6 +36,10 @@ export async function saveAttachment(
   const buf = Buffer.from(dataBase64, 'base64')
   await writeFile(file, buf)
   return { kind: mime.startsWith('image/') ? 'image' : 'file', path: file, name, mime, bytes: buf.length }
+}
+
+export async function readAttachment(sessionId: string, path: string): Promise<string> {
+  return (await readFile(await resolveExisting(sessionDir(sessionId), basename(path)))).toString('base64')
 }
 
 export async function clearAttachments(sessionId: string): Promise<void> {
