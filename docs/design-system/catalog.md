@@ -29,13 +29,13 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A text button: `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row (Allow, Deny, Open, Continue, Done), a question's Answer or the Assistant's proposal, `shape="answer"` for an answer of a card that asks for permission; its key (`keyHint`) before the label
+A text button: `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row (Allow, Deny, Open, Continue, Done) or a question's Answer, `shape="answer"` for an answer of a card that asks for permission, the Assistant's proposals included; its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `variant` | primary, secondary, danger, ghost, choice | secondary |  |
 | `size` | xs, sm, md, lg | md |  |
-| `shape` | frame, pill, answer |  | `pill` is the capsule action of a waiting row, a question or a proposal: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size |
+| `shape` | frame, pill, answer |  | `pill` is the capsule action of a waiting row or a question: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size |
 | `keyHint` |  |  | The key that presses it, drawn before the label and kept while busy |
 | `onRaised` |  |  | On a raised card: `primary` fills with the floor so it still reads as a button |
 | `aria-pressed` |  |  | A framed button that is on is brighter, as a picked `Segmented` option; a `ghost` is held filled; a picked `choice` stays selected |

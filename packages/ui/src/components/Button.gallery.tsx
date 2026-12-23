@@ -14,7 +14,7 @@ export default entry({
     </Button>
   ),
   props: [
-    { name: 'shape', values: BUTTON_SHAPES, meaning: '`pill` is the capsule action of a waiting row, a question or a proposal: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size' },
+    { name: 'shape', values: BUTTON_SHAPES, meaning: '`pill` is the capsule action of a waiting row or a question: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size' },
     { name: 'keyHint', meaning: 'The key that presses it, drawn before the label and kept while busy' },
     { name: 'onRaised', meaning: 'On a raised card: `primary` fills with the floor so it still reads as a button' },
     { name: 'aria-pressed', meaning: 'A framed button that is on is brighter, as a picked `Segmented` option; a `ghost` is held filled; a picked `choice` stays selected' },

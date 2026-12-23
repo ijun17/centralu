@@ -100,10 +100,10 @@ function ProposalCard({
       </p>
       {children}
       <WaitingFooter>
-        <Button shape="pill" onClick={() => onAnswer(true)} data-testid={`${kind}-approve-${name}`}>
+        <Button shape="answer" onClick={() => onAnswer(true)} data-testid={`${kind}-approve-${name}`}>
           {approveLabel}
         </Button>
-        <Button shape="pill" onClick={() => onAnswer(false)} data-testid={`${kind}-dismiss-${name}`}>
+        <Button shape="answer" onClick={() => onAnswer(false)} data-testid={`${kind}-dismiss-${name}`}>
           Dismiss
         </Button>
       </WaitingFooter>
