@@ -23,6 +23,14 @@ describe('a linked machine\'s events about itself', () => {
   })
 })
 
+describe("a linked machine's add-on", () => {
+  it('names the projects it is used in as that machine\'s, and says nothing of them for a host that does not', () => {
+    const q = new Qualifier('m1', 1)
+    expect(q.app({ appId: 'memory', projectId: 'p1', usedIn: ['p1', 'p2'] })).toEqual({ appId: 'memory', projectId: 'm1.p1', usedIn: ['m1.p1', 'm1.p2'], machine: 'm1' })
+    expect(q.app({ appId: 'memory', projectId: 'p1' })).not.toHaveProperty('usedIn')
+  })
+})
+
 describe("a linked machine's place", () => {
   const place = { id: 'p9', name: 'shop', path: '/w/places/9/shop', placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
 
