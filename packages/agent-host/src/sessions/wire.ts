@@ -298,6 +298,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     restartSession: (...a) => processes.restartSession(...a),
     inputQueued: (id) => processes.inputQueued(id),
+    forgetPlanned: (id) => {
+      turnContinue.forget(id)
+      context.selfCompaction.forget(id)
+    },
     resumeSession: (...a) => processes.resumeSession(...a),
     get resuming() {
       return processes.resuming
@@ -414,8 +418,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       handle: (id) => handles.get(id),
       adapter: (tool) => adapters.get(tool),
       send: (id, text) => events.sendCompact(id, text),
-      sendThen: (id, text, line, label) =>
-        events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
+      sendThen: (id, text, line, label, stands) =>
+        events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => stands() && modules().mail.view.takesTurn(id) }),
       restarting: (id) => restartPolicy.deferredRestarts.get(id),
       dropped: (id) => restartPolicy.applyDeferredRestart(id),
       mailWaiting: (id) => modules().mail.view.hooks.peek()?.waiting?.(id) ?? false,

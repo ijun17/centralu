@@ -28,6 +28,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   Pick<ToolRegistry, 'refusal' | 'usable'> & {
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'forgetConversation' | 'untrusted'>
     refuseWhileLettingGo: () => void
+    forgetPlanned: (sessionId: string) => void
   }
 
 export class SessionProcesses {
@@ -131,7 +132,10 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    this.host.starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null })
+    const interrupted = !!m.interruption
+    this.host.starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption: null })
+    this.host.forgetPlanned(sessionId)
+    if (interrupted) this.host.emit({ type: 'interruption', sessionId, interruption: null })
     this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }

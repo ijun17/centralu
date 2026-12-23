@@ -1,7 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ToolName } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
+
+const SOON_AFTER_THE_STEP_MS = 10_000
+const LONG_AFTER_THE_STEP_MS = 120_000
 
 describe("the turn a compaction's next step opens in a child (#2164)", () => {
   let w: CrossWorld
@@ -45,5 +49,102 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       h.event({ type: 'turn_complete', sessionId: child })
       await w.until(() => h.sent.join(' ').includes(sent.id) && w.store.mailbox.messages.recipient(sent.id, addr(child))?.deliveredAt != null)
     }
+  })
+
+  describe('when the session switches its tool (#2999)', () => {
+    afterEach(() => void vi.useRealTimers())
+
+    const storedStep = (id: string) => w.store.settings.appSetting(`compact_then:${id}`)
+
+    async function stepWaits() {
+      const { child, h } = await compacting()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      h.externalId = 'ext-1'
+      h.event({ type: 'state_change', sessionId: child, state: 'working' })
+      h.event({ type: 'compaction', sessionId: child, failed: false })
+      h.event({ type: 'turn_complete', sessionId: child })
+      expect(storedStep(child)).toContain('Go on with step 3')
+      return { child, claude: w.adapters.get('claude')!, codex: w.adapters.get('codex')! }
+    }
+
+    it('is never sent to the new tool by itself', async () => {
+      const { child, codex } = await stepWaits()
+      await w.mgr.processes.switchTool(child, 'codex')
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
+      expect(codex.handles.get(child)?.sent).toBeUndefined()
+    })
+
+    it("is not sent after the new tool's first turn, nor by the next host", async () => {
+      const { child, codex } = await stepWaits()
+      await w.mgr.processes.switchTool(child, 'codex')
+      await w.mgr.inputs.send(child, 'Start here')
+      codex.handles.get(child)!.answer('Done.')
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
+      expect(codex.handles.get(child)!.sent).toEqual(['Start here'])
+      expect(storedStep(child)).toBeNull()
+    })
+
+    async function neverReached(child: string, tool: ToolName = 'codex') {
+      const adapter = w.adapters.get(tool)!
+      await vi.advanceTimersByTimeAsync(0)
+      await w.mgr.inputs.send(child, 'Start here')
+      adapter.handles.get(child)!.answer('Done.')
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
+      expect(adapter.handles.get(child)!.sent).toEqual(['Start here'])
+      expect(w.store.settings.appSetting(`compact_notes:${child}`)).toBeNull()
+      expect(w.events.filter((e) => e.type === 'notice' && e.sessionId === child && e.text.includes('next step'))).toEqual([])
+    }
+
+    async function stepWakes() {
+      const { child, claude } = await stepWaits()
+      claude.handles.get(child)!.event({ type: 'error', sessionId: child, error: { code: 'adapter_crashed', message: 'exited', retryable: true } })
+      let up = () => {}
+      const create = claude.createSession.bind(claude)
+      claude.createSession = async (opts, emit) => {
+        await new Promise<void>((resolve) => (up = resolve))
+        return create(opts, emit)
+      }
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
+      const waking = w.mgr.processes.resuming.get(child)
+      expect(waking).toBeDefined()
+      return { child, wake: () => (up(), waking) }
+    }
+
+    it('is not sent, nor told, when the switch comes while it wakes the old tool', async () => {
+      const { child, wake } = await stepWakes()
+      await w.mgr.processes.switchTool(child, 'codex')
+      await wake()
+      await neverReached(child)
+    })
+
+    it('is not sent, nor told, when the session is back on the old tool before that has started', async () => {
+      const { child, wake } = await stepWakes()
+      await w.mgr.processes.switchTool(child, 'codex')
+      await w.mgr.processes.switchTool(child, 'claude')
+      await wake()
+      await neverReached(child, 'claude')
+    })
+
+    it("is not told when the switch comes after its turn opened and before the old tool took it", async () => {
+      const { child, claude } = await stepWaits()
+      const h = claude.handles.get(child)!
+      await vi.advanceTimersByTimeAsync(SOON_AFTER_THE_STEP_MS)
+      expect(h.receipts).toHaveLength(1)
+      await w.mgr.processes.switchTool(child, 'codex')
+      h.interrupt()
+      await neverReached(child)
+    })
+
+    it("is not sent, nor told, when the switch comes while it waits for the old tool's process to end", async () => {
+      const { child, claude } = await stepWaits()
+      let ended = () => {}
+      vi.spyOn(claude.handles.get(child)!, 'dispose').mockImplementationOnce(() => new Promise<void>((resolve) => (ended = resolve)))
+      const restarted = w.mgr.processes.restartSession(child)
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
+      await w.mgr.processes.switchTool(child, 'codex')
+      ended()
+      await restarted
+      await neverReached(child)
+    })
   })
 })

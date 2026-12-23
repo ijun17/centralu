@@ -73,7 +73,7 @@ export type SelfCompactionHost = {
   send(sessionId: string, text: string): void
   queued(sessionId: string): boolean | null
   dropped(sessionId: string): void
-  sendThen(sessionId: string, text: string, line: string, label: string): Promise<void>
+  sendThen(sessionId: string, text: string, line: string, label: string, stands: () => boolean): Promise<void>
   keep: ThenKeep
   warnCycles(sessionId: string, count: number): void
   nudge(sessionId: string, text: string): boolean | Promise<boolean>
@@ -107,7 +107,7 @@ export class SelfCompaction {
   private readonly lastRequest = new Map<string, number>()
   private readonly unread = new Set<string>()
   private readonly owed = new Map<string, string[]>()
-  private readonly stepping = new Set<string>()
+  private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean }>()
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
 
@@ -176,19 +176,27 @@ export class SelfCompaction {
   }
 
   goesOn(sessionId: string): boolean {
-    return !!this.pending.get(sessionId)?.then || !!this.compacting.get(sessionId)?.then || this.stepping.has(sessionId)
+    return !!this.pending.get(sessionId)?.then || !!this.compacting.get(sessionId)?.then || this.stepping.get(sessionId)?.opened === false
   }
 
   stepOpens(sessionId: string): boolean {
-    return this.stepping.delete(sessionId)
+    const step = this.stepping.get(sessionId)
+    if (!step || step.opened) return false
+    step.opened = true
+    return true
   }
 
-  private async goOn(id: string, text: string, line: string, label: string): Promise<void> {
-    this.stepping.add(id)
-    await this.host.sendThen(id, text, line, label).catch((err: unknown) => {
+  private async goOn(id: string, text: string, line: string, label: string): Promise<'sent' | 'dropped'> {
+    const step = { opened: false, forgotten: false }
+    this.stepping.set(id, step)
+    try {
+      await this.host.sendThen(id, text, line, label, () => !step.forgotten)
+      return 'sent'
+    } catch (err) {
+      if (step.forgotten) return 'dropped'
       this.stepping.delete(id)
       throw err
-    })
+    }
   }
 
   observe(e: NormalizedEvent, endedTurn: boolean): void {
@@ -463,7 +471,8 @@ export class SelfCompaction {
     }
     if (!won) return
     try {
-      await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter)
+      const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter)
+      if (step === 'dropped') return
       this.erase(id)
       this.counted(id)
     } catch (err) {
@@ -502,15 +511,16 @@ export class SelfCompaction {
   private async unknown(id: string, then: string, how: string): Promise<void> {
     this.erase(id)
     const reached = await this.reach(id, this.texts.hostChanged(then, how))
+    if (reached === 'dropped') return
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]
     this.host.notice(id, `Centralu restarted while a compaction was asked for (${how}): ${outcome}`, COMPACT_LABELS.restarted)
   }
 
-  private async reach(id: string, text: string): Promise<'turn' | 'note' | 'held'> {
+  private async reach(id: string, text: string): Promise<'turn' | 'note' | 'held' | 'dropped'> {
     if (!this.stopped && this.host.ready(id)) {
       try {
-        await this.goOn(id, text, 'Centralu told the agent to go on: it restarted while a compaction was asked for', COMPACT_LABELS.wentOnAfterRestart)
-        return 'turn'
+        const step = await this.goOn(id, text, 'Centralu told the agent to go on: it restarted while a compaction was asked for', COMPACT_LABELS.wentOnAfterRestart)
+        return step === 'sent' ? 'turn' : step
       } catch {}
     }
     if (!this.stopped) {
@@ -690,7 +700,7 @@ export class SelfCompaction {
     }
   }
 
-  private forget(id: string): void {
+  forget(id: string): void {
     this.settle(id)
     this.late.delete(id)
     this.compacting.delete(id)
@@ -700,6 +710,8 @@ export class SelfCompaction {
     this.lastRequest.delete(id)
     this.unread.delete(id)
     this.owed.delete(id)
+    const step = this.stepping.get(id)
+    if (step) step.forgotten = true
     this.stepping.delete(id)
     this.refusedUnread.delete(id)
     this.stopSettling(id)

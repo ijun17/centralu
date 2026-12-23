@@ -32,10 +32,12 @@ function host() {
   const claude = new FakeAdapter()
   claude.compactCommand = (focus) => (focus ? `/compact ${focus}` : '/compact')
   ;(claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
+  const codex = new FakeAdapter()
+  codex.tool = 'codex'
+  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tempRoot('compact-then-home-') })
   hosts.push(mgr)
-  return { mgr, claude, rpc: createRpcHandler(mgr, adapters) }
+  return { mgr, claude, codex, rpc: createRpcHandler(mgr, adapters) }
 }
 
 async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'compacted') {
@@ -77,6 +79,25 @@ describe('sessions compact with then across a restart (#2024)', () => {
     b.mgr.context.start()
     await expect.poll(() => (b.claude.last ? stepsSentTo(b.claude.last).length : 0)).toBe(1)
     expect(store.settings.appSetting(`compact_then:${id}`)).toBeNull()
+  })
+
+  it('tells neither tool the step when the session switches its tool while the next host wakes it for that (#2999)', async () => {
+    const a = host()
+    const { id } = await asking(a, 'sent')
+    await a.mgr.tenure.disposeAll()
+    const b = host()
+    b.claude.hangCreate = true
+    b.mgr.context.start()
+    await expect.poll(() => b.claude.resolveLate).not.toBeNull()
+    const waking = b.mgr.processes.resuming.get(id)
+    await b.mgr.processes.switchTool(id, 'codex')
+    b.claude.resolveLate?.()
+    await waking
+    await vi.advanceTimersByTimeAsync(0)
+    await b.mgr.inputs.send(id, 'Start here')
+    expect(b.codex.last?.sent).toEqual(['Start here'])
+    expect(store.settings.appSetting(`compact_notes:${id}`)).toBeNull()
+    expect(events.filter((e) => e.type === 'notice' && e.sessionId === id && e.text.includes('Centralu restarted'))).toEqual([])
   })
 
   it('warns the person through the mailbox hook when a session passes 6 cycles in an hour, on the sixth step that goes before it', async () => {
