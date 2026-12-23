@@ -107,4 +107,13 @@ describe('a deleted project', () => {
     expect(list.projectsOf(root)).toEqual(['p1'])
     expect(stored()).toEqual([])
   })
+
+  it('that an earlier build deleted leaves every list at the next start', () => {
+    const elsewhere: AddonIdent = { projectId: 'p1', appId: 'board', root: true }
+    list.write(root, ['p1', 'gone', 'p2'])
+    list.write(elsewhere, ['gone'])
+    list.forgetProjectsNotIn(['p1', 'p2'])
+    expect(list.projectsOf(root)).toEqual(['p1', 'p2'])
+    expect(list.projectsOf(elsewhere)).toEqual([])
+  })
 })

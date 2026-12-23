@@ -52,6 +52,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
   const usedIn = wireUsedIn(store.settings)
+  usedIn.forgetProjectsNotIn(store.projects.listProjects().map((p) => p.id))
   const resources = wireResources({ reader: deps.data.reader, usedIn })
   const externalApps = new ExternalApps({
     resources,

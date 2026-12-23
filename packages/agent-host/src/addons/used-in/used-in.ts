@@ -61,6 +61,11 @@ export class UsedIn {
     }
   }
 
+  forgetProjectsNotIn(present: readonly string[]): void {
+    const listed = this.settings.settingKeys(LIST_PREFIX).flatMap((key) => readJsonList(this.settings.appSetting(key), z.string()))
+    for (const id of new Set(listed)) if (!present.includes(id)) this.forgetProject(id)
+  }
+
   private store(key: string, projects: readonly string[], own: readonly string[]): void {
     const isDefault = projects.length === own.length && projects.every((p) => own.includes(p))
     if (projects.length === 0 && own.length > 0) this.settings.setAppSetting(EMPTY_PREFIX + key, '1')

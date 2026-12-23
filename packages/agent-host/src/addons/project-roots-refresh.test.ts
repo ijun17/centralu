@@ -22,25 +22,27 @@ let mgr: TestHost
 let apps: ReturnType<TestHost['appsModule']['runtime']>
 const events: NormalizedEvent[] = []
 
-beforeEach(() => {
-  root = tempRoot('cc-roots-')
-  const home = join(root, 'home')
-  const dataRoot = join(root, 'data')
-  files.mkdirSync(home)
-  files.mkdirSync(dataRoot)
-  store = new Store()
-  const agents = new Map<ToolName, AgentAdapter>([['claude', new CapturingAdapter()]])
-  mgr = testHost(store, agents, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
-  apps = mgr.appsModule.runtime({
+const started = () =>
+  mgr.appsModule.runtime({
     store,
-    dataRoot,
+    dataRoot: join(root, 'data'),
     push: (e) => events.push(e),
     sessions: mgr.apps,
     projects: mgr.projects.registry,
     data: mgr.appsModule.sessions,
     views: { secret: 'secret', allowedOrigins: [], hostPort: () => null, call: async () => ({}) },
   })
+
+beforeEach(() => {
+  root = tempRoot('cc-roots-')
+  const home = join(root, 'home')
+  files.mkdirSync(home)
+  files.mkdirSync(join(root, 'data'))
+  store = new Store()
+  const agents = new Map<ToolName, AgentAdapter>([['claude', new CapturingAdapter()]])
+  mgr = testHost(store, agents, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
+  apps = started()
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()
@@ -65,6 +67,16 @@ describe('a project registered by any path is scanned for apps (#2879)', () => {
     rootManifest(project.path)
     const app = await eventually(() => apps.externalApps.list().find((a) => a.projectId === project.id))
     expect(app).toMatchObject({ appId: 'board', root: true })
+  })
+
+  it('a project an earlier build deleted leaves the "Used in" lists when the host starts', async () => {
+    const { id } = await mgr.projects.creation.createProject('board')
+    const board = { projectId: id, appId: 'board', root: true }
+    apps.usedIn.write(board, [id, 'deleted-by-an-earlier-build'])
+    await apps.externalApps.dispose()
+    await apps.views.dispose()
+    apps = started()
+    expect(apps.usedIn.projectsOf(board)).toEqual([id])
   })
 
   it("a deleted project's apps are forgotten before its scope is dropped, as before the signal", async () => {
