@@ -35,9 +35,9 @@ function plant(id: string, { notices = true } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
   scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
-  const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8')) as Record<string, unknown>
+  const manifest = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8')) as Record<string, unknown>
   if (notices) manifest.uses = { notices: true }
-  writeFileSync(join(dir, 'centralu.app.json'), JSON.stringify(manifest, null, 2))
+  writeFileSync(join(dir, 'centralu.addon.json'), JSON.stringify(manifest, null, 2))
   writeFileSync(
     join(dir, 'server.mjs'),
     `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'

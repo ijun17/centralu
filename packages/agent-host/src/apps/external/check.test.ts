@@ -48,9 +48,9 @@ function app(id: string, server?: string, manifest?: (m: Record<string, unknown>
   scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
   if (server !== undefined) writeFileSync(join(dir, 'server.mjs'), `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'\n${server}\n`)
   if (manifest) {
-    const m = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8'))
+    const m = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8'))
     manifest(m)
-    writeFileSync(join(dir, 'centralu.app.json'), JSON.stringify(m, null, 2))
+    writeFileSync(join(dir, 'centralu.addon.json'), JSON.stringify(m, null, 2))
   }
   return dir
 }
@@ -164,7 +164,7 @@ describe('a broken app states what is wrong and where', () => {
       '- problem [home (show)] the home tool is not open to the screen (visibility: ["model"]) — when the add-on opens, Centralu calls home from the screen\'s side',
     ])
     expect(problems((await r.check(ref('lost-home'))).text)).toEqual([
-      '- problem [home (open)] the tool centralu.app.json names as home is not in the tool list — the add-on cannot be opened from the sidebar',
+      '- problem [home (open)] the tool the manifest names as home is not in the tool list — the add-on cannot be opened from the sidebar',
     ])
   })
 
@@ -196,9 +196,9 @@ describe('a broken app states what is wrong and where', () => {
     })
     const r = await make().check(ref('manifest'))
     expect(problems(r.text)).toEqual([
-      "- problem [centralu.app.json] the folder name (manifest) and the manifest's id (other) differ — the folder name is the add-on's id",
+      "- problem [manifest] the folder name (manifest) and the manifest's id (other) differ — the folder name is the add-on's id",
     ])
-    expect(r.text).toContain('- warning [centralu.app.json] unknown field, ignored: extra')
+    expect(r.text).toContain('- warning [manifest] unknown field, ignored: extra')
   })
 
   it('the server fails to start — the reason and stderr are in the report', async () => {
@@ -219,7 +219,7 @@ describe('a check never leaves the app in a strange state', () => {
     expect(status('fixme')).toBe('crashed')
     for (let i = 0; i < 3; i++) await r.tools(ref('fixme')).catch(() => {})
     expect(status('fixme')).toBe('failed')
-    writeFileSync(join(dir, 'server.mjs'), readFileSync(join(appTemplateDir(), 'server.mjs'), 'utf8').replaceAll('{{APP_ID}}', 'fixme').replaceAll('{{APP_NAME}}', 'fixme'))
+    writeFileSync(join(dir, 'server.mjs'), readFileSync(join(appTemplateDir(), 'server.mjs'), 'utf8').replaceAll('{{ADDON_ID}}', 'fixme').replaceAll('{{ADDON_NAME}}', 'fixme'))
     const fixed = await r.check(ref('fixme'))
     expect(fixed.ok).toBe(true)
     expect(status('fixme')).toBe('running')

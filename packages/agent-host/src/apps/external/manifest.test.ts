@@ -33,7 +33,7 @@ describe('manifest', () => {
     expect(parse({ id: 'a-1' }).ok).toBe(true)
   })
 
-  it('unknown fields produce only a warning (top level, server, uses and csp all)', () => {
+  it('unknown fields produce only a warning (top level, server and uses; csp is one)', () => {
     const r = parse({
       futureField: 1,
       server: { command: 'node', args: [], cwd: 'x' },
@@ -43,9 +43,9 @@ describe('manifest', () => {
     expect(r.ok).toBe(true)
     expect(r.warnings).toEqual([
       'unknown field, ignored: futureField',
+      'unknown field, ignored: csp',
       'unknown field, ignored: server.cwd',
       'unknown field, ignored: uses.clipboard',
-      'unknown field, ignored: csp.scriptDomains',
     ])
   })
 
@@ -142,9 +142,19 @@ describe('manifest', () => {
     expect(parse({ uses: { host: ['Git Status'] } }).ok).toBe(false)
   })
 
-  it('an id in uses.apps follows the same naming rule', () => {
-    expect(parse({ uses: { apps: ['other-app'] } }).ok).toBe(true)
-    expect(parse({ uses: { apps: ['Other_App'] } }).ok).toBe(false)
+  it.each(['addons', 'apps'])('an id in uses.%s follows the same naming rule', (field) => {
+    expect(parse({ uses: { [field]: ['other-app'] } }).ok).toBe(true)
+    expect(parse({ uses: { [field]: ['Other_App'] } }).ok).toBe(false)
+  })
+
+  it('reads uses.addons and the older uses.apps as one list, the new name first, without a warning', () => {
+    const listed = (uses: Record<string, unknown>) => {
+      const r = parse({ uses })
+      return r.ok && [r.manifest.uses, r.warnings]
+    }
+    expect(listed({ addons: ['board'] })).toEqual([{ apps: ['board'] }, []])
+    expect(listed({ apps: ['board'] })).toEqual([{ apps: ['board'] }, []])
+    expect(listed({ addons: ['board'], apps: ['notes'] })).toEqual([{ apps: ['board'] }, []])
   })
 
   it('states the reason when the input is not JSON or not an object', () => {
@@ -170,7 +180,7 @@ describe('manifest', () => {
 
   it('names the file for JSON that is not an object, whatever it is', () => {
     for (const text of ['[]', 'null', '3', '"centralu"', 'true']) {
-      expect(parseManifest(text)).toEqual({ ok: false, error: 'centralu.app.json must be a JSON object', warnings: [] })
+      expect(parseManifest(text)).toEqual({ ok: false, error: 'centralu.addon.json must be a JSON object', warnings: [] })
     }
   })
 })

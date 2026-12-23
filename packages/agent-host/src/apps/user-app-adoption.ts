@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { ExternalAppInfo } from '@cc/protocol'
-import { MANIFEST_FILE, type ExternalApps } from './external/runtime.js'
+import { hasManifest, type ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
 import { isMissing } from '../os/errors.js'
 import { realOs } from '../os/real.js'
@@ -166,7 +166,7 @@ export class UserAppAdoption {
 
   private waiting(): ExternalAppInfo[] {
     return this.deps.rt.list().filter((a) => {
-      if (a.projectId !== null || a.machine || this.failed.has(a.appId) || !existsSync(join(a.dir, MANIFEST_FILE))) return false
+      if (a.projectId !== null || a.machine || this.failed.has(a.appId) || !hasManifest(a.dir)) return false
       if (a.status !== 'invalid') return true
       if (this.said.get(a.appId) !== a.error) {
         this.said.set(a.appId, a.error ?? '')
@@ -260,7 +260,7 @@ export class UserAppAdoption {
     let projectId = this.deps.store.projects.findProjectByPath(path)?.id ?? randomUUID()
     for (;;) {
       await this.deps.rt.carryAppState({ projectId: null, appId: app.appId }, { projectId, appId: app.appId })
-      if (!existsSync(join(app.dir, MANIFEST_FILE))) throw new Error('its folder was removed while its files were carried')
+      if (!hasManifest(app.dir)) throw new Error('its folder was removed while its files were carried')
       const now = this.deps.store.projects.findProjectByPath(path)?.id
       if (!now || now === projectId) break
       projectId = now

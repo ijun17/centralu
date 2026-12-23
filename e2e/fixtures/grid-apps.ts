@@ -373,7 +373,7 @@ export function gridAppTests(): void {
           appId: 'broken',
           name: 'Broken',
           status: 'invalid',
-          error: 'centralu.app.json: "home" is not a tool',
+          error: 'centralu.addon.json: "home" is not a tool',
         }),
       ])
       await page.evaluate(
@@ -400,7 +400,7 @@ export function gridAppTests(): void {
       await expect(
         page.getByTestId('grid-panel-app:_user/broken').getByTestId('app-panel-status'),
       ).toHaveText('Invalid')
-      await expect(invalid.getByTestId('pinned-reason')).toHaveText('centralu.app.json: "home" is not a tool')
+      await expect(invalid.getByTestId('pinned-reason')).toHaveText('centralu.addon.json: "home" is not a tool')
       await expect(page.getByTestId('app-frame')).toHaveCount(0)
       expect(await opened(page)).toBe(0)
     })

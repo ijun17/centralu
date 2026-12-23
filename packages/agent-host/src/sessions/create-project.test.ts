@@ -71,10 +71,10 @@ describe('projects.create', () => {
     const seen: string[] = []
     const made = await mgr.projects.creation.createProject('db', undefined, undefined, (path) => {
       seen.push(...readdirSync(path), String(store.projects.listProjects().length))
-      writeFileSync(join(path, 'centralu.app.json'), '{}')
+      writeFileSync(join(path, 'centralu.addon.json'), '{}')
     })
     expect(seen).toEqual(['0'])
-    expect(readdirSync(made.path)).toEqual(['centralu.app.json'])
+    expect(readdirSync(made.path)).toEqual(['centralu.addon.json'])
     await expect(mgr.projects.creation.createProject('broken', undefined, undefined, () => {
       throw new Error('disk full')
     })).rejects.toThrow('disk full')

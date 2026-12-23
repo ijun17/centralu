@@ -84,7 +84,7 @@ const RunAgentArgs = z.object({
   tool: z.string().optional(),
 })
 
-const NOT_DECLARED = 'this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so'
+const NOT_DECLARED = 'this add-on did not declare "uses": { "agent": … } in its manifest — an add-on may run an agent only if its manifest says so'
 
 type Answer = { status: 'ok' | 'error' | 'rejected' | 'delegated'; result: CallToolResult }
 
@@ -118,7 +118,7 @@ function pickAgentTool(declared: boolean | string[] | undefined, requested: stri
       return {
         error:
           `this add-on declared "agent": true, which lets it use the person's default agent (${fallback}) only. ` +
-          `To ask for ${requested} by name, list it in centralu.app.json: "uses": { "agent": ["${requested}"] }`,
+          `To ask for ${requested} by name, list it in its manifest: "uses": { "agent": ["${requested}"] }`,
       }
     }
     return { tool: fallback }
@@ -168,7 +168,7 @@ export class BrokerDesk {
       return why
     }
     if (!app.manifest.uses.notices) {
-      return refuse('notify refused: this add-on does not declare "uses": { "notices": true } in centralu.app.json')
+      return refuse('notify refused: this add-on does not declare "uses": { "notices": true } in its manifest')
     }
     if (!sessionId) return refuse('notify refused: not an address this add-on was given with a call (a session that called it)')
     const host = this.host
@@ -204,7 +204,7 @@ export class BrokerDesk {
     if (name === 'sessions.transcript') return refuse(TRANSCRIPT_IS_A_RESOURCE)
     const declared = app.manifest.uses.host ?? []
     if (!declared.includes(name)) {
-      return refuse(`host_data refused: "${name}" is not in this add-on's "uses.host" — declare it in centralu.app.json: "uses": { "host": ["${name}"] }`)
+      return refuse(`host_data refused: "${name}" is not in this add-on's "uses.host" — declare it in its manifest: "uses": { "host": ["${name}"] }`)
     }
     const host = this.host
     if (!host) return refuse('host_data is unavailable: this Centralu has no host data to give')
@@ -238,7 +238,7 @@ export class BrokerDesk {
     const listed = app.manifest.uses.apps ?? []
     if (!listed.includes(id)) {
       return refuse(
-        `call_app refused: "${id}" is not in this add-on's "uses.apps"${listed.length ? ` (${listed.join(', ')})` : ''} — ` +
+        `call_app refused: "${id}" is not in this add-on's "uses.addons"${listed.length ? ` (${listed.join(', ')})` : ''} — ` +
           'an add-on may call only the add-ons its manifest lists',
       )
     }

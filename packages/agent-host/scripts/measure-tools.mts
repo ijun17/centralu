@@ -121,7 +121,7 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'commit', '-q', '-m', 'init'], { cwd: d })
   }
   writeFileSync(
-    join(there, 'centralu.app.json'),
+    join(there, 'centralu.addon.json'),
     JSON.stringify({
       manifestVersion: 1,
       id: 'counter',

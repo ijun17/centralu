@@ -116,7 +116,7 @@ describe('the expanded template starts with node alone', () => {
     expect((await c.callTool({ name: 'increment', arguments: { by: 2 } })).structuredContent).toEqual({ count: 2 })
     await c.close()
     expect(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'))).toEqual({ count: 2 })
-    expect(readdirSync(dir).sort()).toEqual(['.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'centralu.app.json', 'runtime', 'server.mjs', 'ui'])
+    expect(readdirSync(dir).sort()).toEqual(['.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'centralu.addon.json', 'runtime', 'server.mjs', 'ui'])
     const again = await connect()
     expect((await again.callTool({ name: 'show', arguments: {} })).structuredContent).toEqual({ count: 2 })
     await again.close()
@@ -124,16 +124,16 @@ describe('the expanded template starts with node alone', () => {
 
   it('the expanded folder fills in the name, marks itself as a build artifact, and keeps the runtime byte for byte', () => {
     const dir = scaffold('notes', 'Team <Notes> "board"')
-    const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8'))
+    const manifest = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8'))
     expect(manifest).toMatchObject({ id: 'notes', name: 'Team <Notes> "board"', home: 'show' })
     expect(readFileSync(join(dir, 'ui', 'index.html'), 'utf8')).toContain('<title>Team &lt;Notes&gt; &quot;board&quot;</title>')
     expect(readFileSync(join(dir, 'server.mjs'), 'utf8')).toContain("const UI = 'ui://notes/index.html'")
-    expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toMatch(/^# Team <Notes> "board" — a Centralu app/)
+    expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toMatch(/^# Team <Notes> "board" — a Centralu add-on/)
     expect(readFileSync(join(dir, '.gitattributes'), 'utf8')).toContain('runtime/** linguist-generated=true -diff')
     for (const f of ['centralu-app-runtime.mjs', 'centralu-app-runtime.mjs.map', 'mcp-app.js', 'THIRD_PARTY_LICENSES.txt']) {
       expect(readFileSync(join(dir, 'runtime', f)).equals(readFileSync(join(appTemplateDir(), 'runtime', f)))).toBe(true)
     }
-    const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.app.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
+    const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.addon.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
     expect(leftovers).toEqual([])
   })
 })
@@ -222,10 +222,10 @@ describe('the helper', () => {
     const out = await r.call(ref('asker'), 'summarize', { text: 'hello' }, { kind: 'session', sessionId: 's1' })
     expect(out.status).toBe('error')
     expect(resultText(out.result!)).toBe(
-      'centralu.agent() failed: run_agent refused: this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so',
+      'centralu.agent() failed: run_agent refused: this add-on did not declare "uses": { "agent": … } in its manifest — an add-on may run an agent only if its manifest says so',
     )
     const other = await r.call(ref('asker'), 'ask_other', {}, { kind: 'session', sessionId: 's1' })
-    expect(resultText(other.result!)).toContain('centralu.callApp("other", "echo") failed: call_app refused: "other" is not in this add-on\'s "uses.apps"')
+    expect(resultText(other.result!)).toContain('centralu.callApp("other", "echo") failed: call_app refused: "other" is not in this add-on\'s "uses.addons"')
     const log = readFileSync(join(dataRoot, 'app-logs', 'p1', 'asker.log'), 'utf8')
     expect(log).toContain('[centralu] centralu.agent() failed: run_agent refused: this add-on did not declare')
   })
@@ -234,8 +234,8 @@ describe('the helper', () => {
 describe('centralu.agent', () => {
   const asker = (id: string, uses: unknown) => {
     const dir = scaffold(id)
-    const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8'))
-    writeFileSync(join(dir, 'centralu.app.json'), JSON.stringify({ ...manifest, uses }, null, 2))
+    const manifest = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8'))
+    writeFileSync(join(dir, 'centralu.addon.json'), JSON.stringify({ ...manifest, uses }, null, 2))
     writeFileSync(
       join(dir, 'server.mjs'),
       serverUsing(`serveStdio(() => {

@@ -43,7 +43,7 @@ describe('decision 4 — which apps attach', () => {
 
   it('an invalid manifest and an app halted after repeated failures do not attach, and come back once restarted', async () => {
     w.plant('p1', 'broken', ['--mode', 'crash-on-start'])
-    writeFileSync(join(w.roots.p1, '.centralu', 'apps', 'tasks', MANIFEST_FILE), '{ not json')
+    writeFileSync(join(w.roots.p1, '.centralu', 'addons', 'tasks', MANIFEST_FILE), '{ not json')
     w.rt.refresh()
     const a = hub.attach(worker('p1'))
     expect(a.current().map((x) => x.server)).toEqual(['app-broken', 'app-notes'])
@@ -73,7 +73,7 @@ describe('whether a session can reach an app, and why not (#308, apps.reach)', (
 
   it('an app the session would be given says what stops it: the project\'s trust, then the app\'s own state', () => {
     expect(hub.reach(worker('p2'), { projectId: 'p2', appId: 'other' })).toEqual({ reachable: false, reason: 'untrusted' })
-    writeFileSync(join(w.roots.p1, '.centralu', 'apps', 'tasks', MANIFEST_FILE), '{ not json')
+    writeFileSync(join(w.roots.p1, '.centralu', 'addons', 'tasks', MANIFEST_FILE), '{ not json')
     w.rt.refresh()
     expect(hub.reach(worker('p1'), { projectId: 'p1', appId: 'tasks' })).toEqual({ reachable: false, reason: 'app-unusable', status: 'invalid' })
   })
@@ -85,7 +85,7 @@ describe("the session's apps as they come and go", () => {
     w.plant('p1', 'fresh')
     w.rt.refresh()
     await kit.until(() => a.current().map((x) => x.server), (s) => s.includes('app-fresh'))
-    rmSync(join(w.roots.p1, '.centralu', 'apps', 'fresh'), { recursive: true, force: true })
+    rmSync(join(w.roots.p1, '.centralu', 'addons', 'fresh'), { recursive: true, force: true })
     w.rt.refresh()
     await kit.until(() => a.current().map((x) => x.server), (s) => !s.includes('app-fresh'))
     expect(await a.call('app-fresh', 'peek', {})).toMatchObject({ isError: true })

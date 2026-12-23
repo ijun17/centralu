@@ -120,7 +120,7 @@ async function appAccess() {
     const there = mkdtempSync(join(root, 'ops-'))
     for (const d of [here, there]) writeFileSync(join(d, 'README.md'), '# scratch\n')
     writeFileSync(
-      join(there, 'centralu.app.json'),
+      join(there, 'centralu.addon.json'),
       JSON.stringify({
         manifestVersion: 1,
         id: 'counter',

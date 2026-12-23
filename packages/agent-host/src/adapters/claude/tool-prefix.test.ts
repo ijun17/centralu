@@ -144,7 +144,7 @@ describe('the resident tool prefix of a Claude session', () => {
     expect(Object.keys(initial())).toEqual(['centralu'])
     expect(await everyTool(initial())).toBe(before)
 
-    rmSync(join(w.roots.p1, '.centralu', 'apps', 'later', 'centralu.app.json'))
+    rmSync(join(w.roots.p1, '.centralu', 'addons', 'later', 'centralu.addon.json'))
     w.rt.refresh()
     await kit.until(attached, (s) => !s.includes('app-later'))
     expect(captured.options).toBe(options)

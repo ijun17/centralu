@@ -7,7 +7,8 @@ import type { AgentTokens, AppRunListed, AppRunRow, RunLedger } from './runs.js'
 import type { BrokerHost } from './desk.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
 
-export const PROJECT_APPS = ['.centralu', 'apps'] as const
+export const PROJECT_APPS = ['.centralu', 'addons'] as const
+export const OLD_PROJECT_APPS = ['.centralu', 'apps'] as const
 
 export function plantApp(
   parentDir: string,

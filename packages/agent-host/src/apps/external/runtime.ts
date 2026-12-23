@@ -31,6 +31,7 @@ import type { Audience } from './visibility.js'
 
 export type { AppRef } from './ref.js'
 export { MANIFEST_FILE } from './manifest.js'
+export { hasManifest } from './discovery.js'
 
 export type { AppCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
@@ -547,7 +548,7 @@ export class ExternalApps {
     for (const found of result.apps) {
       seen.add(found.folder)
       const prev = held.apps.get(found.folder)
-      if (prev && prev.found.hash === found.hash && prev.found.error === found.error) {
+      if (prev && prev.dir === found.dir && prev.found.hash === found.hash && prev.found.error === found.error) {
         const lostTrust = prev.scope.trusted && !scope.trusted
         if (prev.scope.trusted !== scope.trusted) changed = true
         prev.scope = scope

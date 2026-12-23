@@ -87,7 +87,7 @@ export function checkTools(manifest: AppManifest, tools: readonly Tool[]): { fin
     const where = `home (${manifest.home})`
     const home = tools.find((t) => t.name === manifest.home)
     if (!home) {
-      findings.push(problem(where, 'the tool centralu.app.json names as home is not in the tool list — the add-on cannot be opened from the sidebar'))
+      findings.push(problem(where, 'the tool the manifest names as home is not in the tool list — the add-on cannot be opened from the sidebar'))
     } else {
       if (resourceUriOf(home).uri === null) {
         findings.push(problem(where, 'the home tool has no screen — add `_meta: { ui: { resourceUri: "ui://…" } }` and register that resource with `centralu.uiResource`'))

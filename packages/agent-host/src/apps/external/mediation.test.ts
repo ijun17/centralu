@@ -199,8 +199,8 @@ describe('the broker server (fd 3)', () => {
   it('accepts a broker call carrying its own run id — a request never declared is refused by the desk with a reason', async () => {
     make()
     const text = await brokerAnswer('notes', { mode: 'run' })
-    expect(text).toBe('broker isError=true: run_agent refused: this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so')
-    expect(await brokerAnswer('notes', { mode: 'run', tool: 'call_app' })).toContain('call_app refused: "other" is not in this add-on\'s "uses.apps"')
+    expect(text).toBe('broker isError=true: run_agent refused: this add-on did not declare "uses": { "agent": … } in its manifest — an add-on may run an agent only if its manifest says so')
+    expect(await brokerAnswer('notes', { mode: 'run', tool: 'call_app' })).toContain('call_app refused: "other" is not in this add-on\'s "uses.addons"')
     expect(await brokerAnswer('notes', { mode: 'run', tool: 'host_data' })).toContain('host_data refused: "sessions.list" is not in this add-on\'s "uses.host"')
   })
 

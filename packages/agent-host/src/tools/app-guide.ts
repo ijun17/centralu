@@ -141,7 +141,7 @@ ${toolLines(seats.session)}`
 export const BUILD_RULES = `# Building a Centralu add-on
 A Centralu add-on is not a mobile or web app, nor a plugin of your own CLI: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
 Rules to follow (the add-on folder's AGENTS.md has the detailed rules — read it once, at the start):
-- An add-on is one folder: centralu.app.json (the manifest, whose id matches the folder name),
+- An add-on is one folder: centralu.addon.json (the manifest, whose id matches the folder name),
   server.mjs (the MCP server), and ui/index.html (the screen).
 - runtime/ is a build product Centralu generates. Do not edit it, and do not read it whole. Import
   what you need from ./runtime/centralu-app-runtime.mjs.
@@ -167,13 +167,13 @@ Rules to follow (the add-on folder's AGENTS.md has the detailed rules — read i
 
 function appsTopic(places: AppPlaces): string {
   return `# Centralu add-ons
-A Centralu add-on is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
+A Centralu add-on is a small tool built where it is used: a folder with a manifest (centralu.addon.json) and an
 MCP server. A person uses it through its screen, and agents call the same tools.
-- Where they live: inside a project, at .centralu/apps/<id>/, committed with it; or as a root add-on,
+- Where they live: inside a project, at .centralu/addons/<id>/, committed with it; or as a root add-on,
   a project whose folder holds the add-on at its root. Either runs only if its project is trusted.
-- Making one: copy the add-on template (${places.template}) to .centralu/apps/<id>/ in a project; for an
+- Making one: copy the add-on template (${places.template}) to .centralu/addons/<id>/ in a project; for an
   add-on of its own, make a project named <id> (create_project) and copy the template's files to its
-  root. Then replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files and run addon check.
+  root. Then replace {{ADDON_ID}}, {{ADDON_NAME}} and {{ADDON_DESCRIPTION}} in its files and run addon check.
 - Using one: add-ons stand in the sidebar under their project; opening one
   shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
   add-on tool that has a screen, the screen opens under that call's card in the conversation.

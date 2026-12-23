@@ -148,7 +148,7 @@ describe('attaching', () => {
     const key = session('w1', 'p1')
     const names = () => hub.refsFor(key).map((h) => [h.server, h.ref.projectId])
     expect(names()).toEqual([['app-board', 'p1'], ['app-notes', 'p1']])
-    const manifest = join(w.roots.p1, '.centralu', 'apps', 'board', MANIFEST_FILE)
+    const manifest = join(w.roots.p1, '.centralu', 'addons', 'board', MANIFEST_FILE)
     const good = readFileSync(manifest, 'utf8')
     writeFileSync(manifest, '{ not json')
     w.rt.refresh()

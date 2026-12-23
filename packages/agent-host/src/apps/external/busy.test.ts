@@ -42,9 +42,9 @@ function plant(id: string, { background = true, atStart = false } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
   scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
-  const manifest = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8')) as Record<string, unknown>
+  const manifest = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8')) as Record<string, unknown>
   if (background) manifest.uses = { background: 'lands queued pull requests' }
-  writeFileSync(join(dir, 'centralu.app.json'), JSON.stringify(manifest, null, 2))
+  writeFileSync(join(dir, 'centralu.addon.json'), JSON.stringify(manifest, null, 2))
   writeFileSync(
     join(dir, 'server.mjs'),
     `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'
@@ -189,7 +189,7 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     await call(first, 'queue', 'hold', { reason: 'work' })
     await first.dispose()
     expect(recorded()).toEqual(['queue'])
-    const manifest = join(projRoot, '.centralu', 'apps', 'queue', 'centralu.app.json')
+    const manifest = join(projRoot, '.centralu', 'apps', 'queue', 'centralu.addon.json')
     writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), uses: {} }, null, 2))
 
     const r = runtime()

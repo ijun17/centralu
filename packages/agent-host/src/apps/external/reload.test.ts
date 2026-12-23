@@ -189,7 +189,7 @@ describe('a call in progress runs to completion even if the manifest changes', (
     const before = await pid()
     const held = rt.call(ref, 'hold', {}, SESSION)
     await until(() => (rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
-    const mf = join(projRoot, '.centralu', 'apps', ID, 'centralu.app.json')
+    const mf = join(projRoot, '.centralu', 'apps', ID, 'centralu.addon.json')
     writeFileSync(mf, readFileSync(mf, 'utf8').replace('"description": "counter"', '"description": "counter, renamed"'))
     rt.refresh()
     expect(rt.list().find((a) => a.appId === ID)!.description).toBe('counter, renamed')
