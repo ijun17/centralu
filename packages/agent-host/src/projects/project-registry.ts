@@ -170,5 +170,6 @@ export class ProjectRegistry {
       this.host.emit({ type: 'session_created', sessionId: id, session: m })
     }
     this.host.appNamesMoved()
+    if (!this.projectTrusted(projectId)) void this.host.refreshLaunchSettings(projectId, true)
   }
 }

@@ -305,6 +305,65 @@ describe('project trust changes restart live sessions (#663)', () => {
     expect(adapter.handleOf(session.id)).toBe(old)
   })
 
+  describe('a running session moved into another project', () => {
+    const appSession = () => mgr.starts.createSession({ projectId: null, appId: 'notes', cwd: projectDir('moved-app-'), tool: 'claude', permissionPreset: 'ask' })
+    const move = (id: string, projectId: string) => mgr.projects.registry.sessionsMovedToProject([id], projectId)
+    const stoppedOnce = (id: string) => {
+      expect(trustNotices()).toEqual([expect.objectContaining({ sessionId: id, text: expect.stringContaining('Stopped the agent') })])
+      expect(mgr.table.isLive(id)).toBe(false)
+    }
+
+    it('is stopped when that one is not trusted, and does not wake there', async () => {
+      const { id } = await appSession()
+      const old = adapter.handleOf(id)!
+
+      move(id, (await registerProject()).id)
+
+      await vi.waitFor(() => stoppedOnce(id))
+      expect(old.disposed).toBe(true)
+      expect(await mgr.processes.resumeSession(id)).toMatchObject({ resumed: false, reason: expect.stringContaining('not trusted') })
+      expect(adapter.handleOf(id)).toBe(old)
+    })
+
+    it('is stopped there at the end of the turn it is in', async () => {
+      const { id } = await appSession()
+      const old = adapter.handleOf(id)!
+      await rpc('agents.send', { sessionId: id, text: 'work' })
+
+      move(id, (await registerProject()).id)
+      expect(old.disposed).toBe(false)
+
+      old.finishTurn()
+      await vi.waitFor(() => stoppedOnce(id))
+      expect(old.disposed).toBe(true)
+    })
+
+    it('stays stopped and says why when it is moved there while it restarts', async () => {
+      const { id } = await appSession()
+      const project = await registerProject()
+      const create = adapter.createSession.bind(adapter)
+      vi.spyOn(adapter, 'createSession').mockImplementationOnce(async (opts, emit) => {
+        const next = await create(opts, emit)
+        move(id, project.id)
+        return next
+      })
+
+      expect(await mgr.processes.restartSession(id)).toMatchObject({ resumed: false, reason: expect.stringContaining('not trusted') })
+
+      stoppedOnce(id)
+      expect(adapter.handleOf(id)!.disposed).toBe(true)
+    })
+
+    it('keeps its process when that one is trusted', async () => {
+      const { id } = await appSession()
+      const project = await addProject()
+
+      move(id, project.id)
+
+      expect(adapter.handleOf(id)!.disposed).toBe(false)
+    })
+  })
+
   it('leaves the sessions of other projects alone', async () => {
     const project = await addProject()
     const other = await trustedProject(rpc, projectDir('trust-other-'))
