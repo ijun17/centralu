@@ -1,3 +1,5 @@
+import { appKeyOf } from '@cc/protocol'
+import { wire as wireAddonHooks } from './addons/hooks/index.js'
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
 import { wire as wireApps, type HostApps } from './addons/index.js'
@@ -136,6 +138,12 @@ export function wireHost(deps: HostDeps): Host {
 }
 
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
+
+export function wireAddons(host: Host, { externalApps, usedIn }: ReturnType<HostApps['runtime']>, late: HostDeps['late']): void {
+  const hooks = wireAddonHooks({ addons: externalApps, usedIn })
+  late.hooks.set(hooks.fire)
+  usedIn.onChanged(({ addon, removed }) => host.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
+}
 
 export function hostLater(): HostDeps['late'] {
   return {

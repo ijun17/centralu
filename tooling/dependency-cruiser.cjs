@@ -193,7 +193,7 @@ module.exports = {
       name: 'only-the-assembly-takes-addon-hooks',
       comment: 'Nothing but the assembly wires the hooks to the port (#2868).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src/', pathNot: [`${ADDONS}hooks/`, '/assembly\\.ts$', TEST] },
+      from: { path: '^packages/agent-host/src/', pathNot: [`${ADDONS}hooks/`, '/wire-host\\.ts$', TEST] },
       to: { path: `${ADDONS}hooks/` },
     },
     {
