@@ -98,6 +98,25 @@ Don’t:
 
 Drawn by: design-system.md §11. A copy of its look fails guard/hand-made-looks (input).
 
+## ChipPresence
+
+`packages/ui/src/components/ChipPresence.tsx`
+
+A chip that arrives in or leaves a row: `ChipPresence`
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `shown` | true, false |  |  |
+| `children` |  |  | Draws the chip, told whether it is leaving; what it shows then is held by the caller |
+
+Do:
+- The chip gives back its width as it fades, so the others slide (design-system.md §9)
+
+Don’t:
+- A chip drawn only while it is there: it blinks out and the others jump (design-system.md §9)
+
+Drawn by: design-system.md §9, design-system.md §11.
+
 ## Dialog, DialogPanel
 
 `packages/ui/src/components/Dialog.tsx`

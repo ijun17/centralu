@@ -2,6 +2,7 @@ import addonIcon from '../../../../packages/ui/src/components/AddonIcon.gallery.
 import badge from '../../../../packages/ui/src/components/Badge.gallery.js'
 import button from '../../../../packages/ui/src/components/Button.gallery.js'
 import checkRow from '../../../../packages/ui/src/components/CheckRow.gallery.js'
+import chipPresence from '../../../../packages/ui/src/components/ChipPresence.gallery.js'
 import dialog from '../../../../packages/ui/src/components/Dialog.gallery.js'
 import disclosure from '../../../../packages/ui/src/components/Disclosure.gallery.js'
 import emptyState from '../../../../packages/ui/src/components/EmptyState.gallery.js'
@@ -19,7 +20,7 @@ import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.ga
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
-export const ENTRIES: readonly Entry[] = [addonIcon, badge, button, checkRow, dialog, disclosure, emptyState, icons, listRow, menu, optionRow, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
+export const ENTRIES: readonly Entry[] = [addonIcon, badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, optionRow, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
 
 export const NO_ENTRY_YET: readonly string[] = [
   'ChoiceList',
