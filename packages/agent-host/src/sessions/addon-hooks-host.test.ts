@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionInfo } from '@cc/protocol'
+import { ASSISTANT_CHANGE, type SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp, until } from '../addons/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
+import { commandRig } from './assistant-commands.test-helpers.js'
 import { wireAddons } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -12,7 +13,8 @@ let w: BrokerWorld
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantApp, PROJECT_APPS }, { backoffBaseMs: 1 })
+  w.store.projectRoots.onChanged(() => w.rt.refresh())
   wireAddons(w.mgr, { externalApps: w.rt, usedIn: w.usedIn }, w.mgr.late)
 })
 afterEach(async () => {
@@ -24,6 +26,17 @@ const asked = (id: string) => w.records(id).flatMap((r) => (r.given ? [r.given] 
 const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
 const handle = (id: string) => w.claude.handles.get(id)!
 const turnRuns = (id: string) => handle(id).emit({ type: 'state_change', sessionId: id, state: 'working' })
+const OWN_OFF = '[Centralu] Notice: the add-on "Own" is off; what it added at your start no longer applies.'
+const own = async () => {
+  const { id } = await trustedProject(w.rpc, `${w.root}/own`)
+  w.rt.refresh()
+  const addon = { projectId: id, appId: 'own', root: true }
+  w.usedIn.write(addon, [id, w.projectId])
+  return addon
+}
+const startText = () => w.claude.opened.at(-1)!.systemPromptAppend ?? ''
+const restart = (id: string) => w.rpc('agents.restartSession', { sessionId: id })
+const { answered } = commandRig<'set_project_trust'>(() => w.mgr, ASSISTANT_CHANGE)
 const send = (id: string, text: string) => w.rpc('agents.send', { sessionId: id, text })
 
 describe('an add-on with hooks, in a host', () => {
@@ -102,16 +115,55 @@ describe('an add-on with hooks, in a host', () => {
 
   it('takes what it added at a start with it when its own project is deleted', async () => {
     w.plantHooks('own', 'answers', POINTS, w.root)
-    const own = (await trustedProject(w.rpc, `${w.root}/own`)) as { id: string }
-    w.rt.refresh()
-    const addon = { projectId: own.id, appId: 'own', root: true }
-    w.usedIn.write(addon, [own.id, w.projectId])
+    const addon = await own()
     const s = await start()
-    expect(w.claude.opened[0]!.systemPromptAppend).toContain(`${label('Own')}\nseen session.start`)
-    await w.rpc('projects.delete', { projectId: own.id })
+    expect(startText()).toContain(`${label('Own')}\nseen session.start`)
+    await w.rpc('projects.delete', { projectId: addon.projectId })
     await send(s.id, 'hello')
-    expect(handle(s.id).sent).toEqual(['[Centralu] Notice: the add-on "Own" is off; what it added at your start no longer applies.\n\nhello'])
-    expect(w.usedIn.projectsOf(addon)).toEqual([own.id])
+    expect(handle(s.id).sent).toEqual([`${OWN_OFF}\n\nhello`])
+    expect(w.usedIn.projectsOf(addon)).toEqual([addon.projectId])
+  })
+
+  it.each(['the window', 'the window just after its manifest changed', 'the Assistant'])('takes what it added at a start with it when its own project is no longer trusted, told by %s, and is asked again once it is', async (by) => {
+    w.plantHooks('own', 'answers', POINTS, w.root)
+    const addon = await own()
+    const s = await start()
+    expect(startText()).toContain(label('Own'))
+    if (by !== 'the Assistant') {
+      if (by !== 'the window') plantApp(w.root, 'own', { name: 'Own, changed' })
+      await w.rpc('projects.setTrusted', { projectId: addon.projectId, trusted: false })
+    } else {
+      w.mgr.late.window.set(w.rpc)
+      const { id } = await w.mgr.assistantSlot.assistant()
+      expect((await answered(id, 'set_project_trust', { project: addon.projectId, trusted: false }, 'allow')).r.isError).toBeFalsy()
+    }
+    await restart(s.id)
+    expect(startText()).not.toContain(label('Own'))
+    await send(s.id, 'hello')
+    expect(handle(s.id).sent).toEqual([`${OWN_OFF}\n\nhello`])
+    expect(w.usedIn.projectsOf(addon)).toEqual([addon.projectId, w.projectId])
+    w.plantHooks('own', 'answers', POINTS, w.root)
+    await w.rpc('projects.setTrusted', { projectId: addon.projectId, trusted: true })
+    await start()
+    expect(startText()).toContain(label('Own'))
+  })
+
+  it.each(['stopped', 'failed'])('keeps what it added at a start while it is only %s', async (status) => {
+    w.plantHooks('own', 'answers', ['session.start'], w.root)
+    const addon = await own()
+    const s = await start()
+    expect(startText()).toContain(label('Own'))
+    await w.rt.restart(addon)
+    if (status === 'failed') {
+      w.breakHooks('own')
+      for (let i = 0; i < 3; i++) await w.rt.tools(addon).catch(() => {})
+    }
+    w.rt.refresh()
+    expect(w.rt.list().find((a) => a.appId === 'own')).toMatchObject({ status })
+    await restart(s.id)
+    expect(startText()).toContain(label('Own'))
+    await send(s.id, 'hello')
+    expect(handle(s.id).sent).toEqual(['hello'])
   })
 
   it('starts no process of an add-on that names no hook, or not this one', async () => {

@@ -20,7 +20,7 @@ const log = (rec) => {
 const ENV_SEEN = ['CENTRALU_ADDON_ID', 'CENTRALU_ADDON_DATA', 'CENTRALU_APP_ID', 'CENTRALU_APP_DATA', 'CENTRALU_MANAGED', 'CENTRALU_HOST_ENTRY', 'CC_HOST_TOKEN', 'CC_DATA_DIR', 'FIXTURE_SECRET', 'UNDECLARED_SECRET', 'SystemRoot']
 log({ t: 'start', mode: MODE, cwd: process.cwd(), env: Object.fromEntries(ENV_SEEN.map((k) => [k, process.env[k] ?? null])) })
 
-if (MODE === 'crash-on-start') {
+if (MODE === 'crash-on-start' || existsSync(arg('dead-if') ?? '')) {
   process.stderr.write('fixture: cannot open the thing it needs\n')
   process.exit(3)
 }

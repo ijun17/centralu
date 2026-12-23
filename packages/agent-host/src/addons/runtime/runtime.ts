@@ -58,6 +58,7 @@ export class ExternalApps {
   private startEnv: AppStartEnv
   private resources: AppResources
   private appsListeners = createListeners((err) => console.error('[add-ons] apps-changed listener failed:', err))
+  private trustLostListeners = createListeners<AddonHook['addon']>((err) => console.error('[add-ons] trust-lost listener failed:', err))
   private appsNotePending = false
   private errorLog = new ErrorLog(() => this.appsChanged())
   private desk: BrokerDesk
@@ -252,6 +253,10 @@ export class ExternalApps {
     return this.appsListeners.add(listener)
   }
 
+  onTrustLost(listener: (addon: AddonHook['addon']) => void): () => void {
+    return this.trustLostListeners.add(listener)
+  }
+
   private usedInChanged(ref: AppRef): void {
     const e = this.find(ref)
     if (e && this.blocker(e)?.kind === 'off') void this.lifecycle.halt(e, 'turned off on this computer')
@@ -423,6 +428,7 @@ export class ExternalApps {
     this.watchers.close()
     this.reflector.dispose()
     this.appsListeners.clear()
+    this.trustLostListeners.clear()
     const all = [...this.scopes.values()].flatMap((s) => [...s.apps.values()])
     this.scopes.clear()
     await this.lifecycle.stopAll(all, { awaitTree })
@@ -522,8 +528,9 @@ export class ExternalApps {
     for (const found of result.apps) {
       seen.add(found.folder)
       const prev = held.apps.get(found.folder)
+      const lostTrust = prev?.scope.trusted === true && !scope.trusted
+      if (prev && lostTrust) this.trustLostListeners.emit(addonOf(prev))
       if (prev && prev.dir === found.dir && prev.found.hash === found.hash && prev.found.error === found.error) {
-        const lostTrust = prev.scope.trusted && !scope.trusted
         if (prev.scope.trusted !== scope.trusted) changed = true
         prev.scope = scope
         if (lostTrust) void this.lifecycle.halt(prev, 'project is no longer trusted')

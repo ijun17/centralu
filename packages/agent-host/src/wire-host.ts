@@ -143,6 +143,7 @@ export function wireAddons(host: Host, { externalApps, usedIn }: Pick<ReturnType
   const hooks = wireAddonHooks({ addons: externalApps, usedIn })
   late.hooks.set(hooks)
   usedIn.onChanged(({ addon, removed }) => host.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
+  externalApps.onTrustLost((addon) => host.apps.startTexts.withdraw(appKeyOf(addon), usedIn.projectsOf(addon), hooks.offText))
 }
 
 export function hostLater(): HostDeps['late'] {
