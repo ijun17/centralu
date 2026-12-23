@@ -9,19 +9,16 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| addons/used-in | base/kernel | 4 |
-| addons/used-in | base/link | 1 |
+| addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
-| addons/used-in | base/transport | 1 |
-| addons/used-in | window | 1 |
-| apps | addons/used-in | 2 |
+| apps | addons/used-in | 3 |
 | apps | base/agents | 7 |
-| apps | base/kernel | 36 |
+| apps | base/kernel | 37 |
 | apps | base/lifecycle | 11 |
 | apps | base/link | 16 |
 | apps | base/os | 23 |
 | apps | base/store | 8 |
-| apps | base/transport | 4 |
+| apps | base/transport | 5 |
 | apps | mail | 3 |
 | apps | projects | 5 |
 | apps | projects/workspace | 1 |
@@ -235,7 +232,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/store | 4 |
 | usage | sessions | 1 |
 | usage | window | 1 |
-| window | addons/used-in | 2 |
+| window | addons/used-in | 1 |
 | window | apps | 2 |
 | window | base/agents | 6 |
 | window | base/kernel | 8 |
@@ -261,7 +258,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | Rule | From | To | Imports |
 |---|---|---|---|
 | module-front-door | (none) | window | 8 |
-| module-front-door | addons/used-in | window | 1 |
 | module-front-door | apps | assembly | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
@@ -308,11 +304,8 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| addons/used-in | addons/used-in port | 3 |
-| addons/used-in | window | 1 |
+| addons/used-in | addons/used-in port | 2 |
 | addons/used-in port | addons/used-in | 1 |
-| apps | addons/used-in | 1 |
-| apps | addons/used-in port | 1 |
 | apps | apps port | 3 |
 | apps | mail port | 3 |
 | apps | projects port | 5 |
@@ -426,8 +419,6 @@ other's port is no cycle.
 | usage | usage port | 2 |
 | usage | window | 1 |
 | usage port | usage | 3 |
-| window | addons/used-in | 1 |
-| window | addons/used-in port | 1 |
 | window | apps | 1 |
 | window | apps port | 1 |
 | window | machines | 1 |

@@ -1,6 +1,9 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import type { AppsAcrossDoor } from './port.js'
+import type { AddonIdent, UsedIn } from '../addons/used-in/port.js'
+import { asObj } from '../kernel/json-value.js'
+import { notSwitchedOn } from '../transport/method-rights.js'
 import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
 import { NO_EXTERNAL_APPS, rpcError, requireService } from '../kernel/rpc-error.js'
 import { gitLogFolder } from '../dev-services/git.js'
@@ -21,6 +24,7 @@ type AppsContext = {
   readonly inputs: Pick<TurnInputs, 'sendFromApp'>
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
   externalApps?: ExternalApps
+  usedIn?: UsedIn
   views?: ViewHost
   inlineViews?: InlineViews
   hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
@@ -30,6 +34,17 @@ type AppsContext = {
 
 const NO_VIEWS = 'App views are unavailable'
 const reportsOf = ({ reports }: AppsContext) => requireService(reports, 'Reports are unavailable')
+
+function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: AppsContext): { addon: AddonIdent; list: UsedIn } {
+  const addon = requireService(externalApps, NO_EXTERNAL_APPS).list().find((a) => sameApp(a, ref))
+  if (!addon) throw rpcError(noSuchAppText(ref))
+  return { addon, list: requireService(usedIn, NO_EXTERNAL_APPS) }
+}
+
+const turnsOn = (params: unknown): boolean => {
+  const { projects } = asObj(params)
+  return !Array.isArray(projects) || projects.length > 0
+}
 
 export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.viewFrame', {
@@ -233,4 +248,20 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('reports.preview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).preview(p.id) }),
   declare('reports.savePreview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).savePreview(p.id, p.modifiedAt, p.png) }),
   declare('reports.folder', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).folder(p.id) }),
+  declare('addons.setUsedIn', {
+    rights: { asks: turnsOn, when: 'the list names a project' },
+    route: project(undefined, (p, q) => ({ ...p, projects: Array.isArray(p.projects) ? p.projects.map((id: unknown) => q.strip(id, 'The project')) : p.projects })),
+    handler: async ({ addonId, projectId, projects }, ctx) => {
+      const { addon, list } = listOf({ appId: addonId, projectId }, ctx)
+      return ack(list.write(addon, projects))
+    },
+  }),
+  declare('apps.setOff', {
+    rights: { asks: notSwitchedOn('off'), when: 'it turns the app back on' },
+    route: project(),
+    handler: async ({ appId, projectId, off }, ctx) => {
+      const { addon, list } = listOf({ appId, projectId }, ctx)
+      return ack(list.setOff(addon, off))
+    },
+  }),
 ]
