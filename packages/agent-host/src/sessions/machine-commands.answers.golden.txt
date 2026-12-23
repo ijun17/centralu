@@ -403,46 +403,46 @@ Now:
 
 ## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and changes nothing
 > centralu {"action":"add_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > add_machine {"machine":"laptop"}
-<! No tool "add_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "add_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"install_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > install_machine {"machine":"laptop"}
-<! No tool "install_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "install_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"remove_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > remove_machine {"machine":"laptop"}
-<! No tool "remove_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "remove_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"reconnect_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > reconnect_machine {"machine":"laptop"}
-<! No tool "reconnect_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "reconnect_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > set_machine_auto_reconnect {"machine":"laptop"}
-<! No tool "set_machine_auto_reconnect" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "set_machine_auto_reconnect" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"set_machine_autostart","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > set_machine_autostart {"machine":"laptop"}
-<! No tool "set_machine_autostart" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "set_machine_autostart" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"disconnect_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > disconnect_machine {"machine":"laptop"}
-<! No tool "disconnect_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "disconnect_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > rollback_machine {"machine":"laptop"}
-<! No tool "rollback_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "rollback_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > uninstall_machine {"machine":"laptop"}
-<! No tool "uninstall_machine" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "uninstall_machine" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"machine_activity","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > machine_activity {"machine":"laptop"}
-<! No tool "machine_activity" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "machine_activity" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"list_ssh_hosts","args":{"machine":"laptop"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > list_ssh_hosts {"machine":"laptop"}
-<! No tool "list_ssh_hosts" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "list_ssh_hosts" in Centralu. The tools you have: mail, sessions, addon.

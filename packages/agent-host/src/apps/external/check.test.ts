@@ -75,7 +75,7 @@ describe('the template as-is passes', () => {
     expect(r.text).toMatch(/^check p1\/counter: passed/)
     expect(r.text).toContain('show — reads, model+app, screen ui://counter/index.html')
     expect(r.text).toContain('increment — changes, model+app')
-    expect(r.text).toContain('reset — changes, add-on')
+    expect(r.text).toContain('reset — changes, app')
     expect(r.text).toMatch(/Screen ui:\/\/counter\/index\.html: \d{4,} characters/)
     expect(r.text).toMatch(/Process: pid \d+, (modern|legacy) \(.+\), restarted from the files on disk/)
     expect(status('counter')).toBe('running')

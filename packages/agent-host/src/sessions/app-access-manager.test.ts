@@ -161,7 +161,7 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect(store.settings.appSetting(`app_off:${beta}/board`)).toBeNull()
     await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
-    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such app/)
+    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such add-on/)
   })
 })
 

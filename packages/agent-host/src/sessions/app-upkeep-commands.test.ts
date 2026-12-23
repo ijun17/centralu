@@ -242,7 +242,7 @@ describe('restart_app, check_app and the reads', () => {
     expect(missing.text).toContain('No Centralu add-on is called "ghost"; addon(action="find") or centralu(action="list_app_grants") names them.')
     const twice = await run(orc.id, 'restart_app', { app: 'notes' })
     expect(twice.isError).toBe(true)
-    expect(twice.text).toContain('2 add-ons are called "notes"')
+    expect(twice.text).toContain('2 Centralu add-ons are called "notes"')
     expect(twice.text).toContain('Give project too.')
     expect((await run(orc.id, 'restart_app', { app: 'notes', project: p.id })).isError).toBeFalsy()
   })

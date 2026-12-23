@@ -9,7 +9,7 @@ The session archive is empty.
 Sessions (delete_archived deletes one for good):
 - "Old /"plan/"" [id1]: project "proj"; archived <date>; 0 messages, 0 B
 Kept add-on runs (only delete_all_archived deletes these):
-- "Notes · agent 10:00" of the app "Notes": 1 message, 40 B, kept <date>
+- "Notes · agent 10:00" of the add-on "Notes": 1 message, 40 B, kept <date>
 Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):
 - "Steps away" [id2]: 2 steps in 1 run, 220 B, moved <date>
 Sessions holding subagent steps that archive_subagent_steps can move to the session archive:
@@ -127,22 +127,22 @@ Next: sessions(action="read", args={sessionId: "id3"}) still reads it.
 
 ## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and deletes nothing
 > centralu {"action":"list_archive","args":{"sessionId":"id1"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > list_archive {"sessionId":"id1"}
-<! No tool "list_archive" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "list_archive" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"restore_subagent_steps","args":{"sessionId":"id1"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > restore_subagent_steps {"sessionId":"id1"}
-<! No tool "restore_subagent_steps" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "restore_subagent_steps" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"archive_subagent_steps","args":{"sessionId":"id1"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > archive_subagent_steps {"sessionId":"id1"}
-<! No tool "archive_subagent_steps" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "archive_subagent_steps" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > delete_archived {"sessionId":"id1"}
-<! No tool "delete_archived" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "delete_archived" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"delete_all_archived","args":{"sessionId":"id1"}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > delete_all_archived {"sessionId":"id1"}
-<! No tool "delete_all_archived" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "delete_all_archived" in Centralu. The tools you have: mail, sessions, addon.

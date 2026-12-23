@@ -18,7 +18,7 @@ export class AppSettingsMock {
       ),
     setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
-      if (!a) throw new Error(`No such app: ${appId}`)
+      if (!a) throw new Error(`No such add-on: ${appId}`)
       if (off) this.useIn(a, [])
       else if (a.off) this.useIn(a, [projectId])
     },
