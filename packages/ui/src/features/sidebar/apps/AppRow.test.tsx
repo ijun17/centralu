@@ -49,6 +49,15 @@ describe('an app row says "asks you" for its own sessions only (#1143 U6)', () =
   })
 })
 
+describe("an add-on's own icon (#2868)", () => {
+  const icon = { mime: 'image/png', data: 'iVBORw0KGgo=' }
+
+  it('stands on its row as an image, and the generic icon stands there without one', () => {
+    expect(render(app({ icon }), [])).toContain('<img src="data:image/png;base64,iVBORw0KGgo=" alt=""')
+    expect(render(app(), [])).not.toContain('<img')
+  })
+})
+
 describe('an app holding busy (#1928)', () => {
   const busy = () => app({ status: 'running', busy: 'merge queue, 1 item' })
 

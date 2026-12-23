@@ -24,6 +24,9 @@ export const AppUses = z.object({
 })
 export type AppUses = z.infer<typeof AppUses>
 
+export const AddonIcon = z.object({ mime: z.string(), data: z.string() })
+export type AddonIcon = z.infer<typeof AddonIcon>
+
 export const ExternalAppInfo = z.object({
   appId: AppId,
   projectId: z.string().nullable(),
@@ -45,6 +48,7 @@ export const ExternalAppInfo = z.object({
   machine: z.string().nullable().optional(),
   imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
   span: GridSpan.optional(),
+  icon: AddonIcon.optional(),
   off: z.boolean().optional(),
   root: z.boolean().optional(),
   uses: AppUses.optional(),

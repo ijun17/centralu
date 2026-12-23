@@ -6,7 +6,8 @@ import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { AppIcon, DotsIcon } from '../../../components/icons.jsx'
+import { AddonIcon } from '../../../components/AddonIcon.jsx'
+import { DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
@@ -97,7 +98,7 @@ export function ProjectHeader({
                   data-testid={`project-app-mark-${project.name}`}
                   data-status={rootApp.info.status}
                 >
-                  <AppIcon />
+                  <AddonIcon addon={rootApp.info} />
                 </span>
               )}
             </button>

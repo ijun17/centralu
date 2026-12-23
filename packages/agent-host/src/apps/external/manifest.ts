@@ -8,6 +8,8 @@ export const MANIFEST_VERSION = 1
 
 export const MAX_MANIFEST_BYTES = 64 * 1024
 
+export const MAX_ICON_BYTES = 64 * 1024
+
 export function toolNameError(name: string): string | null {
   if (name.length === 0) return 'a tool name is empty'
   if (name.includes('__')) return `a tool name cannot contain "__" (it separates names in a session's tool names): ${name}`
@@ -85,6 +87,7 @@ const ManifestSchema = z.object({
     args: z.array(z.string()).default([]),
   }),
   home: toolNameField.optional(),
+  icon: z.string().trim().min(1).optional().catch(undefined),
   uses: z
     .object({
       agent: z
@@ -143,6 +146,7 @@ export function parseManifest(text: string): ManifestResult {
   const spanWarning = view && typeof view === 'object' ? readViewSpan((view as { span?: unknown }).span).warning : undefined
   if (spanWarning) warnings.push(spanWarning)
   const parsed = ManifestSchema.safeParse(raw, { reportInput: true })
+  if (parsed.success && 'icon' in raw && parsed.data.icon === undefined) warnings.push('icon: not a file name, ignored — write the path of an image in this folder, like "icon.png"')
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues.map(describeIssue).join('; '), warnings }
   }

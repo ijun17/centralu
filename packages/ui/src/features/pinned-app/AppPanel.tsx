@@ -3,7 +3,8 @@ import type { GridSpan } from '@cc/protocol/client'
 import type { GridSpanSource } from '@cc/core'
 import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 import { SpanButton } from '../../components/SpanPicker.jsx'
-import { AppIcon, CloseIcon } from '../../components/icons.jsx'
+import { AddonIcon } from '../../components/AddonIcon.jsx'
+import { CloseIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { registerSlot } from './slots.js'
 import { DragShield } from './dragShield.jsx'
@@ -64,7 +65,7 @@ export function AppPanel({
         data-testid="pane-header"
       >
         <span className="text-ink-muted">
-          <AppIcon />
+          <AddonIcon addon={app?.info} />
         </span>
         <span
           className="truncate text-md font-medium tracking-tight text-ink"

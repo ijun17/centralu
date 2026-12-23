@@ -6,7 +6,8 @@ import { type ExternalCatalogApp, useExternalApp, viewMustClose } from '../../st
 import { projectLabelOf } from '../../store/names.js'
 import { AppFrame, type AppFrameHandle, type AppFrameMessage } from '../app-frame/AppFrame.jsx'
 import { Button } from '../../components/Button.jsx'
-import { AppIcon, CloseIcon } from '../../components/icons.jsx'
+import { AddonIcon } from '../../components/AddonIcon.jsx'
+import { CloseIcon } from '../../components/icons.jsx'
 import { RunsPanel } from './RunsPanel.jsx'
 import { MessageAsk } from './MessageAsk.jsx'
 import { useMessageAsk } from './useMessageAsk.js'
@@ -159,7 +160,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       {visible && (
         <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
           <span className="text-ink-muted">
-            <AppIcon />
+            <AddonIcon addon={app?.info} />
           </span>
           <span className="truncate text-md font-medium tracking-tight text-ink" data-testid="pinned-title">
             {app?.title ?? pv.appId}

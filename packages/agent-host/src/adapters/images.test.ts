@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { IMAGE_MAX_BYTES, imageEventFromDisk, inlineImageEvent, mcpImageEvents, sniffImage } from './images.js'
+import { IMAGE_MAX_BYTES, imageEventFromDisk, inlineImageEvent, mcpImageEvents } from './images.js'
+import { sniffImage } from '../kernel/image-bytes.js'
 
 const PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8z8Dwn4EIwESMolGFtFEIAJ2yAhH+Iz4jAAAAAElFTkSuQmCC'

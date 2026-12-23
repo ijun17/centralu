@@ -4,7 +4,7 @@ import { useExternalApp } from '../../store/app-catalog.js'
 import { AppFrame, type AppFrameHandle } from '../app-frame/AppFrame.jsx'
 import { useMessageAsk } from '../pinned-app/useMessageAsk.js'
 import { UpdatedCue } from '../pinned-app/UpdatedCue.jsx'
-import { AppIcon } from '../../components/icons.jsx'
+import { AddonIcon } from '../../components/AddonIcon.jsx'
 import { Button } from '../../components/Button.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
@@ -64,7 +64,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
     >
       <div className="flex items-center gap-2 px-2.5 py-1 text-xs">
         <span className="shrink-0 text-ink-faint">
-          <AppIcon size={12} />
+          <AddonIcon addon={app?.info} size={12} />
         </span>
         <span className="truncate text-ink-muted" data-testid="inline-view-title">
           {title}

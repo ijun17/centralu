@@ -2,7 +2,8 @@ import { appKeyOf, isAway, type SessionSummary } from '@cc/core'
 import type { ExternalAppStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { AppIcon, StopIcon } from '../../../components/icons.jsx'
+import { AddonIcon } from '../../../components/AddonIcon.jsx'
+import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import { isRemoteUserApp, type ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
@@ -75,7 +76,7 @@ export function AppRow({
         className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
       >
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <AppIcon />
+          <AddonIcon addon={app.info} />
         </span>
         <span className="truncate">{app.title}</span>
         {machine && <MachineBadgePlaceholder ref={badgePlace} machine={machine} />}

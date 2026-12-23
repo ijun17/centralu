@@ -114,6 +114,17 @@ describe('manifest', () => {
     expect(extra.warnings).toEqual(['unknown field, ignored: view.span.wide'])
   })
 
+  it('icon is a file name: anything else is ignored with a warning, and the manifest stays valid', () => {
+    const ok = parse({ icon: 'art/icon.png' })
+    expect(ok.ok && ok.manifest.icon).toBe('art/icon.png')
+    expect(ok.warnings).toEqual([])
+    for (const icon of [5, '', '  ', null, { src: 'icon.png' }]) {
+      const r = parse({ icon })
+      expect(r.ok && r.manifest.icon === undefined, JSON.stringify(icon)).toBe(true)
+      expect(r.warnings, JSON.stringify(icon)).toEqual(['icon: not a file name, ignored — write the path of an image in this folder, like "icon.png"'])
+    }
+  })
+
   it('uses.agent is either true or a list of tool names', () => {
     expect(parse({ uses: { agent: true } }).ok).toBe(true)
     expect(parse({ uses: { agent: ['claude', 'codex'] } }).ok).toBe(true)
