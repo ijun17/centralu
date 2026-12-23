@@ -790,28 +790,26 @@ describe('model and effort selection in ACP session', () => {
     const reopen = async (script: PeerScript, start: { model: string; effort: string | null } | null, opts: Partial<CreateSessionOpts> = {}) => {
       const w = world(script, { resumeExternalId: SID, ...opts }, { ...profile, shape: { supportsModelOption: true, newSession: async () => start } })
       const s = await w.start()
-      return { w, s, sent: sentTo(w.peers[0]!), opened: s.takeOpenedSettings?.() }
+      const opened = s.takeOpenedSettings?.()
+      await s.dispose()
+      return { sent: sentTo(w.peers[0]!), opened }
     }
     const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
 
-    it.each([
-      ['on the default, it gets the model and effort of a new session', UNNAMED, STANDARD, {}, ['standard', 'low'], { model: null, effort: null }],
-      ['on the default, it gets the effort the agent calls default', NAMED, STANDARD, {}, ['standard', 'default'], { model: null, effort: null }],
-      ['with a model of its own and no effort, only its effort goes to the default', NAMED, STANDARD, { model: 'picked' }, ['picked', 'default'], { model: 'picked', effort: null }],
-      ['with a model of its own and no name for the default effort, its effort stays', UNNAMED, STANDARD, { model: 'picked' }, ['picked'], { model: 'picked', effort: 'high' }],
-      ['with no default known, it stays as it is', UNNAMED, null, {}, [], { model: 'picked', effort: 'high' }],
-      ['opened outside Centralu before, it stays as it is', NAMED, STANDARD, { openedElsewhere: true as const }, [], { model: 'picked', effort: 'high' }],
-    ])('%s', async (_, efforts, start, opts, sent, opened) => {
-      const r = await reopen(agent(efforts), start, opts)
-      expect(r.sent).toEqual(sent)
-      expect(r.opened).toEqual(opened)
-      await r.s.dispose()
+    const PUT_BACK = { sent: ['standard', 'low'], opened: { model: null, effort: null } }
+    const UNTOUCHED = { sent: [], opened: { model: 'picked', effort: 'high' } }
+
+    it('on the default gets the model and effort of a new session, unless none is known, it was opened outside Centralu, or it is there already', async () => {
+      expect(await reopen(agent(UNNAMED), STANDARD)).toEqual(PUT_BACK)
+      expect(await reopen(agent(UNNAMED), null)).toEqual(UNTOUCHED)
+      expect(await reopen(agent(UNNAMED), STANDARD, { openedElsewhere: true })).toEqual(UNTOUCHED)
+      expect(await reopen(agent(UNNAMED, STANDARD), STANDARD)).toEqual({ ...PUT_BACK, sent: [] })
     })
 
-    it('already on the default, nothing is sent', async () => {
-      const r = await reopen(agent(UNNAMED, STANDARD), STANDARD)
-      expect(r.sent).toEqual([])
-      await r.s.dispose()
+    it('gets the effort the agent calls default, also with a model of its own, whose effort stays where no name says default', async () => {
+      expect(await reopen(agent(NAMED), STANDARD)).toEqual({ ...PUT_BACK, sent: ['standard', 'default'] })
+      expect(await reopen(agent(NAMED), STANDARD, { model: 'picked' })).toEqual({ sent: ['picked', 'default'], opened: { model: 'picked', effort: null } })
+      expect(await reopen(agent(UNNAMED), STANDARD, { model: 'picked' })).toEqual({ ...UNTOUCHED, sent: ['picked'] })
     })
   })
 
