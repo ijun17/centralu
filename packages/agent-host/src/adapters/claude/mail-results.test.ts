@@ -90,6 +90,35 @@ describe('the answer to a quiet input', () => {
   })
 })
 
+describe('a quiet input written just before a message of the person', () => {
+  it.each([
+    ['named by its result', (quiet: string) => result([quiet])],
+    ['unnamed, as Claude Code 2.1.263 answers it', () => ({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: '', modelUsage: {} })],
+  ])('leaves the turn of that message running until its own result: %s', async (_how, quietResult) => {
+    const events: NormalizedEvent[] = []
+    const handle = await session(events)
+    wire.say(result([uuidOfLast()]))
+    await tick()
+    events.length = 0
+    const turnEvents = () => events.filter((e) => e.type === 'turn_complete' || (e.type === 'state_change' && e.state === 'working')).map((e) => e.type)
+
+    handle.send('what an add-on added', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
+    handle.send('hello', { origin: { kind: 'human' } })
+    await tick()
+    const [quiet, person] = wire.written.slice(-2).map((m) => String(m.uuid))
+    wire.say(quietResult(quiet!))
+    await tick()
+    handle.send('and more', { origin: { kind: 'human' } })
+    await tick()
+    expect(turnEvents()).toEqual(['state_change'])
+
+    wire.say(result([person!, uuidOfLast()]))
+    await tick()
+    expect(turnEvents()).toEqual(['state_change', 'turn_complete'])
+    await handle.dispose()
+  })
+})
+
 describe('a quiet input the CLI ran a turn for', () => {
   it('is a turn: the session went to working and its result, naming only the quiet input, ends it (#1827)', async () => {
     const events: NormalizedEvent[] = []

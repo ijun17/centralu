@@ -30,6 +30,8 @@ import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
+const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
+
 export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort }
 
 export type SessionEventsOwn = {
@@ -395,11 +397,15 @@ export class SessionEvents {
           : null
       const files = adapterText === null && attachments?.length ? attachments : undefined
       const toAgent = files ? { attachments: files } : {}
-      const { input, told } = this.withNotices(sessionId, withHookText(adapterText ?? text, added))
+      const { input, told } = this.withNotices(sessionId, adapterText ?? text)
+      const joined = withHookText(input, added)
+      const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
       this.own().cards.cardRests.turnAsked(sessionId)
-      if (sendInput) sendInput(h, input, inputId)
-      else if (fromPerson && !told && !added) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
-      else h.send(input, { id: inputId, ...toAgent })
+      if (sendInput) sendInput(h, joined, inputId)
+      else if (fromPerson && !told && (apart || !added)) {
+        if (apart) h.send(added, QUIET)
+        h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
+      } else h.send(joined, { id: inputId, ...toAgent })
     })
   }
 
@@ -449,7 +455,7 @@ export class SessionEvents {
         const handle = this.host.handles.get(sessionId)
         if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')
         clear()
-        handle.send(input.text, { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
+        handle.send(input.text, QUIET)
       })
     } else {
       const asked = this.askedOfAddons(sessionId, input.by ? 'mail' : 'centralu', input.text)

@@ -107,7 +107,15 @@ describe('an add-on taken off a project', () => {
 })
 
 describe('what an add-on adds to a turn', () => {
-  it("comes after the person's words, which are then no longer stamped human", async () => {
+  it("goes beside the person's words in a tool that takes quiet input, and they keep their stamp", async () => {
+    const { id } = await start()
+    Object.assign(w.adapter, { quietInput: true })
+    await w.rpc('agents.send', { sessionId: id, text: 'hello' })
+    expect(w.adapter.last!.sent).toEqual(['note at turn.start', 'hello'])
+    expect(w.adapter.last!.origins).toEqual([{ kind: 'channel', server: 'centralu' }, { kind: 'human' }])
+  })
+
+  it("comes after the person's words in a tool that does not, and they are not stamped human", async () => {
     const { id } = await start()
     await w.rpc('agents.send', { sessionId: id, text: 'hello' })
     answer = () => Promise.resolve({ parts: [], refused: null, missed: [] })
