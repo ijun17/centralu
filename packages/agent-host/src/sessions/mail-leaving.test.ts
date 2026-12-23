@@ -13,10 +13,13 @@ function world() {
   const handles = new Map<string, { send(text: string): void }>()
   const host = {
     handles,
+    meta: new Map(),
     requireHandle: (id: string) => handles.get(id),
+    hook: () => null,
   }
   const own = () => ({
     access: { openSession: () => {}, notBeingRemoved: () => {} },
+    addonStartTexts: { takeOff: () => [] },
     apps: { rootAppsNotice: () => null },
     cards: { cardRests: { turnAsked: () => {} } },
     processes: {

@@ -11,6 +11,7 @@ export type AppCaller =
   | { kind: 'view'; instanceId?: string; sessionId?: string }
   | { kind: 'session'; sessionId: string }
   | { kind: 'app'; parentRunId: string }
+  | { kind: 'hook'; sessionId: string | null }
 
 export type AppRunStatus = 'ok' | 'error' | 'cancelled' | 'rejected'
 

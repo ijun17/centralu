@@ -1,5 +1,6 @@
-import { APP_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, PROTOCOL_VERSION, appKeyOf, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
+import { wire as wireAddonHooks } from './addons/hooks/index.js'
 import type { Store } from './dev-services/store.js'
 import type { Drain } from './drain.js'
 import { activityCounts, activityOf } from './idle.js'
@@ -62,6 +63,9 @@ export function assemble(deps: AssembleDeps) {
     data: mgr.appsModule.sessions,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
+  const addonHooks = wireAddonHooks({ addons: apps.externalApps, usedIn: apps.usedIn })
+  late.hooks.set(addonHooks.fire)
+  apps.usedIn.onChanged(({ addon, removed }) => mgr.addonStartTexts.withdraw(appKeyOf(addon), removed, addonHooks.offText))
   const reports = mgr.appsModule.reports({
     dataRoot: deps.dataRoot,
     links: store.reportLinks,

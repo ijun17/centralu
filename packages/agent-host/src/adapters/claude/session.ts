@@ -39,7 +39,7 @@ const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'h
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
-type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; parent_tool_use_id?: string | null }
+type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null }
 
 export type ClaudeLaunch = {
   windows: boolean
@@ -266,10 +266,11 @@ export class ClaudeSession implements SessionHandle {
     this.servers.noteAppCalls(msg)
     if (m.type === 'assistant') this.raceRetry.seen(msg as RaceMsg)
     let events = this.stream.push(msg)
+    let quietOnly = false
     if (m.type === 'result') {
       const named = Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
-      const ids = named.length > 0 ? named : m.user_message_uuid ? [m.user_message_uuid] : []
-      const quietOnly = ids.length > 0 && ids.every((id) => this.quietInputs.has(id)) && !this.cliTurnRan
+      const ids = named.length > 0 ? named : m.user_message_uuid ? [m.user_message_uuid] : m.num_turns === 0 ? [...this.quietInputs.keys()].slice(0, 1) : []
+      quietOnly = ids.length > 0 && ids.every((id) => this.quietInputs.has(id)) && !this.cliTurnRan
       this.cliTurnRan = false
       this.turnNamed = false
       for (const id of ids) this.quietInputs.delete(id)
@@ -295,7 +296,7 @@ export class ClaudeSession implements SessionHandle {
       else if (ids.length) completedInputs = ids
     }
     if (retrying) events = events.filter((e) => e.type !== 'error')
-    if (m.type === 'result') this.ledger.endSaid(events, completedInputs, took)
+    if (m.type === 'result' && !quietOnly) this.ledger.endSaid(events, completedInputs, took)
     else this.ledger.said(events)
     this.schedules.arm()
     if (m.type === 'result' && !retrying) {

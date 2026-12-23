@@ -57,7 +57,8 @@ export class AppCalls {
     for (const run of this.openRuns.values()) {
       if (!sameApp(run.entry.ref, ref)) continue
       const c = run.caller
-      if (c.kind === 'session') out.push({ kind: 'session', sessionId: c.sessionId })
+      if (c.kind === 'hook') out.push(c.sessionId ? { kind: 'session', sessionId: c.sessionId } : { kind: 'unknown' })
+      else if (c.kind === 'session') out.push({ kind: 'session', sessionId: c.sessionId })
       else if (c.kind === 'view') out.push(c.sessionId ? { kind: 'session', sessionId: c.sessionId } : { kind: 'person' })
       else {
         const parent = this.openRuns.get(c.parentRunId)
@@ -79,14 +80,14 @@ export class AppCalls {
     const t0 = Date.now()
     const redact = this.host.masker(e.ref)
     const row = new RunRow(
-      this.host.runs,
+      caller.kind === 'hook' ? null : this.host.runs,
       {
         id: runId,
         projectId: e.ref.projectId,
         appId: e.ref.appId,
         kind: 'tool',
         tool: name,
-        callerKind: caller.kind,
+        callerKind: caller.kind === 'hook' ? 'session' : caller.kind,
         callerSessionId: caller.kind === 'session' ? caller.sessionId : null,
         parentRunId: caller.kind === 'app' ? caller.parentRunId : null,
         createdAt: t0,
@@ -134,7 +135,7 @@ export class AppCalls {
         const found = e.life.tools?.find((t) => t.tool.name === name)
         if (!found) return done('rejected', null, `This add-on has no tool named ${name}`)
         const need: Audience = caller.kind === 'view' ? 'app' : 'model'
-        if (!found.visibility.includes(need)) {
+        if (caller.kind !== 'hook' && !found.visibility.includes(need)) {
           return done('rejected', null, `${name} is not open to ${need === 'app' ? 'views' : 'agents'} (visibility: ${JSON.stringify(found.visibility)})`)
         }
         if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)

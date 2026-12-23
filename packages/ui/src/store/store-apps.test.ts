@@ -484,6 +484,19 @@ describe('an orphaned in-conversation view is remembered only while its close is
   })
 })
 
+describe('changing the projects an add-on is used in (#2868)', () => {
+  it('shows the new list, and names the add-on in the toast when the host refuses', async () => {
+    const mock = new MockPlatform()
+    mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1'] })]
+    await useStore.getState().attach(mock)
+    await useStore.getState().setUsedIn('p1', 'board', ['p1', 'p2'])
+    await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
+    vi.spyOn(mock.addons, 'setUsedIn').mockRejectedValue(new Error('the machine is not reachable right now'))
+    await useStore.getState().setUsedIn('p1', 'board', [])
+    expect(useStore.getState().toast).toBe('Could not change where Project board is used: the machine is not reachable right now')
+  })
+})
+
 describe('turning an app off on this computer, or on (#1938)', () => {
   it('names the app in the toast when the host refuses, either way', async () => {
     const mock = new MockPlatform()

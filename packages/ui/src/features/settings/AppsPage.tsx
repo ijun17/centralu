@@ -10,6 +10,7 @@ import { projectLabelOf } from '../../store/names.js'
 import { AppSecrets, missingSecrets } from '../pinned-app/AppSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { RunsHereLine } from './AppSwitchLines.jsx'
+import { UsedInLine } from './UsedInLine.jsx'
 import { Fold } from '../../components/Fold.jsx'
 import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { Disclosure } from '../../components/Disclosure.jsx'
@@ -117,7 +118,7 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
       )}
       <SecretsLine app={app} />
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">
-        <RunsHereLine app={app} />
+        {app.projectId !== null && app.info.root && app.info.usedIn ? <UsedInLine app={{ ...app, projectId: app.projectId }} usedIn={app.info.usedIn} /> : <RunsHereLine app={app} />}
         <GridSpanLine app={app} />
         {app.projectId === null && !confirming && (
           <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setConfirming(true)} data-testid="external-app-remove">

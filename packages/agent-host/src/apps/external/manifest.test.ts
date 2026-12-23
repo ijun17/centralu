@@ -142,6 +142,16 @@ describe('manifest', () => {
     expect(parse({ uses: { host: ['Git Status'] } }).ok).toBe(false)
   })
 
+  it('uses.hooks names a tool for each hook point — an unknown point only warns, a malformed tool name is an error', () => {
+    const hooks = { 'session.start': 'on_start', 'turn.start': 'on_turn', compact: 'on_compact' }
+    const known = parse({ uses: { hooks } })
+    expect(known).toMatchObject({ ok: true, warnings: [], manifest: { uses: { hooks } } })
+    const unknown = parse({ uses: { hooks: { 'turn.end': 'on_end' } } })
+    expect(unknown.ok).toBe(true)
+    expect(unknown.warnings).toEqual(['uses.hooks: Centralu has no hook point "turn.end", ignored — it has: session.start, turn.start, compact'])
+    expect(parse({ uses: { hooks: { compact: 'on__compact' } } }).ok).toBe(false)
+  })
+
   it.each(['addons', 'apps'])('an id in uses.%s follows the same naming rule', (field) => {
     expect(parse({ uses: { [field]: ['other-app'] } }).ok).toBe(true)
     expect(parse({ uses: { [field]: ['Other_App'] } }).ok).toBe(false)

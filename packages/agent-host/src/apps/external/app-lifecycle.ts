@@ -137,6 +137,7 @@ export class AppLifecycle {
       warnings.push(`a tool was dropped — ${why}`)
       proc.log.note(`tool dropped: ${why}`)
     }
+    const hookTools = new Set(Object.values(e.manifest?.uses.hooks ?? {}))
     for (const t of proc.tools) {
       const err = toolNameError(t.name)
       if (err) {
@@ -148,10 +149,13 @@ export class AppLifecycle {
         drop(vis.error)
         continue
       }
-      kept.push({ tool: t, visibility: vis.visibility })
+      kept.push({ tool: t, visibility: hookTools.has(t.name) ? [] : vis.visibility })
     }
     if (e.manifest?.home && !kept.some((t) => t.tool.name === e.manifest?.home)) {
       warnings.push(`the home tool (${e.manifest.home}) is not in the tool list`)
+    }
+    for (const [point, name] of Object.entries(e.manifest?.uses.hooks ?? {})) {
+      if (!kept.some((t) => t.tool.name === name)) warnings.push(`the hook tool of ${point} (${name}) is not in the tool list`)
     }
     const forModel = (list: AppTool[] | null) =>
       list === null ? null : JSON.stringify(list.filter((t) => t.visibility.includes('model')).map((t) => t.tool))

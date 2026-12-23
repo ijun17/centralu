@@ -71,6 +71,7 @@ export class AppAccess implements OnDemandApps {
   }
 
   allowed(session: AppSessionKey, app: ExternalAppInfo): boolean {
+    if (session.only) return false
     if (isAssistantKind(session.kind)) return app.root === true && app.status !== 'untrusted'
     const from = session.projectId
     if (from === null || this.deps.trustGate(session.id, from, 'attaching add-ons')) return false
@@ -153,6 +154,7 @@ export class AppAccess implements OnDemandApps {
   }
 
   private candidates(session: AppSessionKey): ExternalAppInfo[] {
+    if (session.only) return []
     const have = this.deps.hub.refsFor(session)
     const assistant = isAssistantKind(session.kind)
     return this.deps.hub
@@ -165,6 +167,7 @@ export class AppAccess implements OnDemandApps {
 
   private whyNot(session: AppSessionKey, app: ExternalAppInfo): NotAttachable {
     const ref = this.refOf(app)
+    if (session.only && !sameApp(app, session.only)) return { ref, why: 'other' }
     if (app.off === true) return { ref, why: 'off' }
     if (app.projectId === session.projectId) return { ref, why: 'own' }
     if (app.status === 'untrusted') return { ref, why: 'untrusted' }

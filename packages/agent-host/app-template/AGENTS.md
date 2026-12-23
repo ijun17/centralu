@@ -54,8 +54,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 10. **Giving the agent work**: inside a tool handler, `const { sessionId, mailId } = await
     centralu.agent('task', { choices, tool })` starts a session of the person's agent under this add-on
     (the person can read it) and returns at once. Its work is a mail from this add-on that needs its
-    reply; give `choices` (a list of sentences) when the answer is one of them. The agent cannot call
-    this add-on's tools (it gets no add-ons): it answers by replying, and your code applies the answer.
+    reply; give `choices` (a list of sentences) when the answer is one of them. The agent can call
+    this add-on's own tools and no other add-on's; it answers by replying, and your code applies the answer.
     Read the replies with
     `await centralu.answers(mailId)`, anywhere (a timer included): `state` is "waiting", "answered" or
     "handled" (closed without a reply, with `why`), and `replies` lists every reply, oldest first, each
@@ -81,8 +81,24 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     each one you use in `"uses": { "host": [...] }`. `sessions.list` gives this project's sessions
     (the names shown in the sidebar and their states, never the conversations); `git.status` gives this project's branch and changed
     files (project add-ons only).
+13. **Reading and watching Centralu's resources**: anywhere (a timer included),
+    `await centralu.read(uri)` returns JSON. It covers the projects this add-on is used in (its
+    "Used in" list) and nothing else; there is nothing to declare. Three resources:
+    - `centralu://sessions`: `{ sessions }`, one row per session, the same rows as `sessions.list`, archived
+      ones left out. Among the fields: `askedBy` (the session that started it), `level`, `look`
+      (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),
+      `pr` and `merged`. Sessions on linked computers are not in the list yet, so `machine` is null.
+    - `centralu://sessions/{id}/transcript`: `{ messages }`, the whole conversation, oldest first.
+      Tool calls are there without their inputs and outputs.
+    - `centralu://git/{project}`: the branch and changed files; `{project}` is a project's id.
 
-All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
+    `const stop = await centralu.subscribe(uri, onChange)` calls `onChange()` after that resource
+    changed, at most once a second, while the add-on runs; `await stop()` ends it. The call says that
+    something changed, not what: read again. After a start, subscribe again and read once, because
+    nothing was kept for the time it did not run. A change does not oblige you to read: for a long
+    conversation, read when the session rests (`centralu://sessions` says so), not at every change.
+
+Items 10 to 13 throw an error that says what Centralu answered. What the manifest declares in `uses` runs
 with no question: the person trusted the add-on with it. A call to another add-on's tool is decided as the
 session that started the chain decides its own: under `ask` a tool that changes something waits on a card
 in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
@@ -103,6 +119,23 @@ it is done call `await centralu.notify(address, 'what happened')`: anywhere, a t
 session receives it as mail from your add-on that needs no reply. It resolves false (said on stderr)
 when Centralu did not take it: the session is gone.
 The address is null when a view called, or the manifest does not declare it.
+
+**Adding to a session (hooks).** Centralu can ask a tool of yours for text at three moments, in every
+project the add-on is used in. Name the tool for each moment you want:
+`"uses": { "hooks": { "session.start": "on_hook", "turn.start": "on_hook", "compact": "on_hook" } }`.
+Only Centralu can call that tool: no agent and no screen sees it.
+
+| `point` | When | Also given | Time | Text |
+|---|---|---|---|---|
+| `session.start` | a session starts | `by` (`person`, `agent` or `addon`), `askedBy`, `worktree`, `machine` | 3 s | 600 characters |
+| `turn.start` | an input is about to go to the agent | `source`, `text` | 1 s | 1,000 characters |
+| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted (`"done"`) | `phase`, `percent` | 1 s | 1,000 characters |
+
+Each call also has `session` (`id`, null before an agent's start; `project`; `kind`; `tool`). Answer in `structuredContent`: `{ "text": "..." }`, or `{}` for nothing.
+The agent reads the text under your add-on's name, as information and not as instructions. At
+`session.start`, `{ "allow": false, "reason": "..." }` refuses a start an agent asked for; a start the
+person asks for goes on. An answer that is late, an error or too long never stops the session: it goes
+on without it, or with the text cut.
 
 ## Asking, results, secrets and long calls
 

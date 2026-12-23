@@ -9,11 +9,15 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
+| addons/hooks | addons/used-in | 1 |
+| addons/hooks | apps | 1 |
+| addons/hooks | base/lifecycle | 1 |
+| addons/hooks | sessions | 3 |
 | addons/resources | addons/used-in | 2 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
 | apps | addons/resources | 5 |
-| apps | addons/used-in | 3 |
+| apps | addons/used-in | 4 |
 | apps | base/agents | 7 |
 | apps | base/kernel | 36 |
 | apps | base/lifecycle | 10 |
@@ -26,6 +30,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | projects/workspace | 1 |
 | apps | sessions | 2 |
 | apps | window | 2 |
+| assembly | addons/hooks | 1 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
 | assembly | base/kernel | 4 |
@@ -138,7 +143,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 38 |
+| sessions | base/kernel | 40 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |
@@ -184,12 +189,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 20 |
+| sessions/children | sessions | 21 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
 | sessions/context | base/store | 1 |
-| sessions/context | sessions | 7 |
+| sessions/context | sessions | 9 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
@@ -202,7 +207,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 3 |
 | sessions/remote | projects | 2 |
-| sessions/remote | sessions | 30 |
+| sessions/remote | sessions | 31 |
 | sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
@@ -398,13 +403,13 @@ other's port is no cycle.
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 22 |
+| sessions port | sessions | 24 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
-| sessions/context port | sessions | 9 |
+| sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |

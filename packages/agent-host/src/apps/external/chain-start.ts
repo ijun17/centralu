@@ -10,5 +10,6 @@ export function chainStart(openRuns: ReadonlyMap<string, OpenRun>, runId: string
 export function madeFor(openRuns: ReadonlyMap<string, OpenRun>, caller: AppCaller): string | null | undefined {
   if (caller.kind !== 'app') return caller.kind === 'view' ? caller.sessionId : undefined
   const start = chainStart(openRuns, caller.parentRunId)?.caller
-  return !start || start.kind === 'app' ? null : start.sessionId
+  if (!start || start.kind === 'app') return null
+  return start.sessionId
 }

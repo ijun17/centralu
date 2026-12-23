@@ -1,6 +1,7 @@
 import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import { levelRefusal } from '../levels.js'
+import type { HookPort } from '../hooks.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
 import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
 import type { ProjectLookupTexts } from '../../projects/port.js'
@@ -10,7 +11,7 @@ import type { SessionsModules } from '../other-modules.js'
 import { agentStartGateError } from '../agent-start-gates.js'
 import { ASSISTANT_PLACE } from '../start-agent-terms.js'
 
-export type AcrossHost = { readonly startTexts: StartTexts } & {
+export type AcrossHost = { readonly hook: HookPort } & { readonly startTexts: StartTexts } & {
   readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
   linkedReader: () => LinkedSessions | null
@@ -48,8 +49,18 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => Loc
       const ref = o.project?.trim()
       const place = ref ? await namedPlace(host, modules, ref) : ownPlace(host, caller)
       if ('state' in place) return place
-      const r = await (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)
-      return ref && r.state === 'started' ? { ...r, top: true } : r
+      const machine = o.machine?.trim() || (place.there?.machine ?? null)
+      const asking = host.hook(
+        'session.start',
+        { id: null, project: place.here?.id ?? place.there?.id ?? null, kind: 'worker', tool: o.tool ?? null },
+        { by: 'agent', askedBy: caller, worktree: o.worktree === true, machine },
+      )
+      const said = asking ? await asking : null
+      if (said?.refused) return { state: 'refused', text: said.refused }
+      const r = await (machine !== null || place.there ? remote : local).start(caller, { ...o, startTexts: said?.parts ?? [] }, place)
+      if (r.state !== 'started') return r
+      const note = [r.note, ...(said?.missed ?? [])].filter(Boolean).join(' ')
+      return { ...r, ...(note ? { note } : {}), ...(ref ? { top: true } : {}) }
     },
     callerRefusal: (caller) => agentStartGateError(host, modules, caller, host.meta.get(caller)?.projectId ?? ASSISTANT_PLACE),
     compact: local.compact,

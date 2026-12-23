@@ -14,4 +14,5 @@ export type AppsSlice = {
   dismissAppArrival(key: string): void
   removeUserApp: (appId: string, machine?: string | null) => Promise<boolean>
   setAppOff(projectId: string, appId: string, off: boolean): Promise<void>
+  setUsedIn(projectId: string, addonId: string, projects: string[]): Promise<void>
 }

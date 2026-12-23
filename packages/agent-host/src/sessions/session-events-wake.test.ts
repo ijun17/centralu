@@ -11,10 +11,12 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
   const host = {
     handles,
     requireHandle: (id: string) => handles.get(id),
+    hook: () => null,
     meta: new Map([['s1', { id: 's1', state }]]),
   }
   const own = () => ({
     access: { openSession: () => {}, notBeingRemoved: () => {} },
+    addonStartTexts: { takeOff: () => [] },
     apps: { rootAppsNotice: () => null },
     cards: { cardRests: { turnAsked: () => {} } },
     processes: { resuming: new Set<string>(), processesClosing: new Set<string>(), resumeSession: async () => ({ resumed: true }) },

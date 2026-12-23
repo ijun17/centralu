@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo } from '@cc/protocol'
+import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo, type HookPoint } from '@cc/protocol'
+import type { AddonIdent } from '../../addons/used-in/port.js'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from './app-process.js'
 import { BrokerDesk, type BrokerHost } from './desk.js'
@@ -210,6 +211,17 @@ export class ExternalApps {
       for (const e of apps.values()) out.push(this.info(e))
     }
     return out
+  }
+
+  hooksAt(point: HookPoint): { addon: AddonIdent; name: string; tool: string }[] {
+    const hooked: { addon: AddonIdent; name: string; tool: string }[] = []
+    for (const { apps } of this.scopes.values()) {
+      for (const e of apps.values()) {
+        const tool = e.manifest?.uses.hooks?.[point]
+        if (e.manifest && tool !== undefined && !this.blocker(e)) hooked.push({ addon: addonOf(e), name: e.manifest.name, tool })
+      }
+    }
+    return hooked
   }
 
   async tools(ref: AppRef, audience?: Audience): Promise<Tool[]> {

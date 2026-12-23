@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { GRID_SPAN_MAX, appIdProblemText, newAppIdProblem, serverNameProblem, type GridSpan } from '@cc/protocol'
+import { GRID_SPAN_MAX, HookPoint, appIdProblemText, newAppIdProblem, serverNameProblem, type GridSpan } from '@cc/protocol'
 import { HOST_CAPABILITIES, isHostCapability } from './capabilities.js'
 
 export const MANIFEST_FILE = 'centralu.addon.json'
@@ -65,7 +65,7 @@ function readViewSpan(raw: unknown): { span?: GridSpan; warning?: string } {
   return { span, warning: `view.span: each side is 1 to ${GRID_SPAN_MAX} cells — read as ${span.cols} × ${span.rows}` }
 }
 
-const USES_KEYS = ['agent', 'addons', 'apps', 'host', 'background', 'notices'] as const
+const USES_KEYS = ['agent', 'addons', 'apps', 'host', 'background', 'notices', 'hooks'] as const
 const SERVER_KEYS = ['command', 'args'] as const
 
 const ManifestSchema = z.object({
@@ -110,6 +110,7 @@ const ManifestSchema = z.object({
         .optional(),
       background: z.string().trim().min(1).max(200).optional(),
       notices: z.boolean().optional(),
+      hooks: z.record(z.string(), toolNameField).optional(),
     })
     .default({})
     .transform(({ addons, ...uses }) => (addons ? { ...uses, apps: addons } : uses)),
@@ -152,6 +153,9 @@ export function parseManifest(text: string, file: string = MANIFEST_FILE): Manif
   }
   for (const h of parsed.data.uses.host ?? []) {
     if (!isHostCapability(h)) warnings.push(`uses.host: Centralu has no capability "${h}" — it can give: ${HOST_CAPABILITIES.join(', ')} (asking for it is refused)`)
+  }
+  for (const point of Object.keys(parsed.data.uses.hooks ?? {})) {
+    if (!HookPoint.safeParse(point).success) warnings.push(`uses.hooks: Centralu has no hook point "${point}", ignored — it has: ${HookPoint.options.join(', ')}`)
   }
   return { ok: true, manifest: parsed.data, warnings }
 }

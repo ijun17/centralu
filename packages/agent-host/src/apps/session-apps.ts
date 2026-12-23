@@ -16,7 +16,7 @@ import { raceTimeout, withTimeout } from '../timing.js'
 import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from './app-call-bounds.js'
 import type { Later } from '../kernel/later.js'
 
-export type AppSessionKey = { id: string; kind: SessionKind; projectId: string | null }
+export type AppSessionKey = { id: string; kind: SessionKind; projectId: string | null; only?: AppRef }
 
 const DETACHED_PER_SESSION = 50
 
@@ -50,6 +50,7 @@ export type OnDemandApps = {
 }
 
 function givesApp(session: AppSessionKey, app: Pick<ExternalAppInfo, 'appId' | 'projectId'>): boolean {
+  if (session.only) return sameApp(app, session.only)
   return !isAssistantKind(session.kind) && session.projectId !== null && app.projectId === session.projectId
 }
 

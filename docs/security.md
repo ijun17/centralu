@@ -128,8 +128,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: type-aware lint, `guard/type-assertions`, `tooling/type-aware-lint.test.ts`.
 7. **Only words the person typed are the person's.** Only they carry `origin: human` or are stored as theirs; a script,
    an app, mail and Centralu's own notes never are. A continue or a retry goes through Centralu's channel
-   (`deliverMail`), and nothing the person wrote is sent again. Guard: `adapters/claude/human-origin.test.ts`; the
-   other tools UNGUARDED.
+   (`deliverMail`), and nothing the person wrote is sent again. What an add-on adds to the person's message goes beside
+   it as a quiet input of Centralu's channel; in a tool without quiet input the joined text is not stamped. Guard:
+   `adapters/claude/human-origin.test.ts`, `sessions/addon-hooks.test.ts`; the other tools UNGUARDED.
 
 ## 6. Apps
 
@@ -159,6 +160,13 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
     a machine and the hub, is refused. Guard: `apps/linked-views.test.ts`, `links/router.test.ts`.
+11. **A session an add-on starts reaches that add-on's tools and no other's.** Its preset is never above the lowest one
+    among the sessions with a call open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
+12. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
+    list is off, tools included. Guard: `addons/used-in/used-in.test.ts`, `sessions/addon-hooks-host.test.ts`.
+13. **A hook fails open.** An add-on that is late, broken or gone is gone on without, also when it would have refused a
+    start; a refusal counts only for a start an agent asked for. Only the host calls a hook tool, and what comes back
+    is cut and labeled as information. Guard: `addons/hooks/fire.test.ts`, `sessions/addon-hooks-host.test.ts`.
 
 ## 7. Containment
 

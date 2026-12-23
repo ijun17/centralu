@@ -1,4 +1,5 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { HookPort } from '../hooks.js'
 import type { HostTenure } from '../host-tenure.js'
 import type { RestartPolicy } from '../restart-policy.js'
 import type { SessionCore, SessionTable } from '../session-core.js'
@@ -37,4 +38,5 @@ export type ContextDeps = {
   }
   readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences'>
   readonly texts: CompactTexts
+  readonly hook: HookPort
 }
