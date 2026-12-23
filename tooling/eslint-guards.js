@@ -627,8 +627,8 @@ export const guardConfigs = [
         'error',
         {
           forbidden: ['(^|/)(sessions|adapters)(/|$)', '(^|/)dev-services/'],
-          unless: ['(^|/)dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.js$'],
-          why: 'the external app runtime borrows only watch, path-guard, kill-tree, grouped-child and data-folder from dev-services; the store is reached through ExternalAppsDeps',
+          unless: ['(^|/)dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder|image-bytes)\\.js$'],
+          why: 'the external app runtime borrows only watch, path-guard, kill-tree, grouped-child, data-folder and image-bytes from dev-services; the store is reached through ExternalAppsDeps',
         },
       ],
     },

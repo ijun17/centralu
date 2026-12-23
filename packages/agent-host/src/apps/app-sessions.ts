@@ -1,6 +1,6 @@
 import type { SessionAppsHub } from './session-apps.js'
 import { sessionLabel } from '../kernel/session-ref.js'
-import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from './external/runtime.js'
+import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostDataName } from './external/runtime.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
@@ -15,6 +15,7 @@ import {
 import { realOs } from '../os/real.js'
 import { NO_EXTERNAL_APPS, rpcError } from '../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../mail/port.js'
+import { ResourceReader, type OnFor } from '../addons/resources/port.js'
 
 export type AppCheckTexts = {
   noAppToCheck: string
@@ -22,7 +23,7 @@ export type AppCheckTexts = {
   notEditable(given: string): string
 }
 
-export type AppsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail'> }
+export type AppsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail' | 'asksPerson'> }
 
 export type AppSessionsHost = {
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean
@@ -70,32 +71,33 @@ export class AppSessions {
     return rt.check(ref)
   }
 
-  async appHostData(name: HostCapability, app: AppRef): Promise<Record<string, unknown>> {
+  readonly reader = new ResourceReader({
+    sessions: () => this.host.listSessions(),
+    projects: () => this.host.store.projects.listProjects(),
+    messages: (sessionId) => this.host.store.messages.loadMessages(sessionId, -1),
+    asksPerson: () => this.mail().view.asksPerson(),
+    git: async (projectId) => {
+      const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
+      if (!project) throw new Error('the project of this add-on is gone')
+      const { git } = this.workspace(project.id, project.path)
+      return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
+    },
+  })
+
+  projectOf(sessionId: string): string | null {
+    const live = this.host.meta.get(sessionId)
+    return live ? live.projectId : (this.host.store.trash.trashedSession(sessionId)?.record.projectId ?? null)
+  }
+
+  async appHostData(name: HostDataName, app: AppRef): Promise<Record<string, unknown>> {
+    const own: OnFor = (projectId) => projectId === app.projectId
     switch (name) {
-      case 'sessions.list': {
-        const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p.name]))
-        const sessions = this.host.listSessions()
-          .filter((s) => s.projectId === app.projectId)
-          .map((s) => ({
-            id: s.id,
-            name: s.name,
-            project: s.projectId ? (projects.get(s.projectId) ?? null) : null,
-            kind: s.kind,
-            tool: s.tool,
-            state: s.state,
-            live: s.live,
-            createdAt: s.createdAt,
-            waitingSince: s.waitingSince,
-            branch: s.worktree?.branch ?? null,
-            appId: s.appId,
-          }))
-        return { sessions }
-      }
+      case 'sessions.list':
+        return this.reader.sessions(own)
       case 'git.status': {
-        const project = this.host.store.projects.listProjects().find((p) => p.id === app.projectId)
-        if (!project) throw new Error('the project of this add-on is gone')
-        const { git } = this.workspace(project.id, project.path)
-        return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
+        const status = app.projectId === null ? null : await this.reader.git(app.projectId, own)
+        if (!status) throw new Error('the project of this add-on is gone')
+        return status
       }
     }
   }

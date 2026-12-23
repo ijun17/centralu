@@ -138,7 +138,7 @@ describe('manifest', () => {
     expect(known).toMatchObject({ ok: true, warnings: [] })
     const unknown = parse({ uses: { host: ['git.stat'] } })
     expect(unknown.ok).toBe(true)
-    expect(unknown.warnings).toEqual(['uses.host: Centralu has no capability "git.stat" — it can give: sessions.list, git.status (asking for it is refused)'])
+    expect(unknown.warnings).toEqual(['uses.host: Centralu has no capability "git.stat" — it can give: sessions.list, git.status, sessions.transcript (asking for it is refused)'])
     expect(parse({ uses: { host: ['Git Status'] } }).ok).toBe(false)
   })
 

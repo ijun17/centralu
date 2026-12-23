@@ -137,7 +137,7 @@ module.exports = {
       from: { path: APP_RUNTIME },
       to: {
         path: APP_CALLERS,
-        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
+        pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder|image-bytes)\\.ts$'],
       },
     },
     {
@@ -160,6 +160,13 @@ module.exports = {
       severity: 'error',
       from: { path: `${ADDONS}used-in/`, pathNot: [TEST] },
       to: { path: `^packages/agent-host/src/(apps|sessions|mail|tools|rpc|addons/(?!used-in/))` },
+    },
+    {
+      name: 'addons-resources-is-a-leaf',
+      comment: 'The readable resources take the kernel, the "Used in" list, and the sources they declare, never the runtime or the sessions (#2868).',
+      severity: 'error',
+      from: { path: `${ADDONS}resources/`, pathNot: [TEST] },
+      to: { path: `^packages/agent-host/src/(apps|sessions|projects|mail|tools|dev-services|addons/(?!resources/|used-in/))` },
     },
     {
       name: 'core-no-io',

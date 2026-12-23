@@ -33,22 +33,20 @@ export { MANIFEST_FILE } from './manifest.js'
 
 export type { AppCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
-export type { HostCapability } from './capabilities.js'
+export type { HostDataName } from './capabilities.js'
 
 export type { RunLedger, AppRunRow } from './runs.js'
 export { appPlaces, type AppPlaces } from './discovery.js'
 export { resourceUriOf } from './visibility.js'
 
 export type { AppCaller, AppCallOutcome, ExternalAppsDeps, RuntimeTiming } from './runtime-types.js'
-import { invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './app-entry.js'
+import { addonOf, invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './app-entry.js'
 import { DEFAULT_TIMING, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from './unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
 export { resultText } from './app-calls.js'
 export { insideProjectRefusal, offRefusal, unusableAs } from './unusable.js'
-
-const addonOf = (e: AppEntry) => ({ ...e.ref, root: e.found.root === true })
 
 export class ExternalApps {
   private scopes = new Map<string, { scope: Scope; apps: Map<string, AppEntry> }>()

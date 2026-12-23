@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppRef, type HostCapability } from './runtime.js'
+import { ExternalApps, type AppRef, type HostDataName } from './runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, plantApp } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -10,7 +10,7 @@ const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url
 
 let root = ''
 let rt: ExternalApps
-let asked: { name: HostCapability; app: AppRef }[] = []
+let asked: { name: HostDataName; app: AppRef }[] = []
 
 const plant = (id: string, uses: Record<string, unknown>) =>
   plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
@@ -63,6 +63,16 @@ describe('host_data — closed list, default is refusal', () => {
     expect(await ask('notes', { name: 'files.read' })).toMatchObject({
       isError: true,
       text: 'host_data: Centralu has no host capability "files.read" — it can give: sessions.list, git.status',
+    })
+    expect(asked).toEqual([])
+  })
+
+  it('names the resource for the conversations, which host_data does not give', async () => {
+    plant('notes', { host: ['sessions.transcript'] })
+    rt.refresh()
+    expect(await ask('notes', { name: 'sessions.transcript', args: { sessionId: 's1' } })).toMatchObject({
+      isError: true,
+      text: 'host_data does not give "sessions.transcript" — read the resource centralu://sessions/{id}/transcript instead',
     })
     expect(asked).toEqual([])
   })

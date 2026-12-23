@@ -89,7 +89,6 @@ export function wireHost(deps: HostDeps): Host {
         store,
         adapters,
         meta,
-        askChange,
         window,
         get appsHub() {
           return apps.appsHub

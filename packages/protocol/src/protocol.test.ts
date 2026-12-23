@@ -28,6 +28,9 @@ import {
   liveBackgroundTasks,
   workTasks,
   NormalizedEvent,
+  addonEventName,
+  addonMethodName,
+  handledMethodName,
   PROTOCOL_VERSION,
   parseClientFrame,
   parseEventLenient,
@@ -603,6 +606,40 @@ describe('golden: every v1 event type', () => {
     const covered = new Set(GOLDEN_EVENTS_V1.map((e) => (e as { type: string }).type))
     const declared = NormalizedEvent.options.map((o) => o.shape.type.value as string)
     expect([...new Set(declared)].sort()).toEqual([...covered].sort())
+  })
+})
+
+describe('golden: every v1 app event under its add-on name (#2868)', () => {
+  const ADDON_EVENTS = {
+    external_app_state_changed: 'addon_state_changed',
+    external_app_runs_changed: 'addon_runs_changed',
+    external_apps_changed: 'addons_changed',
+    app_view: 'addon_view',
+  } as const
+  const appEvents = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type in ADDON_EVENTS) as { type: keyof typeof ADDON_EVENTS }[]
+
+  it('has a fixture for each of them', () => {
+    expect([...new Set(appEvents.map((e) => e.type))].sort()).toEqual(Object.keys(ADDON_EVENTS).sort())
+  })
+
+  it.each(appEvents)('reads %j the same under both names', (event) => {
+    const frame = (type: string) => parseServerFrame({ kind: 'event', seq: 3, event: { ...event, type } })
+    expect(addonEventName(event.type)).toBe(ADDON_EVENTS[event.type])
+    expect(frame(ADDON_EVENTS[event.type]).success).toBe(true)
+    expect(frame(ADDON_EVENTS[event.type])).toEqual(frame(event.type))
+  })
+})
+
+describe('golden: every app method under its add-on name (#2868)', () => {
+  it('both names reach the method the host declares, and a declared name is never renamed', () => {
+    const methods = Object.keys(RpcMethods).filter((m) => m.startsWith('apps.'))
+    expect(methods.length).toBeGreaterThan(20)
+    for (const method of methods) {
+      expect(addonMethodName(method)).toBe(method.replace('apps.', 'addons.'))
+      expect(handledMethodName(addonMethodName(method))).toBe(method)
+    }
+    for (const declared of Object.keys(RpcMethods)) expect(handledMethodName(declared)).toBe(declared)
+    expect(handledMethodName('addons.noSuchCall')).toBe('addons.noSuchCall')
   })
 })
 

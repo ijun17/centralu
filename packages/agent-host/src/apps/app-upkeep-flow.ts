@@ -1,5 +1,4 @@
-import { type ExternalAppInfo, type RpcResult } from '@cc/protocol'
-import type { AskChange } from '../sessions/port.js'
+import type { ExternalAppInfo, RpcResult } from '@cc/protocol'
 import { onMachine, type FindApp, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel } from '../kernel/place-labels.js'
@@ -40,7 +39,7 @@ type Calls = WindowCalls<AppUpkeepMethod>
 
 export type AppsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
 
-export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts }
+export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly appUpkeepTexts: AppUpkeepTexts }
 
 type Ref = { appId: string; projectId: string | null; machine?: string }
 

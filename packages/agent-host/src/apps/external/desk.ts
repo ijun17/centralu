@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { NOTICE_TOOL, type BrokerCall, type BrokerToolName } from './broker.js'
-import { HOST_CAPABILITIES, isHostCapability, type HostCapability } from './capabilities.js'
+import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability, type HostDataName } from './capabilities.js'
 import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
@@ -50,7 +50,7 @@ export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'
 export type BrokerHost = {
   defaultAgentTool(projectId: string | null): string | null
   startAgent(req: AgentRunRequest): Promise<AgentRunResult>
-  hostData(name: HostCapability, app: AppRef): Promise<Record<string, unknown>>
+  hostData(name: HostDataName, app: AppRef): Promise<Record<string, unknown>>
   agentLabel(tool: string): string
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
   appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
@@ -197,8 +197,9 @@ export class BrokerDesk {
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { name } = parsed.data
     if (!isHostCapability(name)) {
-      return refuse(`host_data: Centralu has no host capability "${name}" — it can give: ${HOST_CAPABILITIES.join(', ')}`)
+      return refuse(`host_data: Centralu has no host capability "${name}" — it can give: ${HOST_DATA.join(', ')}`)
     }
+    if (name === 'sessions.transcript') return refuse(TRANSCRIPT_IS_A_RESOURCE)
     const declared = app.manifest.uses.host ?? []
     if (!declared.includes(name)) {
       return refuse(`host_data refused: "${name}" is not in this add-on's "uses.host" — declare it in centralu.app.json: "uses": { "host": ["${name}"] }`)

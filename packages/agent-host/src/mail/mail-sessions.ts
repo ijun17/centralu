@@ -29,6 +29,7 @@ export type MailHooks = {
   signInLost?(tool: string, words: { label: string; step: string; by: RefusedBy }, since: number): void
   tellAssistant?(text: string, dedupeKey: string): void
   waiting?(sessionId: string): boolean
+  asksPerson?(): ReadonlySet<string>
   sessionChanged(sessionId: string): void
   notice?(sessionId: string, text: string): void
   turnEnded?(sessionId: string): void
@@ -64,6 +65,10 @@ export class MailSessionsView {
 
   stoppedBy(sessionId: string, by: string): void {
     this.stoppers.set(sessionId, by)
+  }
+
+  asksPerson(): ReadonlySet<string> {
+    return this.hooks.peek()?.asksPerson?.() ?? new Set()
   }
 
   addressOf(sessionId: string): string | undefined {

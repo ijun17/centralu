@@ -9,20 +9,22 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
+| addons/resources | addons/used-in | 2 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
+| apps | addons/resources | 5 |
 | apps | addons/used-in | 3 |
 | apps | base/agents | 7 |
-| apps | base/kernel | 37 |
-| apps | base/lifecycle | 11 |
+| apps | base/kernel | 36 |
+| apps | base/lifecycle | 10 |
 | apps | base/link | 16 |
-| apps | base/os | 23 |
-| apps | base/store | 7 |
+| apps | base/os | 21 |
+| apps | base/store | 6 |
 | apps | base/transport | 5 |
 | apps | mail | 3 |
 | apps | projects | 5 |
 | apps | projects/workspace | 1 |
-| apps | sessions | 3 |
+| apps | sessions | 2 |
 | apps | window | 2 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
@@ -42,9 +44,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 59 |
+| base/agents | base/kernel | 58 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -91,7 +93,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 105 |
+| mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -116,7 +118,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 2 |
-| projects | apps | 2 |
+| projects | apps | 1 |
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 3 |
 | projects | base/link | 1 |
@@ -304,18 +306,20 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
+| addons/resources | addons/resources port | 3 |
+| addons/resources port | addons/resources | 5 |
 | addons/used-in | addons/used-in port | 2 |
 | addons/used-in port | addons/used-in | 1 |
 | apps | apps port | 3 |
 | apps | mail port | 3 |
 | apps | projects port | 5 |
 | apps | projects/workspace port | 1 |
-| apps | sessions port | 3 |
+| apps | sessions port | 2 |
 | apps | window | 2 |
 | apps port | apps | 22 |
-| base/agents | base/kernel | 59 |
+| base/agents | base/kernel | 58 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -366,7 +370,7 @@ other's port is no cycle.
 | preferences | sessions port | 1 |
 | preferences | window | 2 |
 | preferences port | preferences | 5 |
-| projects | apps port | 2 |
+| projects | apps port | 1 |
 | projects | projects port | 3 |
 | projects | projects/workspace port | 3 |
 | projects | sessions | 1 |

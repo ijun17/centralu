@@ -5,7 +5,7 @@ import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
 import { MANIFEST_FILE, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
-import { judgeImage } from '../../kernel/image-bytes.js'
+import { judgeImage } from '../../dev-services/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
 

@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { NormalizedEvent } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import { judgeImage } from '../kernel/image-bytes.js'
+import { judgeImage } from '../dev-services/image-bytes.js'
 import { asObj } from '../kernel/json-value.js'
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'])

@@ -1,5 +1,6 @@
 import { APP_CALL_TIMEOUT_MS } from '@cc/protocol'
 import type { CallToolResult } from '@modelcontextprotocol/client'
+import type { AddonResources } from '../../addons/resources/port.js'
 import { BROKER_KEEPALIVE_MS } from './broker.js'
 import type { HandoverOptions } from './handover.js'
 import type { AppRef } from './ref.js'
@@ -58,6 +59,7 @@ export const DEFAULT_TIMING: RuntimeTiming = {
 export type ExternalAppsDeps = {
   projects(): readonly { id: string; path: string; trusted: boolean }[]
   dataRoot: string
+  resources?: Pick<AddonResources, 'open'>
   reservedIds: readonly string[]
   watchFlushMs?: number
   timing?: Partial<RuntimeTiming>

@@ -25,6 +25,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `MIN_SUPPORTED_VERSION` on (`git grep <name> <tag>`), and again when the change merges; each must handle the
   unknown-method error. The pull request says what an older peer sees; a retired event moves from the golden fixtures
   to the retired list beside them (`protocol.test.ts`).
+- **The add-on names** (`addons.*` methods and the `addon` events) stand beside the app names in one table,
+  `packages/protocol/src/addon-names.ts`. The host takes both method names and sends each connection one event name: the
+  add-on one when its hello `shows` says it knows it. A window uses the add-on names only on a host whose `hello_ok` has
+  `addonNames`; a linked machine is called by the app names. Guard: `protocol.test.ts`, `transport/server.test.ts`,
+  `rpc-client.test.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

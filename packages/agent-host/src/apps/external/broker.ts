@@ -3,6 +3,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { CLIENT_INFO } from '@cc/protocol'
 import { z } from 'zod'
+import { serveResources, type ResourceDoor } from '../../addons/resources/port.js'
 
 export const RUN_META = 'centralu/runId'
 
@@ -64,12 +65,18 @@ export function serveBroker(
   fd3: Socket,
   admission: BrokerAdmission,
   handle: BrokerHandler,
-  opts: { keepaliveMs?: number } = {},
+  opts: { keepaliveMs?: number; resources?: ResourceDoor | undefined } = {},
 ): () => void {
+  const { resources } = opts
+  let updated: (uri: string) => void = () => {}
   const keepaliveMs = opts.keepaliveMs ?? BROKER_KEEPALIVE_MS
   const serve = serveStdio(
-    () => {
-      const server = new McpServer({ name: `${CLIENT_INFO.name}-broker`, version: CLIENT_INFO.version }, { capabilities: { tools: {} } })
+    ({ era }) => {
+      const server = new McpServer(
+        { name: `${CLIENT_INFO.name}-broker`, version: CLIENT_INFO.version },
+        { capabilities: { tools: {}, ...(resources ? { resources: { subscribe: true, listChanged: false } } : {}) } },
+      )
+      if (resources) updated = serveResources(server, resources, era)
       server.registerTool(
         BUSY_TOOL,
         {
@@ -163,5 +170,10 @@ export function serveBroker(
     },
     { transport: new StdioServerTransport(fd3, fd3), onerror: (e) => admission.note(`broker error: ${e.message}`) },
   )
-  return () => void serve.close().catch(() => {})
+  const deaf = resources?.listen((uri) => updated(uri))
+  fd3.once('close', () => deaf?.())
+  return () => {
+    deaf?.()
+    void serve.close().catch(() => {})
+  }
 }
