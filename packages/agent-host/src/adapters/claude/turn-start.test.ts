@@ -40,7 +40,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
           await new Promise<void>((r) => (wake = r))
         }
       },
-      interrupt: async () => ({ cancelled: cli.cancelled.splice(0), still_queued: [] }),
+      interrupt: async (o?: { cancelQueued?: boolean }) => ({ cancelled: o?.cancelQueued ? cli.cancelled.splice(0) : [], still_queued: [] }),
       close: () => {},
       supportedCommands: async () => [],
       getContextUsage: async () => undefined,
@@ -194,6 +194,19 @@ describe('a message with a text ahead of it', () => {
     expect(texts().slice(written)).toEqual(['next'])
     expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']])
     expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2)
+    await handle.dispose()
+  })
+
+  it('a Stop while the CLI still starts ends the turn and gives the message back', async () => {
+    const { handle, events } = await session('ahead-starting')
+    cli.answer = (input) => {
+      if (input.shouldQuery !== false) cli.cancelled.push(input.uuid)
+    }
+    handle.send('hello', HELLO)
+    await vi.waitFor(() => expect(cli.read).toHaveLength(2))
+    handle.interrupt()
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' }))
+    expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']])
     await handle.dispose()
   })
 

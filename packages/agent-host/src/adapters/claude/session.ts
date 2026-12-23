@@ -513,7 +513,7 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private get cancelsQueued(): boolean {
-    return this.tracks === true
+    return this.tracks !== false
   }
 
   private releaseForStop(cancelQueued: boolean): void {
