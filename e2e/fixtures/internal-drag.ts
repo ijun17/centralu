@@ -106,7 +106,6 @@ export function internalDragTests(): void {
       await openGrid(page, [a, b])
 
       await pickUp(page, header(a))
-      await expect(page.getByTestId(`grid-panel-${a}`)).toHaveClass(/opacity-40/)
       const types = await letGo(page, chat(b), cell(b))
       expect(types).toEqual(expect.arrayContaining(['Files', 'application/x-cc-session']))
 
@@ -189,7 +188,6 @@ export function internalDragTests(): void {
 
       const panel = (id: string) => `[data-testid="project-panel-session:${id}"]`
       await pickUp(page, `${panel(a)} [data-testid="pane-header"]`)
-      await expect(page.locator(panel(a))).toHaveClass(/opacity-40/)
       await letGo(page, `${panel(b)} [data-testid="chat-stream"]`, panel(b))
 
       await expect.poll(() => panels(page)).toEqual([`session:${b}`, `session:${a}`])

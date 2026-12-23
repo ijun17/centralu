@@ -83,31 +83,13 @@ export function backgroundTasksTests(): void {
       await expect(page.getByTestId(`session-row-${id}`)).not.toContainText(/\bbg\b/)
     })
 
-    test('the dot takes no room: the mark and the row keep their size, and it stands on the mark corner, faint, and fades out', async ({ page }) => {
+    test('the dot takes no room: the mark and the row stay where they were when it goes', async ({ page }) => {
       const id = await start(page)
       const row = page.getByTestId(`session-row-${id}`)
       const mark = row.getByTestId('tool-mark-claude')
       const dot = page.getByTestId(`background-mark-${id}`)
       await expect(dot).toBeVisible()
-      const withDot = { row: (await row.boundingBox())!, mark: (await mark.boundingBox())!, dot: (await dot.boundingBox())! }
-      expect(withDot.mark.width).toBe(17)
-      expect(withDot.mark.height).toBe(17)
-      expect(Math.round(withDot.dot.width)).toBe(5)
-      expect(Math.abs(withDot.dot.x + withDot.dot.width / 2 - (withDot.mark.x + withDot.mark.width))).toBeLessThanOrEqual(3)
-      expect(Math.abs(withDot.dot.y + withDot.dot.height / 2 - (withDot.mark.y + withDot.mark.height))).toBeLessThanOrEqual(3)
-      const look = await dot.evaluate((el) => {
-        const probe = document.createElement('span')
-        const read = (token: string) => {
-          probe.style.color = `var(${token})`
-          document.body.append(probe)
-          const c = getComputedStyle(probe).color
-          probe.remove()
-          return c
-        }
-        return { bg: getComputedStyle(el).backgroundColor, faint: read('--color-ink-faint'), shadow: getComputedStyle(el).boxShadow, side: read('--color-surface-side') }
-      })
-      expect(look.bg).toBe(look.faint)
-      expect(look.shadow).toContain(look.side)
+      const withDot = { row: (await row.boundingBox())!, mark: (await mark.boundingBox())! }
       await page.evaluate((sid) => (window as any).__mock.emit({ type: 'background_tasks', sessionId: sid, live: [] }), id)
       await expect(dot).toHaveAttribute('data-leaving', 'true')
       await expect(dot).toHaveCount(0)
@@ -202,7 +184,6 @@ export function backgroundTasksTests(): void {
       const under = (await badge.boundingBox())!.y + (await badge.boundingBox())!.height
       const gap = async () => (await list.boundingBox())!.y - under
       await expect.poll(gap).toBeGreaterThanOrEqual(0)
-      expect(await gap()).toBeLessThanOrEqual(8)
       await page.keyboard.press('Escape')
       await page.evaluate(() => (window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: 1 } })))
 

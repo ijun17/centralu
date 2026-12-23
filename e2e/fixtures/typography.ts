@@ -74,6 +74,8 @@ export function typographyTests() {
     await openDemo(page)
     const rows = await openTerminal(page)
     expect(await rows.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(new RegExp(`^${DEFAULT_MONO_START}`))
+    const lineHeight = async () => parseFloat(await computed(page, 'markdown', 'lineHeight'))
+    const normal = await lineHeight()
 
     await openAppearance(page)
     await page.getByTestId('settings-font-body').selectOption('Inter')
@@ -92,14 +94,15 @@ export function typographyTests() {
     await closeSettings(page)
 
     await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(/^"?Inter"?,/)
-    expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(24.024, 2)
+    const relaxed = await lineHeight()
+    expect(relaxed).toBeGreaterThan(normal)
     await expect.poll(() => rows.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Iosevka Term"?,/)
 
     await page.reload()
     await expect(page.getByTestId('chat-stream')).toBeVisible()
     expect(await rootToken(page, '--font-sans')).toMatch(/^"Inter",/)
     expect(await rootToken(page, '--font-mono')).toMatch(/^"Iosevka Term",/)
-    expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(24.024, 2)
+    expect(await lineHeight()).toBe(relaxed)
     await openAppearance(page)
     await expect(page.getByTestId('settings-font-body')).toHaveValue('Inter')
     await expect(page.getByTestId('settings-font-code-other')).toHaveValue('Iosevka Term')

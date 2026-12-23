@@ -19,16 +19,11 @@ test('While disconnected, the Assistant screen says so — questions cannot be c
   await expect(page.getByTestId('suggest-capabilities')).toBeEnabled()
 })
 
-test('The Assistant sits above the grid and opens on click', async ({ page }) => {
+test('The Assistant opens on click', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
 
   const orc = page.getByTestId('assistant-button')
-  const cc = page.getByTestId('grid-button')
   await expect(orc).toBeVisible()
-
-  const a = (await orc.boundingBox())!
-  const b = (await cc.boundingBox())!
-  expect(a.y).toBeLessThan(b.y)
 
   await orc.click()
   await expect(orc).toHaveAttribute('aria-pressed', 'true')

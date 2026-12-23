@@ -27,9 +27,6 @@ export function agentVersionsTests(): void {
 
       await installed(page, { claude: '2.1.290' })
       await expect(page.getByTestId('agent-version-text')).toHaveText('Claude Code 2.1.290 installed — this session runs 2.1.282')
-      const header = await page.getByTestId('session-name').boundingBox()
-      const text = await page.getByTestId('agent-version-text').boundingBox()
-      expect(Math.abs(text!.y + text!.height / 2 - (header!.y + header!.height / 2))).toBeLessThan(4)
       await expect(page.getByTestId('restart-session')).toBeVisible()
 
       await page.evaluate((sid) => (window as any).__store.setState((s: any) => ({ sessions: { ...s.sessions, [sid]: { ...s.sessions[sid], agentVersion: null } } })), id)

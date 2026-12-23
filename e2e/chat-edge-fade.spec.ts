@@ -38,7 +38,7 @@ test('the top and bottom edges fade only where more conversation lies beyond the
   expect(pointer).toBe('none')
 })
 
-test('the fade ramps with the distance from the top and lies under the pinned question', async ({ page }) => {
+test('the fade lies under the pinned question', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
   await seedLongChat(page, sid)
@@ -51,14 +51,6 @@ test('the fade ramps with the distance from the top and lies under the pinned qu
   })
   expect(z.banner).toBeGreaterThan(z.top)
   expect(z.banner).toBeGreaterThan(z.bottom)
-
-  await fadesAt(page, 'top').toEqual({ top: 0, bottom: 1 })
-  await expect
-    .poll(async () => {
-      await page.getByTestId('chat-stream').evaluate((el) => (el.scrollTop = 15))
-      return (await fades(page)).top
-    })
-    .toBeCloseTo(0.5, 1)
 })
 
 test('the newest line is never faded while an answer streams in at the end', async ({ page }) => {

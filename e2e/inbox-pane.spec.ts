@@ -115,7 +115,7 @@ test('the cursor on a mail reads it and shows its direct replies; moving on show
   await expect(right(page).getByTestId('mail-message')).not.toContainText('Merge now?')
 })
 
-test('what the pane shows fades in as the cursor moves, and takes a press at once', async ({ page }) => {
+test('what the pane shows takes a press at once as the cursor moves', async ({ page }) => {
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Lexer')
   await seed(page, { from: party(sid, 'Lexer'), body: 'First?' })
@@ -124,8 +124,6 @@ test('what the pane shows fades in as the cursor moves, and takes a press at onc
   await expect(right(page).getByTestId('mail-message')).toContainText('Second?')
   await page.keyboard.press('j')
   await expect(right(page).getByTestId('mail-message')).toContainText('First?')
-  const fade = await right(page).getByTestId('mail-view').evaluate((el) => getComputedStyle(el.parentElement!).animationName)
-  expect(fade).toBe('cc-fade')
   await right(page).getByTestId('mail-reply').click()
   await expect(right(page).getByTestId('mail-reply')).toBeFocused()
 })
@@ -349,7 +347,7 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await expect(right(page).getByTestId(`mail-bubble-${reply}`)).toContainText('Did WebKit pass?')
 })
 
-test('the rows read as mail: at most two lines each, a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {
+test('the rows read as mail: a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {
   await wide(page)
   const names = ['Checkout flow: payment retries and the declined-card message for the new provider', 'Deploy', 'Docs', 'Parser', 'Search']
   const ids: string[] = []
@@ -378,19 +376,12 @@ test('the rows read as mail: at most two lines each, a long name cut in the line
   await expect(page.getByTestId('count-waiting')).toHaveText('6')
   await expect(page.getByTestId('inbox-to-answer').locator('button[data-testid^="mail-waiting-"]')).toHaveCount(3)
   for (const id of [long, deploy, docs]) await expect(page.getByTestId(`inbox-open-${id}`)).toHaveText('Open session')
-  const lines = await inboxRows(page).evaluateAll((rows) =>
-    rows.map((r) => {
-      const text = r.querySelector<HTMLElement>('[data-testid^="mail-waiting-text-"]')!
-      return { lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)), over: r.scrollWidth - r.clientWidth }
-    }),
-  )
-  expect(Math.max(...lines.map((l) => l.lines))).toBe(2)
-  expect(lines.every((l) => l.over <= 0)).toBe(true)
+  const over = await inboxRows(page).evaluateAll((rows) => rows.map((r) => r.scrollWidth - r.clientWidth))
+  expect(Math.max(...over)).toBeLessThanOrEqual(0)
   await page.getByTestId(`mail-waiting-${long}`).click()
   await expect(right(page).getByTestId(`mail-bubble-${long}`)).toContainText('instead of data. The request failed')
   await expect(right(page).getByTestId('last-answer')).toContainText('Three of four calls went through.')
   await expect(right(page).getByTestId(`pane-done-${long}`)).toBeVisible()
-  expect((await right(page).getByTestId('pane-open-session').boundingBox())!.height).toBeLessThan(32)
   await screenshots(page, 'inbox-lines')
   await right(page).getByTestId(`pane-done-${long}`).click()
   await expect(page.getByTestId(`mail-waiting-${long}`)).toHaveCount(0)

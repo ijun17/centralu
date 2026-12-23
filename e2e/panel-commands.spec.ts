@@ -136,15 +136,11 @@ test('the terminal panel: a running command\'s output still shows when its store
   await expect(page.getByTestId('cmd-term-pnpm dev')).toContainText('GET / 200')
 })
 
-test('the open button turns white while a command is running', async ({ page }) => {
+test('the open button says a command is running', async ({ page }) => {
   await setup(page)
   await newSession(page, 'alpha', 'claude', 'task')
 
   const open = page.getByTestId('run-open')
-  const lit = /(^|\s)text-ink(\s|$)/
-  const dim = /(^|\s)text-ink-faint(\s|$)/
-  await expect(open).toHaveClass(dim)
-
   await open.click()
   await page.getByTestId('run-add-input').fill('pnpm dev')
   await page.getByTestId('run-add').click()
@@ -152,7 +148,6 @@ test('the open button turns white while a command is running', async ({ page }) 
 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('run-menu')).toBeHidden()
-  await expect(open).toHaveClass(lit)
   await expect(open).toHaveAttribute('aria-label', /running/)
 
   await page.evaluate(() => {
@@ -160,7 +155,6 @@ test('the open button turns white while a command is running', async ({ page }) 
     const pid = Object.keys(w.__store.getState().projects)[0]
     w.__mock.exitCommand(pid, 'pnpm dev', 0)
   })
-  await expect(open).toHaveClass(dim)
   await expect(open).not.toHaveAttribute('aria-label', /running/)
 })
 

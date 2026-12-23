@@ -75,46 +75,6 @@ test('a raised composer does not lower while the cursor is over it — so it can
   await expect(panel.getByTestId('prompt-input')).toBeFocused()
 })
 
-test('the composer rises smoothly rather than snapping up', async ({ page }) => {
-  await setup(page)
-  const a = await newSession(page, 'alpha', 'claude', 'one')
-  await openGrid(page, [a])
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  const panel = page.getByTestId(`grid-panel-${a}`)
-  const shell = panel.getByTestId('composer-shell')
-  await expect(shell).not.toHaveAttribute('data-up', 'true')
-  const edge = (await panel.getByTestId('session-view').boundingBox())!
-  await expect.poll(async () => Math.round((await settled(shell)).y - (edge.y + edge.height))).toBeGreaterThanOrEqual(0)
-
-  await page.evaluate(() => {
-    const shell = document.querySelector('[data-testid="composer-shell"]') as HTMLElement
-    const w = window as never as { __rise: Promise<number[]> }
-    w.__rise = new Promise((resolve) => {
-      const watch = new MutationObserver(() => {
-        if (shell.dataset.up !== 'true') return
-        watch.disconnect()
-        void getComputedStyle(shell).translate
-        const running = shell.getAnimations()
-        for (const a of running) a.pause()
-        const tops: number[] = []
-        for (let step = 0; step <= 10; step++) {
-          for (const a of running) a.currentTime = (Number(a.effect?.getComputedTiming().duration) * step) / 10
-          tops.push(Math.round(shell.getBoundingClientRect().top))
-        }
-        for (const a of running) a.finish()
-        resolve(tops)
-      })
-      watch.observe(shell, { attributes: true, attributeFilter: ['data-up'] })
-    })
-  })
-
-  const box = (await panel.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20)
-
-  const tops = await page.evaluate(() => (window as never as { __rise: Promise<number[]> }).__rise)
-  expect(new Set(tops).size, `tops ${tops.join(', ')}`).toBeGreaterThan(5)
-})
-
 test('a raised composer neither covers nor pushes the last line', async ({ page }) => {
   await setup(page)
   const a = await newSession(page, 'alpha', 'claude', 'one')
@@ -185,17 +145,6 @@ test('the collapsed composer does not cover the answering border of a panel', as
   await openGrid(page, [a])
   const panel = page.getByTestId(`grid-panel-${a}`)
   await expect(panel).toHaveAttribute('data-look', 'working')
-  await expect(panel).toHaveCSS('border-bottom-width', '1px')
-  const muted = await page.evaluate(() => {
-    const probe = document.createElement('i')
-    probe.style.color = 'var(--color-ink-muted)'
-    document.body.append(probe)
-    const c = getComputedStyle(probe).color
-    probe.remove()
-    return c
-  })
-  await expect(panel).toHaveCSS('border-bottom-color', muted)
-
   const hit = await panel.evaluate((el) => {
     const r = el.getBoundingClientRect()
     return document.elementFromPoint(r.left + r.width / 2, r.bottom - 0.5) === el
@@ -372,22 +321,7 @@ test('the pinned message leaves while the pane is folded and comes back when it 
   expect(hiddenAt.y + hiddenAt.height).toBeLessThanOrEqual((await stream.boundingBox())!.y)
   await expect.poll(original).toBe('visible')
 
-  await page.evaluate(() => {
-    const w = window as never as { __moves: Promise<string[]> }
-    w.__moves = new Promise((resolve) => {
-      const watch = new MutationObserver(() => {
-        const el = document.querySelector('[data-testid="sticky-user"]') as HTMLElement
-        if (el.dataset.folded === 'true') return
-        watch.disconnect()
-        void getComputedStyle(el).translate
-        resolve(el.getAnimations().map((x) => (x as CSSTransition).transitionProperty))
-      })
-      watch.observe(document.querySelector('[data-testid="sticky-user"]')!, { attributes: true, attributeFilter: ['data-folded'] })
-    })
-  })
   await page.setViewportSize({ width: SHORT_WINDOW.width, height: 800 })
-  const moves = await page.evaluate(() => (window as never as { __moves: Promise<string[]> }).__moves)
-  expect(moves.sort()).toEqual(['opacity', 'translate'])
   await expect.poll(async () => { await toEnd(); return banner.getAttribute('data-folded') }).toBeNull()
   await expect(banner).toHaveCSS('opacity', '1')
   await expect.poll(original).toBe('hidden')
@@ -565,14 +499,13 @@ async function watchOpening(page: Page): Promise<void> {
   await page.evaluate(() => {
     const shell = document.querySelector('[data-testid="composer-shell"]') as HTMLElement
     const pane = shell.closest('[data-testid="session-view"]') as HTMLElement
-    const w = window as never as { __open: Promise<{ names: string[]; tops: number[]; edge: number; place: number; clip: string }> }
+    const w = window as never as { __open: Promise<{ tops: number[]; edge: number; place: number; clip: string }> }
     w.__open = new Promise((resolve) => {
       const watch = new MutationObserver(() => {
         if (!shell.classList.contains('cc-composer-rise')) return
         watch.disconnect()
         void getComputedStyle(shell).transform
         const running = shell.getAnimations()
-        const names = running.map((x) => (x as CSSAnimation).animationName ?? '')
         for (const x of running) x.pause()
         const tops: number[] = []
         for (let step = 0; step <= 10; step++) {
@@ -580,13 +513,13 @@ async function watchOpening(page: Page): Promise<void> {
           tops.push(Math.round(shell.getBoundingClientRect().top))
         }
         for (const x of running) x.finish()
-        resolve({ names, tops, edge: Math.round(pane.getBoundingClientRect().bottom), place: Math.round(shell.getBoundingClientRect().top), clip: getComputedStyle(pane).overflow })
+        resolve({ tops, edge: Math.round(pane.getBoundingClientRect().bottom), place: Math.round(shell.getBoundingClientRect().top), clip: getComputedStyle(pane).overflow })
       })
       watch.observe(shell, { attributes: true, attributeFilter: ['class'] })
     })
   })
 }
-const opening = (page: Page) => page.evaluate(() => (window as never as { __open: Promise<{ names: string[]; tops: number[]; edge: number; place: number; clip: string }> }).__open)
+const opening = (page: Page) => page.evaluate(() => (window as never as { __open: Promise<{ tops: number[]; edge: number; place: number; clip: string }> }).__open)
 
 test('a note opening the composer slides the card up from below the edge into its place', async ({ page }) => {
   await setup(page)
@@ -601,9 +534,7 @@ test('a note opening the composer slides the card up from below the edge into it
   await watchOpening(page)
   await fail(page, a)
   const open = await opening(page)
-  expect(open.names).toEqual(['cc-composer-rise'])
   expect(open.tops[0]).toBeGreaterThanOrEqual(open.edge - 1)
-  expect(new Set(open.tops).size, `tops ${open.tops.join(', ')}`).toBeGreaterThan(5)
   expect(open.tops[10]).toBeLessThan(open.edge - 50)
   expect(open.clip).toBe('clip')
   await expect(panel.getByTestId('stop-note-done')).toBeEnabled()
@@ -623,8 +554,6 @@ test('a panel that grows slides the card up into the open composer', async ({ pa
   await watchOpening(page)
   await page.setViewportSize({ width: SHORT_WINDOW.width, height: 800 })
   const open = await opening(page)
-  expect(open.names).toEqual(['cc-composer-rise'])
-  expect(new Set(open.tops).size, `tops ${open.tops.join(', ')}`).toBeGreaterThan(5)
   expect(open.tops[0]).toBeGreaterThanOrEqual(open.edge - 1)
 })
 

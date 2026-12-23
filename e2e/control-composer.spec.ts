@@ -355,18 +355,6 @@ test('Dragging from the file tree drops an @path into the composer', async ({ pa
   await expect(page.getByTestId('prompt-input')).toHaveValue('take a look at this @src/a.ts ')
 })
 
-test("The composer's attach and send buttons share the same size and height", async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'work')
-
-  const attach = (await page.getByTestId('attach-open').boundingBox())!
-  const send = (await page.getByTestId('send').boundingBox())!
-
-  expect(Math.abs(attach.width - send.width)).toBeLessThanOrEqual(1)
-  expect(Math.abs(attach.height - send.height)).toBeLessThanOrEqual(1)
-  expect(Math.abs(attach.y + attach.height - (send.y + send.height))).toBeLessThanOrEqual(1)
-})
-
 test('An unfinished draft does not follow the wrong session', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'first')

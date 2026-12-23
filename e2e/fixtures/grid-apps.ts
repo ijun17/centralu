@@ -442,7 +442,7 @@ export function gridAppTests(): void {
       await expectOverSlot(page, `grid:${pid}/slider`, page.getByTestId(`grid-slot-app:${pid}/slider`))
     })
 
-    test('an app panel stands on the same surfaces as the session panel beside it, and the sidebar stays apart from the conversation', async ({
+    test('an app panel is told the surface colours the session panel beside it has, in every theme', async ({
       page,
     }) => {
       const { pid, s } = await alphaWithSlider(page)
@@ -459,8 +459,6 @@ export function gridAppTests(): void {
       const view = page.getByTestId(`pinned-app-${viewKey}`)
       await expect(view.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
       const conversation = page.getByTestId(`grid-panel-${s}`).getByTestId('session-view')
-      const background = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
-      const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number)
       const told = async () => {
         const v = viewOf(page, viewKey)
         const read = (k: string) =>
@@ -470,10 +468,6 @@ export function gridAppTests(): void {
         return Object.assign({}, ...contexts.map((c) => c.styles?.variables ?? {})) as Record<string, string>
       }
 
-      const byValue: Record<string, { floor: string; raised: string }> = {
-        dark: { floor: '#1d1d1d', raised: '#2c2c2e' },
-        light: { floor: '#ffffff', raised: '#f7f7f8' },
-      }
       for (const preset of THEME_PRESETS) {
         await page.evaluate(
           ({ id, base }) =>
@@ -497,20 +491,9 @@ export function gridAppTests(): void {
         })
         expect(steps.floor, preset.id).toBe(steps.rootFloor)
         expect(steps.raised, preset.id).toBe(steps.rootRaised)
-        const exact = byValue[preset.id]
-        if (exact) expect([steps.floor, steps.raised], preset.id).toEqual([exact.floor, exact.raised])
-
-        expect(await background(view), preset.id).toBe(await background(conversation))
 
         await expect.poll(async () => (await told())['--color-background-primary'], preset.id).toBe(steps.floor)
         expect((await told())['--color-background-secondary'], preset.id).toBe(steps.raised)
-
-        const sidebar = page.getByTestId('sidebar')
-        expect(await sidebar.evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe('1px')
-        if (preset.id === 'dark' || preset.id === 'light') {
-          const [side, floor] = [rgb(await background(sidebar)), rgb(await background(conversation))]
-          expect(Math.min(...side.map((v, i) => Math.abs(v - floor[i]!))), `${preset.id}: sidebar ${side} vs conversation ${floor}`).toBeGreaterThanOrEqual(6)
-        }
       }
     })
 

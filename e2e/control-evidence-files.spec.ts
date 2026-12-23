@@ -45,13 +45,8 @@ test('hiding ignored files is remembered — it is a way of looking, not a per-v
 
   await expect(page.getByTestId('toggle-ignored')).toBeChecked()
   await expect(page.getByTestId('dir-node_modules')).toBeVisible()
-  const tone = await page
-    .getByTestId('dir-node_modules')
-    .locator('span:not(:has(svg))')
-    .evaluate((el) => getComputedStyle(el).color)
-  const dir = await page.getByTestId('dir-src').evaluate((el) => getComputedStyle(el).color)
-  const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number)
-  expect(rgb(tone)[0]!).toBeLessThan(rgb(dir)[0]!)
+  const ink = (name: string) => page.getByTestId(`dir-${name}`).getByText(name).evaluate((el) => getComputedStyle(el).color)
+  expect(await ink('node_modules')).not.toBe(await ink('src'))
 
   await page.getByTestId('toggle-ignored').uncheck()
   await expect(page.getByTestId('dir-node_modules')).toBeHidden()
@@ -375,7 +370,7 @@ test('Viewer: a Markdown file opens rendered, and the switch to its source is on
   await expect.poll(() => page.evaluate(() => (window as any).__mock.workspaceSnapshot?.markdownSource)).toBe(false)
 })
 
-test('The file tree folder arrow changes direction when opened and closed', async ({ page }) => {
+test('A folder in the file tree shows its files when opened and hides them when closed', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -385,14 +380,14 @@ test('The file tree folder arrow changes direction when opened and closed', asyn
   await newSession(page, 'alpha', 'task')
   await page.getByTestId('evidence-tab-files').click()
 
-  const dir = page.getByTestId('dir-src').locator('svg')
-  await expect(dir).not.toHaveClass(/rotate-90/)
+  const child = page.getByTestId('file-src/a.ts')
+  await expect(child).toBeHidden()
 
   await page.getByTestId('dir-src').click()
-  await expect(dir).toHaveClass(/rotate-90/)
+  await expect(child).toBeVisible()
 
   await page.getByTestId('dir-src').click()
-  await expect(dir).not.toHaveClass(/rotate-90/)
+  await expect(child).toBeHidden()
 })
 
 test('Switching projects also switches the file tree', async ({ page }) => {

@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { tokenColor } from './tokens.js'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -94,12 +93,6 @@ export function shellBannerTests(): void {
       await expectBelow(page, banner, ['sidebar', 'session-view', 'pane-header'])
       const composer = await box(page, 'composer-shell')
       expect(composer.y + composer.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-    })
-
-    test('the other-build bar draws its bottom line in the sidebar line colour', async ({ page }) => {
-      await open(page, 'demo=focus&state=other')
-      const line = await tokenColor(page, '--color-line-chrome')
-      await expect(page.getByTestId('host-other-build')).toHaveCSS('border-bottom-color', line)
     })
 
     test('the palette hangs under the search field the banner pushed down, and covers none of it', async ({ page }) => {

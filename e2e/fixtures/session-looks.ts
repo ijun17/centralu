@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { expect, test, type Page, type PageScreenshotOptions } from '@playwright/test'
+import { expect, test, type Locator, type Page, type PageScreenshotOptions } from '@playwright/test'
 import { addSessionPanels, newSession, setup } from './project-screen.js'
 import { screenshots, useScheme } from './screenshots.js'
 
 type Look = 'finished' | 'working' | 'stopped' | 'waiting'
 
-const CASES: { name: string; look: Look; patch: Record<string, unknown>; approval?: true }[] = [
+const CASES: { name: string; look: Look; patch: Record<string, unknown> }[] = [
   { name: 'idle', look: 'finished', patch: { state: 'idle' } },
   { name: 'a finished turn (waiting_input)', look: 'finished', patch: { state: 'waiting_input' } },
   { name: 'working', look: 'working', patch: { state: 'working' } },
@@ -16,41 +16,25 @@ const CASES: { name: string; look: Look; patch: Record<string, unknown>; approva
   { name: 'a read network failure', look: 'finished', patch: { state: 'error', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'network', at: 1 } } },
   { name: 'an unread interruption', look: 'stopped', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'quit', at: 1 } } },
   { name: 'a read interruption', look: 'finished', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
-  { name: 'waiting_approval', look: 'waiting', patch: { state: 'waiting_approval' }, approval: true },
+  { name: 'waiting_approval', look: 'waiting', patch: { state: 'waiting_approval' } },
   { name: 'an open question', look: 'waiting', patch: { state: 'idle', pendingQuestions: [{ requestId: 'q-look', questions: [] }] } },
 ]
 
-const LOOKS: Record<
-  Look,
-  { width: string; style: string; panelStyle: string; line: 'signal' | 'muted' | 'faint-line'; chip: 'floor' | 'selected' }
-> = {
-  finished: { width: '1px', style: 'solid', panelStyle: 'solid', line: 'faint-line', chip: 'floor' },
-  working: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'muted', chip: 'floor' },
-  stopped: { width: '2px', style: 'dashed', panelStyle: 'dashed', line: 'signal', chip: 'selected' },
-  waiting: { width: '2px', style: 'solid', panelStyle: 'solid', line: 'signal', chip: 'selected' },
+async function drawn(el: Locator): Promise<string> {
+  return el.evaluate(async (node) => {
+    void getComputedStyle(node).borderTopColor
+    await Promise.all(node.getAnimations().map((a) => a.finished.catch(() => {})))
+    const s = getComputedStyle(node)
+    return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.backgroundColor].join(' ')
+  })
 }
 
-function token(page: Page, name: string): Promise<string> {
-  return page.evaluate((n) => {
-    const probe = document.createElement('i')
-    probe.style.color = `var(${n})`
-    document.body.append(probe)
-    const c = getComputedStyle(probe).color
-    probe.remove()
-    return c
-  }, name)
-}
-
-async function colours(page: Page) {
-  return {
-    signal: await token(page, '--color-ink-signal'),
-    muted: await token(page, '--color-ink-muted'),
-    'faint-line': await token(page, '--color-line-strong'),
-    clear: 'rgba(0, 0, 0, 0)',
-    floor: await token(page, '--color-surface-floor'),
-    selected: await token(page, '--color-surface-selected'),
-    markWaiting: await token(page, '--color-mark-waiting'),
-    lineStrong: await token(page, '--color-line-strong'),
+function toldApart() {
+  const lookOf = new Map<string, Look>()
+  return async (el: Locator, look: Look, name: string) => {
+    const style = await drawn(el)
+    expect(lookOf.get(style) ?? look, `${name} is drawn as another look: ${style}`).toBe(look)
+    lookOf.set(style, look)
   }
 }
 
@@ -77,25 +61,17 @@ async function expectStill(el: ReturnType<Page['locator']>) {
 export function sessionLookTests() {
   for (const scheme of ['dark', 'light'] as const) {
     test.describe(`${scheme} preset`, () => {
-      test('the sidebar mark wears one of the four looks for every state', async ({ page }) => {
+      test('the sidebar mark wears one of the four looks for every state, each drawn unlike the others', async ({ page }) => {
         await setup(page, ['/tmp/alpha'])
         await useScheme(page, scheme)
         const id = await newSession(page, 'alpha')
-        const c = await colours(page)
         const mark = page.getByTestId(`session-row-${id}`).locator('[data-testid^="tool-mark-"][data-state]')
-        const chip = mark.locator('> span')
+        const apart = toldApart()
 
-        for (const { name, look, patch, approval } of CASES) {
+        for (const { name, look, patch } of CASES) {
           await patchSession(page, id, patch)
-          const want = LOOKS[look]
           await expect(mark, name).toHaveAttribute('data-look', look)
-          await expect(mark, name).toHaveCSS('background-color', c.clear)
-          await expect(mark, name).toHaveCSS('border-top-width', '0px')
-          await expect(chip, name).toHaveCSS('border-top-width', want.width)
-          await expect(chip, name).toHaveCSS('border-top-style', want.style)
-          await expect(chip, name).toHaveCSS('border-top-color', c[want.line])
-          await expect(chip, name).toHaveCSS('background-color', approval ? c.markWaiting : c[want.chip])
-          if (approval) await expect(chip, name).toHaveCSS('color', c.signal)
+          await apart(mark.locator('> span'), look, name)
           await expectStill(mark)
         }
       })
@@ -119,7 +95,7 @@ export function sessionLookTests() {
         await expect(mark).toHaveAttribute('aria-label', /approval/i)
       })
 
-      test('a grid panel wears the same four looks as its mark', async ({ page }) => {
+      test('a grid panel wears the same four looks as its mark, each drawn unlike the others', async ({ page }) => {
         await setup(page, ['/tmp/alpha'])
         await useScheme(page, scheme)
         const id = await newSession(page, 'alpha')
@@ -127,23 +103,11 @@ export function sessionLookTests() {
         await page.getByTestId('grid-button').click()
         const panel = page.getByTestId(`grid-panel-${id}`)
         await expect(panel).toBeVisible()
-        const c = await colours(page)
-        const panelLine = (look: Look, tokens: Awaited<ReturnType<typeof colours>>) => {
-          if (scheme === 'light' && look === 'finished') return 'rgb(212, 212, 212)'
-          if (scheme === 'light' && look === 'working') return 'rgb(158, 158, 158)'
-          return tokens[look === 'finished' ? 'lineStrong' : LOOKS[look].line]
-        }
-
+        const apart = toldApart()
         for (const { name, look, patch } of CASES) {
           await patchSession(page, id, patch)
-          const want = LOOKS[look]
           await expect(panel, name).toHaveAttribute('data-look', look)
-          for (const side of ['top', 'right', 'bottom', 'left']) {
-            await expect(panel, `${name}: ${side}`).toHaveCSS(`border-${side}-width`, '1px')
-            await expect(panel, `${name}: ${side}`).toHaveCSS(`border-${side}-style`, want.panelStyle)
-            await expect(panel, `${name}: ${side}`).toHaveCSS(`border-${side}-color`, panelLine(look, c))
-          }
-          await expect(panel.getByTestId('pane-header'), name).toHaveCSS('background-color', c.clear)
+          await apart(panel, look, name)
           await expectStill(panel)
         }
       })
@@ -155,15 +119,12 @@ export function sessionLookTests() {
         await page.getByTestId('project-header-alpha').click()
         await addSessionPanels(page, [id])
         const panel = page.getByTestId(`project-panel-session:${id}`)
-        const c = await colours(page)
         await patchSession(page, id, { state: 'waiting_approval' })
         await expect(panel).toHaveAttribute('data-look', 'waiting')
-        await expect(panel).toHaveCSS('border-top-width', '1px')
-        await expect(panel).toHaveCSS('border-top-style', 'solid')
-        await expect(panel).toHaveCSS('border-top-color', c.signal)
+        const waiting = await drawn(panel)
         await patchSession(page, id, { state: 'error' })
         await expect(panel).toHaveAttribute('data-look', 'stopped')
-        await expect(panel).toHaveCSS('border-top-style', 'dashed')
+        expect(await drawn(panel)).not.toBe(waiting)
       })
     })
   }

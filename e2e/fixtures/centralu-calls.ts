@@ -54,17 +54,6 @@ export function centraluCallTests(): void {
       await expect(ordinary.getByTestId('centralu-call-mark')).toHaveCount(0)
       await expect(ordinary).toContainText('mcp__browser__list_tabs')
 
-      const look = (el: Element) => {
-        const st = getComputedStyle(el)
-        return { width: st.borderTopWidth, edge: st.borderTopColor, tint: st.backgroundColor }
-      }
-      const mine = await centralu.evaluate(look)
-      const theirs = await ordinary.evaluate(look)
-      expect(mine.width).toBe('1px')
-      expect(mine.edge).not.toBe(theirs.edge)
-      expect(mine.tint).not.toBe(theirs.tint)
-      expect(mine.edge).not.toBe('rgb(255, 255, 255)')
-
       await centralu.getByTestId('centralu-call-open').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })

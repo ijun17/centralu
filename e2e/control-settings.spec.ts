@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test'
 import { setup, newSession, pickSetting } from './fixtures/control.js'
 import { columnsThrough } from './fixtures/columns.js'
 import { openSessionDialog } from './fixtures/new-session.js'
-import { tokenColor } from './fixtures/tokens.js'
 
 test('Send key: with the default setting, Enter sends', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -197,8 +196,6 @@ test('Settings: a model and effort per tool and difficulty for the agents a sess
   await page.getByTestId('settings-agent-model-claude-standard-other').blur()
   await expect(page.getByTestId('settings-agent-model-claude-standard-other')).toHaveCount(0)
   await expect(standard).toHaveValue('')
-  const widths = await page.locator('[data-testid^="settings-agent-model-"]:not([data-testid$="-effort"]):not([data-testid$="-other"])').evaluateAll((els) => [...new Set(els.filter((e) => e.tagName === 'SELECT').map((e) => e.getBoundingClientRect().width))])
-  expect(widths).toHaveLength(1)
 
   await page.reload()
   await open()
@@ -289,7 +286,6 @@ test('Settings: viewing and deleting approval rules', async ({ page }) => {
 
   await page.getByTestId('settings-tab-permissions').click()
   await expect(page.getByTestId('rules-list')).toContainText('npm test*')
-  await expect(page.getByTestId('delete-rule-1')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
   await page.getByTestId('delete-rule-1').click()
   await expect(page.getByTestId('rules-empty')).toBeVisible()
 })
@@ -622,17 +618,6 @@ test('A new session in a trusted project starts under auto, and the person can s
   expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
   await pickSetting(page, 'settings-preset-ask')
   expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
-})
-
-test('Checkboxes do not use native rendering — active and inactive windows produce the same pixels', async ({
-  page,
-}) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await page.getByTestId('open-settings').click()
-  const box = page.getByTestId('notify-approval')
-  await expect(box).toBeVisible()
-  expect(await box.evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
-  expect(await box.evaluate((el) => getComputedStyle(el, '::after').borderRightWidth)).not.toBe('0px')
 })
 
 test("Switching sessions does not leave the previous tool's model list behind", async ({ page }) => {

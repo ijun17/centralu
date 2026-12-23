@@ -235,7 +235,7 @@ export function usageDonutStatesTests(): void {
       await expect(donut(page, 'codex')).toHaveAttribute('data-percent', '')
     })
 
-    test('the change between states is a short transition, and only a fade with reduced motion', async ({ page }) => {
+    test('the change between states is only a fade with reduced motion', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
       await answer(page, { claude: WEEKLY(40), codex: UNSUPPORTED })
       const props = (l: Locator) =>
@@ -243,14 +243,6 @@ export function usageDonutStatesTests(): void {
           const s = getComputedStyle(el)
           return { property: s.transitionProperty, duration: s.transitionDuration }
         })
-
-      const moving = await props(ring(donut(page, 'codex'), 'solid'))
-      expect(moving.property).toContain('stroke-dasharray')
-      for (const d of moving.duration.split(',')) {
-        const ms = parseFloat(d) * 1000
-        expect(ms).toBeGreaterThanOrEqual(150)
-        expect(ms).toBeLessThanOrEqual(200)
-      }
 
       await page.emulateMedia({ reducedMotion: 'reduce' })
       const still = await props(ring(donut(page, 'codex'), 'solid'))

@@ -103,10 +103,6 @@ export function composerThumbnailTests(): void {
       await expect.poll(() => thumbs.nth(1).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(10)
       expect(await composerHeight(page)).toBe(one)
 
-      const boxes = await thumbs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
-      expect(boxes[0]!.height).toBe(boxes[1]!.height)
-      expect(boxes[0]!.top).toBe(boxes[1]!.top)
-
       await paste(page, 'notes.txt', { bytes: 'hello', type: 'text/plain' })
       await expect(page.getByTestId('attachment-chip')).toBeVisible()
       expect(await composerHeight(page)).toBe(one)

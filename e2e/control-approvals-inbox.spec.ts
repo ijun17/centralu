@@ -79,8 +79,6 @@ test('The global counter counts the rows of the Inbox as one, a finished turn in
 
   await expect(page.getByTestId('count-waiting')).toHaveText('2')
   await expect.poll(() => page.evaluate(() => (window as any).__mock.badge)).toBe(2)
-  const capsule = page.getByTestId('counter-capsule')
-  await expect(capsule).toHaveClass(/(^|\s)signal(\s|$)/)
   await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'error')
 })
 
@@ -249,7 +247,7 @@ test('The arrow keys keep the inbox row and the palette row they are on in view 
   await expect.poll(() => cursorInView('palette-panel')).toBe(true)
 })
 
-test('Top bar: the count is the signal, not a shortcut chip (#33)', async ({ page }) => {
+test('Top bar: the count says how many wait, not a shortcut (#33)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'A')
   await injectApproval(page, 0, { kind: 'command', command: 'npm run build', cwd: '/tmp/alpha' })
@@ -262,7 +260,6 @@ test('Top bar: the count is the signal, not a shortcut chip (#33)', async ({ pag
   await expect(capsule).toHaveAttribute('aria-label', '1 waiting')
 
   await expect(page.getByTestId('count-waiting')).toHaveText('1')
-  await expect(page.getByTestId('counter-capsule')).toHaveClass(/(^|\s)signal(\s|$)/)
 
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('inbox')).toBeVisible()

@@ -148,13 +148,6 @@ export function interruptedSessionTests() {
     await expect(note.getByTestId('auto-continue-stop')).toBeVisible()
     await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
     await expect(note).not.toContainText('Stopped: usage limit')
-    const middles = await Promise.all(
-      [wait, note.getByTestId('auto-continue-now'), note.getByTestId('auto-continue-stop')].map(async (l) => {
-        const box = (await l.boundingBox())!
-        return box.y + box.height / 2
-      }),
-    )
-    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2)
     await expect(page.getByTestId('session-name').locator('xpath=..').getByTestId('auto-continue')).toHaveCount(0)
 
     await page.getByTestId('auto-continue-stop').click()

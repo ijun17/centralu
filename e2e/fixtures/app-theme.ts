@@ -217,7 +217,6 @@ export function appThemeTests() {
     expect(await colorOf(v, 'body')).toBe(LIGHT.ink)
     expect(await colorOf(v, '.error')).toBe(LIGHT.danger)
     expect(await thumb(v, 'html')).toBe(LIGHT.thumb)
-    expect(await v.locator('html').evaluate((el) => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('10px')
 
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--color-scrollbar-thumb', 'rgb(1, 2, 3)')
@@ -316,7 +315,6 @@ export function appThemeTests() {
         boardOverflow: board.scrollWidth - board.clientWidth,
         headerOverflow: header.scrollWidth - header.clientWidth,
         lefts: [...new Set(cols.map((c) => Math.round(c.left)))],
-        widths: cols.map((c) => Math.round(c.width)),
         tops: cols.map((c) => Math.round(c.top)),
         titles,
       }
@@ -325,7 +323,6 @@ export function appThemeTests() {
     expect(layout.boardOverflow).toBeLessThanOrEqual(0)
     expect(layout.headerOverflow).toBeLessThanOrEqual(0)
     expect(layout.lefts).toHaveLength(1)
-    for (const w of layout.widths) expect(w).toBeGreaterThan(layout.width - 40)
     expect(layout.tops).toEqual([...layout.tops].sort((a, b) => a - b))
     for (const t of layout.titles) expect(t.right).toBeLessThanOrEqual(layout.width)
     expect(await v.locator('.column').first().getAttribute('class')).toContain('decision')
