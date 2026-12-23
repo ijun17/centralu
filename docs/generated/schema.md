@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 85, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 86, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -28,6 +28,72 @@ erDiagram
   projects ||--o{ project_consents : "from_project_id"
   projects |o--o{ sessions : "project_id"
   sessions ||--o{ subagent_messages : "session_id"
+  addon_run_failures {
+    TEXT run_id PK
+    TEXT project_id
+    TEXT addon_id
+    TEXT args
+    TEXT result
+    INTEGER created_at
+  }
+  addon_run_messages {
+    TEXT run_id PK
+    INTEGER seq PK
+    TEXT role
+    TEXT kind
+    TEXT payload
+    INTEGER ts
+  }
+  addon_run_records {
+    TEXT run_id PK
+    TEXT project_id
+    TEXT project_name
+    TEXT addon_id
+    TEXT addon_name
+    TEXT session_id
+    TEXT session_name
+    TEXT tool
+    TEXT status
+    INTEGER duration_ms
+    INTEGER tokens_in
+    INTEGER tokens_out
+    TEXT request
+    TEXT answer
+    TEXT output
+    INTEGER started_at
+    INTEGER kept_at
+  }
+  addon_run_subagent_messages {
+    TEXT run_id PK
+    TEXT parent_call_id PK
+    INTEGER seq PK
+    TEXT role
+    TEXT kind
+    TEXT payload
+    INTEGER ts
+  }
+  addon_runs {
+    TEXT id PK
+    TEXT project_id
+    TEXT addon_id
+    TEXT kind
+    TEXT tool
+    TEXT caller_kind
+    TEXT caller_session_id
+    TEXT session_id
+    TEXT parent_run_id
+    TEXT status
+    INTEGER duration_ms
+    INTEGER tokens_in
+    INTEGER tokens_out
+    TEXT args_digest
+    TEXT args_summary
+    TEXT request
+    TEXT answer
+    TEXT output
+    TEXT error
+    INTEGER created_at
+  }
   agent_start_requests {
     TEXT request_id PK
     TEXT caller_session_id
@@ -146,6 +212,9 @@ erDiagram
     TEXT remote_session_id
     TEXT remote_app_id
     TEXT app_machine
+    TEXT addon_id
+    TEXT remote_addon_id
+    TEXT addon_machine
   }
   linked_machines {
     TEXT id PK
@@ -328,6 +397,7 @@ erDiagram
     INTEGER starred
     TEXT turn_by
     INTEGER turn_by_seq
+    TEXT addon_id
   }
   subagent_messages {
     TEXT session_id PK, FK
@@ -381,6 +451,106 @@ erDiagram
 
 ## Tables
 
+### `addon_run_failures`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `addon_id` | TEXT | no |  |  | v86 |
+| `args` | TEXT | no |  |  | v86 |
+| `result` | TEXT | yes |  |  | v86 |
+| `created_at` | INTEGER | no |  |  | v86 |
+
+### `addon_run_messages`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | no |  | PK 1 | v86 |
+| `seq` | INTEGER | no |  | PK 2 | v86 |
+| `role` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no |  |  | v86 |
+| `payload` | TEXT | no |  |  | v86 |
+| `ts` | INTEGER | no |  |  | v86 |
+
+### `addon_run_records`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `project_name` | TEXT | yes |  |  | v86 |
+| `addon_id` | TEXT | no |  |  | v86 |
+| `addon_name` | TEXT | no |  |  | v86 |
+| `session_id` | TEXT | no |  |  | v86 |
+| `session_name` | TEXT | no |  |  | v86 |
+| `tool` | TEXT | no |  |  | v86 |
+| `status` | TEXT | no |  |  | v86 |
+| `duration_ms` | INTEGER | yes |  |  | v86 |
+| `tokens_in` | INTEGER | yes |  |  | v86 |
+| `tokens_out` | INTEGER | yes |  |  | v86 |
+| `request` | TEXT | no |  |  | v86 |
+| `answer` | TEXT | no |  |  | v86 |
+| `output` | TEXT | yes |  |  | v86 |
+| `started_at` | INTEGER | no |  |  | v86 |
+| `kept_at` | INTEGER | no |  |  | v86 |
+
+Indexes:
+
+- `idx_addon_run_records_addon`: `addon_id`, `project_id`, `started_at`
+
+### `addon_run_subagent_messages`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `run_id` | TEXT | no |  | PK 1 | v86 |
+| `parent_call_id` | TEXT | no |  | PK 2 | v86 |
+| `seq` | INTEGER | no |  | PK 3 | v86 |
+| `role` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no |  |  | v86 |
+| `payload` | TEXT | no |  |  | v86 |
+| `ts` | INTEGER | no |  |  | v86 |
+
+### `addon_runs`
+
+Added in v86.
+
+| Column | Type | Null | Default | Key | Added in |
+|---|---|---|---|---|---|
+| `id` | TEXT | yes |  | PK | v86 |
+| `project_id` | TEXT | yes |  |  | v86 |
+| `addon_id` | TEXT | no |  |  | v86 |
+| `kind` | TEXT | no | `'tool'` |  | v86 |
+| `tool` | TEXT | no |  |  | v86 |
+| `caller_kind` | TEXT | no |  |  | v86 |
+| `caller_session_id` | TEXT | yes |  |  | v86 |
+| `session_id` | TEXT | yes |  |  | v86 |
+| `parent_run_id` | TEXT | yes |  |  | v86 |
+| `status` | TEXT | no |  |  | v86 |
+| `duration_ms` | INTEGER | yes |  |  | v86 |
+| `tokens_in` | INTEGER | yes |  |  | v86 |
+| `tokens_out` | INTEGER | yes |  |  | v86 |
+| `args_digest` | TEXT | no |  |  | v86 |
+| `args_summary` | TEXT | no |  |  | v86 |
+| `request` | TEXT | yes |  |  | v86 |
+| `answer` | TEXT | yes |  |  | v86 |
+| `output` | TEXT | yes |  |  | v86 |
+| `error` | TEXT | yes |  |  | v86 |
+| `created_at` | INTEGER | no |  |  | v86 |
+
+Indexes:
+
+- `idx_addon_runs_addon`: `addon_id`, `project_id`, `created_at`
+- `idx_addon_runs_parent`: `parent_run_id`
+
 ### `agent_start_requests`
 
 Added in v50.
@@ -419,6 +589,8 @@ Added in v34.
 | `result` | TEXT | yes |  |  | v34 |
 | `created_at` | INTEGER | no |  |  | v34 |
 
+Triggers: `addon_run_failures_added`, `addon_run_failures_changed`, `addon_run_failures_removed`
+
 ### `app_run_messages`
 
 Added in v57.
@@ -431,6 +603,8 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
+
+Triggers: `addon_run_messages_added`, `addon_run_messages_changed`, `addon_run_messages_removed`
 
 ### `app_run_records`
 
@@ -460,6 +634,8 @@ Indexes:
 
 - `idx_app_run_records_app`: `app_id`, `project_id`, `started_at`
 
+Triggers: `addon_run_records_added`, `addon_run_records_changed`, `addon_run_records_removed`
+
 ### `app_run_subagent_messages`
 
 Added in v57.
@@ -473,6 +649,8 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
+
+Triggers: `addon_run_subagent_messages_added`, `addon_run_subagent_messages_changed`, `addon_run_subagent_messages_removed`
 
 ### `app_runs`
 
@@ -506,6 +684,8 @@ Indexes:
 - `idx_app_runs_app`: `app_id`, `project_id`, `created_at`
 - `idx_app_runs_parent`: `parent_run_id`
 
+Triggers: `addon_runs_added`, `addon_runs_changed`, `addon_runs_removed`
+
 ### `app_settings`
 
 Added in the migration runner.
@@ -514,6 +694,8 @@ Added in the migration runner.
 |---|---|---|---|---|---|
 | `key` | TEXT | yes |  | PK | the migration runner |
 | `value` | TEXT | no |  |  | the migration runner |
+
+Triggers: `app_settings_addon_added`, `app_settings_addon_changed`, `app_settings_addon_removed`
 
 ### `approval_rules`
 
@@ -568,6 +750,11 @@ Added in v42.
 | `remote_session_id` | TEXT | yes |  |  | v46 |
 | `remote_app_id` | TEXT | yes |  |  | v47 |
 | `app_machine` | TEXT | yes |  |  | v47 |
+| `addon_id` | TEXT | yes |  |  | v86 |
+| `remote_addon_id` | TEXT | yes |  |  | v86 |
+| `addon_machine` | TEXT | yes |  |  | v86 |
+
+Triggers: `grid_layout_addon_added`, `grid_layout_addon_changed`
 
 ### `linked_machines`
 
@@ -841,10 +1028,13 @@ Added in schema.sql.
 | `starred` | INTEGER | no | `0` |  | v81 |
 | `turn_by` | TEXT | yes |  |  | v84 |
 | `turn_by_seq` | INTEGER | yes |  |  | v84 |
+| `addon_id` | TEXT | yes |  |  | v86 |
 
 Indexes:
 
 - `idx_sessions_project`: `project_id`
+
+Triggers: `sessions_addon_added`, `sessions_addon_changed`
 
 ### `subagent_messages`
 
