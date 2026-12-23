@@ -181,7 +181,7 @@ export function SessionPane({
       }
       onDragOver={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
-        if (composerRef.current?.contains(e.target as Node)) {
+        if (takesItself(composerRef.current, e.target)) {
           setDragOver(false)
           return
         }
@@ -194,7 +194,7 @@ export function SessionPane({
       onDrop={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
         setDragOver(false)
-        if (composerRef.current?.contains(e.target as Node)) return
+        if (takesItself(composerRef.current, e.target)) return
         e.preventDefault()
         void composerDrop.current?.accept(e.dataTransfer).then((landed) => {
           if (landed) setDroppedIn(true)
@@ -280,6 +280,9 @@ export function SessionPane({
     </section>
   )
 }
+
+const takesItself = (composer: HTMLElement | null, at: EventTarget): boolean =>
+  at instanceof Element && (!!composer?.contains(at) || at.closest('[data-composer-card]') !== null)
 
 function useShortPane(
   enabled: boolean,

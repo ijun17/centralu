@@ -208,7 +208,8 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
-        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body ${
+        onClick={(e) => opensMail(e.target) && letGo()}
+        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body [overflow-anchor:none] ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
         style={bottomPad === undefined ? undefined : { paddingBottom: `${bottomPad}px` }}
@@ -220,7 +221,7 @@ export function ChatStream({
         <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} />
 
         <div
-          className="relative w-full [overflow-anchor:none]"
+          className="relative w-full"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
           data-sized-rows={virtualizer.itemSizeCache.size}
         >
@@ -352,6 +353,8 @@ function DayDivider({ label }: { label: string }) {
     </div>
   )
 }
+
+const opensMail = (at: EventTarget): boolean => at instanceof Element && at.closest('[data-mail] [aria-expanded="false"]') !== null
 
 const FOLD_FADE_MS = 150
 

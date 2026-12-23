@@ -2,24 +2,57 @@ import { closingAttachmentPaths, type MailItem, type MailParty } from '@cc/proto
 import { partyName } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { MailIcon } from '../../components/icons.js'
+import { MarkLine } from '../../components/MarkLine.js'
 import { Pill } from '../../components/Pill.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
+import { mailPane } from '../inbox/inboxList.js'
 import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
+import { firstSentence } from './firstSentence.js'
 import { MailFiles } from './MailFiles.js'
+import { MailReply } from './MailReply.js'
 import { Markdown } from './Markdown.js'
 
 const KIND: Record<NonNullable<MailItem['kind']>, string> = { ask: 'Ask', answer: 'Answer', note: 'Note' }
 
 export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; sent: boolean; arriving: boolean }) {
-  const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
-  const width = m.to.kind === 'person' ? 'w-full' : 'max-w-[75%]'
+  const withPerson = m.sender.kind === 'person' || m.to.kind === 'person'
   return (
-    <div className={`flex min-w-0 flex-col ${sent ? 'items-start' : 'items-end'} ${arriving ? 'cc-fade' : ''}`} data-testid="mail-line-message" data-mail={m.id} data-sent={sent || undefined}>
-      <div className={`min-w-0 ${width} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
+    <div className={arriving ? 'cc-fade' : ''} data-testid="mail-line-message" data-mail={m.id} data-sent={sent || undefined}>
+      {withPerson ? (
+        <WholeMail mail={m} sent={sent} />
+      ) : (
+        <MarkLine icon={<MailIcon />} data-mark="mail" folded={<WholeMail mail={m} sent={sent} />}>
+          <Summary mail={m} sent={sent} />
+        </MarkLine>
+      )}
+    </div>
+  )
+}
+
+function Summary({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
+  const name = partyName(sent ? m.to : m.sender)
+  const words = firstSentence(m.body)
+  return (
+    <span className="flex min-w-0 items-center gap-1" data-testid="mail-line-summary">
+      <span className="shrink-0 text-ink-muted">{sent ? 'To' : 'From'}</span>{' '}
+      <span className="max-w-36 shrink-0 truncate text-ink-muted" title={name}>{name}</span>{' '}
+      {m.kind && <span className="shrink-0">· {KIND[m.kind]}</span>}{' '}
+      {words && <span className="min-w-0 truncate" title={words}>· {words}</span>}
+    </span>
+  )
+}
+
+function WholeMail({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
+  const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
+  const toPerson = m.to.kind === 'person'
+  const waits = useStore((s) => toPerson && (!!s.mail?.waiting.some((w) => w.id === m.id) || (m.needsReply && !s.mail?.feed.some((f) => f.id === m.id))))
+  return (
+    <div className={`flex min-w-0 flex-col ${sent ? 'items-start' : 'items-end'}`}>
+      <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0"><MailIcon size={12} /></span>
+            <MailIcon />
             <span className="shrink-0">{sent ? 'To' : 'From'}</span>
             <Party party={sent ? m.to : m.sender} />
           </span>
@@ -32,7 +65,8 @@ export function ConversationMail({ mail: m, sent, arriving }: { mail: MailItem; 
         </div>
         {byPerson && <MailFiles files={byPerson.attachments} sessionId={m.to.sessionId} />}
       </div>
-      {m.choices && <Choices mail={m} />}
+      {m.choices && <Choices mail={m} open={waits} className={toPerson ? 'w-full' : 'w-[75%]'} />}
+      {mailPane(m).reply && <MailReply mail={m} waits={waits} />}
     </div>
   )
 }
@@ -50,8 +84,7 @@ function Party({ party }: { party: MailParty }) {
   )
 }
 
-function Choices({ mail: m }: { mail: MailItem }) {
-  const open = useStore((s) => !!s.mail?.waiting.some((w) => w.id === m.id))
+function Choices({ mail: m, open, className }: { mail: MailItem; open: boolean; className: string }) {
   const picked = useStore((s) => (open ? null : pickedIn(Object.values(s.mailPeeks).flatMap((p) => (p.state === 'read' ? [p.mail] : [])), m.id)))
-  return <MailChoices mail={m} open={open} pickedBefore={picked} className="w-full" />
+  return <MailChoices mail={m} open={open} pickedBefore={picked} className={className} />
 }
