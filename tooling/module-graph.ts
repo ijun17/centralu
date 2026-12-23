@@ -154,7 +154,7 @@ export function underTodaysIds(doc: string, modulesThen: string, map: ModuleMap)
   const now = new Map(
     [...modulesThen.matchAll(/\{ id: '([^']+)'.*? home: '([^']+)'/g)].flatMap(([, id, home]) => {
       const same = map.modules.find((m) => m.home === home)
-      return id && same ? [[id, same.id] as const] : []
+      return id && same && !map.byId.has(id) ? [[id, same.id] as const] : []
     }),
   )
   return doc.replace(/(?<=\| )[\w/-]+(?=(?: port)? \|)/g, (id) => now.get(id) ?? id)

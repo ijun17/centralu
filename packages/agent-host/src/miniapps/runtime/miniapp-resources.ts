@@ -7,7 +7,7 @@ import { maskedError } from '../process/secrets.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 import { resourceUriOf } from '../rules/visibility.js'
 
-export class MiniappResources {
+export class MiniappResourceReads {
   constructor(
     private readonly timing: RuntimeTiming,
     private readonly lifecycle: MiniappLifecycle,

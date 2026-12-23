@@ -62,4 +62,9 @@ describe('underTodaysIds', () => {
     const then = "  { id: 'a', home: 'src/a/' },\n  { id: 'b', home: 'src/b/' },\n  { id: 'gone', home: 'src/gone/' },\n  { id: 'loose', files: ['src/x.ts'] },\n"
     expect(underTodaysIds('# a\n| a | b port | 3 |\n| rule-a | gone | a | 1 |\n| a port | loose | 2 |\n', then, map)).toBe('# a\n| new/main | b port | 3 |\n| rule-a | gone | new/main | 1 |\n| new/main port | loose | 2 |\n')
   })
+
+  it('leaves a module that still exists under its own id when another has its old folder', () => {
+    const map = moduleMap({ modules: [{ id: 'a', home: 'src/a/in/' }, { id: 'b', home: 'src/a/' }] })
+    expect(underTodaysIds('| a | c | 1 |\n', "  { id: 'a', home: 'src/a/' },\n", map)).toBe('| a | c | 1 |\n')
+  })
 })

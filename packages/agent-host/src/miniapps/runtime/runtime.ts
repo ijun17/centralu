@@ -19,7 +19,7 @@ import { scanProject } from '../found/discovery.js'
 import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type MiniappRunListed } from './runs.js'
 import { SecretStore } from '../process/secrets.js'
 import { MiniappStartEnv } from './miniapp-start-env.js'
-import { MiniappResources } from './miniapp-resources.js'
+import { MiniappResourceReads } from './miniapp-resources.js'
 import { BusyBook } from './busy-book.js'
 import { NoticeAddresses } from './notices.js'
 import type { MiniappRef } from '../rules/ref.js'
@@ -56,7 +56,7 @@ export class Miniapps {
   private timing: RuntimeTiming
   private secrets: SecretStore
   private startEnv: MiniappStartEnv
-  private resources: MiniappResources
+  private resources: MiniappResourceReads
   private appsListeners = createListeners((err) => console.error('[mini apps] apps-changed listener failed:', err))
   private appsNotePending = false
   private errorLog = new ErrorLog(() => this.appsChanged())
@@ -131,7 +131,7 @@ export class Miniapps {
     )
     this.secrets = new SecretStore(deps.dataRoot)
     this.startEnv = new MiniappStartEnv(this.deps, this.timing, this.secrets, this.calls, this.desk, this.lifecycle)
-    this.resources = new MiniappResources(this.timing, this.lifecycle, (ref) => this.require(ref))
+    this.resources = new MiniappResourceReads(this.timing, this.lifecycle, (ref) => this.require(ref))
     this.watchers = new DirWatchers((key) => this.rescan(key), deps.watchFlushMs)
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
