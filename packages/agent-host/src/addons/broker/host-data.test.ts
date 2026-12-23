@@ -106,7 +106,7 @@ describe('host_data — closed list, default is refusal', () => {
     expect(asked).toEqual(['sessions', 'git of p1', 'git of p1', 'git of p1'])
   })
 
-  it('needs no run id: reading borrows nothing from a caller, so a missing or finished one is only left out of the record', async () => {
+  it('needs no run id: reading borrows nothing from a caller, and like the resources it leaves no run of its own, so an add-on that reads on a timer does not push its real runs out of the list', async () => {
     plant('notes', { host: ['sessions.list'] })
     rt.refresh()
     const records = () => ledger.rows.filter((r) => r.kind === 'broker').map((r) => [r.tool, r.status, r.parentRunId])
@@ -114,6 +114,6 @@ describe('host_data — closed list, default is refusal', () => {
     expect(await ask('notes', { name: 'sessions.list' }, { mode: 'given', runId: 'run_gone' })).toMatchObject({ isError: false })
     expect(await ask('notes', { name: 'sessions.list' })).toMatchObject({ isError: false })
     const carried = ledger.rows.filter((r) => r.kind === 'tool').at(-1)!.id
-    expect(records()).toEqual([['host_data', 'ok', null], ['host_data', 'ok', null], ['host_data', 'ok', carried]])
+    expect(records()).toEqual([['host_data', 'ok', carried]])
   })
 })

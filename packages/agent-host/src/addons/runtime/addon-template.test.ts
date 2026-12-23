@@ -206,23 +206,50 @@ describe('the helper', () => {
     expect([ping.status, resultText(ping.result!)]).toEqual(['ok', 'pong'])
   })
 
-  it('centralu.host answers outside a tool call too: work the add-on does on its own reads what it declared', async () => {
+  const watcher = (body: string) => {
     const dir = scaffold('watcher')
     const manifest = join(dir, 'centralu.addon.json')
     writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), uses: { host: ['sessions.list'] } }))
-    writeFileSync(
-      join(dir, 'server.mjs'),
-      serverUsing(`const atStart = centralu.host('sessions.list').then(JSON.stringify, (e) => e.message)
+    writeFileSync(join(dir, 'server.mjs'), serverUsing(body))
+  }
+
+  it('centralu.host answers outside a tool call too: work the add-on does on its own reads what it declared', async () => {
+    watcher(`const atStart = centralu.host('sessions.list').then(JSON.stringify, (e) => e.message)
 serveStdio(() => {
   const server = new McpServer({ name: 'watcher', version: '0' }, { capabilities: { tools: {} } })
   centralu.tool(server, 'seen', { description: 'What it read at its start', annotations: { readOnlyHint: true } },
     async () => ({ content: [{ type: 'text', text: await atStart }] }))
   return server
-})`),
-    )
+})`)
     const r = runtime({}, fakeResources({ sessions: () => ({ sessions: [{ id: 's7' }] }) }))
     const seen = await r.call(ref('watcher'), 'seen', {}, { kind: 'session', sessionId: 's1' })
     expect(resultText(seen.result!)).toBe('{"sessions":[{"id":"s7"}]}')
+  })
+
+  it('centralu.host goes on in a timer that a tool call started, after that call was cancelled', async () => {
+    watcher(`let read
+serveStdio(() => {
+  const server = new McpServer({ name: 'watcher', version: '0' }, { capabilities: { tools: {} } })
+  centralu.tool(server, 'watch', { description: 'Starts to watch, and waits', annotations: { readOnlyHint: true } }, async (ctx) => {
+    const cancelled = new Promise((done) => ctx.mcpReq.signal.addEventListener('abort', done, { once: true }))
+    read = cancelled.then(() => centralu.host('sessions.list')).then(JSON.stringify, (e) => e.message)
+    await centralu.host('sessions.list')
+    await cancelled
+    return { content: [] }
+  })
+  centralu.tool(server, 'seen', { description: 'What it read since', annotations: { readOnlyHint: true } },
+    async () => ({ content: [{ type: 'text', text: await read }] }))
+  return server
+})`)
+    let reads = 0
+    const r = runtime({}, fakeResources({ sessions: () => (reads++, { sessions: [{ id: 's7' }] }) }))
+    const s1 = { kind: 'session' as const, sessionId: 's1' }
+    const cancel = new AbortController()
+    const watching = r.call(ref('watcher'), 'watch', {}, s1, { signal: cancel.signal })
+    await until(() => reads, (n) => n === 1)
+    cancel.abort()
+    expect((await watching).status).toBe('cancelled')
+    expect(resultText((await r.call(ref('watcher'), 'seen', {}, s1)).result!)).toBe('{"sessions":[{"id":"s7"}]}')
   })
 
   it('centralu.agent relays the desk\'s denial verbatim — in both the tool\'s failure result and stderr (an app that never declared it)', async () => {

@@ -142,7 +142,7 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect((await live.call('app-app2', 'show', {})).isError).toBe(true)
   })
 
-  it("never offers the Assistant a project's inner app: its scope is the user folder and the root apps", () => {
+  it("never offers the Assistant a project's inner app: its scope is the root apps", () => {
     const inner: FakeApp = { appId: 'board', projectId: 'p1', status: 'stopped', name: 'Board', description: '' }
     const { access } = world(1, [inner])
     const found = access.find(ORCH.id)

@@ -77,7 +77,7 @@ const refs = (sessionId: string) => {
 }
 
 describe('finding apps (app find)', () => {
-  it("lists another project's root app and the person's own apps, never another project's inner app nor this project's own", () => {
+  it("lists other projects' root apps, never another project's inner app nor this project's own", () => {
     session('w1', 'p1')
     expect(refs('w1')).toEqual(['board', 'helper'])
   })
@@ -259,6 +259,16 @@ describe('a project that is an app (#1141)', () => {
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
     expect(hub.refsFor(session('w2', 'p2')).map((h) => h.server)).toEqual([])
     expect(hub.reach(session('w2', 'p2'), { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
+  })
+
+  it("an add-on of the session's own project is given, never attached, and an inner one of another project is out of reach before its trust is looked at", () => {
+    w.plantRoot('p1', 'kit')
+    w.trust.p2 = false
+    w.rt.refresh()
+    const own = w.rt.list().find((a) => a.projectId === 'p1' && a.appId === 'kit')!
+    expect(access.allowed(session('w1', 'p1'), own)).toBe(false)
+    expect(access.allowed(session('w2', 'p2'), own)).toBe(true)
+    expect(hub.reach({ id: 'o', kind: 'orchestrator', projectId: null }, { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
   })
 
   it('two root apps of one id: the id alone is refused, naming each by a ref that attaches it', async () => {

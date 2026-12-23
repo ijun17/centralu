@@ -34,7 +34,7 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
   'apps.remove': (p) =>
     typeof p.machine === 'string'
-      ? "The add-on's folder moves out of its project into that machine's data folder, which keeps it, and the add-on is taken off every session it was attached to."
+      ? "If that machine runs an older Centralu, the add-on's folder moves out of its project into that machine's data folder, which keeps it, and the add-on is taken off every session it was attached to. Otherwise nothing changes: an add-on goes with its project."
       : 'Nothing changes: an add-on goes with its project.',
   'machines.remove': () => "The machine is unlinked: its sessions and projects leave this computer's lists.",
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',

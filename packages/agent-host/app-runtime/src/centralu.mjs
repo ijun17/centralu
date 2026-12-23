@@ -45,7 +45,8 @@ function relay(run) {
   }
 }
 
-async function askBroker(what, tool, args, run = currentRun(what)) {
+async function askBroker(what, tool, args) {
+  const run = currentRun(what)
   let result
   try {
     result = await callBroker(tool, args, run.runId, run.signal, relay(run))
@@ -159,7 +160,9 @@ export const centralu = {
   },
 
   async host(name) {
-    const r = await askBroker(`centralu.host(${JSON.stringify(name)})`, 'host_data', { name }, runs.getStore() ?? {})
+    const what = `centralu.host(${JSON.stringify(name)})`
+    const r = await callBroker('host_data', { name }, runs.getStore()?.runId ?? undefined)
+    if (r?.isError) throw new BrokerError(`${what} failed: ${textOf(r) || 'Centralu returned an error with no text'}`)
     return r.structuredContent ?? JSON.parse(textOf(r))
   },
 

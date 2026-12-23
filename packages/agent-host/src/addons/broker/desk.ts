@@ -84,10 +84,11 @@ const RunAgentArgs = z.object({
 
 const NOT_DECLARED = 'this add-on did not declare "uses": { "agent": … } in its manifest — an add-on may run an agent only if its manifest says so'
 
-type Answer = { status: 'ok' | 'error' | 'rejected' | 'delegated'; result: CallToolResult }
+type Settled = { status: 'ok' | 'error' | 'rejected'; result: CallToolResult }
+type Answer = Settled | { status: 'delegated'; result: CallToolResult }
 
-const refuse = (text: string): Answer => ({ status: 'rejected', result: { content: [{ type: 'text', text }], isError: true } })
-const fail = (text: string): Answer => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
+const refuse = (text: string): Settled => ({ status: 'rejected', result: { content: [{ type: 'text', text }], isError: true } })
+const fail = (text: string): Settled => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
 const firstText = (r: CallToolResult): string => r.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')?.text ?? ''
 
 function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
@@ -154,10 +155,10 @@ export class BrokerDesk {
   }
 
   async hostData(app: DeskApp, args: Record<string, unknown>, parentRunId: string | null): Promise<CallToolResult> {
-    const row = brokerRow(this.ledger, app.ref, HOST_DATA_TOOL, args, parentRunId, this.apps.redactor(app.ref))
-    row.open()
+    const row = parentRunId === null ? null : brokerRow(this.ledger, app.ref, HOST_DATA_TOOL, args, parentRunId, this.apps.redactor(app.ref))
+    row?.open()
     const a = await this.readHostData(app, args).catch((e: unknown) => fail(`host_data failed: ${errorMessage(e)}`))
-    row.close(a.status === 'delegated' ? 'ok' : a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
+    row?.close(a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
     return a.result
   }
 
@@ -199,7 +200,7 @@ export class BrokerDesk {
     return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this add-on sent` }
   }
 
-  private async readHostData(app: DeskApp, raw: Record<string, unknown>): Promise<Answer> {
+  private async readHostData(app: DeskApp, raw: Record<string, unknown>): Promise<Settled> {
     const parsed = HostDataArgs.safeParse(raw)
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { name } = parsed.data
