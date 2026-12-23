@@ -5,15 +5,18 @@ import type { MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 
 type Unreachable = Extract<AppReach, { reachable: false }>
 
-export function droppedAppTitle(apps: readonly MiniappInfo[], from: MiniappLinkDrop['from']): string {
+type DroppedApp = { title: string; root: boolean }
+
+export function droppedApp(apps: readonly MiniappInfo[], from: MiniappLinkDrop['from']): DroppedApp {
   const app = apps.find((a) => isApp(a, from.projectId, from.appId))
-  return appTitleOf({ name: app?.name, appId: from.appId })
+  return { title: appTitleOf({ name: app?.name, appId: from.appId }), root: app?.root === true }
 }
 
-export function appReachNotice(r: Unreachable, app: string, project: string): string {
+export function appReachNotice(r: Unreachable, { title: app, root }: DroppedApp, project: string): string {
   const cannot = `This session can't use ${app}'s tools`
   switch (r.reason) {
     case 'other-project':
+      if (root) return `${app} is not attached to this session yet. Ask the agent to use ${app}, and it is attached.`
       return `${cannot}: the mini app belongs to ${project}. Ask in a session of ${project} to use them.`
     case 'untrusted':
       return `${cannot}: ${project} is not trusted. Trust the project to attach its mini apps.`

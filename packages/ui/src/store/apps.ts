@@ -2,7 +2,7 @@ import { errorMessage, APP_VIEWS_LIVE_PER_SESSION } from '@cc/protocol/client'
 import type { MiniappInfo, NormalizedEvent, StoredMessage } from '@cc/protocol/client'
 import type { AppToolResult } from '@cc/platform/ports'
 import type { AppState, InlineView, PinnedView, StoreGet, StoreSet } from './state.js'
-import { gridAppViewKey, isApp, projectMiniappsOf } from './appKeys.js'
+import { gridAppViewKey, isApp, splitListedMiniapps } from './appKeys.js'
 import { APP_ARRIVAL_ID_PREFIX, appKeyOf, noteAppArrivals, type AppArrival } from '@cc/core'
 import { raiseRow } from './events/notices.js'
 import { usesLines } from './uses-lines.js'
@@ -235,10 +235,10 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     return coalescedRead(
       'externalApps',
       get,
-      (platform) => platform.apps.list().then(projectMiniappsOf),
-      (externalApps) => {
+      (platform) => platform.apps.list().then(splitListedMiniapps),
+      (read) => {
         const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
-        set({ externalApps })
+        set(read)
         for (const a of noteArrivals(get, set)) if (!listed.has(a.key)) raiseRow(`${APP_ARRIVAL_ID_PREFIX}${a.key}`, `app:${a.key}`, set, get)
         get().pruneFoldedGroups()
         followAppCode(get, set)

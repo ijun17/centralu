@@ -1,10 +1,13 @@
 import { TrustProjectButton } from '../project/TrustCard.jsx'
 import { useState } from 'react'
 import { appKeyOf, explainGridSpan } from '@cc/core'
+import type { MiniappInfo } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
-import { useAppCatalog, type ExternalCatalogApp } from '../../store/app-catalog.js'
+import { miniappStateClass } from '../../components/miniapp-state.js'
+import { appStatus, useAppCatalog, type AppStatusView, type ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
+import { useMachineName } from '../../store/selectors.js'
 import { MiniappSecrets, missingSecrets } from '../pinned-miniapp/MiniappSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { RunsHereLine } from './AppSwitchLines.jsx'
@@ -16,18 +19,20 @@ import { Disclosure } from '../../components/Disclosure.jsx'
 export function AppsPage() {
   const catalog = useAppCatalog()
   const projects = useStore((s) => s.projects)
+  const unplaced = useStore((s) => s.unplacedMiniapps)
+  const none = catalog.external.length === 0 && unplaced.length === 0
   return (
     <SettingsPage
       testId="settings-apps"
       title="Mini apps"
       lead="Mini apps found in your projects, and how each one is doing."
     >
-      {catalog.external.length === 0 && (
+      {none && (
         <SettingsCard>
           <SettingsEmpty testId="settings-apps-empty">No mini apps yet.</SettingsEmpty>
         </SettingsCard>
       )}
-      {catalog.external.length > 0 && (
+      {!none && (
         <div className="space-y-6" data-testid="settings-external-apps">
           {Object.entries(catalog.byProject).map(([pid, apps]) => (
             <SettingsGroup key={pid} title={projectLabelOf(projects, pid)}>
@@ -38,9 +43,47 @@ export function AppsPage() {
               </ul>
             </SettingsGroup>
           ))}
+          {unplaced.length > 0 && (
+            <SettingsGroup title="In no project">
+              <ul className="divide-y divide-line">
+                {unplaced.map((a) => (
+                  <UnplacedRow key={`${a.machine ?? ''}:${a.dir}`} app={a} />
+                ))}
+              </ul>
+            </SettingsGroup>
+          )}
         </div>
       )}
     </SettingsPage>
+  )
+}
+
+function UnplacedRow({ app }: { app: MiniappInfo }) {
+  const status = appStatus(app)
+  const machineName = useMachineName(app.machine)
+  return (
+    <li className="px-4 py-3" data-testid={`external-app-${appKeyOf(null, app.appId)}`} data-status={app.status}>
+      <RowHead title={app.appId} aside={machineName} status={status} />
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-body text-ink-muted" data-testid="external-app-reason">
+        {status.reason}
+      </p>
+    </li>
+  )
+}
+
+function RowHead({ title, aside, status }: { title: string; aside: string | null | undefined; status: AppStatusView }) {
+  return (
+    <div className="flex items-center gap-2 text-sm text-ink">
+      <span className="truncate">{title}</span>
+      {aside && <span className="readout text-2xs text-ink-faint">{aside}</span>}
+      <span
+        key={status.label}
+        className={`cc-setup-swap ${miniappStateClass(status.tone === 'alert')}`}
+        data-testid="external-app-status"
+      >
+        {status.label}
+      </span>
+    </div>
   )
 }
 
@@ -52,17 +95,7 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   if (status.reason !== null && status.reason !== reason) setReason(status.reason)
   return (
     <li className="px-4 py-3" data-testid={`external-app-${app.key}`} data-status={app.info.status}>
-      <div className="flex items-center gap-2 text-sm text-ink">
-        <span className="truncate">{app.title}</span>
-        <span className="readout text-2xs text-ink-faint">{app.appId}</span>
-        <span
-          key={status.label}
-          className={`readout cc-setup-swap ml-auto shrink-0 text-2xs ${status.tone === 'alert' ? 'text-ink' : 'text-ink-faint'}`}
-          data-testid="external-app-status"
-        >
-          {status.label}
-        </span>
-      </div>
+      <RowHead title={app.title} aside={app.appId} status={status} />
       {busy && (
         <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted" data-testid="external-app-busy">
           <span className="min-w-0 truncate">Running: {busy}</span>

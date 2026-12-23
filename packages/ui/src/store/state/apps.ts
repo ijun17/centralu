@@ -1,4 +1,5 @@
 import type { AppArrival } from '@cc/core'
+import type { MiniappInfo } from '@cc/protocol/client'
 import type { ProjectMiniapp } from '../appKeys.js'
 
 export type AppsSlice = {
@@ -6,6 +7,7 @@ export type AppsSlice = {
   externalAppChangedBy: Record<string, string | null>
   externalAppRunChanges: Record<string, number>
   externalApps: ProjectMiniapp[]
+  unplacedMiniapps: MiniappInfo[]
   refreshExternalApps(): Promise<void>
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>

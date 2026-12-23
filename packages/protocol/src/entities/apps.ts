@@ -151,6 +151,7 @@ export function usesLines(uses: AppUses): string[] {
   if (uses.background) out.push(`Keep running in the background while busy: ${uses.background}`)
   if (uses.notices) out.push('Post notices into the sessions that called it')
   for (const point of HookPoint.options) if (uses.hooks?.[point]) out.push(HOOK_WORDS[point])
+  for (const point of Object.keys(uses.hooks ?? {}).sort()) if (!HookPoint.safeParse(point).success) out.push(`Be asked at a moment this Centralu does not know (${point})`)
   return out
 }
 

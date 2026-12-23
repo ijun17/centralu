@@ -26,7 +26,7 @@ import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
 import type { MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
-import { appReachNotice, droppedAppTitle } from './appReachNotice.js'
+import { appReachNotice, droppedApp } from './appReachNotice.js'
 import { projectLabelOf } from '../../store/names.js'
 import { usePlatform } from '../../app/PlatformProvider.js'
 import { ComposerFooter } from './ComposerFooter.jsx'
@@ -215,7 +215,7 @@ export const Composer = memo(function Composer({
         if (ask !== asked.current || r.reachable) return
         const s = useStore.getState()
         const project = (appProject && projectLabelOf(s.projects, appProject)) || 'another project'
-        setAppNotice({ text: appReachNotice(r, droppedAppTitle(s.externalApps, drop.from), project), reason: r.reason })
+        setAppNotice({ text: appReachNotice(r, droppedApp(s.externalApps, drop.from), project), reason: r.reason })
       },
       () => {},
     )

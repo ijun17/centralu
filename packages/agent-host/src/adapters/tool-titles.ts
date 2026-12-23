@@ -119,7 +119,7 @@ export function appCallOf(call: { name: string } | { server: string; tool: strin
 function appMark(args: Obj): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } {
   const call = appCallOf({ server: CENTRALU_MCP_NAME, tool: MINIAPP_TOOL }, args)
   if (!call) return { centralu: { tool: MINIAPP_TOOL, label: 'Called a mini app' } }
-  const shown = Object.keys(call.args).length ? firstLine(JSON.stringify(call.args), 160) : undefined
+  const shown = Object.keys(call.args).length ? JSON.stringify(call.args) : undefined
   return { centralu: { tool: call.tool, app: call.app }, ...(shown ? { title: shown } : {}) }
 }
 

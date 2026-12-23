@@ -272,6 +272,18 @@ describe('a project that is an app (#1141)', () => {
     expect(hub.reach({ id: 'o', kind: 'orchestrator', projectId: null }, { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
   })
 
+  it("another project's root mini app a session has not attached: what stops it is said, and only then that it is not attached", () => {
+    w.plantRoot('p2', 'kanban')
+    w.rt.refresh()
+    const kanban = { projectId: 'p2', appId: 'kanban' }
+    expect(hub.reach(session('w1', 'p1'), kanban)).toEqual({ reachable: false, reason: 'other-project' })
+    expect(hub.reach({ ...session('w1', 'p1'), only: { projectId: 'p1', appId: 'kit' } }, kanban)).toEqual({ reachable: false, reason: 'unavailable' })
+    w.trust.p2 = false
+    w.rt.refresh()
+    expect(hub.reach(session('w1', 'p1'), kanban)).toEqual({ reachable: false, reason: 'untrusted' })
+    expect(hub.reach(session('w1', 'p1'), { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
+  })
+
   it('two root apps of one id: the id alone is refused, naming each by a ref that attaches it', async () => {
     w.plantRoot('p1', 'kit')
     w.plantRoot('p2', 'kit')

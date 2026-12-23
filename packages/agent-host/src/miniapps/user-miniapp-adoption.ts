@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { RESERVED_APP_IDS, errorMessage } from '@cc/protocol'
+import { RESERVED_APP_IDS, errorMessage, type MiniappInfo } from '@cc/protocol'
 import { leftUserMiniapps, type LeftUserMiniapp } from './found/discovery.js'
 import { hasManifest, type Miniapps } from './runtime/runtime.js'
 import type { Store } from '../dev-services/store.js'
@@ -11,7 +11,7 @@ const {
 } = realOs()
 
 export type AdoptionDeps = {
-  rt: Pick<Miniapps, 'carryAppState' | 'sweepCarryLeftovers' | 'resumeAdopted'>
+  rt: Pick<Miniapps, 'carryAppState' | 'sweepCarryLeftovers' | 'resumeAdopted' | 'listUnplaced'>
   dataRoot: string
   store: Store
   sessionsMoved(sessionIds: readonly string[], projectId: string): void
@@ -32,6 +32,20 @@ export function adoptedProjectOf(store: Pick<Store, 'adoption'>, appId: string):
   return store.adoption.adopted()[appId]?.projectId
 }
 
+const unplacedInfo = ({ appId, dir }: LeftUserMiniapp, why: string): MiniappInfo => ({
+  appId,
+  projectId: null,
+  dir,
+  name: null,
+  version: null,
+  description: null,
+  home: null,
+  trusted: true,
+  status: 'invalid',
+  error: `${why}\nIt is in ${dir} and belongs to no project yet. Centralu tries to make it a project each time it starts.`,
+  warnings: [],
+})
+
 const spelled = (path: string) => host.resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
 
 export class UserMiniappAdoption {
@@ -44,15 +58,18 @@ export class UserMiniappAdoption {
       console.error(`[mini apps] could not sweep half copies an interrupted move left: ${errorMessage(e)}`)
     }
     let adopted = 0
+    const left: MiniappInfo[] = []
     for (const app of this.waiting()) {
       try {
         if (app.error !== null) throw new Error(app.error)
         await this.adopt(app)
         adopted++
       } catch (e) {
+        left.push(unplacedInfo(app, errorMessage(e)))
         console.error(`[mini apps] could not make user-folder mini app ${app.appId} a project; it stays in ${app.dir} until the next start: ${errorMessage(e)}`)
       }
     }
+    this.deps.rt.listUnplaced(left)
     if (adopted > 0) {
       this.deps.rt.resumeAdopted()
       this.deps.changed()

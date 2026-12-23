@@ -204,14 +204,15 @@ export class SessionMiniappsHub implements AttachmentHub {
     if (!app) return { reachable: false, reason: 'unavailable' }
     const own = session?.id ? this.opts.onDemand?.attached(session.id).find((x) => sameApp(x.ref, ref)) : undefined
     const onDemand = !!session && !!own && this.opts.onDemand!.allowed(session, app)
-    const selfServed = !!session && !own && isAssistantKind(session.kind) && mayCall(app, session.projectId) && !!this.opts.onDemand
+    const given = !!session && givesMiniapp(session, app)
+    const attachable = !!session && !session.only && !own && !!this.opts.onDemand && mayCall(app, session.projectId)
     const lostTrust = !!own && app.status === 'untrusted'
-    if (!session || (!givesMiniapp(session, app) && !onDemand && !selfServed && !lostTrust)) return { reachable: false, reason: 'other-project' }
+    if (!session || (!given && !onDemand && !attachable && !lostTrust)) return { reachable: false, reason: session?.only && app.root ? 'unavailable' : 'other-project' }
     if (runsNotHere(this.opts.linked, session, app)) return { reachable: false, reason: 'unavailable' }
     if (app.status === 'untrusted') return { reachable: false, reason: 'untrusted' }
     const unusable = unusableAs(app)
     if (unusable !== null) return { reachable: false, reason: 'app-unusable', status: unusable }
-    if (selfServed && !this.opts.onDemand!.allowed(session, app)) return { reachable: false, reason: 'other-project' }
+    if (!given && !onDemand && !(isAssistantKind(session.kind) && this.opts.onDemand?.allowed(session, app))) return { reachable: false, reason: 'other-project' }
     return { reachable: true }
   }
 

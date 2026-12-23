@@ -16,6 +16,7 @@ export const COMPACT_TEXTS: CompactTexts = {
       : notice(`Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`),
   notCompacted,
   toldLine: (percent) => `Centralu told it its context is ${percent}% full: call ${COMPACT_CALL} with then set to its next step`,
+  compacted: notice('The conversation was compacted.'),
   stepTurn: ({ why, ahead, focusAside, then }) =>
     [
       why === null

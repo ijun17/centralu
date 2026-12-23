@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Miniapps } from './runtime/runtime.js'
+import { onMiniappListChanged } from './rpc/miniapp-list-events.js'
 import { MANIFEST_VERSION, OLD_MANIFEST_FILE } from './rules/manifest.js'
 import { plantImportedMiniapp } from './runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
@@ -304,6 +305,25 @@ describe('what is not moved, and when', () => {
     expect(broken).toMatch(/name/)
     for (const id of ['notes-copy', 'broken']) expect(files.existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
+  })
+
+  it('what stays there is listed as invalid with its reason and folder, until a later start makes it a project', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let told = 0
+    const off = onMiniappListChanged(rt, () => told++)
+    const dir = plantUserMiniapp('broken', { name: '' })
+    await adoption.run()
+    await vi.waitFor(() => expect(told).toBe(1))
+    const unplaced = () => rt.list().filter((a) => a.projectId === null)
+    expect(unplaced()).toEqual([expect.objectContaining({ appId: 'broken', dir, status: 'invalid', name: null })])
+    expect(unplaced()[0]?.error).toMatch(/name/)
+    expect(unplaced()[0]?.error).toContain(`It is in ${dir} and belongs to no project yet.`)
+    await expect(rt.tools({ projectId: null, appId: 'broken' })).rejects.toThrow(/broken/)
+    plantUserMiniapp('broken')
+    expect(await adoption.run()).toBe(1)
+    expect(unplaced()).toEqual([])
+    expect(rt.list().find((a) => a.appId === 'broken')?.status).toBe('stopped')
+    off()
   })
 
   it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is moved at the next start', async () => {

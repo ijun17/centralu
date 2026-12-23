@@ -150,6 +150,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     externalAppRunChanges: {},
     externalAppChangedBy: {},
     externalApps: [] as ProjectMiniapp[],
+    unplacedMiniapps: [],
     appArrivals: [],
     appsSeen: {},
     themeFiles: [] as ThemeFileEntry[],

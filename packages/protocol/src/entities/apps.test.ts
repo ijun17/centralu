@@ -28,6 +28,11 @@ describe('what a mini app may ask for', () => {
     expect(can({ hooks })).toEqual([HOOK_LINES['session.start'], HOOK_LINES['turn.start'], HOOK_LINES.compact])
   })
 
+  it('names a hook point only a newer Centralu knows, so the card never says it asks for nothing', () => {
+    expect(can({ hooks: { 'session.end': 'on_hook' } })).toEqual(['Can be asked at a moment this Centralu does not know (session.end)'])
+    expect(can({ hooks: { 'session.end': 'on_hook', compact: 'on_hook' } })).toEqual([HOOK_LINES.compact, 'Can be asked at a moment this Centralu does not know (session.end)'])
+  })
+
   it('says so when it asks for nothing', () => {
     for (const uses of [{}, { hooks: {} }]) expect(can(uses)).toEqual(['Asks for nothing beyond its own tools'])
   })

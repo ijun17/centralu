@@ -58,6 +58,7 @@ export function wire(deps: ContextDeps): SessionContext {
     dropped: (id) => own().restartPolicy.applyDeferredRestart(id),
     warnCycles: (id, count) => mail().hooks.peek()?.compactCycles?.(id, count),
     nudge,
+    addedAfter: (id) => askCompact(id, 'done', null)?.then((a) => hookText(a.parts)) ?? null,
     notice,
     texts,
     window,

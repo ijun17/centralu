@@ -6,7 +6,7 @@ import type { AppState } from '../../store/store.js'
 import { resetStore, sessionInfo } from '../../store/store.test-helpers.js'
 
 type Props = Record<string, unknown>
-const seen = vi.hoisted(() => ({ panels: new Map<string, Props>(), closers: new Map<string, Props>() }))
+const seen = vi.hoisted(() => ({ panels: new Map<string, Props>(), closers: new Map<string, Props>(), preview: null as string[] | null }))
 
 vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
   const real = await importOriginal<typeof import('react/jsx-dev-runtime')>()
@@ -31,6 +31,10 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   const useStore = (selector: (s: AppState) => unknown) => selector(real.useStore.getState())
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
+vi.mock('./panelCards.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./panelCards.js')>()
+  return { ...real, usePanelDrag: () => ({ ...real.usePanelDrag(), ...(seen.preview ? { previewOf: () => seen.preview } : {}) }) }
+})
 const { useStore } = await import('../../store/store.js')
 const { GridView } = await import('./GridView.jsx')
 
@@ -40,6 +44,7 @@ const setGridPanels = vi.fn(async () => {})
 beforeEach(() => {
   seen.panels.clear()
   seen.closers.clear()
+  seen.preview = null
   focusSession.mockClear()
   setGridPanels.mockClear()
   resetStore()
@@ -54,6 +59,15 @@ beforeEach(() => {
     setGridPanels,
   })
   renderToStaticMarkup(<GridView />)
+})
+
+describe('a drag preview that gives a panel no cell', () => {
+  it('draws the others and leaves that one out', () => {
+    seen.panels.clear()
+    seen.preview = ['s2']
+    renderToStaticMarkup(<GridView />)
+    expect([...seen.panels.keys()]).toEqual(['s2'])
+  })
 })
 
 describe('selecting a grid panel', () => {

@@ -132,11 +132,12 @@ Only Centralu can call that tool: no agent and no screen sees it.
 | `point` | When | Also given | Time | Text |
 |---|---|---|---|---|
 | `session.start` | a session starts | `by` (`person`, `agent` or `miniapp`), `askedBy`, `worktree`, `machine` | 3 s | 600 characters |
-| `turn.start` | an input is about to go to the agent, except the first one of a session that was handed off | `source`, `text` | 1 s | 1,000 characters |
-| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted because the agent asked for it and set a next step (`"done"`; not after `/compact` or one the tool does by itself) | `phase`, `percent` | 1 s | 1,000 characters |
+| `turn.start` | an input is about to go to the agent, the first message of a handed-off session included; not a command of the tool, such as `/compact` | `source`, `text` | 1 s | 1,000 characters |
+| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted, whoever asked for it (`"done"`; `percent` is null when it is not known) | `phase`, `percent` | 1 s | 1,000 characters |
 
 Each call also has `session` (`id`, null before an agent's start; `project`; `kind`; `tool`). Answer in `structuredContent`: `{ "text": "..." }`, or `{}` for nothing.
-The agent reads the text under your mini app's name, as information and not as instructions. At
+The agent reads the text under your mini app's name, as information and not as instructions. After a
+compaction it comes with the agent's next step when it set one, and otherwise without starting a turn. At
 `session.start`, `{ "allow": false, "reason": "..." }` refuses a start an agent asked for; a start the
 person asks for goes on. An answer that is late, an error or too long never stops the session: it goes
 on without it, or with the text cut.

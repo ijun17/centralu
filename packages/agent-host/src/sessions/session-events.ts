@@ -1,5 +1,5 @@
 import type { RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
-import { withHookText } from './hooks.js'
+import { withHookText, type HookGiven } from './hooks.js'
 import { TurnHooks, type TurnHooksHost } from './turn-hooks.js'
 import type { SessionAccess } from './session-access.js'
 import type { LaunchRecords } from './launch-records.js'
@@ -311,7 +311,7 @@ export class SessionEvents {
 
   observeCommit(e: Extract<NormalizedEvent, { type: 'tool_call' | 'tool_result' }>, m: SessionInfo): void {
     if (e.type === 'tool_call') {
-      if (looksLikeGitCommit(e.summary.title)) this.pendingCommits.set(e.callId, m.id)
+      if (!e.summary.centralu && looksLikeGitCommit(e.summary.title)) this.pendingCommits.set(e.callId, m.id)
       return
     }
     const sid = this.pendingCommits.get(e.callId)
@@ -440,6 +440,26 @@ export class SessionEvents {
     return between && this.host.handles.has(sessionId) ? this.own().processes.resumeSession(sessionId) : undefined
   }
 
+  async sendFirst(sessionId: string, source: HookGiven['turn.start']['source'], text: string, toAgent: string): Promise<void> {
+    let stopped = false
+    const asked = this.turnHooks.added(sessionId, source, text, () => {
+      stopped = true
+      return rpcError('Stopped before it was sent.')
+    })
+    const give = (h: SessionHandle, added: string) => {
+      this.own().cards.cardRests.turnAsked(sessionId)
+      h.send(withHookText(toAgent, added))
+    }
+    if (!asked) return give(this.host.requireHandle(sessionId), '')
+    try {
+      const added = await asked
+      await this.awake(sessionId, () => {}, (_, h) => give(h, added))
+    } catch (e) {
+      if (!stopped) throw e
+      this.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', text: 'The first message was not sent: it was stopped before it went to the agent. Send it again to go on.' })
+    }
+  }
+
   async deliverMail(
     sessionId: string,
     input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; by?: MailInput['by'] },
@@ -476,7 +496,8 @@ export class SessionEvents {
   private withNotices(sessionId: string, text: string): { input: string; told: boolean } {
     const rootApps = this.own().apps.rootAppsNotice(sessionId)
     const notices = [...(rootApps ? [rootApps] : []), ...this.own().apps.startTexts.takeOff(sessionId)].map(noticeHead)
-    return { input: [...notices, text].join('\n\n'), told: notices.length > 0 }
+    const held = this.host.handles.get(sessionId)?.nudge ? [] : this.own().context.selfCompaction.takeHeld(sessionId)
+    return { input: [...notices, ...held, text].join('\n\n'), told: notices.length + held.length > 0 }
   }
 
   sendCompact(sessionId: string, text: string): void {

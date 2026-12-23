@@ -61,6 +61,7 @@ export class Miniapps {
   private resources: MiniappResourceReads
   private appsListeners = createListeners((err) => console.error('[mini apps] apps-changed listener failed:', err))
   private appsNotePending = false
+  private unplaced: readonly MiniappInfo[] = []
   private errorLog = new ErrorLog(() => this.appsChanged())
   private desk: BrokerDesk
   private handover: MiniappHandover
@@ -213,8 +214,13 @@ export class Miniapps {
     }
   }
 
+  listUnplaced(apps: readonly MiniappInfo[]): void {
+    this.unplaced = apps
+    this.appsChanged()
+  }
+
   list(): MiniappInfo[] {
-    const out: MiniappInfo[] = []
+    const out: MiniappInfo[] = [...this.unplaced]
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) out.push(this.info(e))
     }

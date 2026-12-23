@@ -103,6 +103,7 @@ export function resetStore() {
     externalAppRunChanges: {},
     externalAppChangedBy: {},
     externalApps: [],
+    unplacedMiniapps: [],
     trustAsk: null,
     toastAction: null,
     pinnedViews: [],

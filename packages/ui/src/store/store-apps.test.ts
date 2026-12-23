@@ -71,6 +71,19 @@ describe('the external app list', () => {
     await vi.waitFor(() => expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['slider']))
   })
 
+  it('keeps a broken mini app in no project apart, on the first read and on a later one', async () => {
+    const mock = new MockPlatform()
+    const broken = { ...appInfo('broken', { status: 'invalid', error: 'no name' }), projectId: null }
+    mock.externalAppList = [appInfo('notes'), broken]
+    await useStore.getState().attach(mock)
+    const seen = () => [useStore.getState().externalApps, useStore.getState().unplacedMiniapps].map((l) => l.map((a) => a.appId))
+    expect(seen()).toEqual([['notes'], ['broken']])
+    mock.setExternalApps([appInfo('notes')])
+    await vi.waitFor(() => expect(seen()).toEqual([['notes'], []]))
+    mock.setExternalApps([broken])
+    await vi.waitFor(() => expect(seen()).toEqual([[], ['broken']]))
+  })
+
   it('another broadcast arriving mid-read triggers one more read after it finishes — the last list wins', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

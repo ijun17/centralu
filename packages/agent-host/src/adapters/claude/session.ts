@@ -19,7 +19,8 @@ import { ClaudeServers } from './session-servers.js'
 import { permissionOptionsFor, settingSourcesFor } from './permissions.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import type { ClaudeMessage } from './json.js'
-import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle, type QuietInput } from './sdk-query.js'
+import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle } from './sdk-query.js'
+import { QuietInputs } from './quiet-inputs.js'
 import { ClaudeRaceRetry, type RaceMsg } from './refresh-race.js'
 import { TURN_START_MS, TurnStartWait } from './turn-start.js'
 import { tracksInputs } from './tracked-input.js'
@@ -61,7 +62,7 @@ export class ClaudeSession implements SessionHandle {
   private personInputs = new Map<string, ClaudeInput>()
   private turnInput: string | null = null
   private namesInputs = false
-  private quietInputs = new Map<string, QuietInput>()
+  private readonly quiet = new QuietInputs()
   private tracks: boolean | undefined
   sendTracked?: (text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }) => Promise<void> = (text, observer, opts) => {
     const receipt = this.ledger.track(observer, opts?.id)
@@ -192,13 +193,13 @@ export class ClaudeSession implements SessionHandle {
 
   private async *input() {
     while (!this.closed) {
-      const next = this.nextInput()
+      const next = this.quiet.takeNext(this.queue)
       if (next !== undefined) {
         const sentAs = next.sentAs ?? next.uuid
         if (!next.quiet) {
           this.raceRetry.read(next)
           this.turnStart.wrote(sentAs)
-          for (const quiet of this.quietInputs.values()) if (!this.queue.includes(quiet)) quiet.answeredBy ??= next.uuid
+          this.quiet.readBefore(next.uuid, this.queue)
         }
         if (ofPerson(next)) this.personInputs.set(next.uuid, next)
         yield {
@@ -214,16 +215,6 @@ export class ClaudeSession implements SessionHandle {
       }
       await new Promise<void>((r) => (this.notify = r))
     }
-  }
-
-  private nextInput(): ClaudeInput | undefined {
-    const next = this.queue.shift()
-    if (next?.ahead === undefined) return next
-    const { ahead, ...message } = next
-    const quiet: QuietInput = { text: ahead, uuid: centraluInputId(), parentNote: false, origin: { kind: 'channel', server: 'centralu' }, quiet: true, goesWithIt: true }
-    this.quietInputs.set(quiet.uuid, quiet)
-    this.queue.unshift(message)
-    return quiet
   }
 
   private async read(q: QueryHandle): Promise<void> {
@@ -250,7 +241,7 @@ export class ClaudeSession implements SessionHandle {
 
   private inFlight(): boolean {
     return !this.spoke || this.ledger.tracking > 0 || this.cards.pending.size > 0 || this.cards.questions.size > 0 || this.queue.length > 0 ||
-      this.quietInputs.size > 0 || this.stream.backgroundRunning || this.raceRetry.held.length > 0 || this.sendGate !== null
+      this.quiet.open || this.stream.backgroundRunning || this.raceRetry.held.length > 0 || this.sendGate !== null
   }
 
   private onMessage(q: QueryHandle, said: ClaudeMessage): void {
@@ -273,7 +264,7 @@ export class ClaudeSession implements SessionHandle {
     }
     if (m.user_message_uuid) {
       this.ledger.accept(m.user_message_uuid)
-      if (!this.quietInputs.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
+      if (!this.quiet.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
     }
     if (m.type === 'system' && m.subtype === 'init') this.onInit(m)
     this.servers.noteAppCalls(msg)
@@ -281,10 +272,8 @@ export class ClaudeSession implements SessionHandle {
     let events = this.stream.push(msg)
     if (m.type === 'result') {
       const named = Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
-      const ids = named.length > 0 ? named : m.user_message_uuid ? [m.user_message_uuid] : m.num_turns === 0 ? [...this.quietInputs.keys()].slice(0, 1) : []
-      const quietOnly = ids.length > 0 && ids.every((id) => this.quietInputs.has(id)) && !this.cliTurnRan
-      for (const id of ids) this.quietInputs.delete(id)
-      if (quietOnly) {
+      const ids = named.length === 0 && m.user_message_uuid ? [m.user_message_uuid] : named
+      if (this.quiet.tookResult(ids, m.num_turns === 0) && !this.cliTurnRan) {
         this.ledger.said(events.filter((e) => e.type !== 'turn_complete' && e.type !== 'usage_update'))
         this.schedules.arm()
         void this.reportContext(q)
@@ -384,7 +373,7 @@ export class ClaudeSession implements SessionHandle {
 
   private answered(id: string): void {
     this.personInputs.delete(id)
-    for (const [uuid, quiet] of this.quietInputs) if (quiet.answeredBy === id) this.quietInputs.delete(uuid)
+    this.quiet.answeredWith(id)
   }
 
   private answeredInputs(): string[] {
@@ -428,9 +417,7 @@ export class ClaudeSession implements SessionHandle {
 
   private deliver(input: ClaudeInput): void {
     if (input.quiet) {
-      const quiet: QuietInput = { ...input, quiet: true }
-      this.quietInputs.set(quiet.uuid, quiet)
-      this.queue.push(quiet)
+      this.queue.push(this.quiet.keep(input))
       this.notify?.()
       this.notify = null
       return
@@ -548,12 +535,7 @@ export class ClaudeSession implements SessionHandle {
         if (text !== null) mine.push(text)
       }
       this.reportUndelivered(count, mine)
-      for (const id of ids) {
-        const quiet = this.quietInputs.get(id)
-        if (!quiet) continue
-        this.quietInputs.delete(id)
-        if (!quiet.goesWithIt) this.deliver({ text: quiet.text, uuid: centraluInputId(), parentNote: false, ...(quiet.origin ? { origin: quiet.origin } : {}), quiet: true })
-      }
+      for (const again of this.quiet.cancelled(ids)) this.deliver(again)
     }
     if (this.ledger.turnRunning && this.turnInput === null && !this.turnNamed) this.neverBegan()
   }

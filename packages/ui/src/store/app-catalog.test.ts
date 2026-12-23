@@ -36,6 +36,15 @@ describe('apps of a linked machine (#82)', () => {
   })
 })
 
+describe('a stopped app of a linked machine', () => {
+  it('stands with its project and says nothing of a switch, unless that computer turned it off', () => {
+    const over = { projectId: 'm1.p1', machine: 'm1', status: 'stopped' } as const
+    const [idle, off] = buildCatalog([info('board', over), info('off', { ...over, name: 'Off', off: true })], { m1: { name: 'Studio' } }).byProject['m1.p1']!
+    expect(idle).toMatchObject({ key: 'm1.p1/board', status: { label: 'Stopped', reason: null, runnable: true } })
+    expect(off).toMatchObject({ status: { label: 'Off', runnable: false } })
+  })
+})
+
 describe('the rule for reading status', () => {
   it('an app that is running, stopped, or starting, and one that had crashed, can all be opened — a crashed one carries a reason', () => {
     expect(appStatus(info('a', { status: 'running' }))).toMatchObject({ label: 'Running', runnable: true, reason: null })

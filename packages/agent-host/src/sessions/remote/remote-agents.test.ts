@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { START_TEXTS, startedText } from '../../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../../tools/remote-texts.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
@@ -15,6 +16,11 @@ import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import type { ProjectRegistryHost } from '../../projects/port.js'
 import { registryOver } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:crypto')>()
+  return { ...real, randomUUID: vi.fn(real.randomUUID) }
+})
 
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
 
@@ -228,11 +234,12 @@ describe('a place a start makes on a machine', () => {
   })
 
   it('makes a new place for every start, never one made before (owner 2026-12-12)', async () => {
+    vi.mocked(randomUUID).mockReturnValueOnce('aaaa1111-0000-4000-8000-000000000000').mockReturnValueOnce('bbbb2222-0000-4000-8000-000000000000')
     const ra = agents()
     await start(ra)
     await start(ra)
     expect(machine.places).toHaveLength(2)
-    expect(machine.places[0]!.spec.branch).not.toBe(machine.places[1]!.spec.branch)
+    expect(machine.places.map((p) => p.spec.branch.slice(-5))).toEqual(['-aaaa', '-bbbb'])
   })
 
   it.each([
