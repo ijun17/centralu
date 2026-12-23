@@ -2,7 +2,9 @@ import {
   HANDSHAKE_TIMEOUT_MS,
   PROTOCOL_VERSION,
   callBudgetMs,
+  SHOWS_ADDON_NAMES,
   SHOWS_HOST_REQUESTS,
+  addonMethodName,
   errorMessage,
   isRecord,
   parseRpcResult,
@@ -36,7 +38,7 @@ type Pending = {
   resolve: (v: unknown) => void
   reject: (e: Error) => void
   timer: ReturnType<typeof setTimeout>
-  frame: string | null
+  queued: string | null
   bytes: number
 }
 
@@ -62,6 +64,7 @@ export class RpcClient {
   private ready = false
   private connectionRights: 'full' | 'limited' | null = null
   private devTrusted = false
+  private addonNames = false
   private attempt = 0
   private closed = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -139,7 +142,7 @@ export class RpcClient {
           kind: 'hello',
           token: this.opts.token,
           protocolVersion: PROTOCOL_VERSION,
-          shows: [SHOWS_HOST_REQUESTS],
+          shows: [SHOWS_HOST_REQUESTS, SHOWS_ADDON_NAMES],
           ...this.cursor.resumeFrom(),
           ...devTabKeyField(this.opts.devTabKey?.()),
         }),
@@ -193,6 +196,7 @@ export class RpcClient {
       this.ready = true
       this.connectionRights = frame.rights ?? 'full'
       this.devTrusted = frame.trustedDev === true
+      this.addonNames = frame.addonNames === true
       this.attempt = 0
       const c = this.cursor.greet(frame)
       const resync = c.firstContact ? greeted : c.resync
@@ -244,25 +248,29 @@ export class RpcClient {
     if (!p) return undefined
     this.pending.delete(id)
     clearTimeout(p.timer)
-    if (p.frame !== null) this.queuedBytes -= p.bytes
+    if (p.queued !== null) this.queuedBytes -= p.bytes
     return p
   }
 
   private flush(): void {
     const ws = this.ws
     if (!this.ready || !ws) return
-    for (const p of this.pending.values()) {
-      if (p.frame === null) continue
-      const frame = p.frame
-      p.frame = null
+    for (const [id, p] of this.pending) {
+      if (p.queued === null) continue
+      const params = p.queued
+      p.queued = null
       this.queuedBytes -= p.bytes
-      ws.send(frame)
+      ws.send(this.callFrame(id, p.method, params))
     }
+  }
+
+  private callFrame(id: string, method: RpcMethodName, params: string): string {
+    return `{"kind":"rpc","id":"${id}","method":"${this.addonNames ? addonMethodName(method) : method}","params":${params}}`
   }
 
   private failInFlight(reason: string): void {
     for (const [id, p] of [...this.pending]) {
-      if (p.frame !== null) continue
+      if (p.queued !== null) continue
       this.take(id)
       p.reject(rpcError(p.viewRead ? `${reason} while opening this add-on screen` : `${reason} before an answer came — the host may or may not have done this; check before trying again`, 'connection_lost', false))
     }
@@ -272,12 +280,12 @@ export class RpcClient {
   call(method: RpcMethodName, params: object): Promise<unknown> {
     if (this.closed) return Promise.reject(rpcError('Connection closed', 'connection_closed', false))
     const id = String(this.nextId++)
-    const frame = JSON.stringify({ kind: 'rpc', id, method, params })
+    const body = JSON.stringify(params)
     const maxPending = this.opts.maxPendingCalls ?? DEFAULT_MAX_PENDING_CALLS
     if (this.pending.size >= maxPending) {
       return Promise.reject(rpcError(`Too many requests are waiting for the host (${maxPending}); this one was not sent`, 'overloaded', true))
     }
-    const bytes = this.ready ? 0 : new TextEncoder().encode(frame).byteLength
+    const bytes = this.ready ? 0 : new TextEncoder().encode(body).byteLength
     const maxQueued = this.opts.maxQueuedBytes ?? DEFAULT_MAX_QUEUED_BYTES
     if (this.queuedBytes + bytes > maxQueued) {
       return Promise.reject(rpcError('Too much is waiting for the host to reconnect; this request was not sent', 'overloaded', true))
@@ -286,14 +294,14 @@ export class RpcClient {
       const timer = setTimeout(() => {
         const p = this.take(id)
         if (!p) return
-        reject(Object.assign(rpcError(`RPC timed out: ${method}`, 'timeout', true), { sent: p.frame === null }))
+        reject(Object.assign(rpcError(`RPC timed out: ${method}`, 'timeout', true), { sent: p.queued === null }))
       }, this.opts.callTimeoutMs ?? callBudgetMs(method))
       const ws = this.ready ? this.ws : null
       const viewRead = ['apps.viewFrame', 'apps.recoverView', 'apps.inlineReopen', 'apps.inlineViews', 'apps.holdViews'].includes(method) ||
         (method === 'apps.openView' && 'openKey' in params && typeof params.openKey === 'string')
-      this.pending.set(id, { method, viewRead, resolve, reject, timer, frame: ws ? null : frame, bytes })
+      this.pending.set(id, { method, viewRead, resolve, reject, timer, queued: ws ? null : body, bytes })
       this.queuedBytes += bytes
-      ws?.send(frame)
+      ws?.send(this.callFrame(id, method, body))
     })
   }
 
