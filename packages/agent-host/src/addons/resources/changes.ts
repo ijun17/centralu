@@ -27,7 +27,7 @@ export const TOUCHES: Record<NormalizedEvent['type'], readonly Touches[]> = {
   question_resolved: ROW_AND_WORDS,
   error: ROW_AND_WORDS,
   turn_complete: ['sessions', 'transcript', 'git'],
-  state_change: ROW,
+  state_change: ROW_AND_WORDS,
   session_live: ROW,
   interruption: ROW,
   limit_reached: ROW,
@@ -73,14 +73,18 @@ export const TOUCHES: Record<NormalizedEvent['type'], readonly Touches[]> = {
   usage_update: NOTHING,
 }
 
-export type Changed = { uri: string; projectId: string | null; everyone?: true }
+export type Changed = { uri: string; projectId: string }
+
+export function rowsChangedSomewhere(e: NormalizedEvent): boolean {
+  return e.type !== 'fs_changed' && e.sessionId === undefined && TOUCHES[e.type].includes('sessions')
+}
 
 export function changedBy(e: NormalizedEvent, projectOf: (sessionId: string) => string | null): Changed[] {
   const touches = TOUCHES[e.type]
   if (touches.length === 0) return []
   if (e.type === 'fs_changed') return [{ uri: gitUri(e.projectId), projectId: e.projectId }]
   const { sessionId } = e
-  if (sessionId === undefined) return touches.includes('sessions') ? [{ uri: SESSIONS_URI, projectId: null, everyone: true }] : []
+  if (sessionId === undefined) return []
   const projectId = projectOf(sessionId)
   if (projectId === null) return []
   return touches.map((t) => ({ uri: t === 'sessions' ? SESSIONS_URI : t === 'transcript' ? transcriptUri(sessionId) : gitUri(projectId), projectId }))

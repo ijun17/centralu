@@ -17,5 +17,4 @@ export type ResourceDoor = {
 export type AddonResourcesDeps = {
   reader: ResourceReader
   usedIn: Pick<UsedIn, 'isOnFor' | 'onChanged'>
-  projectOf: (sessionId: string) => string | null
 }

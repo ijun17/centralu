@@ -22,6 +22,8 @@ export { LinkedApps } from './linked/linked-addons.js'
 export { OriginPorts } from './views/origin-ports.js'
 export { APP_NAMES_PREFIX, appNameOf, SessionAppsHub } from './reach/session-addons.js'
 export { ViewHost } from './views/view-host.js'
+export { wire as wireResources } from './resources/index.js'
+export { wire as wireUsedIn } from './used-in/index.js'
 
 export const TOOL_APPS: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'> = {
   namedApp,

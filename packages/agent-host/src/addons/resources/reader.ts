@@ -6,6 +6,7 @@ export type ResourceSource = {
   sessions(): SessionInfo[]
   projects(): { id: string; name: string }[]
   messages(sessionId: string): StoredMessage[]
+  projectOf(sessionId: string): string | null
   asksPerson(): ReadonlySet<string>
   git(projectId: string): Promise<ResourceData>
 }
@@ -17,6 +18,15 @@ export class ResourceReader {
 
   projects(on: OnFor): { id: string; name: string }[] {
     return this.source.projects().filter((p) => on(p.id)).map(({ id, name }) => ({ id, name }))
+  }
+
+  projectOf(sessionId: string): string | null {
+    return this.source.projectOf(sessionId)
+  }
+
+  sharedFacts(on: OnFor): string {
+    const asking = [...this.source.asksPerson()].filter((id) => on(this.source.projectOf(id))).sort()
+    return JSON.stringify([this.projects(on), asking])
   }
 
   sessions(on: OnFor): ResourceData {
@@ -38,7 +48,7 @@ export class ResourceReader {
           waitingSince: s.waitingSince,
           branch: s.worktree?.branch ?? null,
           appId: s.appId,
-          askedBy: s.askedBy ?? null,
+          askedBy: s.askedBy && on(this.source.projectOf(s.askedBy)) ? s.askedBy : null,
           level: s.level ?? null,
           machine: s.machine ?? null,
           look: agentLook(s),

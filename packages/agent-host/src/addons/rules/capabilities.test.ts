@@ -26,11 +26,12 @@ const make = () => {
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
+    resources: { open: () => ({ projects: () => [], sessions: () => ({ sessions: [] }), transcript: () => null, git: async () => null, listen: () => () => {} }) },
     runs: memoryLedger(),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
-  rt.attachBrokerHost(fakeBrokerHost({ startAgent: async (req) => ({ sessionId: 's-agent', mailId: `m-${req.tool}` }), hostData: async () => ({ sessions: [] }) }))
+  rt.attachBrokerHost(fakeBrokerHost({ startAgent: async (req) => ({ sessionId: 's-agent', mailId: `m-${req.tool}` }) }))
 }
 
 beforeEach(() => {

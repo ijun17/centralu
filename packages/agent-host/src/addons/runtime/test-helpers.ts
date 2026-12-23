@@ -100,7 +100,6 @@ export function fakeBrokerHost(over: Partial<BrokerHost> = {}): BrokerHost {
     defaultAgentTool: () => 'claude',
     agentLabel: (tool) => (tool === 'claude' ? 'Claude Code' : tool),
     startAgent: never('startAgent'),
-    hostData: never('hostData'),
     ...over,
   }
 }

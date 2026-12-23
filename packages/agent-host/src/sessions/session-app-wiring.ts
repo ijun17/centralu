@@ -46,7 +46,6 @@ export class SessionAppWiring {
     return {
       defaultAgentTool: (projectId) => this.own().toolRegistry.defaultToolFor(projectId),
       startAgent: (req) => this.modules().apps.sessions.startAppAgent(req),
-      hostData: (name, app) => this.modules().apps.sessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
       appNotice: async (sessionId, text, app) => {
         const linked = this.linkedNotices.peek()?.(sessionId, text, app)

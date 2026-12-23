@@ -45,7 +45,8 @@ function addon(p: { id: string; path: string }, id: string, era: 'modern' | 'leg
   return { id, call, updates }
 }
 
-const session = async (p: { id: string; path: string }) => mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+const session = async (p: { id: string; path: string }, askedBy?: string) =>
+  mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })
 const rows = async (a: ReturnType<typeof addon>) => (await a.call('read', { uri: 'centralu://sessions' })).data.sessions as Row[]
 const say = (s: SessionInfo, text: string) => mgr.events.onEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text })
 
@@ -86,6 +87,9 @@ describe('what an add-on reads', () => {
     expect((await rows(board)).map((r) => r.id).sort()).toEqual([mine.id, child.id].sort())
     const row = (await rows(board)).find((r) => r.id === mine.id)!
     expect(row).toMatchObject({ askedBy: null, machine: null, look: 'finished', needsAnswer: false, pr: null, merged: false, asksPerson: false, project: 'here' })
+    const [own, foreign] = [await session(here, mine.id), await session(here, other.id)]
+    const startedBy = Object.fromEntries((await rows(board)).map((r) => [r.id, r.askedBy]))
+    expect([startedBy[own.id], startedBy[foreign.id]]).toEqual([mine.id, null])
     expect(JSON.stringify(await rows(board))).not.toContain(other.id)
   })
 
@@ -135,7 +139,11 @@ describe('what an add-on reads', () => {
     const here = await project('here')
     const board = addon(here, 'board')
     const [kept, gone] = [await session(here), await session(here)]
+    await board.call('subscribe', { uri: 'centralu://sessions' })
     await mgr.archive.trash.trashSession(gone.id)
+    await eventually(() => board.updates().length === 1)
+    hear({ type: 'session_deleted', sessionId: gone.id })
+    await eventually(() => board.updates().length === 2)
     expect((await rows(board)).map((r) => r.id)).toEqual([kept.id])
     expect(await board.call('read', { uri: `centralu://sessions/${gone.id}/transcript` })).toMatchObject({ ok: false })
   })

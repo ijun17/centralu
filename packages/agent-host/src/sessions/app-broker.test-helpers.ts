@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storeRunLedger, ExternalApps, appNameOf } from '../addons/addons.test-helpers.js'
+import { storeRunLedger, ExternalApps, appNameOf, wireResources, wireUsedIn } from '../addons/addons.test-helpers.js'
 import type { RuntimeTiming } from '../addons/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -125,6 +125,7 @@ export type BrokerWorld = {
   dataRoot: string
   store: Store
   rt: ExternalApps
+  usedIn: ReturnType<typeof wireUsedIn>
   claude: FakeAdapter
   codex: FakeAdapter
   mgr: TestHost
@@ -179,7 +180,10 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   }
   const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
+  const usedIn = wireUsedIn(store.settings)
   const rt = new ExternalApps({
+    usedIn,
+    resources: wireResources({ reader: mgr.appsModule.sessions.reader, usedIn }),
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
@@ -199,6 +203,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     dataRoot,
     store,
     rt,
+    usedIn,
     claude,
     codex,
     mgr,

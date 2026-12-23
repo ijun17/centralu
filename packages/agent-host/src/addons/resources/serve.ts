@@ -40,7 +40,20 @@ export function serveResources(server: McpServer, door: ResourceDoor, era: 'lega
       return {}
     })
   }
+  const due = new Set<string>()
+  let sending = false
+  const send = async () => {
+    if (sending) return
+    sending = true
+    for (const uri of due) {
+      due.delete(uri)
+      await server.server.sendResourceUpdated({ uri }).catch(() => {})
+    }
+    sending = false
+  }
   return (uri) => {
-    if (era === 'modern' || wanted.has(uri)) void server.server.sendResourceUpdated({ uri }).catch(() => {})
+    if (era === 'legacy' && !wanted.has(uri)) return
+    due.add(uri)
+    void send()
   }
 }

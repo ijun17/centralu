@@ -1,6 +1,7 @@
 import type { SessionAppsHub } from './session-addons.js'
+import { splitQualified } from '../../links/machine-ids.js'
 import { sessionLabel } from '../../kernel/session-ref.js'
-import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostDataName } from '../runtime/runtime.js'
+import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef } from '../runtime/runtime.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../../adapters/contract.js'
@@ -15,7 +16,7 @@ import {
 import { realOs } from '../../os/real.js'
 import { NO_EXTERNAL_APPS, rpcError } from '../../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../../mail/port.js'
-import { ResourceReader, type OnFor } from '../resources/port.js'
+import { ResourceReader } from '../resources/port.js'
 
 export type AppCheckTexts = {
   noAppToCheck: string
@@ -74,6 +75,7 @@ export class AppSessions {
   readonly reader = new ResourceReader({
     sessions: () => this.host.listSessions(),
     projects: () => this.host.store.projects.listProjects(),
+    projectOf: (sessionId) => this.projectOf(sessionId),
     messages: (sessionId) => this.host.store.messages.loadMessages(sessionId, -1),
     asksPerson: () => this.mail().view.asksPerson(),
     git: async (projectId) => {
@@ -84,22 +86,10 @@ export class AppSessions {
     },
   })
 
-  projectOf(sessionId: string): string | null {
+  private projectOf(sessionId: string): string | null {
+    if (splitQualified(sessionId)) return null
     const live = this.host.meta.get(sessionId)
     return live ? live.projectId : (this.host.store.trash.trashedSession(sessionId)?.record.projectId ?? null)
-  }
-
-  async appHostData(name: HostDataName, app: AppRef): Promise<Record<string, unknown>> {
-    const own: OnFor = (projectId) => projectId === app.projectId
-    switch (name) {
-      case 'sessions.list':
-        return this.reader.sessions(own)
-      case 'git.status': {
-        const status = app.projectId === null ? null : await this.reader.git(app.projectId, own)
-        if (!status) throw new Error('the project of this add-on is gone')
-        return status
-      }
-    }
   }
 
   private callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {

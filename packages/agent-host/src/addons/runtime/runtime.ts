@@ -35,7 +35,6 @@ export { hasManifest } from '../found/discovery.js'
 
 export type { AppCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from '../broker/desk.js'
-export type { HostDataName } from '../rules/capabilities.js'
 
 export type { RunLedger, AppRunRow } from './runs.js'
 export { appPlaces, type AppPlaces } from '../found/discovery.js'
@@ -127,6 +126,7 @@ export class ExternalApps {
         chain: (runId) => this.calls.chainOf(runId),
         call: (ref, tool, args, caller, opts) => this.call(ref, tool, args, caller, opts),
         noticeSession: (ref, address) => this.notices.open(this.startEnv.appKey(ref), address),
+        resources: (ref) => this.deps.resources?.open(addonOf(this.require(ref))) ?? null,
       },
       this.deps.runs ?? null,
     )

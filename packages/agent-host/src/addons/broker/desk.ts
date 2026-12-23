@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { NOTICE_TOOL, type BrokerCall, type BrokerToolName } from './broker.js'
-import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability, type HostDataName } from '../rules/capabilities.js'
+import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability } from '../rules/capabilities.js'
 import type { AppManifest } from '../rules/manifest.js'
 import type { AppRef } from '../rules/ref.js'
+import type { ResourceDoor } from '../resources/port.js'
 import { RunRow, type RunLedger } from '../runtime/runs.js'
 import { sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
@@ -36,6 +37,7 @@ export type DeskApps = {
   chain(runId: string): { ref: AppRef; tool: string }[]
   agentCallers(ref: AppRef): AgentCaller[]
   noticeSession(ref: AppRef, address: string): string | null
+  resources(ref: AppRef): ResourceDoor | null
   call(
     ref: AppRef,
     tool: string,
@@ -50,7 +52,6 @@ export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'
 export type BrokerHost = {
   defaultAgentTool(projectId: string | null): string | null
   startAgent(req: AgentRunRequest): Promise<AgentRunResult>
-  hostData(name: HostDataName, app: AppRef): Promise<Record<string, unknown>>
   agentLabel(tool: string): string
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
   appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
@@ -204,9 +205,10 @@ export class BrokerDesk {
     if (!declared.includes(name)) {
       return refuse(`host_data refused: "${name}" is not in this add-on's "uses.host" — declare it in its manifest: "uses": { "host": ["${name}"] }`)
     }
-    const host = this.host
-    if (!host) return refuse('host_data is unavailable: this Centralu has no host data to give')
-    const data = await host.hostData(name, app.ref)
+    const door = this.apps.resources(app.ref)
+    if (!door) return refuse('host_data is unavailable: this Centralu has no host data to give')
+    const data = name === 'sessions.list' ? door.sessions() : await door.git(String(app.ref.projectId))
+    if (!data) return refuse('git.status refused: this add-on is not used in the project it is in. Add that project under "Used in" on the add-on in Settings')
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }
   }
 

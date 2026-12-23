@@ -80,7 +80,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   rt.attachBrokerHost({
     defaultAgentTool: () => 'claude',
     agentLabel: () => 'Claude Code',
-    hostData: () => Promise.reject(new Error('not part of this test')),
     startAgent: async () => {
       await new Promise<void>((r) => (release = r))
       return { sessionId: 's-agent', mailId: 'm_count' }

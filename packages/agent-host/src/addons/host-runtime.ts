@@ -29,7 +29,7 @@ export type AppsRuntimeDeps = {
   push: (e: NormalizedEvent) => void
   sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
   projects: Pick<ProjectRegistry, 'sessionsMovedToProject' | 'appRoots'>
-  data: Pick<AppSessions, 'reader' | 'projectOf'>
+  data: Pick<AppSessions, 'reader'>
   views: { secret: string; allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
 }
 
@@ -52,11 +52,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
   const usedIn = wireUsedIn(store.settings)
-  const resources = wireResources({
-    reader: deps.data.reader,
-    projectOf: (sessionId) => deps.data.projectOf(sessionId),
-    usedIn,
-  })
+  const resources = wireResources({ reader: deps.data.reader, usedIn })
   const externalApps = new ExternalApps({
     resources,
     projects: () => deps.projects.appRoots(),

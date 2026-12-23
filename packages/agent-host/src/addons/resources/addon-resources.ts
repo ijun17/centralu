@@ -1,20 +1,33 @@
 import { appKeyOf, type NormalizedEvent } from '@cc/protocol'
 import type { AddonIdent } from '../used-in/port.js'
-import { changedBy } from './changes.js'
+import { changedBy, rowsChangedSomewhere } from './changes.js'
 import type { AddonResourcesDeps, ResourceDoor } from './port.js'
 import type { OnFor } from './reader.js'
 import { SESSIONS_URI } from './uris.js'
 
 export const CHANGE_WINDOW_MS = 1_000
 
-type Listener = { addon: string; on: OnFor; updated: (uri: string) => void; pending: Set<string>; timer: NodeJS.Timeout | null }
+const OWN_LIST = ''
+
+type Listener = {
+  addon: string
+  on: OnFor
+  updated: (uri: string) => void
+  pending: Map<string, Set<string>>
+  timer: NodeJS.Timeout | null
+  shared: string
+}
 
 export class AddonResources {
   private readonly listeners = new Set<Listener>()
 
   constructor(private readonly deps: AddonResourcesDeps) {
     this.deps.usedIn.onChanged(({ addon }) => {
-      for (const l of this.listeners) if (l.addon === appKeyOf(addon)) this.queue(l, SESSIONS_URI)
+      for (const l of this.listeners) {
+        if (l.addon !== appKeyOf(addon)) continue
+        l.shared = this.deps.reader.sharedFacts(l.on)
+        this.queue(l, SESSIONS_URI, OWN_LIST)
+      }
     })
   }
 
@@ -27,7 +40,7 @@ export class AddonResources {
       transcript: (sessionId) => reader.transcript(sessionId, on),
       git: (projectId) => reader.git(projectId, on),
       listen: (updated) => {
-        const l: Listener = { addon: appKeyOf(addon), on, updated, pending: new Set(), timer: null }
+        const l: Listener = { addon: appKeyOf(addon), on, updated, pending: new Map(), timer: null, shared: reader.sharedFacts(on) }
         this.listeners.add(l)
         return () => {
           this.listeners.delete(l)
@@ -39,18 +52,30 @@ export class AddonResources {
 
   heard(e: NormalizedEvent): void {
     if (this.listeners.size === 0) return
-    for (const c of changedBy(e, this.deps.projectOf)) {
-      for (const l of this.listeners) if (c.everyone || l.on(c.projectId)) this.queue(l, c.uri)
+    if (rowsChangedSomewhere(e)) return this.compareShared()
+    for (const c of changedBy(e, (sessionId) => this.deps.reader.projectOf(sessionId))) {
+      for (const l of this.listeners) this.queue(l, c.uri, c.projectId)
     }
   }
 
-  private queue(l: Listener, uri: string): void {
-    l.pending.add(uri)
+  private compareShared(): void {
+    for (const l of this.listeners) {
+      const now = this.deps.reader.sharedFacts(l.on)
+      if (now === l.shared) continue
+      l.shared = now
+      this.queue(l, SESSIONS_URI, OWN_LIST)
+    }
+  }
+
+  private queue(l: Listener, uri: string, projectId: string): void {
+    const from = l.pending.get(uri)
+    if (from) from.add(projectId)
+    else l.pending.set(uri, new Set([projectId]))
     l.timer ??= setTimeout(() => {
       l.timer = null
-      const uris = [...l.pending]
+      const pending = [...l.pending]
       l.pending.clear()
-      for (const u of uris) l.updated(u)
+      for (const [u, projects] of pending) if ([...projects].some((p) => p === OWN_LIST || l.on(p))) l.updated(u)
     }, CHANGE_WINDOW_MS).unref()
   }
 }

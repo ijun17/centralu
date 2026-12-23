@@ -78,19 +78,23 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     be called again from inside it.
 12. **Reading Centralu's data**: inside a tool handler, `await centralu.host('sessions.list')` or
     `await centralu.host('git.status')` returns JSON. These two names are the whole list; declare
-    each one you use in `"uses": { "host": [...] }`. `sessions.list` gives this project's sessions
-    (the names shown in the sidebar and their states, never the conversations); `git.status` gives this project's branch and changed
-    files (project add-ons only).
+    each one you use in `"uses": { "host": [...] }`. `sessions.list` gives the sessions of the projects
+    this add-on is used in: its own project, until the person changes its "Used in" list in Settings
+    (the names shown in the sidebar and their states, never the conversations). `git.status` gives the branch and
+    changed files of the project this add-on is in, and is refused while that project is not on the list.
 13. **Reading and watching Centralu's resources**: anywhere (a timer included),
     `await centralu.read(uri)` returns JSON. It covers the projects this add-on is used in (its
     "Used in" list) and nothing else; there is nothing to declare. Three resources:
     - `centralu://sessions`: `{ sessions }`, one row per session, the same rows as `sessions.list`, archived
-      ones left out. Among the fields: `askedBy` (the session that started it), `level`, `look`
-      (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),
+      ones left out. Among the fields: `askedBy` (the session that started it; null when
+      that one is in a project this add-on is not used in), `level`, `look` (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),
       `pr` and `merged`. Sessions on linked computers are not in the list yet, so `machine` is null.
     - `centralu://sessions/{id}/transcript`: `{ messages }`, the whole conversation, oldest first.
-      Tool calls are there without their inputs and outputs.
-    - `centralu://git/{project}`: the branch and changed files; `{project}` is a project's id.
+      Tool calls are there without their inputs and outputs. An MCP client of your own, in place of
+      `centralu.read`, may close its connection on an answer over 10 MB.
+    - `centralu://git/{project}`: the branch and changed files; `{project}` is a project's id. Changes that
+      sessions make are announced. One made elsewhere, such as a commit in a terminal, may not be: for
+      those, read again on a timer of your own.
 
     `const stop = await centralu.subscribe(uri, onChange)` calls `onChange()` after that resource
     changed, at most once a second, while the add-on runs; `await stop()` ends it. The call says that

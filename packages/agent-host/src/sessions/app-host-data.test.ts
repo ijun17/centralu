@@ -42,28 +42,51 @@ describe('sessions.list', () => {
   })
 })
 
-describe('sessions.list for a project that is an app (#1141)', () => {
-  it("a root app receives its project's sessions only, as the permission card says, also when the Assistant calls it", async () => {
+describe('an add-on that is a project of its own (#1141)', () => {
+  const board = { appId: 'board', root: true }
+  let mine: SessionInfo
+  let elsewhere: SessionInfo
+  let otherId: string
+  let assistant: SessionInfo
+
+  const ids = async () => {
+    const r = await read(assistant, 'app-board', 'sessions.list')
+    expect(r.isError).toBe(false)
+    return (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
+  }
+
+  beforeEach(async () => {
     plantApp(w.root, 'repo', {
       id: 'board',
       server: { command: process.execPath, args: [fileURLToPath(new URL('../addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
-      uses: { host: ['sessions.list'] },
+      uses: { host: ['sessions.list', 'git.status'] },
     })
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
-    const otherId = (await trustedProject(w.rpc, other)).id
-    const assistant = await w.mgr.assistantSlot.assistant()
-    const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
-    const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
+    otherId = (await trustedProject(w.rpc, other)).id
+    assistant = await w.mgr.assistantSlot.assistant()
+    mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
+    elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
     const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'addon', { action: 'find', args: { addon: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
-    expect(attached.isError).toBeFalsy()
-    const r = await read(assistant, 'app-board', 'sessions.list')
-    expect(r.isError).toBe(false)
-    const ids = (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
-    expect(ids).toEqual([mine.id])
-    expect(ids).not.toContain(elsewhere.id)
+  })
+
+  it('receives its own project\'s sessions and git status while nobody ever changed its "Used in" list', async () => {
+    expect(['used_in:', 'app_off:'].flatMap((prefix) => w.store.settings.settingKeys(prefix))).toEqual([])
+    expect(await ids()).toEqual([mine.id])
+    expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({ isError: false, structured: { isRepo: true, branch: 'main' } })
+  })
+
+  it('follows its "Used in" list, and hears what to do when its own project is not on it', async () => {
+    w.usedIn.write({ projectId: w.projectId, ...board }, [w.projectId, otherId])
+    expect(await ids()).toEqual([mine.id, elsewhere.id].sort())
+    w.usedIn.write({ projectId: w.projectId, ...board }, [otherId])
+    expect(await ids()).toEqual([elsewhere.id])
+    expect(await read(assistant, 'app-board', 'git.status')).toMatchObject({
+      isError: true,
+      text: 'git.status refused: this add-on is not used in the project it is in. Add that project under "Used in" on the add-on in Settings',
+    })
   })
 })
 

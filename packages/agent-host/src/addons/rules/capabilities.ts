@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { TRANSCRIPT_TEMPLATE } from '../resources/port.js'
 
 export const HOST_DATA = ['sessions.list', 'git.status'] as const
-export type HostDataName = (typeof HOST_DATA)[number]
 export const HOST_CAPABILITIES = [...HOST_DATA, 'sessions.transcript'] as const
 export const HostCapability = z.enum(HOST_CAPABILITIES)
 export type HostCapability = z.infer<typeof HostCapability>
