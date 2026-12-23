@@ -21,7 +21,7 @@ export function MailMark({ text, delivered = [], sent = false, sessionId }: { te
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine
-          icon={<MailIcon size={12} />}
+          icon={<MailIcon />}
           data-mark="mail"
           {...(failed ? { folded: <Failed reason={failed.reason} />, onOpen: () => void peekMail(delivered.map((d) => d.messageId), true) } : {})}
         >
@@ -29,7 +29,7 @@ export function MailMark({ text, delivered = [], sent = false, sessionId }: { te
         </MarkLine>
       )}
       {gone > 0 && (
-        <MarkLine icon={<MailIcon size={12} />} data-mark="mail">
+        <MarkLine icon={<MailIcon />} data-mark="mail">
           <span data-testid="mail-line-gone">{gone === 1 ? '1 message is no longer kept' : `${gone} messages are no longer kept`}</span>
         </MarkLine>
       )}
