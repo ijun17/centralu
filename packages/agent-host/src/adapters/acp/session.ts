@@ -314,7 +314,7 @@ class AcpWire implements ToolWire {
         const keepsModel = settings.model === this.current.model
         for (const key of ['model', 'effort'] as const) {
           const value = settings[key]
-          if (value) this.refusedSincePutBack[key] = !(await this.setConfigOption(key, value))
+          if (value !== undefined) this.refusedSincePutBack[key] = !!value && !(await this.setConfigOption(key, value))
         }
         const refused = keepsModel && settings.effort === null ? await this.resetEffort(this.openedWith) : null
         if (refused) this.refusedSincePutBack[refused] = true
@@ -343,7 +343,7 @@ class AcpWire implements ToolWire {
   private async applySettings(start: OpenedWith | null): Promise<void> {
     const { model, effort } = this.opts
     const first = model || (start?.model === this.current.model ? null : start?.model)
-    const moved = !first || (await this.setConfigOption('model', first))
+    const moved = !first || (await this.setConfigOption('model', first)) || first !== start?.model
     if (effort) await this.setConfigOption('effort', effort)
     const refused = !effort && moved ? await this.resetEffort(start) : null
     if (!this.openedSettings || !start) return

@@ -867,14 +867,28 @@ describe('model and effort selection in ACP session', () => {
       await s.dispose()
     })
 
-    it('refused once while opening is not asked for again, nor is a refused model reset', async () => {
-      for (const model of [undefined, 'picked']) {
-        const now = model ? { ...STANDARD, effort: 'high' } : { ...PICKED }
-        const w = world(refusing(now, [model ?? 'standard']), { resumeExternalId: SID, model, ...openedOn(STANDARD) }, modelProfile)
+    it('refused once while opening is not asked for again; a picked model refused there still leaves the effort at the default', async () => {
+      const opening = async (now: typeof STANDARD, refused: string, model?: string) => {
+        const w = world(refusing(now, [refused]), { resumeExternalId: SID, model, ...openedOn(STANDARD) }, modelProfile)
         const s = await w.start()
-        expect(sentTo(w.peers[0]!)).toEqual([model ?? 'standard'])
         await s.dispose()
+        return sentTo(w.peers[0]!)
       }
+      expect(await opening({ ...PICKED }, 'standard')).toEqual(['standard'])
+      expect(await opening({ ...STANDARD, effort: 'high' }, 'picked', 'picked')).toEqual(['picked', 'low'])
+    })
+
+    it('for the effort, refused live and followed by another model on its default, leaves the record on the default', async () => {
+      const now = { ...STANDARD, effort: 'high' }
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      s.updateSettings!({ model: 'picked', effort: null })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(now).toEqual({ model: 'picked', effort: 'low' })
+      expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+      await s.dispose()
     })
 
     it('for the effort, refused live, puts the record back on the effort that runs', async () => {
