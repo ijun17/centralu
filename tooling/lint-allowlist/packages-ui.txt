@@ -65,7 +65,7 @@ packages/ui/src/features/session/BackgroundTasks.tsx @typescript-eslint/no-non-n
 packages/ui/src/features/session/BackgroundTasks.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/CommandRunner.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/session/CommandRunner.tsx @typescript-eslint/unbound-method 3
-packages/ui/src/features/session/Composer.tsx @typescript-eslint/unbound-method 4
+packages/ui/src/features/session/Composer.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/session/InlineView.tsx @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/InlineView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/session/KeptDraft.tsx @typescript-eslint/no-misused-promises 1
