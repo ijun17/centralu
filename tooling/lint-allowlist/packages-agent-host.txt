@@ -197,9 +197,10 @@ packages/agent-host/src/miniapps/process/miniapp-process.ts @typescript-eslint/n
 packages/agent-host/src/miniapps/process/secrets.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/miniapps/process/stream-transport.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/miniapps/reach/miniapp-access.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/miniapps/reach/session-miniapps.ts @typescript-eslint/no-non-null-assertion 9
-packages/agent-host/src/miniapps/reach/session-miniapps.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/agent-host/src/miniapps/reach/session-miniapps.ts @typescript-eslint/no-non-null-assertion 4
 packages/agent-host/src/miniapps/rules/manifest.ts @typescript-eslint/no-unsafe-type-assertion 4
+packages/agent-host/src/miniapps/rules/runs.ts @typescript-eslint/no-non-null-assertion 1
+packages/agent-host/src/miniapps/rules/runs.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/miniapps/rules/visibility.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/miniapps/runtime/busy-book.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/miniapps/runtime/change-reflector.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -214,8 +215,6 @@ packages/agent-host/src/miniapps/runtime/miniapp-start-env.ts @typescript-eslint
 packages/agent-host/src/miniapps/runtime/miniapp-template.test.ts @typescript-eslint/no-unnecessary-type-assertion 6
 packages/agent-host/src/miniapps/runtime/notices.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/miniapps/runtime/notices.ts @typescript-eslint/no-unsafe-type-assertion 4
-packages/agent-host/src/miniapps/runtime/runs.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/miniapps/runtime/runs.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/miniapps/runtime/runtime.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/miniapps/runtime/runtime.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/miniapps/runtime/versions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -233,7 +232,6 @@ packages/agent-host/src/miniapps/views/view-document.ts @typescript-eslint/no-un
 packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/no-non-null-assertion 8
 packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/unbound-method 1
 packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/assistant/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1

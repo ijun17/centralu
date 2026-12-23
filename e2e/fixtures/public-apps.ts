@@ -16,7 +16,8 @@ import {
 } from '../../packages/agent-host/src/miniapps/runtime/runtime.js'
 import { MANIFEST_FILE } from '../../packages/agent-host/src/miniapps/rules/manifest.js'
 import { InlineViews } from '../../packages/agent-host/src/miniapps/views/inline-views.js'
-import { SessionMiniappsHub, type SessionMiniappAttachment } from '../../packages/agent-host/src/miniapps/reach/session-miniapps.js'
+import type { SessionMiniappAttachment } from '../../packages/agent-host/src/miniapps/reach/miniapp-attachment.js'
+import { SessionMiniappsHub } from '../../packages/agent-host/src/miniapps/reach/session-miniapps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
 import type { ViewHost } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { startViewServer } from './view-server.js'
@@ -172,7 +173,7 @@ export async function startPublicAppsHost(apps: readonly PublicApp[]): Promise<P
   const inline = new InlineViews({
     rt: runtime,
     views,
-    hub,
+    calls: hub,
     emit: (e) => {
       const to = send
       if (!to) return

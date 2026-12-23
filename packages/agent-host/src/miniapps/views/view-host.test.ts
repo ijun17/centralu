@@ -4,8 +4,10 @@ import { HostServer } from '../../transport/server.js'
 import { OriginPorts, type PortBook } from './origin-ports.js'
 import { DRAG_RELAY_SCRIPT, withDragRelay } from './drag-relay.js'
 import { PROXY_SCRIPT, PROXY_SCRIPT_HASH } from './proxy-page.js'
-import { LEASE_GRACE_MS, MAX_INSTANCES, ViewHost, type MiniappRef, type OriginMode, type ViewFrame, type ViewSource } from './view-host.js'
-import { VIEW_MIME_TYPE } from './view-document.js'
+import type { MiniappRef } from '../rules/ref.js'
+import { originKey, type OriginMode } from './origin-servers.js'
+import { LEASE_GRACE_MS, MAX_INSTANCES, ViewHost, type ViewFrame, type ViewSource } from './view-host.js'
+import { VIEW_MIME_TYPE } from '../rules/view-html.js'
 import { createHash } from 'node:crypto'
 import { connect, createServer, type Server as NetServer } from 'node:net'
 import { SLOW } from '../../../../../tooling/test-timing.js'
@@ -285,7 +287,7 @@ describe('ViewHost — per-app origin', () => {
 describe('ViewHost — an open view holds the app open', () => {
   function holdingSource() {
     const held = new Map<string, number>()
-    const bump = (app: MiniappRef, by: number) => held.set(ViewHost.originKey(app), (held.get(ViewHost.originKey(app)) ?? 0) + by)
+    const bump = (app: MiniappRef, by: number) => held.set(originKey(app), (held.get(originKey(app)) ?? 0) + by)
     const source: ViewSource = {
       readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
       retain(app) {

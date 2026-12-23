@@ -7,7 +7,8 @@ import { MANIFEST_FILE } from '../rules/manifest.js'
 import * as kit from '../runtime/test-helpers.js'
 import { qualify } from '../../links/machine-ids.js'
 import { later, type Later } from '../../kernel/later.js'
-import { SessionMiniappsHub, type MiniappSessionKey, type LinkedApprove } from './session-miniapps.js'
+import type { MiniappSessionKey } from './session-key.js'
+import { SessionMiniappsHub, type LinkedApprove } from './session-miniapps.js'
 import { attachWorld, type AttachWorld } from './session-miniapps.test-helpers.js'
 
 let w: AttachWorld
@@ -162,8 +163,8 @@ describe('calling', () => {
 
   it('answers each session its own early-returned run when two hold the same run id, as two of a linked host may (#1938)', async () => {
     const done = (text: string) => ({ runId: 'run_same', status: 'ok' as const, result: { content: [{ type: 'text' as const, text }] }, error: null, durationMs: 5 })
-    hub.remember('run_same', { sessionId: 'w1', server: 'app-tasks', startedAt: Date.now(), outcome: done('first') })
-    hub.remember('run_same', { sessionId: 'w2', server: 'app-tasks', startedAt: Date.now(), outcome: done('second') })
+    hub.detached.keep('run_same', { sessionId: 'w1', server: 'app-tasks', startedAt: Date.now(), outcome: done('first') })
+    hub.detached.keep('run_same', { sessionId: 'w2', server: 'app-tasks', startedAt: Date.now(), outcome: done('second') })
     const asked = (id: string) => hub.attach(worker('p1', id)).call('app-tasks', 'run_status', { run_id: 'run_same' })
     expect(await asked('w1')).toMatchObject({ isError: false, content: [{ text: expect.stringContaining('has finished') }, { text: 'first' }] })
     expect(await asked('w2')).toMatchObject({ isError: false, content: [{ text: expect.stringContaining('has finished') }, { text: 'second' }] })

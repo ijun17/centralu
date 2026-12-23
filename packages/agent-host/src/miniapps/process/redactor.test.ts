@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeArgs, RunRow, type RunLedger } from '../runtime/runs.js'
+import { describeArgs, RunRow, type RunLedger } from '../rules/runs.js'
 import { redactor } from './secrets.js'
 
 describe('a secret is masked in a run record however JSON spells it', () => {

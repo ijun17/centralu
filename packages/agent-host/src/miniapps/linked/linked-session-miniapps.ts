@@ -1,7 +1,8 @@
 import type { MiniappInfo } from '@cc/protocol'
 import type { AppToolResult } from '../../adapters/contract.js'
 import type { MiniappRef } from '../runtime/runtime.js'
-import { LinkedMiniapps } from './linked-miniapps.js'
+import { onAnotherComputer } from '../rules/ref.js'
+import type { LinkedMiniapps } from './linked-miniapps.js'
 import { failure, toResult } from '../reach/miniapp-results.js'
 import type { MiniappCallTexts } from '../reach/miniapp-results.js'
 import { unknownRun } from '../reach/miniapp-call-bounds.js'
@@ -12,18 +13,18 @@ export function standIns(linked: LinkedMiniapps | undefined, session: { id: stri
   const hub = linked?.givingHub(session.id)
   if (!linked || !hub) return given.map((app) => ({ app, nameAs: app }))
   const copy = (a: MiniappInfo) => isCopy(session, a)
-  const there = (appId: string) => given.find((a) => LinkedMiniapps.owns(a) && a.appId === appId)
+  const there = (appId: string) => given.find((a) => onAnotherComputer(a) && a.appId === appId)
   const out: GivenMiniapp[] = []
   for (const a of given) {
     if (copy(a)) {
       const app = there(a.appId)
       out.push(app ? { app, nameAs: a } : { app: a, nameAs: a, withheld: linked.withheldWhy(hub, a.appId, session.id) })
-    } else if (!LinkedMiniapps.owns(a) || !given.some((c) => copy(c) && c.appId === a.appId)) out.push({ app: a, nameAs: a })
+    } else if (!onAnotherComputer(a) || !given.some((c) => copy(c) && c.appId === a.appId)) out.push({ app: a, nameAs: a })
   }
   return out
 }
 
-const isCopy = (session: { projectId: string | null }, a: Pick<MiniappInfo, 'projectId'>) => !LinkedMiniapps.owns(a) && a.projectId !== null && a.projectId === session.projectId
+const isCopy = (session: { projectId: string | null }, a: Pick<MiniappInfo, 'projectId'>) => !onAnotherComputer(a) && a.projectId !== null && a.projectId === session.projectId
 
 export function runsNotHere(linked: LinkedMiniapps | undefined, session: { id: string; projectId: string | null }, app: Pick<MiniappInfo, 'projectId'>): boolean {
   return isCopy(session, app) && !!linked?.givingHub(session.id)

@@ -23,7 +23,7 @@ import { adoptedProjectOf, UserMiniappAdoption } from './user-miniapp-adoption.j
 import { recordViewHandover, restoreViewHandover } from './views/view-handover.js'
 import { ViewHost } from './views/view-host.js'
 
-export type MiniappsRuntimeDeps = {
+export type MiniappsHostDeps = {
   store: Store
   dataRoot: string
   push: (e: NormalizedEvent) => void
@@ -47,7 +47,7 @@ type LinkedMachines = NonNullable<Parameters<typeof miniappsPeers>[0]['machines'
 
 const stackOf = (err: unknown): string => (err instanceof Error ? (err.stack ?? String(err)) : String(err))
 
-export function miniappsRuntime(deps: MiniappsRuntimeDeps) {
+export function miniappsRuntime(deps: MiniappsHostDeps) {
   const { store, push } = deps
   const appChanges = broadcastMiniappChanges(push)
   const appRunChanges = broadcastMiniappRuns(push)

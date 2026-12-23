@@ -8,13 +8,13 @@ import type { SpawnSpec } from '../process/miniapp-process.js'
 import { serveBroker } from '../broker/broker.js'
 import type { BrokerDesk } from '../broker/desk.js'
 import type { MiniappRef } from '../rules/ref.js'
-import type { MiniappsDeps, RuntimeTiming } from './runtime-types.js'
+import type { RuntimeDeps, RuntimeTiming } from './runtime-types.js'
 import { redactor, type Redact, type SecretStore } from '../process/secrets.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 
 export class MiniappStartEnv {
   constructor(
-    private readonly deps: Pick<MiniappsDeps, 'dataRoot' | 'env' | 'resources'>,
+    private readonly deps: Pick<RuntimeDeps, 'dataRoot' | 'env' | 'resources'>,
     private readonly timing: RuntimeTiming,
     private readonly secrets: SecretStore,
     private readonly calls: Pick<MiniappCalls, 'openRuns'>,

@@ -97,18 +97,18 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/main | 1 |
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
-| miniapps/main | base/agents | 7 |
-| miniapps/main | base/kernel | 36 |
+| miniapps/main | base/agents | 10 |
+| miniapps/main | base/kernel | 37 |
 | miniapps/main | base/lifecycle | 10 |
-| miniapps/main | base/link | 17 |
+| miniapps/main | base/link | 18 |
 | miniapps/main | base/os | 26 |
-| miniapps/main | base/store | 6 |
-| miniapps/main | base/transport | 5 |
+| miniapps/main | base/store | 7 |
+| miniapps/main | base/transport | 6 |
 | miniapps/main | mail | 3 |
 | miniapps/main | miniapps/resources | 7 |
 | miniapps/main | miniapps/used-in | 4 |
 | miniapps/main | projects | 5 |
-| miniapps/main | projects/workspace | 1 |
+| miniapps/main | projects/workspace | 2 |
 | miniapps/main | sessions | 2 |
 | miniapps/main | window | 2 |
 | miniapps/resources | miniapps/used-in | 2 |
@@ -362,10 +362,10 @@ other's port is no cycle.
 | miniapps/main | mail port | 3 |
 | miniapps/main | miniapps/main port | 3 |
 | miniapps/main | projects port | 5 |
-| miniapps/main | projects/workspace port | 1 |
+| miniapps/main | projects/workspace port | 2 |
 | miniapps/main | sessions port | 2 |
 | miniapps/main | window | 2 |
-| miniapps/main port | miniapps/main | 22 |
+| miniapps/main port | miniapps/main | 26 |
 | miniapps/resources | miniapps/resources port | 3 |
 | miniapps/resources port | miniapps/resources | 5 |
 | miniapps/used-in | miniapps/used-in port | 2 |

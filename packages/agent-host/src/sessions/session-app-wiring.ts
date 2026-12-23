@@ -138,7 +138,7 @@ export class SessionAppWiring {
 
   namesMoved(): void {
     this.appAccess?.reload()
-    this.appsHub?.reloadNames()
+    this.appsHub?.names.reload()
   }
 
   recordAppView(e: Extract<NormalizedEvent, { type: 'app_view' }>): void {

@@ -9,7 +9,7 @@ import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.j
 import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import type { MiniappSessionKey } from './reach/session-miniapps.js'
+import type { MiniappSessionKey } from './reach/session-key.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ADOPTION_MARK, UserMiniappAdoption, adoptedProjectOf } from './user-miniapp-adoption.js'
 

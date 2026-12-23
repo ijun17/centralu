@@ -149,7 +149,7 @@ describe('remote-through-link-port', () => {
 })
 
 describe('the app rules (#81), keyed to where the files go', () => {
-  const APP_RULES = ['host-app-guest-pass', 'host-app-runtime-physics-only', 'host-core-blind-to-apps']
+  const APP_RULES = ['host-app-guest-pass', 'host-app-runtime-physics-only', 'host-core-blind-to-apps', 'miniapps-rules-take-no-part', 'miniapps-broker-is-served', 'miniapps-runtime-knows-no-user', 'miniapps-views-take-no-session']
   async function refusedBy(from: string, to: string): Promise<string[]> {
     const spec = posix.relative(posix.dirname(from), to).replace(/\.ts$/, '')
     const files = { [h(from)]: `import { v } from '${spec.startsWith('.') ? spec : `./${spec}`}'\n${leaf}`, [h(to)]: leaf }
@@ -159,7 +159,7 @@ describe('the app rules (#81), keyed to where the files go', () => {
 
   it.each([
     ['src/miniapps/rules/contract.ts', 'src/sessions/x.ts', ['host-app-guest-pass']],
-    ['src/miniapps/rules/contract.ts', 'src/miniapps/reach/session-miniapps.ts', ['host-app-guest-pass']],
+    ['src/miniapps/rules/contract.ts', 'src/miniapps/reach/session-miniapps.ts', ['host-app-guest-pass', 'miniapps-rules-take-no-part']],
     ['src/miniapps/rules/contract.ts', 'src/adapters/contract/tool-contract.ts', []],
     ['src/miniapps/reach/session-miniapps.ts', 'src/sessions/x.ts', []],
   ])('the contract leans on none of its callers, the session side of apps at its home among them: %s -> %s', async (from, to, rules) => {
@@ -168,9 +168,8 @@ describe('the app rules (#81), keyed to where the files go', () => {
 
   it.each([
     ['src/miniapps/runtime/a.ts', 'src/sessions/x.ts', ['host-app-runtime-physics-only']],
-    ['src/miniapps/runtime/a.ts', 'src/miniapps/reach/miniapp-sessions.ts', ['host-app-runtime-physics-only']],
+    ['src/miniapps/runtime/a.ts', 'src/miniapps/reach/miniapp-sessions.ts', ['host-app-runtime-physics-only', 'miniapps-runtime-knows-no-user']],
     ['src/miniapps/runtime/a.ts', 'src/dev-services/watch.ts', []],
-    ['src/miniapps/runtime/a.ts', 'src/miniapps/views/view-document.ts', []],
   ])('the external app runtime takes only the physical modules: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
   })
@@ -183,6 +182,16 @@ describe('the app rules (#81), keyed to where the files go', () => {
     ['src/sessions/x.ts', 'src/miniapps/rules/contract.ts', []],
   ])('nothing outside apps reaches the external app runtime; apps itself does: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
+  })
+
+  it.each([
+    ['src/miniapps/rules/a.ts', 'miniapps-rules-take-no-part', 'src/miniapps/resources/port.ts', []],
+    ['src/miniapps/broker/a.ts', 'miniapps-broker-is-served', 'src/miniapps/runtime/a.ts', ['src/miniapps/resources/port.ts', 'src/miniapps/used-in/port.ts']],
+    ['src/miniapps/runtime/a.ts', 'miniapps-runtime-knows-no-user', 'src/miniapps/views/view-document.ts', ['src/miniapps/broker/a.ts']],
+    ['src/miniapps/views/a.ts', 'miniapps-views-take-no-session', 'src/miniapps/reach/session-miniapps.ts', ['src/miniapps/runtime/a.ts']],
+  ])('the parts of the mini apps take each other in one direction: %s, %s', async (from, rule, refused, taken) => {
+    expect(await refusedBy(from, refused)).toEqual([rule])
+    for (const to of taken) expect(await refusedBy(from, to)).toEqual([])
   })
 })
 

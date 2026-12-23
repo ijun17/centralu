@@ -1,7 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { APP_VIEWS_LIVE_PER_SESSION, appLabel, type NormalizedEvent, sameApp } from '@cc/protocol'
-import { invalidReason, resourceUriOf, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
-import type { SessionMiniappCall, SessionMiniappsHub } from '../reach/session-miniapps.js'
+import { invalidReason, resourceUriOf, type MiniappCallOutcome, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
@@ -36,10 +35,24 @@ type InlineView = {
   bytes: number
 }
 
+type ShownCall = {
+  sessionId: string
+  ref: MiniappRef
+  tool: string
+  args: Record<string, unknown>
+  callId: Promise<string | null>
+  outcome: Promise<MiniappCallOutcome>
+}
+
+export type SessionCalls = {
+  onCall(listener: (c: ShownCall) => void): () => void
+  onSessionGone(listener: (sessionId: string) => void): () => void
+}
+
 export type InlineViewsDeps = {
   rt: Miniapps
   views: ViewHost
-  hub: SessionMiniappsHub
+  calls: SessionCalls
   emit: (e: MiniappViewEvent) => void
   log?: (line: string) => void
   limits?: Partial<InlineLimits>
@@ -73,10 +86,10 @@ export class InlineViews {
     this.log = deps.log ?? ((line) => console.error(line))
     this.limits = { ...DEFAULT_INLINE_LIMITS, ...deps.limits }
     this.stops = [
-      deps.hub.onCall((c) => {
+      deps.calls.onCall((c) => {
         this.onCall(c).catch((err: unknown) => this.log(`[mini apps] inline view failed: ${(err as Error)?.message ?? String(err)}`))
       }),
-      deps.hub.onSessionGone((sessionId) => this.dropSession(sessionId)),
+      deps.calls.onSessionGone((sessionId) => this.dropSession(sessionId)),
       deps.rt.onAppsChanged(() => this.recheckApps()),
     ]
   }
@@ -159,7 +172,7 @@ export class InlineViews {
     this.bySession.clear()
   }
 
-  private async onCall(c: SessionMiniappCall): Promise<void> {
+  private async onCall(c: ShownCall): Promise<void> {
     const known = this.deps.rt.knownTools(c.ref, 'model') ?? (await this.deps.rt.tools(c.ref, 'model').catch(() => null))
     const def = known?.find((t) => t.name === c.tool)
     if (!def) return
@@ -367,12 +380,12 @@ function resultViewUri(result: CallToolResult): string | null {
 }
 
 export function attachInlineViews(
-  apps: { sessionAppsHub(): SessionMiniappsHub | null; recordAppView(e: MiniappViewEvent): void },
+  apps: { sessionAppsHub(): SessionCalls | null; recordAppView(e: MiniappViewEvent): void },
   rt: Miniapps,
   views: ViewHost,
   opts: { log?: (line: string) => void; limits?: Partial<InlineLimits> } = {},
 ): InlineViews {
-  const hub = apps.sessionAppsHub()
-  if (!hub) throw new Error('attachInlineViews: the session manager has no external mini apps (call attachRuntime first)')
-  return new InlineViews({ rt, views, hub, emit: (e) => apps.recordAppView(e), ...opts })
+  const calls = apps.sessionAppsHub()
+  if (!calls) throw new Error('attachInlineViews: the session manager has no external mini apps (call attachRuntime first)')
+  return new InlineViews({ rt, views, calls, emit: (e) => apps.recordAppView(e), ...opts })
 }

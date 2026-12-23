@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import type { MiniappRef, OriginMode, ViewSource } from '../../packages/agent-host/src/miniapps/views/view-host.js'
-import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/miniapps/views/view-document.js'
+import type { MiniappRef } from '../../packages/agent-host/src/miniapps/rules/ref.js'
+import type { OriginMode } from '../../packages/agent-host/src/miniapps/views/origin-servers.js'
+import type { ViewSource } from '../../packages/agent-host/src/miniapps/views/view-host.js'
+import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/miniapps/rules/view-html.js'
 import { startViewServer, type ViewServer } from './view-server.js'
 
 const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url))
