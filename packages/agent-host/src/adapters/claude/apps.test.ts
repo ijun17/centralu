@@ -130,13 +130,6 @@ describe("apps through Centralu's one server (#2231)", () => {
     expect(captured.options).not.toHaveProperty('settingSources')
   })
 
-  it('answers a CLI that started before the rename and still calls `app`, which the list no longer has', async () => {
-    await start(WORKER)
-    const { request } = await connect()
-    const out = await request('tools/call', { name: 'app', arguments: { action: 'call', args: { app: 'notes', tool: 'poke', input: { to: 7 } } } })
-    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the add-on "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
-  })
-
   it("lists the session's apps, and one app's tools with the read-only mark and the schema the app declared", async () => {
     await start(WORKER)
     const { request } = await connect()

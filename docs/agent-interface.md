@@ -33,7 +33,9 @@ that a message's sender is not the person (one word before the sender's name, `a
   the Claude replay (`adapters/claude/replay.test.ts`) checks the instructions are empty.
 - **No listed aliases**: an old name fails as an unknown tool, with the tools the role has; a listed alias would ride in
   every request. The old names still taken, unlisted, are those that said "app" for an add-on: the tool `app`, the
-  `centralu` commands such as `restart_app`, and their argument `app`, which running CLIs and old conversations use.
+  `centralu` commands such as `restart_app`, and the argument `app` with an old or a new name, which old conversations
+  show. Claude Code refuses a tool its list does not have before Centralu sees the call, so there only the commands and
+  the argument are taken.
   Guard: `tools/runner.test.ts`, `tools/centralu-tool.test.ts`.
 - **A resumed launch never passes less prompt**: a resumed Claude conversation
   sends the prompt it recorded on its first request until it compacts, then the one its current launch passed.

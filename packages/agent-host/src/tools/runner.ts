@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ADDON_TOOL, OLD_ADDON_TOOL, type ServedTool as AnyServedTool, type ToolOutput } from '../adapters/contract/tool-contract.js'
-import { ACTION_ARGS, argsObject, withAddonArg, toolDescription, inputJsonSchema, inputShape, runAction, type ToolSpec } from './action-tool.js'
+import { ACTION_ARGS, argsObject, toolDescription, inputJsonSchema, inputShape, runAction, type ToolSpec } from './action-tool.js'
 import { APP_TOOL } from './app-tool.js'
 import { CENTRALU_DESCRIPTION, runCentralu } from './centralu-tool.js'
 import type { ToolContext } from './context.js'
@@ -28,7 +28,7 @@ export function servedTools(role: RoleName, standing: Standing = FIRST_LEVEL): S
 }
 
 export async function runTool(ctx: ToolContext, name: string, input: Record<string, unknown>): Promise<ToolOutput> {
-  if (name === OLD_ADDON_TOOL) return runTool(ctx, ADDON_TOOL, { ...input, args: withAddonArg(input.args) })
+  if (name === OLD_ADDON_TOOL) return runTool(ctx, ADDON_TOOL, input)
   const tool = TOOL_NAMES.find((t) => t === name && ROLES[ctx.role].tools[t])
   if (!tool) {
     const have = TOOL_NAMES.filter((t) => ROLES[ctx.role].tools[t])

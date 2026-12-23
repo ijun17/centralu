@@ -50,13 +50,16 @@ describe('a call', () => {
     expect((await call(ASSISTANT, 'read_session', {})).isError).toBe(true)
   })
 
-  it.each([{ app: 'notes' }, '{"app":"notes"}'])('takes the old name `app` with its argument %j, and never lists it', async (args) => {
-    const checked: unknown[] = []
-    const ctx = contextFor(PARENT, world(), { apps: { check: async (...a: unknown[]) => (checked.push(a), { ok: false as const, text: 'gone' }) } })
-    expect(await runTool(ctx, 'app', { action: 'check', args })).toEqual(await runTool(ctx, 'addon', { action: 'check', args: { addon: 'notes' } }))
-    expect(checked).toEqual([[PARENT, 'notes'], [PARENT, 'notes']])
-    expect(servedTools('assistant').map((t) => t.name)).not.toContain('app')
-  })
+  it.each(['app', 'addon'].flatMap((tool) => [{ app: 'notes' }, '{"app":"notes"}', { app: 'notes', addon: ' ' }, { app: 'notes', addon: null }, { app: 'other', addon: 'notes' }].map((args) => ({ tool, args }))))(
+    'takes the old argument `app` where `addon` names none, under the old and the new tool name, and never lists the old one: $tool $args',
+    async ({ tool, args }) => {
+      const checked: unknown[] = []
+      const ctx = contextFor(PARENT, world(), { apps: { check: async (...a: unknown[]) => (checked.push(a), { ok: false as const, text: 'gone' }) } })
+      expect(await runTool(ctx, tool, { action: 'check', args })).toEqual(await runTool(ctx, 'addon', { action: 'check', args: { addon: 'notes' } }))
+      expect(checked).toEqual([[PARENT, 'notes'], [PARENT, 'notes']])
+      expect(servedTools('assistant').map((t) => t.name)).not.toContain('app')
+    },
+  )
 
   it('takes args as JSON text and as an object alike', async () => {
     const asText = await call(PARENT, 'sessions', { action: 'compact', args: '{"focus":"the review"}' })

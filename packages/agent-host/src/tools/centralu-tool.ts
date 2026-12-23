@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import { addonCommandName, type ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
-import { action, argsObject, withAddonArg, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
+import { action, argsObject, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { asked, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { ADDONS } from './centralu/apps.js'
@@ -122,7 +122,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
   if (!commandNamed(name)) {
     const renamed = addonCommandName(name)
-    if (commandNamed(renamed)) return runCentralu(ctx, renamed, withAddonArg(args))
+    if (commandNamed(renamed)) return runCentralu(ctx, renamed, args)
     return noCommand(name)
   }
   const raw = argsObject(args)

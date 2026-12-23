@@ -1,5 +1,5 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { addonCommandName, ADDON_TOOL, CENTRALU_MCP_NAME, OLD_ADDON_TOOL } from './contract/tool-contract.js'
+import { addonCommandName, addonNamed, ADDON_TOOL, CENTRALU_MCP_NAME, OLD_ADDON_TOOL } from './contract/tool-contract.js'
 import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
 export function isCentraluTool(call: { name: string } | { server: string; tool: string }, tool: string): boolean {
@@ -106,8 +106,6 @@ export function centraluMark(server: string, called: string, args: Record<string
   title ??= label
   return { centralu: { ...base, ...(label ? { label } : {}) }, ...(title ? { title } : {}) }
 }
-
-const addonNamed = (args: Obj): string | undefined => trimmed(args.addon) ?? trimmed(args.app)
 
 export function appCallOf(call: { name: string } | { server: string; tool: string }, input: unknown): { app: string; tool: string; args: Obj } | null {
   if (!isCentraluTool(call, ADDON_TOOL) && !isCentraluTool(call, OLD_ADDON_TOOL)) return null

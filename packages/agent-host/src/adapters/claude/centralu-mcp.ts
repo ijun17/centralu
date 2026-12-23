@@ -1,6 +1,6 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionToolCalls } from '../contract.js'
-import { ADDON_TOOL, CENTRALU_MCP_NAME, OLD_ADDON_TOOL, type ServedTool } from '../contract/tool-contract.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
 import { isObj } from '../../kernel/json-value.js'
 
@@ -16,13 +16,11 @@ const isContentBlock = (c: unknown): c is ContentBlock => typeof c === 'object' 
 
 export const CLAUDE_SUBAGENT_TOOL = 'Agent'
 
-const withOldNames = (served: readonly ServedTool[]): ServedTool[] => served.flatMap((t) => (t.name === ADDON_TOOL ? [t, { ...t, name: OLD_ADDON_TOOL }] : [t]))
-
 export function centraluMcp(tools: SessionToolCalls) {
   const server = createSdkMcpServer({
     name: CENTRALU_MCP_NAME,
     version: '1',
-    tools: withOldNames(tools.served()).map((t) =>
+    tools: tools.served().map((t) =>
       tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         hostDrain
           .track(`tool ${CENTRALU_MCP_NAME}/${t.name}`, async () => {
@@ -55,7 +53,7 @@ function tidyToolList(instance: unknown): void {
     const r = await list(...a)
     if (!isObj(r) || !Array.isArray(r.tools)) return r
     for (const t of r.tools) if (isObj(t) && isObj(t.inputSchema)) delete t.inputSchema.$schema
-    return { ...r, tools: r.tools.filter((t) => !isObj(t) || t.name !== OLD_ADDON_TOOL) }
+    return r
   })
 }
 
