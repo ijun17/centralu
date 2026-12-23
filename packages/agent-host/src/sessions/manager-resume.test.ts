@@ -113,6 +113,58 @@ describe('loading past sessions', () => {
     expect(res.sessions[0]!.imported).toBe(true)
   })
 
+  describe('when the session switches its tool while the past conversation loads (#2999)', () => {
+    class NewTool extends FakeAdapter {
+      override readonly tool: ToolName = 'codex'
+      resumed: (string | undefined)[] = []
+      override async createSession(opts: CreateSessionOpts, emit: EventSink) {
+        this.resumed.push(opts.resumeExternalId)
+        const h = await super.createSession(opts, emit)
+        h.externalId = 'codex-1'
+        return h
+      }
+    }
+
+    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}) {
+      const a = new ListingAdapter()
+      const codex = new NewTool()
+      const adapters = new Map<ToolName, AgentAdapter>([['claude', a], ['codex', codex]])
+      const m = testHost(store, adapters, (e) => events.push(e))
+      const call = createRpcHandler(m, adapters)
+      const read = a.readExternalHistory.bind(a)
+      a.readExternalHistory = async (externalId, cwd) => {
+        const id = m.table.listSessions()[0]!.id
+        await m.processes.switchTool(id, 'codex')
+        await before(m, id)
+        return read(externalId, cwd)
+      }
+      const p = (await trustedProject(call, tmpdir())) as { id: string }
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true })) as { id: string }
+      return { a, codex, m, id: s.id }
+    }
+
+    it('keeps the new tool, which starts a conversation of its own below the loaded one', async () => {
+      const { codex, m, id } = await switchedWhileLoading()
+      expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'codex', externalId: null, importedFrom: null })
+      expect(store.messages.loadMessages(id, 10)).toHaveLength(2)
+      expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
+      expect(codex.resumed).toEqual([undefined])
+    })
+
+    it('starts afresh as well when it is back on the first tool before the load ends', async () => {
+      const { a, m, id } = await switchedWhileLoading((m, id) => m.processes.switchTool(id, 'claude'))
+      expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'claude', externalId: null, importedFrom: null })
+      expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
+      expect(a.lastOpts?.resumeExternalId).toBeUndefined()
+    })
+
+    it('leaves the conversation the new tool already began', async () => {
+      const { m, id } = await switchedWhileLoading((m, id) => m.processes.resumeSession(id))
+      expect(m.table.sessionInfo(id)).toMatchObject({ tool: 'codex', externalId: 'codex-1' })
+      expect(store.sessions.listSessions().find((x) => x.id === id)?.externalId).toBe('codex-1')
+    })
+  })
+
   it('the session still comes alive even if the history cannot be read — there is no reason to block the conversation too', async () => {
     const { a, m, rpc: call } = withListing()
     const p = (await trustedProject(call, tmpdir())) as { id: string }

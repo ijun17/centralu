@@ -265,6 +265,10 @@ export class SessionStarts {
 
     if (params.importHistory && params.resumeExternalId) {
       await this.host.externals.importHistory(info, adapter, params.resumeExternalId, params.cwd)
+      if (info.importedFrom !== params.resumeExternalId) {
+        if (!info.externalId) this.forgetConversation(info)
+        return info
+      }
     }
 
     if (handle.externalId) {
