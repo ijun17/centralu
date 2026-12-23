@@ -10,7 +10,7 @@ import { SESSION_TEXTS } from './session-texts.js'
 import { START_TEXTS } from './start-texts.js'
 
 export const HOST_TEXTS = {
-  parts: {
+  core: {
     startTexts: START_TEXTS,
     remoteTexts: REMOTE_START_TEXTS,
     sessionTexts: SESSION_TEXTS,

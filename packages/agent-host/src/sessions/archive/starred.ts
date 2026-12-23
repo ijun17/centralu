@@ -1,13 +1,8 @@
-import { isAssistantKind, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { isAssistantKind } from '@cc/protocol'
 import { refusedWith } from '../../kernel/rpc-error.js'
-import type { SessionCore } from '../session-core.js'
+import type { SessionCore, SessionTable } from '../session-core.js'
 
-export type StarHost = {
-  sessionOf(sessionId: string): Readonly<SessionInfo>
-  writeSession: SessionCore['writeSession']
-  readonly store: { readonly sessions: { upsertSession(m: SessionInfo): void } }
-  readonly emit: (e: NormalizedEvent) => void
-}
+export type StarHost = Pick<SessionCore, 'emit' | 'store' | 'writeSession'> & Pick<SessionTable, 'sessionOf'>
 
 export function star(host: StarHost, sessionId: string, on: boolean): void {
   const m = host.sessionOf(sessionId)

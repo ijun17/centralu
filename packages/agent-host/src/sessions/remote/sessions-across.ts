@@ -2,7 +2,7 @@ import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import { levelRefusal } from '../levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
-import { localSessions, type LocalPortsHost } from '../local-ports.js'
+import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
 import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
@@ -17,8 +17,8 @@ export type AcrossHost = { readonly startTexts: StartTexts } & {
   readonly projectLookupTexts: ProjectLookupTexts
 }
 
-export function sessionsAcross(host: AcrossHost & LocalPortsHost, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
-  const local = localSessions(host, modules)
+export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
+  const local = localSessions(host, own, modules)
   const remote = remoteSessions(remoteHost)
   const of = (sessionId: string) => (host.linkedReader()?.machineOf(sessionId) ? remote : local)
   return {

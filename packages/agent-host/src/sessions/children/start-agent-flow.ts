@@ -1,3 +1,5 @@
+import type { SessionSettings } from '../session-settings.js'
+import type { StartTexts } from '../start-facts.js'
 import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
@@ -7,8 +9,8 @@ import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { ToolQueries } from '../tool-queries.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
-import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
-import { AgentChoices, type AgentChoicesHost, type StartAgentOpts } from './agent-choices.js'
+import { agentStartGateError } from '../agent-start-gates.js'
+import { AgentChoices, type StartAgentOpts } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
@@ -19,23 +21,24 @@ type AgentChildMade = { child: { id: string; name: string; tool: string }; notic
 
 type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string }
 
-export type AgentStartFlowHost = AgentChoicesHost &
-  AgentStartGateHost &
-  Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
-  Pick<ToolRegistry, 'detect' | 'firstTool'> &
-  Pick<ToolQueries, 'sameModelFor'> &
-  Pick<SessionStarts, 'createSession'> & {
-    rename: (sessionId: string, name: string) => void
-  }
+export type AgentStartFlowHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & { readonly startTexts: StartTexts }
+
+export type AgentStartFlowOwn = {
+  readonly sessionSettings: Pick<SessionSettings, 'rename'>
+  readonly starts: Pick<SessionStarts, 'createSession'>
+  readonly toolQueries: Pick<ToolQueries, 'modelsWithin' | 'sameModelFor'>
+  readonly toolRegistry: Pick<ToolRegistry, 'detect' | 'firstTool'>
+}
 
 export class AgentStartFlow {
   private readonly choices: AgentChoices
 
   constructor(
     private readonly host: AgentStartFlowHost,
+    private readonly own: () => AgentStartFlowOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>,
   ) {
-    this.choices = new AgentChoices(host, modules)
+    this.choices = new AgentChoices(host, own, modules)
   }
 
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
@@ -61,7 +64,7 @@ export class AgentStartFlow {
       const a = this.host.adapters.get(t)
       return !!a && !launchRefusal(a.capabilities, a.descriptor.label, { projectTrusted: false })
     }
-    const preferred = this.host.firstTool(project.defaultTool)
+    const preferred = this.own().toolRegistry.firstTool(project.defaultTool)
     const tool = opts.tool ?? (outside && preferred && !runsOutside(preferred) ? ([...this.host.adapters.keys()].find(runsOutside) ?? preferred) : preferred)
     if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
     const adapter = this.host.adapters.get(tool)
@@ -70,7 +73,7 @@ export class AgentStartFlow {
       return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, tool, [...this.host.adapters.keys()].filter(runsOutside)) })
     }
     const listAsked = Date.now()
-    const same = await this.host.sameModelFor(opts, tool)
+    const same = await this.own().toolQueries.sameModelFor(opts, tool)
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
       undefined, same,
@@ -88,7 +91,7 @@ export class AgentStartFlow {
       return done({ ok: false, error: otherTool ? this.host.startTexts.startOtherTool(checked.error, others, isAssistantKind(caller.kind)) : checked.error })
     }
     const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
-    const found = await this.host.detect(adapter)
+    const found = await this.own().toolRegistry.detect(adapter)
     if (!found.installed || !found.loggedIn) return done({ ok: false, error: this.host.startTexts.startCannotTake(adapter.descriptor.label, found.detail) })
     const given = givenAgentName(opts.name)
     const siblings = [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)
@@ -127,7 +130,7 @@ export class AgentStartFlow {
     let setupProblems: string[] = []
     let forkNote: string | undefined
     try {
-      child = await this.host.createSession({
+      child = await this.own().starts.createSession({
         onSetupProblems: (problems) => (setupProblems = problems),
         onWorktreeBase: (note) => (forkNote = note),
         projectId: project.id === ASSISTANT_PLACE ? null : project.id,
@@ -144,7 +147,7 @@ export class AgentStartFlow {
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
       return done({ ok: false, error: this.host.startTexts.couldNotStart(startFailedOf(e)) })
     }
-    if (choice.name) this.host.rename(child.id, choice.name)
+    if (choice.name) this.own().sessionSettings.rename(child.id, choice.name)
     if (setupProblems.length) this.modules().mail.view.notice(child.id, this.host.startTexts.worktreeSetup(setupProblems))
     const mailed = this.modules().mail.view.mailTask(callerId, child, choice.task)
     if ('error' in mailed) return done({ ok: false, error: mailed.error })

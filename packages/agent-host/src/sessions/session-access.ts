@@ -4,7 +4,7 @@ import { realOs } from '../os/real.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
-import type { SessionWorktree } from './worktree/index.js'
+import type { SessionWorktree } from './worktree/port.js'
 
 export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'>
 

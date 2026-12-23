@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HANDOFF_FROM_ELSEWHERE, PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
+import { HANDOFF_FROM_ELSEWHERE, PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { ChangeAsker } from '../change-card.js'
-import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
+import { HandoffFlow, type HandoffFlowOwn } from './handoff-flow.js'
+import type { Store } from '../../dev-services/store.js'
 import { assistantHome } from '../../data-dir.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
 let meta: Map<string, SessionInfo>
 let steps: string[]
-let created: Parameters<HandoffFlowHost['createSession']>[0][]
+type Creation = Parameters<HandoffFlowOwn['starts']['createSession']>[0]
+let created: Creation[]
 let answer: Awaited<ReturnType<ChangeAsker['askHost']>>
 let auto: boolean
-let host: HandoffFlowHost
+let own: ReturnType<typeof siblings>
 let defaults: Record<string, ToolDefaults>
 let listed: ModelOption[]
 
@@ -23,6 +25,57 @@ const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   ...extra,
 }) as SessionInfo
 
+const siblings = () => ({
+  toolRegistry: {
+    heirTool: (t: SessionInfo): ToolName => (t.tool === 'gone' ? 'codex' : t.tool),
+    toolProblem: async (tool: ToolName): Promise<string | null> => {
+      steps.push(`toolProblem ${tool}`)
+      return tool === 'nope' ? 'no tool is called "nope"' : null
+    },
+  },
+  access: {
+    presetAsks: (_id: string, action: PresetAction, risky: boolean, log?: string) => {
+      const asks = asksAbout(auto ? 'auto' : 'ask', action, risky)
+      if (!asks && log) steps.push(`allowed ${log}`)
+      return asks
+    },
+  },
+  cards: {
+    hostCards: {
+      askHost: async (_id: string, detail: { kind: string }) => {
+        steps.push(`card ${detail.kind}`)
+        return answer
+      },
+    },
+  },
+  handoffs: {
+    handoffNotes: {
+      exportHandoffRecord: async (id: string, tool: ToolName) => {
+        steps.push(`record ${id} ${tool}`)
+        return { text: 'the record', path: '/data/handoff/p1/t1.md' }
+      },
+    },
+  },
+  starts: {
+    createSession: async (params: Creation) => {
+      steps.push('create')
+      created.push(params)
+      return target({ id: 'heir', name: 'New session', tool: params.tool ?? 'claude' })
+    },
+  },
+  sessionSettings: { rename: (id: string, name: string) => void steps.push(`rename ${id} ${name}`) },
+  toolQueries: { listModels: async () => ({ supported: listed.length > 0, models: listed }) },
+  layout: { handedOff: (from: string, to: string) => void steps.push(`grid ${from} -> ${to}`) },
+  archive: {
+    star: (id: string, starred: boolean) => void steps.push(`star ${id} ${starred}`),
+    trash: { trashSession: async (id: string, worktree?: boolean, external?: boolean) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
+  },
+  assistantSlot: {
+    assistantPeek: () => meta.get('orch') ?? null,
+    roleFollows: (id: string) => void steps.push(`role ${id}`),
+  },
+})
+
 beforeEach(() => {
   meta = new Map([['t1', target()], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' })]])
   steps = []
@@ -31,58 +84,28 @@ beforeEach(() => {
   auto = false
   defaults = {}
   listed = []
-  host = {
-    meta,
-    sessionTexts: SESSION_TEXTS,
-    heirTool: (t) => (t.tool === 'gone' ? 'codex' : t.tool),
-    toolProblem: async (tool) => {
-      steps.push(`toolProblem ${tool}`)
-      return tool === 'nope' ? 'no tool is called "nope"' : null
-    },
-    presetAsks: (_id, action, risky, log) => {
-      const asks = asksAbout(auto ? 'auto' : 'ask', action, risky)
-      if (!asks && log) steps.push(`allowed ${log}`)
-      return asks
-    },
-    askHost: async (_id, detail) => {
-      steps.push(`card ${detail.kind}`)
-      return answer
-    },
-    exportHandoffRecord: async (id, tool) => {
-      steps.push(`record ${id} ${tool}`)
-      return { text: 'the record', path: '/data/handoff/p1/t1.md' }
-    },
-    createSession: async (params) => {
-      steps.push('create')
-      created.push(params)
-      return target({ id: 'heir', name: 'New session', tool: params.tool })
-    },
-    rename: (id, name) => void steps.push(`rename ${id} ${name}`),
-    sessionOf: (id) => {
-      const m = meta.get(id)
-      if (!m) throw new Error(`Session not found: ${id}`)
-      return m
-    },
-    store: { projects: { projectToolDefaults: () => defaults } },
-    listModels: async () => ({ supported: listed.length > 0, models: listed }),
-    emit: (e) => void steps.push(e.type === 'session_handed_off' ? `handed off ${e.sessionId} -> ${e.to}` : e.type),
-    layout: { handedOff: (from, to) => void steps.push(`grid ${from} -> ${to}`) },
-    setStarred: (id, starred) => void steps.push(`star ${id} ${starred}`),
-    trash: { trashSession: async (id, worktree, external) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
-    assistantSlot: {
-      assistantPeek: () => meta.get('orch') ?? null,
-      roleFollows: (id) => void steps.push(`role ${id}`),
-    },
-  }
+  own = siblings()
 })
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const flowOf = () =>
-  new HandoffFlow(host, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }), {
+const flowOf = () => {
+  const host = {
+    meta,
+    sessionTexts: SESSION_TEXTS,
+    sessionOf: (id: string) => {
+      const m = meta.get(id)
+      if (!m) throw new Error(`Session not found: ${id}`)
+      return m
+    },
+    store: { projects: { projectToolDefaults: () => defaults } } as unknown as Store,
+    emit: (e: NormalizedEvent) => void steps.push(e.type === 'session_handed_off' ? `handed off ${e.sessionId} -> ${e.to}` : e.type),
+  }
+  return new HandoffFlow(host, () => own as unknown as HandoffFlowOwn, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }), {
     moveChildren: (from, to, scope) => (steps.push(`move ${from} -> ${to} ${scope}`), []),
   })
+}
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
@@ -122,19 +145,19 @@ describe('from the record', () => {
   it('a record that cannot be read hands nothing off, and leaves the session free to try again', async () => {
     quiet()
     const flow = flowOf()
-    host.exportHandoffRecord = async () => {
+    own.handoffs.handoffNotes.exportHandoffRecord = async () => {
       throw new Error('the transcript is unreadable')
     }
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the transcript is unreadable' } })
     expect(created).toEqual([])
-    host.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
+    own.handoffs.handoffNotes.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
   })
 
   it('a successor that cannot be created is a failure, with no rename, and the session freed', async () => {
     quiet()
     const flow = flowOf()
-    host.createSession = async () => {
+    own.starts.createSession = async () => {
       steps.push('create')
       throw new Error('the project folder is gone')
     }
@@ -189,7 +212,7 @@ describe('no card when the handoff guards nothing', () => {
     quiet()
     callerWith('auto')
     meta.set('t1', target({ permissionPreset: 'auto' }))
-    host.exportHandoffRecord = async () => {
+    own.handoffs.handoffNotes.exportHandoffRecord = async () => {
       callerWith('ask')
       return { text: 'the record', path: '/p' }
     }
@@ -218,7 +241,7 @@ describe('no card when the handoff guards nothing', () => {
   it('reads the preset after the tool check: one raised while the tool was checked asks', async () => {
     quiet()
     callerWith('ask')
-    host.toolProblem = async () => {
+    own.toolRegistry.toolProblem = async () => {
       meta.set('t1', target({ permissionPreset: 'auto' }))
       return null
     }
@@ -280,13 +303,13 @@ describe('the checks and the card', () => {
   it('reads the target again after the card: one gone or started on a turn meanwhile is not handed off', async () => {
     quiet()
     const flow = flowOf()
-    host.askHost = async () => {
+    own.cards.hostCards.askHost = async () => {
       meta.delete('t1')
       return 'allow'
     }
     const t = target({ permissionPreset: 'auto' })
     expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, refused: { why: 'gone', name: 'Long run' } })
-    host.askHost = async () => {
+    own.cards.hostCards.askHost = async () => {
       meta.set('t1', target({ state: 'working', permissionPreset: 'auto' }))
       return 'allow'
     }
@@ -298,7 +321,7 @@ describe('the checks and the card', () => {
     quiet()
     const flow = flowOf()
     let reads = 0
-    host.presetAsks = () => ++reads > 1
+    own.access.presetAsks = () => ++reads > 1
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({
       ok: false,
       refused: { why: 'presetChanged', name: 'Long run' },
@@ -311,14 +334,14 @@ describe('the checks and the card', () => {
     quiet()
     const flow = flowOf()
     let release: (() => void) | undefined
-    host.exportHandoffRecord = () => new Promise((resolve) => void (release = () => resolve({ text: 'the record', path: '/p' })))
+    own.handoffs.handoffNotes.exportHandoffRecord = () => new Promise((resolve) => void (release = () => resolve({ text: 'the record', path: '/p' })))
     const first = flow.handoff('orch', meta.get('t1')!, {})
     await vi.waitFor(() => expect(release).toBeDefined())
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'running', name: 'Long run' } })
     release!()
     expect(await first).toMatchObject({ ok: true, sessionId: 'heir' })
     expect(created).toHaveLength(1)
-    host.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
+    own.handoffs.handoffNotes.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
   })
 })
@@ -380,29 +403,29 @@ describe("the window's handoff", () => {
   it('hands a session off once at a time: a second call while one runs is refused, and the session is free once it ends', async () => {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
-    const record = host.exportHandoffRecord
-    host.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
+    const record = own.handoffs.handoffNotes.exportHandoffRecord
+    own.handoffs.handoffNotes.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
     const flow = flowOf()
     const first = flow.forWindow('t1', { tool: 'claude', deleteOld: true }, true)
     await expect(flow.forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" is already being handed off.')
     release()
     await first
     expect(created).toHaveLength(1)
-    host.exportHandoffRecord = record
+    own.handoffs.handoffNotes.exportHandoffRecord = record
     meta.set('t1', target())
     await flow.forWindow('t1', { tool: 'claude', deleteOld: false }, true)
     expect(created).toHaveLength(2)
   })
 
   it('reads the star after the record is built: one put on meanwhile is taken off with the original', async () => {
-    const record = host.exportHandoffRecord
-    host.exportHandoffRecord = async (id, tool) => (meta.set('t1', target({ starred: true })), record(id, tool))
+    const record = own.handoffs.handoffNotes.exportHandoffRecord
+    own.handoffs.handoffNotes.exportHandoffRecord = async (id, tool) => (meta.set('t1', target({ starred: true })), record(id, tool))
     await flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)
     expect(steps).toContain('star t1 false')
   })
 
   it('archives nothing when the successor cannot start: both stay', async () => {
-    host.createSession = async () => {
+    own.starts.createSession = async () => {
       throw new Error('Could not start claude session')
     }
     await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('Could not start claude session')
@@ -440,8 +463,8 @@ describe("the Assistant's handoff and reset", () => {
     const flow = flowOf()
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
-    const record = host.exportHandoffRecord
-    host.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
+    const record = own.handoffs.handoffNotes.exportHandoffRecord
+    own.handoffs.handoffNotes.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
     const handing = flow.forWindow('orch', { tool: 'claude', deleteOld: true }, true)
     await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
     release()
@@ -461,8 +484,8 @@ describe("the end of an Assistant's replace a host left part way", () => {
     meta.set('orch-old', target({ id: 'orch-old', name: 'Assistant', kind: 'orchestrator', projectId: null, starred: true }))
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
-    const trash = host.trash.trashSession
-    host.trash.trashSession = async (...a) => (await held, trash(...a))
+    const trash = own.archive.trash.trashSession
+    own.archive.trash.trashSession = async (...a) => (await held, trash(...a))
     const flow = flowOf()
     const finishing = flow.finishAssistantReplace()
     await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')

@@ -94,12 +94,12 @@ function agents(): RemoteAgents {
     registryTexts: REGISTRY_TEXTS,
     emit: () => {},
     adapters: new Map(),
-    sameModelFor: async () => undefined,
     ...more,
   } as unknown as RemoteAgentsHost
   const registry = registryOver(host as unknown as ProjectRegistryHost, () => ({ atAdoptedFolder: () => false }))
   const ra = new RemoteAgents(
     host,
+    () => ({ toolQueries: { sameModelFor: async () => undefined } }),
     modulesOver({
       mail: { view: { linkedMail, notice: (_to: string, text: string) => void told.push(text) } },
       preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },

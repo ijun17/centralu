@@ -8,7 +8,7 @@ export type { CardsDeps, HostAsk, HostAskAnswer, HostCardsHost, SessionCards } f
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: CardsDeps): SessionCards {
-  const hostCards = new HostCards(deps.host)
+  const hostCards = new HostCards(deps.host, deps.own)
   return {
     askChange: (card) => askChange(hostCards, card),
     hostCards,

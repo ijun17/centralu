@@ -5,10 +5,10 @@ import { DevTabs } from './transport/dev-tabs.js'
 import { wire as wireArchive, type ArchiveDeps } from './sessions/archive/index.js'
 import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from './tools/centralu/texts.js'
-import { noModules } from './sessions/other-modules.test-helpers.js'
+import { noModules, noSiblings } from './sessions/other-modules.test-helpers.js'
 import { eventually, quietFor } from '../../../tooling/test-timing.js'
 
-const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
+const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], own: noSiblings, modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 const row = (id: string, name: string, extra: Partial<TrashedSession> = {}): TrashedSession =>
   ({ id, name, tool: 'claude', project: null, deletedAt: 1000, messages: 4, bytes: 2048, conversationFile: 'keep', worktree: null, ...extra })

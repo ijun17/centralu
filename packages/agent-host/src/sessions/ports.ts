@@ -129,14 +129,14 @@ export type AppsPort = {
   check(caller: string, app?: string): Promise<{ ok: true; checked: AppChecked } | { ok: false; text: string; notEditable?: true }>
 }
 
-export type ToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & {
-  readonly levelsAllowed: LevelsAllowed
-  readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
-  machineList(): MachineInfo[]
-  readonly proposals: SessionAssistant['proposals']
+export type ToolsHost = Pick<SessionCore, 'meta' | 'rowOf'> & { machineList(): MachineInfo[] }
+
+export type ToolsOwn = {
+  readonly archive: Pick<SessionArchive, 'housekeepingFlow' | 'trashFlow'>
+  readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly handoffs: Pick<SessionHandoff, 'handoffSession'>
-  readonly archiveCommands: SessionArchive['trashFlow']
-  readonly housekeeping: SessionArchive['housekeepingFlow']
+  readonly levelsAllowed: LevelsAllowed
 }
 
 export type AgentTools = {

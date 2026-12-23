@@ -7,7 +7,7 @@ export type { ForkBase, SessionWorktree, WorktreeDeps, WorktreeHost, WorktreeSta
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: WorktreeDeps): SessionWorktree {
-  const worktrees = new WorktreeSessions(deps.host, deps.modules)
+  const worktrees = new WorktreeSessions(deps.host, deps.own, deps.modules)
   const module: SessionWorktree = {
     root: deps.host.worktreeRoot,
     worktrees,

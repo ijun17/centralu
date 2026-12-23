@@ -6,7 +6,7 @@ import { autoContinueOf, errorMessage, type NormalizedEvent, type SessionInfo, t
 import type { HostTenure, SessionEvents } from './port.js'
 import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
-import type { SessionContext } from './context/index.js'
+import type { SessionContext } from './context/port.js'
 import type { SessionsModules } from './other-modules.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'

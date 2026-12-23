@@ -9,14 +9,14 @@ export type { ArchiveCommands, ArchiveDeps, ArchiveTexts, EmptyFailure, Housekee
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ArchiveDeps): SessionArchive {
-  const trash = new SessionTrash(deps.host, deps.modules)
-  const trashFlow = new TrashFlow(deps.host, trash)
+  const trash = new SessionTrash(deps.host, deps.own, deps.modules)
+  const trashFlow = new TrashFlow(deps.host, deps.own, trash)
   return {
     archive: (sessionId) => trashFlow.archive(sessionId),
     purgeSession: (sessionId) => trash.purgeSession(sessionId),
     archived: () => trash.listTrash(),
     star: (sessionId, on) => star(deps.host, sessionId, on),
-    asking: (askHost, rpc) => new TrashFlow({ archiveTexts: deps.host.archiveTexts, meta: new Map(), hostCards: { askHost }, window: () => windowCalls(rpc) }),
+    asking: (askHost, rpc) => new TrashFlow({ archiveTexts: deps.host.archiveTexts, meta: new Map(), window: () => windowCalls(rpc) }, () => ({ cards: { hostCards: { askHost } } })),
     trash,
     trashFlow,
     housekeepingFlow: new HousekeepingFlow(deps.housekeepingTexts, deps.host, deps.modules),

@@ -1,4 +1,4 @@
-import type { WorktreeHost, WorktreeSessions } from './worktree-sessions.js'
+import type { WorktreeHost, WorktreeOwn, WorktreeSessions } from './worktree-sessions.js'
 import type { StagedRemoval } from '../ports.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -14,4 +14,4 @@ export type SessionWorktree = {
   readonly repaired: Promise<void>
 }
 
-export type WorktreeDeps = { readonly host: WorktreeHost; readonly modules: () => SessionsModules }
+export type WorktreeDeps = { readonly host: WorktreeHost; readonly own: () => WorktreeOwn; readonly modules: () => SessionsModules }

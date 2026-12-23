@@ -1,12 +1,13 @@
-import type { SessionAppsHub } from '../../apps/port.js'
-import type { TurnContinue } from '../port.js'
-import type { TurnWait } from '../turn-wait.js'
+import type { SessionCards, SessionChildren, SessionContext, SessionHandoff, SessionWorktree } from '../sub-modules.js'
+import type { SessionRecord } from '../session-record.js'
+import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from '../port.js'
+import type { InterruptionWatch } from '../interruption-watch.js'
+import type { MergeChecks } from '../merge-checks.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
 import { existsSync } from 'node:fs'
 import {
   atRest,
   errorMessage,
-  type NormalizedEvent,
   type StoredMessage,
   type TrashedRun,
   type SubagentStepsHeld,
@@ -14,37 +15,31 @@ import {
   type TrashedSubagentSteps,
   type ToolName,
 } from '@cc/protocol'
-import type { SessionHandle } from '../../adapters/contract.js'
-import { conversationRemover, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { conversationRemover, SessionPurge, type SessionPurgeHost, type SessionPurgeOwn } from './session-purge.js'
 import { noteSeat } from '../session-facts.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
-import type { WakeRefused } from '../session-texts.js'
-import type { RunningConfig, SessionCore } from '../session-core.js'
+import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
-export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession'> & {
-  readonly appsHub: SessionAppsHub | null
-  readonly children: { forgetHandedOver(sessionId: string): void }
-  readonly emit: (e: NormalizedEvent) => void
-  forgetCommits: (sessionId: string) => void
-  handoffNoteBytes: (seat: string, sessionId: string) => Promise<number>
-  readonly cardRests: { forget(sessionId: string): void }
-  readonly handles: ReadonlyMap<string, SessionHandle>
-  handoffHeir: (sessionId: string) => string | null
-  readonly hostCards: { endHostAsks(sessionId: string): void }
-  moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
-  readonly prCheckedAt: Map<string, number>
-  readonly modelWindows: { forget(sessionId: string): void }
-  readonly resuming: ReadonlyMap<string, unknown>
-  readonly running: Map<string, RunningConfig>
-  stopWatchingReconnect: (sessionId: string) => void
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession' | 'emit' | 'handles'>
+
+export type SessionTrashOwn = SessionPurgeOwn & {
+  readonly apps: Pick<SessionAppWiring, 'appsHub'>
+  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly children: Pick<SessionChildren, 'children'>
+  readonly context: Pick<SessionContext, 'modelWindows'>
+  readonly events: Pick<SessionEvents, 'forgetCommits'>
+  readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
+  readonly inputs: Pick<TurnInputs, 'turnObservers'>
+  readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
+  readonly merges: Pick<MergeChecks, 'prCheckedAt'>
+  readonly processes: Pick<SessionProcesses, 'resuming' | 'running' | 'untilWakeWithdrawn'>
+  readonly record: Pick<SessionRecord, 'closeStream' | 'loadMessages'>
+  readonly restartPolicy: Pick<RestartPolicy, 'deferredRestarts' | 'forgetBackground' | 'restartAfterTurn' | 'trustRestartNotice'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
-  readonly turnObservers: Map<string, Set<TurnWait>>
-  untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
-  readonly worktrees: { readonly worktreeCleanup: { has(sessionId: string): boolean } }
-  worktreeRecoveryBytes(sessionId: string): Promise<number>
+  readonly worktree: Pick<SessionWorktree, 'worktreeRecoveryBytes' | 'worktrees'>
 }
 
 export class SessionTrash {
@@ -52,9 +47,10 @@ export class SessionTrash {
 
   constructor(
     private readonly host: SessionTrashHost,
+    private readonly own: () => SessionTrashOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'updates' | 'usage' | 'projects'>,
   ) {
-    this.purge = new SessionPurge(host, modules, (sessionId, run) => this.trashOp(sessionId, run))
+    this.purge = new SessionPurge(host, own, modules, (sessionId, run) => this.trashOp(sessionId, run))
   }
 
   readonly trashing = new Map<string, Promise<void>>()
@@ -109,7 +105,7 @@ export class SessionTrash {
     const m = this.host.meta.get(sessionId)
     if (!m) return false
     if (!atRest(m)) return false
-    return !(this.host.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId))
+    return !(this.own().processes.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId))
   }
 
   trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
@@ -119,7 +115,7 @@ export class SessionTrash {
   lossesOf(sessionId: string): string[] {
     const name = (id: string) => plainQuoted(this.host.meta.get(id)?.name ?? id, 60)
     const out: string[] = []
-    const heir = this.host.handoffHeir(sessionId)
+    const heir = this.own().handoffs.handoffNotes.handoffHeir(sessionId)
     const plan = heir ? this.modules().mail.view.mailHandOverPreview(sessionId, heir) : null
     const mail = heir && plan ? null : this.modules().mail.view.mailWork(sessionId)
     const subjects = (list: string[]) => list.slice(0, 3).map((x) => plainQuoted(x, 60)).join(', ') + (list.length > 3 ? ', …' : '')
@@ -163,32 +159,32 @@ export class SessionTrash {
     }
     const externalId = m.externalId ?? m.importedFrom
     const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
-    if (!onlyIf) await this.host.untilWakeWithdrawn(sessionId, { why: 'deleted' })
+    if (!onlyIf) await this.own().processes.untilWakeWithdrawn(sessionId, { why: 'deleted' })
     if (onlyIf && !onlyIf()) return false
-    const heir = this.host.handoffHeir(sessionId)
-    if (heir) this.host.moveChildren(sessionId, heir, 'removed')
-    for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
-    this.host.children.forgetHandedOver(sessionId)
+    const heir = this.own().handoffs.handoffNotes.handoffHeir(sessionId)
+    if (heir) this.own().handoffs.handoffChildren.moveChildren(sessionId, heir, 'removed')
+    for (const observer of this.own().inputs.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
+    this.own().children.children.forgetHandedOver(sessionId)
     this.modules().updates.asked.updateApplyConsents.delete(sessionId)
-    this.host.hostCards.endHostAsks(sessionId)
+    this.own().cards.hostCards.endHostAsks(sessionId)
     const handle = this.host.handles.get(sessionId)
     if (handle) {
       await handle.dispose().catch(() => {})
       this.host.dropHandle(sessionId)
     }
-    this.host.restartPolicy.forgetBackground(sessionId)
-    this.host.record.closeStream(sessionId)
+    this.own().restartPolicy.forgetBackground(sessionId)
+    this.own().record.closeStream(sessionId)
     let project: { name: string; path: string } | undefined
     if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
-    this.host.running.delete(sessionId)
-    this.host.modelWindows.forget(sessionId)
-    this.host.restartPolicy.restartAfterTurn.delete(sessionId)
-    this.host.restartPolicy.trustRestartNotice.delete(sessionId)
-    this.host.prCheckedAt.delete(sessionId)
-    this.host.forgetCommits(sessionId)
-    this.host.cardRests.forget(sessionId)
-    this.host.stopWatchingReconnect(sessionId)
-    this.host.turnContinue.forget(sessionId)
+    this.own().processes.running.delete(sessionId)
+    this.own().context.modelWindows.forget(sessionId)
+    this.own().restartPolicy.restartAfterTurn.delete(sessionId)
+    this.own().restartPolicy.trustRestartNotice.delete(sessionId)
+    this.own().merges.prCheckedAt.delete(sessionId)
+    this.own().events.forgetCommits(sessionId)
+    this.own().cards.cardRests.forget(sessionId)
+    this.own().interruptions.stopWatchingReconnect(sessionId)
+    this.own().turnContinue.forget(sessionId)
     this.host.dropSession(sessionId)
     this.host.store.trash.moveToTrash(sessionId, {
       projectId: m.projectId,
@@ -197,8 +193,8 @@ export class SessionTrash {
       removeExternal: external,
       removeWorktree: removeWorktree && !!m.worktree,
     })
-    this.host.appsHub?.sessionGone(sessionId)
-    this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    this.own().apps.appsHub?.sessionGone(sessionId)
+    this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.own().handoffs.handoffNotes.handoffHeir(sessionId) !== null })
     this.host.emit({ type: 'session_deleted', sessionId })
     await this.host.store.trash.dropTrashedIndex(sessionId)
     return true
@@ -213,7 +209,7 @@ export class SessionTrash {
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     const archiving = this.trashing.get(sessionId)
     if (archiving) await archiving.catch(() => undefined)
-    if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
+    if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.own().worktree.worktrees.worktreeCleanup.has(sessionId)) {
       throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     }
     this.trashBusy.add(sessionId)
@@ -233,8 +229,8 @@ export class SessionTrash {
         const seat = noteSeat(record.projectId, r.isAssistant)
         const files =
           (await attachmentBytes(r.id).catch(() => 0)) +
-          (await this.host.worktreeRecoveryBytes(r.id).catch(() => 0)) +
-          (seat ? await this.host.handoffNoteBytes(seat, r.id).catch(() => 0) : 0)
+          (await this.own().worktree.worktreeRecoveryBytes(r.id).catch(() => 0)) +
+          (seat ? await this.own().handoffs.noteBytes(seat, r.id).catch(() => 0) : 0)
         return {
           id: r.id,
           name: r.name,
@@ -289,7 +285,7 @@ export class SessionTrash {
     if (!this.host.store.trash.isTrashed(sessionId)) {
       throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
     }
-    return this.host.record.loadMessages(sessionId, limit, beforeSeq)
+    return this.own().record.loadMessages(sessionId, limit, beforeSeq)
   }
 
   purgeSession(sessionId: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextStateFor, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
-import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
+import { HostCards, type HostAsk, type HostCardsHost, type HostCardsOwn } from './host-cards.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
@@ -20,13 +20,14 @@ beforeEach(() => {
     store: { sessions: { upsertSession: () => {} } } as unknown as Store,
     meta,
     emit: (e) => void events.push(e),
-    presetAsks: () => !open,
+  }
+  const seat: HostCardsOwn['events'] = {
     applyStateHint: (e, m) => {
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
-      if (e.type === 'state_change') m.state = nextStateFor(e) ?? m.state
+      if (e.type === 'state_change') Object.assign(m, { state: nextStateFor(e) ?? m.state })
     },
     settleState: (m, e) => {
-      m.state = nextStateFor(e) ?? m.state
+      Object.assign(m, { state: nextStateFor(e) ?? m.state })
       events.push(e)
     },
     onEvent: (e) => {
@@ -40,7 +41,7 @@ beforeEach(() => {
       }
     },
   }
-  cards = new HostCards(host)
+  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }))
 })
 afterEach(() => store.close())
 

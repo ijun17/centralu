@@ -1,9 +1,10 @@
+import type { SessionArchive } from '../sub-modules.js'
+import type { SessionAccess } from '../session-access.js'
 import { branchWasThereKey } from '../session-facts.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { ForkNote, SessionTexts } from '../session-texts.js'
 import { leftText, type LeftBehind, type StartFailed } from '../start-facts.js'
-import type { SessionInfo } from '@cc/protocol'
 import {
   APP_SLUG,
   isProjectId,
@@ -12,7 +13,6 @@ import {
   GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
 import { asObj } from '../../kernel/json-value.js'
-import type { Store } from '../../dev-services/store.js'
 import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
 import {
   gitBranchDelete,
@@ -86,19 +86,17 @@ function childFolders(dir: string): string[] {
 
 export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
 
-export type WorktreeHost = {
-  archiveBusy: (sessionId: string) => boolean
-  readonly meta: SessionCore['meta']
-  readonly sessionTexts: Pick<SessionTexts, 'forkNote'>
-  readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
-  sessionsInside: (target: SessionInfo) => SessionInfo[]
-  readonly store: Store
-  readonly worktreeRoot: string
+export type WorktreeHost = Pick<SessionCore, 'meta' | 'store'> & { readonly sessionTexts: Pick<SessionTexts, 'forkNote'>; readonly worktreeRoot: string }
+
+export type WorktreeOwn = {
+  readonly access: Pick<SessionAccess, 'sessionsInside'>
+  readonly archive: Pick<SessionArchive, 'trash'>
 }
 
 export class WorktreeSessions {
   constructor(
     private readonly host: WorktreeHost,
+    private readonly own: () => WorktreeOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
@@ -192,7 +190,7 @@ export class WorktreeSessions {
     }
     const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: start on another branch.`)
     const sid = archived.session.id
-    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being removed right now')
+    if (this.worktreeCleanup.has(sid) || this.own().archive.trash.archiveBusy(sid)) throw kept('is being removed right now')
     this.worktreeCleanup.set(sid, canonicalPath(holder.path))
     try {
       const folder = worktreeFolderState(holder.path)
@@ -206,7 +204,7 @@ export class WorktreeSessions {
         if (unpublished === null) throw kept(UNPUBLISHED_UNKNOWN)
         if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
-      const occupants = this.host.sessionsInside(archived.session)
+      const occupants = this.own().access.sessionsInside(archived.session)
       if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`)
       await gitWorktreeRemove(cwd, holder.path, { worktreeRoot: this.host.worktreeRoot })
     } finally {

@@ -12,10 +12,10 @@ import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 import { sessionToken } from './session-token.js'
 import { METHOD_RIGHTS } from '../rpc.js'
-import { noModules } from '../sessions/other-modules.test-helpers.js'
+import { noModules, noSiblings } from '../sessions/other-modules.test-helpers.js'
 import { eventually, quietFor } from '../../../../tooling/test-timing.js'
 
-const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
+const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], own: noSiblings, modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 describe('the limited credential is derived from the token', () => {
   it('matches the vector the keeper is checked against (#1405 slice 4)', () => {

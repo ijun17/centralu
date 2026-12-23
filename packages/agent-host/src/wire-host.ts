@@ -24,7 +24,7 @@ export type Host = SessionsModule<SessionTools> & {
 }
 
 export function wireHost(deps: HostDeps): Host {
-  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, ports) => new SessionTools(host, ports, () => modules), modules: () => modules })
+  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, own, ports) => new SessionTools(host, own, ports, () => modules), modules: () => modules })
   const { store, adapters, late } = deps
   const { apps, archive, cards, emit, events, launches, table, tenure, toolRegistry, window } = sessions
   const { meta } = table

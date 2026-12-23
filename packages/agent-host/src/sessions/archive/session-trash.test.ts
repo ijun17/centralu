@@ -7,8 +7,8 @@ import type { SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { Store } from '../../dev-services/store.js'
-import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import { modulesOver, noModules } from '../other-modules.test-helpers.js'
+import { SessionTrash, type SessionTrashHost, type SessionTrashOwn } from './session-trash.js'
+import { modulesOver, noModules, noSiblings } from '../other-modules.test-helpers.js'
 
 type Private = {
   trashSessionOnce(...a: unknown[]): Promise<void>
@@ -16,9 +16,11 @@ type Private = {
 }
 const privates = (t: SessionTrash) => t as unknown as Private
 
-function trashWith(host: Partial<SessionTrashHost>, modules = noModules): SessionTrash {
-  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost, modules)
+function trashWith(host: Partial<SessionTrashHost>, own: () => SessionTrashOwn = noSiblings, modules = noModules): SessionTrash {
+  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost, own, modules)
 }
+
+const cleaning = (worktreeCleanup = new Map<string, string>()) => (() => ({ worktree: { worktrees: { worktreeCleanup } } })) as unknown as () => SessionTrashOwn
 
 describe('deleting', () => {
   it('two deletes at once share one deletion', async () => {
@@ -40,15 +42,15 @@ describe('deleting', () => {
 
 describe('one trash operation at a time', () => {
   it('refuses a second operation on the session, and one during its worktree cleanup', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
-    const trash = trashWith({ worktrees })
+    const worktreeCleanup = new Map<string, string>()
+    const trash = trashWith({}, cleaning(worktreeCleanup))
     let release!: () => void
     const first = privates(trash).trashOp('s', () => new Promise<void>((r) => (release = r)))
     await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being deleted')
     release()
     await first
     await expect(privates(trash).trashOp('s', async () => 'ok')).resolves.toBe('ok')
-    ;(worktrees.worktreeCleanup as Map<string, string>).set('s', '/w')
+    worktreeCleanup.set('s', '/w')
     await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being deleted')
   })
 })
@@ -71,8 +73,7 @@ describe('the session archive itself', () => {
 
 describe('a purge while the delete still runs (#839)', () => {
   it('waits for the delete: the session is in the session archive, and its last steps are still to come', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
-    const trash = trashWith({ worktrees })
+    const trash = trashWith({}, cleaning())
     let finish!: () => void
     privates(trash).trashSessionOnce = () => new Promise<void>((r) => (finish = r))
     const deleting = trash.trashSession('s')
@@ -89,8 +90,7 @@ describe('a purge while the delete still runs (#839)', () => {
 
 describe('a delete while a purge still runs (#839 review)', () => {
   it('is refused: one trash operation at a time', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
-    const trash = trashWith({ worktrees })
+    const trash = trashWith({}, cleaning())
     let runs = 0
     privates(trash).trashSessionOnce = async () => {
       runs++
@@ -126,21 +126,26 @@ describe('purging a session for good', () => {
     } as unknown as SessionInfo
     const record = { projectId: null, projectPath: o.worktree ? join(data, 'gone-repo') : null, removeExternal: o.removeExternal ?? false, removeWorktree: o.worktree ?? false }
     const host = {
-      recoveryRepair: Promise.resolve(),
-      worktrees: { worktreeCleanup: new Map() },
-      stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
-      restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },
-      sweepOrphanHandoffNotes: async () => {},
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },
         sessions: { sessionCwd: () => join(data, 'cwd') },
         settings: { deleteAppSetting: (k: string) => calls.push(`setting:${k}`) },
       },
     }
+    const own = {
+      worktree: {
+        repaired: Promise.resolve(),
+        root: join(data, 'worktrees'),
+        worktrees: { worktreeCleanup: new Map() },
+        stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
+      },
+      restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },
+      handoffs: { handoffNotes: { sweepOrphanHandoffNotes: async () => {} } },
+    }
     const usage = { recorder: { forget: () => {} }, ledger: { forget: () => {} } }
-    return { trash: trashWith(host as unknown as Partial<SessionTrashHost>, modulesOver({ usage })), calls, deleteExternalConversation }
+    return { trash: trashWith(host as unknown as Partial<SessionTrashHost>, () => own as unknown as SessionTrashOwn, modulesOver({ usage })), calls, deleteExternalConversation }
   }
 
   it('lets go of its attachments, its settings key and its background state, and asks nothing of the tool by default', async () => {

@@ -6,7 +6,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
-import type { SessionCards } from './cards/index.js'
+import type { SessionCards } from './cards/port.js'
 
 export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'requireHandle'>
 
