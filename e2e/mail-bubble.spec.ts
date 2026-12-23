@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { bubble, mailLine, party, PERSON, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
 
 test('Mail in a conversation is a bubble: the side says the direction, the color who wrote it, and its session is a press away (#2985)', async ({ page }) => {
