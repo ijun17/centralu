@@ -281,7 +281,7 @@ export function linkedHostsUiTests(): void {
         await expect(appView(page, '_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
 
-      await test.step('Settings → Apps removes theirs, saying where', async () => {
+      await test.step('Settings → Add-ons removes theirs, saying where', async () => {
         await page.getByTestId('open-settings').click()
         await page.getByTestId('settings-tab-apps').click()
         const row = page.getByTestId(`external-app-${theirs}`)

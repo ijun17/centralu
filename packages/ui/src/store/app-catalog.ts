@@ -43,7 +43,7 @@ type MachineNames = Readonly<Record<string, { name: string }>>
 export function appStatus(info: ExternalAppInfo, machines: MachineNames = {}): AppStatusView {
   if (info.off === true && info.status === 'stopped') {
     const where = info.machine ? `${machineNameOf(machines, info.machine)}, so it does not start there` : 'this computer, so it does not start here'
-    return { label: 'Off', reason: `It is turned off on ${where}. Turn it on in Settings → Apps.`, runnable: false, tone: 'quiet' }
+    return { label: 'Off', reason: `It is turned off on ${where}. Turn it on in Settings → Add-ons.`, runnable: false, tone: 'quiet' }
   }
   switch (info.status) {
     case 'running':

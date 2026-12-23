@@ -76,7 +76,7 @@ test('the settings app list: every app shows in one list, and status and reason 
   await expect(page.getByTestId('settings-apps-empty')).toHaveCount(0)
   const list = page.getByTestId('settings-external-apps')
   await expect(list).toContainText('alpha')
-  await expect(list).toContainText('Other apps')
+  await expect(list).toContainText('Other add-ons')
   const notes = page.getByTestId(`external-app-${pid}/notes`)
   await expect(notes).toHaveAttribute('data-status', 'running')
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
@@ -728,12 +728,12 @@ test.describe('pinned views', () => {
     await expect(pinned).toBeVisible()
   })
 
-  test('a user-folder app still listed (a linked machine on an older build, #1141) stands under Other apps, outside any project', async ({ page }) => {
+  test('a user-folder app still listed (a linked machine on an older build, #1141) stands under Other add-ons, outside any project', async ({ page }) => {
     await addProject(page, '/tmp/alpha')
     await expect(page.getByTestId('user-apps')).toHaveCount(0)
     await setApps(page, [app('timer', null, { name: 'Timer' })])
     const group = page.getByTestId('user-apps')
-    await expect(group).toContainText('Other apps')
+    await expect(group).toContainText('Other add-ons')
     await expect(group.getByRole('button', { name: /New app|Import/ })).toHaveCount(0)
     await group.getByTestId('app-row-_user/timer').click()
     const pinned = page.getByTestId('pinned-app-_user/timer')

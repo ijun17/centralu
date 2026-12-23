@@ -73,7 +73,7 @@ export function AssistantPage() {
     <SettingsPage
       testId="settings-assistant"
       title="Assistant"
-      lead="The one session that belongs to the app rather than a project."
+      lead="The one session that belongs to Centralu rather than a project."
     >
       {peek.error && !assistantId && (
         <LoadFailed what="the Assistant" error={peek.error} onRetry={() => void peek.reload()} testId="assistant-peek-failed" />

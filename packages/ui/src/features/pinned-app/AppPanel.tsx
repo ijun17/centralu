@@ -11,7 +11,7 @@ import { Button } from '../../components/Button.jsx'
 
 const FROM_WORDS: Record<Exclude<GridSpanSource, 'placement'>, string> = {
   setting: 'from Settings',
-  app: 'as the app recommends',
+  app: 'as the add-on recommends',
   default: 'one cell',
 }
 

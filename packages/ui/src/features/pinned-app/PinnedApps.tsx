@@ -65,7 +65,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   const release = useStore((s) => s.releasePinnedView)
   const close = useStore((s) => s.closeApp)
   const setToast = useStore((s) => s.setToast)
-  const scope = useStore((s) => (pv.projectId ? projectLabelOf(s.projects, pv.projectId) : 'Other apps'))
+  const scope = useStore((s) => (pv.projectId ? projectLabelOf(s.projects, pv.projectId) : 'Other add-ons'))
   const [runsOpen, setRunsOpen] = useState(false)
   const [secretsOpen, setSecretsOpen] = useState(false)
   const [versionsOpen, setVersionsOpen] = useState(false)

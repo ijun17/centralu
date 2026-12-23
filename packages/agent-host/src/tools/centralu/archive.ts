@@ -16,7 +16,7 @@ const WHAT = z.enum(['session', 'steps']).optional()
 export const ARCHIVE = [
   command('archive', {
     name: 'list_archive',
-    about: 'Lists the session archive: archived sessions, kept app runs, archived subagent steps, and sessions whose subagent steps could be archived.',
+    about: 'Lists the session archive: archived sessions, kept add-on runs, archived subagent steps, and sessions whose subagent steps could be archived.',
     args: z.object({}),
     run: (_a, ctx) => flowAnswer(ctx.archive.list()),
   }),
@@ -42,7 +42,7 @@ export const ARCHIVE = [
   }),
   command('archive', {
     name: 'delete_all_archived',
-    about: 'Deletes everything listed in the session archive for good, kept app runs included. The person approves a card naming what goes first.',
+    about: 'Deletes everything listed in the session archive for good, kept add-on runs included. The person approves a card naming what goes first.',
     asks: () => 'to empty the archive',
     args: z.object({}),
     run: (_a, ctx) => flowAnswer(ctx.archive.emptyArchive(ctx.sessionId, ctx.signal)),
@@ -82,17 +82,17 @@ const NOT_ARCHIVED: Record<string, string> = {
 }
 
 function failureText(f: EmptyFailure): string {
-  const what = f.what === 'runs' ? `The app runs${f.machine ? ` on ${shown(f.machine)}` : ''}` : f.what === 'session' ? shown(f.name) : `The subagent steps of ${shown(f.name)}`
+  const what = f.what === 'runs' ? `The add-on runs${f.machine ? ` on ${shown(f.machine)}` : ''}` : f.what === 'session' ? shown(f.name) : `The subagent steps of ${shown(f.name)}`
   return `${what}: ${withoutStop(f.error)}`
 }
 
 export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): string } = {
   noWindow: NO_WINDOW,
   listed: (trash, held) => {
-    const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'app run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
+    const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'add-on run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
     if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
     if (trash.sessions.length) out.push('Sessions (delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
-    if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
+    if (trash.runs.length) out.push('Kept add-on runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
     if (trash.steps.length) out.push('Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):', ...rows(trash.steps, stepsLine, ROWS))
     if (held?.sessions.length) {
       out.push(
@@ -118,10 +118,10 @@ export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): str
   deleted: ({ name, id }) => `Deleted ${shown(name)} [${id}] for good.`,
   alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` ${archivesUnreached(unreached.map((m) => shown(m.name)))} and was not looked at.` : ''}`,
   emptied: ({ sessions, runs, steps, gone, failed, left }) => {
-    const parts = [`Deleted for good: ${counted(sessions, 'session')}${runs ? `, ${counted(runs, 'app run')}` : ''}${steps ? `, the subagent steps of ${counted(steps, 'session')}` : ''}.`]
+    const parts = [`Deleted for good: ${counted(sessions, 'session')}${runs ? `, ${counted(runs, 'add-on run')}` : ''}${steps ? `, the subagent steps of ${counted(steps, 'session')}` : ''}.`]
     if (gone.length) parts.push(`Not what the card named when it was answered (deleted meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)
     if (failed.length) parts.push(`Stayed in the session archive: ${failed.map(failureText).join('; ')}`)
-    if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${counted(left.sessions.length, 'session')}, ${counted(left.runs.length, 'app run')} and subagent steps of ${counted(left.steps.length, 'session')}.`)
+    if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${counted(left.sessions.length, 'session')}, ${counted(left.runs.length, 'add-on run')} and subagent steps of ${counted(left.steps.length, 'session')}.`)
     return parts.join(' ')
   },
   denied: (notDone) => cardDenied(`nothing was ${notDone}`),

@@ -213,7 +213,7 @@ describe('an app turned off on this computer (#1938)', () => {
     expect(info(r, 'queue')).toMatchObject({ status: 'stopped', off: true })
     expect(info(r, 'queue')?.busy).toBeUndefined()
     const refused = await r.call(ref('queue'), 'pid', {}, caller)
-    expect(refused).toMatchObject({ status: 'rejected', error: "queue is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps)." })
+    expect(refused).toMatchObject({ status: 'rejected', error: "queue is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Add-ons)." })
     await pastIdle()
     expect(info(r, 'queue')?.status).toBe('stopped')
 

@@ -179,7 +179,7 @@ MCP server. A person uses it through its screen, and agents call the same tools.
   app tool that has a screen, the screen opens under that call's card in the conversation.
 - Which sessions get which apps: a project's sessions get that project's apps; the Assistant, and
   the sessions of a trusted project, reach other trusted projects' root apps through app find.
-- Settings → Apps lists every app with its status and, when something is wrong, why.`
+- Settings → Add-ons lists every app with its status and, when something is wrong, why.`
 }
 
 export function appGuide(seats: GuideSeats, places: AppPlaces): string {

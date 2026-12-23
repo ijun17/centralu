@@ -89,14 +89,14 @@ describe('the rule for reading status', () => {
   it('an app turned off on its computer (#1938) reads Off when that is what stops it, and cannot be opened', () => {
     expect(appStatus(info('a', { status: 'stopped', off: true }))).toEqual({
       label: 'Off',
-      reason: 'It is turned off on this computer, so it does not start here. Turn it on in Settings → Apps.',
+      reason: 'It is turned off on this computer, so it does not start here. Turn it on in Settings → Add-ons.',
       runnable: false,
       tone: 'quiet',
     })
     const remote = info('board', { projectId: 'm1.p1', machine: 'm1', status: 'stopped', off: true })
     expect(buildCatalog([remote], { m1: { name: 'Studio' } }).external[0]?.status).toMatchObject({
       label: 'Off',
-      reason: 'It is turned off on Studio, so it does not start there. Turn it on in Settings → Apps.',
+      reason: 'It is turned off on Studio, so it does not start there. Turn it on in Settings → Add-ons.',
       runnable: false,
     })
     expect(appStatus(info('a', { status: 'stopped', off: false }))).toMatchObject({ label: 'Stopped', runnable: true })

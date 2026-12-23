@@ -20,12 +20,12 @@ export function AppsPage() {
   return (
     <SettingsPage
       testId="settings-apps"
-      title="Apps"
-      lead="Apps found in your projects and your own apps folder, and how each one is doing."
+      title="Add-ons"
+      lead="Add-ons found in your projects and your own add-ons folder, and how each one is doing."
     >
       {catalog.external.length === 0 && (
         <SettingsCard>
-          <SettingsEmpty testId="settings-apps-empty">No apps yet.</SettingsEmpty>
+          <SettingsEmpty testId="settings-apps-empty">No add-ons yet.</SettingsEmpty>
         </SettingsCard>
       )}
       {catalog.external.length > 0 && (
@@ -40,7 +40,7 @@ export function AppsPage() {
             </SettingsGroup>
           ))}
           {catalog.user.length > 0 && (
-            <SettingsGroup title="Other apps">
+            <SettingsGroup title="Other add-ons">
               <ul className="divide-y divide-line">
                 {catalog.user.map((a) => (
                   <ExternalAppRow key={a.key} app={a} />
@@ -60,7 +60,7 @@ export function AppsPage() {
 function MachineAppsGroup({ machine, apps }: { machine: string; apps: ExternalCatalogApp[] }) {
   const name = useMachineName(machine)
   return (
-    <SettingsGroup testId={`settings-machine-apps-${machine}`} title={`${name}’s apps`}>
+    <SettingsGroup testId={`settings-machine-apps-${machine}`} title={`${name}’s add-ons`}>
       <ul className="divide-y divide-line">
         {apps.map((a) => (
           <ExternalAppRow key={a.key} app={a} />
@@ -130,7 +130,7 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
           <InlineConfirm
             text={
               machineName
-                ? `Remove ${app.title} from ${machineName}? Its folder is set aside there, not deleted, and agents there lose its tools. Its run records stay. Apps on this computer are not touched.`
+                ? `Remove ${app.title} from ${machineName}? Its folder is set aside there, not deleted, and agents there lose its tools. Its run records stay. Add-ons on this computer are not touched.`
                 : `Remove ${app.title}? Its folder is set aside, not deleted, and agents lose its tools. Its run records stay.`
             }
             yesLabel="Remove"
@@ -165,7 +165,7 @@ function GridSpanLine({ app }: { app: ExternalCatalogApp }) {
       <SpanButton
         value={current.span}
         chosen={current.from === 'setting'}
-        fallback={{ span: fallback.span, label: fallback.from === 'app' ? 'as the app recommends' : 'one cell' }}
+        fallback={{ span: fallback.span, label: fallback.from === 'app' ? 'as the add-on recommends' : 'one cell' }}
         onPick={(span) => setAppSpan(app.projectId, app.appId, span, app.info.machine)}
         testId="external-app-span"
         title="Panel size in grid cells"

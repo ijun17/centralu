@@ -137,7 +137,7 @@ export function sidebarGroupTests(): void {
         const appSessionMark = await markX(page, `app-session-row-${APP_SESSION}`)
         const appKidMark = await markX(page, `app-session-row-${APP_KID}`)
         const userAppIcon = await left(page.getByTestId('app-row-_user/tool').locator('> span').first())
-        const userAppTitle = await left(page.getByText('Other apps', { exact: true }))
+        const userAppTitle = await left(page.getByText('Other add-ons', { exact: true }))
 
         expect(plainMark - name).toBeCloseTo(16, 0)
         expect(kidMark - parentMark).toBeCloseTo(16, 0)

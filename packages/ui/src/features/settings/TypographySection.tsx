@@ -20,7 +20,7 @@ export function TypographySection() {
       title="Text"
       hint={
         <>
-          The app’s own fonts stay behind the one you pick, so a font that is not installed, or one without Korean, falls
+          Centralu’s own fonts stay behind the one you pick, so a font that is not installed, or one without Korean, falls
           back to them.
           <More>Line height applies to replies and code blocks; the code viewer and diffs keep their fixed rows.</More>
         </>
@@ -63,7 +63,7 @@ function TextSize({ value, onPick }: { value: number; onPick: (size: number) => 
   return (
     <SettingsRow
       label="Text size"
-      hint="For the whole app, applied at once."
+      hint="For all of Centralu, applied at once."
       control={
         <Segmented
           label="Text size"
