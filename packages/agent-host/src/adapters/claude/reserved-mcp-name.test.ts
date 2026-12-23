@@ -3,6 +3,7 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../contract.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const captured = vi.hoisted(() => ({ options: null as Record<string, unknown> | null }))
 
@@ -38,7 +39,7 @@ beforeEach(() => {
   vi.stubEnv('CC_DATA_DIR', dataDir)
   captured.options = null
   store = new Store()
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter()]])
+  const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter(CLAUDE_CLI)]])
   seen = []
   mgr = testHost(store, adapters, (e: NormalizedEvent) => seen.push(e))
 })
@@ -128,7 +129,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
   })
 
   it("a session that was not given Centralu's server asks about a tool named like one of ours", async () => {
-    await new ClaudeAdapter().createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'ask' }, (e) => seen.push(e))
+    await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'ask' }, (e) => seen.push(e))
     expect(servers()).not.toHaveProperty('centralu')
     expect(await decide('mcp__centralu__sessions')).toBe('asked-the-human')
   })

@@ -1,10 +1,12 @@
 import { loadRecording, newestVersion, recordedFolders } from '../frames/replay.test-helpers.js'
-import { ClaudeAdapter } from './index.js'
+import { ClaudeAdapter, type ClaudeAdapterOptions } from './index.js'
 import type { ClaudeMessage } from './json.js'
 
 export const CLAUDE_RECORDINGS = `${import.meta.dirname}/recordings`
 
-export const replayedClaudeAdapter = (): ClaudeAdapter => new ClaudeAdapter({ platform: 'linux', executable: () => '/usr/local/bin/claude' })
+export const CLAUDE_CLI = { platform: 'linux', executable: () => '/usr/local/bin/claude' } satisfies ClaudeAdapterOptions
+
+export const replayedClaudeAdapter = (): ClaudeAdapter => new ClaudeAdapter(CLAUDE_CLI)
 
 export const CLAUDE_REPLAY_SESSION = { noSettingFiles: true, model: 'haiku' } as const
 

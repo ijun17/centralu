@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const state = vi.hoisted(() => ({ options: [] as Record<string, unknown>[], enabled: {} as Record<string, unknown>, resolved: [] as unknown[] }))
 
@@ -110,7 +111,7 @@ describe('a Claude session without code intelligence', () => {
     layout()
     vi.stubEnv('CLAUDE_CONFIG_DIR', config)
     state.enabled = { 'pyright-lsp@official': true, 'frontend-design@official': true }
-    await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', noCodeIntelligence: true }, () => {})
+    await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', noCodeIntelligence: true }, () => {})
     expect(state.options.at(-1)!.settings).toEqual({
       crossSessionInbound: 'refuse',
       enabledPlugins: { 'typescript-lsp@claude-plugins-official': false, 'pyright-lsp@official': false },
@@ -120,12 +121,12 @@ describe('a Claude session without code intelligence', () => {
 
   it('a session that keeps code intelligence turns no plugin off, so the person\'s plugins load as configured', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', config)
-    await new ClaudeAdapter().createSession({ sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     expect(state.options.at(-1)!.settings).toEqual({ crossSessionInbound: 'refuse' })
   })
 
   it('a kept process started with it is told apart from one started without it, and older fingerprints read the same', () => {
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const base = { cwd: '/p', permissionPreset: 'ask' as const, projectTrusted: true }
     expect(adapter.launchSettingsFingerprint({ ...base, noCodeIntelligence: true })).not.toBe(adapter.launchSettingsFingerprint(base))
     expect(adapter.launchSettingsFingerprint(base)).toBe(JSON.stringify({ v: 2, cwd: '/p', permission: 'ask', trusted: true, noSettings: false }))

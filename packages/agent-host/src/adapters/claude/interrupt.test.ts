@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInTurn, STOP_NOT_CONFIRMED_LABEL, transition, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import type { CanUseTool, QueryOptions } from './claude-sdk-fake.test-helpers.js'
-import { recordedWhere } from './recorded.test-helpers.js'
+import { CLAUDE_CLI, recordedWhere } from './recorded.test-helpers.js'
 
 const cli = vi.hoisted(() => {
   const inbox: unknown[] = []
@@ -70,7 +70,7 @@ const stateOf = (events: NormalizedEvent[]): SessionState => {
 
 async function session(options: ConstructorParameters<typeof ClaudeAdapter>[0] = {}) {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter(options).createSession(
+  const handle = await new ClaudeAdapter({ ...CLAUDE_CLI, ...options }).createSession(
     { sessionId: 's1', cwd: '/tmp', permissionPreset: 'auto' },
     (e) => events.push(e),
   )
@@ -338,7 +338,7 @@ describe('every turn ends (#1829)', () => {
     it(name, async () => {
       cli.written.length = 0
       const events: NormalizedEvent[] = []
-      const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+      const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
       for (const [what, act, turnOpen] of steps) {
         act(handle)
         await tick()

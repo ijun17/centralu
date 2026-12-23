@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type CanUseTool } from './claude-sdk-fake.test-helpers.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const sdk = vi.hoisted(() => ({ canUseTool: null as CanUseTool | null }))
 
@@ -17,7 +18,7 @@ const EDIT = { file_path: '/x/a.ts', old_string: 'a', new_string: 'b' }
 
 async function session() {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
   const asks = () => events.filter((e) => e.type === 'approval_request')
   const answer = async (name: string, input: Record<string, unknown>) => {
     const r = await answerOrCard(() => sdk.canUseTool!(name, input), () => asks().length)

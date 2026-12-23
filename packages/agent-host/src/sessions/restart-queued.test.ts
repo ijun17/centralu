@@ -50,6 +50,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
 
 const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { offlineClaude } = await import('../adapters/claude/claude-cli-fake.test-helpers.js')
+const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { Store } = await import('../dev-services/store.js')
 const { testHost } = await import('../test-host.js')
 const { addressOf, wireHostMail } = await import('./host-mail.test-helpers.js')
@@ -76,7 +77,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     cli.receipts = true
     store = new Store()
     events = []
-    const adapter = offlineClaude(new ClaudeAdapter({ platform: 'linux', executable: () => null }))
+    const adapter = offlineClaude(new ClaudeAdapter(CLAUDE_CLI))
     host = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
     mail = wireHostMail(host, store)
     versions = new AgentVersionService({

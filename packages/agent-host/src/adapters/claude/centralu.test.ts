@@ -8,7 +8,7 @@ import { drive, type Scenario } from '../frames/scenarios.test-helpers.js'
 import { centraluInputId } from '../input-receipts.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from './centralu-scenarios.test-helpers.js'
 import { ClaudeAdapter } from './index.js'
-import { CLAUDE_RECORDINGS, recordedVersion } from './recorded.test-helpers.js'
+import { CLAUDE_CLI, CLAUDE_RECORDINGS, recordedVersion } from './recorded.test-helpers.js'
 
 async function replay(name: string) {
   const handed: Handed[] = []
@@ -31,7 +31,7 @@ async function replay(name: string) {
   const { spawn: replayed, state, peers } = replaySpawner(recording, claudeCodec(cwd, recording, {}, true))
   const started: AgentSpawnSpec[] = []
   const spawn = (s: AgentSpawnSpec) => (started.push(s), replayed(s))
-  const events: NormalizedEvent[] = await drive(new ClaudeAdapter({ platform: 'linux', executable: () => '/usr/local/bin/claude' }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
+  const events: NormalizedEvent[] = await drive(new ClaudeAdapter(CLAUDE_CLI), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
     session: { model: 'haiku', spawn, centraluTools: notingCentraluTools(handed) },
     replay: state,

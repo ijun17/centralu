@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { eventually } from '../../../../../tooling/test-timing.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const cli = vi.hoisted(() => ({ results: 0, release: null as null | (() => void) }))
 
@@ -30,7 +31,7 @@ const { ClaudeAdapter } = await import('./index.js')
 
 async function reading(opts: Record<string, unknown>): Promise<Extract<NormalizedEvent, { type: 'context_update' }> | undefined> {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
   await eventually(() => cli.release !== null)
   cli.release?.()
   cli.release = null

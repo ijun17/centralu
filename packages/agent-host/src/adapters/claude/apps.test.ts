@@ -6,6 +6,7 @@ import type { AppSessionKey } from '../../apps/port.js'
 import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 type Sent = { jsonrpc: '2.0'; id?: number; method?: string; result?: Record<string, unknown>; error?: unknown }
 
@@ -57,7 +58,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
     { apps: { live: () => hub.liveFor(key.id), find: async () => ({ ok: true, apps: [] }), reach: async () => ({ ok: false, error: 'nothing to attach' }) } },
     { sessionId: key.id },
   )
-  handle = await new ClaudeAdapter().createSession(
+  handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)

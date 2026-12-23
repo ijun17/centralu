@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess } from '../contract.js'
 import { fakeAgentCli, goneWithin, helperPid, killLeftovers } from '../fake-agent-cli.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 const sdk = vi.hoisted(() => {
@@ -33,7 +34,7 @@ afterEach(() => killLeftovers(started))
 
 async function session() {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter({ platform: process.platform, executable: () => null, startGapMs: 0 }).createSession(
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
     { sessionId: 's1', cwd: process.cwd(), permissionPreset: 'ask' },
     (e) => events.push(e),
   )

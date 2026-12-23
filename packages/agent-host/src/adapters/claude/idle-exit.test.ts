@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const wire = vi.hoisted(() => ({
   say: (_m: Record<string, unknown>) => {},
@@ -52,7 +53,7 @@ const init = { type: 'system', subtype: 'init', session_id: 'conv-1', claude_cod
 const result = { type: 'result', subtype: 'success', is_error: false, result: 'done', user_message_uuids: [] }
 
 async function session(events: NormalizedEvent[]) {
-  return new ClaudeAdapter().createSession({ sessionId: 'i1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+  return new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'i1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
 }
 
 async function idleAfterTurn(events: NormalizedEvent[]) {
