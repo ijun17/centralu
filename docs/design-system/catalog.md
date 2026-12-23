@@ -268,7 +268,7 @@ Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A c
 
 `packages/ui/src/components/Popover.tsx`
 
-A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
+A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -277,8 +277,9 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `anchor` |  |  | The element it hangs off, or the point of a right-click; a null anchor while it closes keeps it in place |
 | `trigger` |  |  | The button that opens it, when it is not the anchor itself: a press on it is not outside, and Escape gives it the keyboard back |
 | `onClose` |  |  | Escape, a press outside, the window losing focus, or a window opening over the screen |
+| `closeOnBlur` | true, into-frame |  | `into-frame` for one whose work goes on in the browser: it stays when the window loses focus, and a press in a report or an app still closes it |
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
-| `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role |
+| `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes |
 | `className` |  |  | Its width only |
 
 Do:

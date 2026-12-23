@@ -31,7 +31,7 @@ export function Donut({
   entering?: boolean
   leaving?: boolean
   active: boolean
-  onClick: () => void
+  onClick: (donut: HTMLElement) => void
 }) {
   const meta = useToolMeta(tool)
   const machineName = useMachineName(machine)
@@ -97,7 +97,7 @@ export function Donut({
     >
       <button
         type="button"
-        onClick={onClick}
+        onClick={(e) => onClick(e.currentTarget)}
         aria-label={
           signedOut
             ? `${label} not signed in`

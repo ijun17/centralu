@@ -1,6 +1,7 @@
-import { useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { elementOf, useAnchoredPlacement, type Anchor } from './anchored.js'
+import { useFocusReturn } from './focusReturn.js'
 import { usePresence } from './presence.js'
 import { useDismiss } from './useDismiss.js'
 
@@ -31,10 +32,11 @@ export function PopoverSurface({ side = 'below', leaving = false, className = ''
     <div
       ref={surfaceRef}
       role={role}
+      tabIndex={role === 'dialog' ? -1 : undefined}
       aria-label={label}
       data-testid={testId}
       onKeyDown={onKeyDown}
-      className={`${className} overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 ${shadow} ${leaving ? `${leave} pointer-events-none` : enter}`}
+      className={`${className} overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 outline-none ${shadow} ${leaving ? `${leave} pointer-events-none` : enter}`}
       style={style}
     >
       {children}
@@ -49,6 +51,7 @@ type PopoverProps = Omit<SurfaceProps, 'side' | 'leaving'> & {
   trigger?: HTMLElement | null
   side?: PopoverSide
   align?: 'left' | 'right'
+  closeOnBlur?: boolean | 'into-frame'
 }
 
 export function Popover(props: PopoverProps) {
@@ -56,13 +59,19 @@ export function Popover(props: PopoverProps) {
   return shown ? <Placed {...props} leaving={leaving} /> : null
 }
 
-function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left', leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
+function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left', closeOnBlur, leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
   const own = useRef<HTMLDivElement>(null)
   const ref = surfaceRef ?? own
   const place = useAnchoredPlacement(anchor, ref, true, { align, side })
   const anchored = elementOf(anchor)
   const opener = trigger ?? anchored
-  useDismiss({ open, onClose, refs: [ref, { current: anchored }, { current: opener }], returnFocusTo: opener })
+  useDismiss({ open, onClose, refs: [ref, { current: anchored }, { current: opener }], returnFocusTo: opener, closeOnBlur })
+  const takesFocus = open && surface.role === 'dialog'
+  const placed = place !== null
+  useFocusReturn(takesFocus, ref, opener)
+  useEffect(() => {
+    if (takesFocus && placed) ref.current?.focus({ preventScroll: true })
+  }, [takesFocus, placed, ref, trigger])
   return createPortal(
     <PopoverSurface
       {...surface}

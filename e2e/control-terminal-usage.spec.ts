@@ -372,8 +372,10 @@ test('Pressing Enter on /usage opens the usage screen instead of sending it — 
   await expect(page.getByTestId('usage-drop')).toBeVisible()
   expect(await page.evaluate(userCount, id)).toBe(before)
   await expect(page.getByTestId('prompt-input')).toHaveValue('')
+  await expect(page.getByTestId('usage-drop')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('usage-drop')).toBeHidden()
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
 
   await page.getByTestId('prompt-input').fill('/usage summarize last week')
   await page.getByTestId('prompt-input').press('Enter')

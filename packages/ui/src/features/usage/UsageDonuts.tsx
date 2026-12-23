@@ -10,7 +10,7 @@ import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { EMPTY, HERE, useUsageGroups, type Group } from './useUsageGroups.js'
 import { Donut, useDonutPresence } from './Donut.jsx'
 
-type Open = { machine: string | null; tool: ToolName }
+type Open = { machine: string | null; tool: ToolName; donut?: HTMLElement }
 
 export function UsageDonuts() {
   const usageOpen = useStore((s) => s.usageOpen)
@@ -94,7 +94,7 @@ export function UsageDonuts() {
           entering={d.entering}
           leaving={d.leaving}
           active={isOpen(null, d.tool)}
-          onClick={() => show(isOpen(null, d.tool) ? null : { machine: null, tool: d.tool })}
+          onClick={(donut) => show(isOpen(null, d.tool) ? null : { machine: null, tool: d.tool, donut })}
         />
       ))}
       {machineIds.map((id) => (
@@ -106,6 +106,8 @@ export function UsageDonuts() {
           open={open !== null}
           onClose={() => show(null)}
           anchor={donutsRef}
+          trigger={drop.donut}
+          closeOnBlur="into-frame"
           align="right"
           role="dialog"
           label={openMachineName ? `${openMeta.label} usage on ${openMachineName}` : `${openMeta.label} usage`}
@@ -177,7 +179,7 @@ function MachineGroup({
           entering={d.entering}
           leaving={d.leaving}
           active={isOpen(machineId, d.tool)}
-          onClick={() => show(isOpen(machineId, d.tool) ? null : { machine: machineId, tool: d.tool })}
+          onClick={(donut) => show(isOpen(machineId, d.tool) ? null : { machine: machineId, tool: d.tool, donut })}
         />
       ))}
     </span>

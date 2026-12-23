@@ -40,6 +40,21 @@ async function declareTools(page: Page): Promise<void> {
   })
 }
 
+async function signedOutDonuts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const m = (window as unknown as MockWindow).__mock
+    const claude = m.detected.find((t: any) => t.name === 'claude')
+    m.detected = [
+      { ...claude, loggedIn: false },
+      { ...claude, name: 'antigravity', label: 'Antigravity', mark: 'A', loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } },
+    ]
+    m.setConnectionState('disconnected')
+  })
+  await declareTools(page)
+  await expect(page.getByTestId('connection')).toBeVisible()
+  await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
+}
+
 async function told(page: Page, setup: Setup, tool = 'antigravity'): Promise<void> {
   await page.evaluate(([t, s]) => (window as unknown as MockWindow).__mock.emit({ type: 'tool_setup', tool: t, setup: s }), [tool, setup] as const)
 }
@@ -440,18 +455,7 @@ export function toolSetupTests(): void {
     })
 
     test('its tooltip says it is not signed in; Antigravity\'s panel signs in, Claude Code\'s says how from a terminal', async ({ page }) => {
-      await page.evaluate(() => {
-        const m = (window as unknown as MockWindow).__mock
-        const claude = m.detected.find((t: any) => t.name === 'claude')
-        m.detected = [
-          { ...claude, loggedIn: false },
-          { ...claude, name: 'antigravity', label: 'Antigravity', mark: 'A', loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } },
-        ]
-        m.setConnectionState('disconnected')
-      })
-      await declareTools(page)
-      await expect(page.getByTestId('connection')).toBeVisible()
-      await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
+      await signedOutDonuts(page)
       const agy = page.getByTestId('usage-donut-antigravity')
       await agy.hover()
       await expect(page.getByTestId('usage-donut-tip-antigravity')).toContainText('Not signed in')
@@ -469,6 +473,46 @@ export function toolSetupTests(): void {
       await told(page, centralu('ready'))
       await expect(agy).not.toHaveAttribute('data-signed-out', 'true')
       await expect(page.getByTestId('usage-signed-out')).toHaveCount(0)
+    })
+
+    test("a sign-in started from the donut stays in view while the browser is in front: the wait, Stop, then why it failed (#2953)", async ({ page }) => {
+      await signedOutDonuts(page)
+      await page.getByTestId('usage-donut-antigravity').click()
+      await page.getByTestId('usage-signed-out-line-sign-in').click()
+      await expect(page.getByTestId('usage-signed-out-line')).toContainText('Waiting for the browser…')
+
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      expect(await page.evaluate(() => (window as unknown as MockWindow).__store.getState().usageOpen)).toBe(true)
+      await expect(page.getByTestId('usage-signed-out-line-stop-sign-in')).toBeVisible()
+      await told(page, centralu('signed_out', { failure: { reason: 'timed_out', message: 'Sign-in timed out' } }))
+      await expect(page.getByTestId('usage-signed-out-line')).toContainText('Sign-in timed out.')
+    })
+
+    test('the keyboard goes from a donut into its panel, and Escape brings it back to that donut (#2953)', async ({ page }) => {
+      await signedOutDonuts(page)
+      const agy = page.getByTestId('usage-donut-antigravity')
+      await agy.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('usage-drop')).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(page.getByTestId('usage-signed-out-line-sign-in')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('usage-drop')).toHaveCount(0)
+      await expect(agy).toBeFocused()
+    })
+
+    test('a click on a donut opens its panel with no focus ring, a click on another switches at once, and Escape goes to the one pressed last (#2953)', async ({ page }) => {
+      await signedOutDonuts(page)
+      const drop = page.getByTestId('usage-drop')
+      await page.getByTestId('usage-donut-claude').click()
+      await expect(drop).toBeFocused()
+      await expect(drop).toHaveCSS('outline-style', 'none')
+      await page.getByTestId('usage-donut-antigravity').click()
+      await expect(page.getByTestId('usage-drop-title')).toHaveText('Antigravity')
+      await expect(drop).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(drop).toHaveCount(0)
+      await expect(page.getByTestId('usage-donut-antigravity')).toBeFocused()
     })
 
     test('a donut comes and goes with a fade, not a cut', async ({ page }) => {

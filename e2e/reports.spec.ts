@@ -148,6 +148,15 @@ test('a report deleted outside leaves the full view for the grid', async ({ page
   await expect(page.getByTestId('report-empty')).toBeVisible()
 })
 
+test('a press in a report closes the usage panel, as a press anywhere else outside it does (#2953)', async ({ page }) => {
+  await start(page, [{ id: '2026-12-15-costs', title: 'Costs', ago: HOUR }])
+  await page.getByTestId('report-card').getByRole('button', { name: /Costs/ }).click()
+  await page.getByTestId('usage-donut-claude').click()
+  await expect(page.getByTestId('usage-drop')).toBeVisible()
+  await page.frameLocator('[data-testid="report-frame"]').locator('h1').click()
+  await expect(page.getByTestId('usage-drop')).toHaveCount(0)
+})
+
 test('a link the report posts asks before it opens, keeps the first link asked, and drops one that is not web or mail', async ({ page }) => {
   const post = (href: string) => `parent.postMessage({ centraluReport: { kind: 'link', href: '${href}' } }, '*')`
   const html = `<title>Links</title><button id="bad" onclick="${post('file:///etc/passwd')}">bad</button><button id="go" onclick="${post('https://example.com/a')};${post('https://example.com/swapped')}">go</button>`

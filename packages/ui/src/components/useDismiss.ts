@@ -15,7 +15,7 @@ export function useDismiss({
   onClose: () => void
   refs?: readonly RefObject<Element | null>[]
   returnFocusTo?: RefObject<HTMLElement | null> | HTMLElement | null
-  closeOnBlur?: boolean
+  closeOnBlur?: boolean | 'into-frame'
   closeOverWindow?: boolean
 }): void {
   const latest = useRef({ onClose, refs, returnFocusTo })
@@ -38,7 +38,9 @@ export function useDismiss({
       const to = back && 'current' in back ? back.current : back
       if (mine) to?.focus()
     }
-    const onBlur = () => latest.current.onClose()
+    const onBlur = () => {
+      if (closeOnBlur === true || document.activeElement instanceof HTMLIFrameElement) latest.current.onClose()
+    }
     const stopWatchingWindows = closeOverWindow
       ? useStore.subscribe((now, before) => {
           if (coveringLayerOpened(before, now)) latest.current.onClose()
