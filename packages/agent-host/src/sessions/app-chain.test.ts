@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RpcMethods, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 let w: BrokerWorld
 
 beforeEach(async () => {
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS })
 })
 
 afterEach(async () => {

@@ -1,22 +1,22 @@
 import { HubMethods, LinkedApproveResult, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
-import { insideProjectRefusal, type ExternalApps } from '../runtime/runtime.js'
+import { insideProjectRefusal, type Miniapps } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
 import { sessionAddress } from '../../kernel/address.js'
 import type { Mailbox } from '../../mail/port.js'
 import { startingHub } from '../../links/starting-hub.js'
-import { LinkedAppCalls } from './linked-miniapp-calls.js'
+import { LinkedMiniappCalls } from './linked-miniapp-calls.js'
 import { readCall, type ReverseCallTable } from '../../links/reverse-calls.js'
-import type { AppsPeers, LinkedApps, TellSession } from './linked-miniapps.js'
+import type { MiniappsPeers, LinkedMiniapps, TellSession } from './linked-miniapps.js'
 import type { LinkedHubs } from '../../links/linked-hubs.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 import type { LinkedApprove } from '../reach/session-miniapps.js'
 
 type Machine = { id: string; name: string; reachable: boolean; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> }
 type Machines = { get(id: string): Machine | undefined; all(): Machine[] }
-type Runtime = Pick<ExternalApps, 'list' | 'knownTools' | 'tools' | 'call' | 'runs'>
+type Runtime = Pick<Miniapps, 'list' | 'knownTools' | 'tools' | 'call' | 'runs'>
 
-export function hubAppCalls(rt: Runtime, o: { selfName: () => string; parentProject: (qualifiedSessionId: string) => string | null; projectName: (id: string) => string }): LinkedAppCalls {
-  return new LinkedAppCalls({
+export function hubMiniappCalls(rt: Runtime, o: { selfName: () => string; parentProject: (qualifiedSessionId: string) => string | null; projectName: (id: string) => string }): LinkedMiniappCalls {
+  return new LinkedMiniappCalls({
     rt,
     reach: (from, session, app) => app.projectId !== null && o.parentProject(qualify(from.id, session)) === app.projectId,
     refusal: (from, session) =>
@@ -26,8 +26,8 @@ export function hubAppCalls(rt: Runtime, o: { selfName: () => string; parentProj
   })
 }
 
-export function machineAppCalls(rt: Runtime, o: { projectName: (id: string) => string }): LinkedAppCalls {
-  return new LinkedAppCalls({
+export function machineMiniappCalls(rt: Runtime, o: { projectName: (id: string) => string }): LinkedMiniappCalls {
+  return new LinkedMiniappCalls({
     rt,
     reach: (_from, _session, app) => mayCall(app, null),
     refusal: () => null,
@@ -36,7 +36,7 @@ export function machineAppCalls(rt: Runtime, o: { projectName: (id: string) => s
   })
 }
 
-export function appsPeers(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 'appsPeer'>; settings?: { appSetting(key: string): string | null } }): AppsPeers {
+export function miniappsPeers(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 'appsPeer'>; settings?: { appSetting(key: string): string | null } }): MiniappsPeers {
   return {
     machines: () =>
       (o.machines?.all() ?? []).map((m) => ({
@@ -79,8 +79,8 @@ export function linkedApprovals(o: { machines?: Machines; hubs?: Pick<LinkedHubs
 
 const APPROVE_MARGIN_MS = 15_000
 
-export function appsBackOn(
-  linked: Pick<LinkedApps, 'back'>,
+export function miniappsBackOn(
+  linked: Pick<LinkedMiniapps, 'back'>,
   o: { hubs?: Pick<LinkedHubs, 'onMailOffer'>; answered?: (machineId: string) => void },
 ): (machineId: string) => void {
   o.hubs?.onMailOffer((hubId) => linked.back(hubId))
@@ -90,12 +90,12 @@ export function appsBackOn(
   }
 }
 
-export function appsBackNotice(service: Pick<Mailbox, 'notice'>, hostId: string): TellSession {
+export function miniappsBackNotice(service: Pick<Mailbox, 'notice'>, hostId: string): TellSession {
   return (sessionId, body, dedupeKey) => void service.notice(sessionAddress(hostId, sessionId), { body, facts: {}, dedupeKey })
 }
 
-export function appsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, apps: {
-  calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>
+export function miniappsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, apps: {
+  calls: Pick<LinkedMiniappCalls, 'list' | 'call' | 'cancel'>
   notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
   approve(machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
 }): void {

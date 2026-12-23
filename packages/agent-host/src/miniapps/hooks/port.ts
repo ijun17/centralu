@@ -1,9 +1,9 @@
-import type { ExternalApps } from '../port.js'
+import type { Miniapps } from '../port.js'
 import type { MiniappHookPort } from '../../sessions/port.js'
 import type { UsedIn } from '../used-in/port.js'
 
 export type HooksDeps = {
-  readonly miniapps: Pick<ExternalApps, 'hooksAt' | 'call'>
+  readonly miniapps: Pick<Miniapps, 'hooksAt' | 'call'>
   readonly usedIn: Pick<UsedIn, 'isOnFor'>
 }
 

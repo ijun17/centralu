@@ -150,11 +150,22 @@ export function rowsPastMain(base: string, doc: string): string[] {
   return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 
+export function underTodaysIds(doc: string, modulesThen: string, map: ModuleMap): string {
+  const now = new Map(
+    [...modulesThen.matchAll(/\{ id: '([^']+)'.*? home: '([^']+)'/g)].flatMap(([, id, home]) => {
+      const same = map.modules.find((m) => m.home === home)
+      return id && same && !map.byId.has(id) ? [[id, same.id] as const] : []
+    }),
+  )
+  return doc.replace(/(?<=\| )[\w/-]+(?=(?: port)? \|)/g, (id) => now.get(id) ?? id)
+}
+
 export function mainDoc(root = ROOT, ref = 'origin/main'): string | null {
   const base = baseCommit(root, ref)
   if (base === null) return null
+  const at = (path: string) => execFileSync('git', ['show', `${base}:${path}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   try {
-    return execFileSync('git', ['show', `${base}:${DOC}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    return underTodaysIds(at(DOC), at('tooling/modules.js'), MAP)
   } catch {
     return null
   }

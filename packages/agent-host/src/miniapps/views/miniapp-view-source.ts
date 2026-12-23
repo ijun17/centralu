@@ -1,7 +1,7 @@
-import type { ExternalApps } from '../runtime/runtime.js'
+import type { Miniapps } from '../runtime/runtime.js'
 import type { ViewSource } from './view-host.js'
 
-export function runtimeViewSource(apps: ExternalApps): ViewSource {
+export function runtimeViewSource(apps: Miniapps): ViewSource {
   return {
     readResource: (app, uri) => apps.readResource(app, uri),
     originMode: (app) => apps.viewOrigin(app),

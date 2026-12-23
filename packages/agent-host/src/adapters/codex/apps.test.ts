@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import * as kit from '../../miniapps/runtime/test-helpers.js'
-import { SessionAppsHub } from '../../miniapps/miniapps.test-helpers.js'
-import type { AppSessionKey } from '../../miniapps/port.js'
+import { SessionMiniappsHub } from '../../miniapps/miniapps.test-helpers.js'
+import type { MiniappSessionKey } from '../../miniapps/port.js'
 import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
@@ -51,15 +51,15 @@ vi.mock('./client.js', () => ({
 const { CodexAdapter } = await import('./index.js')
 
 let w: AttachWorld
-let hub: SessionAppsHub
+let hub: SessionMiniappsHub
 let handle: SessionHandle | null = null
 let events: NormalizedEvent[] = []
 
 const BRIDGE = { url: 'ws://127.0.0.1:5999', token: 'tok-bridge' }
-const WORKER: AppSessionKey = { id: 'codex-s1', kind: 'worker', projectId: 'p1' }
-const ORCH: AppSessionKey = { id: 'codex-o1', kind: 'orchestrator', projectId: null }
+const WORKER: MiniappSessionKey = { id: 'codex-s1', kind: 'worker', projectId: 'p1' }
+const ORCH: MiniappSessionKey = { id: 'codex-o1', kind: 'orchestrator', projectId: null }
 
-async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) {
+async function start(key: MiniappSessionKey, over: Partial<CreateSessionOpts> = {}) {
   state.instances.length = 0
   events = []
   handle = await new CodexAdapter({ git: NO_GIT }).createSession(
@@ -80,7 +80,7 @@ beforeEach(() => {
   w.plant('p2', 'other')
   w.plant('itself', 'helper')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {
@@ -178,7 +178,7 @@ describe('the in-conversation screen card id — Codex', () => {
   it('a card that has already ended does not get matched, and a call to another server, an app the session lacks, or another thread is not recorded', async () => {
     const ids: Promise<string | null>[] = []
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 150 })
+    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 150 })
     hub.onCall((c) => ids.push(c.callId))
     const c = await start(WORKER)
     c.note({ method: 'item/started', params: mcpItem('call_denied', 'centralu', poke(8)) })

@@ -1,83 +1,83 @@
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo, type HookPoint } from '@cc/protocol'
+import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type MiniappInfo, type HookPoint } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
-import type { AppProcess } from '../process/miniapp-process.js'
+import type { MiniappProcess } from '../process/miniapp-process.js'
 import { BrokerDesk, type BrokerHost } from '../broker/desk.js'
-import type { AppCheckReport } from './check.js'
-import { AppCalls, type AppCallOptions, type ApproveCall } from './miniapp-calls.js'
-import { checkApp } from './miniapp-check.js'
-import { installRootApp, type FoldersHost, type MakeProject, type ServerAppSpec } from './miniapp-folders.js'
-import { AppLifecycle } from './miniapp-lifecycle.js'
+import type { MiniappCheckReport } from './check.js'
+import { MiniappCalls, type MiniappCallOptions, type ApproveCall } from './miniapp-calls.js'
+import { checkMiniapp } from './miniapp-check.js'
+import { installRootMiniapp, type FoldersHost, type MakeProject, type ServerMiniappSpec } from './miniapp-folders.js'
+import { MiniappLifecycle } from './miniapp-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
-import { AppUnavailableError } from '../rules/unavailable.js'
+import { MiniappUnavailableError } from '../rules/unavailable.js'
 import type { HeldErrorBundle, NewError } from './errors.js'
 import { folderFingerprint } from '../found/fingerprint.js'
 import { scanProject } from '../found/discovery.js'
-import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type AppRunListed } from './runs.js'
+import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type MiniappRunListed } from './runs.js'
 import { SecretStore } from '../process/secrets.js'
-import { AppStartEnv } from './miniapp-start-env.js'
-import { AppResources } from './miniapp-resources.js'
+import { MiniappStartEnv } from './miniapp-start-env.js'
+import { MiniappResourceReads } from './miniapp-resources.js'
 import { BusyBook } from './busy-book.js'
 import { NoticeAddresses } from './notices.js'
-import type { AppRef } from '../rules/ref.js'
-import { AppHandover } from './handover.js'
-import { carryAppFiles, sweepCarryLeftovers } from './carry.js'
+import type { MiniappRef } from '../rules/ref.js'
+import { MiniappHandover } from './handover.js'
+import { carryMiniappFiles, sweepCarryLeftovers } from './carry.js'
 import type { Snapshot } from './versions.js'
 import type { Audience } from '../rules/visibility.js'
 
-export type { AppRef } from '../rules/ref.js'
+export type { MiniappRef } from '../rules/ref.js'
 export { MANIFEST_FILE } from '../rules/manifest.js'
 export { invalidReason } from './miniapp-entry.js'
 export { hasManifest } from '../found/discovery.js'
 
-export type { AppCheckReport } from './check.js'
+export type { MiniappCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from '../broker/desk.js'
 
-export type { RunLedger, AppRunRow } from './runs.js'
-export { appPlaces, type AppPlaces } from '../found/discovery.js'
+export type { RunLedger, MiniappRunRow } from './runs.js'
+export { miniappPlaces, type MiniappPlaces } from '../found/discovery.js'
 export { resourceUriOf } from '../rules/visibility.js'
 
-export type { AppCaller, AppCallOutcome, ExternalAppsDeps, RuntimeTiming } from './runtime-types.js'
-import { miniappOf, invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './miniapp-entry.js'
-import { DEFAULT_TIMING, type MiniappHook, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
+export type { MiniappCaller, MiniappCallOutcome, MiniappsDeps, RuntimeTiming } from './runtime-types.js'
+import { miniappOf, invalidReason, keepsVersions, newEntry, resetLife, type MiniappEntry, type Blocker, type Scope } from './miniapp-entry.js'
+import { DEFAULT_TIMING, type MiniappHook, type MiniappCaller, type MiniappCallOutcome, type MiniappsDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from '../rules/unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
 export { resultText } from './miniapp-calls.js'
 export { insideProjectRefusal, offRefusal, unusableAs } from '../rules/unusable.js'
 
-export class ExternalApps {
-  private scopes = new Map<string, { scope: Scope; apps: Map<string, AppEntry> }>()
+export class Miniapps {
+  private scopes = new Map<string, { scope: Scope; apps: Map<string, MiniappEntry> }>()
   private watchers: DirWatchers
   private disposed = false
   private timing: RuntimeTiming
   private secrets: SecretStore
-  private startEnv: AppStartEnv
-  private resources: AppResources
+  private startEnv: MiniappStartEnv
+  private resources: MiniappResourceReads
   private appsListeners = createListeners((err) => console.error('[mini apps] apps-changed listener failed:', err))
   private appsNotePending = false
   private errorLog = new ErrorLog(() => this.appsChanged())
   private desk: BrokerDesk
-  private handover: AppHandover
+  private handover: MiniappHandover
 
   private busyBook: BusyBook
   private resumeTimer: NodeJS.Timeout | null = null
   private resumeScheduled = false
   private notices: NoticeAddresses
 
-  private lifecycle: AppLifecycle
+  private lifecycle: MiniappLifecycle
   private reflector: ChangeReflector
-  private calls: AppCalls
+  private calls: MiniappCalls
   private approver: ApproveCall | null = null
 
-  constructor(private deps: ExternalAppsDeps) {
+  constructor(private deps: MiniappsDeps) {
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
     this.busyBook = new BusyBook(join(deps.dataRoot, 'app-busy.json'))
     this.notices = new NoticeAddresses(join(deps.dataRoot, 'app-notice.key'))
-    this.lifecycle = new AppLifecycle({
+    this.lifecycle = new MiniappLifecycle({
       timing: this.timing,
       disposed: () => this.disposed,
       appsChanged: () => this.appsChanged(),
@@ -105,7 +105,7 @@ export class ExternalApps {
     deps.usedIn?.onChanged(({ miniapp }) => this.usedInChanged(miniapp))
     const notify = deps.emitRunsChanged
     if (deps.runs && notify) this.deps = { ...deps, runs: announcingLedger(deps.runs, notify) }
-    this.calls = new AppCalls({
+    this.calls = new MiniappCalls({
       timing: this.timing,
       lifecycle: this.lifecycle,
       runs: this.deps.runs ?? null,
@@ -130,21 +130,21 @@ export class ExternalApps {
       this.deps.runs ?? null,
     )
     this.secrets = new SecretStore(deps.dataRoot)
-    this.startEnv = new AppStartEnv(this.deps, this.timing, this.secrets, this.calls, this.desk, this.lifecycle)
-    this.resources = new AppResources(this.timing, this.lifecycle, (ref) => this.require(ref))
+    this.startEnv = new MiniappStartEnv(this.deps, this.timing, this.secrets, this.calls, this.desk, this.lifecycle)
+    this.resources = new MiniappResourceReads(this.timing, this.lifecycle, (ref) => this.require(ref))
     this.watchers = new DirWatchers((key) => this.rescan(key), deps.watchFlushMs)
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
     if (settled || pruned) console.error(`[mini apps] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
-    this.handover = new AppHandover(deps.dataRoot, deps.handover)
+    this.handover = new MiniappHandover(deps.dataRoot, deps.handover)
   }
 
-  errors(ref: AppRef): { latest: HeldErrorBundle | null; recent: HeldErrorBundle[] } {
+  errors(ref: MiniappRef): { latest: HeldErrorBundle | null; recent: HeldErrorBundle[] } {
     ref = this.resolve(ref)
     return this.errorLog.errors(appKeyOf(ref))
   }
 
-  private recordError(e: AppEntry, b: NewError, proc: AppProcess | null = null): void {
+  private recordError(e: MiniappEntry, b: NewError, proc: MiniappProcess | null = null): void {
     this.errorLog.record(appKeyOf(e.ref), `${e.manifest?.name ?? e.ref.appId} (${this.label(e.ref)})`, b, proc)
   }
 
@@ -152,7 +152,7 @@ export class ExternalApps {
     this.desk.attach(host)
   }
 
-  agentUse(ref: AppRef): { day: AgentUse; month: AgentUse } {
+  agentUse(ref: MiniappRef): { day: AgentUse; month: AgentUse } {
     ref = this.resolve(ref)
     const now = Date.now()
     const none = { runs: 0, durationMs: 0, tokens: null }
@@ -163,7 +163,7 @@ export class ExternalApps {
     }
   }
 
-  runs(ref: AppRef, limit = 100): AppRunListed[] {
+  runs(ref: MiniappRef, limit = 100): MiniappRunListed[] {
     ref = this.resolve(ref)
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
@@ -211,8 +211,8 @@ export class ExternalApps {
     }
   }
 
-  list(): ExternalAppInfo[] {
-    const out: ExternalAppInfo[] = []
+  list(): MiniappInfo[] {
+    const out: MiniappInfo[] = []
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) out.push(this.info(e))
     }
@@ -230,7 +230,7 @@ export class ExternalApps {
     return hooked
   }
 
-  async tools(ref: AppRef, audience?: Audience): Promise<Tool[]> {
+  async tools(ref: MiniappRef, audience?: Audience): Promise<Tool[]> {
     ref = this.resolve(ref)
     const e = this.require(ref)
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
@@ -241,7 +241,7 @@ export class ExternalApps {
     this.approver = fn
   }
 
-  knownTools(ref: AppRef, audience?: Audience): Tool[] | null {
+  knownTools(ref: MiniappRef, audience?: Audience): Tool[] | null {
     ref = this.resolve(ref)
     const known = this.require(ref).life.known
     if (!known) return null
@@ -252,7 +252,7 @@ export class ExternalApps {
     return this.appsListeners.add(listener)
   }
 
-  private usedInChanged(ref: AppRef): void {
+  private usedInChanged(ref: MiniappRef): void {
     const e = this.find(ref)
     if (e && this.blocker(e)?.kind === 'off') void this.lifecycle.halt(e, 'turned off on this computer')
     this.appsChanged()
@@ -268,42 +268,42 @@ export class ExternalApps {
     })
   }
 
-  async call(ref: AppRef, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
+  async call(ref: MiniappRef, name: string, args: Record<string, unknown>, caller: MiniappCaller, opts: MiniappCallOptions = {}): Promise<MiniappCallOutcome> {
     ref = this.resolve(ref)
     return this.calls.call(this.require(ref), name, args, caller, opts)
   }
 
-  readResource(ref: AppRef, uri: string): Promise<ReadResourceResult> {
+  readResource(ref: MiniappRef, uri: string): Promise<ReadResourceResult> {
     ref = this.resolve(ref)
     return this.resources.readResource(ref, uri)
   }
 
-  listResources(ref: AppRef, maxPages?: number): Promise<ListResourcesResult['resources']> {
+  listResources(ref: MiniappRef, maxPages?: number): Promise<ListResourcesResult['resources']> {
     ref = this.resolve(ref)
     return this.resources.listResources(ref, maxPages)
   }
 
-  retainView(ref: AppRef): () => void {
+  retainView(ref: MiniappRef): () => void {
     ref = this.resolve(ref)
     return this.lifecycle.retainView(this.require(ref), ref)
   }
 
-  homeView(ref: AppRef): Promise<{ tool: string; resourceUri: string }> {
+  homeView(ref: MiniappRef): Promise<{ tool: string; resourceUri: string }> {
     ref = this.resolve(ref)
     return this.resources.homeView(ref)
   }
 
-  viewOrigin(ref: AppRef): 'opaque' | 'app' {
+  viewOrigin(ref: MiniappRef): 'opaque' | 'app' {
     ref = this.resolve(ref)
     return this.find(ref)?.manifest?.view?.origin ?? 'opaque'
   }
 
-  exists(ref: AppRef): boolean {
+  exists(ref: MiniappRef): boolean {
     ref = this.resolve(ref)
     return this.find(ref) !== undefined
   }
 
-  async restart(ref: AppRef): Promise<void> {
+  async restart(ref: MiniappRef): Promise<void> {
     ref = this.resolve(ref)
     const e = this.require(ref)
     await this.lifecycle.halt(e, 'restart requested')
@@ -312,13 +312,13 @@ export class ExternalApps {
     this.appsChanged()
   }
 
-  installRootApp(spec: ServerAppSpec, makeProject: MakeProject): Promise<ExternalAppInfo> {
-    return installRootApp(this.folderHost, spec, makeProject)
+  installRootApp(spec: ServerMiniappSpec, makeProject: MakeProject): Promise<MiniappInfo> {
+    return installRootMiniapp(this.folderHost, spec, makeProject)
   }
 
-  async check(ref: AppRef): Promise<AppCheckReport> {
+  async check(ref: MiniappRef): Promise<MiniappCheckReport> {
     ref = this.resolve(ref)
-    return checkApp(
+    return checkMiniapp(
       {
         timing: this.timing,
         lifecycle: this.lifecycle,
@@ -342,7 +342,7 @@ export class ExternalApps {
     }
   }
 
-  private rescanScopeOf(ref: AppRef): void {
+  private rescanScopeOf(ref: MiniappRef): void {
     if (ref.projectId !== null && this.scopes.has(ref.projectId)) this.rescan(ref.projectId)
     else this.refresh()
   }
@@ -356,8 +356,8 @@ export class ExternalApps {
     }
   }
 
-  async carryAppState(from: AppRef, to: AppRef): Promise<void> {
-    await carryAppFiles(this.deps.dataRoot, this.startEnv.appKey(from), this.startEnv.appKey(to))
+  async carryAppState(from: MiniappRef, to: MiniappRef): Promise<void> {
+    await carryMiniappFiles(this.deps.dataRoot, this.startEnv.appKey(from), this.startEnv.appKey(to))
     this.secrets.carry(this.startEnv.appKey(from), this.startEnv.appKey(to))
   }
 
@@ -365,19 +365,19 @@ export class ExternalApps {
     sweepCarryLeftovers(this.deps.dataRoot)
   }
 
-  setSecret(ref: AppRef, name: string, value: string | null): void {
+  setSecret(ref: MiniappRef, name: string, value: string | null): void {
     ref = this.resolve(ref)
     this.secrets.set(this.startEnv.appKey(ref), name, value)
   }
 
-  updateSecret(ref: AppRef, name: string, value: string | null): void {
+  updateSecret(ref: MiniappRef, name: string, value: string | null): void {
     ref = this.resolve(ref)
     const e = this.require(ref)
     if (value !== null) {
-      if (!e.manifest) throw new AppUnavailableError(invalidReason(e))
-      if (!(e.manifest.secrets ?? []).includes(name)) throw new AppUnavailableError(`This mini app does not declare a secret named ${name}`)
+      if (!e.manifest) throw new MiniappUnavailableError(invalidReason(e))
+      if (!(e.manifest.secrets ?? []).includes(name)) throw new MiniappUnavailableError(`This mini app does not declare a secret named ${name}`)
       const problem = secretValueProblem(value)
-      if (problem) throw new AppUnavailableError(problem)
+      if (problem) throw new MiniappUnavailableError(problem)
     }
     this.secrets.set(this.startEnv.appKey(ref), name, value)
     const L = e.life
@@ -390,23 +390,23 @@ export class ExternalApps {
     this.appsChanged()
   }
 
-  keepsVersions(ref: AppRef): boolean {
+  keepsVersions(ref: MiniappRef): boolean {
     ref = this.resolve(ref)
     const e = this.find(ref)
     return e !== undefined && keepsVersions(e)
   }
 
-  snapshots(ref: AppRef): (Snapshot & { current: boolean })[] {
+  snapshots(ref: MiniappRef): (Snapshot & { current: boolean })[] {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
-    if (!this.keepsVersions(ref)) throw new AppUnavailableError('Project mini apps are versioned by git')
+    if (!this.keepsVersions(ref)) throw new MiniappUnavailableError('Project mini apps are versioned by git')
     return this.handover.versionsOf(appKeyOf(ref), this.require(ref).dir)
   }
 
-  restoreVersion(ref: AppRef, id: string): ExternalAppInfo {
+  restoreVersion(ref: MiniappRef, id: string): MiniappInfo {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
-    if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project mini app's versions are its git history; restore it with git")
+    if (!this.keepsVersions(ref)) throw new MiniappUnavailableError("A project mini app's versions are its git history; restore it with git")
     const before = this.require(ref)
     this.handover.restore(appKeyOf(ref), id, before.dir)
     this.rescanScopeOf(ref)
@@ -428,32 +428,32 @@ export class ExternalApps {
     await this.lifecycle.stopAll(all, { awaitTree })
   }
 
-  private forgetErrors(ref: AppRef): void {
+  private forgetErrors(ref: MiniappRef): void {
     this.errorLog.forget(appKeyOf(ref))
   }
 
-  private label(ref: AppRef): string {
+  private label(ref: MiniappRef): string {
     return appLabel(ref)
   }
 
-  resolve(ref: AppRef): AppRef {
+  resolve(ref: MiniappRef): MiniappRef {
     if (ref.projectId !== null) return ref
     const projectId = this.deps.adoptedProjectOf?.(ref.appId)
     const e = projectId ? this.scopes.get(projectId)?.apps.get(ref.appId) : undefined
     return e?.found.root ? e.ref : ref
   }
 
-  private require(ref: AppRef): AppEntry {
+  private require(ref: MiniappRef): MiniappEntry {
     const e = this.find(ref)
-    if (!e) throw new AppUnavailableError(noSuchAppText(ref))
+    if (!e) throw new MiniappUnavailableError(noSuchAppText(ref))
     return e
   }
 
-  private find(ref: AppRef): AppEntry | undefined {
+  private find(ref: MiniappRef): MiniappEntry | undefined {
     return ref.projectId === null ? undefined : this.scopes.get(ref.projectId)?.apps.get(ref.appId)
   }
 
-  private info(e: AppEntry): ExternalAppInfo {
+  private info(e: MiniappEntry): MiniappInfo {
     const m = e.manifest
     const lastErrorAt = this.errorLog.lastAt(appKeyOf(e.ref))
     return {
@@ -481,7 +481,7 @@ export class ExternalApps {
     }
   }
 
-  private blocker(e: AppEntry, opts: { fresh?: boolean } = {}): Blocker | null {
+  private blocker(e: MiniappEntry, opts: { fresh?: boolean } = {}): Blocker | null {
     if (!e.manifest) return { kind: 'invalid', reason: invalidReason(e) }
     if (!e.scope.trusted) {
       return { kind: 'untrusted', reason: "This mini app's project is not trusted, so the mini app does not start — trust the project and it will" }
@@ -496,11 +496,11 @@ export class ExternalApps {
     return null
   }
 
-  private isOff(e: AppEntry): boolean {
+  private isOff(e: MiniappEntry): boolean {
     return this.deps.usedIn?.projectsOf(miniappOf(e)).length === 0
   }
 
-  private status(e: AppEntry): ExternalAppInfo['status'] {
+  private status(e: MiniappEntry): MiniappInfo['status'] {
     const blocked = this.blocker(e)
     if (blocked && blocked.kind !== 'off') return blocked.kind
     if (blocked?.kind === 'off') return 'stopped'

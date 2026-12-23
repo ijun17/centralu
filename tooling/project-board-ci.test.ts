@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import {
   evaluateChecks,
   failingStepText,
@@ -420,8 +420,8 @@ describe("a failed job's log", () => {
   })
 })
 
-const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
-const agent: AppCaller = { kind: 'session', sessionId: 's1' }
+const ref: MiniappRef = { projectId: 'p1', appId: 'project-board' }
+const agent: MiniappCaller = { kind: 'session', sessionId: 's1' }
 
 const FAKE_GH = String.raw`
 const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v))
@@ -506,7 +506,7 @@ function ghState(patch: Record<string, unknown> = {}) {
 }
 
 let root = ''
-let rt: ExternalApps | null = null
+let rt: Miniapps | null = null
 let gh: FakeGh
 
 beforeEach(() => {
@@ -527,7 +527,7 @@ afterAll(() => {
 
 function runtime(state: Record<string, unknown>) {
   gh.setState(state)
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],

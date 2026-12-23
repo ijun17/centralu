@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps } from './runtime.js'
-import { PROJECT_APPS, plantApp, until } from './test-helpers.js'
+import { Miniapps } from './runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from './test-helpers.js'
 import { ownProcesses } from '../../process.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -12,14 +12,14 @@ const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url
 
 let fixture = ''
 let projRoot = ''
-let appLogs = ''
+let miniappLogs = ''
 let hold = ''
-let rt: ExternalApps
+let rt: Miniapps
 let own = ownProcesses()
 const alive = (pid: number) => own.alive(pid)
 
 const spawned = (): number[] => {
-  const f = join(appLogs, 'spawned')
+  const f = join(miniappLogs, 'spawned')
   return existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(Number) : []
 }
 const ref = { projectId: 'p1', appId: 'notes' }
@@ -28,23 +28,23 @@ beforeEach(() => {
   own = ownProcesses()
   fixture = tempRoot('cc-apps-starting-')
   projRoot = join(fixture, 'proj')
-  appLogs = join(fixture, 'logs')
-  for (const d of [join(fixture, 'data'), projRoot, appLogs]) mkdirSync(d)
+  miniappLogs = join(fixture, 'logs')
+  for (const d of [join(fixture, 'data'), projRoot, miniappLogs]) mkdirSync(d)
   hold = join(fixture, 'hold')
   const wrapper = join(fixture, 'held-app.mjs')
   writeFileSync(
     wrapper,
     [
       "import { appendFileSync, existsSync } from 'node:fs'",
-      `appendFileSync(${JSON.stringify(join(appLogs, 'spawned'))}, process.pid + '\\n')`,
+      `appendFileSync(${JSON.stringify(join(miniappLogs, 'spawned'))}, process.pid + '\\n')`,
       `while (existsSync(${JSON.stringify(hold)})) await new Promise((r) => setTimeout(r, 20))`,
       `await import(${JSON.stringify(pathToFileURL(FIXTURE).href)})`,
     ].join('\n'),
   )
-  plantApp(join(projRoot, ...PROJECT_APPS), 'notes', {
-    server: { command: process.execPath, args: [wrapper, '--log', join(appLogs, 'notes.jsonl'), '--mode', 'normal'] },
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', {
+    server: { command: process.execPath, args: [wrapper, '--log', join(miniappLogs, 'notes.jsonl'), '--mode', 'normal'] },
   })
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot: join(fixture, 'data'),
     reservedIds: [],

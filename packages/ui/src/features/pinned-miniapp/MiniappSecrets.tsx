@@ -7,7 +7,7 @@ import { TextInput } from '../../components/TextField.jsx'
 import { useStore } from '../../store/store.js'
 import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 
-export function AppSecrets({ app }: { app: ExternalCatalogApp }) {
+export function MiniappSecrets({ app }: { app: ExternalCatalogApp }) {
   const slots = app.info.secrets ?? []
   const trouble = app.info.secretsUnreadable
   if (slots.length === 0) return null
@@ -159,7 +159,7 @@ export function SecretsPanel({ app }: { app: ExternalCatalogApp }) {
         <Badge readout>Secrets</Badge>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <AppSecrets app={app} />
+        <MiniappSecrets app={app} />
       </div>
     </aside>
   )

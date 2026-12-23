@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CALLER_TOOLS } from './broker.js'
-import { ExternalApps, resultText, type AppCaller, type AppRef, type BrokerHost } from '../runtime/runtime.js'
-import { PROJECT_APPS, fakeBrokerHost, plantApp, until } from '../runtime/test-helpers.js'
+import { Miniapps, resultText, type MiniappCaller, type MiniappRef, type BrokerHost } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, until } from '../runtime/test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
@@ -12,34 +12,34 @@ const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import
 let fixture = ''
 let dataRoot = ''
 let projRoot = ''
-let appLogs = ''
-let changed: AppRef[] = []
-let causes: (AppCaller | null)[] = []
-let rt: ExternalApps
+let miniappLogs = ''
+let changed: MiniappRef[] = []
+let causes: (MiniappCaller | null)[] = []
+let rt: Miniapps
 
 type Rec = { t: string; pid: number; runId?: string | null; mode?: string; text?: string; method?: string }
 const records = (id: string): Rec[] => {
-  const f = join(appLogs, `${id}.jsonl`)
+  const f = join(miniappLogs, `${id}.jsonl`)
   if (!existsSync(f)) return []
   return readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rec)
 }
 
 const plant = (id: string, over: Record<string, unknown> = {}) =>
-  plantApp(join(projRoot, ...PROJECT_APPS), id, {
-    server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, `${id}.jsonl`), '--mode', 'mediation'] },
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), id, {
+    server: { command: process.execPath, args: [FIXTURE, '--log', join(miniappLogs, `${id}.jsonl`), '--mode', 'mediation'] },
     ...over,
   })
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 const openRunOf = (appId: string) =>
   until(
-    () => [...(rt as unknown as { calls: { openRuns: Map<string, { entry: { ref: AppRef } }> } }).calls.openRuns].find(([, r]) => r.entry.ref.appId === appId)?.[0],
+    () => [...(rt as unknown as { calls: { openRuns: Map<string, { entry: { ref: MiniappRef } }> } }).calls.openRuns].find(([, r]) => r.entry.ref.appId === appId)?.[0],
     (id) => id !== undefined,
   ) as Promise<string>
-const VIEW: AppCaller = { kind: 'view' }
-const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
+const VIEW: MiniappCaller = { kind: 'view' }
+const SESSION: MiniappCaller = { kind: 'session', sessionId: 's1' }
 
 const make = (host?: BrokerHost) => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -58,8 +58,8 @@ beforeEach(() => {
   fixture = tempRoot('cc-apps-med-')
   dataRoot = join(fixture, 'data')
   projRoot = join(fixture, 'proj')
-  appLogs = join(fixture, 'fixture-logs')
-  for (const d of [dataRoot, projRoot, appLogs]) mkdirSync(d)
+  miniappLogs = join(fixture, 'fixture-logs')
+  for (const d of [dataRoot, projRoot, miniappLogs]) mkdirSync(d)
   changed = []
   causes = []
   plant('notes')
@@ -125,10 +125,10 @@ describe('outcomes and the "changed" notification', () => {
   })
 
   it('a read-only tool (readOnlyHint: true) never announces, and a tool with no annotation announces attributed to whoever called it', async () => {
-    plantApp(join(projRoot, ...PROJECT_APPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
     make()
     const board = ref('board')
-    const frame: AppCaller = { kind: 'view', instanceId: 'frame-1' }
+    const frame: MiniappCaller = { kind: 'view', instanceId: 'frame-1' }
     expect((await rt.call(board, 'peek', {}, frame)).status).toBe('ok')
     expect((await rt.call(board, 'peek', {}, SESSION)).status).toBe('ok')
     expect(changed).toEqual([])
@@ -229,7 +229,7 @@ describe('the broker server (fd 3)', () => {
   })
 
   it('when the parent run is cancelled, the broker work beneath it is cancelled too — even if the app never forwards the signal', async () => {
-    rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
+    rmSync(join(projRoot, ...PROJECT_MINIAPPS, 'notes'), { recursive: true })
     plant('notes', { uses: { apps: ['other'] } })
     plant('other')
     make(fakeBrokerHost())
@@ -244,7 +244,7 @@ describe('the broker server (fd 3)', () => {
 
 describe('when a run ends, the broker work beneath it also ends', () => {
   it('even if the app answers its own call without waiting on the broker call, that broker work is cancelled the moment the run closes', async () => {
-    rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
+    rmSync(join(projRoot, ...PROJECT_MINIAPPS, 'notes'), { recursive: true })
     plant('notes', { uses: { apps: ['other'] } })
     plant('other')
     make(fakeBrokerHost())

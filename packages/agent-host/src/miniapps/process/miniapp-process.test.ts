@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { whichTool } from '../../env-path.js'
 import { powershell } from '../../os.js'
-import { AppProcess, AppStartError } from './miniapp-process.js'
+import { MiniappProcess, MiniappStartError } from './miniapp-process.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { fakeTool } from '../../fake-exe.test-helpers.js'
@@ -28,7 +28,7 @@ async function expectStartFailsQuietly(command: string, args: string[], timing: 
   const onUncaught = (e: unknown) => void uncaught.push(e)
   process.on('uncaughtException', onUncaught)
   try {
-    const started = AppProcess.start({
+    const started = MiniappProcess.start({
       command,
       args,
       cwd: dir,
@@ -71,7 +71,7 @@ describe('the stderr lines a failed start carries', () => {
       'process.stderr.write(b.subarray(0, 4))',
       'setTimeout(() => { process.stderr.write(b.subarray(4)); setTimeout(() => process.exit(3), 50) }, 200)',
     ].join('; ')
-    const started = AppProcess.start({
+    const started = MiniappProcess.start({
       command: process.execPath,
       args: ['-e', script],
       cwd: dir,
@@ -83,8 +83,8 @@ describe('the stderr lines a failed start carries', () => {
       connectTimeoutMs: 5000,
       exitWaitMs: 5000,
     })
-    const err = (await started.catch((e: unknown) => e)) as AppStartError
-    expect(err).toBeInstanceOf(AppStartError)
+    const err = (await started.catch((e: unknown) => e)) as MiniappStartError
+    expect(err).toBeInstanceOf(MiniappStartError)
     expect(err.stderr).toEqual(['실패: 한글'])
   })
 })
@@ -96,7 +96,7 @@ describe("a manifest's command as a path in the app folder", () => {
     return dir
   }
   const start = (dir: string, command: string) =>
-    AppProcess.start({
+    MiniappProcess.start({
       command,
       args: [],
       cwd: dir,
@@ -111,24 +111,24 @@ describe("a manifest's command as a path in the app folder", () => {
 
   it('starts bin/server from the app folder, its .cmd on Windows', async () => {
     const dir = appDir()
-    const err = (await start(dir, 'bin/server').catch((e: unknown) => e)) as AppStartError
-    expect(err).toBeInstanceOf(AppStartError)
+    const err = (await start(dir, 'bin/server').catch((e: unknown) => e)) as MiniappStartError
+    expect(err).toBeInstanceOf(MiniappStartError)
     expect(err.head).toBe('exited before it was ready (code 3)')
     expect(err.stderr).toEqual([`ran from ${basename(dir)}`])
   }, 30_000 * SLOW)
 
   it.runIf(process.platform === 'win32')('on Windows, starts a relative .cmd shim from the app folder', async () => {
     const dir = appDir()
-    const err = (await start(dir, '.\\bin\\server.cmd').catch((e: unknown) => e)) as AppStartError
-    expect(err).toBeInstanceOf(AppStartError)
+    const err = (await start(dir, '.\\bin\\server.cmd').catch((e: unknown) => e)) as MiniappStartError
+    expect(err).toBeInstanceOf(MiniappStartError)
     expect(err.stderr).toEqual([`ran from ${basename(dir)}`])
   }, 30_000 * SLOW)
 
   it.runIf(process.platform === 'win32')('on Windows, a .cmd that is not a shim fails the start with the reason, and lets go of the log', async () => {
     const dir = appDir()
     writeFileSync(join(dir, 'run.cmd'), '@echo run\r\n')
-    const err = (await start(dir, './run.cmd').catch((e: unknown) => e)) as AppStartError
-    expect(err).toBeInstanceOf(AppStartError)
+    const err = (await start(dir, './run.cmd').catch((e: unknown) => e)) as MiniappStartError
+    expect(err).toBeInstanceOf(MiniappStartError)
     expect(err.message).toMatch(/EINVAL.*needs a shell/)
     expect(readFileSync(join(dir, 'logs', 'app.log'), 'utf8')).toMatch(/could not run .*run\.cmd/)
     rmSync(join(dir, 'logs'), { recursive: true })
@@ -138,9 +138,9 @@ describe("a manifest's command as a path in the app folder", () => {
 describe("a Python app's stderr", () => {
   const found = whichTool(process.platform === 'win32' ? 'python' : 'python3')
   const python = found && !/[\\/]WindowsApps[\\/]/i.test(found) ? found : null
-  const start = async (command: string, args: string[], env: NodeJS.ProcessEnv): Promise<AppStartError> => {
+  const start = async (command: string, args: string[], env: NodeJS.ProcessEnv): Promise<MiniappStartError> => {
     const dir = tempDir('cc-app-py-')
-    return (await AppProcess.start({
+    return (await MiniappProcess.start({
       command,
       args,
       cwd: dir,
@@ -151,7 +151,7 @@ describe("a Python app's stderr", () => {
       probeTimeoutMs: 10_000,
       connectTimeoutMs: 10_000,
       exitWaitMs: 10_000,
-    }).catch((e: unknown) => e)) as AppStartError
+    }).catch((e: unknown) => e)) as MiniappStartError
   }
   const printEnv = "process.stderr.write([process.env.PYTHONIOENCODING, process.env.PYTHONUTF8].join(' ') + String.fromCharCode(10)); process.exit(3)"
   const clean = { ...process.env, PYTHONUTF8: undefined, PYTHONIOENCODING: undefined }
@@ -171,7 +171,7 @@ describe("a Python app's stderr", () => {
 
   it.runIf(python !== null)('reaches the log as the app wrote it, Korean included', async () => {
     const err = await start(python!, ['-c', "import sys; print('실패: 한글 설정 오류', file=sys.stderr); sys.exit(3)"], clean)
-    expect(err).toBeInstanceOf(AppStartError)
+    expect(err).toBeInstanceOf(MiniappStartError)
     expect(err.stderr).toEqual(['실패: 한글 설정 오류'])
   }, 30_000 * SLOW)
 })
@@ -180,7 +180,7 @@ describe.skipIf(process.platform === 'win32')('an app’s log file', () => {
   it('is 0600 and holds what the app wrote to stderr', async () => {
     const dir = tempDir('cc-app-logmode-')
     const logPath = join(dir, 'app.log')
-    const started = AppProcess.start({
+    const started = MiniappProcess.start({
       command: process.execPath,
       args: ['-e', "process.stderr.write('boom\\n'); setTimeout(() => process.exit(3), 100)"],
       cwd: dir,

@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os'
 import { inflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
-import { APP_CHANGE_WINDOW_MS, broadcastAppChanges, broadcastAppRuns } from '../packages/agent-host/src/miniapps/rpc/miniapp-change-events.js'
+import { MINIAPP_CHANGE_WINDOW_MS, broadcastMiniappChanges, broadcastMiniappRuns } from '../packages/agent-host/src/miniapps/rpc/miniapp-change-events.js'
 import { openHomeView } from '../packages/agent-host/src/miniapps/views/miniapp-home-view.js'
 import { storeRunLedger } from '../packages/agent-host/src/miniapps/miniapp-run-ledger.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../packages/agent-host/src/tools/app-call-texts.js'
 import { runtimeViewSource } from '../packages/agent-host/src/miniapps/views/miniapp-view-source.js'
-import { ExternalApps, type AppRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
-import { appTemplateDir } from '../packages/agent-host/src/miniapps/found/discovery.js'
-import { scaffoldApp } from '../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
+import { Miniapps, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
+import { miniappTemplateDir } from '../packages/agent-host/src/miniapps/found/discovery.js'
+import { scaffoldMiniapp } from '../packages/agent-host/src/miniapps/runtime/miniapp-template.test-helpers.js'
 import { Store } from '../packages/agent-host/src/dev-services/store.js'
 import { attachInlineViews } from '../packages/agent-host/src/miniapps/views/inline-views.js'
-import { SessionAppsHub } from '../packages/agent-host/src/miniapps/reach/session-miniapps.js'
+import { SessionMiniappsHub } from '../packages/agent-host/src/miniapps/reach/session-miniapps.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 import { startViewServer } from './fixtures/view-server.js'
@@ -23,7 +23,7 @@ const APP = 'counter'
 const WATCH_MS = 3000
 
 type Harness = {
-  ref: AppRef
+  ref: MiniappRef
   showRuns(): number
   list(): unknown[]
   agentShows(sessionId: string, callId: string): Promise<void>
@@ -40,7 +40,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   mkdirSync(dataRoot)
   mkdirSync(join(projRoot, '.centralu', 'apps'), { recursive: true })
   const dir = join(projRoot, '.centralu', 'apps', APP)
-  scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter mini app' })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter mini app' })
   if (opts.unannotatedShow) {
     const file = join(dir, 'server.mjs')
     const line = '      annotations: { readOnlyHint: true },\n'
@@ -64,9 +64,9 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
 
   const store = new Store()
   const toPage = (e: unknown) => void page.evaluate((ev) => (window as any).__mock.emit(ev), e).catch(() => {})
-  const changes = broadcastAppChanges(toPage)
-  const runChanges = broadcastAppRuns(toPage)
-  const rt = new ExternalApps({
+  const changes = broadcastMiniappChanges(toPage)
+  const runChanges = broadcastMiniappRuns(toPage)
+  const rt = new Miniapps({
     projects: () => [{ id: projectId, path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -87,9 +87,9 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   })
   const server = await startViewServer(runtimeViewSource(rt))
   const { views } = server
-  const hub = new SessionAppsHub(rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
+  const hub = new SessionMiniappsHub(rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC })
   const inline = attachInlineViews({ sessionAppsHub: () => hub, recordAppView: toPage }, rt, views, { log: () => {} })
-  const ref: AppRef = { projectId, appId: APP }
+  const ref: MiniappRef = { projectId, appId: APP }
 
   await page.exposeFunction('__loopFrame', (appId: string, instanceId: string, o: { projectId?: string | null; hostOrigin: string }) =>
     views.frame({ app: { appId, projectId: o.projectId ?? null }, instanceId, hostOrigin: o.hostOrigin }),
@@ -245,7 +245,7 @@ test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup 
   const more = host.showRuns() - settled
   console.log(`unannotated show, two inline views: over ${WATCH_MS}ms, show ran ${more} times`)
   expect(more).toBeGreaterThan(0)
-  expect(more).toBeLessThanOrEqual((WATCH_MS / APP_CHANGE_WINDOW_MS + 1) * 2)
+  expect(more).toBeLessThanOrEqual((WATCH_MS / MINIAPP_CHANGE_WINDOW_MS + 1) * 2)
 })
 
 test('an agent chain raised by a read-only tool shows up in the run panel without clicking Refresh, and it does not wake an open view', async ({ page }) => {

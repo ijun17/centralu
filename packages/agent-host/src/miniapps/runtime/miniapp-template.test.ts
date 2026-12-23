@@ -8,9 +8,9 @@ import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serveBroker, type BrokerHandler } from '../broker/broker.js'
-import { ExternalApps, resultText, type AgentRunRequest, type AppRef } from './runtime.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { Miniapps, resultText, type AgentRunRequest, type MiniappRef } from './runtime.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { StreamTransport } from '../process/stream-transport.js'
 import { fakeBrokerHost, fakeResources, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -23,7 +23,7 @@ const BUILD_SCRIPT = fileURLToPath(new URL('../../../scripts/build-app-runtime.m
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps | null = null
+let rt: Miniapps | null = null
 
 beforeEach(() => {
   root = tempRoot('cc-app-template-')
@@ -42,12 +42,12 @@ afterEach(async () => {
 function scaffold(id: string, name = 'Counter'): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} mini app` })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id, name, description: `${name} mini app` })
   return dir
 }
 
 function runtime(timing: Record<string, number> = {}, resources = fakeResources()) {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -57,7 +57,7 @@ function runtime(timing: Record<string, number> = {}, resources = fakeResources(
   rt.refresh()
   return rt
 }
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 
 const serverUsing = (body: string) => `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'
 ${body}
@@ -132,7 +132,7 @@ describe('the expanded template starts with node alone', () => {
     expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toMatch(/^# Team <Notes> "board" — a Centralu mini app/)
     expect(readFileSync(join(dir, '.gitattributes'), 'utf8')).toContain('runtime/** linguist-generated=true -diff')
     for (const f of ['centralu-app-runtime.mjs', 'centralu-app-runtime.mjs.map', 'mcp-app.js', 'THIRD_PARTY_LICENSES.txt']) {
-      expect(readFileSync(join(dir, 'runtime', f)).equals(readFileSync(join(appTemplateDir(), 'runtime', f)))).toBe(true)
+      expect(readFileSync(join(dir, 'runtime', f)).equals(readFileSync(join(miniappTemplateDir(), 'runtime', f)))).toBe(true)
     }
     const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.miniapp.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
     expect(leftovers).toEqual([])
@@ -322,7 +322,7 @@ describe('centralu.agent', () => {
     asker('asker', { agent: true })
     const r = runtime()
     const answers = { state: 'answered', replies: [{ id: 'm2', text: 'Short.', at: 5, choice: { n: 1, text: 'short' } }] }
-    const asked: [AppRef, string][] = []
+    const asked: [MiniappRef, string][] = []
     r.attachBrokerHost(fakeBrokerHost({ appAnswers: (app, mailId) => (asked.push([app, mailId]), mailId === 'm1' ? answers : null) }))
     const mine = await r.call(ref('asker'), 'answers', { mailId: 'm1' }, { kind: 'session', sessionId: 's1' })
     expect([mine.status, mine.result!.structuredContent]).toEqual(['ok', answers])
@@ -449,7 +449,7 @@ describe('the repository\'s own script rebuilds the runtime byte for byte', () =
   it('the committed runtime = the current source bundled with the version-pinned tool (MIT only)', () => {
     const out = execFileSync(process.execPath, [BUILD_SCRIPT, '--check'], { encoding: 'utf8' })
     expect(out).toContain('up to date')
-    const licenses = readFileSync(join(appTemplateDir(), 'runtime', 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+    const licenses = readFileSync(join(miniappTemplateDir(), 'runtime', 'THIRD_PARTY_LICENSES.txt'), 'utf8')
     const heads = [...licenses.matchAll(/^==== (.+) \((.+)\) ====$/gm)].map((m) => m[2])
     expect(heads.length).toBeGreaterThan(3)
     expect(new Set(heads)).toEqual(new Set(['MIT']))

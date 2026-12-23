@@ -12,11 +12,11 @@ import type { ToolSignIns } from '../tool-sign-ins.js'
 import type { SessionSleeper, SessionsModule } from '../sessions/port.js'
 import type { StopGate } from '../lifecycle/stop-gate.js'
 import type {
-  ExternalApps,
+  Miniapps,
   InlineViews,
   ViewHost,
 } from '../miniapps/port.js'
-import type { AppsAcrossDoor, HostApps, Reports } from '../miniapps/port.js'
+import type { MiniappsAcrossDoor, HostMiniapps, Reports } from '../miniapps/port.js'
 import type { UsedIn } from '../miniapps/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
@@ -35,7 +35,7 @@ export type RpcServices = {
   terminals?: TerminalService
   updates?: UpdateService
   commands?: CommandRunner
-  externalApps?: ExternalApps
+  externalApps?: Miniapps
   usedIn?: UsedIn
   views?: ViewHost
   inlineViews?: InlineViews
@@ -59,7 +59,7 @@ export type RpcServices = {
     appsOn?(client: number): { id: string; name: string } | undefined
   }
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'hostId'>
-  appsAcross?: AppsAcrossDoor
+  appsAcross?: MiniappsAcrossDoor
   mailPerson?: MailPerson
   requests?: Pick<HostRequests, 'list' | 'answer'>
   memoryProbe?: Pick<MemoryProbe, 'report'>
@@ -67,7 +67,7 @@ export type RpcServices = {
 }
 
 export type HostMembers = SessionsModule<SessionTools> & {
-  readonly appsModule: HostApps
+  readonly appsModule: HostMiniapps
   readonly mail: SessionMail
   readonly preferences: { readonly store: UiPreferenceStore }
   readonly projects: SessionProjects

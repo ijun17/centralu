@@ -1,5 +1,5 @@
 import { errorMessage, APP_VIEWS_LIVE_PER_SESSION } from '@cc/protocol/client'
-import type { ExternalAppInfo, NormalizedEvent, StoredMessage } from '@cc/protocol/client'
+import type { MiniappInfo, NormalizedEvent, StoredMessage } from '@cc/protocol/client'
 import type { AppToolResult } from '@cc/platform/ports'
 import type { AppState, InlineView, PinnedView, StoreGet, StoreSet } from './state.js'
 import { gridAppViewKey, isApp, projectMiniappsOf } from './appKeys.js'
@@ -66,7 +66,7 @@ const AUTO_RELOADS = 3
 const AUTO_RELOAD_WINDOW_MS = 60_000
 const autoReloads = reloadBudget(AUTO_RELOADS, AUTO_RELOAD_WINDOW_MS)
 
-export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string): string | null {
+export function codeStampOf(apps: readonly MiniappInfo[], projectId: string | null, appId: string): string | null {
   return apps.find((a) => isApp(a, projectId, appId))?.codeStamp ?? null
 }
 

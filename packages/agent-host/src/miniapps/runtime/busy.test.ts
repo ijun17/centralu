@@ -1,14 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AppLifecycle, type LifecycleHost } from './miniapp-lifecycle.js'
-import type { AppEntry } from './miniapp-entry.js'
-import type { AppProcess } from '../process/miniapp-process.js'
+import { MiniappLifecycle, type LifecycleHost } from './miniapp-lifecycle.js'
+import type { MiniappEntry } from './miniapp-entry.js'
+import type { MiniappProcess } from '../process/miniapp-process.js'
 import { memoryUsedIn } from '../used-in/used-in.test-helpers.js'
-import { ExternalApps, resultText, type AppRef } from './runtime.js'
+import { Miniapps, resultText, type MiniappRef } from './runtime.js'
 import { DEFAULT_TIMING } from './runtime-types.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -16,7 +16,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps | null = null
+let rt: Miniapps | null = null
 
 beforeEach(() => {
   usedIn = memoryUsedIn()
@@ -36,13 +36,13 @@ afterEach(async () => {
 
 const IDLE_MS = 200
 const RESUME_MS = 50
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 const caller = { kind: 'session' as const, sessionId: 's1' }
 
 function plant(id: string, { background = true, atStart = false, atRoot = false } = {}): void {
   const dir = atRoot ? projRoot : join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
   const manifest = JSON.parse(readFileSync(join(dir, 'centralu.miniapp.json'), 'utf8')) as Record<string, unknown>
   if (background) manifest.uses = { background: 'lands queued pull requests' }
   writeFileSync(join(dir, 'centralu.miniapp.json'), JSON.stringify(manifest, null, 2))
@@ -67,8 +67,8 @@ serveStdio(() => {
 let usedIn = memoryUsedIn()
 let adoptedProject: string | undefined
 
-function runtime(): ExternalApps {
-  rt = new ExternalApps({
+function runtime(): Miniapps {
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -80,13 +80,13 @@ function runtime(): ExternalApps {
   return rt
 }
 
-async function call(r: ExternalApps, appId: string, tool: string, args: Record<string, unknown> = {}): Promise<string> {
+async function call(r: Miniapps, appId: string, tool: string, args: Record<string, unknown> = {}): Promise<string> {
   const out = await r.call(ref(appId), tool, args, caller)
   expect(out.status).toBe('ok')
   return resultText(out.result!)
 }
 
-const info = (r: ExternalApps, appId: string) => r.list().find((a) => a.appId === appId)
+const info = (r: Miniapps, appId: string) => r.list().find((a) => a.appId === appId)
 const pastIdle = () => new Promise((resolve) => setTimeout(resolve, IDLE_MS * 4))
 
 describe('an app busy with background work is not stopped for being idle (#1236)', () => {
@@ -261,14 +261,14 @@ describe('a hold belongs to the process that made it (#1236)', () => {
     const host = {
       timing: { ...DEFAULT_TIMING, idleMs: 60_000 },
       appsChanged: () => {},
-      busyRecorded: (_e: AppEntry, reason: string | null) => void recordedHolds.push(reason),
+      busyRecorded: (_e: MiniappEntry, reason: string | null) => void recordedHolds.push(reason),
     } as unknown as LifecycleHost
-    const lifecycle = new AppLifecycle(host)
+    const lifecycle = new MiniappLifecycle(host)
     const e = {
       ref: { projectId: 'p1', appId: 'a' },
       manifest: { uses: background ? { background: 'work' } : {} },
-      life: { proc: { alive: true } as unknown as AppProcess, pipeId: 2, busy: null, idle: null, inflight: 0 },
-    } as unknown as AppEntry
+      life: { proc: { alive: true } as unknown as MiniappProcess, pipeId: 2, busy: null, idle: null, inflight: 0 },
+    } as unknown as MiniappEntry
     return { lifecycle, e, recordedHolds }
   }
 

@@ -1,11 +1,11 @@
 import type { HomeView } from './home-view.js'
-import type { AppRef, ExternalApps } from '../runtime/runtime.js'
+import type { MiniappRef, Miniapps } from '../runtime/runtime.js'
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
 export type { HomeView } from './home-view.js'
 
-export async function openHomeView(apps: ExternalApps, views: ViewHost, ref: AppRef, holder?: number, openKey?: string): Promise<HomeView> {
+export async function openHomeView(apps: Miniapps, views: ViewHost, ref: MiniappRef, holder?: number, openKey?: string): Promise<HomeView> {
   const prior = openKey ? views.homeOpen(ref, openKey, holder) : null
   if (prior) return prior
   const home = await apps.homeView(ref)

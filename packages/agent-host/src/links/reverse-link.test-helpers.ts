@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import type { HostServer } from '../transport/server.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from '../miniapps/miniapps.test-helpers.js'
+import { miniappsBackNotice, miniappsBackOn, miniappsPeers, hubMiniappCalls, linkedApprovals, linkedNotices, machineMiniappCalls } from '../miniapps/miniapps.test-helpers.js'
 import { mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
@@ -19,7 +19,7 @@ import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from './starting-hub.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
-import { hostApps } from '../miniapps/linked/miniapps-across.test-helpers.js'
+import { hostMiniapps } from '../miniapps/linked/miniapps-across.test-helpers.js'
 
 export function sid(name: string): string {
   return `${Buffer.from(name).toString('hex').padEnd(8, '0').slice(0, 8)}-0000-4000-8000-000000000000`
@@ -85,15 +85,15 @@ export async function machineHost(
     })
     const mail: HostMail | null = o.mail ? mailOf(mgr, store, o.mail) : null
     mail?.across.linkUp(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
-    const apps = o.apps ? hostApps(store, mgr) : null
-    apps?.linked.peers.set(appsPeers({ hubs, settings: store.settings }))
-    if (apps && mail) apps.linked.tell.set(appsBackNotice(mail.mailbox, id))
+    const apps = o.apps ? hostMiniapps(store, mgr) : null
+    apps?.linked.peers.set(miniappsPeers({ hubs, settings: store.settings }))
+    if (apps && mail) apps.linked.tell.set(miniappsBackNotice(mail.mailbox, id))
     if (apps && mail) mail.across.refusedAway.set((host, sessionId, to) => apps.linked.mailedAway(host, sessionId, to))
-    if (apps) appsBackOn(apps.linked, { hubs })
+    if (apps) miniappsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.linkedNotices.set(linkedNotices({ hubs }))
     if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ hubs }))
     const appsAcross =
-      apps && o.apps === true ? { appsAcross: { calls: machineAppCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
+      apps && o.apps === true ? { appsAcross: { calls: machineMiniappCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
     const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mailPerson: personOf(mgr, mail) } : {}), ...(apps ? { externalApps: apps.rt, usedIn: apps.usedIn } : {}), ...appsAcross })
     return { adapters, mgr, hubs, mail, apps, handler }
   }
@@ -172,7 +172,7 @@ export async function hubHost(
   const mail: HostMail | null = o.mail ? mailOf(mgr, store, o.mail) : null
   const heard: HubMailParams[] = []
   const across = mail && o.mail !== 'before' ? mail.across : null
-  const apps = o.apps ? hostApps(store, mgr) : null
+  const apps = o.apps ? hostMiniapps(store, mgr) : null
   if (!o.store) withMachine(store)
   if (!o.store && o.second !== undefined) withMachine(store, { id: 'm2', name: 'Second box', sshTarget: 'box2', addedAt: 2 })
   const reverse: Partial<MachineDeps> =
@@ -192,7 +192,7 @@ export async function hubHost(
             ...(apps
               ? {
                   apps: {
-                    calls: hubAppCalls(apps.rt, {
+                    calls: hubMiniappCalls(apps.rt, {
                       selfName: () => name,
                       parentProject: (id) => {
                         const parent = mgr.remote.linkedHost.remoteAgentParent(id)
@@ -209,7 +209,7 @@ export async function hubHost(
           ...(across ? { hubMail: true } : {}),
           ...(apps ? { hubApps: true } : {}),
           ...(apps
-            ? { onOfferAnswered: appsBackOn(apps.linked, across ? { answered: () => across.changed() } : {}) }
+            ? { onOfferAnswered: miniappsBackOn(apps.linked, across ? { answered: () => across.changed() } : {}) }
             : across
               ? { onOfferAnswered: () => across.changed() }
               : {}),
@@ -218,8 +218,8 @@ export async function hubHost(
     { tunnelFor: (record) => new DirectTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)), ...reverse, ...o.deps },
     { services: mail ? { mailPerson: personOf(mgr, mail) } : {} },
   )
-  apps?.linked.peers.set(appsPeers({ machines: links }))
-  if (apps && mail) apps.linked.tell.set(appsBackNotice(mail.mailbox, hubSelfId(store)))
+  apps?.linked.peers.set(miniappsPeers({ machines: links }))
+  if (apps && mail) apps.linked.tell.set(miniappsBackNotice(mail.mailbox, hubSelfId(store)))
   if (apps) mgr.apps.linkedNotices.set(linkedNotices({ machines: links }))
   if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ machines: links }))
   across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))

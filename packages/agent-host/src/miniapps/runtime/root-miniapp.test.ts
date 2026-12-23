@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { realOs } from '../../os/real.js'
-import { ExternalApps, MANIFEST_FILE } from './runtime.js'
+import { Miniapps, MANIFEST_FILE } from './runtime.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const os = realOs()
@@ -11,7 +11,7 @@ let dataRoot = ''
 let projectsHome = ''
 let projects: { id: string; path: string; trusted: boolean }[] = []
 let made: string[] = []
-let rt: ExternalApps
+let rt: Miniapps
 
 const makeProject = async (name: string, fill: (path: string) => void) => {
   const path = join(projectsHome, name)
@@ -32,7 +32,7 @@ beforeEach(() => {
   os.files.mkdirSync(projectsHome)
   projects = []
   made = []
-  rt = new ExternalApps({ projects: () => projects, dataRoot, reservedIds: [] })
+  rt = new Miniapps({ projects: () => projects, dataRoot, reservedIds: [] })
   rt.refresh()
 })
 

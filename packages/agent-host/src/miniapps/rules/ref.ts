@@ -1,1 +1,1 @@
-export type AppRef = { projectId: string | null; appId: string }
+export type MiniappRef = { projectId: string | null; appId: string }

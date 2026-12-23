@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppFrameMessage } from '../miniapp-frame/MiniappFrame.jsx'
+import type { MiniappFrameMessage } from '../miniapp-frame/MiniappFrame.jsx'
 import { messageText, type MessageAskState } from './MessageAsk.jsx'
 
 export function useMessageAsk() {
@@ -13,7 +13,7 @@ export function useMessageAsk() {
   }, [])
   const settle = useCallback((sent: boolean) => take()?.resolve(sent), [take])
   const onMessage = useCallback(
-    (m: AppFrameMessage) =>
+    (m: MiniappFrameMessage) =>
       new Promise<boolean>((resolve) => {
         const { text, dropped } = messageText(m.content)
         if (!text) return resolve(false)

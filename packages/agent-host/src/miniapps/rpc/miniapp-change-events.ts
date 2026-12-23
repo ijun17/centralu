@@ -1,14 +1,14 @@
 import type { NormalizedEvent } from '@cc/protocol'
-import type { AppCaller, AppRef } from '../runtime/runtime.js'
+import type { MiniappCaller, MiniappRef } from '../runtime/runtime.js'
 
-type AppChanged = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
+type MiniappChanged = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
 
-export const APP_CHANGE_WINDOW_MS = 250
+export const MINIAPP_CHANGE_WINDOW_MS = 250
 
-export function broadcastAppChanges(send: (e: AppChanged) => void, windowMs = APP_CHANGE_WINDOW_MS) {
-  const pending = new Map<string, { ref: AppRef; cause: AppCaller | null; timer: NodeJS.Timeout }>()
+export function broadcastMiniappChanges(send: (e: MiniappChanged) => void, windowMs = MINIAPP_CHANGE_WINDOW_MS) {
+  const pending = new Map<string, { ref: MiniappRef; cause: MiniappCaller | null; timer: NodeJS.Timeout }>()
   return {
-    emit(ref: AppRef, cause: AppCaller | null = null): void {
+    emit(ref: MiniappRef, cause: MiniappCaller | null = null): void {
       const key = JSON.stringify([ref.projectId, ref.appId])
       const open = pending.get(key)
       if (open) {
@@ -30,12 +30,12 @@ export function broadcastAppChanges(send: (e: AppChanged) => void, windowMs = AP
   }
 }
 
-type AppRunsChanged = Extract<NormalizedEvent, { type: 'external_app_runs_changed' }>
+type MiniappRunsChanged = Extract<NormalizedEvent, { type: 'external_app_runs_changed' }>
 
-export function broadcastAppRuns(send: (e: AppRunsChanged) => void, windowMs = APP_CHANGE_WINDOW_MS) {
+export function broadcastMiniappRuns(send: (e: MiniappRunsChanged) => void, windowMs = MINIAPP_CHANGE_WINDOW_MS) {
   const pending = new Map<string, NodeJS.Timeout>()
   return {
-    emit(ref: AppRef): void {
+    emit(ref: MiniappRef): void {
       const key = JSON.stringify([ref.projectId, ref.appId])
       if (pending.has(key)) return
       const timer = setTimeout(() => {
@@ -52,4 +52,4 @@ export function broadcastAppRuns(send: (e: AppRunsChanged) => void, windowMs = A
   }
 }
 
-const sameCause = (a: AppCaller | null, b: AppCaller | null): boolean => a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)
+const sameCause = (a: MiniappCaller | null, b: MiniappCaller | null): boolean => a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)

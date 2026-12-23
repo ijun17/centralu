@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { notifyPolicyOf, type ExternalAppInfo } from '@cc/protocol'
+import { notifyPolicyOf, type MiniappInfo } from '@cc/protocol'
 import { DEFAULT_NOTIFY_POLICY, arrangePanels, withOrder, withPanel, type NotifyPolicy } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { projectScreenSessions, projectScreenAppKeys, useStore } from './store.js'
@@ -468,7 +468,7 @@ describe('project screen arrangement (#203)', () => {
       useStore.getState().arrangeProject(project.id, next)
       await tick()
       expect(stored(mock)?.[project.id]).toEqual({ panels: expected })
-      mock.setExternalApps([{ appId: 'offline', projectId: project.id } as ExternalAppInfo])
+      mock.setExternalApps([{ appId: 'offline', projectId: project.id } as MiniappInfo])
       await useStore.getState().refreshExternalApps()
       useStore.setState({ view: 'focus', focusedProjectId: project.id, focusedSessionId: null })
       expect(projectScreenAppKeys(useStore.getState())).toEqual([`${project.id}/offline`])

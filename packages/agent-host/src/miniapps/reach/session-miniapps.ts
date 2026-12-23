@@ -1,27 +1,27 @@
 import { z } from 'zod'
 import { createListeners } from '@cc/common'
 import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, asksAbout, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
-import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
+import type { AppReach, MiniappInfo, PermissionPreset, SessionKind } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../../adapters/contract.js'
 import { runsUnasked, type RiskTool } from '../rules/contract.js'
 import { mayCall } from '../rules/reach.js'
 import { issuesText } from '../../kernel/tool-answers.js'
-import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../runtime/runtime.js'
-import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../linked/linked-miniapps.js'
+import { unusableAs, type MiniappCallOutcome, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
+import { LINKED_FRESH_MS, LinkedMiniapps, type LinkedTool } from '../linked/linked-miniapps.js'
 import { splitQualified } from '../../links/machine-ids.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { LinkedApproveParams, LinkedApproveResult } from '@cc/protocol'
-import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from '../linked/linked-session-miniapps.js'
-import { failure, toResult, type AppCallTexts } from './miniapp-results.js'
+import { linkedRunStatus, runsNotHere, standIns, type GivenMiniapp } from '../linked/linked-session-miniapps.js'
+import { failure, toResult, type MiniappCallTexts } from './miniapp-results.js'
 import { raceTimeout, withTimeout } from '../../timing.js'
 import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from './miniapp-call-bounds.js'
 import type { Later } from '../../kernel/later.js'
 
-export type AppSessionKey = { id: string; kind: SessionKind; projectId: string | null; only?: AppRef }
+export type MiniappSessionKey = { id: string; kind: SessionKind; projectId: string | null; only?: MiniappRef }
 
 const DETACHED_PER_SESSION = 50
 
-type Detached = { sessionId: string; server: string; startedAt: number; outcome: AppCallOutcome | null }
+type Detached = { sessionId: string; server: string; startedAt: number; outcome: MiniappCallOutcome | null }
 const detachedKey = (sessionId: string, runId: string) => `${sessionId}\0${runId}`
 
 export const CALL_JOIN_WAIT_MS = 5_000
@@ -31,36 +31,36 @@ const NOTED_MAX = 64
 type Noted = { callId: string; server: string; tool: string; args: string; at: number }
 type Waiter = { server: string; tool: string; args: string; resolve: (callId: string | null) => void; timer: NodeJS.Timeout }
 
-export type SessionAppProgress = { sessionId: string; callId: string; message: string }
+export type SessionMiniappProgress = { sessionId: string; callId: string; message: string }
 
-export type SessionAppCall = {
+export type SessionMiniappCall = {
   sessionId: string
-  ref: AppRef
+  ref: MiniappRef
   server: string
   tool: string
   args: Record<string, unknown>
   callId: Promise<string | null>
-  outcome: Promise<AppCallOutcome>
+  outcome: Promise<MiniappCallOutcome>
 }
 
-type Hit = { ref: AppRef; server: string; withheld?: string }
+type Hit = { ref: MiniappRef; server: string; withheld?: string }
 
-export type OnDemandApps = {
+export type OnDemandMiniapps = {
   attached(sessionId: string): readonly Hit[]
-  allowed(session: AppSessionKey, app: ExternalAppInfo): boolean
+  allowed(session: MiniappSessionKey, app: MiniappInfo): boolean
 }
 
-function givesApp(session: AppSessionKey, app: Pick<ExternalAppInfo, 'appId' | 'projectId'>): boolean {
+function givesMiniapp(session: MiniappSessionKey, app: Pick<MiniappInfo, 'appId' | 'projectId'>): boolean {
   if (session.only) return sameApp(app, session.only)
   return !isAssistantKind(session.kind) && session.projectId !== null && app.projectId === session.projectId
 }
 
-export type AppNameBook = {
+export type MiniappNameBook = {
   load(sessionId: string): Record<string, string>
   save(sessionId: string, names: Record<string, string>): void
 }
 
-export const APP_NAMES_PREFIX = 'session_app_names:'
+export const MINIAPP_NAMES_PREFIX = 'session_app_names:'
 
 const nameSlug = (name: string) =>
   name
@@ -81,9 +81,9 @@ export function freeServerName(appId: string, taken: ReadonlySet<string> | reado
   }
 }
 
-export const appNameOf = (server: string): string => (server.startsWith(APP_SERVER_PREFIX) ? server.slice(APP_SERVER_PREFIX.length) : server)
+export const miniappNameOf = (server: string): string => (server.startsWith(APP_SERVER_PREFIX) ? server.slice(APP_SERVER_PREFIX.length) : server)
 
-const byNameOrder = (x: Pick<ExternalAppInfo, 'appId' | 'projectId'>, y: Pick<ExternalAppInfo, 'appId' | 'projectId'>): number =>
+const byNameOrder = (x: Pick<MiniappInfo, 'appId' | 'projectId'>, y: Pick<MiniappInfo, 'appId' | 'projectId'>): number =>
   x.appId.localeCompare(y.appId) || (x.projectId === y.projectId ? 0 : x.projectId === null ? -1 : y.projectId === null ? 1 : x.projectId.localeCompare(y.projectId))
 
 export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: AbortSignal) => Promise<LinkedApproveResult> | null
@@ -91,47 +91,47 @@ export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: Abort
 const unaskedHere = (found: RiskTool | undefined, own: boolean, args: Record<string, unknown>): boolean =>
   !!found && (found.annotations?.readOnlyHint === true || runsUnasked(found, { own, args }))
 
-export class SessionAppsHub {
+export class SessionMiniappsHub {
   private live = new Map<string, Attachment>()
   readonly detached = new Map<string, Detached>()
-  private callListeners = createListeners<SessionAppCall>((err) => console.error(`[mini apps] session-call listener failed:`, err))
-  private progressListeners = createListeners<SessionAppProgress>((err) => console.error(`[mini apps] session-call progress listener failed:`, err))
+  private callListeners = createListeners<SessionMiniappCall>((err) => console.error(`[mini apps] session-call listener failed:`, err))
+  private progressListeners = createListeners<SessionMiniappProgress>((err) => console.error(`[mini apps] session-call progress listener failed:`, err))
   private goneListeners = createListeners<string>((err) => console.error(`[mini apps] session-gone listener failed:`, err))
 
   constructor(
-    readonly rt: ExternalApps,
+    readonly rt: Miniapps,
     readonly opts: {
-      texts: AppCallTexts
+      texts: MiniappCallTexts
       runStatus: Omit<AppToolSpec, 'name'>
       toolListWaitMs?: number
       callJoinWaitMs?: number
-      onDemand?: OnDemandApps
-      names?: AppNameBook
+      onDemand?: OnDemandMiniapps
+      names?: MiniappNameBook
       projectName?: (projectId: string) => string | undefined
-      approval?: AppApproval
-      linked?: LinkedApps
+      approval?: MiniappApproval
+      linked?: LinkedMiniapps
       linkedApprovals?: Later<LinkedApprove>
     },
   ) {
     rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveChainHop(sessionId, call, signal, waitMs))
   }
 
-  appsOf(sessionId: string): ExternalAppInfo[] {
+  appsOf(sessionId: string): MiniappInfo[] {
     const linked = this.opts.linked?.infos(sessionId) ?? []
     return linked.length ? [...this.rt.list(), ...linked] : this.rt.list()
   }
 
-  knownTools(sessionId: string, ref: AppRef): readonly (RuntimeTool | LinkedTool)[] | null {
-    return LinkedApps.owns(ref) ? (this.opts.linked?.knownTools(sessionId, ref) ?? null) : this.rt.knownTools(ref, 'model')
+  knownTools(sessionId: string, ref: MiniappRef): readonly (RuntimeTool | LinkedTool)[] | null {
+    return LinkedMiniapps.owns(ref) ? (this.opts.linked?.knownTools(sessionId, ref) ?? null) : this.rt.knownTools(ref, 'model')
   }
 
-  listTools(sessionId: string, ref: AppRef): Promise<readonly (RuntimeTool | LinkedTool)[]> {
-    if (!LinkedApps.owns(ref)) return this.rt.tools(ref, 'model')
+  listTools(sessionId: string, ref: MiniappRef): Promise<readonly (RuntimeTool | LinkedTool)[]> {
+    if (!LinkedMiniapps.owns(ref)) return this.rt.tools(ref, 'model')
     return this.opts.linked ? this.opts.linked.tools(sessionId, ref) : Promise.resolve([])
   }
 
   approveCall(
-    call: { sessionId: string; ref: AppRef; app: string; tool: string; found: RiskTool | undefined; args: Record<string, unknown> },
+    call: { sessionId: string; ref: MiniappRef; app: string; tool: string; found: RiskTool | undefined; args: Record<string, unknown> },
     signal: AbortSignal,
     waitMs?: number,
   ): Promise<string | null> | null {
@@ -142,7 +142,7 @@ export class SessionAppsHub {
     return this.decide(call, unaskedHere(call.found, own, call.args), approval, signal, waitMs)
   }
 
-  private approveChainHop(sessionId: string, call: { ref: AppRef; app: string; tool: RiskTool & { name: string }; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number): Promise<string | null> | null {
+  private approveChainHop(sessionId: string, call: { ref: MiniappRef; app: string; tool: RiskTool & { name: string }; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number): Promise<string | null> | null {
     const linked = splitQualified(sessionId)
     if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
     const unasked = unaskedHere(call.tool, false, call.args)
@@ -155,7 +155,7 @@ export class SessionAppsHub {
     return approval ? this.decide({ sessionId: p.session, app: `${p.app} on ${peer.name}`, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
   }
 
-  private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
+  private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: MiniappApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
     if (!asksAbout(approval.preset(call.sessionId), 'appTool', !unasked)) return null
     return this.cardFor(call, approval, signal, waitMs)
   }
@@ -170,7 +170,7 @@ export class SessionAppsHub {
     }
   }
 
-  private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
+  private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: MiniappApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
     const card = new AbortController()
     const withdraw = () => card.abort()
     signal.addEventListener('abort', withdraw, { once: true })
@@ -189,8 +189,8 @@ export class SessionAppsHub {
     }
   }
 
-  gives(session: AppSessionKey, app: Pick<ExternalAppInfo, 'appId' | 'projectId'>): boolean {
-    return LinkedApps.owns(app) ? !!this.opts.linked?.gives(session.id, { projectId: app.projectId, appId: app.appId }) : givesApp(session, app)
+  gives(session: MiniappSessionKey, app: Pick<MiniappInfo, 'appId' | 'projectId'>): boolean {
+    return LinkedMiniapps.owns(app) ? !!this.opts.linked?.gives(session.id, { projectId: app.projectId, appId: app.appId }) : givesMiniapp(session, app)
   }
 
   sessionMoved(sessionId: string, projectId: string): void {
@@ -200,25 +200,25 @@ export class SessionAppsHub {
     if (a.session.only?.projectId === null) a.session.only = { ...a.session.only, projectId }
   }
 
-  attach(session: AppSessionKey): SessionAppAttachment {
+  attach(session: MiniappSessionKey): SessionMiniappAttachment {
     const a = new Attachment(this, session)
     this.live.set(session.id, a)
     return a
   }
 
-  liveFor(sessionId: string): SessionAppAttachment | null {
+  liveFor(sessionId: string): SessionMiniappAttachment | null {
     return this.live.get(sessionId) ?? null
   }
 
-  onCall(listener: (c: SessionAppCall) => void): () => void {
+  onCall(listener: (c: SessionMiniappCall) => void): () => void {
     return this.callListeners.add(listener)
   }
 
-  onCallProgress(listener: (p: SessionAppProgress) => void): () => void {
+  onCallProgress(listener: (p: SessionMiniappProgress) => void): () => void {
     return this.progressListeners.add(listener)
   }
 
-  progress(p: SessionAppProgress): void {
+  progress(p: SessionMiniappProgress): void {
     this.progressListeners.emit(p)
   }
 
@@ -231,7 +231,7 @@ export class SessionAppsHub {
     this.goneListeners.emit(sessionId)
   }
 
-  announce(c: SessionAppCall): void {
+  announce(c: SessionMiniappCall): void {
     this.callListeners.emit(c)
   }
 
@@ -239,7 +239,7 @@ export class SessionAppsHub {
     if (this.live.get(a.session.id) === a) this.live.delete(a.session.id)
   }
 
-  refsFor(session: AppSessionKey): Hit[] {
+  refsFor(session: MiniappSessionKey): Hit[] {
     const usable = this.appsOf(session.id).filter((a) => unusableAs(a) === null || runsNotHere(this.opts.linked, session, a))
     const given = standIns(this.opts.linked, session, usable.filter((a) => this.gives(session, a)))
     const hits = this.named(session, given).sort((x, y) => x.server.localeCompare(y.server))
@@ -260,7 +260,7 @@ export class SessionAppsHub {
     this.names.clear()
   }
 
-  private named(session: AppSessionKey, apps: readonly GivenApp[]): Hit[] {
+  private named(session: MiniappSessionKey, apps: readonly GivenMiniapp[]): Hit[] {
     const book = this.bookOf(session.id)
     const taken = new Set([...Object.values(book), ...(this.opts.onDemand?.attached(session.id) ?? []).map((x) => x.server)])
     let added = false
@@ -291,7 +291,7 @@ export class SessionAppsHub {
     return book
   }
 
-  claimAttachName(sessionId: string, ref: AppRef, inUse: readonly string[]): string {
+  claimAttachName(sessionId: string, ref: MiniappRef, inUse: readonly string[]): string {
     const book = this.bookOf(sessionId)
     const key = appKeyOf(ref)
     const taken = new Set([...inUse, ...Object.entries(book).filter(([k]) => k !== key).map(([, server]) => server)])
@@ -304,14 +304,14 @@ export class SessionAppsHub {
     return server
   }
 
-  reach(session: AppSessionKey | null, ref: AppRef): AppReach {
+  reach(session: MiniappSessionKey | null, ref: MiniappRef): AppReach {
     const app = this.rt.list().find((a) => sameApp(a, ref))
     if (!app) return { reachable: false, reason: 'unavailable' }
     const own = session?.id ? this.opts.onDemand?.attached(session.id).find((x) => sameApp(x.ref, ref)) : undefined
     const onDemand = !!session && !!own && this.opts.onDemand!.allowed(session, app)
     const selfServed = !!session && !own && isAssistantKind(session.kind) && mayCall(app, session.projectId) && !!this.opts.onDemand
     const lostTrust = !!own && app.status === 'untrusted'
-    if (!session || (!givesApp(session, app) && !onDemand && !selfServed && !lostTrust)) return { reachable: false, reason: 'other-project' }
+    if (!session || (!givesMiniapp(session, app) && !onDemand && !selfServed && !lostTrust)) return { reachable: false, reason: 'other-project' }
     if (runsNotHere(this.opts.linked, session, app)) return { reachable: false, reason: 'unavailable' }
     if (app.status === 'untrusted') return { reachable: false, reason: 'untrusted' }
     const unusable = unusableAs(app)
@@ -339,27 +339,27 @@ export class SessionAppsHub {
   }
 }
 
-export function namedApp<T extends { server: string }>(apps: readonly T[], name: string): T | undefined {
+export function namedMiniapp<T extends { server: string }>(apps: readonly T[], name: string): T | undefined {
   const n = name.trim()
   return apps.find((a) => a.server === appServerName(n)) ?? apps.find((a) => a.server === n)
 }
 
-export type SessionAppAttachment = SessionApps & SessionAppTools
+export type SessionMiniappAttachment = SessionApps & SessionAppTools
 
-export type AppApproval = {
+export type MiniappApproval = {
   preset(sessionId: string): PermissionPreset
   ask(sessionId: string, detail: { kind: 'other'; raw: string; about: typeof APP_CALL }, signal: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
 }
 
-class Attachment implements SessionAppAttachment {
+class Attachment implements SessionMiniappAttachment {
   private inflight = new Set<AbortController>()
   private closed = false
   private noted: Noted[] = []
   private waiters: Waiter[] = []
 
   constructor(
-    private hub: SessionAppsHub,
-    readonly session: AppSessionKey,
+    private hub: SessionMiniappsHub,
+    readonly session: MiniappSessionKey,
   ) {}
 
   async ready(): Promise<void> {
@@ -373,7 +373,7 @@ class Attachment implements SessionAppAttachment {
       const known = this.hub.knownTools(this.session.id, ref)
       const info = infos.find((a) => sameApp(a, ref))
       return {
-        name: appNameOf(server),
+        name: miniappNameOf(server),
         server,
         appId: ref.appId,
         title: info?.name ?? ref.appId,
@@ -385,9 +385,9 @@ class Attachment implements SessionAppAttachment {
 
   async tools(server: string): Promise<AppToolSpec[]> {
     const hit = this.find(server)
-    if (!hit) throw new Error(this.hub.opts.texts.appNotHere(appNameOf(server)))
+    if (!hit) throw new Error(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
     if (hit.withheld) return []
-    const known = LinkedApps.owns(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
+    const known = LinkedMiniapps.owns(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
     if (known) return withRunStatus(known.map(toSpec), this.hub.opts.runStatus)
     try {
       return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.runStatus)
@@ -403,17 +403,17 @@ class Attachment implements SessionAppAttachment {
       await this.ready()
       hit = this.find(server)
     }
-    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
     if (hit.withheld) {
-      this.hub.opts.linked?.withheldCall(this.session.id, appNameOf(server))
+      this.hub.opts.linked?.withheldCall(this.session.id, miniappNameOf(server))
       return failure(hit.withheld)
     }
     const tools = await this.tools(server)
     const spec = tools.find((t) => t.name === tool)
     if (!spec) {
       const refused = await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) })
-      if (LinkedApps.owns(hit.ref) && tools.every((t) => t.name === RUN_STATUS_TOOL)) return refused
-      return failure(this.hub.opts.texts.appNoTool(appNameOf(server), tool, tools.map((t) => t.name)))
+      if (LinkedMiniapps.owns(hit.ref) && tools.every((t) => t.name === RUN_STATUS_TOOL)) return refused
+      return failure(this.hub.opts.texts.appNoTool(miniappNameOf(server), tool, tools.map((t) => t.name)))
     }
     const issues = schemaIssues(spec.inputSchema, args)
     if (issues) return failure(this.hub.opts.texts.appWrongArgs(tool, issues, spec.inputSchema))
@@ -426,7 +426,7 @@ class Attachment implements SessionAppAttachment {
     const left = () => (deadline === null ? undefined : Math.max(1_000, deadline - Date.now()))
     try {
       const found = tool === RUN_STATUS_TOOL ? { annotations: { readOnlyHint: true } } : this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-      const call = { sessionId: this.session.id, ref: hit.ref, app: appNameOf(server), tool, found, args }
+      const call = { sessionId: this.session.id, ref: hit.ref, app: miniappNameOf(server), tool, found, args }
       const refused = await this.hub.approveCall(call, abort.signal, left())
       return refused ? failure(refused) : await this.callNow(server, tool, args, { signal: abort.signal, waitMs: left(), callId: opts.callId })
     } finally {
@@ -442,7 +442,7 @@ class Attachment implements SessionAppAttachment {
     opts: { signal?: AbortSignal; waitMs?: number; callId?: string; notListed?: true },
   ): Promise<AppToolResult> {
     const hit = this.find(server)
-    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
     if (hit.withheld) return failure(hit.withheld)
     if (tool === RUN_STATUS_TOOL) return await this.runStatus(hit, args)
 
@@ -460,13 +460,13 @@ class Attachment implements SessionAppAttachment {
         if (callId) this.hub.progress({ sessionId, callId, message })
       })
     const how = { signal: abort.signal, onRun: (id: string) => (runId = id), ...(opts.notListed ? { notListed: true as const } : {}) }
-    const linked = LinkedApps.owns(hit.ref) ? this.hub.opts.linked : undefined
+    const linked = LinkedMiniapps.owns(hit.ref) ? this.hub.opts.linked : undefined
     const pending = (
       linked
-        ? linked.call(sessionId, hit.ref, tool, args, { ...how, name: appNameOf(server) })
+        ? linked.call(sessionId, hit.ref, tool, args, { ...how, name: miniappNameOf(server) })
         : this.hub.rt.call(hit.ref, tool, args, { kind: 'session', sessionId: this.session.id }, { ...how, onProgress })
     )
-      .catch((err: Error): AppCallOutcome => ({ runId: runId ?? '', status: 'error', result: null, error: err.message, durationMs: 0 }))
+      .catch((err: Error): MiniappCallOutcome => ({ runId: runId ?? '', status: 'error', result: null, error: err.message, durationMs: 0 }))
       .finally(() => {
         this.inflight.delete(abort)
         opts.signal?.removeEventListener('abort', onUp)
@@ -499,7 +499,7 @@ class Attachment implements SessionAppAttachment {
     const texts = this.hub.opts.texts
     if (!runId) return failure(RUN_NEEDS_ID)
     const d = this.hub.detached.get(detachedKey(this.session.id, runId))
-    const linked = LinkedApps.owns(hit.ref) ? this.hub.opts.linked : undefined
+    const linked = LinkedMiniapps.owns(hit.ref) ? this.hub.opts.linked : undefined
     if (linked && !(d && (!d.outcome || linked.knows(runId)))) return linkedRunStatus(linked, this.session.id, hit.ref, runId, texts)
     if (d && d.sessionId === this.session.id && d.server === hit.server) {
       if (!d.outcome) {
@@ -533,7 +533,7 @@ class Attachment implements SessionAppAttachment {
 
   noteCall(callId: string, app: string, tool: string, args: unknown): void {
     if (this.closed || !callId) return
-    const server = namedApp(this.hub.refsFor(this.session), app)?.server
+    const server = namedMiniapp(this.hub.refsFor(this.session), app)?.server
     if (!server) return
     const key = argsKey(args)
     const w = this.waiters.findIndex((x) => x.server === server && x.tool === tool && x.args === key)
@@ -602,7 +602,7 @@ class Attachment implements SessionAppAttachment {
   }
 }
 
-type RuntimeTool = Awaited<ReturnType<ExternalApps['tools']>>[number]
+type RuntimeTool = Awaited<ReturnType<Miniapps['tools']>>[number]
 
 function argsKey(args: unknown): string {
   let v = args

@@ -5,22 +5,22 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
-import { storeRunLedger, ExternalApps } from '../miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import { storeRunLedger, Miniapps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
+import { CapturingAdapter, FIXTURE_MINIAPP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 
 const LEGACY_KEY = 'orchestrator_mcp_servers'
-const SERVER = { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] }
+const SERVER = { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'attach'] }
 
 let root = ''
 let dataRoot = ''
 let projectsHome = ''
 let repo = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let adapter: CapturingAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
@@ -44,7 +44,7 @@ beforeEach(() => {
   mgr.merges.prLookup = async () => null
   projectsHome = join(root, 'home', 'Centralu')
   mgr.projects.creation.home.set(() => projectsHome)
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
@@ -170,7 +170,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
     connect()
     const orc = await askAssistant()
     await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
-    plantApp(projectsHome, 'taken', { server: SERVER })
+    plantMiniapp(projectsHome, 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
     expect(r.ok).toBe(false)
     expect(r.error).toContain('taken')
@@ -217,7 +217,7 @@ describe('migrates an approved server from the legacy registry', () => {
   })
 
   it('if a folder of that name is already in the projects folder, does not overwrite it, and keeps the entry', async () => {
-    plantApp(projectsHome, 'echoer', { server: SERVER })
+    plantMiniapp(projectsHome, 'echoer', { server: SERVER })
     const mine = readFileSync(manifestPath('echoer'), 'utf8')
     const theirs = { name: 'echoer', command: 'npx', args: ['-y', 'other-server'] }
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify([theirs]))
@@ -244,10 +244,10 @@ describe('removal (apps.remove)', () => {
 
   it('a project app is not removed — it is a file in the repository, so git is the place to clean it up', async () => {
     connect()
-    plantApp(join(repo, ...PROJECT_APPS), 'notes', { server: SERVER })
+    plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes', { server: SERVER })
     const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
     await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/A mini app goes with its project/)
-    expect(existsSync(join(repo, ...PROJECT_APPS, 'notes'))).toBe(true)
+    expect(existsSync(join(repo, ...PROJECT_MINIAPPS, 'notes'))).toBe(true)
     expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
   })
 })

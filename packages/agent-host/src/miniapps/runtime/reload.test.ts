@@ -1,9 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, resultText, type AppRef, type RuntimeTiming } from './runtime.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { Miniapps, resultText, type MiniappRef, type RuntimeTiming } from './runtime.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
@@ -14,10 +14,10 @@ useWarmProcessTable()
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 
 const ID = 'counter'
-const ref: AppRef = { projectId: 'p1', appId: ID }
+const ref: MiniappRef = { projectId: 'p1', appId: ID }
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
 beforeEach(() => {
@@ -34,7 +34,7 @@ afterEach(async () => {
 })
 
 function make(opts: { timing?: Partial<RuntimeTiming> } = {}) {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -50,7 +50,7 @@ const serverFile = () => join(projRoot, '.centralu', 'apps', ID, 'server.mjs')
 function plant(): void {
   const dir = join(projRoot, '.centralu', 'apps', ID)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id: ID, name: 'Counter', description: 'counter' })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id: ID, name: 'Counter', description: 'counter' })
   addTools(`
   centralu.tool(server, 'pid', { description: 'The process id', annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: 'text', text: String(process.pid) }] }))
   centralu.tool(server, 'hold', { description: 'Waits for the gate file', annotations: { readOnlyHint: true } }, async () => {

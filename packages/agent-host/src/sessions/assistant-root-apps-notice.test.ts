@@ -5,7 +5,7 @@ import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import type { TestHost } from '../test-host.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { APP_NAMES_PREFIX } from '../miniapps/miniapps.test-helpers.js'
+import { MINIAPP_NAMES_PREFIX } from '../miniapps/miniapps.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -24,7 +24,7 @@ const LINE = `[Centralu] Notice: ${SESSION_TEXTS.rootApps}`
 describe('the one-time line on root apps no longer attached (#1205)', () => {
   it('goes before the first turn of an Assistant that had a root app, once', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer', 'p1/board': 'app-board' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer', 'p1/board': 'app-board' }))
     await mgr.inputs.send(orc.id, 'what is on the board?')
     await mgr.inputs.send(orc.id, 'and now?')
     const sent = adapter.handleOf(orc.id)!.sent
@@ -39,7 +39,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     wireHostMail(mgr, store)
     const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
     const { id: projectId } = await trustedProject(rpc, cwd)
     const started = await tools.run('sessions', { action: 'create', args: { task: 'tell me when done', project: projectId } })
@@ -58,20 +58,20 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
 
   it('is not said to an Assistant that had only user-folder apps, nor later when it attaches a root app itself', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer' }))
     await mgr.inputs.send(orc.id, 'hello')
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer', 'p1/board': 'app-board' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer', 'p1/board': 'app-board' }))
     await mgr.inputs.send(orc.id, 'again')
     expect(adapter.handleOf(orc.id)!.sent).toEqual(['hello', 'again'])
   })
 
   it('is never said to a session that is not the Assistant', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
     const { id: projectId } = await trustedProject(rpc, cwd)
     const worker = (await rpc('agents.createSession', { projectId, cwd, tool: 'claude' })) as SessionInfo
-    store.settings.setAppSetting(`${APP_NAMES_PREFIX}${worker.id}`, JSON.stringify({ 'p2/board': 'app-board' }))
+    store.settings.setAppSetting(`${MINIAPP_NAMES_PREFIX}${worker.id}`, JSON.stringify({ 'p2/board': 'app-board' }))
     await mgr.inputs.send(worker.id, 'hi')
     expect(adapter.handleOf(worker.id)!.sent).toEqual(['hi'])
   })

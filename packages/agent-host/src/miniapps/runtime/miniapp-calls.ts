@@ -1,46 +1,46 @@
 import { APP_CARD_ANSWER_MS, sameApp, appKeyOf } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
-import type { AppLifecycle } from './miniapp-lifecycle.js'
-import type { AppEntry, Blocker, OpenRun } from './miniapp-entry.js'
-import type { AppProcess } from '../process/miniapp-process.js'
+import type { MiniappLifecycle } from './miniapp-lifecycle.js'
+import type { MiniappEntry, Blocker, OpenRun } from './miniapp-entry.js'
+import type { MiniappProcess } from '../process/miniapp-process.js'
 import { RUN_META } from '../broker/broker.js'
 import { chainStart, madeFor as madeForSession } from './chain-start.js'
 import type { AgentCaller, CallOrigin } from '../broker/desk.js'
 import type { NewError } from './errors.js'
 import { NOTICE_META } from './notices.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappRef } from '../rules/ref.js'
 import { RunRow, type RunLedger } from './runs.js'
-import type { AppCallOutcome, AppCaller, AppRunStatus, RuntimeTiming } from './runtime-types.js'
+import type { MiniappCallOutcome, MiniappCaller, MiniappRunStatus, RuntimeTiming } from './runtime-types.js'
 import type { Audience } from '../rules/visibility.js'
 
 export type CallsHost = {
   readonly timing: RuntimeTiming
-  readonly lifecycle: AppLifecycle
+  readonly lifecycle: MiniappLifecycle
   readonly runs: RunLedger | null
-  blocker(e: AppEntry): Blocker | null
-  masker(ref: AppRef): (text: string) => string
-  recordError(e: AppEntry, b: NewError, proc?: AppProcess | null): void
-  emitChanged(ref: AppRef, cause?: AppCaller | null): void
-  noticeAddress(e: AppEntry, sessionId: string): string | null
+  blocker(e: MiniappEntry): Blocker | null
+  masker(ref: MiniappRef): (text: string) => string
+  recordError(e: MiniappEntry, b: NewError, proc?: MiniappProcess | null): void
+  emitChanged(ref: MiniappRef, cause?: MiniappCaller | null): void
+  noticeAddress(e: MiniappEntry, sessionId: string): string | null
   approveCall: ApproveCall
 }
 
-export type ApproveCall = (sessionId: string, call: { ref: AppRef; app: string; tool: Tool; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number) => Promise<string | null> | null
+export type ApproveCall = (sessionId: string, call: { ref: MiniappRef; app: string; tool: Tool; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number) => Promise<string | null> | null
 
-export type AppCallOptions = {
+export type MiniappCallOptions = {
   signal?: AbortSignal
   onRun?: (runId: string) => void
   onProgress?: (message: string) => void
   notListed?: true
 }
 
-export class AppCalls {
+export class MiniappCalls {
   readonly openRuns = new Map<string, OpenRun>()
   constructor(private host: CallsHost) {}
 
-  chainOf(runId: string): { ref: AppRef; tool: string }[] {
-    const path: { ref: AppRef; tool: string }[] = []
+  chainOf(runId: string): { ref: MiniappRef; tool: string }[] {
+    const path: { ref: MiniappRef; tool: string }[] = []
     let run = this.openRuns.get(runId)
     for (let hops = 0; run && hops < 32; hops++) {
       path.unshift({ ref: run.entry.ref, tool: run.tool })
@@ -49,7 +49,7 @@ export class AppCalls {
     return path
   }
 
-  agentCallers(ref: AppRef, seen = new Set<string>()): AgentCaller[] {
+  agentCallers(ref: MiniappRef, seen = new Set<string>()): AgentCaller[] {
     const key = appKeyOf(ref)
     if (seen.has(key)) return []
     seen.add(key)
@@ -74,7 +74,7 @@ export class AppCalls {
     return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
   }
 
-  async call(e: AppEntry, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
+  async call(e: MiniappEntry, name: string, args: Record<string, unknown>, caller: MiniappCaller, opts: MiniappCallOptions = {}): Promise<MiniappCallOutcome> {
     const runId = `run_${randomUUID()}`
     opts.onRun?.(runId)
     const t0 = Date.now()
@@ -98,8 +98,8 @@ export class AppCalls {
     row.open()
     let sent = false
     let readOnly = false
-    let callee: AppProcess | null = null
-    const done = (status: AppRunStatus, result: CallToolResult | null, error: string | null): AppCallOutcome => {
+    let callee: MiniappProcess | null = null
+    const done = (status: MiniappRunStatus, result: CallToolResult | null, error: string | null): MiniappCallOutcome => {
       if (status === 'error' && sent) {
         this.host.recordError(
           e,

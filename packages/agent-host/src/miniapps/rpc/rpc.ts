@@ -1,6 +1,6 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../../links/routes.js'
-import type { AppsAcrossDoor } from '../port.js'
+import type { MiniappsAcrossDoor } from '../port.js'
 import type { MiniappIdent, UsedIn } from '../used-in/port.js'
 import { asObj } from '../../kernel/json-value.js'
 import { notSwitchedOn } from '../../transport/method-rights.js'
@@ -8,34 +8,34 @@ import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
 import { NO_EXTERNAL_APPS, rpcError, requireService } from '../../kernel/rpc-error.js'
 import { gitLogFolder } from '../../dev-services/git.js'
 import { openHomeView } from '../views/miniapp-home-view.js'
-import { appsHub } from './miniapps-hub.js'
+import { miniappsHub } from './miniapps-hub.js'
 import { invokeFromView } from '../views/view-invoke.js'
-import type { ExternalApps } from '../runtime/runtime.js'
+import type { Miniapps } from '../runtime/runtime.js'
 import type { ViewHost } from '../views/view-host.js'
 import type { InlineViews } from '../views/inline-views.js'
-import type { AppSessions } from '../reach/miniapp-sessions.js'
+import type { MiniappSessions } from '../reach/miniapp-sessions.js'
 import type { Reports } from '../views/reports/reports.js'
 import type { SessionAppWiring, TurnInputs } from '../../sessions/port.js'
 import type { SessionProjects } from '../../projects/port.js'
 
-type AppsContext = {
+type MiniappsContext = {
   readonly apps: Pick<SessionAppWiring, 'appReach' | 'linkedApproveIn'>
-  readonly appsModule: { readonly sessions: Pick<AppSessions, 'checkApp'> }
+  readonly appsModule: { readonly sessions: Pick<MiniappSessions, 'checkApp'> }
   readonly inputs: Pick<TurnInputs, 'sendFromApp'>
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
-  externalApps?: ExternalApps
+  externalApps?: Miniapps
   usedIn?: UsedIn
   views?: ViewHost
   inlineViews?: InlineViews
   hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
-  appsAcross?: AppsAcrossDoor
+  appsAcross?: MiniappsAcrossDoor
   reports?: Reports
 }
 
 const NO_VIEWS = 'Mini app views are unavailable'
-const reportsOf = ({ reports }: AppsContext) => requireService(reports, 'Reports are unavailable')
+const reportsOf = ({ reports }: MiniappsContext) => requireService(reports, 'Reports are unavailable')
 
-function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: AppsContext): { miniapp: MiniappIdent; list: UsedIn } {
+function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: MiniappsContext): { miniapp: MiniappIdent; list: UsedIn } {
   const miniapp = requireService(externalApps, NO_EXTERNAL_APPS).list().find((a) => sameApp(a, ref))
   if (!miniapp) throw rpcError(noSuchAppText(ref))
   return { miniapp, list: requireService(usedIn, NO_EXTERNAL_APPS) }
@@ -46,7 +46,7 @@ const turnsOn = (params: unknown): boolean => {
   return !Array.isArray(projects) || projects.length > 0
 }
 
-export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
+export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   declare('apps.viewFrame', {
     rights: 'window',
     route: HUB,
@@ -213,7 +213,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'link',
     route: HUB,
     handler: async (p, host, ctx) => {
-      const { hub, calls } = appsHub(host, ctx)
+      const { hub, calls } = miniappsHub(host, ctx)
       return { apps: await calls.list(hub, p.session, p.start) }
     },
   }),
@@ -221,7 +221,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'link',
     route: HUB,
     handler: async (p, host, ctx) => {
-      const { hub, calls } = appsHub(host, ctx)
+      const { hub, calls } = miniappsHub(host, ctx)
       return calls.call(hub, p)
     },
   }),
@@ -229,19 +229,19 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'link',
     route: HUB,
     handler: async (p, host, ctx) => {
-      const { hub, calls } = appsHub(host, ctx)
+      const { hub, calls } = miniappsHub(host, ctx)
       return ack(calls.cancel(hub, p.call))
     },
   }),
   declare('host.approveAppCall', {
     rights: 'link',
     route: HUB,
-    handler: async (p, host, ctx) => host.apps.linkedApproveIn(appsHub(host, ctx).hub, p, ctx?.signal ?? new AbortController().signal),
+    handler: async (p, host, ctx) => host.apps.linkedApproveIn(miniappsHub(host, ctx).hub, p, ctx?.signal ?? new AbortController().signal),
   }),
   declare('host.appNotice', {
     rights: 'link',
     route: HUB,
-    handler: async (p, host, ctx) => ack(await appsHub(host, ctx).notice(p)),
+    handler: async (p, host, ctx) => ack(await miniappsHub(host, ctx).notice(p)),
   }),
   declare('reports.list', { rights: 'everyday', route: MERGE, handler: async (_p, c) => reportsOf(c).list() }),
   declare('reports.resolve', { rights: 'everyday', route: session((r, q) => q.report(r)), handler: async (p, c) => reportsOf(c).resolve(p.sessionId, p.path) }),

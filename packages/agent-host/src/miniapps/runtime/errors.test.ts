@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppRef } from './runtime.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { Miniapps, type MiniappRef } from './runtime.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
@@ -13,7 +13,7 @@ useWarmProcessTable()
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 
 beforeEach(() => {
   root = tempRoot('cc-app-errors-')
@@ -28,11 +28,11 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
 function make() {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -42,10 +42,10 @@ function make() {
   return rt
 }
 
-function app(id: string, server: string, manifest?: (m: Record<string, unknown>) => void): void {
+function miniapp(id: string, server: string, manifest?: (m: Record<string, unknown>) => void): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: `App ${id}`, description: id })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id, name: `App ${id}`, description: id })
   writeFileSync(join(dir, 'server.mjs'), `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'\n${server}\n`)
   if (manifest) {
     const f = join(dir, 'centralu.miniapp.json')
@@ -62,7 +62,7 @@ const tools = (body: string) => `serveStdio(() => {
 
 describe('keeps recent errors per app', () => {
   it('failed to start — the reason and its stderr at the time', async () => {
-    app('broken', `serveStdio(() => { throw new Error('forgot to define the tools') })`)
+    miniapp('broken', `serveStdio(() => { throw new Error('forgot to define the tools') })`)
     const r = make()
     const t0 = Date.now()
     await expect(r.tools(ref('broken'))).rejects.toThrow()
@@ -77,7 +77,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('threw at the top level and ended — the shape it ended in is the reason', async () => {
-    app('exits', `throw new Error('config.json is missing')`)
+    miniapp('exits', `throw new Error('config.json is missing')`)
     const r = make()
     await expect(r.tools(ref('exits'))).rejects.toThrow()
     const { latest } = r.errors(ref('exits'))
@@ -86,7 +86,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('a tool threw — which tool, with what arguments, and where (the stack is a line in server.mjs)', async () => {
-    app('thrower', tools(`centralu.tool(server, 'save', { description: 'Save', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: false } }, async ({ text }) => {
+    miniapp('thrower', tools(`centralu.tool(server, 'save', { description: 'Save', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: false } }, async ({ text }) => {
     throw new Error('cannot save: ' + text)
   })`))
     const r = make()
@@ -99,7 +99,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('died mid-call — both the tool failure and the process ending are kept, and the most recent one is the ending', async () => {
-    app('dies', tools(`centralu.tool(server, 'boom', { description: 'Dies', annotations: { readOnlyHint: true } }, async () => {
+    miniapp('dies', tools(`centralu.tool(server, 'boom', { description: 'Dies', annotations: { readOnlyHint: true } }, async () => {
     console.error('about to run out of memory, pretending')
     process.exit(7)
   })`))
@@ -114,7 +114,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('broke its connection with an over-long line and kept running — it is a crash, and its process is stopped', async () => {
-    app('flood', tools(`centralu.tool(server, 'flood', { description: 'Floods', annotations: { readOnlyHint: true } }, async () => {
+    miniapp('flood', tools(`centralu.tool(server, 'flood', { description: 'Floods', annotations: { readOnlyHint: true } }, async () => {
     // Ignores the end of its input and every way out but a kill
     process.exit = () => {}
     setInterval(() => {}, 1000)
@@ -130,7 +130,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('secrets stay out of the reason, the arguments and stderr alike', async () => {
-    app(
+    miniapp(
       'secretive',
       tools(`centralu.tool(server, 'call_api', { description: 'Calls', inputSchema: z.object({ token: z.string() }), annotations: { readOnlyHint: true } }, async () => {
     console.error('using key ' + process.env.API_KEY)
@@ -149,7 +149,7 @@ describe('keeps recent errors per app', () => {
   })
 
   it('a policy denial and a success are not errors — only the most recent ones are kept', async () => {
-    app('mixed', tools(`centralu.tool(server, 'ok', { description: 'Fine', annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: 'text', text: 'fine' }] }))
+    miniapp('mixed', tools(`centralu.tool(server, 'ok', { description: 'Fine', annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: 'text', text: 'fine' }] }))
   centralu.tool(server, 'screen_only', { description: 'App only', annotations: { readOnlyHint: true }, _meta: { ui: { visibility: ['app'] } } }, async () => ({ content: [] }))
   centralu.tool(server, 'fail', { description: 'Fails', inputSchema: z.object({ n: z.number() }), annotations: { readOnlyHint: true } }, async ({ n }) => ({ content: [{ type: 'text', text: 'failure ' + n }], isError: true }))`))
     const r = make()
@@ -166,11 +166,11 @@ describe('keeps recent errors per app', () => {
 
 describe('the list\'s lastErrorAt', () => {
   it('even a read-only tool throwing updates the list\'s last-error time and wakes list listeners — it does not emit "changed"', async () => {
-    app('reader', tools(`centralu.tool(server, 'get', { description: 'Read', annotations: { readOnlyHint: true } }, async () => {
+    miniapp('reader', tools(`centralu.tool(server, 'get', { description: 'Read', annotations: { readOnlyHint: true } }, async () => {
     throw new Error('cannot read')
   })`))
     const changed: unknown[] = []
-    rt = new ExternalApps({
+    rt = new Miniapps({
       projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
       dataRoot,
       reservedIds: [],
@@ -193,15 +193,15 @@ describe('the list\'s lastErrorAt', () => {
 })
 
 describe('an app that is gone takes its errors with it (#392)', () => {
-  const kept = (r: ExternalApps) => {
+  const kept = (r: Miniapps) => {
     return (r as unknown as { errorLog: { bundles: Map<string, unknown> } }).errorLog.bundles.size
   }
 
   it('when its folder is removed, and when its project is', async () => {
-    app('gone', `serveStdio(() => { throw new Error('broken on purpose') })`)
-    app('left', `serveStdio(() => { throw new Error('broken on purpose') })`)
+    miniapp('gone', `serveStdio(() => { throw new Error('broken on purpose') })`)
+    miniapp('left', `serveStdio(() => { throw new Error('broken on purpose') })`)
     let projects = [{ id: 'p1', path: projRoot, trusted: true }]
-    rt = new ExternalApps({
+    rt = new Miniapps({
       projects: () => projects,
       dataRoot,
       reservedIds: [],

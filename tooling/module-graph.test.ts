@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { DOC, cruiseHost, mainDoc, renderModuleGraph, rowsPastMain } from './module-graph.js'
-import { MAP } from './modules.js'
+import { DOC, cruiseHost, mainDoc, renderModuleGraph, rowsPastMain, underTodaysIds } from './module-graph.js'
+import { MAP, moduleMap } from './modules.js'
 import { SLOW } from './test-timing.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -53,5 +53,18 @@ describe('rowsPastMain', () => {
     const cycles = '| a | a port | 1 |\n| a port | a | 1 |\n| a | a/part port | 1 |\n| a | c port | 1 |'
     expect(rowsPastMain(main, doc('| a | b | 3 |', 'None.', cycles))).toEqual(['Cycles: a | a/part port: 1 (main: 0)', 'Cycles: a | c port: 1 (main: 0)'])
     expect(rowsPastMain(main, doc('| a | a port | 1 |', '| a | a port | 1 |', 'None.'))).toEqual(['Imports: a | a port: 1 (main: 0)', 'Findings: a | a port: 1 (main: 0)'])
+  })
+})
+
+describe('underTodaysIds', () => {
+  it('shows a module renamed since under the id its folder has now, its port too, and no other word', () => {
+    const map = moduleMap({ modules: [{ id: 'new/main', home: 'src/a/' }, { id: 'b', home: 'src/b/' }] })
+    const then = "  { id: 'a', home: 'src/a/' },\n  { id: 'b', home: 'src/b/' },\n  { id: 'gone', home: 'src/gone/' },\n  { id: 'loose', files: ['src/x.ts'] },\n"
+    expect(underTodaysIds('# a\n| a | b port | 3 |\n| rule-a | gone | a | 1 |\n| a port | loose | 2 |\n', then, map)).toBe('# a\n| new/main | b port | 3 |\n| rule-a | gone | new/main | 1 |\n| new/main port | loose | 2 |\n')
+  })
+
+  it('leaves a module that still exists under its own id when another has its old folder', () => {
+    const map = moduleMap({ modules: [{ id: 'a', home: 'src/a/in/' }, { id: 'b', home: 'src/a/' }] })
+    expect(underTodaysIds('| a | c | 1 |\n', "  { id: 'a', home: 'src/a/' },\n", map)).toBe('| a | c | 1 |\n')
   })
 })

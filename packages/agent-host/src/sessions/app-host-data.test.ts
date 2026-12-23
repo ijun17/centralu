@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from '../miniapps/miniapps.test-helpers.js'
+import { gitStatusForMiniapp } from '../miniapps/miniapps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: BrokerWorld
 
 beforeEach(async () => {
-  w = await brokerWorld({ plantApp, PROJECT_APPS })
+  w = await brokerWorld({ plantMiniapp, PROJECT_MINIAPPS })
 })
 
 afterEach(async () => {
@@ -56,7 +56,7 @@ describe('a mini app that is a project of its own (#1141)', () => {
   }
 
   beforeEach(async () => {
-    plantApp(w.root, 'repo', {
+    plantMiniapp(w.root, 'repo', {
       id: 'board',
       server: { command: process.execPath, args: [fileURLToPath(new URL('../miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
       uses: { host: ['sessions.list', 'git.status'] },
@@ -109,11 +109,11 @@ describe('git.status', () => {
 describe('git.status when git does not answer (#850 review)', () => {
   it('says so instead of "no branch, clean", and keeps "at least" for a capped count', async () => {
     const unread = vi.fn(async () => [])
-    await expect(gitStatusForApp({ isRepo: true, branch: '', changedFiles: 0, unknown: true }, unread)).rejects.toThrow(
+    await expect(gitStatusForMiniapp({ isRepo: true, branch: '', changedFiles: 0, unknown: true }, unread)).rejects.toThrow(
       'git did not answer for this project in time',
     )
     expect(unread).not.toHaveBeenCalled()
-    expect(await gitStatusForApp({ isRepo: true, branch: 'main', changedFiles: 10_000, more: true }, async () => [])).toEqual({
+    expect(await gitStatusForMiniapp({ isRepo: true, branch: 'main', changedFiles: 10_000, more: true }, async () => [])).toEqual({
       isRepo: true,
       branch: 'main',
       changedFiles: 10_000,

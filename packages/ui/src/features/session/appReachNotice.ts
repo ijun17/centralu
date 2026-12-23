@@ -1,11 +1,11 @@
-import type { AppReach, ExternalAppInfo } from '@cc/protocol/client'
+import type { AppReach, MiniappInfo } from '@cc/protocol/client'
 import { appTitleOf } from '../../store/names.js'
 import { isApp } from '../../store/appKeys.js'
-import type { AppLinkDrop } from '../miniapp-frame/dragRelay.js'
+import type { MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 
 type Unreachable = Extract<AppReach, { reachable: false }>
 
-export function droppedAppTitle(apps: readonly ExternalAppInfo[], from: AppLinkDrop['from']): string {
+export function droppedAppTitle(apps: readonly MiniappInfo[], from: MiniappLinkDrop['from']): string {
   const app = apps.find((a) => isApp(a, from.projectId, from.appId))
   return appTitleOf({ name: app?.name, appId: from.appId })
 }

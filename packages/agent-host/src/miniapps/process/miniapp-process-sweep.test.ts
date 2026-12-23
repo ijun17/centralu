@@ -3,7 +3,7 @@ import type { GroupedChild } from '../../dev-services/grouped-child.js'
 import { realOs } from '../../os/real.js'
 import { ownProcesses } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
-import { AppProcess, EXIT_WAIT_MS } from './miniapp-process.js'
+import { MiniappProcess, EXIT_WAIT_MS } from './miniapp-process.js'
 
 const swept: GroupedChild[] = []
 vi.mock('../../dev-services/grouped-child.js', async (importOriginal) => ({
@@ -24,7 +24,7 @@ describe('an app that has ended', () => {
   it('has what it left swept with the time of its exit, not the time of the sweep', async () => {
     const dir = tempRoot('cc-app-sweep-')
     made.push(dir)
-    const start = AppProcess.start({
+    const start = MiniappProcess.start({
       command: os.env.execPath,
       args: ['-e', 'process.exit(3)'],
       cwd: dir,
@@ -57,7 +57,7 @@ async function startStubborn() {
   made.push(dir)
   const log = os.paths.path.join(dir, 'fixture.jsonl')
   const appLog = os.paths.path.join(dir, 'app.log')
-  const proc = await AppProcess.start({
+  const proc = await MiniappProcess.start({
     command: os.env.execPath,
     args: [os.paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url)), '--log', log, '--mode', 'ignore-eof'],
     cwd: dir,

@@ -26,7 +26,7 @@ export type SpawnSpec = {
   connectTimeoutMs: number
   exitWaitMs: number
   serveFd3?: (fd3: Socket, note: (line: string) => void) => () => void
-  onSpawn?: (proc: AppProcess) => void
+  onSpawn?: (proc: MiniappProcess) => void
 }
 
 const EXIT_AFTER_CLOSE_MS = 150
@@ -35,7 +35,7 @@ export const EXIT_WAIT_MS = 30_000
 
 export type ExitInfo = { code: number | null; signal: string | null; error: string | null }
 
-export class AppStartError extends Error {
+export class MiniappStartError extends Error {
   constructor(
     message: string,
     readonly head: string,
@@ -45,7 +45,7 @@ export class AppStartError extends Error {
   }
 }
 
-export class AppProcess {
+export class MiniappProcess {
   readonly startedAt = Date.now()
   readonly client: Client
   tools: Tool[] = []
@@ -61,7 +61,7 @@ export class AppProcess {
   private constructor(
     readonly child: ChildProcess,
     readonly fd3: Socket | null,
-    readonly log: AppLog,
+    readonly log: MiniappLog,
     probeTimeoutMs: number,
     private readonly started: GroupedChild,
   ) {
@@ -89,8 +89,8 @@ export class AppProcess {
     fd3?.on('error', () => {})
   }
 
-  static async start(spec: SpawnSpec): Promise<AppProcess> {
-    const log = new AppLog(spec.logPath, spec.logMaxBytes, spec.redact)
+  static async start(spec: SpawnSpec): Promise<MiniappProcess> {
+    const log = new MiniappLog(spec.logPath, spec.logMaxBytes, spec.redact)
     log.note(`starting: ${spec.command} ${spec.args.join(' ')}`)
     let launch: ToolLaunch = { command: spec.command, args: [] }
     let started: ReturnType<typeof spawnGrouped>
@@ -106,10 +106,10 @@ export class AppProcess {
       const head = spec.redact(`could not run ${launch.command}: ${(e as Error).message}${shim}`)
       log.note(head)
       log.close()
-      throw new AppStartError(head, head, [])
+      throw new MiniappStartError(head, head, [])
     }
     const { child } = started
-    const proc = new AppProcess(child, (child.stdio[3] as Socket | undefined) ?? null, log, spec.probeTimeoutMs, started)
+    const proc = new MiniappProcess(child, (child.stdio[3] as Socket | undefined) ?? null, log, spec.probeTimeoutMs, started)
     if (proc.fd3 && spec.serveFd3) proc.closeFd3Server = spec.serveFd3(proc.fd3, (line) => log.note(line))
     spec.onSpawn?.(proc)
     try {
@@ -122,7 +122,7 @@ export class AppProcess {
       const reason = proc.reason(head)
       const stderr = proc.log.tailLines()
       await proc.stop(0)
-      throw new AppStartError(reason, head, stderr)
+      throw new MiniappStartError(reason, head, stderr)
     }
   }
 
@@ -221,7 +221,7 @@ const TAIL_LINES = 20
 const TAIL_LINE_CHARS = 500
 const MAX_LINE_CHARS = 8192
 
-class AppLog {
+class MiniappLog {
   private readonly file: RollingFile
   private readonly lines: LineSplitter
   private readonly recent = new LineTail(TAIL_LINES, TAIL_LINE_CHARS)

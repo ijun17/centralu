@@ -4,7 +4,7 @@ import { runTool } from '../tools/runner.js'
 import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 import type { MailPort } from './port.js'
 import { bodyRefusal } from './rules.js'
-import { TOOL_APPS } from '../miniapps/miniapps.test-helpers.js'
+import { TOOL_MINIAPPS } from '../miniapps/miniapps.test-helpers.js'
 import { osOf } from '../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
 import type { SessionsPort } from '../sessions/port.js'
@@ -24,7 +24,7 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
     const me = sessions().find((s) => s.id === sessionId)
     const none = () => Promise.reject(new Error('the mail tool reaches no session'))
     const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, callerRefusal: () => { throw new Error('the mail tool reaches no session') }, stop: none, archive: none, updateSettings: none, compact: () => ({ state: 'no_command' }) }
-    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: {} as never, proposals: {} as never, handoff: {} as never, projects: {} as never, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions: sessionsPort, apps: {} as never, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), building: () => null }
+    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: {} as never, proposals: {} as never, handoff: {} as never, projects: {} as never, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_MINIAPPS, sessions: sessionsPort, apps: {} as never, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), building: () => null }
     return runTool(ctx, 'mail', { action, args })
   }
 }

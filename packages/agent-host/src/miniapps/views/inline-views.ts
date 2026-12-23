@@ -1,11 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { APP_VIEWS_LIVE_PER_SESSION, appLabel, type NormalizedEvent, sameApp } from '@cc/protocol'
-import { invalidReason, resourceUriOf, type AppRef, type ExternalApps } from '../runtime/runtime.js'
-import type { SessionAppCall, SessionAppsHub } from '../reach/session-miniapps.js'
+import { invalidReason, resourceUriOf, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
+import type { SessionMiniappCall, SessionMiniappsHub } from '../reach/session-miniapps.js'
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
-type AppViewEvent = Extract<NormalizedEvent, { type: 'app_view' }>
+type MiniappViewEvent = Extract<NormalizedEvent, { type: 'app_view' }>
 
 export type InlineLimits = {
   livePerSession: number
@@ -24,7 +24,7 @@ const DEFAULT_INLINE_LIMITS: InlineLimits = {
 type InlineView = {
   sessionId: string
   callId: string
-  ref: AppRef
+  ref: MiniappRef
   tool: string
   uri: string
   instanceId: string | null
@@ -37,10 +37,10 @@ type InlineView = {
 }
 
 export type InlineViewsDeps = {
-  rt: ExternalApps
+  rt: Miniapps
   views: ViewHost
-  hub: SessionAppsHub
-  emit: (e: AppViewEvent) => void
+  hub: SessionMiniappsHub
+  emit: (e: MiniappViewEvent) => void
   log?: (line: string) => void
   limits?: Partial<InlineLimits>
 }
@@ -129,12 +129,12 @@ export class InlineViews {
       .map((v) => ({ callId: v.callId, appId: v.ref.appId, projectId: v.ref.projectId, tool: v.tool, kept: v.kept, instanceId: v.instanceId }))
   }
 
-  owner(instanceId: string): { sessionId: string; callId: string; ref: AppRef; tool: string } | null {
+  owner(instanceId: string): { sessionId: string; callId: string; ref: MiniappRef; tool: string } | null {
     const v = this.byInstance.get(instanceId)
     return v ? { sessionId: v.sessionId, callId: v.callId, ref: v.ref, tool: v.tool } : null
   }
 
-  adopt(v: { sessionId: string; callId: string; ref: AppRef; tool: string; uri: string; instanceId: string }): void {
+  adopt(v: { sessionId: string; callId: string; ref: MiniappRef; tool: string; uri: string; instanceId: string }): void {
     if (this.disposed || this.byInstance.has(v.instanceId)) return
     this.track({
       sessionId: v.sessionId,
@@ -159,7 +159,7 @@ export class InlineViews {
     this.bySession.clear()
   }
 
-  private async onCall(c: SessionAppCall): Promise<void> {
+  private async onCall(c: SessionMiniappCall): Promise<void> {
     const known = this.deps.rt.knownTools(c.ref, 'model') ?? (await this.deps.rt.tools(c.ref, 'model').catch(() => null))
     const def = known?.find((t) => t.name === c.tool)
     if (!def) return
@@ -281,7 +281,7 @@ export class InlineViews {
     }
   }
 
-  private async refusal(ref: AppRef, uri: string): Promise<string | null> {
+  private async refusal(ref: MiniappRef, uri: string): Promise<string | null> {
     let listed: { uri: string }[]
     try {
       listed = await this.deps.rt.listResources(ref)
@@ -313,7 +313,7 @@ export class InlineViews {
     v.instanceId = null
   }
 
-  private unavailable(ref: AppRef): string | null {
+  private unavailable(ref: MiniappRef): string | null {
     const info = this.deps.rt.list().find((a) => sameApp(a, ref))
     if (!info) return 'This mini app was removed'
     if (info.status === 'untrusted') return "This mini app's project is no longer trusted"
@@ -367,8 +367,8 @@ function resultViewUri(result: CallToolResult): string | null {
 }
 
 export function attachInlineViews(
-  apps: { sessionAppsHub(): SessionAppsHub | null; recordAppView(e: AppViewEvent): void },
-  rt: ExternalApps,
+  apps: { sessionAppsHub(): SessionMiniappsHub | null; recordAppView(e: MiniappViewEvent): void },
+  rt: Miniapps,
   views: ViewHost,
   opts: { log?: (line: string) => void; limits?: Partial<InlineLimits> } = {},
 ): InlineViews {

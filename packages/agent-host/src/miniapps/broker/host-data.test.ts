@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps } from '../runtime/runtime.js'
-import { PROJECT_APPS, fakeResources, memoryLedger, plantApp } from '../runtime/test-helpers.js'
+import { Miniapps } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, fakeResources, memoryLedger, plantMiniapp } from '../runtime/test-helpers.js'
 import type { ResourceData } from '../resources/port.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -11,13 +11,13 @@ const { join } = paths.path
 const FIXTURE = paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
-let rt: ExternalApps
+let rt: Miniapps
 let ledger: ReturnType<typeof memoryLedger>
 let asked: string[] = []
 let git: (projectId: string) => Promise<ResourceData | null>
 
 const plant = (id: string, uses: Record<string, unknown>) =>
-  plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: env.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
+  plantMiniapp(join(root, 'p1', ...PROJECT_MINIAPPS), id, { server: { command: env.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
 const ask = async (appId: string, args: Record<string, unknown>, run: { mode: 'run' | 'none' | 'given'; runId?: string } = { mode: 'run' }) => {
   const out = await rt.call({ projectId: 'p1', appId }, 'ask_broker', { ...run, tool: 'host_data', args }, { kind: 'session', sessionId: 's1' })
   return out.result!.structuredContent as { isError: boolean; text: string; structured: unknown }
@@ -30,7 +30,7 @@ beforeEach(() => {
   asked = []
   ledger = memoryLedger()
   git = async () => ({ branch: 'main' })
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],

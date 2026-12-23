@@ -60,7 +60,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Used in**: the projects a mini app pushes into and reads, which the person picks; its own project until then, and an empty list is off (`usedIn`; not scope, enabled for).
 - **Hook**: a point where Centralu asks a mini app for a text to add to what it tells an agent: a session's start, a turn's start, a compaction (`uses.hooks`; not trigger, event).
 - **Reaching a mini app**: a session uses any mini app `miniapp find` shows it, with no attach step (not attach, install).
-- **Mini app status**: derived each time, never stored (`ExternalAppStatus`).
+- **Mini app status**: derived each time, never stored (`MiniappStatus`).
 - **View**: a mini app's screen, an MCP Apps `ui://` resource; an open one is a **view instance** (not iframe).
 - **Inline view**: a view opened under the tool card of the call that produced it.
 - **Pinned view**: the view the manifest's `home` tool opens in the mini app's screen (not home page).

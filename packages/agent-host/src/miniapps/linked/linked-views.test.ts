@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { request } from 'node:http'
 import { HostServer } from '../../transport/server.js'
 import { OriginPorts, type PortBook } from '../views/origin-ports.js'
-import { ViewHost, type AppRef, type OriginMode, type RemoteViews, type ViewSource } from '../views/view-host.js'
+import { ViewHost, type MiniappRef, type OriginMode, type RemoteViews, type ViewSource } from '../views/view-host.js'
 import { VIEW_MIME_TYPE } from '../views/view-document.js'
 import { linkedViews } from './linked-views.js'
 import { Qualifier } from '../../links/qualifier.js'
@@ -106,8 +106,8 @@ function pageConfig(body: string): Record<string, string> {
   return JSON.parse(m[1]) as Record<string, string>
 }
 
-const BOARD: AppRef = { projectId: 'p1', appId: 'board' }
-const HUB_BOARD: AppRef = { projectId: 'm1.p1', appId: 'board' }
+const BOARD: MiniappRef = { projectId: 'p1', appId: 'board' }
+const HUB_BOARD: MiniappRef = { projectId: 'm1.p1', appId: 'board' }
 
 describe('the hub serves a linked machine’s app views (security.md §6.10)', () => {
   it('from its own door, with the machine’s document under the hub’s own CSP, and nothing of the machine’s address', async () => {

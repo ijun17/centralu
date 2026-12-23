@@ -1,8 +1,8 @@
 import { isRecord } from '@cc/protocol'
 import type { AppToolResult } from '../../adapters/contract.js'
-import type { AppCallOutcome } from '../runtime/runtime.js'
+import type { MiniappCallOutcome } from '../runtime/runtime.js'
 
-export type AppCallTexts = {
+export type MiniappCallTexts = {
   appNotHere(app: string): string
   appNoTool(app: string, tool: string, tools: readonly string[]): string
   appWrongArgs(tool: string, issues: string, schema: unknown): string
@@ -16,7 +16,7 @@ export type AppCallTexts = {
   appCallEnded(status: string, error: string | null): string
 }
 
-export function toResult(o: AppCallOutcome, texts: Pick<AppCallTexts, 'appCallEnded'>): AppToolResult {
+export function toResult(o: MiniappCallOutcome, texts: Pick<MiniappCallTexts, 'appCallEnded'>): AppToolResult {
   if (o.result) {
     return {
       content: o.result.content,

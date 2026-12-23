@@ -7,7 +7,7 @@ import { sentLine, type SentLine } from './frame.js'
 import type { HandedOverMessage } from './handoff.js'
 import type { MailPort } from './port.js'
 import type { AppAnswers, AppMail } from './mail-reads.js'
-import type { AppRef } from '../miniapps/port.js'
+import type { MiniappRef } from '../miniapps/port.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { LinkedMail } from './across-core.js'
 import type { SessionContext } from '../sessions/context/port.js'
@@ -152,13 +152,13 @@ export class MailSessionsView {
     }
   }
 
-  appMail(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string {
+  appMail(app: MiniappRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string {
     const hooks = this.hooks.peek()
     if (!hooks?.appMail) throw new Error('this Centralu has no mail')
     return hooks.appMail(app, toSessionId, mail)
   }
 
-  appAnswers(app: AppRef, mailId: string): AppAnswers | null {
+  appAnswers(app: MiniappRef, mailId: string): AppAnswers | null {
     return this.hooks.peek()?.appAnswers?.(app, mailId) ?? null
   }
 

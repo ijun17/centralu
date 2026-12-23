@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RpcMethods, type AppVersions, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { ExternalApps, MANIFEST_FILE, MANIFEST_VERSION } from './miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from './miniapps/runtime/test-helpers.js'
+import { Miniapps, MANIFEST_FILE, MANIFEST_VERSION } from './miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { trustedProject } from './sessions/trusted-project.test-helpers.js'
 import { createRpcHandler } from './rpc.js'
@@ -14,7 +14,7 @@ import { fixtureGit, removeTree, tempRoot } from './temp-dir.test-helpers.js'
 let root = ''
 let repo = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
@@ -29,7 +29,7 @@ beforeEach(async () => {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   mgr = testHost(store, adapters, () => {})
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: [] })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: [] })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
@@ -44,7 +44,7 @@ afterEach(async () => {
 
 describe('apps.versions', () => {
   it('a project app is the recent commits that touched its app folder — other commits are not mixed in', async () => {
-    plantApp(join(repo, ...PROJECT_APPS), 'notes')
+    plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes')
     git('add', '.')
     git('commit', '-qm', 'Add the notes mini app')
     writeFileSync(join(repo, 'README.md'), 'unrelated\n')
@@ -71,8 +71,8 @@ describe('apps.versions', () => {
 
   it('a non-repository project is repo: false with an empty list, and a root app outside a repository is snapshots', async () => {
     rmSync(join(repo, '.git'), { recursive: true, force: true })
-    plantApp(join(repo, ...PROJECT_APPS), 'notes')
-    const mine = (await trustedProject(rpc, plantApp(join(root, 'own'), 'mine'))).id
+    plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes')
+    const mine = (await trustedProject(rpc, plantMiniapp(join(root, 'own'), 'mine'))).id
     rt.refresh()
     expect(await rpc('apps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
     expect(await rpc('apps.versions', { appId: 'mine', projectId: mine })).toEqual({ kind: 'snapshots', snapshots: [] })

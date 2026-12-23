@@ -1,8 +1,8 @@
 import { chmodSync, existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppHandover, STAGING_REL, discard } from './handover.js'
-import { AppVersions, VERSIONS_KEPT } from './versions.js'
+import { MiniappHandover, STAGING_REL, discard } from './handover.js'
+import { MiniappVersions, VERSIONS_KEPT } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const busy = (path: string): never => {
@@ -43,7 +43,7 @@ describe('discard', () => {
 describe('the staging area', () => {
   it('the host still starts when a leftover staging folder cannot be removed', () => {
     mkdirSync(join(dataRoot, STAGING_REL, 'left-over'), { recursive: true })
-    expect(() => new AppHandover(dataRoot, { remove: busy })).not.toThrow()
+    expect(() => new MiniappHandover(dataRoot, { remove: busy })).not.toThrow()
     expect(logged.join('\n')).toMatch(/EBUSY/)
   })
 
@@ -58,7 +58,7 @@ describe('versions', () => {
   }
 
   it('a failed prune does not turn a captured version into a failure', () => {
-    const versions = new AppVersions(join(dir, 'versions'), busy)
+    const versions = new MiniappVersions(join(dir, 'versions'), busy)
     const app = appFolder()
     let last = null
     for (let i = 0; i <= VERSIONS_KEPT; i++) {
@@ -70,7 +70,7 @@ describe('versions', () => {
   })
 
   it('sweeps a half-deleted version and a stale .tmp folder, but not a fresh one or a good version', () => {
-    const versions = new AppVersions(join(dir, 'versions'))
+    const versions = new MiniappVersions(join(dir, 'versions'))
     const app = appFolder()
     const first = versions.capture('app', app, 'first')
     const root = join(dir, 'versions', 'app')
@@ -89,7 +89,7 @@ describe('versions', () => {
   })
 
   it('a sweep that cannot remove a leftover only logs it', () => {
-    const versions = new AppVersions(join(dir, 'versions'), busy)
+    const versions = new MiniappVersions(join(dir, 'versions'), busy)
     const app = appFolder()
     mkdirSync(join(dir, 'versions', 'app', 'half-deleted'), { recursive: true })
     expect(versions.capture('app', app, 'first')).not.toBeNull()
@@ -97,7 +97,7 @@ describe('versions', () => {
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a failed capture reports its own error, not the cleanup error', () => {
-    const versions = new AppVersions(join(dir, 'versions'), busy)
+    const versions = new MiniappVersions(join(dir, 'versions'), busy)
     const app = appFolder()
     const locked = join(app, 'b.txt')
     writeFileSync(locked, 'x')

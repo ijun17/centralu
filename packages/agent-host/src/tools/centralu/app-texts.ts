@@ -1,4 +1,4 @@
-import type { AppUpkeepTexts, LookupTexts } from '../../miniapps/port.js'
+import type { MiniappUpkeepTexts, LookupTexts } from '../../miniapps/port.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../projects/port.js'
 import { awayLine } from './words.js'
@@ -28,7 +28,7 @@ const UPKEEP_ROWS = 30
 
 const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 
-export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
+export const APP_UPKEEP_TEXTS: Omit<MiniappUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
   findHint: `${call('miniapp', 'find')} or ${call('centralu', 'list_miniapp_grants')}`,
   busy: (label, calls, tools) =>
     `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or mini app; stopping it would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,

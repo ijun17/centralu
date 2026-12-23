@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { recordViewHandover, restoreViewHandover, VIEW_HANDOVER_KEY, VIEW_HANDOVER_MAX_AGE_MS, type HandoverSettings } from './view-handover.js'
 import { OriginPorts } from './origin-ports.js'
-import { ViewHost, type AppRef, type ViewSource } from './view-host.js'
+import { ViewHost, type MiniappRef, type ViewSource } from './view-host.js'
 import { VIEW_MIME_TYPE } from './view-document.js'
 
-const NOTES: AppRef = { projectId: 'p1', appId: 'notes' }
+const NOTES: MiniappRef = { projectId: 'p1', appId: 'notes' }
 
 function settings(): HandoverSettings & { values: Map<string, string> } {
   const values = new Map<string, string>()

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { errorMessage, serverNameProblem, type MiniappIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
-import { MANIFEST_FILE, MANIFEST_FILES, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from '../rules/manifest.js'
-import { outsideAppCode } from './folder-walk.js'
+import { MANIFEST_FILE, MANIFEST_FILES, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, miniappIdRefusal, parseManifest, type MiniappManifest } from '../rules/manifest.js'
+import { outsideMiniappCode } from './folder-walk.js'
 import { judgeImage } from '../../dev-services/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
@@ -17,13 +17,13 @@ const {
 
 const PROJECT_MINIAPPS_REL = '.centralu/miniapps'
 const OLD_PROJECT_MINIAPPS_REL = '.centralu/apps'
-const LEFT_USER_APPS_REL = 'apps'
+const LEFT_USER_MINIAPPS_REL = 'apps'
 
 export const VERBATIM_DIR = 'runtime'
 
 const REQUIRED = [MANIFEST_FILE, 'server.mjs', host.join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), host.join(VERBATIM_DIR, 'mcp-app.js')]
 
-export function appTemplateDir(): string {
+export function miniappTemplateDir(): string {
   return shippedPath(
     [
       new URL('./app-template/', import.meta.url),
@@ -34,27 +34,27 @@ export function appTemplateDir(): string {
   )
 }
 
-export type AppPlaces = { template: string }
+export type MiniappPlaces = { template: string }
 
-export const appPlaces = (): AppPlaces => ({ template: appTemplateDir() })
+export const miniappPlaces = (): MiniappPlaces => ({ template: miniappTemplateDir() })
 
-export type ScannedApp = {
+export type ScannedMiniapp = {
   folder: string
   root?: true
   dir: string
   hash: string | null
-  manifest: AppManifest | null
+  manifest: MiniappManifest | null
   icon?: MiniappIcon
   error: string | null
   warnings: string[]
 }
 
 export type ScanResult = {
-  apps: ScannedApp[]
+  apps: ScannedMiniapp[]
   watch: string[]
 }
 
-function scanApps(root: string, rel: string, ancestors: readonly string[]): ScanResult {
+function scanMiniapps(root: string, rel: string, ancestors: readonly string[]): ScanResult {
   let entries: OsDirent[]
   try {
     assertExistingPathSync(root, rel)
@@ -67,7 +67,7 @@ function scanApps(root: string, rel: string, ancestors: readonly string[]): Scan
     return { apps: [], watch: deepest === undefined ? [] : [deepest] }
   }
 
-  const apps: ScannedApp[] = []
+  const apps: ScannedMiniapp[] = []
   for (const e of entries) {
     if (e.name.startsWith('.')) continue
     if (!e.isDirectory() && !e.isSymbolicLink()) continue
@@ -80,7 +80,7 @@ function scanApps(root: string, rel: string, ancestors: readonly string[]): Scan
       apps.push(invalid(e.name, dir, 'the mini app folder is a link that points outside its root — Centralu does not follow it'))
       continue
     }
-    apps.push(readApp(root, folderRel, e.name, dir))
+    apps.push(readMiniapp(root, folderRel, e.name, dir))
   }
   apps.sort((a, b) => a.folder.localeCompare(b.folder))
   return { apps, watch: [rel, ...apps.flatMap((a) => [`${rel}/${a.folder}`, ...subfoldersOf(root, `${rel}/${a.folder}`)])] }
@@ -91,7 +91,7 @@ const SUBFOLDERS_WATCHED = 8
 function subfoldersOf(root: string, appRel: string): string[] {
   try {
     return files.readdirSync(host.join(root, appRel), { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !outsideAppCode(d.name))
+      .filter((d) => d.isDirectory() && !outsideMiniappCode(d.name))
       .map((d) => (appRel ? `${appRel}/${d.name}` : d.name))
       .sort()
       .slice(0, SUBFOLDERS_WATCHED)
@@ -115,7 +115,7 @@ function readManifestFile(root: string, folderRel: string): { text: string; file
   return { missing: true }
 }
 
-function readApp(root: string, folderRel: string, folder: string, dir: string): ScannedApp {
+function readMiniapp(root: string, folderRel: string, folder: string, dir: string): ScannedMiniapp {
   const read = readManifestFile(root, folderRel)
   if ('missing' in read) return invalid(folder, dir, `there is no ${MANIFEST_FILE}`)
   if ('error' in read) return invalid(folder, dir, read.error)
@@ -132,7 +132,7 @@ function readApp(root: string, folderRel: string, folder: string, dir: string): 
   return { folder, dir, manifest: parsed.manifest, error: null, ...withIcon(dir, hash, parsed) }
 }
 
-function withIcon(dir: string, hash: string, { manifest, warnings }: { manifest: AppManifest; warnings: string[] }): Pick<ScannedApp, 'hash' | 'icon' | 'warnings'> {
+function withIcon(dir: string, hash: string, { manifest, warnings }: { manifest: MiniappManifest; warnings: string[] }): Pick<ScannedMiniapp, 'hash' | 'icon' | 'warnings'> {
   if (manifest.icon === undefined) return { hash, warnings }
   const read = readIcon(dir, manifest.icon)
   if ('problem' in read) return { hash: `${hash} ${read.problem}`, warnings: [...warnings, `icon: ${manifest.icon} is not shown — ${read.problem}`] }
@@ -151,27 +151,27 @@ function readIcon(dir: string, rel: string): MiniappIcon | { problem: string } {
   }
 }
 
-export const BROKEN_ROOT_APP_ID = 'centralu-root'
+export const BROKEN_ROOT_MINIAPP_ID = 'centralu-root'
 
-function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null {
+function scanRootMiniapp(root: string, taken: readonly string[]): ScannedMiniapp | null {
   const read = readManifestFile(root, '')
   if ('missing' in read) return null
-  const rootApp = (id: string, rest: Omit<ScannedApp, 'folder' | 'dir' | 'root'>): ScannedApp => ({
+  const rootApp = (id: string, rest: Omit<ScannedMiniapp, 'folder' | 'dir' | 'root'>): ScannedMiniapp => ({
     folder: id,
     dir: root,
     root: true,
     ...rest,
   })
-  if ('error' in read) return rootApp(BROKEN_ROOT_APP_ID, { hash: null, manifest: null, error: read.error, warnings: [] })
+  if ('error' in read) return rootApp(BROKEN_ROOT_MINIAPP_ID, { hash: null, manifest: null, error: read.error, warnings: [] })
   const hash = createHash('sha256').update(read.text).digest('hex')
   const parsed = parseManifest(read.text, read.file)
   if (!parsed.ok) {
     const id = rawId(read.text)
-    return rootApp(id !== null && !taken.includes(id) ? id : BROKEN_ROOT_APP_ID, { hash, manifest: null, error: parsed.error, warnings: parsed.warnings })
+    return rootApp(id !== null && !taken.includes(id) ? id : BROKEN_ROOT_MINIAPP_ID, { hash, manifest: null, error: parsed.error, warnings: parsed.warnings })
   }
   const { id } = parsed.manifest
   if (taken.includes(id)) {
-    return rootApp(BROKEN_ROOT_APP_ID, {
+    return rootApp(BROKEN_ROOT_MINIAPP_ID, {
       hash,
       manifest: null,
       warnings: parsed.warnings,
@@ -187,14 +187,14 @@ function rawId(text: string): string | null {
 }
 
 export function scanProject(root: string): ScanResult {
-  const current = scanApps(root, PROJECT_MINIAPPS_REL, ['', '.centralu'])
-  const old = scanApps(root, OLD_PROJECT_MINIAPPS_REL, ['', '.centralu'])
+  const current = scanMiniapps(root, PROJECT_MINIAPPS_REL, ['', '.centralu'])
+  const old = scanMiniapps(root, OLD_PROJECT_MINIAPPS_REL, ['', '.centralu'])
   const oldManifests = new Set(old.apps.filter((a) => hasManifest(a.dir)).map((a) => a.folder))
   const kept = current.apps.filter((a) => hasManifest(a.dir) || !oldManifests.has(a.folder))
   const taken = new Set(kept.map((a) => a.folder))
   const apps = [...kept, ...old.apps.filter((a) => !taken.has(a.folder))].sort((a, b) => a.folder.localeCompare(b.folder))
   const inner = { apps, watch: [...current.watch, ...old.watch] }
-  const rootApp = scanRootApp(root, inner.apps.map((a) => a.folder))
+  const rootApp = scanRootMiniapp(root, inner.apps.map((a) => a.folder))
   if (!rootApp) return { apps: inner.apps, watch: [...new Set(['', ...inner.watch])] }
   return {
     apps: [...inner.apps, rootApp],
@@ -202,17 +202,17 @@ export function scanProject(root: string): ScanResult {
   }
 }
 
-export type LeftUserApp = { appId: string; dir: string; error: string | null }
+export type LeftUserMiniapp = { appId: string; dir: string; error: string | null }
 
-export function leftUserApps(dataRoot: string, reservedIds: readonly string[]): LeftUserApp[] {
-  return scanApps(dataRoot, LEFT_USER_APPS_REL, []).apps.map(({ folder, dir, manifest, error }) => ({
+export function leftUserMiniapps(dataRoot: string, reservedIds: readonly string[]): LeftUserMiniapp[] {
+  return scanMiniapps(dataRoot, LEFT_USER_MINIAPPS_REL, []).apps.map(({ folder, dir, manifest, error }) => ({
     appId: folder,
     dir,
-    error: error ?? (manifest && appIdRefusal(manifest.id, reservedIds)),
+    error: error ?? (manifest && miniappIdRefusal(manifest.id, reservedIds)),
   }))
 }
 
-function invalid(folder: string, dir: string, error: string): ScannedApp {
+function invalid(folder: string, dir: string, error: string): ScannedMiniapp {
   return { folder, dir, hash: null, manifest: null, error, warnings: [] }
 }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalAppInfo, ProjectInfo } from '@cc/protocol/client'
+import type { MiniappInfo, ProjectInfo } from '@cc/protocol/client'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { resetStore } from './store.test-helpers.js'
@@ -34,9 +34,9 @@ describe('a list read that finishes after the platform was swapped', () => {
   it('apps: the old platform\'s list never lands over the new one\'s', async () => {
     const old = new MockPlatform()
     const next = new MockPlatform()
-    const oldList = deferred<ExternalAppInfo[]>()
+    const oldList = deferred<MiniappInfo[]>()
     old.apps.list = () => oldList.promise
-    next.apps.list = async () => [{ appId: 'from-next', projectId: 'p1' } as unknown as ExternalAppInfo]
+    next.apps.list = async () => [{ appId: 'from-next', projectId: 'p1' } as unknown as MiniappInfo]
 
     useStore.setState({ platform: old })
     void useStore.getState().refreshExternalApps()
@@ -44,7 +44,7 @@ describe('a list read that finishes after the platform was swapped', () => {
     await useStore.getState().refreshExternalApps()
     expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['from-next'])
 
-    oldList.resolve([{ appId: 'from-old', projectId: 'p1' } as unknown as ExternalAppInfo])
+    oldList.resolve([{ appId: 'from-old', projectId: 'p1' } as unknown as MiniappInfo])
     await new Promise((r) => setTimeout(r, 0))
     expect(useStore.getState().externalApps.map((a) => a.appId)).toEqual(['from-next'])
   })
@@ -71,7 +71,7 @@ describe('a list read that finishes after the platform was swapped', () => {
 describe('asks that arrive during a read', () => {
   it('share one more read after it, not one each', async () => {
     const platform = new MockPlatform()
-    const first = deferred<ExternalAppInfo[]>()
+    const first = deferred<MiniappInfo[]>()
     const list = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue([])
     platform.apps.list = list
     useStore.setState({ platform })

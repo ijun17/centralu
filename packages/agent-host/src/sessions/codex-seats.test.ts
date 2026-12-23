@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
+import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -55,7 +55,7 @@ vi.mock('../adapters/codex/client.js', () => ({
 let root = ''
 let repo = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
@@ -78,7 +78,7 @@ beforeEach(async () => {
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   mgr = testHost(store, adapters, (e) => void events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.projects.creation.home.set(() => join(root, 'Centralu'))

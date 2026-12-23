@@ -2,15 +2,15 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { MANIFEST_FILE, MANIFEST_VERSION } from '../rules/manifest.js'
-import type { AgentTokens, AppRunListed, AppRunRow, RunLedger } from './runs.js'
+import type { AgentTokens, MiniappRunListed, MiniappRunRow, RunLedger } from './runs.js'
 import type { BrokerHost } from '../broker/desk.js'
 import type { MiniappResources, ResourceDoor } from '../resources/port.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
 
-export const PROJECT_APPS = ['.centralu', 'miniapps'] as const
-export const OLD_PROJECT_APPS = ['.centralu', 'apps'] as const
+export const PROJECT_MINIAPPS = ['.centralu', 'miniapps'] as const
+export const OLD_PROJECT_MINIAPPS = ['.centralu', 'apps'] as const
 
-export function plantApp(
+export function plantMiniapp(
   parentDir: string,
   id: string,
   over: Record<string, unknown> = {},
@@ -33,8 +33,8 @@ export function plantApp(
 
 export const IMPORTS_FILE = 'app-imports.json'
 
-export function plantImportedApp(dataRoot: string, id: string, over: Record<string, unknown> = {}): string {
-  const dir = plantApp(join(dataRoot, 'apps'), id, over)
+export function plantImportedMiniapp(dataRoot: string, id: string, over: Record<string, unknown> = {}): string {
+  const dir = plantMiniapp(join(dataRoot, 'apps'), id, over)
   writeImportMark(dataRoot, id, dir)
   return dir
 }
@@ -57,8 +57,8 @@ export async function until<T>(read: () => T, ok: (v: T) => boolean, ms = PROCES
   return got.v
 }
 
-export function memoryLedger(): RunLedger & { rows: AppRunRow[]; failures: { runId: string; args: string; result: string | null }[] } {
-  const rows: AppRunRow[] = []
+export function memoryLedger(): RunLedger & { rows: MiniappRunRow[]; failures: { runId: string; args: string; result: string | null }[] } {
+  const rows: MiniappRunRow[] = []
   const failures: { runId: string; args: string; result: string | null }[] = []
   const tokens = new Map<string, AgentTokens>()
   return {
@@ -75,7 +75,7 @@ export function memoryLedger(): RunLedger & { rows: AppRunRow[]; failures: { run
       if (r) r.sessionId = sessionId
     },
     keepFailure: (f) => void failures.push({ runId: f.runId, args: f.args, result: f.result }),
-    list: (projectId, appId, limit): AppRunListed[] =>
+    list: (projectId, appId, limit): MiniappRunListed[] =>
       rows
         .filter((r) => r.appId === appId && r.projectId === projectId)
         .reverse()

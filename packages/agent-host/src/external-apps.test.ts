@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ExternalAppInfo, ToolName } from '@cc/protocol'
+import type { MiniappInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { ExternalApps } from './miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from './miniapps/runtime/test-helpers.js'
+import { Miniapps } from './miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -14,25 +14,25 @@ import { createRpcHandler } from './rpc.js'
 let fixture = ''
 let projRoot = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let rpc: ReturnType<typeof createRpcHandler>
 
-const list = async () => (await rpc('apps.list', {})) as ExternalAppInfo[]
+const list = async () => (await rpc('apps.list', {})) as MiniappInfo[]
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-apps-rpc-')))
   projRoot = join(fixture, 'proj')
   mkdirSync(join(fixture, 'data'))
   mkdirSync(projRoot)
-  plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
-  plantApp(join(projRoot, ...PROJECT_APPS), 'live', {
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes')
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'live', {
     server: { command: process.execPath, args: [fileURLToPath(new URL('./miniapps/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
   })
 
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   const mgr = testHost(store, adapters, () => {})
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
   rt.refresh()
   store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

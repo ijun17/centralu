@@ -1,5 +1,5 @@
 import type { AppToolSpec } from '../adapters/contract.js'
-import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../miniapps/port.js'
+import type { AttachTexts, MiniappCallTexts, MiniappCheckTexts } from '../miniapps/port.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import { durationText } from '../timing.js'
 import { wrongArguments } from '../kernel/tool-answers.js'
@@ -17,7 +17,7 @@ export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
   annotations: { title: 'Run status', readOnlyHint: true, openWorldHint: false },
 }
 
-export const APP_CALL_TEXTS: AppCallTexts = {
+export const APP_CALL_TEXTS: MiniappCallTexts = {
   appNotHere: (app) => `This session has no Centralu mini app named ${app}.`,
   appNoTool: (app, tool, tools) => `${app} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.join(', ') || '(none listed yet)'}.`,
   appWrongArgs: (tool, issues, schema) => `${wrongArguments(tool, issues)} Its arguments: ${JSON.stringify(schema)}`,
@@ -39,7 +39,7 @@ export const ATTACH_TEXTS: AttachTexts = {
   appProjectAmbiguous: (project, choices) => `More than one machine has a project named ${JSON.stringify(project)}: ${choices.map(projectChoice).join('; ')}. Name it as machine/project/name.`,
 }
 
-export const APP_CHECK_TEXTS: AppCheckTexts = {
+export const APP_CHECK_TEXTS: MiniappCheckTexts = {
   noAppToCheck: 'no Centralu mini app is in your folder.',
   severalToCheck: (appIds) => `${appIds.length} Centralu mini apps are in your folder (${appIds.map((id) => JSON.stringify(id)).join(', ')}). Name the one to check: ${call('miniapp', 'check', { miniapp: appIds[0] ?? FILL })}.`,
   notEditable: (given) => `${JSON.stringify(given)} is not in your folder. You can check only Centralu mini apps you can edit.`,

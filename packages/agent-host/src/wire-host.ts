@@ -2,7 +2,7 @@ import { appKeyOf } from '@cc/protocol'
 import { wire as wireMiniappHooks } from './miniapps/hooks/index.js'
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
-import { wire as wireApps, type HostApps } from './miniapps/index.js'
+import { wire as wireApps, type HostMiniapps } from './miniapps/index.js'
 import { wire as wireMachines, type HostMachines } from './machines/index.js'
 import { wire as wireMail, type SessionMail } from './mail/index.js'
 import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'
@@ -21,7 +21,7 @@ export type Host = SessionsModule<SessionTools> & {
   readonly preferences: HostPreferences
   readonly updates: HostUpdates
   readonly machines: HostMachines
-  readonly appsModule: HostApps
+  readonly appsModule: HostMiniapps
   readonly mail: SessionMail
 }
 
@@ -137,9 +137,9 @@ export function wireHost(deps: HostDeps): Host {
   }
 }
 
-export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
+export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostMiniapps }
 
-export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostApps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
+export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostMiniapps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
   const hooks = wireMiniappHooks({ miniapps: externalApps, usedIn })
   late.hooks.set(hooks)
   usedIn.onChanged(({ miniapp, removed }) => host.apps.startTexts.withdraw(appKeyOf(miniapp), removed, hooks.offText))

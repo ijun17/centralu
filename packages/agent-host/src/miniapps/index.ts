@@ -1,39 +1,39 @@
-import { AppAccess } from './reach/miniapp-access.js'
+import { MiniappAccess } from './reach/miniapp-access.js'
 import { RUN_STATUS_TOOL } from './reach/miniapp-call-bounds.js'
-import { appFinder } from './reach/miniapp-lookup.js'
-import { AppSessions } from './reach/miniapp-sessions.js'
-import { AppUpkeepFlow } from './reach/miniapp-upkeep-flow.js'
+import { miniappFinder } from './reach/miniapp-lookup.js'
+import { MiniappSessions } from './reach/miniapp-sessions.js'
+import { MiniappUpkeepFlow } from './reach/miniapp-upkeep-flow.js'
 import { proposedMcpServerNameError } from './rules/contract.js'
-import { appPlaces, insideProjectRefusal, offRefusal } from './runtime/runtime.js'
-import { appsNotAsked, LINKED_FRESH_MS } from './linked/linked-miniapps.js'
-import { APP_NAMES_PREFIX, namedApp, SessionAppsHub } from './reach/session-miniapps.js'
-import { appsRuntime } from './host-runtime.js'
+import { miniappPlaces, insideProjectRefusal, offRefusal } from './runtime/runtime.js'
+import { miniappsNotAsked, LINKED_FRESH_MS } from './linked/linked-miniapps.js'
+import { MINIAPP_NAMES_PREFIX, namedMiniapp, SessionMiniappsHub } from './reach/session-miniapps.js'
+import { miniappsRuntime } from './host-runtime.js'
 import { wireReports } from './views/reports/wire-reports.js'
-import type { AppsDeps, HostApps } from './port.js'
+import type { MiniappsModuleDeps, HostMiniapps } from './port.js'
 
 export type {
-  AppAccess, AppCallTexts, AppCheckTexts, AppPlaces, AppRef, AppsDeps, AppSessionKey, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, AppUpkeepMethod, AppUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, ExternalApps, InlineViews, LinkedAppCalls, LinkedApprove, LinkedApps, LookupTexts, NotAttachable, OriginPorts, PortBook, ReportFrame, Reports, ReportsWiring, RuntimeTiming, HostApps, SessionAppsHub, UserAppAdoption, ViewHost,
+  MiniappAccess, MiniappCallTexts, MiniappCheckTexts, MiniappPlaces, MiniappRef, MiniappsModuleDeps, MiniappSessionKey, MiniappSessions, MiniappSessionsHost, MiniappUpkeepFlow, MiniappUpkeepFlowHost, MiniappUpkeepMethod, MiniappUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, Miniapps, InlineViews, LinkedMiniappCalls, LinkedApprove, LinkedMiniapps, LookupTexts, NotAttachable, OriginPorts, PortBook, ReportFrame, Reports, ReportsWiring, RuntimeTiming, HostMiniapps, SessionMiniappsHub, UserMiniappAdoption, ViewHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc/rpc.js'
 
-export function wire(deps: AppsDeps): HostApps {
-  const findApp = appFinder(deps.projects.findProject)
+export function wire(deps: MiniappsModuleDeps): HostMiniapps {
+  const findApp = miniappFinder(deps.projects.findProject)
   return {
-    sessions: new AppSessions(deps.host, deps.mail, (...a) => deps.projects.files.workspace(...a)),
-    upkeep: new AppUpkeepFlow(deps.host, deps.projects, findApp),
-    appPlaces,
+    sessions: new MiniappSessions(deps.host, deps.mail, (...a) => deps.projects.files.workspace(...a)),
+    upkeep: new MiniappUpkeepFlow(deps.host, deps.projects, findApp),
+    miniappPlaces,
     insideProjectRefusal,
     offRefusal,
     LINKED_FRESH_MS,
-    appsNotAsked,
-    AppAccess,
-    SessionAppsHub,
-    APP_NAMES_PREFIX,
-    namedApp,
+    miniappsNotAsked,
+    MiniappAccess,
+    SessionMiniappsHub,
+    MINIAPP_NAMES_PREFIX,
+    namedMiniapp,
     findApp,
     proposedMcpServerNameError,
     RUN_STATUS_TOOL,
-    runtime: appsRuntime,
+    runtime: miniappsRuntime,
     reports: wireReports,
   }
 }

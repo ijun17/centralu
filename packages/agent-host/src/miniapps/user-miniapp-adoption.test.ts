@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { ExternalApps } from './runtime/runtime.js'
+import { Miniapps } from './runtime/runtime.js'
 import { MANIFEST_VERSION, OLD_MANIFEST_FILE } from './rules/manifest.js'
-import { plantImportedApp } from './runtime/test-helpers.js'
+import { plantImportedMiniapp } from './runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.js'
 import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import type { AppSessionKey } from './reach/session-miniapps.js'
+import type { MiniappSessionKey } from './reach/session-miniapps.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf } from './user-miniapp-adoption.js'
+import { ADOPTION_MARK, UserMiniappAdoption, adoptedProjectOf } from './user-miniapp-adoption.js'
 
 const { files, paths } = realOs()
 const { join } = paths.path
@@ -19,17 +19,17 @@ const { join } = paths.path
 let root = ''
 let dataRoot = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let mgr: TestHost
-let adoption: UserAppAdoption
+let adoption: UserMiniappAdoption
 let changed = 0
 
 const OLD = '_user/notes'
-const appDir = () => join(dataRoot, 'apps', 'notes')
-const project = (): ProjectInfo | undefined => store.projects.listProjects().find((p) => p.path === appDir()) as ProjectInfo | undefined
+const miniappDir = () => join(dataRoot, 'apps', 'notes')
+const project = (): ProjectInfo | undefined => store.projects.listProjects().find((p) => p.path === miniappDir()) as ProjectInfo | undefined
 const newKey = () => `${project()!.id}/notes`
 
-function plantUserApp(id: string, over: Record<string, unknown> = {}): string {
+function plantUserMiniapp(id: string, over: Record<string, unknown> = {}): string {
   const dir = join(dataRoot, 'apps', id)
   files.mkdirSync(dir, { recursive: true })
   const manifest = { manifestVersion: MANIFEST_VERSION, id, name: `App ${id}`, version: '1.0.0', description: 'd', server: { command: 'node', args: ['server.mjs'] }, ...over }
@@ -53,7 +53,7 @@ let liveOwnAgent: { current(): { server: string }[] } | null = null
 let heldBuilder: Readonly<SessionInfo> | undefined
 
 function makeRuntime(): void {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
@@ -67,7 +67,7 @@ function makeHost(): void {
   emitted = []
   mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.attachRuntime(rt)
-  adoption = new UserAppAdoption({ rt, dataRoot, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
+  adoption = new UserMiniappAdoption({ rt, dataRoot, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }
 
 beforeEach(async () => {
@@ -76,8 +76,8 @@ beforeEach(async () => {
   files.mkdirSync(dataRoot)
   store = new Store()
   changed = 0
-  plantUserApp('notes', { secrets: ['TOKEN'] })
-  plantUserApp('helper')
+  plantUserMiniapp('notes', { secrets: ['TOKEN'] })
+  plantUserMiniapp('helper')
   makeRuntime()
 
   files.mkdirSync(join(dataRoot, 'app-data', '_user', 'notes'), { recursive: true })
@@ -108,7 +108,7 @@ beforeEach(async () => {
   files.mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
   makeHost()
-  const hub = (mgr as unknown as { apps: { appsHub: { attach(k: AppSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
+  const hub = (mgr as unknown as { apps: { appsHub: { attach(k: MiniappSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
   liveBuilder = hub.attach({ id: 'builder', kind: 'worker', projectId: null })
   liveOwnAgent = hub.attach({ id: 'own-agent', kind: 'worker', projectId: null, only: { projectId: null, appId: 'notes' } })
   expect(liveBuilder.current().map((x) => x.server)).toEqual([])
@@ -127,8 +127,8 @@ afterEach(async () => {
 
 describe('a user-folder app becomes a project in place', () => {
   it('its folder is registered as a trusted project, whose root app it is; the user folder no longer lists it', () => {
-    expect(project()).toMatchObject({ path: appDir(), name: 'notes', trusted: true })
-    expect(rt.list().find((a) => a.appId === 'notes')).toMatchObject({ projectId: project()!.id, root: true, dir: appDir(), status: 'stopped' })
+    expect(project()).toMatchObject({ path: miniappDir(), name: 'notes', trusted: true })
+    expect(rt.list().find((a) => a.appId === 'notes')).toMatchObject({ projectId: project()!.id, root: true, dir: miniappDir(), status: 'stopped' })
     expect(rt.list().filter((a) => a.projectId === null)).toEqual([])
     expect(changed).toBe(1)
   })
@@ -200,7 +200,7 @@ describe('a user-folder app becomes a project in place', () => {
     expect(JSON.parse(store.settings.appSetting('session_apps:orch')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: expect.any(Number) },
     ])
-    const hub = (mgr as unknown as { apps: { appsHub: { refsFor(k: AppSessionKey): { server: string; ref: { projectId: string | null } }[] } } }).apps.appsHub
+    const hub = (mgr as unknown as { apps: { appsHub: { refsFor(k: MiniappSessionKey): { server: string; ref: { projectId: string | null } }[] } } }).apps.appsHub
     expect(hub.refsFor({ id: 'orch', kind: 'orchestrator', projectId: null }).map((h) => [h.server, h.ref.projectId])).toEqual([['app-notes', project()!.id]])
   })
 
@@ -229,8 +229,8 @@ describe('a user-folder app becomes a project in place', () => {
 
   it('a different folder made later under the same name is a new app, and is registered', async () => {
     await mgr.projects.deletion.deleteProject(project()!.id)
-    files.rmSync(appDir(), { recursive: true })
-    plantUserApp('notes')
+    files.rmSync(miniappDir(), { recursive: true })
+    plantUserMiniapp('notes')
     rt.refresh()
     expect(await adoption.run()).toBe(1)
     expect(project()).toMatchObject({ trusted: true })
@@ -240,10 +240,10 @@ describe('a user-folder app becomes a project in place', () => {
     await mgr.projects.deletion.deleteProject(project()!.id)
     rt.refresh()
     expect(await adoption.run()).toBe(0)
-    files.rmSync(appDir(), { recursive: true })
-    plantUserApp('notes')
+    files.rmSync(miniappDir(), { recursive: true })
+    plantUserMiniapp('notes')
     const record = JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY)!) as Record<string, Record<string, unknown>>
-    record.notes!.ino = files.statSync(appDir()).ino.toString()
+    record.notes!.ino = files.statSync(miniappDir()).ino.toString()
     store.settings.setAppSetting(ADOPTED_USER_APPS_KEY, JSON.stringify(record))
     rt.refresh()
     expect(await adoption.run()).toBe(1)
@@ -276,14 +276,14 @@ describe('a project made from the user folder is deleted like any project', () =
     await door('projects.delete', { projectId: pid })
     await door('trash.empty', {})
     rt.refresh()
-    expect(files.existsSync(join(appDir(), OLD_MANIFEST_FILE))).toBe(true)
+    expect(files.existsSync(join(miniappDir(), OLD_MANIFEST_FILE))).toBe(true)
     expect(files.readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(files.readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(files.existsSync(join(dataRoot, 'app-trash'))).toBe(false)
     expect(JSON.parse(files.readFileSync(join(dataRoot, 'app-secrets.json'), 'utf8'))).toEqual({ [OLD]: { TOKEN: 'secret-value' } })
     expect(await adoption.run()).toBe(0)
     const line = said.mock.calls.map((c) => String(c[0])).find((l) => l.includes('its project is gone'))
-    expect(line).toContain(appDir())
+    expect(line).toContain(miniappDir())
     expect(line).toContain(join(dataRoot, 'app-data', pid, 'notes'))
     expect(project()).toBeUndefined()
   })
@@ -292,8 +292,8 @@ describe('a project made from the user folder is deleted like any project', () =
 describe('what is not moved, and when', () => {
   it('a folder whose manifest names another id (a backup copy) or does not pass stays where it is, and the log says why', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    plantUserApp('notes-copy', { id: 'notes' })
-    plantUserApp('broken', { name: '' })
+    plantUserMiniapp('notes-copy', { id: 'notes' })
+    plantUserMiniapp('broken', { name: '' })
     rt.refresh()
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
@@ -307,7 +307,7 @@ describe('what is not moved, and when', () => {
   })
 
   it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is moved at the next start', async () => {
-    plantUserApp('slow')
+    plantUserMiniapp('slow')
     rt.refresh()
     const carry = vi.spyOn(rt, 'carryAppState').mockRejectedValue(Object.assign(new Error("ETIMEDOUT: lstat 'x' did not answer within 5000 ms"), { code: 'ETIMEDOUT' }))
     const before = store.projects.listProjects().length
@@ -322,7 +322,7 @@ describe('what is not moved, and when', () => {
   })
 
   it('carries the files again for a project added at the folder while they were carried, so they are the one the store moves them to', async () => {
-    plantUserApp('busy')
+    plantUserMiniapp('busy')
     rt.refresh()
     const real = rt.carryAppState.bind(rt)
     const keys: string[] = []
@@ -341,7 +341,7 @@ describe('what is not moved, and when', () => {
   })
 
   it('does not make a project of a folder that was removed while its files were carried', async () => {
-    plantUserApp('gone')
+    plantUserMiniapp('gone')
     rt.refresh()
     vi.spyOn(rt, 'carryAppState').mockImplementation(async () => {
       files.rmSync(join(dataRoot, 'apps', 'gone'), { recursive: true, force: true })
@@ -368,7 +368,7 @@ describe('what is not moved, and when', () => {
 
 describe('an app an earlier build imported and the person never enabled', () => {
   it('becomes a trusted project like any user-folder app (the accepted consequence of the review gate going)', async () => {
-    plantImportedApp(dataRoot, 'gift', { server: { command: 'node', args: ['x.mjs'] } })
+    plantImportedMiniapp(dataRoot, 'gift', { server: { command: 'node', args: ['x.mjs'] } })
     rt.refresh()
     expect(await adoption.run()).toBe(1)
     const gift = rt.list().find((a) => a.appId === 'gift')!

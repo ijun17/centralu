@@ -1,5 +1,5 @@
 import type { ReadResourceResult, Tool } from '@modelcontextprotocol/client'
-import type { AppManifest } from '../rules/manifest.js'
+import type { MiniappManifest } from '../rules/manifest.js'
 import { toolNameError } from '../rules/manifest.js'
 import { resourceUriOf, visibilityOf } from '../rules/visibility.js'
 import { askUnless, askWhen, ASK_UNLESS_META_KEY, ASK_WHEN_META_KEY, declaredRisk, RISK_META_KEY } from '../rules/tool-risk.js'
@@ -12,7 +12,7 @@ export type CheckFinding = { level: CheckLevel; where: string; message: string }
 
 export type CheckedTool = { name: string; visibility: string[]; readOnly: boolean | null; screen: string | null }
 
-export type AppCheckReport = {
+export type MiniappCheckReport = {
   ok: boolean
   findings: CheckFinding[]
   tools: CheckedTool[]
@@ -25,7 +25,7 @@ export type AppCheckReport = {
 const problem = (where: string, message: string): CheckFinding => ({ level: 'problem', where, message })
 const warning = (where: string, message: string): CheckFinding => ({ level: 'warning', where, message })
 
-export function checkTools(manifest: AppManifest, tools: readonly Tool[]): { findings: CheckFinding[]; tools: CheckedTool[]; screens: string[] } {
+export function checkTools(manifest: MiniappManifest, tools: readonly Tool[]): { findings: CheckFinding[]; tools: CheckedTool[]; screens: string[] } {
   const findings: CheckFinding[] = []
   const summaries: CheckedTool[] = []
   const screens = new Set<string>()
@@ -124,9 +124,9 @@ export function checkScreen(uri: string, read: ReadResourceResult | Error): { fi
 
 export function formatReport(
   label: string,
-  r: Omit<AppCheckReport, 'text' | 'ok' | 'notes' | 'restarted'>,
+  r: Omit<MiniappCheckReport, 'text' | 'ok' | 'notes' | 'restarted'>,
   context: { process: string | null; notes: string[]; stderr: string | null; restarted: boolean },
-): AppCheckReport {
+): MiniappCheckReport {
   const problems = r.findings.filter((f) => f.level === 'problem')
   const warnings = r.findings.filter((f) => f.level === 'warning')
   const ok = problems.length === 0

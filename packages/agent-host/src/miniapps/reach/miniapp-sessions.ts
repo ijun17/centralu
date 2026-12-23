@@ -1,8 +1,8 @@
-import type { SessionAppsHub } from './session-miniapps.js'
+import type { SessionMiniappsHub } from './session-miniapps.js'
 import { splitQualified } from '../../links/machine-ids.js'
 import { sessionLabel } from '../../kernel/session-ref.js'
-import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef } from '../runtime/runtime.js'
-import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
+import type { AgentRunRequest, AgentRunResult, MiniappCheckReport, MiniappRef } from '../runtime/runtime.js'
+import type { CreateSessionParams, MiniappInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
@@ -18,20 +18,20 @@ import { NO_EXTERNAL_APPS, rpcError } from '../../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../../mail/port.js'
 import { ResourceReader } from '../resources/port.js'
 
-export type AppCheckTexts = {
+export type MiniappCheckTexts = {
   noAppToCheck: string
   severalToCheck(appIds: readonly string[]): string
   notEditable(given: string): string
 }
 
-export type AppsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail' | 'asksPerson'> }
+export type MiniappsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail' | 'asksPerson'> }
 
-export type AppSessionsHost = {
+export type MiniappSessionsHost = {
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean
   labelOf(s: SessionInfo): string
-  readonly appCheckTexts: AppCheckTexts
+  readonly appCheckTexts: MiniappCheckTexts
   readonly adapters: Map<string, AgentAdapter>
-  readonly appsHub: SessionAppsHub | null
+  readonly appsHub: SessionMiniappsHub | null
   detect: (adapter: AgentAdapter) => Promise<DetectResult>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
   listSessions: () => SessionInfo[]
@@ -42,14 +42,14 @@ export type AppSessionsHost = {
   readonly store: Store
 }
 
-export class AppSessions {
+export class MiniappSessions {
   constructor(
-    private readonly host: AppSessionsHost,
-    private readonly mail: () => AppsMail,
+    private readonly host: MiniappSessionsHost,
+    private readonly mail: () => MiniappsMail,
     private readonly workspace: ProjectFiles['workspace'],
   ) {}
 
-  editableApp(cwd: string, word?: string): AppRef | { refused: string; notEditable?: true } {
+  editableApp(cwd: string, word?: string): MiniappRef | { refused: string; notEditable?: true } {
     const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
     const editable = all.filter((a) => realOs().paths.inside(cwd, a.dir))
     const given = word?.trim() ?? ''
@@ -60,13 +60,13 @@ export class AppSessions {
       if (more.length) return { refused: this.host.appCheckTexts.severalToCheck(editable.map((a) => a.appId)) }
       return { projectId: one.projectId, appId: one.appId }
     }
-    const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
+    const named = (a: MiniappInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
     const hit = editable.find(named)
     if (hit) return { projectId: hit.projectId, appId: hit.appId }
     return { refused: this.host.appCheckTexts.notEditable(given), notEditable: true }
   }
 
-  async checkApp(ref: AppRef): Promise<AppCheckReport> {
+  async checkApp(ref: MiniappRef): Promise<MiniappCheckReport> {
     const rt = this.host.appsHub?.rt
     if (!rt) throw rpcError(NO_EXTERNAL_APPS)
     return rt.check(ref)
@@ -82,7 +82,7 @@ export class AppSessions {
       const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
       if (!project) throw new Error('the project of this mini app is gone')
       const { git } = this.workspace(project.id, project.path)
-      return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
+      return gitStatusForMiniapp(await gitSummary(git), () => gitStatusFiles(git))
     },
   })
 
@@ -93,7 +93,7 @@ export class AppSessions {
   }
 
   private callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {
-    return appAgentPreset(callers, (sessionId) => this.host.meta.get(sessionId)?.permissionPreset)
+    return miniappAgentPreset(callers, (sessionId) => this.host.meta.get(sessionId)?.permissionPreset)
   }
 
   async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
@@ -121,7 +121,7 @@ export class AppSessions {
     return { sessionId: info.id, mailId }
   }
 
-  async archiveAppAgent(ref: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }> {
+  async archiveAppAgent(ref: MiniappRef, sessionId: string): Promise<{ archived: string } | { refused: string }> {
     const startedByApp = (s: SessionInfo) =>
       s.appId === ref.appId && s.projectId === ref.projectId && this.host.isAppAgentSession(s)
     const notOurs = { refused: `archive refused: ${JSON.stringify(sessionId)} is not a session this mini app started` }
@@ -138,7 +138,7 @@ export class AppSessions {
 
 }
 
-export async function gitStatusForApp(
+export async function gitStatusForMiniapp(
   summary: GitSummary,
   files: () => Promise<GitFileStatus[]>,
 ): Promise<{ isRepo: boolean; branch: string | null; changedFiles: number; more?: true; files: GitFileStatus[] }> {
@@ -154,7 +154,7 @@ export async function gitStatusForApp(
   }
 }
 
-function appAgentPreset(callers: AgentRunRequest['callers'], presetOf: (sessionId: string) => PermissionPreset | undefined): PermissionPreset {
+function miniappAgentPreset(callers: AgentRunRequest['callers'], presetOf: (sessionId: string) => PermissionPreset | undefined): PermissionPreset {
   if (callers.length === 0) return UNKNOWN_PRESET
   return lowestPreset(...callers.map((c): PermissionPreset => (c.kind === 'person' ? 'auto' : c.kind === 'session' ? (presetOf(c.sessionId) ?? UNKNOWN_PRESET) : UNKNOWN_PRESET)))
 }

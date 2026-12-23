@@ -1,9 +1,9 @@
 import { mayCall } from '../rules/reach.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
-import { LinkedAppCallResult, LinkedAppsResult, type ExternalAppInfo, type LinkedApp, displayName } from '@cc/protocol'
+import { LinkedAppCallResult, LinkedAppsResult, type MiniappInfo, type LinkedApp, displayName } from '@cc/protocol'
 import { NOT_REACHABLE } from '../../links/machine-reach.js'
-import type { AppCallOutcome, AppRef } from '../runtime/runtime.js'
+import type { MiniappCallOutcome, MiniappRef } from '../runtime/runtime.js'
 import { LOOKUP_MS, awayRefusal, runNotLookedUp } from '../../links/machine-reach.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 import type { AppsPeer } from '../../links/linked-hubs.js'
@@ -11,12 +11,12 @@ import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../reach/m
 import { later } from '../../kernel/later.js'
 import { call } from '../../kernel/call-shape.js'
 
-export type LinkedAppsDeps = {
+export type LinkedMiniappsDeps = {
   lookupMs?: number
   chunkMs?: number
 }
 
-export type AppsPeers = {
+export type MiniappsPeers = {
   machines(): AppsPeer[]
   startedBy(sessionId: string): { hub: { id: string; name: string; apps?: boolean }; link: AppsPeer | undefined } | null
 }
@@ -31,11 +31,11 @@ const START_LIST_MS = TOOL_LIST_WAIT_MS + SLACK_MS
 
 const LOST_KEPT = 500
 
-export const appsNotAsked = (why: string): string => `could not be asked for its mini apps (${why})`
+export const miniappsNotAsked = (why: string): string => `could not be asked for its mini apps (${why})`
 
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void
 
-export class LinkedApps {
+export class LinkedMiniapps {
   private lists = new Map<string, { apps: LinkedApp[]; at: number; missed?: string }>()
   private labels = new Map<string, string>()
   private lost = new Set<string>()
@@ -43,16 +43,16 @@ export class LinkedApps {
   private refusedAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
   private mailAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
 
-  readonly peers = later<AppsPeers>('the linked hosts')
+  readonly peers = later<MiniappsPeers>('the linked hosts')
   readonly tell = later<TellSession>('the notice that a host is back')
 
-  constructor(private readonly deps: LinkedAppsDeps = {}) {}
+  constructor(private readonly deps: LinkedMiniappsDeps = {}) {}
 
-  static owns(ref: Pick<AppRef, 'projectId'>): boolean {
+  static owns(ref: Pick<MiniappRef, 'projectId'>): boolean {
     return ref.projectId !== null && splitQualified(ref.projectId) !== null
   }
 
-  infos(sessionId: string): ExternalAppInfo[] {
+  infos(sessionId: string): MiniappInfo[] {
     return this.peersOf(sessionId).flatMap((peer) => this.listed(peer, sessionId).map((a) => info(peer, a)))
   }
 
@@ -109,7 +109,7 @@ export class LinkedApps {
     if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
-      const what = missed === NOT_REACHABLE ? 'did not answer in time with the mini apps it offers this session' : appsNotAsked(missed)
+      const what = missed === NOT_REACHABLE ? 'did not answer in time with the mini apps it offers this session' : miniappsNotAsked(missed)
       return `${hub.name} ${what}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
     }
     return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the mini app may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`
@@ -140,21 +140,21 @@ export class LinkedApps {
     return this.labels.get(qualifiedProjectId)
   }
 
-  gives(sessionId: string, ref: AppRef): boolean {
+  gives(sessionId: string, ref: MiniappRef): boolean {
     const hit = this.where(sessionId, ref)
     return !!hit && hit.peer.gives
   }
 
-  knownTools(sessionId: string, ref: AppRef): LinkedTool[] | null {
+  knownTools(sessionId: string, ref: MiniappRef): LinkedTool[] | null {
     return this.where(sessionId, ref)?.app.tools ?? null
   }
 
-  async tools(sessionId: string, ref: AppRef): Promise<LinkedTool[]> {
+  async tools(sessionId: string, ref: MiniappRef): Promise<LinkedTool[]> {
     await this.refresh(sessionId, this.knownTools(sessionId, ref) ? LINKED_FRESH_MS : 0, ref)
     return this.knownTools(sessionId, ref) ?? []
   }
 
-  async refresh(sessionId: string, maxAgeMs = 0, start?: AppRef, host?: string): Promise<{ away: { name: string; why: string }[] }> {
+  async refresh(sessionId: string, maxAgeMs = 0, start?: MiniappRef, host?: string): Promise<{ away: { name: string; why: string }[] }> {
     const away: { name: string; why: string }[] = []
     const there = start?.projectId ? splitQualified(start.projectId) : null
     const only = there?.machine ?? host
@@ -186,11 +186,11 @@ export class LinkedApps {
 
   async call(
     sessionId: string,
-    ref: AppRef,
+    ref: MiniappRef,
     tool: string,
     args: Record<string, unknown>,
     opts: { signal?: AbortSignal; onRun?: (runId: string) => void; notListed?: true; name?: string } = {},
-  ): Promise<AppCallOutcome> {
+  ): Promise<MiniappCallOutcome> {
     const hit = this.where(sessionId, ref)
     if (!hit) return failed('', 'That mini app is not offered to this session from its computer now. Nothing ran.')
     const { peer, app } = hit
@@ -258,7 +258,7 @@ export class LinkedApps {
     for (const id of this.lost) if (this.lost.size > LOST_KEPT) this.lost.delete(id)
   }
 
-  async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running' | { notLookedUp: string }> {
+  async runStatus(sessionId: string, ref: MiniappRef, runId: string): Promise<MiniappCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
     if (!hit) return { notLookedUp: 'That mini app is not offered to this session from its computer now.' }
     if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
@@ -273,7 +273,7 @@ export class LinkedApps {
     }
   }
 
-  private where(sessionId: string, ref: AppRef): { peer: AppsPeer; app: LinkedApp } | null {
+  private where(sessionId: string, ref: MiniappRef): { peer: AppsPeer; app: LinkedApp } | null {
     const split = ref.projectId === null ? null : splitQualified(ref.projectId)
     if (!split) return null
     const peer = this.peersOf(sessionId).find((p) => p.id === split.machine)
@@ -284,7 +284,7 @@ export class LinkedApps {
 
 const key = (peer: string, sessionId: string) => `${peer}\0${sessionId}`
 
-function info(peer: AppsPeer, a: LinkedApp): ExternalAppInfo {
+function info(peer: AppsPeer, a: LinkedApp): MiniappInfo {
   return {
     appId: a.appId,
     projectId: qualify(peer.id, a.projectId),
@@ -302,7 +302,7 @@ function info(peer: AppsPeer, a: LinkedApp): ExternalAppInfo {
   }
 }
 
-function outcome(r: LinkedAppCallResult, host: string): AppCallOutcome {
+function outcome(r: LinkedAppCallResult, host: string): MiniappCallOutcome {
   const status = r.status === 'running' ? 'error' : r.status
   if (!r.result) return { runId: r.runId, status, result: null, error: r.error, durationMs: r.durationMs }
   const content = r.result.content
@@ -330,7 +330,7 @@ function isContent(c: { type: string } & Record<string, unknown>): c is { type: 
   }
 }
 
-function failed(runId: string, error: string): AppCallOutcome {
+function failed(runId: string, error: string): MiniappCallOutcome {
   return { runId, status: 'error', result: null, error, durationMs: 0 }
 }
 

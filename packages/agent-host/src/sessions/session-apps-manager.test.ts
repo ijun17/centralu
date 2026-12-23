@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps } from '../miniapps/miniapps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from '../miniapps/runtime/test-helpers.js'
+import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../miniapps/reach/session-miniapps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_MINIAPP } from '../miniapps/reach/session-miniapps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -32,7 +32,7 @@ class CapturingAdapter extends BaseAdapter {
 let root = ''
 let repo = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 let adapter: CapturingAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
@@ -53,16 +53,16 @@ beforeEach(async () => {
   writeFileSync(join(repo, 'a.txt'), 'hello\n')
   fixtureGit(repo, ['add', '.'])
   fixtureGit(repo, ['commit', '-qm', 'init'])
-  const app = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
-  plantApp(join(repo, ...PROJECT_APPS), 'notes', app)
-  plantApp(join(root, 'own'), 'helper', app)
+  const app = { server: { command: process.execPath, args: [FIXTURE_MINIAPP, '--mode', 'attach'] } }
+  plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes', app)
+  plantMiniapp(join(root, 'own'), 'helper', app)
 
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
+  rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   mgr.apps.attachRuntime(rt)
   store.projectRoots.onChanged(() => rt.refresh())
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

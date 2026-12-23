@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { AppCalls, type CallsHost } from './miniapp-calls.js'
+import { MiniappCalls, type CallsHost } from './miniapp-calls.js'
 import type { OpenRun } from './miniapp-entry.js'
-import type { AppCaller } from './runtime-types.js'
+import type { MiniappCaller } from './runtime-types.js'
 
-const calls = () => new AppCalls({} as unknown as CallsHost)
-const open = (c: AppCalls, id: string, projectId: string | null, appId: string, caller: AppCaller) =>
+const calls = () => new MiniappCalls({} as unknown as CallsHost)
+const open = (c: MiniappCalls, id: string, projectId: string | null, appId: string, caller: MiniappCaller) =>
   c.openRuns.set(id, { entry: { ref: { projectId, appId } }, caller } as unknown as OpenRun)
 
 describe('who started the calls open into an app', () => {

@@ -1,5 +1,5 @@
 import { appKeyOf, type SessionSummary } from '@cc/core'
-import type { ExternalAppStatus } from '@cc/protocol/client'
+import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
@@ -11,7 +11,7 @@ import { INDENT, rowButton } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
-const APP_HINT: Partial<Record<ExternalAppStatus, string>> = {
+const APP_HINT: Partial<Record<MiniappStatus, string>> = {
   starting: 'starting',
   crashed: 'crashed',
   failed: 'failed',

@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { storeRunLedger, ExternalApps } from './miniapps/miniapps.test-helpers.js'
-import type { AppRef } from './miniapps/port.js'
-import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
+import { storeRunLedger, Miniapps } from './miniapps/miniapps.test-helpers.js'
+import type { MiniappRef } from './miniapps/port.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -20,16 +20,16 @@ let fixture = ''
 let dataRoot = ''
 let projRoot = ''
 let store: Store
-let rt: ExternalApps
+let rt: Miniapps
 
-const ref: AppRef = { projectId: 'p1', appId: 'notes' }
+const ref: MiniappRef = { projectId: 'p1', appId: 'notes' }
 const sentRun = () =>
   until(() => [...(rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.keys()][0], (id) => id !== undefined) as Promise<string>
 const runs = () => rt.runs(ref, 500) as AppRun[]
 const byId = (id: string) => runs().find((r) => r.id === id)!
 
 const make = () => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -46,7 +46,7 @@ beforeEach(() => {
   projRoot = join(fixture, 'proj')
   mkdirSync(dataRoot)
   mkdirSync(projRoot)
-  plantApp(join(projRoot, ...PROJECT_APPS), 'notes', {
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', {
     server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] },
     secrets: ['FIXTURE_SECRET'],
   })
@@ -188,7 +188,7 @@ describe('RPC and project deletion', () => {
     const mgr = testHost(store, adapters, () => {})
     const { id } = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(id, true)
-    rt = new ExternalApps({
+    rt = new Miniapps({
       projects: () => store.projects.projectRoots(),
       dataRoot,
       reservedIds: [],

@@ -5,7 +5,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { copyTreeAsync } from '../../os/copy.js'
 import { HOST_FAMILY } from '../../os/real.js'
 import type { Os } from '../../os/port.js'
-import { carryAppFiles } from './carry.js'
+import { carryMiniappFiles } from './carry.js'
 
 const os = realOs()
 const { join } = os.paths.path
@@ -24,7 +24,7 @@ describe('carrying an app to a new key', () => {
     os.files.symlinkSync(from, join(from, 'sub', 'j'), 'junction')
     if (canSymlink) os.files.symlinkSync('x', join(from, 'x'), 'file')
 
-    await carryAppFiles(root, 'keyA', 'keyB')
+    await carryMiniappFiles(root, 'keyA', 'keyB')
 
     const to = join(root, 'app-data', 'keyB')
     expect(os.files.readFileSync(join(to, 'sub', 'f'), 'utf8')).toBe('k')
@@ -42,7 +42,7 @@ describe('carrying an app to a new key', () => {
     os.files.symlinkSync(join(from, 'sub'), join(from, 'subj'), 'junction')
     os.files.symlinkSync(join(root, 'shared'), join(from, 'out'), 'junction')
 
-    await carryAppFiles(root, '_user/notes', 'p1/notes')
+    await carryMiniappFiles(root, '_user/notes', 'p1/notes')
 
     const to = join(root, 'app-data', 'p1', 'notes')
     os.files.writeFileSync(join(to, 'subj', 'new'), 'n')
@@ -72,7 +72,7 @@ describe('carrying an app to a new key', () => {
       const timer = setInterval(() => ticks++, 10)
       const t0 = Date.now()
       try {
-        await expect(carryAppFiles(root, 'keyA', 'keyB', { os: stalling(root), stepMs: 200 })).rejects.toMatchObject({ code: 'ETIMEDOUT', message: expect.stringContaining('did not answer within 200 ms') })
+        await expect(carryMiniappFiles(root, 'keyA', 'keyB', { os: stalling(root), stepMs: 200 })).rejects.toMatchObject({ code: 'ETIMEDOUT', message: expect.stringContaining('did not answer within 200 ms') })
       } finally {
         clearInterval(timer)
       }

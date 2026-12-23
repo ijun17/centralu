@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { onExternalAppListChanged } from './miniapp-list-events.js'
-import { ExternalApps, type RuntimeTiming } from '../runtime/runtime.js'
-import { PROJECT_APPS, plantApp, until } from '../runtime/test-helpers.js'
+import { onMiniappListChanged } from './miniapp-list-events.js'
+import { Miniapps, type RuntimeTiming } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from '../runtime/test-helpers.js'
 import { eventually, quietFor } from '../../../../../tooling/test-timing.js'
 
 const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
@@ -14,7 +14,7 @@ let fixture = ''
 let dataRoot = ''
 let projRoot = ''
 let projects: { id: string; path: string; trusted: boolean }[] = []
-let rt: ExternalApps
+let rt: Miniapps
 let heard: string[] = []
 
 const snapshot = () =>
@@ -26,13 +26,13 @@ const snapshot = () =>
     .join(',')
 
 const make = (timing: Partial<RuntimeTiming> = {}) => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => projects,
     dataRoot,
     reservedIds: [],
     timing: { idleMs: 60_000, backoffBaseMs: 100, graceMs: 1_000, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, maxFailures: 2, ...timing },
   })
-  onExternalAppListChanged(rt, () => heard.push(snapshot()))
+  onMiniappListChanged(rt, () => heard.push(snapshot()))
   return rt
 }
 
@@ -42,7 +42,7 @@ const heardTimes = async (n: number) => {
 }
 
 const plant = (id: string, mode = 'normal', over: Record<string, unknown> = {}) =>
-  plantApp(join(projRoot, ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', mode] }, ...over })
+  plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', mode] }, ...over })
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-apps-list-')))
@@ -76,7 +76,7 @@ describe('discovery', () => {
     expect(heard).toHaveLength(2)
     expect(rt.list().find((a) => a.appId === 'notes')?.name).toBe('Renamed notes')
 
-    rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
+    rmSync(join(projRoot, ...PROJECT_MINIAPPS, 'notes'), { recursive: true })
     rt.refresh()
     await heardTimes(3)
     expect(heard).toEqual(['notes:stopped', 'notes:stopped', ''])

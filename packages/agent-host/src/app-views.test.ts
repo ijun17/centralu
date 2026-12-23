@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { runtimeViewSource, ExternalApps, MANIFEST_FILE, OriginPorts, ViewHost, withDragRelay } from './miniapps/miniapps.test-helpers.js'
+import { runtimeViewSource, Miniapps, MANIFEST_FILE, OriginPorts, ViewHost, withDragRelay } from './miniapps/miniapps.test-helpers.js'
 import type { RuntimeTiming, PortBook } from './miniapps/port.js'
-import { PROJECT_APPS, plantApp, until } from './miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
@@ -24,7 +24,7 @@ const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 let fixture = ''
 let projRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 let views: ViewHost
 let server: HostServer
 let book: PortBook | null
@@ -32,12 +32,12 @@ let rpc: ReturnType<typeof createRpcHandler>
 let store: Store
 
 const ref = (appId: string) => ({ projectId: 'p1', appId })
-const appsDir = () => join(projRoot, ...PROJECT_APPS)
+const appsDir = () => join(projRoot, ...PROJECT_MINIAPPS)
 const plant = (id: string, over: Record<string, unknown> = {}) =>
-  plantApp(appsDir(), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'view'] }, ...over })
+  plantMiniapp(appsDir(), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'view'] }, ...over })
 
 async function start(timing: Partial<RuntimeTiming> = {}) {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot: join(fixture, 'data'),
     reservedIds: [],

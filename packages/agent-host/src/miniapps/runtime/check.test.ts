@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, resultText, type AppRef, type RuntimeTiming } from './runtime.js'
-import { appTemplateDir } from '../found/discovery.js'
-import { scaffoldApp } from './miniapp-template.test-helpers.js'
+import { Miniapps, resultText, type MiniappRef, type RuntimeTiming } from './runtime.js'
+import { miniappTemplateDir } from '../found/discovery.js'
+import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
@@ -13,7 +13,7 @@ useWarmProcessTable()
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let rt: ExternalApps
+let rt: Miniapps
 
 beforeEach(() => {
   root = tempRoot('cc-app-check-')
@@ -28,11 +28,11 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 const status = (id: string) => rt.list().find((a) => a.appId === id)?.status
 
 function make(timing: Partial<RuntimeTiming> = {}) {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
@@ -42,10 +42,10 @@ function make(timing: Partial<RuntimeTiming> = {}) {
   return rt
 }
 
-function app(id: string, server?: string, manifest?: (m: Record<string, unknown>) => void): string {
+function miniapp(id: string, server?: string, manifest?: (m: Record<string, unknown>) => void): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
+  scaffoldMiniapp(miniappTemplateDir(), dir, { id, name: id, description: `${id} mini app` })
   if (server !== undefined) writeFileSync(join(dir, 'server.mjs'), `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'\n${server}\n`)
   if (manifest) {
     const m = JSON.parse(readFileSync(join(dir, 'centralu.miniapp.json'), 'utf8'))
@@ -68,7 +68,7 @@ const problems = (text: string) => text.split('\n').filter((l) => l.startsWith('
 
 describe('the template as-is passes', () => {
   it('no problems with the manifest, the tools, or the screen — states what each tool is and the screen\'s size', async () => {
-    app('counter')
+    miniapp('counter')
     const r = await make().check(ref('counter'))
     expect(problems(r.text)).toEqual([])
     expect(r.ok).toBe(true)
@@ -86,7 +86,7 @@ describe('the template as-is passes', () => {
 
 describe('a broken app states what is wrong and where', () => {
   it('__ in a tool name — a tool Centralu drops', async () => {
-    app('names', serverWith(`server.registerTool('save__draft', { description: 'Save', annotations: { readOnlyHint: false } }, async () => ({ content: [] }))`))
+    miniapp('names', serverWith(`server.registerTool('save__draft', { description: 'Save', annotations: { readOnlyHint: false } }, async () => ({ content: [] }))`))
     const r = await make().check(ref('names'))
     expect(r.ok).toBe(false)
     expect(problems(r.text)).toEqual([
@@ -95,7 +95,7 @@ describe('a broken app states what is wrong and where', () => {
   })
 
   it('a write tool has no readOnlyHint', async () => {
-    app('annot', serverWith(`centralu.tool(server, 'save', { description: 'Save the note', inputSchema: z.object({ text: z.string() }) }, async () => ({ content: [] }))`))
+    miniapp('annot', serverWith(`centralu.tool(server, 'save', { description: 'Save the note', inputSchema: z.object({ text: z.string() }) }, async () => ({ content: [] }))`))
     const r = await make().check(ref('annot'))
     expect(problems(r.text)).toEqual([
       '- problem [tool save] annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. ' +
@@ -107,7 +107,7 @@ describe('a broken app states what is wrong and where', () => {
   it('a declared risk the host would ignore is said, a honoured one is not', async () => {
     const tool = (name: string, ann: string, risk: string) =>
       `centralu.tool(server, '${name}', { description: 'D', annotations: { ${ann} }, _meta: { 'centralu/risk': '${risk}' } }, async () => ({ content: [] }))`
-    app(
+    miniapp(
       'risk',
       serverWith(
         [
@@ -131,7 +131,7 @@ describe('a broken app states what is wrong and where', () => {
   it('an askWhen or askUnless the host cannot read, or would not look at, is said: the tool asks either way', async () => {
     const tool = (name: string, risk: string, meta: string) =>
       `centralu.tool(server, '${name}', { description: 'D', annotations: { readOnlyHint: false, destructiveHint: false }, _meta: { 'centralu/risk': '${risk}', ${meta} } }, async () => ({ content: [] }))`
-    app(
+    miniapp(
       'ask',
       serverWith(
         [
@@ -153,9 +153,9 @@ describe('a broken app states what is wrong and where', () => {
   })
 
   it('home has no screen / home is closed to the screen / home is not in the tool list', async () => {
-    app('nohome-ui', serverWith('', `centralu.tool(server, 'show', { description: 'Show', annotations: { readOnlyHint: true } }, async () => ({ content: [] }))`))
-    app('hidden-home', serverWith('', `centralu.tool(server, 'show', { description: 'Show', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'ui://x/index.html', visibility: ['model'] } } }, async () => ({ content: [] }))`))
-    app('lost-home', serverWith(''), (m) => (m.home = 'open'))
+    miniapp('nohome-ui', serverWith('', `centralu.tool(server, 'show', { description: 'Show', annotations: { readOnlyHint: true } }, async () => ({ content: [] }))`))
+    miniapp('hidden-home', serverWith('', `centralu.tool(server, 'show', { description: 'Show', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'ui://x/index.html', visibility: ['model'] } } }, async () => ({ content: [] }))`))
+    miniapp('lost-home', serverWith(''), (m) => (m.home = 'open'))
     const r = make()
     expect(problems((await r.check(ref('nohome-ui'))).text)).toEqual([
       '- problem [home (show)] the home tool has no screen — add `_meta: { ui: { resourceUri: "ui://…" } }` and register that resource with `centralu.uiResource`',
@@ -169,14 +169,14 @@ describe('a broken app states what is wrong and where', () => {
   })
 
   it('the audience field is malformed', async () => {
-    app('vis', serverWith(`centralu.tool(server, 'peek', { description: 'Peek', annotations: { readOnlyHint: true }, _meta: { ui: { visibility: 'app' } } }, async () => ({ content: [] }))`))
+    miniapp('vis', serverWith(`centralu.tool(server, 'peek', { description: 'Peek', annotations: { readOnlyHint: true }, _meta: { ui: { visibility: 'app' } } }, async () => ({ content: [] }))`))
     expect(problems((await make().check(ref('vis'))).text)).toEqual([
       '- problem [tool peek] peek: _meta.ui.visibility must be a list of "model" and "app" (got "app") — Centralu drops this tool',
     ])
   })
 
   it('screen: the ui:// it points at does not exist / is not ui:// / was emitted raw with no bridge', async () => {
-    app('screens', serverWith(`
+    miniapp('screens', serverWith(`
   centralu.tool(server, 'missing', { description: 'M', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'ui://x/missing.html' } } }, async () => ({ content: [] }))
   centralu.tool(server, 'web', { description: 'W', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'https://example.com/app' } } }, async () => ({ content: [] }))
   centralu.tool(server, 'raw', { description: 'R', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'ui://x/raw.html' } } }, async () => ({ content: [] }))
@@ -190,7 +190,7 @@ describe('a broken app states what is wrong and where', () => {
   })
 
   it('the manifest is malformed — states the reason without starting the app', async () => {
-    app('manifest', undefined, (m) => {
+    miniapp('manifest', undefined, (m) => {
       m.id = 'other'
       m.extra = 1
     })
@@ -202,7 +202,7 @@ describe('a broken app states what is wrong and where', () => {
   })
 
   it('the server fails to start — the reason and stderr are in the report', async () => {
-    app('broken', `serveStdio(() => { throw new Error('forgot to define the tools') })`)
+    miniapp('broken', `serveStdio(() => { throw new Error('forgot to define the tools') })`)
     const r = await make().check(ref('broken'))
     expect(r.ok).toBe(false)
     expect(problems(r.text)[0]).toMatch(/^- problem \[start\] /)
@@ -213,13 +213,13 @@ describe('a broken app states what is wrong and where', () => {
 
 describe('a check never leaves the app in a strange state', () => {
   it('checking an app that fails to start repeatedly never pushes it to a stopped (failed) state, and once fixed, it passes and stays running', async () => {
-    const dir = app('fixme', `serveStdio(() => { throw new Error('not yet') })`)
+    const dir = miniapp('fixme', `serveStdio(() => { throw new Error('not yet') })`)
     const r = make({ maxFailures: 3, startExitWaitMs: 20 })
     for (let i = 0; i < 4; i++) expect((await r.check(ref('fixme'))).ok).toBe(false)
     expect(status('fixme')).toBe('crashed')
     for (let i = 0; i < 3; i++) await r.tools(ref('fixme')).catch(() => {})
     expect(status('fixme')).toBe('failed')
-    writeFileSync(join(dir, 'server.mjs'), readFileSync(join(appTemplateDir(), 'server.mjs'), 'utf8').replaceAll('{{MINIAPP_ID}}', 'fixme').replaceAll('{{MINIAPP_NAME}}', 'fixme'))
+    writeFileSync(join(dir, 'server.mjs'), readFileSync(join(miniappTemplateDir(), 'server.mjs'), 'utf8').replaceAll('{{MINIAPP_ID}}', 'fixme').replaceAll('{{MINIAPP_NAME}}', 'fixme'))
     const fixed = await r.check(ref('fixme'))
     expect(fixed.ok).toBe(true)
     expect(status('fixme')).toBe('running')
@@ -227,7 +227,7 @@ describe('a check never leaves the app in a strange state', () => {
 
   it('does not cut off a call in progress — waits for it to finish, then restarts with the current files', async () => {
     const gate = join(root, 'gate')
-    const dir = app(
+    const dir = miniapp(
       'busy',
       serverWith(`centralu.tool(server, 'hold', { description: 'Waits for the gate file', annotations: { readOnlyHint: true } }, async () => {
     const { existsSync } = await import('node:fs')
@@ -256,7 +256,7 @@ describe('a check never leaves the app in a strange state', () => {
 
   it('when a call runs past the cap, it checks the already-running process instead of restarting, and states so', async () => {
     const gate = join(root, 'gate2')
-    app(
+    miniapp(
       'slow',
       serverWith(`centralu.tool(server, 'hold', { description: 'Waits', annotations: { readOnlyHint: true } }, async () => {
     const { existsSync } = await import('node:fs')

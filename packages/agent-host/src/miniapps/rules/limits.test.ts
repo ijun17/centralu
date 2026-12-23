@@ -2,23 +2,23 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from '../runtime/runtime.js'
-import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp } from '../runtime/test-helpers.js'
+import { Miniapps, type MiniappCaller, type MiniappRef, type BrokerHost } from '../runtime/runtime.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, memoryLedger, plantMiniapp } from '../runtime/test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
-let rt: ExternalApps
+let rt: Miniapps
 let ledger: ReturnType<typeof memoryLedger>
 
 const plant = (id: string, uses: Record<string, unknown>) =>
-  plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
-const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
-const VIEW: AppCaller = { kind: 'view' }
+  plantMiniapp(join(root, 'p1', ...PROJECT_MINIAPPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
+const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
+const VIEW: MiniappCaller = { kind: 'view' }
 
 const make = (host: Partial<BrokerHost> = {}) => {
-  rt = new ExternalApps({
+  rt = new Miniapps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],

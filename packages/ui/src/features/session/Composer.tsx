@@ -23,7 +23,7 @@ import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { composerFocusAnswer } from './composerFocus.js'
 import { composingKey } from '../../app/keys.js'
 import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
-import type { AppLinkDrop } from '../miniapp-frame/dragRelay.js'
+import type { MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
 import { appReachNotice, droppedAppTitle } from './appReachNotice.js'
@@ -34,7 +34,7 @@ import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
 
 export type ComposerDrop = {
   accept: (dt: DataTransfer) => Promise<boolean>
-  acceptAppLink: (drop: AppLinkDrop) => boolean
+  acceptAppLink: (drop: MiniappLinkDrop) => boolean
 }
 
 let lastTabAt = 0
@@ -203,7 +203,7 @@ export const Composer = memo(function Composer({
   }
 
 
-  const acceptAppLink = (drop: AppLinkDrop): boolean => {
+  const acceptAppLink = (drop: MiniappLinkDrop): boolean => {
     const dropped = droppedText(drop.uri, drop.text)
     if (!dropped) return false
     insertDropped(dropped)

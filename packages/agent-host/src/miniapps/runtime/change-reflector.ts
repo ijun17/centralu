@@ -1,19 +1,19 @@
 import { appKeyOf } from '@cc/protocol'
-import type { AppLifecycle } from './miniapp-lifecycle.js'
-import { resetLife, type AppEntry, type Blocker } from './miniapp-entry.js'
+import type { MiniappLifecycle } from './miniapp-lifecycle.js'
+import { resetLife, type MiniappEntry, type Blocker } from './miniapp-entry.js'
 import { folderFingerprint } from '../found/fingerprint.js'
-import type { AppRef } from '../rules/ref.js'
+import type { MiniappRef } from '../rules/ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
 
 export type ReflectHost = {
   readonly timing: RuntimeTiming
   disposed(): boolean
-  readonly lifecycle: AppLifecycle
-  find(ref: AppRef): AppEntry | undefined
-  label(ref: AppRef): string
-  blocker(e: AppEntry, opts?: { fresh?: boolean }): Blocker | null
+  readonly lifecycle: MiniappLifecycle
+  find(ref: MiniappRef): MiniappEntry | undefined
+  label(ref: MiniappRef): string
+  blocker(e: MiniappEntry, opts?: { fresh?: boolean }): Blocker | null
   appsChanged(): void
-  emitChanged(ref: AppRef): void
+  emitChanged(ref: MiniappRef): void
 }
 
 export class ChangeReflector {
@@ -27,7 +27,7 @@ export class ChangeReflector {
     this.quietTimers.clear()
   }
 
-  folderChanged(e: AppEntry): void {
+  folderChanged(e: MiniappEntry): void {
     const key = appKeyOf(e.ref)
     clearTimeout(this.quietTimers.get(key))
     const ref = e.ref
@@ -42,7 +42,7 @@ export class ChangeReflector {
     this.quietTimers.set(key, t)
   }
 
-  reloadIfChanged(ref: AppRef, opts: { startIfStopped: boolean; why: string }): Promise<boolean> {
+  reloadIfChanged(ref: MiniappRef, opts: { startIfStopped: boolean; why: string }): Promise<boolean> {
     const key = appKeyOf(ref)
     const running = this.reloading.get(key)
     if (running) return running

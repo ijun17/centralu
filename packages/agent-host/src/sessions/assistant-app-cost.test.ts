@@ -1,9 +1,9 @@
-import type { ExternalAppInfo } from '@cc/protocol'
+import type { MiniappInfo } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachedApp } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
-import type { AppRef, ExternalApps, AppSessionKey } from '../miniapps/port.js'
-import { AppAccess, SessionAppsHub } from '../miniapps/miniapps.test-helpers.js'
+import type { MiniappRef, Miniapps, MiniappSessionKey } from '../miniapps/port.js'
+import { MiniappAccess, SessionMiniappsHub } from '../miniapps/miniapps.test-helpers.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import type { Obj } from '../kernel/json-value.js'
 import { servedDefinitions } from '../tools/tool-cost.js'
@@ -27,16 +27,16 @@ const TEMPLATE_TOOLS = [
   },
 ]
 
-type FakeApp = Pick<ExternalAppInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description'>
+type FakeApp = Pick<MiniappInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description'>
 
-function fakeRuntime(apps: FakeApp[]): ExternalApps {
+function fakeRuntime(apps: FakeApp[]): Miniapps {
   return {
-    list: () => apps as ExternalAppInfo[],
-    knownTools: (_ref: AppRef) => TEMPLATE_TOOLS,
+    list: () => apps as MiniappInfo[],
+    knownTools: (_ref: MiniappRef) => TEMPLATE_TOOLS,
     tools: async () => TEMPLATE_TOOLS,
     onAppsChanged: () => () => {},
     approveCallsWith: () => {},
-  } as unknown as ExternalApps
+  } as unknown as Miniapps
 }
 
 const rootApp = (n: number, status: FakeApp['status'] = 'stopped'): FakeApp => ({
@@ -48,9 +48,9 @@ const rootApp = (n: number, status: FakeApp['status'] = 'stopped'): FakeApp => (
   description: 'A counter',
 })
 
-const ORCH: AppSessionKey = { id: 'orc', kind: 'orchestrator', projectId: null }
+const ORCH: MiniappSessionKey = { id: 'orc', kind: 'orchestrator', projectId: null }
 
-type World = { hub: SessionAppsHub; access: AppAccess; apps: FakeApp[]; projects: { id: string; name: string; trusted: boolean }[] }
+type World = { hub: SessionMiniappsHub; access: MiniappAccess; apps: FakeApp[]; projects: { id: string; name: string; trusted: boolean }[] }
 let worlds: World[] = []
 
 function world(rootApps: number, extra: FakeApp[] = []): World {
@@ -58,11 +58,11 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
   const projects = apps.filter((a) => a.projectId !== null).map((a) => ({ id: a.projectId!, name: `Project ${a.projectId}`, trusted: a.status !== 'untrusted' }))
   const settings = new Map<string, string>()
   const rows = { appSetting: (k: string) => settings.get(k) ?? null, setAppSetting: (k: string, v: string) => void settings.set(k, v), deleteAppSetting: (k: string) => void settings.delete(k) }
-  const holder: { access?: AppAccess } = {}
-  const hub = new SessionAppsHub(fakeRuntime(apps), { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+  const holder: { access?: MiniappAccess } = {}
+  const hub = new SessionMiniappsHub(fakeRuntime(apps), { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
     onDemand: { attached: (id) => holder.access?.attached(id) ?? [], allowed: (s, a) => holder.access?.allowed(s, a) ?? false },
   })
-  const access = (holder.access = new AppAccess({
+  const access = (holder.access = new MiniappAccess({
     hub,
     texts: ATTACH_TEXTS,
     store: {
