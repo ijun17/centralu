@@ -5,6 +5,8 @@ import { ProtocolError } from './entities.js'
 import { HostHandover, HostLogon } from './host-logon.js'
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES, base64urlShape } from './link-wire.js'
 
+export { SHOWS_ADDON_NAMES, addonEventName, addonMethodName, handledMethodName } from './addon-names.js'
+
 export const PROTOCOL_VERSION = 2
 
 export const HostBuild = z.object({
