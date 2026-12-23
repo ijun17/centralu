@@ -5,6 +5,7 @@ import { constInit, variableOf } from './eslint-const-init.js'
 import { declaredRpcMethods } from './rpc-methods.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
+import { ADDON_CONTRACT, ADDON_RUNTIME } from './modules.js'
 import { nameConfigs, nameRules } from './eslint-guard-names.js'
 
 const noHandSplit = guard('no-hand-split', { hand: "`.{{method}}('/')` takes a path apart on a hardcoded separator: use wireSegments · wireBaseName · wireJoin from @cc/protocol (#47)" }, (_context, add) => ({
@@ -621,7 +622,8 @@ export const guardConfigs = [
     rules: { 'guard/one-call-to-the-host': 'error' },
   },
   {
-    files: [`${HOST_SRC}/apps/external/**/*.{ts,tsx}`],
+    files: ADDON_RUNTIME.map((folder) => `${folder}**/*.{ts,tsx}`),
+    ignores: [`${ADDON_CONTRACT}{,.test}.ts`],
     rules: {
       'guard/import-boundary': [
         'error',

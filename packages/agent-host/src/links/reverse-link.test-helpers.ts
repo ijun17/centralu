@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import type { HostServer } from '../transport/server.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from '../apps/apps.test-helpers.js'
+import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from '../addons/addons.test-helpers.js'
 import { mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
@@ -19,7 +19,7 @@ import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from './starting-hub.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
-import { hostApps } from '../apps/apps-across.test-helpers.js'
+import { hostApps } from '../addons/linked/addons-across.test-helpers.js'
 
 export function sid(name: string): string {
   return `${Buffer.from(name).toString('hex').padEnd(8, '0').slice(0, 8)}-0000-4000-8000-000000000000`

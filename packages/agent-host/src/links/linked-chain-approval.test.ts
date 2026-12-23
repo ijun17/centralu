@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { LinkedApproveParams } from '@cc/protocol'
-import * as kit from '../apps/external/test-helpers.js'
+import * as kit from '../addons/runtime/test-helpers.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, H1, W1, remoteChild } from './reverse-link.test-helpers.js'
-import { linkedApprovals } from '../apps/apps.test-helpers.js'
+import { linkedApprovals } from '../addons/addons.test-helpers.js'
 import { recordStartingHub } from './starting-hub.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 

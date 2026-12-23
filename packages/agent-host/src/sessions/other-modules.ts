@@ -1,4 +1,4 @@
-import type { HostApps } from '../apps/port.js'
+import type { HostApps } from '../addons/port.js'
 import type { SessionMail } from '../mail/port.js'
 import type { HostPreferences } from '../preferences/port.js'
 import type { SessionProjects } from '../projects/port.js'

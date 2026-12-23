@@ -110,7 +110,7 @@ async function startAgent() {
 
 async function appAccess() {
   const TRIALS = Number(process.env.TRIALS ?? 1)
-  const FIXTURE = fileURLToPath(new URL('../src/apps/external/test-fixtures/app.mjs', import.meta.url))
+  const FIXTURE = fileURLToPath(new URL('../src/addons/runtime/test-fixtures/app.mjs', import.meta.url))
   const log = logger('app-access')
   const root = scratch('cc-app-access-smoke-')
   const c = await open(root)

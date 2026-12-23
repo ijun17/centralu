@@ -126,7 +126,7 @@ processes):
 - **The older names are still read**: `centralu.app.json`, the folder `.centralu/apps/`, `uses.apps`, and the
   `CENTRALU_APP_*` variables an add-on's server starts with. Where an add-on has both, the add-on name wins:
   `centralu.addon.json`, `.centralu/addons/`, `uses.addons`. An add-on that has to run on an older Centralu too keeps
-  the older names. Guard: `manifest.test.ts`, `discovery.test.ts`, `apps/external/lifecycle.test.ts`.
+  the older names. Guard: `manifest.test.ts`, `discovery.test.ts`, `addons/runtime/lifecycle.test.ts`.
 - `manifestVersion` must be `1`; any other value is refused with "update Centralu". An unknown manifest field is a
   warning, so an older Centralu reads what it knows. A change of meaning goes through `manifestVersion`, never through
   a new field. Guard: `manifest.test.ts` checks the behavior; the policy is UNGUARDED.

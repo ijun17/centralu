@@ -5,7 +5,7 @@ import { startedByHubKey } from './starting-hub.js'
 import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
-import { appsPeers, LinkedApps } from '../apps/apps.test-helpers.js'
+import { appsPeers, LinkedApps } from '../addons/addons.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 

@@ -436,8 +436,11 @@ jobs:
           packages/agent-host/src/os
           packages/agent-host/src/process.test
           packages/agent-host/src/adapters/local-process
-          packages/agent-host/src/apps/external/
-          packages/agent-host/src/apps/contract
+          packages/agent-host/src/addons/rules/
+          packages/agent-host/src/addons/found/
+          packages/agent-host/src/addons/process/
+          packages/agent-host/src/addons/runtime/
+          packages/agent-host/src/addons/broker/
           packages/agent-host/src/dev-services/
           packages/agent-host/src/lifecycle/
           packages/agent-host/src/transport/
@@ -463,8 +466,8 @@ jobs:
           packages/agent-host/src/projects/workspace/project-files.test
           packages/agent-host/src/mail/mail-peers.test
           packages/agent-host/src/mail/mail-switch.test
-          packages/agent-host/src/apps/linked-apps.test
-          packages/agent-host/src/apps/linked-views.test
+          packages/agent-host/src/addons/linked/linked-addons.test
+          packages/agent-host/src/addons/linked/linked-views.test
           packages/agent-host/src/machines/autostart.test
           packages/agent-host/scripts/dev-build.test
           packages/agent-host/src/machines/hub-auto.test

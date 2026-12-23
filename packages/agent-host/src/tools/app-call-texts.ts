@@ -1,5 +1,5 @@
 import type { AppToolSpec } from '../adapters/contract.js'
-import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../apps/port.js'
+import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../addons/port.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import { durationText } from '../timing.js'
 import { wrongArguments } from '../kernel/tool-answers.js'

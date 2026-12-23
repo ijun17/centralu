@@ -13,8 +13,8 @@ import { PANEL_MIME, SESSION_MIME, dropsLeft, moveTo as reorderIds } from '../si
 import { GRID_GAP, wholePixelTracks } from '../grid/tracks.js'
 import { panelClass, usePanelDrag } from '../grid/panelCards.js'
 import { useRealSize } from '../grid/real-size.js'
-import { placeSlots } from '../pinned-app/slots.js'
-import { AppPanel } from '../pinned-app/AppPanel.jsx'
+import { placeSlots } from '../pinned-addon/slots.js'
+import { AppPanel } from '../pinned-addon/AddonPanel.jsx'
 import { dragVerdict, droppedArrangement, droppedPanelId } from './drop.js'
 import { emptyBoardWords } from '../grid/GridView.jsx'
 

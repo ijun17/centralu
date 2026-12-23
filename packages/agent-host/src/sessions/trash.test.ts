@@ -12,7 +12,7 @@ import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { APP_TOOL } from '../tools/app-tool.js'
 import { MAIL_TOOL } from '../tools/mail-tool.js'
 import { SESSIONS_TOOL } from '../tools/sessions-tool.js'
-import { BROKER_TOOLS, HOST_CAPABILITIES } from '../apps/apps.test-helpers.js'
+import { BROKER_TOOLS, HOST_CAPABILITIES } from '../addons/addons.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 class EchoHandle implements SessionHandle {

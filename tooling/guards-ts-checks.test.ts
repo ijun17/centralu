@@ -49,7 +49,7 @@ describe('guard/archive-wording', () => {
     const tree = 'packages/ui/src/features/files/FileTree.tsx'
     expect(await lines(tree, "const a = 'Move to Trash'", 'archive-wording')).toEqual([])
     expect(await lines(tree, "const a = 'Move to Trash, or empty the trash'", 'archive-wording')).toEqual([1])
-    const host = 'packages/agent-host/src/apps/external/x.ts'
+    const host = 'packages/agent-host/src/addons/runtime/x.ts'
     expect(await lines(host, "const a = 'its folder is in app-trash/'", 'archive-wording')).toEqual([])
     expect(await lines(host, "const a = 'its folder is in app-trash/, not in the trash'", 'archive-wording')).toEqual([1])
     const store = 'packages/agent-host/src/dev-services/store/x.ts'
@@ -66,7 +66,7 @@ describe('guard/archive-wording', () => {
     const bin = index('\\bapp-trash\\b')
     expect(tree).toBeGreaterThanOrEqual(0)
     expect(bin).toBeGreaterThanOrEqual(0)
-    const used = await run({ 'packages/ui/src/features/files/FileTree.tsx': "const a = 'Move to Trash'", 'packages/agent-host/src/apps/external/x.ts': "const a = 'its folder is in app-trash/'" })
+    const used = await run({ 'packages/ui/src/features/files/FileTree.tsx': "const a = 'Move to Trash'", 'packages/agent-host/src/addons/runtime/x.ts': "const a = 'its folder is in app-trash/'" })
     expect(used.has(tree)).toBe(true)
     expect(used.has(bin)).toBe(true)
     const gone = await run({ 'packages/ui/src/features/files/FileTreeRenamed.tsx': "const a = 'Move to Trash'", 'packages/agent-host/src/x.ts': 'const a = 1' })

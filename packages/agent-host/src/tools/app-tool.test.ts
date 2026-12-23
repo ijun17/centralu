@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
 import type { AppsPort } from '../sessions/port.js'
-import type { NotAttachable } from '../apps/port.js'
+import type { NotAttachable } from '../addons/port.js'
 
 const check = (answer: Awaited<ReturnType<AppsPort['check']>>) =>
   runTool(contextFor(PARENT, world(), { apps: { check: async () => answer } }), 'addon', { action: 'check', args: { addon: 'notes' } })

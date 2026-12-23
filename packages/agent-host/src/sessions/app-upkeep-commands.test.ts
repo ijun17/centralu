@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { removeTree } from '../../../../tooling/remove-tree.js'
 import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
-import { ExternalApps } from '../apps/apps.test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../addons/runtime/test-helpers.js'
+import { ExternalApps } from '../addons/addons.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -17,7 +17,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 const COMMANDS = ['list_app_versions', 'restore_app_version', 'restart_app', 'check_app', 'list_app_runs', 'list_app_errors', 'app_usage'] as const
 
-const FIXTURE = fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../addons/runtime/test-fixtures/app.mjs', import.meta.url))
 
 let root: string
 let data: string

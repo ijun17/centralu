@@ -15,14 +15,14 @@ import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
 import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
 import { ThemeFiles } from '../../agent-host/src/preferences/themes.js'
-import { ViewHost } from '../../agent-host/src/apps/view-host.js'
-import { OriginPorts } from '../../agent-host/src/apps/origin-ports.js'
-import { ExternalApps } from '../../agent-host/src/apps/external/runtime.js'
-import { PROJECT_APPS, plantApp } from '../../agent-host/src/apps/external/test-helpers.js'
-import { runtimeViewSource } from '../../agent-host/src/apps/app-view-source.js'
-import { onExternalAppListChanged } from '../../agent-host/src/apps/app-list-events.js'
-import { broadcastAppChanges } from '../../agent-host/src/apps/app-change-events.js'
-import { storeRunLedger } from '../../agent-host/src/apps/app-run-ledger.js'
+import { ViewHost } from '../../agent-host/src/addons/views/view-host.js'
+import { OriginPorts } from '../../agent-host/src/addons/views/origin-ports.js'
+import { ExternalApps } from '../../agent-host/src/addons/runtime/runtime.js'
+import { PROJECT_APPS, plantApp } from '../../agent-host/src/addons/runtime/test-helpers.js'
+import { runtimeViewSource } from '../../agent-host/src/addons/views/addon-view-source.js'
+import { onExternalAppListChanged } from '../../agent-host/src/addons/rpc/addon-list-events.js'
+import { broadcastAppChanges } from '../../agent-host/src/addons/rpc/addon-change-events.js'
+import { storeRunLedger } from '../../agent-host/src/addons/addon-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
 import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, SESSION_NAME_HIDDEN, agentDepthOf } from '@cc/protocol'
@@ -994,7 +994,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     plantApp(join(projRoot, ...PROJECT_APPS), 'slider', {
       server: {
         command: process.execPath,
-        args: [fileURLToPath(new URL('../../agent-host/src/apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
+        args: [fileURLToPath(new URL('../../agent-host/src/addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
       },
     })
     const store = new Store()
@@ -1119,7 +1119,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     mkdirSync(join(fixture, 'data'))
     const server0 = {
       command: process.execPath,
-      args: [fileURLToPath(new URL('../../agent-host/src/apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
+      args: [fileURLToPath(new URL('../../agent-host/src/addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'view'],
     }
     plantApp(join(projRoot, ...PROJECT_APPS), 'slider', { server: server0, home: 'home' })
     plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })

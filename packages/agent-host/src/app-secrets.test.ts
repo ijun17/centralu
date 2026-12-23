@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalAppInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { onExternalAppListChanged, storeRunLedger, ExternalApps, SECRETS_FILE } from './apps/apps.test-helpers.js'
-import type { AppRef } from './apps/port.js'
-import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
+import { onExternalAppListChanged, storeRunLedger, ExternalApps, SECRETS_FILE } from './addons/addons.test-helpers.js'
+import type { AppRef } from './addons/port.js'
+import { PROJECT_APPS, plantApp, until } from './addons/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
 
-const APP = fileURLToPath(new URL('./apps/external/test-fixtures/env-app.mjs', import.meta.url))
+const APP = fileURLToPath(new URL('./addons/runtime/test-fixtures/env-app.mjs', import.meta.url))
 const VALUE = 'sk-live-6f1d2c9a8b7e'
 
 let root = ''

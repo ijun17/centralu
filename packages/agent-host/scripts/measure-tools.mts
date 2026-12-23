@@ -83,7 +83,7 @@ if (opt.only) {
   PROMPTS.selection = PROMPTS.selection.filter((p) => only.includes(p.id))
 }
 const KINDS = opt.kinds.split(',').map((s) => s.trim())
-const FIXTURE = fileURLToPath(new URL('../src/apps/external/test-fixtures/app.mjs', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../src/addons/runtime/test-fixtures/app.mjs', import.meta.url))
 const OK = 'Reply with the single word OK.'
 const log = (...a: unknown[]) => console.error('[measure]', ...a)
 

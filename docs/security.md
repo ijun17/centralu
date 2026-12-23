@@ -20,7 +20,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 3. **Project trust is the person's decision about a repository's code.** Before trust no session of the project
    starts or wakes, its repository settings do not apply, its add-ons neither start nor attach, and no git read runs a
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
-   `guard/git-start`, `guard/repo-programs`, `apps/app-access.test.ts`.
+   `guard/git-start`, `guard/repo-programs`, `addons/reach/addon-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
    empty folder Centralu made in the default location starts trusted; a folder in a parent the model names asks under
    every preset. Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`.
@@ -40,7 +40,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: `tools/runner.test.ts`, `tools/roles.test.ts`.
 2. **A session never gains through another what its own preset withholds.** A child, a session started in another
    project, a handoff's successor and an add-on's agent run at the caller's preset or lower. Guard:
-   `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `apps/external/app-callers.test.ts`.
+   `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `addons/runtime/addon-callers.test.ts`.
 3. **A name resolves only within the caller's view.** An id outside it answers as one that names nothing, and a name
    where an id goes runs nothing. Guard: `kernel/session-ref.test.ts`.
 4. **A session acts only on what it started, and starts only in its own project.** Stop and archive reach the caller's
@@ -123,7 +123,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    presses Send, and only to its own conversation or the one the person picks. Left open: an agent an add-on starts
    works from the add-on's text, which may carry what the add-on pulled in from outside, and a view's call is the
    add-on's own code, not proof of the person's gesture (security-known-gaps.md §1.4). Guard:
-   `apps/inline-views.test.ts`, `sessions/app-mail.test.ts`.
+   `addons/views/inline-views.test.ts`, `sessions/app-mail.test.ts`.
 6. **Data from outside the process is checked, never asserted.** A zod schema or a narrowing guard, never `as T`.
    Guard: type-aware lint, `guard/type-assertions`, `tooling/type-aware-lint.test.ts`.
 7. **Only words the person typed are the person's.** Only they carry `origin: human` or are stored as theirs; a script,
@@ -137,29 +137,29 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 1. **Every add-on call goes through one path, which checks trust, visibility and the caller's preset at each call.**
    A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the add-on. Hiding a
    tool from a list is not refusing it: the call path checks visibility both ways.
-   Guard: `apps/external/mediation.test.ts`; the single path itself UNGUARDED.
+   Guard: `addons/broker/mediation.test.ts`; the single path itself UNGUARDED.
 2. **An untrusted project's add-ons run nowhere.** They start nowhere and attach to no session under any preset, and
-   trust is read again at every call. Guard: `apps/app-access.test.ts`, `sessions/app-access-manager.test.ts`.
+   trust is read again at every call. Guard: `addons/reach/addon-access.test.ts`, `sessions/app-access-manager.test.ts`.
 3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs, and a deny the person
-   remembered refuses. Guard: `apps/external/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
-4. **A broker call must cite a live run of the same add-on on the same pipe.** Guard: `apps/external/mediation.test.ts`,
-   `apps/external/broker-records.test.ts`.
+   remembered refuses. Guard: `addons/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
+4. **A broker call must cite a live run of the same add-on on the same pipe.** Guard: `addons/broker/mediation.test.ts`,
+   `addons/broker/broker-records.test.ts`.
 5. **An add-on gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
-   record, list, event or answer, only its name. Guard: `apps/external/lifecycle.test.ts`, `app-secrets.test.ts`,
-   `apps/external/redactor.test.ts`.
+   record, list, event or answer, only its name. Guard: `addons/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
+   `addons/process/redactor.test.ts`.
 6. **A view runs sandboxed, behind a per-launch secret, under a policy it can only tighten.** Its instance fixes its
-   add-on, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `apps/view-host.test.ts`,
-   `apps/csp.test.ts`, `transport/server.test.ts`.
+   add-on, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `addons/views/view-host.test.ts`,
+   `addons/views/csp.test.ts`, `transport/server.test.ts`.
 7. **Our desktop commands answer only the main window on a local origin, and add-on content is never served from one.**
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.
 8. **A report is shown as an opaque view with nothing declared.** It is named by its folder, reads no network, and only
-   the person or the Assistant deletes it. Guard: `apps/reports/reports.test.ts`.
+   the person or the Assistant deletes it. Guard: `addons/views/reports/reports.test.ts`.
 9. **Nothing sends an add-on's error bundles to an agent by itself**: an agent could break and fix an add-on in a loop
    behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
-    a machine and the hub, is refused. Guard: `apps/linked-views.test.ts`, `links/router.test.ts`.
+    a machine and the hub, is refused. Guard: `addons/linked/linked-views.test.ts`, `links/router.test.ts`.
 11. **A session an add-on starts reaches that add-on's tools and no other's.** Its preset is never above the lowest one
     among the sessions with a call open into the add-on, itself included. Guard: `sessions/addon-agent-tools.test.ts`.
 12. **Trust lets an add-on run; its "Used in" list is the door for pushing into a project and for reading it.** An empty
@@ -176,7 +176,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: `dev-services/path-guard.test.ts`, `dev-services/path-guard-share.test.ts`,
    `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
 2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
-   `sessions/message-image.test.ts`, `apps/reports/reports.test.ts`.
+   `sessions/message-image.test.ts`, `addons/views/reports/reports.test.ts`.
 3. **Nothing a repository wrote goes to an OS opener.** Local files are revealed, never opened, and the one command
    that opens a file takes only a report's page. Guard: `report_page_tests` in the desktop shell; the rest UNGUARDED.
 4. **A program is started by its absolute path, never by a bare name in a project folder.** Guard:

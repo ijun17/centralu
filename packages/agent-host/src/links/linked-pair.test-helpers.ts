@@ -16,7 +16,7 @@ import { TOKEN, cleanups, folder, lineFor as worldLine, seedSession } from './li
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
 import { mailPeers, mailReverse, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
-import { appsReverse } from '../apps/apps.test-helpers.js'
+import { appsReverse } from '../addons/addons.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import type { MachineRecord, ReverseCalls } from './link-deps.js'
 import { recordStartingHub } from './starting-hub.js'

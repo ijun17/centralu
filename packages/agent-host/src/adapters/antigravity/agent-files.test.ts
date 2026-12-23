@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SLOW } from '../../../../../tooling/test-timing.js'
-import { makeZip, type ZipSpec } from '../../apps/external/zip.test-helpers.js'
+import { makeZip, type ZipSpec } from '../../addons/runtime/zip.test-helpers.js'
 import { agyAppFinder, agyAppPaths, agyPlatformKey, decodedLength, installAgy, isInstalled, ownerGone, realInstallIo, type InstallIo } from './agent-files.js'
 import { InstallFailure } from './failure.js'
 import { AGY_INSTALL_SPACE_BYTES, AGY_RELEASE, type AgyArchive } from './release.js'

@@ -1,0 +1,234 @@
+import { createHash } from 'node:crypto'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, type Dirent } from 'node:fs'
+import { join } from 'node:path'
+import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
+import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
+import { MANIFEST_FILE, MANIFEST_FILES, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from '../rules/manifest.js'
+import { outsideAppCode } from './folder-walk.js'
+import { judgeImage } from '../../dev-services/image-bytes.js'
+import { asObj, tryParseJson } from '../../kernel/json-value.js'
+import { shippedPath } from '../../os.js'
+
+const PROJECT_ADDONS_REL = '.centralu/addons'
+const OLD_PROJECT_ADDONS_REL = '.centralu/apps'
+const LEFT_USER_APPS_REL = 'apps'
+
+export const VERBATIM_DIR = 'runtime'
+
+const REQUIRED = [MANIFEST_FILE, 'server.mjs', join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), join(VERBATIM_DIR, 'mcp-app.js')]
+
+export function appTemplateDir(): string {
+  return shippedPath(
+    [
+      new URL('./app-template/', import.meta.url),
+      new URL('../../../app-template/', import.meta.url),
+    ],
+    'add-on template not found (or its runtime is missing)',
+    (d) => REQUIRED.every((f) => existsSync(join(d, f))),
+  )
+}
+
+export type AppPlaces = { template: string }
+
+export const appPlaces = (): AppPlaces => ({ template: appTemplateDir() })
+
+export type ScannedApp = {
+  folder: string
+  root?: true
+  dir: string
+  hash: string | null
+  manifest: AppManifest | null
+  icon?: AddonIcon
+  error: string | null
+  warnings: string[]
+}
+
+export type ScanResult = {
+  apps: ScannedApp[]
+  watch: string[]
+}
+
+function scanApps(root: string, rel: string, ancestors: readonly string[]): ScanResult {
+  let entries: Dirent[]
+  try {
+    assertExistingPathSync(root, rel)
+    entries = readdirSync(join(root, rel), { withFileTypes: true })
+  } catch (e) {
+    if (!isMissingPathError(e) && !isFsMissing(e)) {
+      return { apps: [], watch: [] }
+    }
+    const deepest = [...ancestors].reverse().find((a) => existsSync(join(root, a)))
+    return { apps: [], watch: deepest === undefined ? [] : [deepest] }
+  }
+
+  const apps: ScannedApp[] = []
+  for (const e of entries) {
+    if (e.name.startsWith('.')) continue
+    if (!e.isDirectory() && !e.isSymbolicLink()) continue
+    const folderRel = `${rel}/${e.name}`
+    const dir = join(root, rel, e.name)
+    try {
+      if (!assertExistingPathSync(root, folderRel).isDirectory()) continue
+    } catch (err) {
+      if (isMissingPathError(err)) continue
+      apps.push(invalid(e.name, dir, 'the add-on folder is a link that points outside its root — Centralu does not follow it'))
+      continue
+    }
+    apps.push(readApp(root, folderRel, e.name, dir))
+  }
+  apps.sort((a, b) => a.folder.localeCompare(b.folder))
+  return { apps, watch: [rel, ...apps.flatMap((a) => [`${rel}/${a.folder}`, ...subfoldersOf(root, `${rel}/${a.folder}`)])] }
+}
+
+const SUBFOLDERS_WATCHED = 8
+
+function subfoldersOf(root: string, appRel: string): string[] {
+  try {
+    return readdirSync(join(root, appRel), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !outsideAppCode(d.name))
+      .map((d) => (appRel ? `${appRel}/${d.name}` : d.name))
+      .sort()
+      .slice(0, SUBFOLDERS_WATCHED)
+  } catch {
+    return []
+  }
+}
+
+export const hasManifest = (dir: string): boolean => MANIFEST_FILES.some((file) => existsSync(join(dir, file)))
+
+function readManifestFile(root: string, folderRel: string): { text: string; file: string } | { missing: true } | { error: string } {
+  for (const file of MANIFEST_FILES) {
+    const rel = folderRel ? `${folderRel}/${file}` : file
+    try {
+      if (!assertExistingPathSync(root, rel).isFile()) return { error: `${file} is not a file` }
+      return { file, text: readCapped(join(root, rel), MAX_MANIFEST_BYTES).toString('utf8') }
+    } catch (err) {
+      if (!isMissingPathError(err) && !isFsMissing(err)) return { error: `could not read ${file}: ${errorMessage(err)}` }
+    }
+  }
+  return { missing: true }
+}
+
+function readApp(root: string, folderRel: string, folder: string, dir: string): ScannedApp {
+  const read = readManifestFile(root, folderRel)
+  if ('missing' in read) return invalid(folder, dir, `there is no ${MANIFEST_FILE}`)
+  if ('error' in read) return invalid(folder, dir, read.error)
+  const { text } = read
+  const hash = createHash('sha256').update(text).digest('hex')
+  const parsed = parseManifest(text, read.file)
+  if (!parsed.ok) return { folder, dir, hash, manifest: null, error: parsed.error, warnings: parsed.warnings }
+  if (parsed.manifest.id !== folder) {
+    return {
+      folder, dir, hash, manifest: null, warnings: parsed.warnings,
+      error: `the folder name (${folder}) and the manifest's id (${parsed.manifest.id}) differ — the folder name is the add-on's id`,
+    }
+  }
+  return { folder, dir, manifest: parsed.manifest, error: null, ...withIcon(dir, hash, parsed) }
+}
+
+function withIcon(dir: string, hash: string, { manifest, warnings }: { manifest: AppManifest; warnings: string[] }): Pick<ScannedApp, 'hash' | 'icon' | 'warnings'> {
+  if (manifest.icon === undefined) return { hash, warnings }
+  const read = readIcon(dir, manifest.icon)
+  if ('problem' in read) return { hash: `${hash} ${read.problem}`, warnings: [...warnings, `icon: ${manifest.icon} is not shown — ${read.problem}`] }
+  return { hash: `${hash} ${createHash('sha256').update(read.data).digest('hex')}`, icon: read, warnings }
+}
+
+function readIcon(dir: string, rel: string): AddonIcon | { problem: string } {
+  try {
+    if (!assertExistingPathSync(dir, rel).isFile()) return { problem: 'it is not a file' }
+    const bytes = readCapped(join(dir, rel), MAX_ICON_BYTES)
+    const judged = judgeImage(bytes)
+    if (!judged) return { problem: 'it is not a PNG, JPEG, GIF, WebP or BMP image' }
+    return 'note' in judged ? { problem: judged.note } : { mime: judged.mime, data: bytes.toString('base64') }
+  } catch (err) {
+    return { problem: isMissingPathError(err) || isFsMissing(err) ? 'there is no such file' : errorMessage(err) }
+  }
+}
+
+export const BROKEN_ROOT_APP_ID = 'centralu-root'
+
+function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null {
+  const read = readManifestFile(root, '')
+  if ('missing' in read) return null
+  const rootApp = (id: string, rest: Omit<ScannedApp, 'folder' | 'dir' | 'root'>): ScannedApp => ({
+    folder: id,
+    dir: root,
+    root: true,
+    ...rest,
+  })
+  if ('error' in read) return rootApp(BROKEN_ROOT_APP_ID, { hash: null, manifest: null, error: read.error, warnings: [] })
+  const hash = createHash('sha256').update(read.text).digest('hex')
+  const parsed = parseManifest(read.text, read.file)
+  if (!parsed.ok) {
+    const id = rawId(read.text)
+    return rootApp(id !== null && !taken.includes(id) ? id : BROKEN_ROOT_APP_ID, { hash, manifest: null, error: parsed.error, warnings: parsed.warnings })
+  }
+  const { id } = parsed.manifest
+  if (taken.includes(id)) {
+    return rootApp(BROKEN_ROOT_APP_ID, {
+      hash,
+      manifest: null,
+      warnings: parsed.warnings,
+      error: `this project already has an add-on "${id}" in its .centralu folder — give the manifest at the project's root another id`,
+    })
+  }
+  return rootApp(id, { manifest: parsed.manifest, error: null, ...withIcon(root, hash, parsed) })
+}
+
+function rawId(text: string): string | null {
+  const id = asObj(tryParseJson(text)).id
+  return typeof id === 'string' && serverNameProblem(id) === null ? id : null
+}
+
+export function scanProject(root: string): ScanResult {
+  const current = scanApps(root, PROJECT_ADDONS_REL, ['', '.centralu'])
+  const old = scanApps(root, OLD_PROJECT_ADDONS_REL, ['', '.centralu'])
+  const taken = new Set(current.apps.map((a) => a.folder))
+  const apps = [...current.apps, ...old.apps.filter((a) => !taken.has(a.folder))].sort((a, b) => a.folder.localeCompare(b.folder))
+  const inner = { apps, watch: [...current.watch, ...old.watch] }
+  const rootApp = scanRootApp(root, inner.apps.map((a) => a.folder))
+  if (!rootApp) return { apps: inner.apps, watch: [...new Set(['', ...inner.watch])] }
+  return {
+    apps: [...inner.apps, rootApp],
+    watch: [...new Set(['', ...inner.watch, ...subfoldersOf(root, '')])],
+  }
+}
+
+export type LeftUserApp = { appId: string; dir: string; error: string | null }
+
+export function leftUserApps(dataRoot: string, reservedIds: readonly string[]): LeftUserApp[] {
+  return scanApps(dataRoot, LEFT_USER_APPS_REL, []).apps.map(({ folder, dir, manifest, error }) => ({
+    appId: folder,
+    dir,
+    error: error ?? (manifest && appIdRefusal(manifest.id, reservedIds)),
+  }))
+}
+
+function invalid(folder: string, dir: string, error: string): ScannedApp {
+  return { folder, dir, hash: null, manifest: null, error, warnings: [] }
+}
+
+function readCapped(path: string, max: number): Buffer {
+  const fd = openSync(path, 'r')
+  try {
+    const size = fstatSync(fd).size
+    if (size > max) {
+      throw new Error(`it is over ${max} bytes (${size} bytes)`)
+    }
+    const buf = Buffer.alloc(size)
+    let off = 0
+    while (off < size) {
+      const n = readSync(fd, buf, off, size - off, off)
+      if (n === 0) break
+      off += n
+    }
+    return buf.subarray(0, off)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function isFsMissing(e: unknown): boolean {
+  const code = (e as NodeJS.ErrnoException)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}

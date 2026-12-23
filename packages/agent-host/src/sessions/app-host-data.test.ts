@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
+import { PROJECT_APPS, plantApp } from '../addons/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from '../apps/apps.test-helpers.js'
+import { gitStatusForApp } from '../addons/addons.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: BrokerWorld
@@ -46,7 +46,7 @@ describe('sessions.list for a project that is an app (#1141)', () => {
   it("a root app receives its project's sessions only, as the permission card says, also when the Assistant calls it", async () => {
     plantApp(w.root, 'repo', {
       id: 'board',
-      server: { command: process.execPath, args: [fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
+      server: { command: process.execPath, args: [fileURLToPath(new URL('../addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
       uses: { host: ['sessions.list'] },
     })
     w.rt.refresh()

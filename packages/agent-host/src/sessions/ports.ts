@@ -1,4 +1,4 @@
-import type { AttachRefused } from '../apps/port.js'
+import type { AttachRefused } from '../addons/port.js'
 import type { AgentDifficulty, Interruption, MachineInfo, SessionInfo } from '@cc/protocol'
 import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
 import type { SessionArchive } from './archive/port.js'

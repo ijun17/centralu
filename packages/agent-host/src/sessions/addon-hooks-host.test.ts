@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appKeyOf, type SessionInfo } from '@cc/protocol'
-import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
+import { PROJECT_APPS, plantApp, until } from '../addons/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { wire } from '../addons/hooks/index.js'
 import { wire as wireUsedIn } from '../addons/used-in/index.js'

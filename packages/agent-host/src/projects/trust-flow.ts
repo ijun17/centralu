@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import type { LookupTexts, HostApps } from '../apps/port.js'
+import type { LookupTexts, HostApps } from '../addons/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'

@@ -44,13 +44,13 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/local-process-sweep.test.ts': 1,
     'packages/agent-host/src/adapters/local-process.test.ts': 2,
     'packages/agent-host/src/app-views.test.ts': 3,
-    'packages/agent-host/src/apps/external/app-process-sweep.test.ts': 2,
-    'packages/agent-host/src/apps/external/app-process.test.ts': 1,
-    'packages/agent-host/src/apps/external/app-template.test.ts': 2,
-    'packages/agent-host/src/apps/external/busy.test.ts': 2,
-    'packages/agent-host/src/apps/external/check.test.ts': 1,
-    'packages/agent-host/src/apps/external/reload.test.ts': 2,
-    'packages/agent-host/src/apps/inline-views.test.ts': 1,
+    'packages/agent-host/src/addons/process/addon-process-sweep.test.ts': 2,
+    'packages/agent-host/src/addons/process/addon-process.test.ts': 1,
+    'packages/agent-host/src/addons/runtime/addon-template.test.ts': 2,
+    'packages/agent-host/src/addons/runtime/busy.test.ts': 2,
+    'packages/agent-host/src/addons/runtime/check.test.ts': 1,
+    'packages/agent-host/src/addons/runtime/reload.test.ts': 2,
+    'packages/agent-host/src/addons/views/inline-views.test.ts': 1,
     'packages/agent-host/src/dev-services/git-exec.test.ts': 1,
     'packages/agent-host/src/dev-services/process-tree.test-helpers.ts': 1,
     'packages/agent-host/src/drain.test.ts': 2,
@@ -209,7 +209,7 @@ export const EXCEPTIONS = {
       count: 1,
       reason: "the folded composer inside the pane's 1px border: the panel corner less the border, a calc on the token",
     },
-    'packages/ui/src/features/pinned-app/PinnedApps.tsx': {
+    'packages/ui/src/features/pinned-addon/PinnedAddons.tsx': {
       count: 1,
       reason: 'the same folded composer under a pinned app: the panel corner less the border, a calc on the token',
     },
@@ -268,7 +268,7 @@ export const EXCEPTIONS = {
       counts: { button: 1 },
       reason: "the search box of the top bar, a button shaped as a field",
     },
-    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
+    'packages/ui/src/features/pinned-addon/MessageAsk.tsx': {
       counts: { dialog: 1, popover: 1 },
       reason: {
         dialog: "a pinned app's question, asked inside its pane and not over the window",

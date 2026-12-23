@@ -1,6 +1,6 @@
 import { later } from './kernel/later.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
-import { wire as wireApps, type HostApps } from './apps/index.js'
+import { wire as wireApps, type HostApps } from './addons/index.js'
 import { wire as wireMachines, type HostMachines } from './machines/index.js'
 import { wire as wireMail, type SessionMail } from './mail/index.js'
 import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'

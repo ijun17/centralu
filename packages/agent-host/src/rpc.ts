@@ -10,7 +10,7 @@ import { rpcMembers, type HostMembers, type RpcServices, type WholeHostContext }
 import { DECLARATIONS as sessions } from './sessions/index.js'
 import { DECLARATIONS as projects } from './projects/index.js'
 import { DECLARATIONS as mail } from './mail/index.js'
-import { DECLARATIONS as apps } from './apps/index.js'
+import { DECLARATIONS as apps } from './addons/index.js'
 import { DECLARATIONS as machines } from './machines/index.js'
 import { DECLARATIONS as preferences } from './preferences/index.js'
 import { DECLARATIONS as updates } from './updates/index.js'

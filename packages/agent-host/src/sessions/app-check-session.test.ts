@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps, appTemplateDir } from '../apps/apps.test-helpers.js'
-import { scaffoldApp } from '../apps/external/app-template.test-helpers.js'
+import { ExternalApps, appTemplateDir } from '../addons/addons.test-helpers.js'
+import { scaffoldApp } from '../addons/runtime/addon-template.test-helpers.js'
 import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { CapturingAdapter } from '../apps/session-apps.test-helpers.js'
+import { CapturingAdapter } from '../addons/reach/session-addons.test-helpers.js'
 
 class Handle implements SessionHandle {
   readonly externalId: string

@@ -1,4 +1,4 @@
-import type { ExternalApps } from '../../apps/port.js'
+import type { ExternalApps } from '../port.js'
 import type { HookPort } from '../../sessions/port.js'
 import type { UsedIn } from '../used-in/port.js'
 

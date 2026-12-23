@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ExternalAppInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { ExternalApps } from './apps/apps.test-helpers.js'
-import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
+import { ExternalApps } from './addons/addons.test-helpers.js'
+import { PROJECT_APPS, plantApp } from './addons/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -26,7 +26,7 @@ beforeEach(() => {
   mkdirSync(projRoot)
   plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
   plantApp(join(projRoot, ...PROJECT_APPS), 'live', {
-    server: { command: process.execPath, args: [fileURLToPath(new URL('./apps/external/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
+    server: { command: process.execPath, args: [fileURLToPath(new URL('./addons/runtime/test-fixtures/app.mjs', import.meta.url)), '--mode', 'mediation'] },
   })
 
   store = new Store()

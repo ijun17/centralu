@@ -1,5 +1,5 @@
 import { errorMessage, folderNameError } from '@cc/protocol'
-import type { ExternalApps, HostApps, MakeProject } from '../../apps/port.js'
+import type { ExternalApps, HostApps, MakeProject } from '../../addons/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { readJsonObjects } from '../../kernel/json.js'
 

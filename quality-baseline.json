@@ -82,7 +82,7 @@
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
       "packages/ui/src/features/settings/Settings.tsx": 17,
-      "packages/agent-host/src/apps/external/runtime.ts": 33,
+      "packages/agent-host/src/addons/runtime/runtime.ts": 33,
       "packages/protocol/src/client.ts": 33,
       "packages/protocol/src/index.ts": 33,
       "packages/agent-host/src/main.ts": 31,

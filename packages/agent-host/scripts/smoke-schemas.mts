@@ -170,13 +170,13 @@ const SKIP: Record<string, string> = {
   'apps.openView': 'needs an external add-on with a home view in a trusted project (covered by app-home-view.test.ts with a real add-on)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
   'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real add-on, and links/router.test.ts)',
-  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by apps/view-host.test.ts and transport/server.test.ts)',
-  'apps.check': 'actually launches the add-on — needs a template add-on (covered by apps/external/check.test.ts)',
+  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by addons/views/view-host.test.ts and transport/server.test.ts)',
+  'apps.check': 'actually launches the add-on — needs a template add-on (covered by addons/runtime/check.test.ts)',
   'apps.viewMessage': 'needs an open inline view from an add-on tool with a view that the session called (covered by inline-views.test.ts with a real add-on)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
   'apps.setSecret': 'needs an add-on that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real add-on)',
   'apps.versions': 'needs an external add-on — user-folder add-ons use a snapshot, project add-ons use git (covered by app-versions.test.ts with a real repository)',
-  'apps.restoreVersion': 'needs a user-folder add-on with a saved version — overwrites the add-on folder (covered by apps/external/versions.test.ts)',
+  'apps.restoreVersion': 'needs a user-folder add-on with a saved version — overwrites the add-on folder (covered by addons/runtime/versions.test.ts)',
 }
 
 const ok: string[] = []

@@ -1,5 +1,5 @@
 
-import type { AppPlaces } from '../apps/port.js'
+import type { AppPlaces } from '../addons/port.js'
 
 const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]

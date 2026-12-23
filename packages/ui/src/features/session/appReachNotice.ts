@@ -1,7 +1,7 @@
 import type { AppReach, ExternalAppInfo } from '@cc/protocol/client'
 import { appTitleOf, machineNameOf } from '../../store/names.js'
 import { isApp } from '../../store/appKeys.js'
-import type { AppLinkDrop } from '../app-frame/dragRelay.js'
+import type { AppLinkDrop } from '../addon-frame/dragRelay.js'
 
 type Unreachable = Extract<AppReach, { reachable: false }>
 

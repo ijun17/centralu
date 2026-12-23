@@ -1,6 +1,6 @@
 import type { ProposalRefused } from '../../sessions/assistant/port.js'
 import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
-import type { LookupTexts } from '../../apps/port.js'
+import type { LookupTexts } from '../../addons/port.js'
 import type { Projects } from '../../projects/port.js'
 import { shown } from '../../kernel/place-labels.js'
 import { call } from '../../kernel/call-shape.js'

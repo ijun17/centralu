@@ -1,5 +1,5 @@
 import { HIDDEN_CHARS, SessionId, type ReportEntry, type RpcResult, type SessionInfo } from '@cc/protocol'
-import type { LookupTexts } from '../../apps/port.js'
+import type { LookupTexts } from '../../addons/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
