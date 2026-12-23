@@ -239,7 +239,7 @@ describe('restart_app, check_app and the reads', () => {
     const orc = await mgr.assistantSlot.assistant()
     const missing = await run(orc.id, 'restart_app', { app: 'ghost' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toContain('No app is called "ghost"; app(action="find") or centralu(action="list_app_grants") names them.')
+    expect(missing.text).toContain('No app is called "ghost"; addon(action="find") or centralu(action="list_app_grants") names them.')
     const twice = await run(orc.id, 'restart_app', { app: 'notes' })
     expect(twice.isError).toBe(true)
     expect(twice.text).toContain('2 apps are called "notes"')

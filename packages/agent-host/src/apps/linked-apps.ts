@@ -217,7 +217,7 @@ export class LinkedApps {
           into.until = Date.now() + DETACHED_KEEP_MS
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
-          const status = call('app', 'call', { app: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
+          const status = call('addon', 'call', { addon: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
           return failed(runId, `${lost} Do not call it again: once the link is back, ${status} gives its result.`)
         }
         const r = LinkedAppCallResult.safeParse(raw)

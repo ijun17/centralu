@@ -64,9 +64,9 @@ const plantRoot = (project: string, id: string) => plantApp(root, project, { ...
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
-const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', args: { app, tool: name, input } })
-const find = (sessionId: string) => tool(sessionId, 'app', { action: 'find' })
-const attach = (sessionId: string, app: string) => tool(sessionId, 'app', { action: 'find', args: { app } })
+const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'addon', { action: 'call', args: { addon: app, tool: name, input } })
+const find = (sessionId: string) => tool(sessionId, 'addon', { action: 'find' })
+const attach = (sessionId: string, app: string) => tool(sessionId, 'addon', { action: 'find', args: { addon: app } })
 const refusedBy = (why: string, verb = 'found') => `Not ${verb}: ${why}`
 
 beforeEach(async () => {
@@ -267,7 +267,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
     const note = store.messages.loadMessages(heir.id, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')?.note ?? ''
     expect(note).toContain('The previous session had these apps attached.')
-    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: app(action="find", args={app: "beta/board"}) lists them.')
+    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: addon(action="find", args={addon: "beta/board"}) lists them.')
     expect(note).toContain('- app "gamma/ledger" — attached to you too — handle: app-ledger.')
     expect(note).not.toContain('not attached to you')
   })

@@ -41,6 +41,6 @@ export const ATTACH_TEXTS: AttachTexts = {
 
 export const APP_CHECK_TEXTS: AppCheckTexts = {
   noAppToCheck: 'no app is in your folder.',
-  severalToCheck: (appIds) => `${appIds.length} apps are in your folder (${appIds.map((id) => JSON.stringify(id)).join(', ')}). Name the one to check: ${call('app', 'check', { app: appIds[0] ?? FILL })}.`,
+  severalToCheck: (appIds) => `${appIds.length} apps are in your folder (${appIds.map((id) => JSON.stringify(id)).join(', ')}). Name the one to check: ${call('addon', 'check', { addon: appIds[0] ?? FILL })}.`,
   notEditable: (given) => `${JSON.stringify(given)} is not in your folder. You can check only apps you can edit.`,
 }

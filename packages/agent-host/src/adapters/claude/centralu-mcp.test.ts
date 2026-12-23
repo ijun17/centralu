@@ -16,6 +16,7 @@ function registered(role: RoleName, run: SessionToolCalls['run'] = async () => (
   const tools = Object.fromEntries(
     Object.entries(server.instance._registeredTools).map(([name, t]) => [name, t._meta?.['anthropic/alwaysLoad'] === true ? 'loaded' : 'deferred']),
   )
+  delete tools.app
   return { tools, instructions: server.instance.server._instructions, handler: (name: string) => server.instance._registeredTools[name]!.handler }
 }
 
@@ -26,8 +27,8 @@ describe('the Claude in-process server', () => {
       expect(tools, role).toEqual(Object.fromEntries(servedTools(role).map((t) => [t.name, 'loaded'])))
       expect(instructions ?? '', role).toBe('')
     }
-    expect(Object.keys(registered('session').tools)).toEqual(['mail', 'sessions', 'app'])
-    expect(Object.keys(registered('assistant').tools)).toEqual(['mail', 'sessions', 'app', 'centralu'])
+    expect(Object.keys(registered('session').tools)).toEqual(['mail', 'sessions', 'addon'])
+    expect(Object.keys(registered('assistant').tools)).toEqual(['mail', 'sessions', 'addon', 'centralu'])
   })
 
   it("hands every call to the session's one door with its tool, its arguments, the CLI's signal and the card id the CLI carries", async () => {

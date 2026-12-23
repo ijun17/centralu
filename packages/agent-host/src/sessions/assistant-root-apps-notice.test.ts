@@ -30,7 +30,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const sent = adapter.handleOf(orc.id)!.sent
     expect(sent[0]).toBe(`${LINE}\n\nwhat is on the board?`)
     expect(sent[1]).toBe('and now?')
-    expect(SESSION_TEXTS.rootApps).toContain('app(action="find")')
+    expect(SESSION_TEXTS.rootApps).toContain('addon(action="find")')
     const said = store.messages.loadMessages(orc.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)
     expect(said).toEqual(['what is on the board?', 'and now?'])
   })

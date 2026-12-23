@@ -29,7 +29,7 @@ const UPKEEP_ROWS = 30
 const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 
 export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
-  findHint: `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`,
+  findHint: `${call('addon', 'find')} or ${call('centralu', 'list_app_grants')}`,
   busy: (label, calls, tools) =>
     `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
   restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,

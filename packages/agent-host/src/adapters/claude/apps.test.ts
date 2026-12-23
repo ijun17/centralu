@@ -115,8 +115,8 @@ afterEach(async () => {
 })
 
 const appCall = (app: string, tool: string, args: Record<string, unknown> = {}, meta?: Record<string, unknown>) => ({
-  name: 'app',
-  arguments: { action: 'call', args: { app, tool, input: args } },
+  name: 'addon',
+  arguments: { action: 'call', args: { addon: app, tool, input: args } },
   ...(meta ? { _meta: meta } : {}),
 })
 
@@ -126,17 +126,24 @@ describe("apps through Centralu's one server (#2231)", () => {
     expect(Object.keys(servers())).toEqual(['centralu'])
     const { request } = await connect()
     const { tools } = (await request('tools/list')) as { tools: { name: string }[] }
-    expect(tools.map((t) => t.name)).toContain('app')
+    expect(tools.map((t) => t.name)).toEqual(['mail', 'sessions', 'addon'])
     expect(captured.options).not.toHaveProperty('settingSources')
+  })
+
+  it('answers a CLI that started before the rename and still calls `app`, which the list no longer has', async () => {
+    await start(WORKER)
+    const { request } = await connect()
+    const out = await request('tools/call', { name: 'app', arguments: { action: 'call', args: { app: 'notes', tool: 'poke', input: { to: 7 } } } })
+    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the add-on "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
   })
 
   it("lists the session's apps, and one app's tools with the read-only mark and the schema the app declared", async () => {
     await start(WORKER)
     const { request } = await connect()
-    const apps = (await request('tools/call', { name: 'app', arguments: { action: 'find' } })) as { content: { text: string }[] }
+    const apps = (await request('tools/call', { name: 'addon', arguments: { action: 'find' } })) as { content: { text: string }[] }
     expect(apps.content[0]!.text).toMatch(/^- notes \(yours\): /m)
     expect(apps.content[0]!.text).toMatch(/^- tasks \(yours\): /m)
-    const notes = (await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })) as { content: { text: string }[] }
+    const notes = (await request('tools/call', { name: 'addon', arguments: { action: 'find', args: { addon: 'notes' } } })) as { content: { text: string }[] }
     const text = notes.content[0]!.text
     expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).toContain('- poke {to}: Changes the value')
@@ -147,7 +154,7 @@ describe("apps through Centralu's one server (#2231)", () => {
     await start(WORKER)
     const { request } = await connect()
     const out = await request('tools/call', appCall('notes', 'poke', { to: 7 }))
-    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
+    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the add-on "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
     const runs = w.rt.runs({ projectId: 'p1', appId: 'notes' })
     expect(runs.map((r) => [r.tool, r.callerKind, r.callerSessionId, r.status])).toEqual([['poke', 'session', 'claude-s1', 'ok']])
     const refused = (await request('tools/call', appCall('notes', 'app_only'))) as { isError?: boolean; content: { text: string }[] }
@@ -221,7 +228,7 @@ describe('a slow call — Claude waits', () => {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(w.gate('notes'), '')
     const answer = await kit.until(() => sent.find((m) => m.id === 900), (m) => m !== undefined, 10_000)
-    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'released' }], isError: false })
+    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'From the add-on "notes":' }, { type: 'text', text: 'released' }], isError: false })
   })
 })
 

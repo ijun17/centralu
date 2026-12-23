@@ -15,9 +15,9 @@ function canText(c: MovedChild): string {
     case 'none':
       return 'You did not start it, so you cannot stop or archive it.'
     case 'callApp':
-      return `Its tools are yours: ${call('app', 'find', { app: c.name })} lists them.`
+      return `Its tools are yours: ${call('addon', 'find', { addon: c.name })} lists them.`
     case 'reachApp':
-      return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: c.name })} reaches it again.`
+      return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('addon', 'find', { addon: c.name })} reaches it again.`
     case 'answer':
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
   }

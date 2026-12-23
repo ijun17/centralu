@@ -2,7 +2,7 @@ import type { Standing } from '../adapters/contract/tool-contract.js'
 
 export type { Standing }
 
-export const TOOL_NAMES = ['mail', 'sessions', 'app', 'centralu'] as const
+export const TOOL_NAMES = ['mail', 'sessions', 'addon', 'centralu'] as const
 export type CentraluToolName = (typeof TOOL_NAMES)[number]
 
 export const ROLE_NAMES = ['assistant', 'session'] as const
@@ -34,7 +34,7 @@ const changesBelow =
   (me: Seat, target: Target, starterOf: StarterOf): ChangeRefusal | null =>
     target.id === me.id ? 'self' : below(me, target, starterOf) ? null : 'notBelow'
 
-const EVERY_TOOL = { mail: 'all', sessions: 'all', app: 'all' } as const
+const EVERY_TOOL = { mail: 'all', sessions: 'all', addon: 'all' } as const
 
 export const ROLES: Record<RoleName, Role> = {
   assistant: {

@@ -266,7 +266,7 @@ describe("the Centralu tools see only this app's sessions", () => {
 
   it("the tool-execution door runs a session's own role's tools: the Centralu commands are the Assistant's alone", async () => {
     const { a, orc } = await setup()
-    const refused = { text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.', isError: true }
+    const refused = { text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.', isError: true }
     expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
     await rpc('prefs.set', { patch: { sessionTools: false } })
     expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
@@ -443,7 +443,7 @@ describe("an ordinary session's tools (#320)", () => {
     expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
 
     const offered = ((await rpc('assistant.tools', { sessionId: a1.id })) as { name: string }[]).map((t) => t.name)
-    expect(offered).toEqual(['mail', 'sessions', 'app'])
+    expect(offered).toEqual(['mail', 'sessions', 'addon'])
   })
 
   it("finds and reads every project's sessions, its own project's first, but never the Assistant (#984)", async () => {
@@ -595,10 +595,10 @@ describe('the Assistant', () => {
 describe("the Assistant's app guide and settings (#30)", () => {
   it('app guide — takes no args and gives the whole guide; an argument is answered with its usage', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    const top = await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'guide' })
+    const top = await mgr.assistantSlot.runCentraluTool(orc.id, 'addon', { action: 'guide' })
     expect(top.text).toContain('# Centralu overview')
     expect(top.text).toContain('Approval')
-    const bad = await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'approvals' } })
+    const bad = await mgr.assistantSlot.runCentraluTool(orc.id, 'addon', { action: 'guide', args: { topic: 'approvals' } })
     expect(bad.isError).toBe(true)
   })
 

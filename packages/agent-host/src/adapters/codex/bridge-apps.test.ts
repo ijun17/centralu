@@ -122,7 +122,7 @@ afterEach(async () => {
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
   (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
-const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
+const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'addon', arguments: { action: 'call', args: { addon: app, tool, input } } })
 const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the app "${app}":` }, { type: 'text', text }]
 
 describe("the bridge — apps through Centralu's app tool, end to end, seen from Codex's own spot (#2231)", () => {
@@ -133,7 +133,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(init.result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
     const list = await request('tools/list')
     expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('app')
-    const notes = await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })
+    const notes = await request('tools/call', { name: 'addon', arguments: { action: 'find', args: { addon: 'notes' } } })
     const text = JSON.stringify(notes.result)
     expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).not.toContain('app_only')

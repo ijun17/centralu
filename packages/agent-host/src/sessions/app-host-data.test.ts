@@ -66,7 +66,7 @@ describe('sessions.list for a project that is an app (#1141)', () => {
     const assistant = await w.mgr.assistantSlot.assistant()
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
-    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
+    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'addon', { action: 'find', args: { addon: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.isError).toBeFalsy()
     const r = await read(assistant, 'app-board', 'sessions.list')

@@ -64,7 +64,7 @@ type ActionSchemas = Record<string, z.ZodObject<z.ZodRawShape>>
 
 function callsOf(role: RoleName): ActionSchemas {
   const out: ActionSchemas = {}
-  for (const [name, spec] of [['mail', MAIL_TOOL], ['sessions', SESSIONS_TOOL], ['app', APP_TOOL]] as const) {
+  for (const [name, spec] of [['mail', MAIL_TOOL], ['sessions', SESSIONS_TOOL], ['addon', APP_TOOL]] as const) {
     for (const a of shownActions(role, name, spec.actions)) out[`${name}.${a.name}`] = a.args
   }
   if (role === 'assistant') for (const c of COMMANDS) out[`centralu.${c.name}`] = c.args
