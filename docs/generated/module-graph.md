@@ -10,7 +10,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 7 |
-| apps | base/kernel | 35 |
+| apps | base/kernel | 36 |
 | apps | base/lifecycle | 11 |
 | apps | base/link | 16 |
 | apps | base/os | 23 |
@@ -39,7 +39,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 47 |
 | base/agents | base/transport | 4 |
@@ -307,7 +307,7 @@ other's port is no cycle.
 | apps | sessions port | 3 |
 | apps | window | 2 |
 | apps port | apps | 22 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 59 |
 | base/agents | base/lifecycle | 22 |
 | base/agents | base/os | 47 |
 | base/agents | base/transport | 4 |

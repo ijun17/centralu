@@ -493,6 +493,7 @@ export class ExternalApps {
       ...(e.life.loaded ? { codeStamp: e.life.loaded.slice(0, 16) } : {}),
       ...(lastErrorAt !== undefined ? { lastErrorAt } : {}),
       ...(m?.view?.span ? { span: m.view.span } : {}),
+      ...(m && e.found.icon ? { icon: e.found.icon } : {}),
       ...this.startEnv.secretSlots(e),
       ...(e.found.root ? { root: true } : {}),
       ...(this.isOff(e) ? { off: true } : {}),

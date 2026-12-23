@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { centraluCallLabel, centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { Pill } from '../../../components/Pill.jsx'
-import { AppIcon, CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
+import { AddonIcon } from '../../../components/AddonIcon.jsx'
+import { CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -59,9 +60,9 @@ export function CentraluCallHeader({
   open: boolean
   onToggle: () => void
 }) {
-  const appName = useStore((s) => (call.app ? (s.externalApps.find((a) => a.appId === call.app)?.name ?? undefined) : undefined))
+  const addon = useStore((s) => (call.app ? s.externalApps.find((a) => a.appId === call.app) : undefined))
   const named = useNamedSession(item, call, sessionId)
-  const label = centraluCallLabel(call, appName)
+  const label = centraluCallLabel(call, addon?.name ?? undefined)
   const focus = useStore((s) => s.focusSession)
   const running = item.result === undefined && item.ok === undefined
   return (
@@ -77,7 +78,7 @@ export function CentraluCallHeader({
           data-testid="centralu-call-mark"
           data-mark={call.app ? 'app' : 'centralu'}
         >
-          {call.app ? <AppIcon size={13} /> : <CentraluMarkIcon size={13} />}
+          {call.app ? <AddonIcon addon={addon} /> : <CentraluMarkIcon size={13} />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-1.5">

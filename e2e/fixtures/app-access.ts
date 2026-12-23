@@ -50,7 +50,7 @@ async function newSession(page: Page, project: string): Promise<string> {
 }
 
 export function appAccessTests(): void {
-  test('a project app runs on this computer until its switch in Settings → Apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
+  test('a project app runs on this computer until its switch in Settings → Add-ons is turned off (#1938): then it reads Off with why', async ({ page }) => {
     await openMock(page)
     const pid = await addProject(page, '/tmp/ops')
     await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' }), app('helper', null)])
@@ -68,7 +68,7 @@ export function appAccessTests(): void {
     await box.uncheck()
     await expect(box).not.toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Off')
-    await expect(row.getByTestId('external-app-reason')).toHaveText('It is turned off on this computer, so it does not start here. Turn it on in Settings → Apps.')
+    await expect(row.getByTestId('external-app-reason')).toHaveText('It is turned off on this computer, so it does not start here. Turn it on in Settings → Add-ons.')
     await box.check()
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')

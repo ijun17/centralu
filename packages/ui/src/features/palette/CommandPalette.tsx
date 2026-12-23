@@ -142,7 +142,7 @@ export function CommandPalette() {
                 ? projectLabelOf(projects, a.projectId)
                 : machine
                   ? machineNameOf(machines, machine)
-                  : 'Other apps'
+                  : 'Other add-ons'
               return { kind: 'app', id: a.key, label: a.title, sub, projectId: a.projectId, appId: a.appId, machine }
             })
         : []),

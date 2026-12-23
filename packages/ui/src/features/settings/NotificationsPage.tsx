@@ -14,7 +14,7 @@ export function NotificationsPage() {
         {(
           [
             ['approval', 'New mail in the Inbox', INBOX_HOLDS],
-            ['whenFocused', 'Notify even when the app is focused', null],
+            ['whenFocused', 'Notify even when Centralu is focused', null],
             ['sound', 'Play a sound', 'The one signal that reaches the next room'],
           ] as [keyof NotifyPolicy, string, string | null][]
         ).map(([key, label, hint]) => (

@@ -151,8 +151,8 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
     expect((await find(other.id)).text).not.toContain('beta/board')
-    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
-    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
+    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Add-ons).") })
+    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Add-ons).") })
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })

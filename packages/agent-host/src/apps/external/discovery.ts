@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
-import { serverNameProblem } from '@cc/protocol'
+import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
-import { MANIFEST_FILE, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
+import { MANIFEST_FILE, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
+import { judgeImage } from '../../kernel/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
 
@@ -38,6 +39,7 @@ export type ScannedApp = {
   dir: string
   hash: string | null
   manifest: AppManifest | null
+  icon?: AddonIcon
   error: string | null
   warnings: string[]
 }
@@ -96,7 +98,7 @@ function subfoldersOf(root: string, appRel: string): string[] {
 export function readManifestFile(root: string, manifestRel: string): { text: string } | { missing: true } | { error: string } {
   try {
     if (!assertExistingPathSync(root, manifestRel).isFile()) return { error: `${MANIFEST_FILE} is not a file` }
-    return { text: readCapped(join(root, manifestRel)) }
+    return { text: readCapped(join(root, manifestRel), MAX_MANIFEST_BYTES).toString('utf8') }
   } catch (err) {
     if (isMissingPathError(err) || isFsMissing(err)) return { missing: true }
     return { error: `could not read ${MANIFEST_FILE}: ${(err as Error).message}` }
@@ -117,7 +119,26 @@ function readApp(root: string, folderRel: string, folder: string, dir: string): 
       error: `the folder name (${folder}) and the manifest's id (${parsed.manifest.id}) differ — the folder name is the app's id`,
     }
   }
-  return { folder, dir, hash, manifest: parsed.manifest, error: null, warnings: parsed.warnings }
+  return { folder, dir, manifest: parsed.manifest, error: null, ...withIcon(dir, hash, parsed) }
+}
+
+function withIcon(dir: string, hash: string, { manifest, warnings }: { manifest: AppManifest; warnings: string[] }): Pick<ScannedApp, 'hash' | 'icon' | 'warnings'> {
+  if (manifest.icon === undefined) return { hash, warnings }
+  const read = readIcon(dir, manifest.icon)
+  if ('problem' in read) return { hash: `${hash} ${read.problem}`, warnings: [...warnings, `icon: ${manifest.icon} is not shown — ${read.problem}`] }
+  return { hash: `${hash} ${createHash('sha256').update(read.data).digest('hex')}`, icon: read, warnings }
+}
+
+function readIcon(dir: string, rel: string): AddonIcon | { problem: string } {
+  try {
+    if (!assertExistingPathSync(dir, rel).isFile()) return { problem: 'it is not a file' }
+    const bytes = readCapped(join(dir, rel), MAX_ICON_BYTES)
+    const judged = judgeImage(bytes)
+    if (!judged) return { problem: 'it is not a PNG, JPEG, GIF, WebP or BMP image' }
+    return 'note' in judged ? { problem: judged.note } : { mime: judged.mime, data: bytes.toString('base64') }
+  } catch (err) {
+    return { problem: isMissingPathError(err) || isFsMissing(err) ? 'there is no such file' : errorMessage(err) }
+  }
 }
 
 export const BROKEN_ROOT_APP_ID = 'centralu-root'
@@ -147,7 +168,7 @@ function scanRootApp(root: string, taken: readonly string[]): ScannedApp | null 
       error: `this project already has an app "${id}" in ${PROJECT_APPS_REL}/ — give the manifest at the project's root another id`,
     })
   }
-  return rootApp(id, { hash, manifest: parsed.manifest, error: null, warnings: parsed.warnings })
+  return rootApp(id, { manifest: parsed.manifest, error: null, ...withIcon(root, hash, parsed) })
 }
 
 function rawId(text: string): string | null {
@@ -169,12 +190,12 @@ function invalid(folder: string, dir: string, error: string): ScannedApp {
   return { folder, dir, hash: null, manifest: null, error, warnings: [] }
 }
 
-function readCapped(path: string): string {
+function readCapped(path: string, max: number): Buffer {
   const fd = openSync(path, 'r')
   try {
     const size = fstatSync(fd).size
-    if (size > MAX_MANIFEST_BYTES) {
-      throw new Error(`it is over ${MAX_MANIFEST_BYTES} bytes (${size} bytes)`)
+    if (size > max) {
+      throw new Error(`it is over ${max} bytes (${size} bytes)`)
     }
     const buf = Buffer.alloc(size)
     let off = 0
@@ -183,7 +204,7 @@ function readCapped(path: string): string {
       if (n === 0) break
       off += n
     }
-    return buf.subarray(0, off).toString('utf8')
+    return buf.subarray(0, off)
   } finally {
     closeSync(fd)
   }
