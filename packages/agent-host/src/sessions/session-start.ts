@@ -451,7 +451,7 @@ export class SessionStarts {
       ...(how.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
       ...this.own().handoffs.handoffNotes.handoffReadDirs(m, how.inheritsHandoff),
       centraluTools: this.own().tools.calls(m),
-      systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().apps.startTexts.textFor(m.id)].filter(Boolean).join('\n\n') || undefined,
+      systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().apps.startTexts.atLaunch(m.id)].filter(Boolean).join('\n\n') || undefined,
       centraluBridge: bridgeOf(this.host.endpoint?.(m.id)),
       hostAccess: hostAccessOf(this.host.endpoint?.(m.id)),
       apps,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { errorMessage } from '@cc/protocol'
+import { errorMessage, parseAppKey } from '@cc/protocol'
 import { tryParseJson } from '../kernel/json-value.js'
 import { notice } from '../kernel/notice.js'
 import { hookText, type HookPart } from './hooks.js'
@@ -10,6 +10,8 @@ const PREFIX = 'miniapp_start_text:'
 const Kept = z.object({ parts: z.array(z.object({ miniapp: z.string(), name: z.string(), text: z.string() })), off: z.array(z.string()) })
 type Kept = z.infer<typeof Kept>
 
+type OffText = (name: string) => string
+
 export type MiniappStartTextsHost = Pick<SessionCore, 'handles' | 'meta' | 'starting' | 'store'>
 
 export class MiniappStartTexts {
@@ -19,7 +21,8 @@ export class MiniappStartTexts {
     if (parts.length > 0) this.write(sessionId, { parts, off: [] })
   }
 
-  textFor(sessionId: string): string {
+  atLaunch(sessionId: string): string {
+    this.take(sessionId, this.untrusted())
     return hookText(this.read(sessionId).parts)
   }
 
@@ -27,23 +30,46 @@ export class MiniappStartTexts {
     this.host.store.settings.deleteAppSetting(PREFIX + sessionId)
   }
 
-  withdraw(miniapp: string, projects: readonly string[], offText: (name: string) => string): void {
-    for (const key of this.host.store.settings.settingKeys(PREFIX)) {
-      const sessionId = key.slice(PREFIX.length)
+  withdraw(miniapp: string, projects: readonly string[], offText: OffText): void {
+    for (const sessionId of this.sessions()) {
       const projectId = (this.host.meta.get(sessionId) ?? this.host.starting.get(sessionId))?.projectId
-      if (!projectId || !projects.includes(projectId)) continue
-      const kept = this.read(sessionId)
-      const gone = kept.parts.find((p) => p.miniapp === miniapp)
-      if (!gone) continue
-      this.write(sessionId, { ...kept, parts: kept.parts.filter((p) => p !== gone) })
-      this.tellOff(sessionId, offText(gone.name))
+      if (projectId && projects.includes(projectId)) this.takeBack(sessionId, (p) => p.miniapp === miniapp, offText)
     }
+  }
+
+  followTrust(offText: OffText): void {
+    const takeBackUntrusted = () => {
+      const untrusted = this.untrusted()
+      for (const sessionId of this.sessions()) this.takeBack(sessionId, untrusted, offText)
+    }
+    takeBackUntrusted()
+    this.host.store.projectRoots.onChanged(takeBackUntrusted)
   }
 
   takeOff(sessionId: string): string[] {
     const kept = this.read(sessionId)
     if (kept.off.length > 0) this.write(sessionId, { ...kept, off: [] })
     return kept.off
+  }
+
+  private sessions(): string[] {
+    return this.host.store.settings.settingKeys(PREFIX).map((key) => key.slice(PREFIX.length))
+  }
+
+  private untrusted(): (part: HookPart) => boolean {
+    const untrusted = new Set(this.host.store.projects.projectRoots().flatMap((p) => (p.trusted ? [] : [p.id])))
+    return (part) => untrusted.has(parseAppKey(part.miniapp)?.projectId ?? '')
+  }
+
+  private takeBack(sessionId: string, goes: (part: HookPart) => boolean, offText: OffText): void {
+    for (const { name } of this.take(sessionId, goes)) this.tellOff(sessionId, offText(name))
+  }
+
+  private take(sessionId: string, goes: (part: HookPart) => boolean): HookPart[] {
+    const kept = this.read(sessionId)
+    const gone = kept.parts.filter(goes)
+    if (gone.length > 0) this.write(sessionId, { ...kept, parts: kept.parts.filter((p) => !gone.includes(p)) })
+    return gone
   }
 
   private tellOff(sessionId: string, text: string): void {

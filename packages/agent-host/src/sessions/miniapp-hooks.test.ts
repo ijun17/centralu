@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HookPoint } from '@cc/protocol'
-import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { HookAnswer, HookGiven } from './hooks.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const root = tempRoot('cc-miniapp-hooks-')
@@ -92,6 +93,47 @@ describe('what a mini app adds at a start', () => {
     answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [] })
     await expect(start({ fromHub: { callerPreset: 'ask' } })).rejects.toThrow('Could not start claude session: the mini app "Queue" said: full')
     expect(w.mgr.table.listSessions()).toHaveLength(1)
+  })
+
+  const startWithNoteOf = async (folder: string) => {
+    const own = await trustedProject(w.rpc, namedFolder(root, folder))
+    answer = async () => ({ ...says(''), parts: [{ miniapp: `${own.id}/memory`, name: 'Memory', text: 'note of own' }] })
+    const { id } = await start()
+    expect(startText()).toContain('note of own')
+    await sleep()
+    return { id, trust: (trusted: boolean) => w.store.projects.setProjectTrusted(own.id, trusted) }
+  }
+  const nextHost = () => {
+    w.adapter.lastOpts = null
+    return testHost(w.store, new Map([['claude', w.adapter]]), () => {})
+  }
+
+  it.each([
+    ['is given', true],
+    ['is not given, nor once it is trusted again', false],
+  ])('%s after a host restart that finds its project trusted: %s', async (_what, trusted) => {
+    const { id, trust } = await startWithNoteOf(`own-${trusted}`)
+    trust(trusted)
+    const next = nextHost()
+    await next.processes.resumeSession(id)
+    expect(startText().includes('note of own')).toBe(trusted)
+    await next.tenure.disposeAll()
+    next.processes.running.clear()
+    trust(true)
+    w.adapter.lastOpts = null
+    await next.processes.resumeSession(id)
+    expect(startText().includes('note of own')).toBe(trusted)
+  })
+
+  it('is taken back by a host that starts while its project is not trusted, and the session is told, also when it is trusted again before the session runs', async () => {
+    const { id, trust } = await startWithNoteOf('own-back')
+    trust(false)
+    const next = nextHost()
+    next.apps.startTexts.followTrust(offText)
+    trust(true)
+    await next.processes.resumeSession(id)
+    expect(startText()).not.toContain('note of own')
+    expect(next.apps.startTexts.takeOff(id)).toEqual(['Memory is off.'])
   })
 
   it('is not kept for a start that failed', async () => {

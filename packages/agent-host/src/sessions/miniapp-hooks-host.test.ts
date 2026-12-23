@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CHANGE, type SessionInfo } from '@cc/protocol'
+import { MANIFEST_FILE } from '../miniapps/miniapps.test-helpers.js'
 import { PROJECT_APPS, plantApp, until } from '../miniapps/runtime/test-helpers.js'
+import { removeTree } from '../temp-dir.test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { commandRig } from './assistant-commands.test-helpers.js'
 import { wireMiniapps } from '../test-host.js'
@@ -144,6 +146,31 @@ describe('a mini app with hooks, in a host', () => {
     expect(w.usedIn.projectsOf(miniapp)).toEqual([miniapp.projectId, w.projectId])
     w.plantHooks('own', 'answers', POINTS, w.root)
     await w.rpc('projects.setTrusted', { projectId: miniapp.projectId, trusted: true })
+    await start()
+    expect(startText()).toContain(label('Own'))
+  })
+
+  it.each([
+    ['no manifest', () => removeTree(`${w.root}/own/${MANIFEST_FILE}`)],
+    ['a manifest that is not JSON', () => plantApp(w.root, 'own', {}, '{')],
+    ['another id', () => plantApp(w.root, 'own', { id: 'renamed' })],
+  ])('has its start text given only while its project is trusted, also with %s by then', async (_what, change) => {
+    w.plantHooks('own', 'answers', ['session.start'], w.root)
+    const miniapp = await own()
+    const s = await start()
+    await change()
+    w.rt.refresh()
+    await restart(s.id)
+    expect(startText()).toContain(label('Own'))
+    await w.rpc('projects.setTrusted', { projectId: miniapp.projectId, trusted: false })
+    await restart(s.id)
+    expect(startText()).not.toContain(label('Own'))
+    await send(s.id, 'hello')
+    expect(handle(s.id).sent).toEqual([`${OWN_OFF}\n\nhello`])
+    w.plantHooks('own', 'answers', ['session.start'], w.root)
+    await w.rpc('projects.setTrusted', { projectId: miniapp.projectId, trusted: true })
+    await restart(s.id)
+    expect(startText()).not.toContain(label('Own'))
     await start()
     expect(startText()).toContain(label('Own'))
   })

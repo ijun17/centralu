@@ -143,7 +143,7 @@ export function wireMiniapps(host: Host, { externalApps, usedIn }: Pick<ReturnTy
   const hooks = wireMiniappHooks({ miniapps: externalApps, usedIn })
   late.hooks.set(hooks)
   usedIn.onChanged(({ miniapp, removed }) => host.apps.startTexts.withdraw(appKeyOf(miniapp), removed, hooks.offText))
-  externalApps.onTrustLost((miniapp) => host.apps.startTexts.withdraw(appKeyOf(miniapp), usedIn.projectsOf(miniapp), hooks.offText))
+  host.apps.startTexts.followTrust(hooks.offText)
 }
 
 export function hostLater(): HostDeps['late'] {

@@ -141,7 +141,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    tool from a list is not refusing it: the call path checks visibility both ways.
    Guard: `miniapps/broker/mediation.test.ts`; the single path itself UNGUARDED.
 2. **An untrusted project's mini apps run nowhere.** They start nowhere and attach to no session under any preset, and
-   trust is read again at every call. Guard: `miniapps/reach/miniapp-access.test.ts`, `sessions/app-access-manager.test.ts`.
+   trust is read again at every call. What one added to a session's start is not given at a launch once its
+   project is untrusted. Guard: `miniapps/reach/miniapp-access.test.ts`, `sessions/app-access-manager.test.ts`,
+   `sessions/miniapp-hooks.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
 3. **What a mini app declares in `uses` is the consent.** An undeclared request never runs. Guard: `miniapps/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
 4. **What a mini app does with its caller's rights (`run_agent`, `call_app`) must cite a live run of the same mini app on the
    same pipe.** Reading and the mini app's own acts need no run. Guard: `miniapps/broker/mediation.test.ts`,
