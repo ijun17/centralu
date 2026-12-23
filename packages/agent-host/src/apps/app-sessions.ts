@@ -16,7 +16,7 @@ import {
 import { realOs } from '../os/real.js'
 import { NO_EXTERNAL_APPS, rpcError } from '../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../mail/port.js'
-import { ResourceReader, type OnFor } from '../addons/resources/index.js'
+import { ResourceReader, type OnFor } from '../addons/resources/port.js'
 
 export type AppCheckTexts = {
   noAppToCheck: string

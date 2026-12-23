@@ -9,8 +9,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
+| addons/resources | addons/used-in | 2 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
+| apps | addons/resources | 5 |
 | apps | addons/used-in | 3 |
 | apps | base/agents | 7 |
 | apps | base/kernel | 37 |
@@ -304,6 +306,8 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
+| addons/resources | addons/resources port | 3 |
+| addons/resources port | addons/resources | 5 |
 | addons/used-in | addons/used-in port | 2 |
 | addons/used-in port | addons/used-in | 1 |
 | apps | apps port | 3 |

@@ -2,7 +2,9 @@ import type { UsedIn } from '../used-in/port.js'
 import type { ResourceData, ResourceReader } from './reader.js'
 
 export type { AddonResources } from './addon-resources.js'
-export type { OnFor, ResourceData, ResourceSource } from './reader.js'
+export { ResourceReader, type OnFor, type ResourceData, type ResourceSource } from './reader.js'
+export { serveResources } from './serve.js'
+export { TRANSCRIPT_TEMPLATE } from './uris.js'
 
 export type ResourceDoor = {
   projects(): { id: string; name: string }[]
@@ -15,5 +17,5 @@ export type ResourceDoor = {
 export type AddonResourcesDeps = {
   reader: ResourceReader
   usedIn: Pick<UsedIn, 'isOnFor' | 'onChanged'>
-  projectOf(sessionId: string): string | null
+  projectOf: (sessionId: string) => string | null
 }

@@ -5,21 +5,20 @@ import { FIXTURE_APP, CapturingAdapter } from '../../apps/session-apps.test-help
 import { PROJECT_APPS, plantApp } from '../../apps/external/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { runGit } from '../../dev-services/git-exec.js'
-import { createRpcHandler } from '../../rpc.js'
 import { wireHostMail } from '../../sessions/host-mail.test-helpers.js'
+import { trustedProject } from '../../sessions/trusted-project.test-helpers.js'
 import { testHost, type TestHost } from '../../test-host.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { realOs } from '../../os/real.js'
 import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
 
-const { files, paths } = realOs()
+const { env, files, paths } = realOs()
 const join = paths.path.join
 
 let root: string
 let store: Store
 let mgr: TestHost
 let apps: ReturnType<TestHost['appsModule']['runtime']>
-let rpc: ReturnType<typeof createRpcHandler>
 let hear: (e: NormalizedEvent) => void
 
 type Row = Record<string, unknown> & { id: string }
@@ -28,15 +27,13 @@ async function project(name: string): Promise<{ id: string; path: string }> {
   const path = join(root, name)
   files.mkdirSync(path)
   await runGit(path, ['init', '-q', '-b', 'main'])
-  const { id } = (await rpc('projects.add', { path })) as { id: string }
-  await rpc('projects.setTrusted', { projectId: id, trusted: true })
-  return { id, path }
+  return trustedProject(mgr, path)
 }
 
 function addon(p: { id: string; path: string }, id: string, era: 'modern' | 'legacy' = 'modern', at: 'inside' | 'root' = 'inside') {
   const log = join(root, `${id}.log`)
   const [parent, folder] = at === 'root' ? [root, paths.path.basename(p.path)] : [join(p.path, ...PROJECT_APPS), id]
-  plantApp(parent, folder, { id, server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'resources', '--log', log, '--broker-era', era] } })
+  plantApp(parent, folder, { id, server: { command: env.execPath, args: [FIXTURE_APP, '--mode', 'resources', '--log', log, '--broker-era', era] } })
   apps.externalApps.refresh()
   const call = async (tool: string, args: Record<string, unknown> = {}) => {
     const out = await apps.externalApps.call({ projectId: p.id, appId: id }, tool, args, { kind: 'view' })
@@ -46,7 +43,7 @@ function addon(p: { id: string; path: string }, id: string, era: 'modern' | 'leg
   return { id, call, updates }
 }
 
-const session = async (p: { id: string; path: string }) => (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
+const session = async (p: { id: string; path: string }) => mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
 const rows = async (a: ReturnType<typeof addon>) => (await a.call('read', { uri: 'centralu://sessions' })).data.sessions as Row[]
 const say = (s: SessionInfo, text: string) => mgr.events.onEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text })
 
@@ -70,7 +67,6 @@ beforeEach(() => {
     views: { secret: 'secret', allowedOrigins: [], hostPort: () => null, call: async () => ({}) },
   })
   hear = (e) => apps.resources.heard(e)
-  rpc = createRpcHandler(mgr, adapters, { externalApps: apps.externalApps })
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()
@@ -137,7 +133,7 @@ describe('what an add-on reads', () => {
     const here = await project('here')
     const board = addon(here, 'board')
     const [kept, gone] = [await session(here), await session(here)]
-    await rpc('agents.deleteSession', { sessionId: gone.id })
+    await mgr.archive.trash.trashSession(gone.id)
     expect((await rows(board)).map((r) => r.id)).toEqual([kept.id])
     expect(await board.call('read', { uri: `centralu://sessions/${gone.id}/transcript` })).toMatchObject({ ok: false })
   })
@@ -156,7 +152,7 @@ describe.each(['modern', 'legacy'] as const)('a change reaches a subscribed add-
     })
     const before = board.updates().filter((u) => u === talk).length
     for (let i = 0; i < 50; i++) say(s, `word ${i} `)
-    await rpc('sessions.rename', { sessionId: s.id, name: 'a new name' })
+    mgr.sessionSettings.rename(s.id, 'a new name')
     await eventually(() => board.updates().includes('centralu://sessions'))
     expect(board.updates().filter((u) => u === talk).length - before).toBeLessThanOrEqual(2)
     expect((await rows(board))[0]!.name).toBe('a new name')

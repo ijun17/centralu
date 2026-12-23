@@ -13,7 +13,7 @@ export class AddonResources {
   private readonly listeners = new Set<Listener>()
 
   constructor(private readonly deps: AddonResourcesDeps) {
-    deps.usedIn.onChanged(({ addon }) => {
+    this.deps.usedIn.onChanged(({ addon }) => {
       for (const l of this.listeners) if (l.addon === appKeyOf(addon)) this.queue(l, SESSIONS_URI)
     })
   }

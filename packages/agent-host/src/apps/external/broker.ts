@@ -3,7 +3,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { CLIENT_INFO } from '@cc/protocol'
 import { z } from 'zod'
-import { serveResources, type ResourceDoor } from '../../addons/resources/index.js'
+import { serveResources, type ResourceDoor } from '../../addons/resources/port.js'
 
 export const RUN_META = 'centralu/runId'
 
