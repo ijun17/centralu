@@ -142,8 +142,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: `addons/broker/mediation.test.ts`; the single path itself UNGUARDED.
 2. **An untrusted project's add-ons run nowhere.** They start nowhere and attach to no session under any preset, and
    trust is read again at every call. Guard: `addons/reach/addon-access.test.ts`, `sessions/app-access-manager.test.ts`.
-3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs, and a deny the person
-   remembered refuses. Guard: `addons/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
+3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs. Guard: `addons/rules/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
 4. **A broker call must cite a live run of the same add-on on the same pipe.** Guard: `addons/broker/mediation.test.ts`,
    `addons/broker/broker-records.test.ts`.
 5. **An add-on gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,

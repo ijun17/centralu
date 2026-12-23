@@ -5,9 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmdirSync,
   statSync,
-  unlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -33,8 +31,6 @@ export type Snapshot = {
 }
 
 const STALE_TMP_MS = HOUR_MS
-
-const LEGACY_DEPTH = 8
 
 export class AppVersions {
   constructor(
@@ -104,29 +100,13 @@ export class AppVersions {
     }
   }
 
-  restore(appId: string, id: string, dir: string, opts: { keepOthers?: boolean } = {}): Snapshot {
+  restore(appId: string, id: string, dir: string): Snapshot {
     const snap = this.list(appId).find((s) => s.id === id)
     if (!snap) throw new Error('That version is no longer kept')
     const files = join(this.root, appId, id, 'files')
     const want = new Set<string>()
     const wantDirs = new Set<string>()
     walkCode(files, { unreadable: () => {}, more: () => {}, dir: (r) => void wantDirs.add(r), file: (r) => void want.add(r) })
-    const extraDirs: string[] = []
-    if (!opts.keepOthers) walkCode(
-      dir,
-      {
-        unreadable: () => {},
-        more: () => {},
-        dir: (r) => void (wantDirs.has(r) || extraDirs.push(r)),
-        file: (r) => void (want.has(r) || unlinkSync(join(dir, r))),
-      },
-      snap.depth ?? LEGACY_DEPTH,
-    )
-    for (const r of extraDirs.sort((a, b) => b.length - a.length)) {
-      try {
-        rmdirSync(join(dir, r))
-      } catch {}
-    }
     for (const r of wantDirs) mkdirSync(join(dir, r), { recursive: true })
     for (const r of want) {
       const from = join(files, r)

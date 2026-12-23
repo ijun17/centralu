@@ -39,16 +39,14 @@ export class AppHandover {
     return this.versions.list(key).map((s) => ({ ...s, current: s.stamp === now }))
   }
 
-  restore(key: string, id: string, dir: string, opts: { root?: boolean } = {}): Snapshot {
-    if (opts.root) {
-      try {
-        this.versions.capture(key, dir, 'before restore')
-      } catch (e) {
-        throw rpcError(`Could not keep a copy of the current files first (${why(e)}), so nothing was restored`)
-      }
-    } else this.snapshot(key, dir, 'before restore')
+  restore(key: string, id: string, dir: string): Snapshot {
     try {
-      return this.versions.restore(key, id, dir, { keepOthers: opts.root === true })
+      this.versions.capture(key, dir, 'before restore')
+    } catch (e) {
+      throw rpcError(`Could not keep a copy of the current files first (${why(e)}), so nothing was restored`)
+    }
+    try {
+      return this.versions.restore(key, id, dir)
     } catch (e) {
       throw rpcError(why(e))
     }

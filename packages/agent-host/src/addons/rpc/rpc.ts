@@ -150,7 +150,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'asks',
     route: app(),
     handler: async () => {
-      throw rpcError("A project app is part of the project's repository — remove it there")
+      throw rpcError("An add-on goes with its project: delete the project, or remove the add-on's folder from the project's repository")
     },
   }),
   declare('apps.errors', {

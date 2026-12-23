@@ -232,7 +232,7 @@ describe('removal (apps.remove)', () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')
     const { projectId } = rootRef('echoer')
-    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/part of the project's repository/)
+    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/An add-on goes with its project/)
 
     await rpc('projects.delete', { projectId })
     rt.refresh()
@@ -246,7 +246,7 @@ describe('removal (apps.remove)', () => {
     connect()
     plantApp(join(repo, ...PROJECT_APPS), 'notes', { server: SERVER })
     const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
-    await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/part of the project's repository/)
+    await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/An add-on goes with its project/)
     expect(existsSync(join(repo, ...PROJECT_APPS, 'notes'))).toBe(true)
     expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
   })

@@ -67,6 +67,17 @@ function ownedElsewhere(words: string | readonly string[]): string[] {
   })
 }
 
+const GONE: Record<string, string> = {
+  remove_app: "An add-on goes with its project, which only the person deletes, from its menu in the sidebar. An add-on inside a project goes when its folder there is deleted.",
+  forget_app_answer: `No answers to add-ons are kept: what an add-on declares runs while its project is trusted. Next: ${centraluCall('set_project_trust', { project: FILL, trusted: false })} stops a project's add-ons.`,
+}
+
+function noCommand(name: string): ToolOutput {
+  const lead = `No command ${trustedJsonText(name)}.`
+  const gone = Object.hasOwn(GONE, name) ? GONE[name] : undefined
+  return { ...(gone ? { text: `${lead} ${gone}` } : findCommands(name, lead)), isError: true }
+}
+
 function findCommands(words: string | readonly string[], lead?: string): ToolOutput {
   const hits = find(words, COMMANDS, searched)
   const elsewhere = ownedElsewhere(words)
@@ -89,7 +100,7 @@ function help(args: unknown): ToolOutput {
   const { area, action } = read.success ? read.data : {}
   if (action) {
     const c = commandNamed(action.trim()) ?? commandNamed(addonCommandName(action.trim()))
-    return c ? { text: usage('centralu', c) } : { ...findCommands(action.trim(), `No command ${trustedJsonText(action)}.`), isError: true }
+    return c ? { text: usage('centralu', c) } : noCommand(action.trim())
   }
   if (area) {
     const a = AREAS.find((x) => x === area.trim().toLowerCase())
@@ -112,7 +123,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (!commandNamed(name)) {
     const renamed = addonCommandName(name)
     if (commandNamed(renamed)) return runCentralu(ctx, renamed, withAddonArg(args))
-    return { ...findCommands(name, `No command ${trustedJsonText(name)}.`), isError: true }
+    return noCommand(name)
   }
   const raw = argsObject(args)
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)

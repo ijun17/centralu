@@ -187,18 +187,26 @@ export class ExternalApps {
     }
     if (!this.resumeScheduled) {
       this.resumeScheduled = true
-      this.resumeTimer = setTimeout(() => this.resumeBusy(), this.timing.resumeBusyMs)
+      this.resumeTimer = setTimeout(() => {
+        this.resumeTimer = null
+        this.resumeBusy()
+      }, this.timing.resumeBusyMs)
       this.resumeTimer.unref()
     }
   }
 
-  private resumeBusy(): void {
-    this.resumeTimer = null
+  resumeAdopted(): void {
+    this.resumeBusy(this.busyBook.list().filter((rec) => rec.projectId === null))
+  }
+
+  private resumeBusy(records = this.busyBook.list()): void {
     if (this.disposed) return
-    for (const rec of this.busyBook.list()) {
+    for (const rec of records) {
       const ref = { projectId: rec.projectId, appId: rec.appId }
+      const now = this.resolve(ref)
+      if (now.projectId === null) continue
       this.busyBook.set(appKeyOf(ref), null)
-      const e = this.find(this.resolve(ref))
+      const e = this.find(now)
       if (!e || this.blocker(e) || !e.manifest?.uses.background) continue
       console.error(`[add-ons] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
       this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[add-ons] ${this.label(ref)} could not start again: ${err.message}`))
@@ -402,7 +410,7 @@ export class ExternalApps {
     this.rescanScopeOf(ref)
     if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project add-on's versions are its git history; restore it with git")
     const before = this.require(ref)
-    this.handover.restore(appKeyOf(ref), id, before.dir, { root: before.found.root === true })
+    this.handover.restore(appKeyOf(ref), id, before.dir)
     this.rescanScopeOf(ref)
     const e = this.require(ref)
     resetLife(e.life)

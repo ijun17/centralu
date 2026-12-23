@@ -1384,6 +1384,19 @@ describe('v33/v35 migration — the trust column, and only projects that existed
   })
 })
 
+describe('the answers to add-ons an earlier build stored', () => {
+  it("go with their project; a user-folder add-on's stay", () => {
+    const s = new Store()
+    const db = (s as unknown as { db: Database.Database }).db
+    s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
+    const put = db.prepare(`INSERT INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at) VALUES (?, ?, 'agent:claude', 'run an agent', 'deny', 's', 1)`)
+    put.run('p1/notes', 'p1')
+    put.run('_user/timer', null)
+    s.trash.deleteProject('p1')
+    expect(db.prepare('SELECT app_key FROM app_permissions').all()).toEqual([{ app_key: '_user/timer' }])
+  })
+})
+
 describe('the run log chain', () => {
   const t0 = 1_760_000_000_000
   let seq = 0

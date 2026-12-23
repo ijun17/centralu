@@ -108,6 +108,17 @@ describe('find and help', () => {
     expect(handoff).not.toContain('waitFor')
   })
 
+  it.each([
+    ['remove_app', 'An add-on goes with its project'],
+    ['forget_app_answer', 'action="set_project_trust"'],
+  ])('answers the retired %s with what to do instead, as an error, also in help', async (name, instead) => {
+    for (const r of [await run({}, name), await run({}, 'help', { action: name })]) {
+      expect(r.isError).toBe(true)
+      expect(r.text).toContain(`No command "${name}". `)
+      expect(r.text).toContain(instead)
+    }
+  })
+
   it('answers a name that is no command with the commands like it, as an error, and runs nothing', async () => {
     const tools = fakeProposals()
     const r = await run(tools, 'remove_mach')

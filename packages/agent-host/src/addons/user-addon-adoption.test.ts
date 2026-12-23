@@ -49,6 +49,7 @@ function session(id: string, over: Record<string, unknown> = {}): void {
 
 let emitted: NormalizedEvent[] = []
 let liveBuilder: { current(): { server: string }[] } | null = null
+let liveOwnAgent: { current(): { server: string }[] } | null = null
 let heldBuilder: Readonly<SessionInfo> | undefined
 
 function makeRuntime(): void {
@@ -87,12 +88,14 @@ beforeEach(async () => {
   files.mkdirSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc'), { recursive: true })
   files.writeFileSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'), JSON.stringify({ id: '100-abc', at: 100, stamp: 'abc', files: 1, bytes: 1, reason: 'started' }))
   rt.setSecret({ projectId: null, appId: 'notes' }, 'TOKEN', 'secret-value')
+  files.writeFileSync(join(dataRoot, 'app-busy.json'), JSON.stringify({ [OLD]: { projectId: null, appId: 'notes', reason: 'work', at: 1 } }))
   store.appRuns.beginAppRun({
     id: 'run-1', projectId: null, appId: 'notes', kind: 'tool', tool: 'show', callerKind: 'view', callerSessionId: null, parentRunId: null,
     status: 'ok', durationMs: 3, argsDigest: 'd', argsSummary: '{}', error: null, createdAt: Date.now(), sessionId: null,
   })
   store.appRuns.keepAppRunFailure({ runId: 'run-1', projectId: null, appId: 'notes', args: '{}', result: null, createdAt: Date.now() }, 20)
   session('builder', { appId: 'notes' })
+  session('own-agent', { appId: 'notes' })
   session('trashed', { appId: 'notes' })
   await store.trash.trashSession('trashed', { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
   store.settings.setAppSetting('apps.builders', JSON.stringify({ [OLD]: 'builder' }))
@@ -107,6 +110,7 @@ beforeEach(async () => {
   makeHost()
   const hub = (mgr as unknown as { apps: { appsHub: { attach(k: AppSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
   liveBuilder = hub.attach({ id: 'builder', kind: 'worker', projectId: null })
+  liveOwnAgent = hub.attach({ id: 'own-agent', kind: 'worker', projectId: null, only: { projectId: null, appId: 'notes' } })
   expect(liveBuilder.current().map((x) => x.server)).toEqual([])
   const access = (mgr as unknown as { apps: { appAccess: { attached(id: string): unknown[] } } }).apps.appAccess
   expect(access.attached('orch')).toEqual([])
@@ -163,6 +167,14 @@ describe('a user-folder app becomes a project in place', () => {
     expect(emitted).toContainEqual(expect.objectContaining({ type: 'session_created', sessionId: 'builder', session: expect.objectContaining({ projectId: project()!.id }) }))
     expect(liveBuilder!.current().map((x) => x.server)).toEqual(['app-notes'])
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ [OLD]: 'builder', [newKey()]: 'builder' })
+  })
+
+  it("keeps a loaded agent session of the add-on's own on that add-on", () => {
+    expect(liveOwnAgent!.current().map((x) => x.server)).toEqual(['app-notes'])
+  })
+
+  it('takes up what it was busy with before the move', () => {
+    expect(JSON.parse(files.readFileSync(join(dataRoot, 'app-busy.json'), 'utf8'))).toEqual({})
   })
 
   it('moves the loaded builder on the row a turn holding it has, not a copy the table holds instead', () => {
@@ -256,8 +268,9 @@ describe('a user-folder app becomes a project in place', () => {
 })
 
 describe('a project made from the user folder is deleted like any project', () => {
-  it('its folder, its data and its secrets stay where they are, also once its archived sessions are gone', async () => {
+  it('its folder and its data stay where they are, also once its archived sessions are gone, and each start logs where; its secrets go, those an earlier build reads stay', async () => {
     const pid = project()!.id
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const door = createRpcHandler(mgr, new Map(), { externalApps: rt })
     expect(await door('projects.deleteOutlook', { projectId: pid })).toEqual({ folder: 'stays' })
     await door('projects.delete', { projectId: pid })
@@ -267,7 +280,11 @@ describe('a project made from the user folder is deleted like any project', () =
     expect(files.readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(files.readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(files.existsSync(join(dataRoot, 'app-trash'))).toBe(false)
+    expect(JSON.parse(files.readFileSync(join(dataRoot, 'app-secrets.json'), 'utf8'))).toEqual({ [OLD]: { TOKEN: 'secret-value' } })
     expect(await adoption.run()).toBe(0)
+    const line = said.mock.calls.map((c) => String(c[0])).find((l) => l.includes('its project is gone'))
+    expect(line).toContain(appDir())
+    expect(line).toContain(join(dataRoot, 'app-data', pid, 'notes'))
     expect(project()).toBeUndefined()
   })
 })
@@ -282,7 +299,9 @@ describe('what is not moved, and when', () => {
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
     const log = said.mock.calls.map((c) => String(c[0]))
     expect(log.find((l) => l.includes('user-folder add-on notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
-    expect(log.some((l) => l.includes('user-folder add-on broken'))).toBe(true)
+    const broken = log.find((l) => l.includes('user-folder add-on broken'))
+    expect(broken).toContain(join(dataRoot, 'apps', 'broken'))
+    expect(broken).toMatch(/name/)
     for (const id of ['notes-copy', 'broken']) expect(files.existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
   })

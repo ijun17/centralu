@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { folderFingerprint, walkCode } from './fingerprint.js'
@@ -49,32 +49,15 @@ describe('one walk over an app folder', () => {
     expect(folderFingerprint(app)).toBe(snap.stamp)
   })
 
-  it('restoring a version an older build captured (8 folders deep) leaves alone what lies deeper — the version never held it', () => {
+  it('restoring a version leaves alone what it did not hold', () => {
     write('server.mjs', '// v1')
     const versions = new AppVersions(join(root, 'versions'))
     const snap = versions.capture('app', app, 'started')!
-    const meta = join(root, 'versions', 'app', snap.id, 'meta.json')
-    const { depth: _depth, ...old } = JSON.parse(readFileSync(meta, 'utf8')) as Record<string, unknown>
-    writeFileSync(meta, JSON.stringify(old))
     write('server.mjs', '// v2')
     write(DEEP, 'export const v = 1')
-    write('a/b/c/d/e/f/g/shallow-extra.mjs', 'gone after the restore')
-
     versions.restore('app', snap.id, app)
     expect(readFileSync(join(app, 'server.mjs'), 'utf8')).toBe('// v1')
     expect(readFileSync(join(app, DEEP), 'utf8')).toBe('export const v = 1')
-    expect(existsSync(join(app, 'a/b/c/d/e/f/g/shallow-extra.mjs'))).toBe(false)
-  })
-
-  it('restoring a version captured at the shared depth removes a deep file the version did not hold', () => {
-    write('server.mjs', '// v1')
-    const versions = new AppVersions(join(root, 'versions'))
-    const snap = versions.capture('app', app, 'started')!
-    expect(snap.depth).toBe(16)
-    write(DEEP, 'export const v = 1')
-    versions.restore('app', snap.id, app)
-    expect(existsSync(join(app, DEEP))).toBe(false)
-    expect(folderFingerprint(app)).toBe(snap.stamp)
   })
 
   it("the fingerprint measures the app's own code, as deep as an app nests it, never the node_modules, a dot-name or __MACOSX", () => {

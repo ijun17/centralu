@@ -32,7 +32,10 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'projects.delete': (p) =>
     "Centralu's records of the project are erased: its sessions, their conversations, its search index and approval rules. " +
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
-  'apps.remove': () => 'Nothing changes: an add-on goes with its project.',
+  'apps.remove': (p) =>
+    typeof p.machine === 'string'
+      ? "The add-on's folder moves to app-trash in that machine's data folder, and it is taken off every session it was attached to."
+      : 'Nothing changes: an add-on goes with its project.',
   'machines.remove': () => "The machine is unlinked: its sessions and projects leave this computer's lists.",
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',
 }

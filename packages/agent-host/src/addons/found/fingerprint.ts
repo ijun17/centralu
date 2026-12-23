@@ -13,7 +13,7 @@ export type CodeVisit = {
   more(): void
 }
 
-export function walkCode(dir: string, v: CodeVisit, maxDepth = APP_FOLDER_DEPTH): void {
+export function walkCode(dir: string, v: CodeVisit): void {
   let files = 0
   walkAppFolder(
     dir,
@@ -30,7 +30,7 @@ export function walkCode(dir: string, v: CodeVisit, maxDepth = APP_FOLDER_DEPTH)
         v.file(rel)
       },
     },
-    maxDepth,
+    APP_FOLDER_DEPTH,
   )
 }
 

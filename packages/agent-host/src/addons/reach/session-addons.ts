@@ -196,6 +196,7 @@ export class SessionAppsHub {
     const a = this.live.get(sessionId)
     if (!a) return
     a.session.projectId = projectId
+    if (a.session.only?.projectId === null) a.session.only = { ...a.session.only, projectId }
   }
 
   attach(session: AppSessionKey): SessionAppAttachment {

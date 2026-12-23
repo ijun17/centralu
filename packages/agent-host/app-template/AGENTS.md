@@ -101,7 +101,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
 Items 10 to 13 throw an error that says what Centralu answered. What the manifest declares in `uses` runs
 with no question: the person trusted the add-on with it. A call to another add-on's tool is decided as the
 session that started the chain decides its own: under `ask` a tool that changes something waits on a card
-in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
+in that session (up to 5 minutes). A refusal comes back as that error:
 show it plainly instead of retrying.
 
 **Background work.** Centralu stops an add-on with no open screen and no call for 5 minutes. An add-on

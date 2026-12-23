@@ -20,6 +20,7 @@ let rt: ExternalApps | null = null
 
 beforeEach(() => {
   usedIn = memoryUsedIn()
+  adoptedProject = undefined
   root = tempRoot('cc-app-busy-')
   dataRoot = join(root, 'data')
   projRoot = join(root, 'proj')
@@ -38,8 +39,8 @@ const RESUME_MS = 50
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const caller = { kind: 'session' as const, sessionId: 's1' }
 
-function plant(id: string, { background = true, atStart = false } = {}): void {
-  const dir = join(projRoot, '.centralu', 'apps', id)
+function plant(id: string, { background = true, atStart = false, atRoot = false } = {}): void {
+  const dir = atRoot ? projRoot : join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
   scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
   const manifest = JSON.parse(readFileSync(join(dir, 'centralu.addon.json'), 'utf8')) as Record<string, unknown>
@@ -64,6 +65,7 @@ serveStdio(() => {
 }
 
 let usedIn = memoryUsedIn()
+let adoptedProject: string | undefined
 
 function runtime(): ExternalApps {
   rt = new ExternalApps({
@@ -71,6 +73,7 @@ function runtime(): ExternalApps {
     dataRoot,
     reservedIds: [],
     usedIn,
+    adoptedProjectOf: () => adoptedProject,
     timing: { idleMs: IDLE_MS, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, resumeBusyMs: RESUME_MS },
   })
   rt.refresh()
@@ -151,6 +154,22 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     expect(info(r, 'queue')?.status).toBe('stopped')
     await until(() => info(r, 'queue'), (a) => a?.status === 'running' && a.busy === 'started busy')
     expect(recorded()).toEqual(['queue'])
+  })
+
+  it('keeps the record of one an older build held in the user folder until that add-on has a project, then starts it', async () => {
+    projRoot = join(root, 'queue')
+    plant('queue', { atStart: true, atRoot: true })
+    const record = (projectId: string | null, appId: string) => ({ projectId, appId, reason: 'work', at: 1 })
+    writeFileSync(busyFile(), JSON.stringify({ '_user/queue': record(null, 'queue'), 'p1/gone': record('p1', 'gone') }))
+    const r = runtime()
+    await until(recorded, (ids) => !ids.includes('gone'))
+    expect(recorded()).toEqual(['queue'])
+    expect(info(r, 'queue')?.status).toBe('stopped')
+
+    adoptedProject = 'p1'
+    r.resumeAdopted()
+    await until(() => info(r, 'queue'), (a) => a?.status === 'running' && a.busy === 'started busy')
+    expect(Object.keys(JSON.parse(readFileSync(busyFile(), 'utf8')) as object)).toEqual(['p1/queue'])
   })
 
   it('does not start one that let its hold go, nor one the person stopped', async () => {

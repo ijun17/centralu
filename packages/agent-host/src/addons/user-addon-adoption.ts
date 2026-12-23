@@ -11,7 +11,7 @@ const {
 } = realOs()
 
 export type AdoptionDeps = {
-  rt: Pick<ExternalApps, 'carryAppState' | 'sweepCarryLeftovers'>
+  rt: Pick<ExternalApps, 'carryAppState' | 'sweepCarryLeftovers' | 'resumeAdopted'>
   dataRoot: string
   store: Store
   sessionsMoved(sessionIds: readonly string[], projectId: string): void
@@ -53,7 +53,10 @@ export class UserAppAdoption {
         console.error(`[add-ons] could not make user-folder add-on ${app.appId} a project; it stays in ${app.dir} until the next start: ${errorMessage(e)}`)
       }
     }
-    if (adopted > 0) this.deps.changed()
+    if (adopted > 0) {
+      this.deps.rt.resumeAdopted()
+      this.deps.changed()
+    }
     return adopted
   }
 
@@ -61,7 +64,10 @@ export class UserAppAdoption {
     const records = this.deps.store.adoption.adopted()
     return leftUserApps(this.deps.dataRoot, RESERVED_APP_IDS).filter(({ appId, dir }) => {
       const record = records[appId]
-      return !record || adoptionMark(dir) !== record.mark
+      if (!record || adoptionMark(dir) !== record.mark) return true
+      if (!this.deps.store.projects.findProjectByPath(spelled(dir)))
+        console.error(`[add-ons] ${appId} was moved out of the user folder before and its project is gone; its folder ${dir} and its data ${host.join(this.deps.dataRoot, 'app-data', record.projectId, appId)} stay`)
+      return false
     })
   }
 

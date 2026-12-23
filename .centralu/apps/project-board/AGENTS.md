@@ -1429,8 +1429,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 11. **Calling another app**: inside a tool handler, `await centralu.callApp('other-app', 'tool', args)`
     calls a tool of another app and returns its answer (JSON if the tool returns structured
     content, else text). Declare the app in `"uses": { "apps": ["other-app"] }`. Only tools open to
-    agents (visibility `model`) can be called. A project app reaches apps of its own project first,
-    then apps in the person's user folder; an app in the user folder reaches only user-folder apps.
+    agents (visibility `model`) can be called. An app reaches its own project's app of that id first.
     A chain of apps calling apps stops at 3 calls deep, and an app tool already in the chain cannot
     be called again from inside it.
 12. **Reading Centralu's data**: inside a tool handler, `await centralu.host('sessions.list')` or
@@ -1442,7 +1441,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
 with no question: the person trusted the app with it. A call to another app's tool is decided as the
 session that started the chain decides its own: under `ask` a tool that changes something waits on a card
-in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
+in that session (up to 5 minutes). A refusal comes back as that error:
 show it plainly instead of retrying.
 
 ## The screen's look
