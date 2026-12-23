@@ -2,7 +2,6 @@ import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
 import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo, type HookPoint } from '@cc/protocol'
-import type { AddonIdent } from '../used-in/port.js'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from '../process/addon-process.js'
 import { BrokerDesk, type BrokerHost } from '../broker/desk.js'
@@ -44,7 +43,7 @@ export { resourceUriOf } from '../rules/visibility.js'
 
 export type { AppCaller, AppCallOutcome, ExternalAppsDeps, RuntimeTiming } from './runtime-types.js'
 import { addonOf, invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './addon-entry.js'
-import { DEFAULT_TIMING, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
+import { DEFAULT_TIMING, type AddonHook, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from '../rules/unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
@@ -221,8 +220,8 @@ export class ExternalApps {
     return out
   }
 
-  hooksAt(point: HookPoint): { addon: AddonIdent; name: string; tool: string }[] {
-    const hooked: { addon: AddonIdent; name: string; tool: string }[] = []
+  hooksAt(point: HookPoint): AddonHook[] {
+    const hooked: AddonHook[] = []
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) {
         const tool = e.manifest?.uses.hooks?.[point]

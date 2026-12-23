@@ -4,7 +4,7 @@ import type { AddonResources } from '../resources/port.js'
 import { BROKER_KEEPALIVE_MS } from '../broker/broker.js'
 import type { HandoverOptions } from './handover.js'
 import type { AppRef } from '../rules/ref.js'
-import type { UsedIn } from '../used-in/port.js'
+import type { AddonIdent, UsedIn } from '../used-in/port.js'
 import type { RunLedger } from './runs.js'
 
 export type AppCaller =
@@ -56,6 +56,8 @@ export const DEFAULT_TIMING: RuntimeTiming = {
   brokerKeepaliveMs: BROKER_KEEPALIVE_MS,
   resumeBusyMs: 3_000,
 }
+
+export type AddonHook = { addon: AddonIdent; name: string; tool: string }
 
 export type ExternalAppsDeps = {
   projects(): readonly { id: string; path: string; trusted: boolean }[]

@@ -17,7 +17,7 @@ const byAddonId = (a: Hook, b: Hook): number => {
   return x < y ? -1 : x > y ? 1 : 0
 }
 
-const cut = (text: string, max: number): string => [...text].slice(0, max).join('')
+const firstCharacters = (text: string, max: number): string => [...text].slice(0, max).join('')
 
 export function fireWith({ addons, usedIn }: HooksDeps): HookPort {
   const ask = async <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P], hook: Hook): Promise<Answered | null> => {
@@ -48,10 +48,10 @@ export function fireWith({ addons, usedIn }: HooksDeps): HookPort {
       const refusal = 'by' in given && given.by === 'agent' ? all.find((a) => a.said?.allow === false) : undefined
       return {
         parts: all.flatMap(({ addon, name, said }) => {
-          const text = cut(said?.text?.trim() ?? '', maxChars)
+          const text = firstCharacters(said?.text?.trim() ?? '', maxChars)
           return text ? [{ addon, name, text: labeled(name, text) }] : []
         }),
-        refused: refusal ? refusedText(refusal.name, cut(oneLineText(refusal.said?.reason ?? ''), maxChars)) : null,
+        refused: refusal ? refusedText(refusal.name, firstCharacters(oneLineText(refusal.said?.reason ?? ''), maxChars)) : null,
         missed: all.filter((a) => a.said === null).map((a) => missedText(a.name)),
       }
     })
