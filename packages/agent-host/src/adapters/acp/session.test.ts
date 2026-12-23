@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
@@ -790,10 +790,10 @@ describe('model and effort selection in ACP session', () => {
       }
     }
     const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
-    const known = (start: typeof STANDARD | null): AcpProfile => ({ ...profile, shape: { supportsModelOption: true, newSession: async () => start } })
+    const openedOn = (start: typeof STANDARD | null) => ({ openedWith: { last: start && { conversation: SID, ...start }, keep: () => {} } })
     const reopen = async (from: typeof STANDARD, { start = STANDARD, keepsEffort = false, ...opts }: { start?: typeof STANDARD | null; keepsEffort?: boolean } & Partial<CreateSessionOpts> = {}) => {
       const now = { ...from }
-      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...opts }, known(start))
+      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...openedOn(start), ...opts }, modelProfile)
       const s = await w.start()
       const opened = s.takeOpenedSettings?.()
       await s.dispose()
@@ -802,16 +802,12 @@ describe('model and effort selection in ACP session', () => {
     const ON_DEFAULT = { opened: { model: null, effort: null }, now: STANDARD }
     const UNTOUCHED = { sent: [], opened: PICKED, now: PICKED }
 
-    it('is what a new session opened with, unless none is known, it was opened outside Centralu, or the agent reports no model', async () => {
+    it('is what the conversation opened with, unless that is not known', async () => {
       expect(await reopen(PICKED)).toEqual({ ...ON_DEFAULT, sent: ['standard'] })
       expect(await reopen(PICKED, { keepsEffort: true })).toEqual({ ...ON_DEFAULT, sent: ['standard', 'low'] })
       expect(await reopen({ ...STANDARD, effort: 'high' })).toEqual({ ...ON_DEFAULT, sent: ['low'] })
       expect(await reopen(STANDARD)).toEqual({ ...ON_DEFAULT, sent: [] })
       expect(await reopen(PICKED, { start: null })).toEqual(UNTOUCHED)
-      expect(await reopen(PICKED, { openedElsewhere: true })).toEqual(UNTOUCHED)
-      const silent = world(base, { resumeExternalId: SID }, known(STANDARD))
-      await (await silent.start()).dispose()
-      expect(sentTo(silent.peers[0]!)).toEqual([])
     })
 
     it('for the effort of a picked model is the one the agent gives that model when it moves to it', async () => {
@@ -829,7 +825,7 @@ describe('model and effort selection in ACP session', () => {
         left ||= params.value === 'standard'
         return accepts(method, params, peer)
       }
-      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked' }, known(STANDARD))
+      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
       const s = await w.start()
       expect(now.model).toBe('standard')
       expect(s.takeOpenedSettings?.()).toEqual({ model: 'picked', effort: null })
@@ -837,7 +833,7 @@ describe('model and effort selection in ACP session', () => {
 
       Object.assign(now, PICKED)
       left = false
-      const live = world(refusesBack, { resumeExternalId: SID, openedElsewhere: true }, known(STANDARD))
+      const live = world(refusesBack, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
       const running = await live.start()
       running.updateSettings!({ model: 'picked', effort: null })
       expect(await live.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'standard', by: 'tool' })
@@ -846,7 +842,7 @@ describe('model and effort selection in ACP session', () => {
 
     it('for the effort is back live when the model picked is the one that runs, and a move to another model asks nothing more', async () => {
       const now = { ...STANDARD }
-      const w = world(agent(now), { effort: 'high' }, known(STANDARD))
+      const w = world(agent(now), { effort: 'high' }, modelProfile)
       const s = await w.start()
       s.updateSettings!({ model: 'standard', effort: null })
       s.updateSettings!({ model: 'picked', effort: null })
@@ -854,33 +850,6 @@ describe('model and effort selection in ACP session', () => {
       await w.peers[0]!.next(isPrompt)
       expect(sentTo(w.peers[0]!)).toEqual(['high', 'standard', 'low', 'picked'])
       await s.dispose()
-    })
-
-    it.each([
-      ['opencode', () => openCodeProfile({ version: async () => '1' })],
-      ['grok', () => grokProfile({ version: async () => '1' })],
-      [
-        'antigravity',
-        () => {
-          const agy = antigravityProfile({ dataDir: tempRoot('cc-agy-default-') })
-          mkdirSync(agy.home.root, { recursive: true })
-          return agy
-        },
-      ],
-    ] as const)('is remembered by the %s profile from its new sessions alone', async (_tool, real) => {
-      const { shape } = real()
-      const now = { ...PICKED }
-      const at = async (opts: Partial<CreateSessionOpts>) => {
-        const s = await world(agent(now), opts, { ...profile, ...(shape ? { shape } : {}) }).start()
-        await s.dispose()
-      }
-      await at({ resumeExternalId: SID })
-      expect(now).toEqual(PICKED)
-      await at({})
-      await at({ resumeExternalId: SID, model: 'picked', effort: 'high' })
-      expect(now).toEqual(PICKED)
-      await at({ resumeExternalId: SID })
-      expect(now).toEqual(STANDARD)
     })
   })
 

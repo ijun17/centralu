@@ -94,7 +94,7 @@ describe('a new session that does not come up leaves nothing', () => {
     expect(w.events).toEqual([])
   })
 
-  it('when its tool answers too late, its worktree goes once the process in it has ended, and no cost is kept', async () => {
+  it('when its tool answers too late, its worktree goes once the process in it has ended, and neither its cost nor what it opened with is kept', async () => {
     const w = await world()
     const discarded = w.discardOnceEnded(() => w.adapter.lateHandle)
     vi.useFakeTimers()
@@ -105,6 +105,8 @@ describe('a new session that does not come up leaves nothing', () => {
     expect(discarded).not.toHaveBeenCalled()
     w.adapter.lastOpts!.runningCost!.keep(1)
     expect(w.store.settings.appSetting(`running_cost:${w.adapter.lastOpts!.sessionId}`)).toBeNull()
+    w.adapter.lastOpts!.openedWith!.keep({ conversation: 'late', model: 'm', effort: null })
+    expect(w.store.settings.appSetting(`opened_with:${w.adapter.lastOpts!.sessionId}`)).toBeNull()
     w.adapter.resolveLate!()
     await vi.advanceTimersByTimeAsync(1)
     expect(discarded).toHaveBeenCalledTimes(1)

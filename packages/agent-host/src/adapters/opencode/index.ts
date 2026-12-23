@@ -72,7 +72,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
-    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: offered.onConfigOptions, newSession: offered.newSession },
+    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
     listModels: () => offered.list(),
     listUsage,
     localUsage,

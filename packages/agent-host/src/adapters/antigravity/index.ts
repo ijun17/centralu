@@ -15,8 +15,8 @@ import { agyCentraluTool, agyStderrLine, isAgyQuestion, readAgyCall } from './sh
 import { agentSignInUrl, googleAuthorizeUrl } from './sign-in.js'
 import { AGY_SURFACE } from './surface.js'
 import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
-import { newSessionOf } from '../acp/models.js'
-import { listAgyModels, readAgyModels, saveAgyModels } from './models.js'
+import { toModelOptions } from '../acp/models.js'
+import { listAgyModels, saveAgyModels } from './models.js'
 
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
 
@@ -67,7 +67,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
     return rpcError(notSignedIn(DESCRIPTOR, 'centralu'), 'not_logged_in')
   }
   let reading: Promise<UsageSnapshot> | null = null
-  let saving: Promise<void> = Promise.resolve()
   return {
     descriptor: DESCRIPTOR,
     capabilities: CAPABILITIES,
@@ -121,8 +120,10 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
       signedOut,
       supportsModelOption: true,
       interruptForInput: true,
-      onConfigOptions: (options, ofNewSession) => (saving = saving.then(() => saveAgyModels(setup.home, options, ofNewSession)).catch(() => {})),
-      newSession: async () => newSessionOf(await readAgyModels(setup.home)),
+      onConfigOptions: (options) => {
+        const models = toModelOptions(options)
+        return models.length > 0 ? saveAgyModels(setup.home, models).catch(() => {}) : undefined
+      },
       sessionMeta: (opts) => {
         const append = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return append ? { antigravity: { systemPrompt: { append } } } : undefined

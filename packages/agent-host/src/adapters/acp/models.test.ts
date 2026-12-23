@@ -262,53 +262,6 @@ describe('offeredModels', () => {
     }
   })
 
-  const picked = (model: string) => OPENCODE_OPTIONS.map((o) => (o.id === 'model' ? { ...o, currentValue: model } : o))
-
-  it('knows what a new session opened with after a report of a pick, a restart and a CLI update, and lists nothing about it', async () => {
-    const k = kept()
-    const offered = k.at()
-    expect(await offered.newSession()).toBeNull()
-    await offered.onConfigOptions(OPENCODE_OPTIONS, true)
-    await offered.onConfigOptions(picked('opencode/beam-free'))
-    expect(await offered.newSession()).toEqual({ model: 'opencode/big-pickle', effort: null })
-    expect(await offered.list()).toEqual(toModelOptions(OPENCODE_OPTIONS))
-    expect(await k.at().list()).toEqual(toModelOptions(OPENCODE_OPTIONS))
-    k.cli.version = '1.20.0'
-    expect(await k.at().newSession()).toEqual({ model: 'opencode/big-pickle', effort: null })
-    await k.at().onConfigOptions(picked('opencode/beam-free'), true)
-    expect(await k.at().newSession()).toEqual({ model: 'opencode/beam-free', effort: null })
-  })
-
-  it('keeps the later of two new sessions, also when the file is still being read for the earlier one', async () => {
-    const k = kept()
-    const offered = k.at()
-    let release = () => {}
-    const gate = new Promise<void>((resolve) => (release = resolve))
-    const absent = () => Object.assign(new Error('ENOENT: simulated'), { code: 'ENOENT' })
-    const read = vi
-      .spyOn(files.promises, 'readFile')
-      .mockImplementationOnce(() => gate.then(() => Promise.reject(absent())))
-      .mockRejectedValueOnce(absent())
-    try {
-      const earlier = offered.onConfigOptions(OPENCODE_OPTIONS, true)
-      const later = offered.onConfigOptions(picked('opencode/beam-free'), true)
-      await new Promise((r) => setImmediate(r))
-      release()
-      await Promise.all([earlier, later])
-      expect(await offered.newSession()).toMatchObject({ model: 'opencode/beam-free' })
-    } finally {
-      read.mockRestore()
-    }
-  })
-
-  it('reads the list an older Centralu kept, with no default known', async () => {
-    const k = kept()
-    files.mkdirSync(dirname(k.file), { recursive: true })
-    files.writeFileSync(k.file, JSON.stringify({ version: '1.19.4', models: toModelOptions(OPENCODE_OPTIONS) }))
-    expect(await ids(k.at())).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
-    expect(await k.at().newSession()).toBeNull()
-  })
-
   it('drops the list once the CLI is another version, kept in memory or on disk', async () => {
     const k = kept()
     const offered = k.at()

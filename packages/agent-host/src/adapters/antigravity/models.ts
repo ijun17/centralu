@@ -1,8 +1,5 @@
-import type { ModelOption } from '@cc/protocol'
+import { ModelOption } from '@cc/protocol'
 import { z } from 'zod'
-import { tryParseJson } from '../../kernel/json-value.js'
-import { KeptModel, keptModels, listedModels } from '../acp/models.js'
-import type { ConfigOption } from '../acp/wire.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { readCachedAgyModels, writeCachedAgyModels, type AgyHome } from './agent-files.js'
 import type { AgyArchive } from './release.js'
@@ -46,12 +43,7 @@ export const AGY_BASELINE_MODELS: readonly ModelOption[] = [
   },
 ]
 
-export async function readAgyModels(home: AgyHome): Promise<KeptModel[]> {
-  return z.array(KeptModel).safeParse(tryParseJson((await readCachedAgyModels(home)) ?? '')).data ?? []
-}
-
-export async function saveAgyModels(home: AgyHome, options: readonly ConfigOption[], ofNewSession: boolean): Promise<void> {
-  const models = keptModels(options, ofNewSession, await readAgyModels(home))
+export async function saveAgyModels(home: AgyHome, models: readonly ModelOption[]): Promise<void> {
   if (models.length === 0) return
   await writeCachedAgyModels(home, `${JSON.stringify(models, null, 2)}\n`)
 }
@@ -70,6 +62,15 @@ export async function listAgyModels(
   if (setup.current().state !== 'ready') {
     throw signedOut()
   }
-  const saved = await readAgyModels(home)
-  return saved.length > 0 ? listedModels(saved) : [...AGY_BASELINE_MODELS]
+  try {
+    const raw = await readCachedAgyModels(home)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      const checked = z.array(ModelOption).safeParse(parsed)
+      if (checked.success && checked.data.length > 0) {
+        return checked.data
+      }
+    }
+  } catch {}
+  return [...AGY_BASELINE_MODELS]
 }

@@ -644,7 +644,8 @@ export async function drive(
       }
     }
   }
-  const opts = { sessionId, cwd, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
+  const openedWith: NonNullable<CreateSessionOpts['openedWith']> = { last: null, keep: (settings) => void (openedWith.last = settings) }
+  const opts = { sessionId, cwd, openedWith, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
   if (scenario.files) how.seed?.(scenario.files)
   if (scenario.signedOut) {
     const refusal = await guard(adapter.createSession(opts, emit).then((h) => h.dispose().then(() => null), (e: unknown) => e as { code?: string }))

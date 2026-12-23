@@ -14,6 +14,10 @@ class Acp extends AcpAdapter {
   readonly tool = 'opencode'
 }
 
+class OtherAcp extends AcpAdapter {
+  readonly tool = 'grok'
+}
+
 const MODELS = ['old', 'new', 'newer']
 const EFFORTS = ['low', 'high']
 const STANDARD = { model: 'old', effort: 'low' }
@@ -26,22 +30,28 @@ describe('a setting changed on a running session of an ACP tool', () => {
   let peers: FakeAcpPeer[]
   let launched: PermissionPreset[]
   let setModel: PeerScript
-  let conversation: { model: string; effort: string }
+  let standard: typeof STANDARD
+  let conversations: Map<unknown, typeof STANDARD>
+  let reportsNew: boolean
   let projectId: string
   let id: string
 
   const agent: PeerScript = (method, params, peer) => {
     if (method === 'initialize') return { result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: {} } } }
     if (method === 'session/new' || method === 'session/load') {
-      if (method === 'session/new') conversation = { ...STANDARD }
-      return { result: { sessionId: 'c1', configOptions: [select('model', 'model', conversation.model, MODELS), select('effort', 'thought_level', conversation.effort, EFFORTS)] } }
+      const sessionId = method === 'session/new' ? `c${conversations.size + 1}` : params.sessionId
+      if (method === 'session/new') conversations.set(sessionId, { ...standard })
+      const { model, effort } = conversations.get(sessionId)!
+      const configOptions = [select('model', 'model', model, MODELS), select('effort', 'thought_level', effort, EFFORTS)]
+      return { result: { sessionId, ...(method === 'session/load' || reportsNew ? { configOptions } : {}) } }
     }
     if (method === 'session/set_config_option') {
       const answer = setModel(method, params, peer)
       const value = String(params.value)
+      const conversation = conversations.get(params.sessionId)!
       if (answer && 'result' in answer) {
         if (params.configId === 'effort') conversation.effort = value
-        else if (value !== conversation.model) conversation = { model: value, effort: 'low' }
+        else if (value !== conversation.model) Object.assign(conversation, { model: value, effort: 'low' })
       }
       return answer
     }
@@ -58,7 +68,10 @@ describe('a setting changed on a running session of an ACP tool', () => {
     peers = []
     launched = []
     setModel = () => ({ result: {} })
-    const acp = new Acp(
+    standard = STANDARD
+    conversations = new Map()
+    reportsNew = true
+    const adapter = (Tool: typeof Acp | typeof OtherAcp) => new Tool(
       {
         ...openCodeProfile(),
         detect: async () => ({ tool: 'opencode', installed: true, loggedIn: true, detail: 'fake' }),
@@ -74,7 +87,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
         return peer
       },
     )
-    host = testHost(store, new Map<ToolName, AgentAdapter>([['opencode', acp]]), (e) => events.push(e))
+    host = testHost(store, new Map<ToolName, AgentAdapter>([['opencode', adapter(Acp)], ['grok', adapter(OtherAcp)]]), (e) => events.push(e))
     projectId = (await trustedProject(host, cwd)).id
     id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', model: 'old' })).id
   })
@@ -83,6 +96,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     store.close()
   })
 
+  const now = (conversation = 'c1') => conversations.get(conversation)!
   const session = () => host.table.listSessions().find((s) => s.id === id)!
   const change = (s: Parameters<TestHost['sessionSettings']['updateSettings']>[1]) => host.sessionSettings.updateSettings(id, s)
   const works = async () => {
@@ -138,10 +152,10 @@ describe('a setting changed on a running session of an ACP tool', () => {
 
   it('the default picked at rest restarts the session, and the tool runs its default again (#2998)', async () => {
     await change({ model: 'new', effort: 'high' })
-    await eventually(() => conversation.effort === 'high')
+    await eventually(() => now().effort === 'high')
     expect((await change({ model: null, effort: null })).applied).toBe('restarted')
     expect(peers).toHaveLength(2)
-    expect(conversation).toEqual(STANDARD)
+    expect(now()).toEqual(STANDARD)
     expect(session()).toMatchObject({ model: null, effort: null, live: true })
     expect((await change({ verbosity: null })).applied).toBe('saved')
     expect(peers).toHaveLength(2)
@@ -155,31 +169,73 @@ describe('a setting changed on a running session of an ACP tool', () => {
     expect(peers).toHaveLength(1)
     ends(peer)
     await eventually(() => peers.length === 2 && session().live && session().state === 'idle')
-    expect(conversation).toEqual(STANDARD)
+    expect(now()).toEqual(STANDARD)
     expect(session()).toMatchObject({ model: null, effort: null })
   })
 
   it('the effort a model pick clears goes with the pick, live; clearing the effort of the same model restarts (#2998)', async () => {
     await change({ model: 'new', effort: 'high' })
     expect((await change({ model: 'newer', effort: null })).applied).toBe('saved')
-    await eventually(() => conversation.model === 'newer')
-    expect(conversation.effort).toBe('low')
+    await eventually(() => now().model === 'newer')
+    expect(now().effort).toBe('low')
     await change({ effort: 'high' })
-    await eventually(() => conversation.effort === 'high')
+    await eventually(() => now().effort === 'high')
     expect(peers).toHaveLength(1)
     expect((await change({ model: 'newer', effort: null })).applied).toBe('restarted')
     expect(peers).toHaveLength(2)
-    expect(conversation).toEqual({ model: 'newer', effort: 'low' })
+    expect(now()).toEqual({ model: 'newer', effort: 'low' })
   })
 
-  it('an imported conversation opens with the settings it has, and goes to the default once the person picks it', async () => {
-    conversation = { model: 'new', effort: 'high' }
-    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', resumeExternalId: 'c2', importHistory: true })).id
+  it('an untouched session keeps its model after another opened with a new default, and goes back to it from a pick', async () => {
+    standard = { model: 'new', effort: 'high' }
+    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })).id
+    standard = STANDARD
+    await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })
+    await host.tenure.disposeAll()
+    await host.processes.resumeSession(id)
     expect(modelsSet(peers.at(-1)!)).toEqual([])
-    expect(session()).toMatchObject({ model: 'new', effort: 'high' })
+    expect(now('c2')).toEqual({ model: 'new', effort: 'high' })
+    await change({ model: 'newer' })
+    await eventually(() => now('c2').model === 'newer')
     expect((await change({ model: null, effort: null })).applied).toBe('restarted')
-    expect(conversation).toEqual(STANDARD)
-    expect(session()).toMatchObject({ model: null, effort: null })
+    expect(now('c2')).toEqual({ model: 'new', effort: 'high' })
+  })
+
+  it('the default picked while the session has no process is what its next start runs', async () => {
+    await change({ model: 'new', effort: 'high' })
+    await eventually(() => now().effort === 'high')
+    await host.tenure.disposeAll()
+    await change({ model: null, effort: null })
+    await host.processes.resumeSession(id)
+    expect(now()).toEqual(STANDARD)
+  })
+
+  it('a conversation whose opening Centralu never saw is sent nothing for the default: one from an older build, and an imported one', async () => {
+    const picked = { model: 'new', effort: 'high' }
+    await change(picked)
+    await eventually(() => now().effort === 'high')
+    store.settings.deleteAppSetting(`opened_with:${id}`)
+    expect((await change({ model: null, effort: null })).applied).toBe('restarted')
+    expect(modelsSet(peers.at(-1)!)).toEqual([])
+    expect(now()).toEqual(picked)
+
+    conversations.set('elsewhere', { ...picked })
+    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', resumeExternalId: 'elsewhere', importHistory: true })).id
+    expect(session()).toMatchObject(picked)
+    expect((await change({ model: null, effort: null })).applied).toBe('restarted')
+    expect(modelsSet(peers.at(-1)!)).toEqual([])
+    expect(now('elsewhere')).toEqual(picked)
+  })
+
+  it.each([true, false])("a session switched to another tool is never sent what the first one opened with (the new one says what it opens with: %s)", async (says) => {
+    standard = { model: 'new', effort: 'high' }
+    reportsNew = says
+    await host.processes.switchTool(id, 'grok')
+    await host.processes.resumeSession(id)
+    await change({ model: 'newer' })
+    await eventually(() => now('c2').model === 'newer')
+    expect((await change({ model: null, effort: null })).applied).toBe('restarted')
+    expect(modelsSet(peers.at(-1)!)).toEqual(says ? ['new'] : [])
   })
 
   it('a model the tool refuses is put back on the record, and the next change of permission restarts with the one in use', async () => {

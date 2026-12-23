@@ -5,7 +5,7 @@ import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
-import type { AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
 import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
@@ -16,7 +16,7 @@ import { UnmappedTypes } from '../unmapped.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { currentEffortOf, currentModelOf, effortOptionOf, type NewSessionSettings } from './models.js'
+import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import { readToolCall, type AcpToolShape, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
@@ -212,6 +212,7 @@ class AcpWire implements ToolWire {
   private opened = false
   private openedSettings: ToolSettings | null = null
   private readonly current: ToolSettings = { model: null, effort: null }
+  private openedWith: OpenedWith | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
   private settingsPending = 0
@@ -268,13 +269,13 @@ class AcpWire implements ToolWire {
     if (thought?.id) this.effortConfigId = thought.id
   }
 
-  private handleConfigOptions(options: readonly ConfigOption[], ofNewSession = false): void {
+  private handleConfigOptions(options: readonly ConfigOption[]): void {
     this.updateEffortId(options)
     if (this.deps.shape?.supportsModelOption) {
       this.current.model = currentModelOf(options) ?? this.current.model
       this.current.effort = currentEffortOf(options) ?? this.current.effort
       if (this.current.model !== null || this.current.effort !== null) this.openedSettings = { ...this.current }
-      const kept = this.deps.shape.onConfigOptions?.(options, ofNewSession)
+      const kept = this.deps.shape.onConfigOptions?.(options)
       if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
     }
   }
@@ -315,7 +316,7 @@ class AcpWire implements ToolWire {
           const value = settings[key]
           if (value) this.refusedSincePutBack[key] = !(await this.setConfigOption(key, value))
         }
-        if (keepsModel && settings.effort === null) await this.resetEffort(await this.deps.shape?.newSession?.())
+        if (keepsModel && settings.effort === null) await this.resetEffort(this.openedWith)
         if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
           this.refusedSincePutBack = { model: false, effort: false }
           this.putBackSettings()
@@ -330,7 +331,7 @@ class AcpWire implements ToolWire {
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.current.model, effort: this.current.effort, verbosity: null, by: 'tool' })
   }
 
-  private async resetEffort(start: NewSessionSettings | null | undefined): Promise<void> {
+  private async resetEffort(start: OpenedWith | null): Promise<void> {
     const { model, effort } = this.current
     if (!start || !model || !effort) return
     if (model !== start.model) {
@@ -338,8 +339,7 @@ class AcpWire implements ToolWire {
     } else if (start.effort && start.effort !== effort) await this.setConfigOption('effort', start.effort)
   }
 
-  private async applySettings(orDefault: boolean): Promise<void> {
-    const start = orDefault && this.current.model ? await this.deps.shape?.newSession?.() : null
+  private async applySettings(start: OpenedWith | null): Promise<void> {
     const { model, effort } = this.opts
     const first = model || (start?.model === this.current.model ? null : start?.model)
     if (first) await this.setConfigOption('model', first)
@@ -401,18 +401,24 @@ class AcpWire implements ToolWire {
           this.handleConfigOptions(opened.configOptions)
         }
         this.costTotal = this.opts.runningCost?.last ?? null
+        this.openedWith = this.opts.openedWith?.last ?? null
       } else {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
         this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
         if (opened.configOptions) {
-          this.handleConfigOptions(opened.configOptions, true)
+          this.handleConfigOptions(opened.configOptions)
+        }
+        const { model, effort } = this.current
+        if (model) {
+          this.openedWith = { conversation: this.conversation, model, effort }
+          this.opts.openedWith?.keep(this.openedWith)
         }
         this.costTotal = 0
         this.opts.runningCost?.keep(0)
       }
-      if (this.deps.shape?.supportsModelOption) await this.applySettings(!!resume && !this.opts.openedElsewhere)
+      if (this.deps.shape?.supportsModelOption) await this.applySettings(resume ? this.openedWith : null)
       this.opened = true
       return { externalId: this.conversation }
     } catch (err) {
