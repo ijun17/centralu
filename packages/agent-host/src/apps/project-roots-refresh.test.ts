@@ -38,6 +38,7 @@ beforeEach(() => {
     push: (e) => events.push(e),
     sessions: mgr.apps,
     projects: mgr.projects.registry,
+    data: mgr.appsModule.sessions,
     views: { secret: 'secret', allowedOrigins: [], hostPort: () => null, call: async () => ({}) },
   })
 })

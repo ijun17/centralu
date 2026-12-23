@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { USER_APP_SCOPE, appKeyOf, type ExternalAppInfo } from '@cc/protocol'
 import type { AppCalls } from './app-calls.js'
-import type { AppEntry } from './app-entry.js'
+import { addonOf, type AppEntry } from './app-entry.js'
 import type { AppLifecycle } from './app-lifecycle.js'
 import type { SpawnSpec } from './app-process.js'
 import { serveBroker } from './broker.js'
@@ -14,7 +14,7 @@ import { AppUnavailableError } from './unavailable.js'
 
 export class AppStartEnv {
   constructor(
-    private readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'env'>,
+    private readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'env' | 'resources'>,
     private readonly timing: RuntimeTiming,
     private readonly secrets: SecretStore,
     private readonly calls: Pick<AppCalls, 'openRuns'>,
@@ -63,7 +63,7 @@ export class AppStartEnv {
             refused: (tool, args, why) => this.desk.refused({ ref: e.ref, name: m.name, manifest: m }, tool, args, why),
           },
           (tool, args, call) => this.desk.handle({ ref: e.ref, name: m.name, manifest: m }, tool, args, call),
-          { keepaliveMs: this.timing.brokerKeepaliveMs },
+          { keepaliveMs: this.timing.brokerKeepaliveMs, resources: this.deps.resources?.open(addonOf(e)) },
         ),
     }
   }

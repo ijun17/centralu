@@ -270,7 +270,10 @@ const { links, server, elevation } = link(host, assembleDeps, {
   systemEnding: systemEndingTold,
 })
 screens.open((f) => server.pushTerminal(f))
-events.open((e) => server.broadcast(e))
+events.open((e) => {
+  server.broadcast(e)
+  apps.resources.heard(e)
+})
 
 let stopActivity: () => void = () => {}
 const shutdown = new Shutdown({

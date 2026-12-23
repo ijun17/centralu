@@ -5,6 +5,7 @@ import type { SessionRemote } from '../sessions/remote/port.js'
 import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
 import type { MailHooks, MailSessionsView } from './mail-sessions.js'
+import { waitingForPerson } from './person.js'
 import { PERSON, appAddress, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
@@ -229,6 +230,13 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     sessionChanged: (id) => delivery.poke(id),
     notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
     waiting: (id) => records.delivery.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
+    asksPerson: () =>
+      new Set(
+        waitingForPerson(records).flatMap((m) => {
+          const sender = parseAddress(m.sender)
+          return sender?.kind === 'session' && sender.host === hostId ? [sender.sessionId] : []
+        }),
+      ),
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     signInLost: (tool, words, since) => void mailbox.notice(PERSON, { body: WARNING_TEXT.signInLost(words), facts: {}, dedupeKey: `signinlost:${tool}:${since}` }),
     tellAssistant: (text, dedupeKey) => {

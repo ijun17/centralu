@@ -61,6 +61,8 @@ export type AppEntry = {
   life: Life
 }
 
+export const addonOf = (e: AppEntry) => ({ ...e.ref, root: e.found.root === true })
+
 export function keepsVersions(e: AppEntry): boolean {
   return e.ref.projectId === null || (e.found.root === true && !existsSync(join(e.dir, '.git')))
 }

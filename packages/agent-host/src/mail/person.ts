@@ -29,6 +29,13 @@ export function personSessions(
 const FEED_PAGE = 50
 const PREVIEW_CHARS = 140
 
+const shownToPerson = (records: MailStore, m: MailRow): boolean => {
+  const row = records.messages.recipient(m.id, PERSON)
+  return !row || !hiddenFromPerson(row)
+}
+
+export const waitingForPerson = (records: MailStore): MailRow[] => records.messages.search({ unansweredBy: PERSON }).filter((m) => shownToPerson(records, m))
+
 export class MailPerson {
   constructor(
     private readonly mailbox: Pick<Mailbox, 'reply' | 'replyOf' | 'handled' | 'announce' | 'texts' | 'reads'>,
@@ -40,7 +47,7 @@ export class MailPerson {
     const page = this.records.messages.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
     const shown = (m: MailRow) => this.shown(m)
     return {
-      waiting: this.records.messages.search({ unansweredBy: PERSON }).filter(shown).map((m) => this.item(m)),
+      waiting: waitingForPerson(this.records).map((m) => this.item(m)),
       feed: page.slice(0, FEED_PAGE).filter(shown).map((m) => this.item(m)),
       older: page.length > FEED_PAGE,
     }
@@ -99,8 +106,7 @@ export class MailPerson {
   }
 
   private shown(m: MailRow): boolean {
-    const row = this.records.messages.recipient(m.id, PERSON)
-    return !row || !hiddenFromPerson(row)
+    return shownToPerson(this.records, m)
   }
 
   private worded<T>(fn: () => T): T {

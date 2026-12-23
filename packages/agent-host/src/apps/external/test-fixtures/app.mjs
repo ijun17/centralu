@@ -12,6 +12,7 @@ const arg = (name) => {
 }
 const LOG = arg('log')
 const MODE = arg('mode') ?? 'normal'
+const LEGACY_BROKER = arg('broker-era') === 'legacy'
 const log = (rec) => {
   if (LOG) appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, at: Date.now(), ...rec })}\n`)
 }
@@ -74,7 +75,8 @@ function broker() {
   brokerP ??= (async () => {
     const sock = new net.Socket({ fd: 3, readable: true, writable: true })
     sock.unref()
-    const c = new Client({ name: 'fixture-app', version: '0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
+    const c = new Client({ name: 'fixture-app', version: '0' }, { versionNegotiation: { mode: LEGACY_BROKER ? 'legacy' : { pin: '2026-07-28' } } })
+    c.setNotificationHandler('notifications/resources/updated', ({ params }) => log({ t: 'updated', uri: params.uri }))
     await c.connect(new StdioServerTransport(sock, sock))
     return c
   })()
@@ -87,6 +89,21 @@ serveStdio(() => {
   server.registerTool('echo', { description: 'Echo', inputSchema: z.object({ text: z.string() }) }, async ({ text }) => ({
     content: [{ type: 'text', text: `echo: ${text}` }],
   }))
+  if (MODE === 'resources') {
+    const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value })
+    const uri = z.object({ uri: z.string() })
+    server.registerTool('list', { description: 'Lists what Centralu lets it read' }, async () => json(await (await broker()).listResources()))
+    server.registerTool('read', { description: 'Reads one resource of Centralu', inputSchema: uri }, async (p) => {
+      const { contents } = await (await broker()).readResource(p)
+      return json(JSON.parse(contents[0].text))
+    })
+    server.registerTool('subscribe', { description: 'Hears when a resource changes', inputSchema: uri }, async ({ uri }) => {
+      const c = await broker()
+      if (LEGACY_BROKER) await c.subscribeResource({ uri })
+      else await c.listen({ resourceSubscriptions: [uri] })
+      return json({ subscribed: uri })
+    })
+  }
   if (MODE === 'mediation') {
     const vis = (visibility) => ({ _meta: { ui: { visibility } } })
     server.registerTool('model_only', { description: 'Only for agents', ...vis(['model']) }, async () => say('model_only ran'))

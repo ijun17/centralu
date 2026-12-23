@@ -59,6 +59,7 @@ export function assemble(deps: AssembleDeps) {
     push: deps.events,
     sessions: mgr.apps,
     projects: mgr.projects.registry,
+    data: mgr.appsModule.sessions,
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
   const reports = mgr.appsModule.reports({
