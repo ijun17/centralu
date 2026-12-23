@@ -58,7 +58,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   alreadyVersion: (label) => `The code of ${label} is already that version; nothing was done.`,
   restored: (label, target) =>
     `Restored ${label} to the version of ${minuteText(target.at)} (${fromApp(target.reason, 80)}). The code it had before is kept as a version, so restoring can be undone; ` +
-    'the add-on restarts on the restored code once any call in progress finishes, and an open screen reopens on it. If that version asks for more than the person allowed, it asks them again.',
+    'the add-on restarts on the restored code once any call in progress finishes, and an open screen reopens on it.',
   runs: (label, runs, all) => {
     if (!runs.length) return `${label} has no recorded run.`
     const rows = runs.map((r) => {

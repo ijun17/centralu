@@ -175,8 +175,8 @@ const SKIP: Record<string, string> = {
   'apps.viewMessage': 'needs an open inline view from an add-on tool with a view that the session called (covered by inline-views.test.ts with a real add-on)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
   'apps.setSecret': 'needs an add-on that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real add-on)',
-  'apps.versions': 'needs an external add-on — user-folder add-ons use a snapshot, project add-ons use git (covered by app-versions.test.ts with a real repository)',
-  'apps.restoreVersion': 'needs a user-folder add-on with a saved version — overwrites the add-on folder (covered by addons/runtime/versions.test.ts)',
+  'apps.versions': 'needs an external add-on — a root add-on outside git uses snapshots, every other one its git history (covered by app-versions.test.ts with a real repository)',
+  'apps.restoreVersion': 'needs a root add-on outside git with a saved version — overwrites the add-on folder (covered by addons/runtime/versions.test.ts)',
 }
 
 const ok: string[] = []

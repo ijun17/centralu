@@ -15,7 +15,7 @@
 > centralu {"action":"restore_addon_version","args":{"addon":"notes","id":"nope"}}
 <! Nothing changed: "App notes" (id "notes") of the project "notes" has no kept version "nope"; list_addon_versions names them.
 > centralu {"action":"restore_addon_version","args":{"addon":"notes","id":"id3-id4"}}
-< Restored "App notes" (id "notes") of the project "notes" to the version of <date> ("started"). The code it had before is kept as a version, so restoring can be undone; the add-on restarts on the restored code once any call in progress finishes, and an open screen reopens on it. If that version asks for more than the person allowed, it asks them again.
+< Restored "App notes" (id "notes") of the project "notes" to the version of <date> ("started"). The code it had before is kept as a version, so restoring can be undone; the add-on restarts on the restored code once any call in progress finishes, and an open screen reopens on it.
 
 ## what a linked machine writes, and calls in progress > quotes a kept version's id and reason, and a commit's hash, on one line each: a host that puts a line break in them cannot forge a line
 > centralu {"action":"list_addon_versions","args":{"addon":"notes"}}

@@ -177,8 +177,10 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 - Using one: add-ons stand in the sidebar under their project; opening one
   shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
   add-on tool that has a screen, the screen opens under that call's card in the conversation.
-- Which sessions get which add-ons: a project's sessions get that project's add-ons; the Assistant, and
-  the sessions of a trusted project, reach other trusted projects' root add-ons through addon find.
+- Which sessions call which add-ons: a project's sessions call that project's add-ons; the Assistant, and
+  the sessions of a trusted project, also call other trusted projects' root add-ons, found with addon find.
+- "Used in", under an add-on in Settings → Add-ons, lists the projects it reads and pushes into, at first its own. An
+  empty list turns the add-on off, its tools too.
 - Settings → Add-ons lists every add-on with its status and, when something is wrong, why.`
 }
 
