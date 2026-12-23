@@ -32,7 +32,12 @@ describe('ui layer boundary', () => {
     for (const file of ['packages/ui/src/x.tsx', 'apps/desktop/src/x.tsx']) {
       expect(ruleIds(await lint(file, `export const a = (s: { state: string }) => s.state === 'error'`))).toEqual(['no-restricted-syntax'])
       expect(ruleIds(await lint(file, `export const a = (s?: { state: string }) => s?.state !== 'limited'`))).toEqual(['no-restricted-syntax'])
-      expect(await lint(file, `export const a = (s: { state: string }) => s.state === 'working'`)).toEqual([])
+      expect(ruleIds(await lint(file, `export const a = (s: { state: string }) => 'error' === s.state`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export const a = (s?: { state: string }) => 'limited' !== s?.state`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export function a(s: { state: string }) { switch (s.state) { case 'idle': return 1; case 'working': return 2 } }`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export function a(s?: { state: string }) { switch (s?.state) { case 'error': return 1 } }`))).toEqual(['no-restricted-syntax'])
+      expect(await lint(file, `export const a = (s: { state: string }) => s.state === 'working' || 'working' === s.state`)).toEqual([])
+      expect(await lint(file, `export function a(s: { state: string }) { switch (s.state) { case 'working': return 1 } }`)).toEqual([])
     }
   })
 

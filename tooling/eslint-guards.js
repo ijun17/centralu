@@ -1,4 +1,5 @@
-import { guard, keyOf, nameOf, plain, stringNodes, unwrap } from './eslint-guard-kit.js'
+import { posix } from 'node:path'
+import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from './eslint-guard-kit.js'
 import { noComments } from './eslint-no-comments.js'
 import { constInit, variableOf } from './eslint-const-init.js'
 import { declaredRpcMethods } from './rpc-methods.js'
@@ -422,6 +423,8 @@ const oneTestHost = guard(
       if (node?.type === 'TemplateLiteral') return HOST_MAIN.test(node.quasis.at(-1).value.cooked)
       if (node?.type === 'ArrayExpression') return node.elements.some(namesHost)
       if (node?.type === 'SpreadElement') return namesHost(node.argument)
+      if (node?.type === 'NewExpression' && nameOf(node.callee) === 'URL') return HOST_MAIN.test(posix.join(posix.dirname(relativeFile(context)), plain(node.arguments[0]) ?? ''))
+      if (node?.type === 'CallExpression' && nameOf(node.callee) === 'fromSource' && node.arguments.length === 0) return true
       if (node?.type === 'CallExpression') return HOST_MAIN.test(node.arguments.map((a) => plain(a) ?? '').join('/')) || node.arguments.some(namesHost)
       return node?.type === 'Identifier' && namesHost(constInit(context.sourceCode, node)?.init)
     }

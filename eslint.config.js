@@ -18,8 +18,14 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
+const stateRead = (side) => `:matches([${side}.property.name='state'], [${side}.expression.property.name='state'])`
+const DECIDED_STATE = '/^(idle|waiting_approval|waiting_input|limited|error)$/'
 const SESSION_STATE_RULE = {
-  selector: "BinaryExpression[operator=/^[!=]==?$/]:matches([left.property.name='state'], [left.expression.property.name='state'])[right.value=/^(idle|waiting_approval|waiting_input|limited|error)$/]",
+  selector: [
+    `BinaryExpression[operator=/^[!=]==?$/]${stateRead('left')}[right.value=${DECIDED_STATE}]`,
+    `BinaryExpression[operator=/^[!=]==?$/]${stateRead('right')}[left.value=${DECIDED_STATE}]`,
+    `SwitchStatement${stateRead('discriminant')} > SwitchCase[test.value=${DECIDED_STATE}]`,
+  ].join(', '),
   message: "the UI works out no session state of its own: read sessionLook, waitsFor, doneMeans or toolStuck (@cc/core session/attention.ts, docs/domain-model.md §3)",
 }
 

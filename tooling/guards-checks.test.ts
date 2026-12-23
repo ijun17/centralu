@@ -796,6 +796,13 @@ describe('guard/one-test-host', () => {
   it.each([["startHostProcess({ args: ['--port', '0'] })"], ["readFileSync('packages/agent-host/src/main.ts')"], ["spawn('node', ['e2e/fixtures/linked-host-main.ts'])"], ['hubSide(store).link(deps)']])('does not report %s', async (code) => {
     await quiet(file, 'one-test-host', code, 'new Links({})')
   })
+  it('reads which file new URL() and fromSource() name', async () => {
+    const found = async (argument: string) => (await lines(file, `spawn(process.execPath, [${argument}])`, 'one-test-host')).length
+    expect(await found("fileURLToPath(new URL('./main.ts', import.meta.url))")).toBe(1)
+    expect(await found("fileURLToPath(new URL('./other.ts', import.meta.url))")).toBe(0)
+    expect(await found('...fromSource()')).toBe(1)
+    expect(await found("...fromSource('e2e/fixtures/linked-host-main.ts')")).toBe(0)
+  })
   it('reads tests, their helpers and e2e, and not the host that builds its own links', async () => {
     const found = async (f: string) => (await lines(f, 'new Links({})', 'one-test-host')).length
     for (const f of ['e2e/x.spec.ts', 'e2e/fixtures/x.ts', 'tooling/x.test.ts']) expect(await found(f), f).toBe(1)
@@ -937,7 +944,10 @@ describe('the guard rules as a set', () => {
     for (const [rule, files] of Object.entries(EXCEPTIONS)) {
       for (const [file, entry] of Object.entries(files)) {
         expect(tracked.has(file), `${rule}: ${file} is a tracked file`).toBe(true)
-        if (typeof entry === 'number') continue
+        if (typeof entry === 'number') {
+          expect(rule, `${file}: a number alone gives no reason, so only no-sleeps takes one`).toBe('no-sleeps')
+          continue
+        }
         count++
         const reasons = typeof entry.reason === 'string' ? { '': entry.reason } : entry.reason
         for (const [kind, reason] of Object.entries(reasons)) expect(reason.length, `${rule}: ${file} ${kind} says why`).toBeGreaterThan(10)
