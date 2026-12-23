@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import { ChipPresence } from '../../../components/ChipPresence.jsx'
 import { Tooltip, stateLabel } from '../../../components/primitives.jsx'
-import { usePresence } from '../../../components/presence.js'
 import { FOLD_LOOKS, type FoldCount } from '../fold.js'
 import { BackgroundDot } from './ToolMark.jsx'
 
@@ -24,27 +24,18 @@ const FOLD_STATE = { waiting: 'waiting_approval', stopped: 'error', working: 'wo
 const foldLabel = (look: FoldCount['look']): string => (look === 'paused' ? 'waiting on background work' : stateLabel(FOLD_STATE[look]).toLowerCase())
 
 function LookCount({ look, count }: FoldCount) {
-  const presence = usePresence(count > 0)
   const [held, setHeld] = useState(count)
   if (count > 0 && held !== count) setHeld(count)
-  const [entering, setEntering] = useState(false)
-  if (!presence.shown) {
-    if (!entering) setEntering(true)
-    return null
-  }
   return (
-    <span
-      className={presence.leaving ? 'cc-chip-out pointer-events-none' : entering ? 'cc-chip-in' : 'contents'}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) setEntering(false)
-      }}
-    >
-      <span className="cc-mark relative shrink-0 rounded-md" data-look={look} data-state={FOLD_STATE[look]} data-leaving={presence.leaving || undefined}>
-        <span className="readout cc-chip flex h-[14px] min-w-[14px] items-center justify-center rounded-sm border border-line-strong px-[3px] text-2xs font-semibold leading-none text-ink">
-          {held}
+    <ChipPresence shown={count > 0}>
+      {(leaving) => (
+        <span className="cc-mark relative shrink-0 rounded-md" data-look={look} data-state={FOLD_STATE[look]} data-leaving={leaving || undefined}>
+          <span className="readout cc-chip flex h-[14px] min-w-[14px] items-center justify-center rounded-sm border border-line-strong px-[3px] text-2xs font-semibold leading-none text-ink">
+            {held}
+          </span>
+          {look === 'paused' && <BackgroundDot testId="fold-summary-background-dot" />}
         </span>
-        {look === 'paused' && <BackgroundDot testId="fold-summary-background-dot" />}
-      </span>
-    </span>
+      )}
+    </ChipPresence>
   )
 }

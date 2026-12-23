@@ -86,7 +86,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 - **An exit is decided during render**, not in an effect (`usePresence`), so a layer does not blink before its exit.
 - **A line that changes its words changes in place** (`.cc-setup-swap`); a progress bar is a transition of its width.
 - **A change of state is a short fade, never a jump**, and never holds a press.
-- **A chip that leaves a row of chips gives back its width as it fades, and one that arrives takes it as it fades in** (`.cc-chip-out`, `.cc-chip-in`), so the others slide rather than jump.
+- **A chip that leaves a row of chips gives back its width as it fades, and one that arrives takes it as it fades in** (`ChipPresence`), so the others slide rather than jump.
 - **Only what is alive moves**: `breathe` for work in progress, `cc-spin` for a working button, the gust once when a response finishes.
 - **One continuous attention motion**: the inbox capsule hops (`cc-hop`) while an answer waits on the person, and stops at the end of a hop, never mid-air. It is the only infinite motion that is not work in progress; a second one needs the owner's decision.
 - **Reduced motion**: every animation is off or becomes a short fade; a layer still appears and leaves, without travel.
@@ -117,6 +117,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A row to pick from a list (a past conversation, a branch, a command, a suggestion) | `OptionRow`: one height and corner, a light fill for the pointer and the selected fill for the pick (`selected`) and for the row the keys are on (`active`); `role="option"` in a listbox under a field. A row of the Inbox is `ListRow`, a tree's rows are their own |
 | Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
+| A chip that arrives in or leaves a row | `ChipPresence` |
 | A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |

@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../components/Button.jsx'
+import { ChipPresence } from '../../components/ChipPresence.jsx'
 import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { Pill } from '../../components/Pill.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
-import { usePresence } from '../../components/presence.js'
 import type { ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf, projectMachineOf } from '../../store/names.js'
 import { useStore } from '../../store/store.js'
@@ -44,23 +44,14 @@ export function UsedInLine({ app, usedIn }: { app: ExternalCatalogApp; usedIn: r
 }
 
 function ProjectChip({ label, shown, onRemove, testId }: { label: string; shown: boolean; onRemove: () => void; testId: string }) {
-  const presence = usePresence(shown)
-  const [entering, setEntering] = useState(false)
-  if (!presence.shown) {
-    if (!entering) setEntering(true)
-    return null
-  }
   return (
-    <span
-      className={presence.leaving ? 'cc-chip-out pointer-events-none' : entering ? 'cc-chip-in' : 'contents'}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) setEntering(false)
-      }}
-    >
-      <Pill size="line" onClick={onRemove} aria-label={`Stop using it in ${label}`} data-testid={testId}>
-        {label}
-        <CloseIcon size={10} />
-      </Pill>
-    </span>
+    <ChipPresence shown={shown}>
+      {() => (
+        <Pill size="line" onClick={onRemove} aria-label={`Stop using it in ${label}`} data-testid={testId}>
+          {label}
+          <CloseIcon size={10} />
+        </Pill>
+      )}
+    </ChipPresence>
   )
 }
