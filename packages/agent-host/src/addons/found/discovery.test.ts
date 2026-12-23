@@ -2,6 +2,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps } from '../runtime/runtime.js'
+import { scanProject } from './discovery.js'
 import { MANIFEST_FILE, OLD_MANIFEST_FILE, MAX_ICON_BYTES } from '../rules/manifest.js'
 import { OLD_PROJECT_APPS, PROJECT_APPS, plantApp } from '../runtime/test-helpers.js'
 import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
@@ -67,6 +68,19 @@ describe('discovery', () => {
     plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes', { name: 'Old folder' })
     rt.refresh()
     expect(rt.list().map((a) => [a.appId, a.name, a.dir])).toEqual([['notes', 'New file', inner]])
+  })
+
+  it('keeps the add-on in the old place while its folder in the new place has no manifest', () => {
+    const old = plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    mkdirSync(join(projRoot, ...PROJECT_APPS, 'notes', 'data'), { recursive: true })
+    rt.refresh()
+    expect(rt.list().map((a) => [a.appId, a.dir, a.error])).toEqual([['notes', old, null]])
+  })
+
+  it('watches the add-on folders in the old place and in the new one', () => {
+    plantApp(join(projRoot, ...OLD_PROJECT_APPS), 'notes')
+    plantApp(join(projRoot, ...PROJECT_APPS), 'board')
+    expect(scanProject(projRoot).watch).toEqual(expect.arrayContaining(['.centralu/apps', '.centralu/apps/notes', '.centralu/addons', '.centralu/addons/board']))
   })
 
   it('follows an add-on whose folder moves from the old place to the new one unchanged', () => {

@@ -183,8 +183,10 @@ function rawId(text: string): string | null {
 export function scanProject(root: string): ScanResult {
   const current = scanApps(root, PROJECT_ADDONS_REL, ['', '.centralu'])
   const old = scanApps(root, OLD_PROJECT_ADDONS_REL, ['', '.centralu'])
-  const taken = new Set(current.apps.map((a) => a.folder))
-  const apps = [...current.apps, ...old.apps.filter((a) => !taken.has(a.folder))].sort((a, b) => a.folder.localeCompare(b.folder))
+  const oldManifests = new Set(old.apps.filter((a) => hasManifest(a.dir)).map((a) => a.folder))
+  const kept = current.apps.filter((a) => hasManifest(a.dir) || !oldManifests.has(a.folder))
+  const taken = new Set(kept.map((a) => a.folder))
+  const apps = [...kept, ...old.apps.filter((a) => !taken.has(a.folder))].sort((a, b) => a.folder.localeCompare(b.folder))
   const inner = { apps, watch: [...current.watch, ...old.watch] }
   const rootApp = scanRootApp(root, inner.apps.map((a) => a.folder))
   if (!rootApp) return { apps: inner.apps, watch: [...new Set(['', ...inner.watch])] }
