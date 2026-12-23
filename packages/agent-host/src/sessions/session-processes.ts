@@ -1,39 +1,42 @@
-import type { RunningConfig, SessionCore } from './session-core.js'
+import type { HostTenure, SessionEvents, SessionStarts, TurnContinue } from './port.js'
+import type { SessionAccess } from './session-access.js'
+import type { ExternalConversations } from './external-conversations.js'
+import type { LaunchInputs } from './launch-inputs.js'
+import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
 import type { RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
-import type { LaunchRecordsHost } from './launch-records.js'
-import type { MailSessionsHost } from '../mail/port.js'
 import type { ToolRegistry } from './tool-registry.js'
-import type { SessionEventsHost } from './session-events.js'
-import type { SessionRecordHost } from './session-record.js'
-import type { SessionStarts, SessionStartsHost } from './session-start.js'
 import type { SessionWorktree } from './worktree/index.js'
 import type { SessionContext } from './context/port.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
-  Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
-  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
-  Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
-  Pick<SessionEventsHost, 'notBeingRemoved'> &
-  Pick<MailSessionsHost, 'events'> &
-  { readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'requested'> } &
-  Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ToolRegistry, 'refusal' | 'usable'> & {
-    readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
-    refuseWhileLettingGo: () => void
-    forgetPlanned: (sessionId: string) => void
-  }
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'sessionOf'>
+
+export type SessionProcessesOwn = {
+  readonly access: Pick<SessionAccess, 'notBeingRemoved'>
+  readonly context: Pick<SessionContext, 'modelWindows' | 'selfCompaction'>
+  readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
+  readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
+  readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
+  readonly record: Pick<SessionRecord, 'closeStream'>
+  readonly restartPolicy: Pick<RestartPolicy, 'backgroundKnown' | 'clearBackgroundHold' | 'deferredRestarts' | 'definitionsRestartAfterTurn' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
+  readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
+  readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
+  readonly toolRegistry: Pick<ToolRegistry, 'refusal' | 'usable'>
+  readonly turnContinue: Pick<TurnContinue, 'forget'>
+  readonly worktree: Pick<SessionWorktree, 'worktrees'>
+}
 
 export class SessionProcesses {
   constructor(
     private readonly host: SessionProcessesHost,
+    private readonly own: () => SessionProcessesOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
@@ -49,29 +52,29 @@ export class SessionProcesses {
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
     const going = this.processesClosing.get(sessionId)
     if (going) await going
-    this.host.refuseWhileLettingGo()
+    this.own().tenure.refuseWhileLettingGo()
     const inflight = this.resuming.get(sessionId)
     if (inflight) return inflight
-    const p = this.host.starts.doResumeSession(sessionId).finally(() => {
+    const p = this.own().starts.doResumeSession(sessionId).finally(() => {
       this.resuming.delete(sessionId)
-      if (!this.host.handles.has(sessionId)) this.host.restartPolicy.trustRestartNotice.delete(sessionId)
+      if (!this.host.handles.has(sessionId)) this.own().restartPolicy.trustRestartNotice.delete(sessionId)
     })
     this.resuming.set(sessionId, p)
     return p
   }
 
   changing(): Promise<unknown>[] {
-    return [...this.processesClosing.values(), ...this.resuming.values(), ...this.host.starts.creating]
+    return [...this.processesClosing.values(), ...this.resuming.values(), ...this.own().starts.creating]
   }
 
   noticeTrustRestart(sessionId: string): void {
-    if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
+    if (!this.own().restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
     if (!m) return
     const text = this.modules().projects.registry.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
       : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
-    this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
+    this.own().events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
   }
 
   async untilWakeWithdrawn(sessionId: string, why: WakeRefused): Promise<void> {
@@ -88,7 +91,7 @@ export class SessionProcesses {
   handleSink(): { sink: EventSink; own: (h: SessionHandle) => void } {
     let handle: SessionHandle | null = null
     return {
-      sink: (e) => this.host.events.onEvent(e, handle),
+      sink: (e) => this.own().events.onEvent(e, handle),
       own: (h) => {
         handle = h
       },
@@ -96,16 +99,16 @@ export class SessionProcesses {
   }
 
   toolRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
-    return this.host.refusal(tool, sessionDemands(this.host.settingFilesFor(m)))
+    return this.own().toolRegistry.refusal(tool, sessionDemands(this.own().launchInputs.settingFilesFor(m)))
   }
 
   startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
-    return this.host.starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
+    return this.own().starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
   }
 
   async switchTool(sessionId: string, tool: ToolName): Promise<SessionInfo> {
-    this.host.notBeingRemoved(sessionId)
-    this.host.refuseWhileLettingGo()
+    this.own().access.notBeingRemoved(sessionId)
+    this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
     if (m.tool === tool) return { ...m, live: this.host.handles.has(sessionId) }
 
@@ -114,7 +117,7 @@ export class SessionProcesses {
     const refused = this.startRefusal(m, tool)
     if (refused) throw unfitError(refused)
 
-    const d = await this.host.usable(adapter)
+    const d = await this.own().toolRegistry.usable(adapter)
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
@@ -131,30 +134,31 @@ export class SessionProcesses {
       stillHere()
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
-      this.host.record.closeStream(sessionId)
+      this.own().record.closeStream(sessionId)
       this.endTurnWithProcess(sessionId)
     }
 
     const interrupted = !!m.interruption
-    this.host.starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption: null })
-    this.host.forgetPlanned(sessionId)
+    this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption: null })
+    this.own().turnContinue.forget(sessionId)
+    this.own().context.selfCompaction.forget(sessionId)
     if (interrupted) this.host.emit({ type: 'interruption', sessionId, interruption: null })
-    this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
+    this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }
   }
 
   sessionIdle(sessionId: string): SessionIdle {
-    if (this.host.worktrees.worktreeCleanupBlocks(sessionId)) return { idle: false, reason: 'turn' }
+    if (this.own().worktree.worktrees.worktreeCleanupBlocks(sessionId)) return { idle: false, reason: 'turn' }
     const m = this.host.sessionOf(sessionId)
     return sessionIdle(m, {
       running: this.host.handles.has(sessionId),
-      reportsBackground: !!this.host.adapters.get(m.tool)?.capabilities.backgroundTasks && this.host.restartPolicy.backgroundKnown(sessionId),
+      reportsBackground: !!this.host.adapters.get(m.tool)?.capabilities.backgroundTasks && this.own().restartPolicy.backgroundKnown(sessionId),
     })
   }
 
   inputQueued(sessionId: string): boolean {
-    return (this.host.handles.get(sessionId)?.queuedInputs?.() ?? 0) > 0 || this.host.selfCompaction.requested(sessionId)
+    return (this.host.handles.get(sessionId)?.queuedInputs?.() ?? 0) > 0 || this.own().context.selfCompaction.requested(sessionId)
   }
 
   waitsOn(sessionId: string): string[] {
@@ -163,19 +167,19 @@ export class SessionProcesses {
 
   async sleepSession(sessionId: string): Promise<boolean> {
     const h = this.host.handles.get(sessionId)
-    if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
+    if (!h || this.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
-    this.host.modelWindows.forget(sessionId)
+    this.own().context.modelWindows.forget(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
     await this.closing(sessionId, h.dispose().catch(() => {}).then(() => this.processEnded(sessionId)))
     return true
   }
 
   private processEnded(sessionId: string): void {
-    this.host.externals.stampExternalSynced(sessionId)
-    this.host.record.closeStream(sessionId)
+    this.own().externals.stampExternalSynced(sessionId)
+    this.own().record.closeStream(sessionId)
     this.endTurnWithProcess(sessionId)
   }
 
@@ -190,29 +194,29 @@ export class SessionProcesses {
 
   private beginRestart(sessionId: string, cause: RebuildCause | undefined): void {
     if (cause) {
-      this.host.restartPolicy.restartReasons.set(sessionId, cause)
+      this.own().restartPolicy.restartReasons.set(sessionId, cause)
       if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
     }
-    this.host.restartPolicy.restartAfterTurn.delete(sessionId)
-    this.host.restartPolicy.definitionsRestartAfterTurn.delete(sessionId)
-    this.host.restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
+    this.own().restartPolicy.restartAfterTurn.delete(sessionId)
+    this.own().restartPolicy.definitionsRestartAfterTurn.delete(sessionId)
+    this.own().restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
     this.noticeTrustRestart(sessionId)
-    this.host.restartPolicy.clearBackgroundHold(sessionId)
+    this.own().restartPolicy.clearBackgroundHold(sessionId)
   }
 
   async restartSession(
     sessionId: string,
     cause?: RebuildCause,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
-    this.host.notBeingRemoved(sessionId)
-    this.host.refuseWhileLettingGo()
+    this.own().access.notBeingRemoved(sessionId)
+    this.own().tenure.refuseWhileLettingGo()
     let closed = false
     const close = async () => {
       this.beginRestart(sessionId, cause)
       const h = this.host.handles.get(sessionId)
       if (!h) return
       closed = true
-      await this.host.restartPolicy.disposeForRestart(sessionId, h, cause)
+      await this.own().restartPolicy.disposeForRestart(sessionId, h, cause)
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       this.processEnded(sessionId)
@@ -234,6 +238,6 @@ export class SessionProcesses {
 
   endTurnWithProcess(sessionId: string): void {
     const m = this.host.meta.get(sessionId)
-    if (m && inTurn(m.state)) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
+    if (m && inTurn(m.state)) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
   }
 }

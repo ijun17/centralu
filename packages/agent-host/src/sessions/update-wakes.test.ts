@@ -7,10 +7,12 @@ import { memoryUpdateFolder, recordUpdateCut, updateNote, type UpdateResumeFolde
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
+import { TurnContinue, type TurnContinueOwn, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionTable } from './session-core.js'
+import { modulesOver } from './other-modules.test-helpers.js'
+import { DELIVERY_STEPS } from '../mail/mail.test-helpers.js'
 
 class Handle implements SessionHandle {
   externalId: string | null
@@ -123,17 +125,19 @@ function engine(n: number) {
   const meta = new Map<string, SessionInfo>()
   const sent: string[] = []
   const steps: string[] = []
-  const engine = new TurnContinue({
-    updates: { updateNote },
-    texts: SESSION_TEXTS, meta, writeSession: new SessionTable().writeSession, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
-    note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
-    deliverMail: async (id, _input, o) => {
-      sent.push(id)
-      o?.atRest()
+  const core = { adapters: new Map(), emit: () => {}, isLive: () => true, meta, sessionTexts: SESSION_TEXTS, store: {} as Store, writeSession: new SessionTable().writeSession }
+  const own: TurnContinueOwn = {
+    context: { selfCompaction: { compactTurn: () => false } as unknown as TurnContinueOwn['context']['selfCompaction'] },
+    events: {
+      onEvent: () => {},
+      deliverMail: async (id, _input, o) => {
+        sent.push(id)
+        o?.atRest()
+      },
     },
-    leavingForUpdate: () => false,
-    notAtRest: () => false,
-  })
+    tenure: { disposing: false, leavingForUpdate: () => false, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`) },
+  }
+  const engine = new TurnContinue(core, () => own, modulesOver({ mail: DELIVERY_STEPS, updates: { updateNote } }))
   const ids = Array.from({ length: n }, (_, i) => `s${i}`)
   for (const id of ids) meta.set(id, { id, state: 'idle' } as SessionInfo)
   engine.wakeAfterUpdate(ids.map((sessionId) => ({ sessionId, turn: false, stopped: null })))

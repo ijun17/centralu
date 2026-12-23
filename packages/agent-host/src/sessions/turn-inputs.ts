@@ -1,4 +1,5 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionEvents, TurnContinue } from './port.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
 import { alwaysAllowKey } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -6,18 +7,20 @@ import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { SessionCards } from './cards/index.js'
-import type { MailSessionsHost } from '../mail/port.js'
-import type { SessionEventsHost } from './session-events.js'
 
-export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> &
-  Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &
-  Pick<MailSessionsHost, 'events'> & {
-    readonly hostCards: Pick<SessionCards['hostCards'], 'answerHostAsk' | 'answeredApprovals'>
-    readonly approvalRules: Pick<SessionCards['approvalRules'], 'rememberAlways'>
-  }
+export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'requireHandle'>
+
+export type TurnInputsOwn = {
+  readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
+  readonly events: Pick<SessionEvents, 'deliver' | 'onEvent'>
+  readonly turnContinue: Pick<TurnContinue, 'cancel' | 'stopContinue'>
+}
 
 export class TurnInputs {
-  constructor(private readonly host: TurnInputsHost) {}
+  constructor(
+    private readonly host: TurnInputsHost,
+    private readonly own: () => TurnInputsOwn,
+  ) {}
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
   async send(
@@ -28,11 +31,11 @@ export class TurnInputs {
     fromPerson = false,
     fromScript?: { credential: string },
   ): Promise<void> {
-    await this.host.events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
+    await this.own().events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
   }
 
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {
-    return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, place)
+    return this.own().events.deliver(sessionId, text, undefined, undefined, false, app, place)
   }
 
   respondApproval(
@@ -44,16 +47,16 @@ export class TurnInputs {
   ): void {
     const m = this.host.meta.get(sessionId)
 
-    if (this.host.hostCards.answerHostAsk(sessionId, requestId, decision)) return
+    if (this.own().cards.hostCards.answerHostAsk(sessionId, requestId, decision)) return
 
     const pending = m?.pendingApproval
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
     const landed = this.host.requireHandle(sessionId).respondApproval(requestId, decision, scope, remembered)
 
-    if (!landed && this.host.hostCards.answeredApprovals.get(requestId) === sessionId) return
+    if (!landed && this.own().cards.hostCards.answeredApprovals.get(requestId) === sessionId) return
     if (landed) {
-      const answered = this.host.hostCards.answeredApprovals
+      const answered = this.own().cards.hostCards.answeredApprovals
       answered.set(requestId, sessionId)
       const oldest = answered.keys().next()
       if (answered.size > 256 && !oldest.done) answered.delete(oldest.value)
@@ -64,7 +67,7 @@ export class TurnInputs {
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
 
-    if (decision === 'always' && m && remembered) this.host.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
+    if (decision === 'always' && m && remembered) this.own().cards.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
   }
 
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
@@ -77,14 +80,14 @@ export class TurnInputs {
   }
 
   interrupt(sessionId: string): void {
-    const hadWait = this.host.turnContinue.stopContinue(sessionId)
-    const took = this.host.turnContinue.cancel(sessionId)
+    const hadWait = this.own().turnContinue.stopContinue(sessionId)
+    const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
     const m = this.host.meta.get(sessionId)
     if (!waiting && !inTurn(m?.state ?? 'idle') && (hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
-    if (waiting) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
+    if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     else handle?.interrupt()
   }
 

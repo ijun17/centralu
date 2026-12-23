@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DELIVERY_STEPS, MailNotAtRest } from '../mail/mail.test-helpers.js'
-import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import { SessionEvents, type SessionEventsHost, type SessionEventsOwn } from './session-events.js'
 import { modulesOver } from './other-modules.test-helpers.js'
 
 function world() {
@@ -12,23 +12,26 @@ function world() {
   const resumed = new Promise<void>((r) => (finishResume = r))
   const handles = new Map<string, { send(text: string): void }>()
   const host = {
-    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
-    openSession: () => {},
-    resuming: new Set<string>(),
-    processesClosing: new Set<string>(),
     handles,
-    resumeSession: async (id: string) => {
-      await resumed
-      handles.set(id, { send: (text: string) => void sent.push(text) })
-      return { resumed: true }
-    },
-    notBeingRemoved: () => {},
     requireHandle: (id: string) => handles.get(id),
-    record: { closeStream: () => {} },
-    cardRests: { turnAsked: () => {} },
-    apps: { rootAppsNotice: () => null },
   }
-  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, modulesOver({ mail: DELIVERY_STEPS }))
+  const own = () => ({
+    access: { openSession: () => {}, notBeingRemoved: () => {} },
+    apps: { rootAppsNotice: () => null },
+    cards: { cardRests: { turnAsked: () => {} } },
+    processes: {
+      resuming: new Set<string>(),
+      processesClosing: new Set<string>(),
+      resumeSession: async (id: string) => {
+        await resumed
+        handles.set(id, { send: (text: string) => void sent.push(text) })
+        return { resumed: true }
+      },
+    },
+    record: { closeStream: () => {} },
+    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
+  })
+  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, own as unknown as () => SessionEventsOwn, modulesOver({ mail: DELIVERY_STEPS }))
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })
   const gate = { leaving: () => leaving, atRest: () => atRest }
   return { sessionEvents, sent, events, leave: () => (leaving = true), personTypes: () => (atRest = false), gate, finishResume, handles }

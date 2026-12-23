@@ -36,13 +36,13 @@ async function world() {
   }
   const discardOnceEnded = (process: () => FakeHandle | null) => {
     const worktree = { path: root, branch: 'cc/new' } as never
-    vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockResolvedValue({ worktree, setupProblems: [], base: { note: '' } as never, branchWasThere: false })
-    return vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockImplementation(async () => {
+    vi.spyOn(w.mgr.worktree.worktrees, 'createWorktree').mockResolvedValue({ worktree, setupProblems: [], base: { note: '' } as never, branchWasThere: false })
+    return vi.spyOn(w.mgr.worktree.worktrees, 'discardNewWorktree').mockImplementation(async () => {
       expect(process()?.disposed).toBe(true)
       return []
     })
   }
-  const forgotten = vi.spyOn(w.mgr.parts.modelWindows, 'forget')
+  const forgotten = vi.spyOn(w.mgr.context.modelWindows, 'forget')
   const nothingOf = (stored: string[] = []) => {
     expect(w.mgr.table.listSessions()).toEqual([])
     expect([...w.mgr.table.starting.keys(), ...w.mgr.table.handles.keys(), ...w.mgr.processes.running.keys()]).toEqual([])
@@ -124,10 +124,10 @@ describe('a new session that does not come up leaves nothing', () => {
 
   it('when the host ends before its process starts, none starts, and its worktree goes first', async () => {
     const w = await world()
-    const discarded = vi.spyOn(w.mgr.parts.worktrees, 'discardNewWorktree').mockResolvedValue([])
+    const discarded = vi.spyOn(w.mgr.worktree.worktrees, 'discardNewWorktree').mockResolvedValue([])
     const process = vi.spyOn(w.adapter, 'createSession')
     let made = () => {}
-    const making = vi.spyOn(w.mgr.parts.worktrees, 'createWorktree').mockImplementation(async () => {
+    const making = vi.spyOn(w.mgr.worktree.worktrees, 'createWorktree').mockImplementation(async () => {
       await new Promise<void>((r) => (made = r))
       return { worktree: { path: root, branch: 'cc/new' }, setupProblems: [], base: { note: '' } as never, branchWasThere: false }
     })
@@ -144,7 +144,7 @@ describe('a new session that does not come up leaves nothing', () => {
 
   it('when the check of its tool throws', async () => {
     const w = await world()
-    vi.spyOn(w.mgr.parts, 'readyToStart').mockRejectedValueOnce(new Error('the version could not be read'))
+    vi.spyOn(w.mgr.toolRegistry, 'readyToStart').mockRejectedValueOnce(new Error('the version could not be read'))
     await expect(w.start()).rejects.toThrow('Could not start claude session: the version could not be read')
     w.nothingOf()
   })
@@ -174,7 +174,7 @@ describe('a session that does not wake is asleep as before', () => {
       w.mgr.processes.leaving.set(id, { why: 'deleted' })
       return {}
     })
-    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: w.mgr.parts.sessionTexts.wakeRefused({ why: 'deleted' }) })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: w.mgr.sessionTexts.wakeRefused({ why: 'deleted' }) })
     expect(w.adapter.last!.disposed).toBe(true)
     expect(w.live(id)).toEqual([false, false])
     expect(w.forgotten).toHaveBeenCalledWith(id)
@@ -185,7 +185,7 @@ describe('a session that does not wake is asleep as before', () => {
     const w = await world()
     const id = await w.asleep()
     const close = w.appLink()
-    vi.spyOn(w.mgr.parts.tools, 'calls').mockImplementationOnce(() => {
+    vi.spyOn(w.mgr.tools, 'calls').mockImplementationOnce(() => {
       throw new Error('no tools')
     })
     expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'no tools' })
@@ -266,7 +266,7 @@ describe('a session comes up only while its project is trusted', () => {
   })
 
   it.each([
-    ['before', (w: World) => void vi.spyOn(w.mgr.parts, 'readyToStart').mockImplementationOnce(async () => w.trust(false)), 0],
+    ['before', (w: World) => void vi.spyOn(w.mgr.toolRegistry, 'readyToStart').mockImplementationOnce(async () => w.trust(false)), 0],
     ['once', (w: World) => w.trustAsItStarts(false), 1],
   ])('one restarted has no process when trust is removed %s the new one is up, and the reason is said once', async (_, change, started) => {
     const w = await world()
@@ -332,7 +332,7 @@ describe('a session comes up only while its project is trusted', () => {
     w.trustAsItStarts(false, true)
     expect(await w.wake(id)).toMatchObject({ resumed: true })
     expect([w.adapter.last!.disposed, ...w.live(id)]).toEqual([false, true, true])
-    expect(w.mgr.parts.restartPolicy.rightsChanged(id)).toBe(false)
+    expect(w.mgr.restartPolicy.rightsChanged(id)).toBe(false)
     expect(said(w)).toEqual([])
   })
 })

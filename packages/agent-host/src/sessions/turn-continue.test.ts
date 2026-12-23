@@ -176,7 +176,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('the note is sent only while the retry stands, even when a restart is waited out between the time and the tool', async () => {
     const hold = async (id: string, a: Awaited<ReturnType<typeof working>>['a']) => {
       let release!: () => void
-      const { deferredRestarts } = a.mgr.parts.restartPolicy
+      const { deferredRestarts } = a.mgr.restartPolicy
       deferredRestarts.set(id, new Promise<void>((r) => (release = r)).finally(() => deferredRestarts.delete(id)))
       await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
       return release

@@ -1,12 +1,16 @@
 import { durationText } from '../timing.js'
-import { errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
-import type { HostUpdates, Stopped } from '../updates/port.js'
+import { autoContinueOf, errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import type { HostTenure, SessionEvents } from './port.js'
+import type { Stopped } from '../updates/port.js'
+import { apiAnswers } from './api-answers.js'
+import type { SessionContext } from './context/index.js'
+import type { SessionsModules } from './other-modules.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
-import type { SessionCore } from './session-core.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 
 export const DELAYS_MS = [30_000, 120_000, 300_000, 600_000] as const
 
@@ -44,22 +48,12 @@ const UNREACHABLE_WORDS = "Centralu could not reach this tool's API for hours, s
 
 type Probe = { step: number; next: number; out: boolean; failed: number }
 
-export type TurnContinueHost = {
-  readonly updates: Pick<HostUpdates, 'updateNote'>
-  readonly texts: Pick<SessionTexts, 'retryEnded'>
-  meta: SessionCore['meta']
-  writeSession: SessionCore['writeSession']
-  leaving(): boolean
-  compactTurn(sessionId: string): boolean
-  running(sessionId: string): boolean
-  settings(): Record<StopCause, boolean>
-  reachable(tool: ToolName): Promise<boolean>
-  deliverMail(sessionId: string, input: { text: string; quiet: boolean; line: string; label: string; skipLine(): boolean }, gate: { leaving(): boolean; atRest(): boolean }): Promise<void>
-  leavingForUpdate(): boolean
-  notAtRest(err: unknown): boolean
-  note(e: NormalizedEvent): void
-  changed(m: SessionInfo): void
-  updateStep(cut: UpdateCut, step: UpdateStep, err?: unknown): void
+export type TurnContinueHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store' | 'writeSession'> & Pick<SessionTable, 'isLive'> & { readonly sessionTexts: Pick<SessionTexts, 'retryEnded'> }
+
+export type TurnContinueOwn = {
+  readonly context: Pick<SessionContext, 'selfCompaction'>
+  readonly events: Pick<SessionEvents, 'deliverMail' | 'onEvent'>
+  readonly tenure: Pick<HostTenure, 'disposing' | 'leavingForUpdate' | 'updateStep'>
 }
 
 type RetrySend = { live(): boolean; handed(): void }
@@ -90,13 +84,26 @@ export class TurnContinue {
   private ticker: ReturnType<typeof setInterval> | null = null
   private lastTick = 0
 
-  constructor(private readonly host: TurnContinueHost) {}
+  constructor(
+    private readonly host: TurnContinueHost,
+    private readonly own: () => TurnContinueOwn,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'updates'>,
+  ) {}
+
+  private settings(): Record<StopCause, boolean> {
+    return autoContinueOf(this.modules().preferences.store.uiPreferences())
+  }
+
+  private async reachable(tool: ToolName): Promise<boolean> {
+    const url = await this.host.adapters.get(tool)?.apiUrl?.()
+    return url ? apiAnswers(url) : true
+  }
 
   private send(id: string, note: ContinueNote, gate: RetrySend): Promise<void> {
-    const skipLine = () => !note.line || (note.cause === 'update' && this.host.leavingForUpdate())
-    return this.host
-      .deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
-        leaving: () => this.host.leaving(),
+    const skipLine = () => !note.line || (note.cause === 'update' && this.own().tenure.leavingForUpdate())
+    return this.own()
+      .events.deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
+        leaving: () => this.own().tenure.disposing,
         atRest: () => {
           const stands = gate.live() && (note.cause === 'update' || inTurn(this.host.meta.get(id)?.state ?? 'idle') === (note.cause === 'overloaded'))
           if (stands) gate.handed()
@@ -104,7 +111,7 @@ export class TurnContinue {
         },
       })
       .catch((err: unknown) => {
-        if (!this.host.notAtRest(err)) throw err
+        if (!(err instanceof this.modules().mail.MailNotAtRest)) throw err
       })
   }
 
@@ -113,12 +120,12 @@ export class TurnContinue {
     const reason = retryReason(e.error.data)
     if (!id || !reason) return e
     const m = this.host.meta.get(id)
-    if (!m || !inTurn(m.state) || this.host.leaving() || this.host.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
+    if (!m || !inTurn(m.state) || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
     const tries = this.heldTries.get(id) ?? 0
     if (tries >= DELAYS_MS.length) {
       this.heldTries.delete(id)
       this.held.delete(id)
-      return { ...e, error: { ...e.error, message: `${e.error.message}\n${this.host.texts.retryEnded({ how: 'spent', tries, reason })}` } }
+      return { ...e, error: { ...e.error, message: `${e.error.message}\n${this.host.sessionTexts.retryEnded({ how: 'spent', tries, reason })}` } }
     }
     const wait = DELAYS_MS[tries] ?? 0
     this.heldTries.set(id, tries + 1)
@@ -141,7 +148,7 @@ export class TurnContinue {
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
     if (!endedTurn || (i?.reason !== 'network' && i?.reason !== 'limit')) return
     const cause = i.reason
-    if (!this.host.settings()[cause] || (e.type === 'limit_reached' ? e.credits : m.limit?.credits) || this.host.leaving() || this.host.compactTurn(m.id)) return
+    if (!this.settings()[cause] || (e.type === 'limit_reached' ? e.credits : m.limit?.credits) || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(m.id)) return
     const run = this.stopTries.get(m.id)
     const tries = run?.cause === cause ? run.n : 0
     if (tries >= MAX_TRIES[cause]) {
@@ -224,7 +231,7 @@ export class TurnContinue {
 
   lost(sessionId: string, message: string): void {
     if (!inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) return
-    this.host.note(failure(sessionId, `${message}\n${this.host.texts.retryEnded({ how: 'preempted' })}`))
+    this.own().events.onEvent(failure(sessionId, `${message}\n${this.host.sessionTexts.retryEnded({ how: 'preempted' })}`))
   }
 
   stopContinue(sessionId: string): boolean {
@@ -246,7 +253,7 @@ export class TurnContinue {
   }
 
   settingsChanged(): void {
-    const on = this.host.settings()
+    const on = this.settings()
     for (const [id, w] of [...this.stops]) if (!on[w.cause] && w.phase !== 'sending') this.stopContinue(id)
   }
 
@@ -261,7 +268,7 @@ export class TurnContinue {
     for (const [id, w] of [...this.held]) {
       this.cancelHeld(id)
       if (w.phase === 'handed') continue
-      this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'restarted' })}`))
+      this.own().events.onEvent(failure(id, `${w.message}\n${this.host.sessionTexts.retryEnded({ how: 'restarted' })}`))
     }
     this.stops.clear()
     for (const w of this.updates.values()) if (w.slot) clearTimeout(w.slot)
@@ -285,7 +292,8 @@ export class TurnContinue {
     if (m && i?.autoContinue) {
       const { autoContinue: _, ...stop } = i
       this.host.writeSession(m, { interruption: stop })
-      this.host.changed(m)
+      this.host.store.sessions.upsertSession(m)
+      this.host.emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
     }
     if (!this.stops.size) this.idle()
     return had
@@ -325,7 +333,7 @@ export class TurnContinue {
 
   private async probe(tool: ToolName, p: Probe): Promise<void> {
     p.out = true
-    const up = await this.host.reachable(tool)
+    const up = await this.reachable(tool)
     p.out = false
     if (this.probes.get(tool) !== p) return
     if (up) return this.release(tool, 'network')
@@ -339,7 +347,7 @@ export class TurnContinue {
     for (const [id, w] of [...this.stops]) {
       if (w.tool !== tool || w.cause !== 'network' || w.phase !== 'waiting') continue
       this.stopContinue(id)
-      this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: UNREACHABLE_WORDS })
+      this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: UNREACHABLE_WORDS })
     }
   }
 
@@ -359,14 +367,14 @@ export class TurnContinue {
   }
 
   private async fireStop(id: string, w: StopWait): Promise<void> {
-    if (this.stops.get(id) !== w || this.host.leaving()) return
+    if (this.stops.get(id) !== w || this.own().tenure.disposing) return
     w.phase = 'sending'
     const run = this.stopTries.get(id)
     const n = (run?.cause === w.cause ? run.n : 0) + 1
     this.stopTries.set(id, { cause: w.cause, n })
     let handed = false
     const standing = () => this.stops.get(id) === w
-    const live = () => standing() && this.host.settings()[w.cause]
+    const live = () => standing() && this.settings()[w.cause]
     try {
       await this.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
         live,
@@ -379,12 +387,12 @@ export class TurnContinue {
       const words = `Centralu could not continue this turn: ${errorMessage(err)}`
       if (handed) {
         this.stopTries.delete(id)
-        this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
+        this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
         return
       }
       if (!standing()) return
       this.stopContinue(id)
-      this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
+      this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
       return
     }
     if (standing()) this.stopContinue(id)
@@ -400,7 +408,7 @@ export class TurnContinue {
   }
 
   private pump(): void {
-    if (this.host.leaving()) return
+    if (this.own().tenure.disposing) return
     for (const [id, w] of [...this.updates]) {
       if (w.phase !== 'queued' || this.updates.get(id) !== w) continue
       if ([...this.updates.values()].filter((x) => x.phase !== 'queued').length >= UPDATE_WAKES_AT_ONCE) return
@@ -416,14 +424,14 @@ export class TurnContinue {
   }
 
   private async fireUpdate(id: string, w: UpdateWait): Promise<void> {
-    if (this.host.leaving()) return
+    if (this.own().tenure.disposing) return
     const m = this.host.meta.get(id)
     if (!m || (w.turn && !inTurn(m.state))) return this.endUpdate(id, w, 'dropped')
     w.phase = 'sending'
-    this.host.updateStep(w, 'going')
+    this.own().tenure.updateStep(w, 'going')
     const live = () => this.updates.get(id) === w && (!w.turn || inTurn(this.host.meta.get(id)?.state ?? 'idle'))
     let handed = false
-    const note = { cause: 'update' as const, text: this.host.updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
+    const note = { cause: 'update' as const, text: this.modules().updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
     try {
       await this.send(id, note, {
         live,
@@ -435,11 +443,11 @@ export class TurnContinue {
         },
       })
     } catch (err) {
-      if (this.host.leaving()) return this.host.updateStep(w, 'left')
+      if (this.own().tenure.disposing) return this.own().tenure.updateStep(w, 'left')
       if (!w.settled) this.endUpdate(id, w, this.host.meta.get(id) === m ? 'failed' : 'dropped', err)
       return
     }
-    if (this.host.leaving()) return
+    if (this.own().tenure.disposing) return
     if (handed) this.settle(w, 'sent')
     else if (!w.settled) this.endUpdate(id, w, 'dropped')
   }
@@ -447,7 +455,7 @@ export class TurnContinue {
   private settle(w: UpdateWait, step: UpdateStep, err?: unknown): void {
     if (w.settled) return
     w.settled = true
-    this.host.updateStep(w, step, err)
+    this.own().tenure.updateStep(w, step, err)
   }
 
   private async fireHeld(id: string, w: Held): Promise<void> {
@@ -455,12 +463,12 @@ export class TurnContinue {
     w.phase = 'sending'
     const live = () => this.held.get(id) === w
     try {
-      if (!this.host.running(id)) throw new Error('the session has no process left to continue it in')
+      if (!this.host.isLive(id)) throw new Error('the session has no process left to continue it in')
       await this.send(id, { cause: 'overloaded', ...CONTINUE_NOTES.overloaded }, { live, handed: () => { w.phase = 'handed' } })
     } catch (err) {
       if (!live()) return
       this.cancelHeld(id)
-      this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'failed', error: errorMessage(err) })}`))
+      this.own().events.onEvent(failure(id, `${w.message}\n${this.host.sessionTexts.retryEnded({ how: 'failed', error: errorMessage(err) })}`))
       return
     }
     if (live()) this.held.delete(id)

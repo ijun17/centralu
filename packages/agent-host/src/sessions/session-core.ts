@@ -2,9 +2,27 @@ import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type Se
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { isAssistantRow } from './session-facts.js'
 import type { Store } from '../dev-services/store.js'
+import type { LinkedSessions } from '../kernel/linked-sessions.js'
+import type { SystemEnd } from '../lifecycle/system-end.js'
+import type { UpdateResumeFolder } from '../updates/port.js'
 import { sessionNotFound } from '../kernel/rpc-error.js'
 
 export type RunningConfig = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
+
+export type InstalledVersions = { installedNow(tool: ToolName): string | null; readyToStart(tool: ToolName): Promise<void> }
+
+export type KeeperOpts = {
+  worktreeRoot?: string
+  updateResume?: UpdateResumeFolder
+  systemEnd?: SystemEnd | null
+}
+
+export type HostValues = {
+  readonly endpoint: ((sessionId: string) => { url: string; token: string; credential?: string } | null) | undefined
+  readonly keeperOpts: KeeperOpts
+  readonly versions: { peek(): InstalledVersions | undefined }
+  linkedReader: () => LinkedSessions | null
+}
 
 export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[] }
 
@@ -48,28 +66,25 @@ export class SessionTable {
     for (const [id, m] of sorted) this.rows.set(id, m)
   }
 
-  listSessions(): SessionInfo[] {
-    return [...this.rows.values()].map((s) => {
+  readonly listSessions = (): SessionInfo[] =>
+    [...this.rows.values()].map((s) => {
       const live = this.handles.has(s.id)
       return { ...s, live, agentVersion: live ? (s.agentVersion ?? null) : null }
     })
-  }
 
   sessionInfo(sessionId: string): Readonly<SessionInfo> | undefined {
     return this.rows.get(sessionId)
   }
 
-  isLive(sessionId: string): boolean {
-    return this.live.has(sessionId)
-  }
+  readonly isLive = (sessionId: string): boolean => this.live.has(sessionId)
 
-  sessionOf(sessionId: string): Readonly<SessionInfo> {
+  readonly sessionOf = (sessionId: string): Readonly<SessionInfo> => {
     const m = this.rows.get(sessionId)
     if (!m) throw sessionNotFound(sessionId)
     return m
   }
 
-  requireHandle(sessionId: string): SessionHandle {
+  readonly requireHandle = (sessionId: string): SessionHandle => {
     const h = this.live.get(sessionId)
     if (!h) throw sessionNotFound(sessionId)
     return h

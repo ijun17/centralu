@@ -87,7 +87,7 @@ let remote: { isRepo: boolean; origin: string | null }
 function agents(): RemoteAgents {
   const host = {
     store,
-    linkedReader: machine.reader(),
+    linkedReader: () => machine.reader(),
     meta,
     startTexts: START_TEXTS,
     remoteTexts: REMOTE_START_TEXTS,
@@ -152,7 +152,7 @@ describe("a start in a linked machine's project", () => {
     ['an auto caller on a machine that does not', 'auto', 'ask', REMOTE_START_TEXTS.autoNote('Box', { auto: false, withheld: 'machine_off' })],
   ] as const)('starts for %s with no card, the child under what the machine gave, and says which', async (_what, preset, there, note) => {
     const reader = machine.reader()
-    more = { linkedReader: { ...reader, createSession: async () => ({ ok: true, sessionId: CHILD, name: 'Child', preset: there }) } }
+    more = { linkedReader: () => ({ ...reader, createSession: async () => ({ ok: true, sessionId: CHILD, name: 'Child', preset: there }) }) }
     meta.set('h1', { ...caller, permissionPreset: preset })
     const r = await agents().start('h1', { task: 'TASK-TEXT', machine: 'Box' }, ownPlace())
     expect(r).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
@@ -163,7 +163,7 @@ describe("a start in a linked machine's project", () => {
 
   it('archives unstarted a child above a caller whose preset fell meanwhile', async () => {
     const reader = machine.reader()
-    more = { linkedReader: { ...reader, createSession: async () => (meta.set('h1', { ...caller, permissionPreset: 'ask' }), { ok: true, sessionId: CHILD, name: 'Child', preset: 'auto' }) } }
+    more = { linkedReader: () => ({ ...reader, createSession: async () => (meta.set('h1', { ...caller, permissionPreset: 'ask' }), { ok: true, sessionId: CHILD, name: 'Child', preset: 'auto' }) }) }
     meta.set('h1', { ...caller, permissionPreset: 'auto' })
     expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.madeAbove({ machine: 'Box', name: 'Child', now: 'ask', preset: 'auto' }) })
     expect(machine.deleted).toEqual([CHILD])
@@ -173,7 +173,7 @@ describe("a start in a linked machine's project", () => {
   it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
     const seen: unknown[] = []
     const reader = machine.reader()
-    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    more = { linkedReader: () => ({ ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) }) }
     const ra = agents()
     meta.set('h1', { ...caller, permissionPreset: 'auto' })
     await made(ra)
@@ -203,7 +203,7 @@ describe("a start in a linked machine's project", () => {
 describe('a place a start makes on a machine', () => {
   it("asks the machine for a new place of the caller's project, then makes the child in it with no worktree of its own", async () => {
     const seen: unknown[] = []
-    more = { linkedReader: { ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    more = { linkedReader: () => ({ ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) }) }
     const ra = agents()
     const r = await start(ra)
     expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])

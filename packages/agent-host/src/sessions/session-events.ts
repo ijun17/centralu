@@ -1,12 +1,17 @@
-import type { RunningConfig, SessionCore } from './session-core.js'
+import type { SessionProcesses, TurnContinue, TurnInputs } from './port.js'
+import type { SessionAccess } from './session-access.js'
+import type { SessionAppWiring } from './session-app-wiring.js'
+import type { LaunchRecords } from './launch-records.js'
+import type { ToolQueries } from './tool-queries.js'
+import type { AgentTools } from './ports.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/index.js'
 import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/index.js'
-import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName, TurnBy, TurnWho } from '@cc/protocol'
+import type { Attachment, Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import type { TurnWait } from './turn-wait.js'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, type LiveStateFields } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
@@ -21,43 +26,30 @@ import { stopOf } from './interruptions.js'
 import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { truncate } from './external-conversations.js'
 import type { InterruptionWatch } from './interruption-watch.js'
-import type { TurnContinue } from './turn-continue.js'
-import type { SessionRecordHost } from './session-record.js'
-import type { SessionStartsHost } from './session-start.js'
-import type { WorktreeHost } from './worktree/index.js'
 import type { SessionContext } from './context/index.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> &
-  {
-    readonly running: Map<string, RunningConfig>
-  } &
-  {
-    readonly turnObservers: Map<string, Set<TurnWait>>
-  } &
-  {
-    readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut'>
-    cwdFor: (m: SessionInfo) => string
-    readonly sessionTexts: SessionTexts
-  } &
-  Pick<SessionRecordHost, 'modelWindows'> &
-   { usageFor: (tool: ToolName) => Promise<unknown> } &
-  { readonly hostCards: Pick<SessionCards['hostCards'], 'isHostAsk' | 'raiseHostAsks'>; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
-  Pick<WorktreeHost, 'resuming'> & { readonly processesClosing: ReadonlyMap<string, Promise<void>> } &
-  Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
-    contextAtRequest(sessionId: string): boolean
-    readonly interruptions: InterruptionWatch
-    readonly turnContinue: TurnContinue
-    notBeingRemoved: (sessionId: string) => void
-    requireHandle: (sessionId: string) => SessionHandle
-    compactEvent: (e: NormalizedEvent, endedTurn: boolean) => void
-    readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compactTurn' | 'stepOpens'>
-    readonly context: Pick<SessionContext, 'contextMeter'>
-    resumeSession: (sessionId: string) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
-  }
+export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts }
 
-type TurnStarter = ReturnType<SessionEventsHost['children']['turnEnded']>
+export type SessionEventsOwn = {
+  readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
+  readonly apps: Pick<SessionAppWiring, 'rootAppsNotice'>
+  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly children: Pick<SessionChildren, 'children'>
+  readonly context: Pick<SessionContext, 'contextMeter' | 'modelWindows' | 'observe' | 'selfCompaction'>
+  readonly inputs: Pick<TurnInputs, 'turnObservers'>
+  readonly interruptions: Pick<InterruptionWatch, 'trackInterruption'>
+  readonly launches: Pick<LaunchRecords, 'rememberBackgroundTasks'>
+  readonly processes: Pick<SessionProcesses, 'processesClosing' | 'resumeSession' | 'resuming' | 'running'>
+  readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings'>
+  readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundUnknown' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
+  readonly toolQueries: Pick<ToolQueries, 'usageFor'>
+  readonly tools: Pick<AgentTools, 'directs'>
+  readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
+}
+
+type TurnStarter = ReturnType<SessionChildren['children']['turnEnded']>
 
 type Applied = { seq: number | null; endedTurn: boolean; interruptionBefore?: Interruption | null; by?: TurnBy | null }
 
@@ -74,6 +66,7 @@ export class SessionEvents {
 
   constructor(
     private readonly host: SessionEventsHost,
+    private readonly own: () => SessionEventsOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects' | 'usage'>,
   ) {}
 
@@ -86,8 +79,8 @@ export class SessionEvents {
     }
     const applied = e.sessionId ? this.applyToSession(e, e.sessionId, from) : NOT_APPLIED
     const end = this.readTurnEnd(e, applied.endedTurn)
-    if (!end.ownTurn && e.sessionId) for (const observer of this.host.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
-    const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId) : undefined
+    if (!end.ownTurn && e.sessionId) for (const observer of this.own().inputs.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
+    const owned = applied.endedTurn && e.sessionId ? this.own().children.children.turnEnded(e.sessionId) : undefined
     if (end.ownTurn && e.sessionId) this.ownTurnEnded(e.sessionId, owned)
     const nowInterrupted = e.sessionId ? this.host.meta.get(e.sessionId)?.interruption ?? null : null
     if (e.sessionId && applied.interruptionBefore !== undefined && nowInterrupted !== applied.interruptionBefore) {
@@ -103,27 +96,27 @@ export class SessionEvents {
     let e = raw.type === 'files_touched' ? this.projectRelative(raw) : raw
     if (from && e.type === 'background_tasks' && this.host.handles.get(e.sessionId) !== from) return this.setAsideTasks(e)
     if (from && e.sessionId && this.host.handles.get(e.sessionId) !== from && !CLOSES_ON_SCREEN.has(e.type)) return null
-    if (e.type === 'error') e = this.host.turnContinue.hold(e)
-    if (e.sessionId) this.host.turnContinue.observe(e)
+    if (e.type === 'error') e = this.own().turnContinue.hold(e)
+    if (e.sessionId) this.own().turnContinue.observe(e)
     const start = e.sessionId ? this.host.starting.get(e.sessionId) : undefined
     if (start) {
       start.early.push(e)
       return null
     }
     if (e.type === 'subagent_event') {
-      this.host.record.recordSubagentStep(e)
+      this.own().record.recordSubagentStep(e)
       return null
     }
-    if (e.type === 'context_update' && this.host.context.contextMeter.stale(e)) {
-      this.host.compactEvent(e, false)
+    if (e.type === 'context_update' && this.own().context.contextMeter.stale(e)) {
+      this.own().context.observe(e, false)
       return null
     }
     if (e.type === 'context_update' && e.exactness !== 'estimate') e = this.shareOf(e)
     if (e.type === 'settings_changed' && e.by === 'tool') {
-      this.host.record.recordToolSettings(e)
+      this.own().record.recordToolSettings(e)
       return null
     }
-    if (this.host.restartPolicy.endingSaid(e)) return null
+    if (this.own().restartPolicy.endingSaid(e)) return null
     if (e.type === 'notice' && e.oncePerSession && e.sessionId && this.host.store.handoffs.hasNotice(e.sessionId, e.text)) return null
     return e
   }
@@ -153,19 +146,19 @@ export class SessionEvents {
     const turnEnds = () => wasBusy && !inTurn(m.state)
     const before = m.state
     this.applyStateHint(e, m)
-    this.host.cardRests.note(e, m.id, before)
+    this.own().cards.cardRests.note(e, m.id, before)
     const interruptionBefore = m.interruption ?? null
-    this.host.interruptions.trackInterruption(e, m, turnEnds())
-    this.host.turnContinue.armAfter(e, m, turnEnds())
-    if (this.host.restartPolicy.backgroundUnknown.has(m.id)) this.host.restartPolicy.backgroundUnknown.set(m.id, Date.now())
+    this.own().interruptions.trackInterruption(e, m, turnEnds())
+    this.own().turnContinue.armAfter(e, m, turnEnds())
+    if (this.own().restartPolicy.backgroundUnknown.has(m.id)) this.own().restartPolicy.backgroundUnknown.set(m.id, Date.now())
     if (!wasBusy && inTurn(m.state)) {
-      this.host.selfCompaction.stepOpens(m.id)
+      this.own().context.selfCompaction.stepOpens(m.id)
       this.modules().mail.view.mailRuns(m.id)
     }
     const endedTurn = turnEnds()
     const by = endedTurn ? this.turnStarts.ended(m.id, handle?.turnInputs?.()) : undefined
     if (by !== undefined) this.host.writeSession(m, { turnBy: by })
-    const seq = this.host.record.persistMessage(e, m)
+    const seq = this.own().record.persistMessage(e, m)
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.store.sessions.upsertSession(m)
     return { seq, endedTurn, interruptionBefore, by }
@@ -174,15 +167,15 @@ export class SessionEvents {
   private asleep(sessionId: string, from: SessionHandle): void {
     this.retire(sessionId, from)
     const m = this.host.meta.get(sessionId)
-    const hostCard = !!m?.pendingApproval && this.host.hostCards.isHostAsk(m.pendingApproval.requestId)
+    const hostCard = !!m?.pendingApproval && this.own().cards.hostCards.isHostAsk(m.pendingApproval.requestId)
     if (m && inTurn(m.state) && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 
   private retire(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
     this.host.dropHandle(sessionId)
-    this.host.running.delete(sessionId)
-    this.host.restartPolicy.trustRestartNotice.delete(sessionId)
+    this.own().processes.running.delete(sessionId)
+    this.own().restartPolicy.trustRestartNotice.delete(sessionId)
   }
 
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {
@@ -200,46 +193,46 @@ export class SessionEvents {
 
   private ownTurnEnded(sessionId: string, owned: TurnStarter | undefined): void {
     console.error(`[agent-host] ${sessionId.slice(0, 8)}: its tool ended a turn of its own while an input waits to run: not the work's end (#2318)`)
-    if (owned?.cut) this.host.children.noteContinuedCut(sessionId)
+    if (owned?.cut) this.own().children.children.noteContinuedCut(sessionId)
   }
 
   private said(e: NormalizedEvent, applied: Applied, owned: TurnWho | undefined): NormalizedEvent {
-    const turnBy = e.sessionId && applied.endedTurn && this.host.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
+    const turnBy = e.sessionId && applied.endedTurn && this.own().context.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
     const turnSaid = turnBy && Object.keys(turnBy).length > 0 && endsTurn ? { ...e, turn: turnBy } : e
     return applied.seq != null ? ({ ...turnSaid, seq: applied.seq } as NormalizedEvent) : turnSaid
   }
 
   private answerTurnEnd(e: NormalizedEvent, id: string, end: TurnEnd, nowInterrupted: Interruption | null): void {
-    if (end.ownTurn || this.host.selfCompaction.compactTurn(id) || this.host.restartPolicy.continuingTurns.has(id)) return
+    if (end.ownTurn || this.own().context.selfCompaction.compactTurn(id) || this.own().restartPolicy.continuingTurns.has(id)) return
     const stopWhy = stopOf(e, nowInterrupted)
     if (stopWhy) this.modules().mail.view.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined)
   }
 
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
-    if (e.type === 'approval_resolved') this.host.hostCards.raiseHostAsks(id)
+    if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseHostAsks(id)
     if (endedTurn) this.turnEndSettles(id)
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
-    this.host.compactEvent(e, endedTurn)
+    this.own().context.observe(e, endedTurn)
     const meta = this.host.meta.get(id)
-    const estimate = meta ? this.host.context.contextMeter.observe(e, meta, this.host.contextAtRequest(meta.id)) : null
+    const estimate = meta ? this.own().context.contextMeter.observe(e, meta, this.host.adapters.get(meta.tool)?.contextAtRequest === true) : null
     if (estimate) this.onEvent(estimate)
     if (endedTurn || cardClosed || e.type === 'state_change') this.modules().mail.view.mailPoke(id)
-    if (cardClosed || e.type === 'background_tasks') this.host.restartPolicy.applyDeferredRestart(id)
+    if (cardClosed || e.type === 'background_tasks') this.own().restartPolicy.applyDeferredRestart(id)
   }
 
   private turnEndSettles(id: string): void {
-    if (this.host.meta.get(id)?.state !== 'error') this.host.hostCards.raiseHostAsks(id)
+    if (this.host.meta.get(id)?.state !== 'error') this.own().cards.hostCards.raiseHostAsks(id)
     this.forgetCommits(id)
-    this.host.restartPolicy.applyDeferredRestart(id)
+    this.own().restartPolicy.applyDeferredRestart(id)
   }
 
   private shareOf(e: Extract<NormalizedEvent, { type: 'context_update' }>): NormalizedEvent {
     const m = this.host.meta.get(e.sessionId)
     if (!m) return e
-    this.host.modelWindows.note(m, e.window, e.model)
-    const { window, capped } = this.host.modelWindows.shareWindow(m, e.window)
+    this.own().context.modelWindows.note(m, e.window, e.model)
+    const { window, capped } = this.own().context.modelWindows.shareWindow(m, e.window)
     const { compactAt: said, ...rest } = e
     const compactAt = said !== undefined && said > 0 && said < window ? said : null
     return { ...rest, window, ...(capped ? { capped: true } : {}), ...(compactAt !== null ? { compactAt } : {}) }
@@ -254,17 +247,17 @@ export class SessionEvents {
 
   private closeIntoRest(e: NormalizedEvent): void {
     const m = e.sessionId ? this.host.meta.get(e.sessionId) : undefined
-    const rest = m ? this.host.cardRests.restAfter(e, m) : null
+    const rest = m ? this.own().cards.cardRests.restAfter(e, m) : null
     if (!m || rest === null) return
     this.settleState(m, { type: 'state_change', sessionId: m.id, state: rest })
   }
 
   settleState(m: Readonly<SessionInfo>, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
-    this.host.cardRests.forget(m.id)
+    this.own().cards.cardRests.forget(m.id)
     this.applyStateHint(change, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    this.host.hostCards.raiseHostAsks(m.id)
+    this.own().cards.hostCards.raiseHostAsks(m.id)
     this.modules().mail.view.mailPoke(m.id)
   }
 
@@ -277,7 +270,7 @@ export class SessionEvents {
         break
       }
       case 'turn_complete':
-        this.modules().usage.recorder.turnEnded(m.tool, (tool) => this.host.usageFor(tool))
+        this.modules().usage.recorder.turnEnded(m.tool, (tool) => this.own().toolQueries.usageFor(tool))
         break
       case 'context_update':
         this.host.writeSession(m, { context: nextContext(m.context, e) })
@@ -295,8 +288,8 @@ export class SessionEvents {
         break
       case 'background_tasks':
         this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
-        if (e.snapshot) this.host.restartPolicy.backgroundUnknown.delete(m.id)
-        if (!this.host.restartPolicy.backgroundUnknown.has(m.id)) this.host.launches.rememberBackgroundTasks(m)
+        if (e.snapshot) this.own().restartPolicy.backgroundUnknown.delete(m.id)
+        if (!this.own().restartPolicy.backgroundUnknown.has(m.id)) this.own().launches.rememberBackgroundTasks(m)
         break
       case 'agent_version':
         this.host.writeSession(m, { agentVersion: e.version })
@@ -332,12 +325,12 @@ export class SessionEvents {
 
   async deliver(...args: Parameters<SessionEvents['deliverNow']>): Promise<void> {
     const [sessionId, text, , from, relayed, fromApp] = args
-    if (text === CONTINUE_WORDS && !from && !relayed && !fromApp) this.host.turnContinue.personContinues(sessionId)
-    const held = this.host.turnContinue.supersede(sessionId)
+    if (text === CONTINUE_WORDS && !from && !relayed && !fromApp) this.own().turnContinue.personContinues(sessionId)
+    const held = this.own().turnContinue.supersede(sessionId)
     try {
       await this.deliverNow(...args)
     } catch (e) {
-      if (held !== null) this.host.turnContinue.lost(sessionId, held)
+      if (held !== null) this.own().turnContinue.lost(sessionId, held)
       throw e
     }
   }
@@ -394,13 +387,13 @@ export class SessionEvents {
         fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
         : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
         : relayed && from && relayedText !== undefined ? relayedText
-        : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !this.modules().mail.isHubSender(from.sessionId)))
+        : from && (relayed || (this.own().tools.directs(sessionId) && !this.own().tools.directs(from.sessionId) && !this.modules().mail.isHubSender(from.sessionId)))
           ? this.host.sessionTexts.sessionMessage(from)
           : null
       const files = adapterText === null && attachments?.length ? attachments : undefined
       const toAgent = files ? { attachments: files } : {}
       const { input, notice } = this.withRootAppsNotice(sessionId, adapterText ?? text)
-      this.host.cardRests.turnAsked(sessionId)
+      this.own().cards.cardRests.turnAsked(sessionId)
       if (sendInput) sendInput(h, input, inputId)
       else if (fromPerson && !notice) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
       else h.send(input, { id: inputId, ...toAgent })
@@ -408,19 +401,19 @@ export class SessionEvents {
   }
 
   private async awake<T>(sessionId: string, check: () => void, handOver: (m: SessionInfo, h: SessionHandle) => T | Promise<T>): Promise<T> {
-    this.host.restartPolicy.applyDeferredRestart(sessionId)
+    this.own().restartPolicy.applyDeferredRestart(sessionId)
     await this.onceReplaced(sessionId, () => {})
-    const m = this.host.openSession(sessionId)
+    const m = this.own().access.openSession(sessionId)
     if (!this.host.handles.has(sessionId)) {
-      const r = await this.host.resumeSession(sessionId)
+      const r = await this.own().processes.resumeSession(sessionId)
       if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
-      this.host.restartPolicy.applyDeferredRestart(sessionId)
+      this.own().restartPolicy.applyDeferredRestart(sessionId)
     }
     return this.onceReplaced(sessionId, () => {
       check()
-      this.host.notBeingRemoved(sessionId)
+      this.own().access.notBeingRemoved(sessionId)
       const h = this.host.requireHandle(sessionId)
-      this.host.record.closeStream(sessionId)
+      this.own().record.closeStream(sessionId)
       return handOver(m, h)
     })
   }
@@ -431,10 +424,10 @@ export class SessionEvents {
   }
 
   private replacing(sessionId: string): Promise<unknown> | undefined {
-    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
+    const restarting = this.own().restartPolicy.deferredRestarts.get(sessionId)
     if (restarting) return restarting
-    const between = this.host.resuming.has(sessionId) || this.host.processesClosing.has(sessionId)
-    return between && this.host.handles.has(sessionId) ? this.host.resumeSession(sessionId) : undefined
+    const between = this.own().processes.resuming.has(sessionId) || this.own().processes.processesClosing.has(sessionId)
+    return between && this.host.handles.has(sessionId) ? this.own().processes.resumeSession(sessionId) : undefined
   }
 
   async deliverMail(
@@ -449,7 +442,7 @@ export class SessionEvents {
     }
     if (input.quiet) {
       await this.onceReplaced(sessionId, () => {
-        this.host.openSession(sessionId)
+        this.own().access.openSession(sessionId)
         const handle = this.host.handles.get(sessionId)
         if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')
         clear()
@@ -457,7 +450,7 @@ export class SessionEvents {
       })
     } else {
       await this.awake(sessionId, clear, (_, handle) => {
-        this.host.cardRests.turnAsked(sessionId)
+        this.own().cards.cardRests.turnAsked(sessionId)
         const id = input.id ?? centraluInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
         return this.modules().mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
@@ -469,15 +462,15 @@ export class SessionEvents {
   }
 
   private withRootAppsNotice(sessionId: string, text: string): { input: string; notice: string | null } {
-    const notice = this.host.apps.rootAppsNotice(sessionId)
+    const notice = this.own().apps.rootAppsNotice(sessionId)
     return { input: notice ? `${noticeHead(notice)}\n\n${text}` : text, notice }
   }
 
   sendCompact(sessionId: string, text: string): void {
     const handle = this.host.handles.get(sessionId)
     if (!handle) throw rpcError('The session is not running')
-    this.host.record.closeStream(sessionId)
-    this.host.cardRests.turnAsked(sessionId)
+    this.own().record.closeStream(sessionId)
+    this.own().cards.cardRests.turnAsked(sessionId)
     handle.send(text, { compact: true })
   }
 
@@ -490,7 +483,7 @@ export class SessionEvents {
     } catch {
       return { ...e, paths: [] }
     }
-    const base = this.host.cwdFor(m)
+    const base = this.own().access.cwdFor(m)
     const rootReal = canonicalPath(root)
     const paths = new Set<string>()
     for (const p of e.paths) {

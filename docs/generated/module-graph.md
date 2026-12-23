@@ -133,24 +133,24 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
 | sessions | base/agents | 28 |
-| sessions | base/kernel | 36 |
+| sessions | base/kernel | 37 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |
-| sessions | base/store | 10 |
+| sessions | base/store | 9 |
 | sessions | base/transport | 4 |
-| sessions | mail | 6 |
+| sessions | mail | 3 |
 | sessions | preferences | 1 |
-| sessions | projects | 2 |
+| sessions | projects | 1 |
 | sessions | projects/workspace | 1 |
 | sessions | sessions/archive | 5 |
 | sessions | sessions/assistant | 5 |
 | sessions | sessions/cards | 9 |
 | sessions | sessions/children | 4 |
-| sessions | sessions/context | 9 |
+| sessions | sessions/context | 10 |
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 5 |
-| sessions | sessions/worktree | 8 |
+| sessions | sessions/worktree | 6 |
 | sessions | updates | 4 |
 | sessions | usage | 1 |
 | sessions | window | 3 |
@@ -163,15 +163,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/store | 2 |
 | sessions/archive | sessions | 19 |
 | sessions/archive | window | 5 |
-| sessions/assistant | apps | 2 |
+| sessions/assistant | apps | 1 |
 | sessions/assistant | base/agents | 1 |
-| sessions/assistant | base/kernel | 4 |
+| sessions/assistant | base/kernel | 3 |
 | sessions/assistant | base/lifecycle | 1 |
 | sessions/assistant | base/link | 1 |
-| sessions/assistant | base/store | 2 |
+| sessions/assistant | base/store | 1 |
 | sessions/assistant | mcp | 2 |
-| sessions/assistant | projects | 1 |
-| sessions/assistant | sessions | 13 |
+| sessions/assistant | sessions | 15 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
 | sessions/cards | base/kernel | 2 |
@@ -376,12 +375,13 @@ other's port is no cycle.
 | projects port | projects | 9 |
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
-| sessions | apps port | 8 |
-| sessions | mail port | 7 |
+| sessions | apps port | 7 |
+| sessions | mail port | 4 |
 | sessions | mcp | 2 |
 | sessions | preferences port | 1 |
-| sessions | projects port | 5 |
+| sessions | projects port | 3 |
 | sessions | projects/workspace port | 1 |
+| sessions | sessions port | 10 |
 | sessions | sessions/archive port | 3 |
 | sessions | sessions/assistant port | 3 |
 | sessions | sessions/cards port | 4 |
@@ -393,7 +393,7 @@ other's port is no cycle.
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 17 |
+| sessions port | sessions | 21 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 4 |

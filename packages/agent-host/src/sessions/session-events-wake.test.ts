@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InputObserver, SessionHandle } from '../adapters/contract.js'
 import { DELIVERY_STEPS, MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
-import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import { SessionEvents, type SessionEventsHost, type SessionEventsOwn } from './session-events.js'
 import { modulesOver } from './other-modules.test-helpers.js'
 
 function world(handle: Partial<SessionHandle>, state = 'idle') {
@@ -9,23 +9,20 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
   const stops: [string, string][] = []
   const handles = new Map<string, SessionHandle>([['s1', { sessionId: 's1', ...handle } as SessionHandle]])
   const host = {
-    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
-    openSession: () => {},
-    resuming: new Set<string>(),
-    processesClosing: new Set<string>(),
     handles,
-    resumeSession: async () => ({ resumed: true }),
-    notBeingRemoved: () => {},
     requireHandle: (id: string) => handles.get(id),
-    record: { closeStream: () => {} },
-    cardRests: { turnAsked: () => {} },
-    apps: { rootAppsNotice: () => null },
     meta: new Map([['s1', { id: 's1', state }]]),
-    reports: { inputEnded: () => false, stopSettling: () => {}, turnStopped: () => {} },
-    children: { dropContinuedCut: () => {} },
   }
+  const own = () => ({
+    access: { openSession: () => {}, notBeingRemoved: () => {} },
+    apps: { rootAppsNotice: () => null },
+    cards: { cardRests: { turnAsked: () => {} } },
+    processes: { resuming: new Set<string>(), processesClosing: new Set<string>(), resumeSession: async () => ({ resumed: true }) },
+    record: { closeStream: () => {} },
+    restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
+  })
   const modules = modulesOver({ mail: { ...DELIVERY_STEPS, view: { mailStopped: (id: string, why: string) => void stops.push([id, why]), mailRuns: () => {}, mailPoke: () => {}, mailTurnEnded: () => {} } } })
-  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, modules)
+  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, own as unknown as () => SessionEventsOwn, modules)
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })
   return { sessionEvents, events, stops }
 }

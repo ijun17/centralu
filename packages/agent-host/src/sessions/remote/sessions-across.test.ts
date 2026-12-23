@@ -19,7 +19,7 @@ describe('a start through the sessions port', () => {
     const host = {
       meta: new Map([['s', { projectId: o.own === undefined ? 'p1' : o.own, level }]]),
       store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }] } },
-      linkedReader: reader as LinkedSessions,
+      linkedReader: () => reader as LinkedSessions,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
       startTexts: START_TEXTS,
       startAgent,

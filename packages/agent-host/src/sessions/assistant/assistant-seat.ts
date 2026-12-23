@@ -1,18 +1,10 @@
 import type { SessionInfo } from '@cc/protocol'
-import type { ProjectRegistry, SessionProjects } from '../../projects/port.js'
-import type { LinkedSessions } from '../../kernel/linked-sessions.js'
-import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
-import type { SessionCore } from '../session-core.js'
+import type { HostValues, SessionCore } from '../session-core.js'
 
-export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & {
-  readonly store: Store
-  readonly meta: SessionCore['meta']
-  readonly projects: Pick<SessionProjects, 'listedProject'>
-  linkedReader(): LinkedSessions | null
-}
+export type AssistantSeatHost = Pick<SessionCore, 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly sessionTexts: SessionTexts }
 
 export type SeatTarget = { ok: true; target: SessionInfo } | { ok: false; refused: { why: 'self' | 'remote' } | { why: 'unknown'; id: string; hint: string } }
 

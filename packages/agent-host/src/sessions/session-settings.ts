@@ -1,31 +1,29 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionEvents, SessionProcesses } from './port.js'
+import type { SessionAccess } from './session-access.js'
+import type { ToolRegistry } from './tool-registry.js'
+import type { SessionCore, SessionTable } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SettingsHand } from './ports.js'
 import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { RestartHost } from './restart-policy.js'
-import type { SessionEvents, SessionEventsHost } from './session-events.js'
-import type { SessionRecordHost } from './session-record.js'
-import type { SessionStartsHost } from './session-start.js'
-import type { WorktreeHost } from './worktree/index.js'
-import type { SessionProcesses } from './session-processes.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
-  Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
-  { readonly restartPolicy: RestartPolicy } &
-  Pick<RestartHost, 'restartSession' | 'running'> &
-  Pick<SessionRecordHost, 'sessionOf'> &
-  Pick<SessionEventsHost, 'requireHandle'> & { readonly events: Pick<SessionEvents, 'settleState'> } &
-  Pick<WorktreeHost, 'resuming'> & {
-    readonly processes: Pick<SessionProcesses, 'toolRefusal'>
-  }
+export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle' | 'sessionOf'>
+
+export type SessionSettingsOwn = {
+  readonly access: Pick<SessionAccess, 'openSession'>
+  readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
+  readonly processes: Pick<SessionProcesses, 'restartSession' | 'resuming' | 'running'>
+  readonly restartPolicy: Pick<RestartPolicy, 'restartAfterTurn' | 'restartCause' | 'rightsChanged' | 'settingsDrifted' | 'waitsForInput'>
+  readonly toolRegistry: Pick<ToolRegistry, 'toolLabel'>
+}
 
 export class SessionSettings {
   constructor(
     private readonly host: SessionSettingsHost,
+    private readonly own: () => SessionSettingsOwn,
     private readonly modules: () => Pick<SessionsModules, 'usage'>,
   ) {}
 
@@ -34,7 +32,7 @@ export class SessionSettings {
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: SettingsHand = 'person',
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
-    const m = this.host.openSession(sessionId)
+    const m = this.own().access.openSession(sessionId)
     if (s.model !== undefined && s.model !== m.model) this.modules().usage.ledger.note(sessionId, 'model_change')
     this.host.writeSession(m, {
       ...(s.model !== undefined ? { model: s.model } : {}),
@@ -60,25 +58,25 @@ export class SessionSettings {
       ...(by === 'person' ? { person: true } : typeof by === 'object' ? { bySession: by.session } : { by }),
     })
 
-    await this.host.resuming.get(sessionId)?.catch(() => {})
+    await this.own().processes.resuming.get(sessionId)?.catch(() => {})
 
     const handle = this.host.handles.get(sessionId)
-    const running = this.host.running.get(sessionId)
-    if (running && handle?.updateSettings && !this.host.restartPolicy.rightsChanged(sessionId)) {
+    const running = this.own().processes.running.get(sessionId)
+    if (running && handle?.updateSettings && !this.own().restartPolicy.rightsChanged(sessionId)) {
       handle.updateSettings(s)
       if (s.model !== undefined) running.model = s.model
       if (s.effort !== undefined) running.effort = s.effort
     }
 
-    const drifted = this.host.restartPolicy.settingsDrifted(sessionId)
+    const drifted = this.own().restartPolicy.settingsDrifted(sessionId)
 
     let applied: SettingsApplied = 'saved'
     if (drifted && handle) {
-      if (inTurn(m.state) || this.host.restartPolicy.waitsForInput(sessionId, m)) {
-        this.host.restartPolicy.restartAfterTurn.add(sessionId)
+      if (inTurn(m.state) || this.own().restartPolicy.waitsForInput(sessionId, m)) {
+        this.own().restartPolicy.restartAfterTurn.add(sessionId)
         applied = 'after_turn'
       } else {
-        applied = (await this.host.restartSession(sessionId, this.host.restartPolicy.restartCause(sessionId))).resumed ? 'restarted' : 'saved'
+        applied = (await this.own().processes.restartSession(sessionId, this.own().restartPolicy.restartCause(sessionId))).resumed ? 'restarted' : 'saved'
       }
     }
 
@@ -105,8 +103,8 @@ export class SessionSettings {
   noteAgentMoved(sessionId: string, from: string, to: string): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    const label = this.host.toolLabel(m.tool)
-    this.host.onEvent({
+    const label = this.own().toolRegistry.toolLabel(m.tool)
+    this.own().events.onEvent({
       type: 'notice',
       sessionId,
       level: 'info',
@@ -119,13 +117,13 @@ export class SessionSettings {
   noteAgentMoveFailed(sessionId: string, to: string, why: string): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    this.host.onEvent({
+    this.own().events.onEvent({
       type: 'notice',
       sessionId,
       level: 'warning',
       from: 'Centralu',
       label: 'agent update',
-      text: `${this.host.toolLabel(m.tool)} could not restart on ${to}: ${why}. The session stays on its current version; restart it to try again.`,
+      text: `${this.own().toolRegistry.toolLabel(m.tool)} could not restart on ${to}: ${why}. The session stays on its current version; restart it to try again.`,
     })
   }
 
@@ -143,7 +141,7 @@ export class SessionSettings {
     const m = this.host.sessionOf(sessionId)
     const newer = m.state === 'error' && m.lastSeq > seq
     const cleared = m.state === 'error' && !newer
-    if (cleared) this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
+    if (cleared) this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
     this.markRead(sessionId, seq)
     return { cleared, newer }
   }

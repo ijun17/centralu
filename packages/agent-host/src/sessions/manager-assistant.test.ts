@@ -285,9 +285,9 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('an Assistant that switched tools inherits the past conversation', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
-    mgr.parts.store.messages.appendMessages([
+    store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
         payload: { text: 'Alpha has two tests failing.' }, ts: Date.now(),
       },
     ])
@@ -340,7 +340,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
 
-    expect(mgr.parts.assistantMemory(orc.id)).toBe('')
+    expect(mgr.launchInputs.assistantMemory(orc.id)).toBe('')
     await mgr.tenure.disposeAll()
     await mgr.processes.resumeSession(orc.id)
 
@@ -350,13 +350,13 @@ describe("the Centralu tools see only this app's sessions", () => {
 
   it("an old row that has a source is not carried into the Assistant's handoff memory", async () => {
     const orc = await mgr.assistantSlot.assistant()
-    mgr.parts.store.messages.appendMessages([
+    store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'user', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id), role: 'user', kind: 'text',
         payload: { text: 'HOSTILE_LEGACY_FROM_SENTINEL', from: { sessionId: 'worker-1', name: 'worker' } }, ts: Date.now(),
       },
       {
-        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
+        sessionId: orc.id, seq: store.messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
         payload: { text: 'HUMAN_MEMORY_CONTROL' }, ts: Date.now(),
       },
     ])

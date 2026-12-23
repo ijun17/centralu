@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
-import { answerReadsWith } from '../sessions/manager.test-helpers.js'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { type SessionInfo } from '@cc/protocol'
@@ -9,6 +8,7 @@ import { folder, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { hubSelfId } from './self-id.js'
 import { sessionAddress } from '../kernel/address.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { remoteHost, hubHost, ui, lineFor, status, seeded } from './linked-pair.test-helpers.js'
 
 afterEach(runCleanups)
@@ -150,7 +150,9 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it("words a machine's answer that it shares no such session, never in the machine's sentence", async () => {
     const { tool, remote } = await rig()
-    answerReadsWith(remote.mgr, async () => ({ ok: false, error: 'the machine words it' }))
+    const { linkedHost } = remote.mgr.remote
+    const reader = linkedHost.hostReader()
+    vi.spyOn(linkedHost, 'hostReader').mockReturnValue({ ...reader, read: () => Promise.reject(rpcError('the machine words it', 'session_not_found')) })
     const read = await tool('sessions', 'read', { sessionId: onM1(W1) })
     expect(read).toMatchObject({ isError: true, text: expect.stringContaining(`${there('w1', W1)} is not a session Remote box shares with this computer`) })
     expect(read.text).not.toContain('the machine words it')

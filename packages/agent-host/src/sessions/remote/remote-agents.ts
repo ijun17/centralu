@@ -35,7 +35,7 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
 export type RemoteAgentsHost = AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
   Pick<ToolQueries, 'sameModelFor'> & {
-    readonly linkedReader: LinkedSessions | null
+    linkedReader: () => LinkedSessions | null
     readonly remoteTexts: RemoteStartTexts
   }
 
@@ -95,7 +95,7 @@ export class RemoteAgents {
 
   private async startOn(callerId: string, opts: Start & { machine: string }, place: StartPlace): Promise<ChildRunResult> {
     const caller = this.host.meta.get(callerId)
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (!reader) return { ok: false, error: this.texts.noLinks }
     const machine = reader.machineNamed(opts.machine)
     if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
@@ -198,7 +198,7 @@ export class RemoteAgents {
   }
 
   private async caughtUp(machineId: unknown): Promise<void> {
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (!reader || typeof machineId !== 'string') return
     const mine = this.records().filter((r) => r.machineId === machineId)
     if (!mine.length) return
@@ -227,7 +227,7 @@ export class RemoteAgents {
     const rec = this.of(sessionId)
     if (!rec) return
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
-    const reader = this.host.linkedReader
+    const reader = this.host.linkedReader()
     if (reader && !reader.machineLinked(rec.machineId)) this.modules().mail.view.linkedMail?.gone(sessionId)
   }
 

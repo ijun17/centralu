@@ -20,7 +20,7 @@ function tool(name: string) {
 
 describe('a switch reuses a recent detect that found the tool ready (#2786)', () => {
   const registry = (t: ReturnType<typeof tool>, clock: { now: number }, readyToStart = async () => {}) =>
-    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), readyToStart }, () => ({}) as never, () => clock.now)
+    new ToolRegistry({ store: {} as never, adapters: new Map([[t.adapter.tool, t.adapter]]), versions: { peek: () => ({ installedNow: () => null, readyToStart }) } }, () => ({}) as never, () => clock.now)
 
   it('answers from the window\'s detect within a minute, and asks again after it', async () => {
     const t = tool('codex')

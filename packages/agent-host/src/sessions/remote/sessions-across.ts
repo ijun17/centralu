@@ -13,14 +13,14 @@ import { ASSISTANT_PLACE } from '../start-agent-terms.js'
 export type AcrossHost = { readonly startTexts: StartTexts } & {
   readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
-  readonly linkedReader: LinkedSessions | null
+  linkedReader: () => LinkedSessions | null
   readonly projectLookupTexts: ProjectLookupTexts
 }
 
 export function sessionsAcross(host: AcrossHost & LocalPortsHost, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
   const local = localSessions(host, modules)
   const remote = remoteSessions(remoteHost)
-  const of = (sessionId: string) => (host.linkedReader?.machineOf(sessionId) ? remote : local)
+  const of = (sessionId: string) => (host.linkedReader()?.machineOf(sessionId) ? remote : local)
   return {
     directory: {
       ...local.directory,
@@ -63,7 +63,7 @@ function ownPlace(host: AcrossHost, caller: string): StartPlace {
 }
 
 async function namedPlace(host: AcrossHost, modules: () => Pick<SessionsModules, 'projects'>, ref: string): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
-  const named = await modules().projects.projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.projectLookupTexts)
+  const named = await modules().projects.projectNamed(ref, host.store.projects.listProjects(), host.linkedReader(), host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
   return 'there' in named ? { here: null, there: named.there } : { here: { id: named.here.id, name: named.here.name } }
 }

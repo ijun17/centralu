@@ -5,5 +5,5 @@ export type { AssistantDeps, AssistantSeatHost, AssistantSlotHost, SessionAssist
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: AssistantDeps): SessionAssistant {
-  return new AssistantSlot(deps.host, deps.modules)
+  return new AssistantSlot(deps.host, deps.own, deps.modules)
 }

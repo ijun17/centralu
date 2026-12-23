@@ -1,6 +1,7 @@
 import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionStarts } from '../port.js'
 import type { ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
@@ -12,7 +13,6 @@ import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
-import type { SessionStarts } from '../session-start.js'
 import type { SessionsModules } from '../other-modules.js'
 
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }

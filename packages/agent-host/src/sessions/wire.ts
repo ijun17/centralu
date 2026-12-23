@@ -2,7 +2,6 @@ import { sessionReads } from './session-reads.js'
 import type { SessionTexts } from './session-texts.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
-import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { windowCalls, type WindowMethod, type WindowPort, type WindowRpc } from './window-rpc.js'
@@ -11,32 +10,30 @@ import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wirin
 import { localApps, type LocalPortsHost } from './local-ports.js'
 import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type LinkedSessions, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
 import type { AgentTools, AppsPort, SessionReads, SessionsPort, ToolsHost } from './ports.js'
-import { SessionStarts, type SessionStartsHost } from './session-start.js'
+import { SessionStarts } from './session-start.js'
 import type { SessionsModules } from './other-modules.js'
-import { SessionEvents, type SessionEventsHost } from './session-events.js'
-import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
-import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
-import { HostTenure, type HostTenureHost } from './host-tenure.js'
+import { SessionEvents } from './session-events.js'
+import { TurnInputs } from './turn-inputs.js'
+import { SessionProcesses } from './session-processes.js'
+import { HostTenure } from './host-tenure.js'
 import { wire as wireContext, type CompactTexts, type SessionContext } from './context/index.js'
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
-import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
-import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
+import { wire as wireAssistant, type SessionAssistant } from './assistant/index.js'
+import { SessionSettings } from './session-settings.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
 import { setupOf, ToolSignIns } from '../tool-sign-ins.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
-import { autoContinueOf, autoCompactOf, signInStep } from '@cc/protocol'
+import { autoCompactOf, signInStep } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import { levelsAllowed, type LevelsAllowed } from './levels.js'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { UpdateResumeFolder } from '../updates/port.js'
-import type { SystemEnd } from '../lifecycle/system-end.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
-import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
+import { EventsOut, SessionTable, type InstalledVersions, type KeeperOpts, type SessionCore } from './session-core.js'
 import { SessionAccess } from './session-access.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
@@ -56,23 +53,19 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
   adapters: Map<ToolName, AgentAdapter>
   emit: (e: NormalizedEvent) => void
   endpoint?: (sessionId: string) => { url: string; token: string; credential?: string } | null
-  keeperOpts?: {
-    worktreeRoot?: string
-    updateResume?: UpdateResumeFolder
-    systemEnd?: SystemEnd | null
-  }
+  keeperOpts?: KeeperOpts
   modules: () => SessionsModules
   late: {
     window: Later<WindowRpc>
     reader: Later<LinkedSessions>
     machineList: Later<() => MachineInfo[]>
-    versions: Later<{ installedNow(tool: ToolName): string | null; readyToStart(tool: ToolName): Promise<void> }>
+    versions: Later<InstalledVersions>
   }
   sleepAfterMs?: string
 }
 
 export type SessionsParts = HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & ToolRegistryHost & LaunchInputsHost & SessionLayoutHost & LinkedHostHost
 
 export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly table: SessionTable
@@ -108,6 +101,10 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly sessionTexts: SessionTexts
   readonly window: WindowPort<WindowMethod>
   hear(listener: (e: NormalizedEvent) => void): void
+  readonly access: SessionAccess
+  readonly interruptions: InterruptionWatch
+  readonly launchInputs: LaunchInputs
+  readonly restartPolicy: RestartPolicy
   readonly parts: SessionsParts
   sessionReads(callerId: string, hubView?: boolean): SessionReads
 }
@@ -124,12 +121,23 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     const rpc = deps.late.window.peek()
     return rpc ? windowCalls(rpc) : null
   }
+  const core = {
+    ...table,
+    ...deps.texts.parts,
+    store,
+    adapters,
+    emit,
+    window,
+    worktreeRoot,
+    keeperOpts,
+    endpoint: deps.endpoint,
+    versions: deps.late.versions,
+    linkedReader: () => deps.late.reader.peek() ?? null,
+  }
+  const own = (): SessionsModule<T> => module
   const parts: SessionsParts = {
-    get adapters() {
-      return adapters
-    },
+    ...core,
     interrupt: (id) => inputs.interrupt(id),
-    compactEvent: (e, ended) => context.observe(e, ended),
     applyStateHint: (...a) => events.applyStateHint(...a),
     get appsHub() {
       return apps.appsHub
@@ -140,29 +148,14 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     askHost: (...a) => cards.hostCards.askHost(...a),
     presetAsks: (...a) => access.presetAsks(...a),
     backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
-    usageFor: (...a) => toolQueries.usageFor(...a),
     get modelWindows() {
       return context.modelWindows
     },
     get context() {
       return context
     },
-    get approvalRules() {
-      return cards.approvalRules
-    },
-    get starts() {
-      return starts
-    },
-    get inputs() {
-      return inputs
-    },
-    refuseWhileLettingGo: () => tenure.refuseWhileLettingGo(),
     get cardRests() {
       return cards.cardRests
-    },
-    contextAtRequest: (sessionId) => {
-      const tool = meta.get(sessionId)?.tool
-      return tool !== undefined && adapters.get(tool)?.contextAtRequest === true
     },
     get children() {
       return children.children
@@ -179,82 +172,21 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get disposing() {
       return tenure.disposing
     },
-    get emit() {
-      return emit
-    },
-    get endpoint() {
-      return deps.endpoint
-    },
     exportHandoffRecord: (...a) => handoffs.handoffNotes.exportHandoffRecord(...a),
-    get events() {
-      return events
-    },
-    get externals() {
-      return externals
-    },
     firstTool: (...a) => toolRegistry.firstTool(...a),
     forgetCommits: (...a) => events.forgetCommits(...a),
     handoffNoteBytes: (...a) => handoffs.noteBytes(...a),
-    writeHandoffNote: (...a) => handoffs.writeNote(...a),
-    handleSink: () => processes.handleSink(),
     get processes() {
       return processes
     },
-    get merges() {
-      return merges
-    },
-    get selfCompaction() {
-      return context.selfCompaction
-    },
-    stopSelfCompaction: () => context.stop(),
-    get handles() {
-      return handles
-    },
-    putHandle: table.putHandle,
-    dropHandle: table.dropHandle,
     handoffHeir: (...a) => handoffs.handoffNotes.handoffHeir(...a),
-    get handoffChildren() {
-      return handoffs.handoffChildren
-    },
-    get handoffNotes() {
-      return handoffs.handoffNotes
-    },
-    get handoffFlow() {
-      return handoffs.handoffFlow
-    },
     get hostCards() {
       return cards.hostCards
-    },
-    get interruptions() {
-      return interruptions
     },
     get turnContinue() {
       return turnContinue
     },
-    get keeperOpts() {
-      return keeperOpts
-    },
-    get launches() {
-      return launches
-    },
-    get leaving() {
-      return processes.leaving
-    },
-    get linkedReader() {
-      return deps.late.reader.peek() ?? null
-    },
-    listCommands: (...a) => toolQueries.listCommands(...a),
-    listSessions: (...a) => table.listSessions(...a),
     migrateApprovedMcpServers: (...a) => assistantSlot.proposals.migrateApprovedMcpServers(...a),
-    get meta() {
-      return meta
-    },
-    starting: table.starting,
-    rowOf: table.rowOf,
-    putSession: table.putSession,
-    writeSession: table.writeSession,
-    dropSession: table.dropSession,
-    orderSessions: table.orderSessions,
     get trash() {
       return archive.trash
     },
@@ -262,11 +194,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     sameModelFor: (...a) => toolQueries.sameModelFor(...a),
     listModels: (...a) => toolQueries.listModels(...a),
     moveChildren: (...a) => handoffs.handoffChildren.moveChildren(...a),
-    notBeingRemoved: (...a) => access.notBeingRemoved(...a),
     observeCommit: (...a) => events.observeCommit(...a),
-    openSession: (...a) => access.openSession(...a),
-    assistantMemory: (...a) => launchInputs.assistantMemory(...a),
-    seat: () => seat,
     sessionReads: (callerId, hubView) => module.sessionReads(callerId, hubView),
     archive: (_callerId, sessionId) => archive.archive(sessionId),
     startAgent: (...a) => children.start(...a),
@@ -284,48 +212,29 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get recoveryRepair() {
       return worktree.repaired
     },
-    get worktree() {
-      return worktree
-    },
     get assistantSlot() {
       return assistantSlot
     },
     rememberBackgroundTasks: (...a) => launches.rememberBackgroundTasks(...a),
     rename: (...a) => sessionSettings.rename(...a),
-    requireHandle: (...a) => table.requireHandle(...a),
     get restartPolicy() {
       return restartPolicy
     },
     restartSession: (...a) => processes.restartSession(...a),
     inputQueued: (id) => processes.inputQueued(id),
-    forgetPlanned: (id) => {
-      turnContinue.forget(id)
-      context.selfCompaction.forget(id)
-    },
-    resumeSession: (...a) => processes.resumeSession(...a),
     get resuming() {
       return processes.resuming
-    },
-    get processesClosing() {
-      return processes.processesClosing
     },
     get running() {
       return processes.running
     },
     sessionsInside: (...a) => access.sessionsInside(...a),
-    sessionOf: (...a) => table.sessionOf(...a),
     setStarred: (...a) => archive.star(...a),
     settingFilesFor: (...a) => launchInputs.settingFilesFor(...a),
     settleState: (...a) => events.settleState(...a),
-    assistantSkills: () => launchInputs.assistantSkills(),
     stopWatchingReconnect: (...a) => interruptions.stopWatchingReconnect(...a),
-    get store() {
-      return store
-    },
     sweepOrphanHandoffNotes: (...a) => handoffs.handoffNotes.sweepOrphanHandoffNotes(...a),
-    ...deps.texts.parts,
     roleOf: (...a) => tools.roleOf(...a),
-    toolLabel: (...a) => toolRegistry.toolLabel(...a),
     get tools() {
       return tools
     },
@@ -334,7 +243,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return m ? labelOf(store.messages, m) : id
     },
     toolProblem: (...a) => toolRegistry.toolProblem(...a),
-    usable: (...a) => toolRegistry.usable(...a),
     detect: (...a) => toolRegistry.detect(...a),
     heirTool: (...a) => toolRegistry.heirTool(...a),
     refusal: (...a) => toolRegistry.refusal(...a),
@@ -348,14 +256,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     untilWakeWithdrawn: (...a) => processes.untilWakeWithdrawn(...a),
     seatTarget: (...a) => assistantSlot.target(...a),
-    window,
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
-    versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
-    noticeTrustRestart: (...a) => processes.noticeTrustRestart(...a),
-    readyToStart: async (tool) => deps.late.versions.peek()?.readyToStart(tool),
-    get worktreeRoot() {
-      return worktreeRoot
-    },
+    versionHint: (tool) => toolRegistry.versionHint(tool),
     get worktrees() {
       return worktree.worktrees
     },
@@ -366,12 +268,12 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
   }
 
-  const tenure = new HostTenure(parts, modules)
-  const toolRegistry = new ToolRegistry(parts, modules)
+  const tenure = new HostTenure(core, own, modules)
+  const toolRegistry = new ToolRegistry(core, modules)
   const launchInputs = new LaunchInputs(parts, modules)
   const layout = new SessionLayout(parts)
   const remote = wireRemote({ host: parts, modules })
-  const sessionSettings = new SessionSettings(parts, modules)
+  const sessionSettings = new SessionSettings(core, own, modules)
   const cards = wireCards({ host: parts })
   const children = wireChildren({ host: parts, modules })
   const handoffs = wireHandoff({ host: parts, modules })
@@ -454,10 +356,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const archive = wireArchive({ host: parts, modules, housekeepingTexts: deps.texts.housekeeping })
   const restartPolicy = new RestartPolicy(parts)
   const worktree = wireWorktree({ host: parts, modules })
-  const starts = new SessionStarts(parts, modules)
-  const events = new SessionEvents(parts, modules)
-  const inputs = new TurnInputs(parts)
-  const processes = new SessionProcesses(parts, modules)
+  const starts = new SessionStarts(core, own, modules)
+  const events = new SessionEvents(core, own, modules)
+  const inputs = new TurnInputs(core, own)
+  const processes = new SessionProcesses(core, own, modules)
   const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
   const sleeper = new SessionSleeper({
     sessions: table,
@@ -469,43 +371,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   })
   out.hear((e) => sleeper.observe(e))
   out.hear((e) => signIns.observe(e))
-  const turnContinue = new TurnContinue({
-    get updates() {
-      return modules().updates
-    },
-    texts: deps.texts.parts.sessionTexts,
-    meta,
-    writeSession: table.writeSession,
-    leaving: () => tenure.disposing,
-    compactTurn: (id) => context.selfCompaction.compactTurn(id),
-    running: (id) => table.isLive(id),
-    settings: () => autoContinueOf(modules().preferences.store.uiPreferences()),
-    reachable: async (tool) => {
-      const url = await adapters.get(tool)?.apiUrl?.()
-      return url ? apiAnswers(url) : true
-    },
-    note: (e) => events.onEvent(e),
-    changed: (m) => {
-      store.sessions.upsertSession(m)
-      emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
-    },
-    updateStep: (cut, step, err) => tenure.updateStep(cut, step, err),
-    deliverMail: (...a) => events.deliverMail(...a),
-    leavingForUpdate: () => tenure.leavingForUpdate(),
-    notAtRest: (err) => err instanceof modules().mail.MailNotAtRest,
-  })
-  const assistantSlot = wireAssistant({ host: parts, modules })
-
-  const seat: AssistantSeatHost = {
-    store,
-    meta,
-    projectTrusted: (...a) => modules().projects.registry.projectTrusted(...a),
-    sessionTexts: deps.texts.parts.sessionTexts,
-    get projects() {
-      return modules().projects
-    },
-    linkedReader: () => deps.late.reader.peek() ?? null,
-  }
+  const turnContinue = new TurnContinue(core, own, modules)
+  const assistantSlot = wireAssistant({ host: core, own, modules })
 
   const module: SessionsModule<T> = {
     table,
@@ -541,8 +408,12 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     sessionTexts: deps.texts.parts.sessionTexts,
     window,
     hear: (listener) => out.hear(listener),
+    access,
+    interruptions,
+    launchInputs,
+    restartPolicy,
     parts,
-    sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
+    sessionReads: (callerId, hubView) => sessionReads(core, modules, callerId, hubView),
   }
   return module
 }

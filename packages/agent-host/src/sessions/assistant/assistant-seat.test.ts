@@ -9,8 +9,9 @@ import { createRpcHandler } from '../../rpc.js'
 import { testHost } from '../../test-host.js'
 import { seatTarget, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from '../session-reads.js'
+import { modulesOver } from '../other-modules.test-helpers.js'
 
-const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => sessionReads(host, id, hubView)
+const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => sessionReads(host, projects, id, hubView)
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
@@ -20,6 +21,10 @@ let store: Store
 let meta: Map<string, SessionInfo>
 let host: AssistantSeatHost
 let linked: LinkedSessions | null
+
+const projects = modulesOver({
+  projects: { ...PROJECT_HELPERS, registry: { projectTrusted: (projectId: string | null) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted) } },
+})
 
 const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
   ({ id, name: id, kind: 'worker', projectId: 'p1', tool: 'claude', state: 'idle', ...extra }) as SessionInfo
@@ -35,10 +40,8 @@ beforeEach(() => {
   host = {
     store,
     meta,
-    projects: PROJECT_HELPERS,
     linkedReader: () => linked,
     sessionTexts: SESSION_TEXTS,
-    projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })
 afterEach(() => store.close())
