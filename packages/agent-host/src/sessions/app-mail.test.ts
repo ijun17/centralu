@@ -73,7 +73,7 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
     expect(sent[0]).toContain('Choices (answer with choice: <number>, or in words):\n1. Short\n2. Long\nThe Centralu add-on takes no mail')
     expect(sent[0]).toContain('The Centralu add-on takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.')
     const opts = claude.opened.find((o) => o.sessionId === sessionId)!
-    expect([opts.cwd, opts.apps, opts.centraluTools?.role]).toEqual([repo, undefined, 'session'])
+    expect([opts.cwd, opts.apps?.current().map((a) => a.server), opts.centraluTools?.role]).toEqual([repo, ['app-notes'], 'session'])
     claude.handles.get(sessionId)!.done()
     await until(() => mgr.table.listSessions().find((s) => s.id === sessionId)?.state, (st) => st === 'idle')
     expect(agentSessions().map((s) => s.id)).toEqual([sessionId])
@@ -127,14 +127,17 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
     expect(sent[0]).toContain(`[Centralu] Note from the add-on "notes". Id: ${id}\n> Merge queue: merged #77.`)
   })
 
-  it('a session an app started gets no app attached, also when the person talks to it after', async () => {
+  it("a session an add-on started has that add-on's tools and no other's, also when the person talks to it after", async () => {
     plant('notes', { agent: true })
+    plant('other', {})
     rt.refresh()
     const { sessionId, caller } = await started('x')
     claude.handles.get(sessionId)!.done()
-    expect(claude.opened.find((o) => o.sessionId === caller.id)!.apps?.current().map((a) => a.server)).toEqual(['app-notes'])
+    const serversOf = (id: string) => claude.opened.filter((o) => o.sessionId === id).map((o) => o.apps?.current().map((a) => a.server).sort())
+    expect(serversOf(caller.id)).toEqual([['app-notes', 'app-other']])
     await rpc('agents.send', { sessionId, text: 'one more thing' })
-    expect(claude.opened.filter((o) => o.sessionId === sessionId).every((o) => o.apps === undefined)).toBe(true)
+    expect(claude.handles.get(sessionId)!.sent.at(-1)).toContain('one more thing')
+    expect(new Set(serversOf(sessionId).flat())).toEqual(new Set(['app-notes']))
   })
 
   it('never runs above a calling session: a safe caller reaches a safe agent, a normal one a normal agent, a window view with no session call open an auto one', async () => {
