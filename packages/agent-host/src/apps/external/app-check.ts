@@ -20,7 +20,6 @@ const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
   invalid: 'centralu.app.json',
   untrusted: 'trust',
   off: 'app',
-  removing: 'app',
   failed: 'start',
 }
 

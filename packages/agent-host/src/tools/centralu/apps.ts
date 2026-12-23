@@ -8,13 +8,13 @@ const PROJECT = z.string().optional().describe("The project whose app it is, by 
 export const APPS = [
   command('apps', {
     name: 'list_app_versions',
-    about: "Lists an app's kept versions (a user-folder app's snapshots, or a project app's recent commits, which are git's).",
+    about: "Lists an add-on's kept versions: snapshots of a root add-on whose folder is not a git repository, or recent commits, which are git's.",
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.versions(app, trimmed(project))),
   }),
   command('apps', {
     name: 'restore_app_version',
-    about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
+    about: 'Restores a root add-on whose folder is not a git repository to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
     run: ({ app, project, id }, ctx) => flowAnswer(ctx.appUpkeep.restoreVersion(app, trimmed(project), id)),
   }),
@@ -47,13 +47,6 @@ export const APPS = [
     about: 'Says how much agent use an app requested over the last day and the last 30 days.',
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.usage(app, trimmed(project))),
-  }),
-  command('apps', {
-    name: 'remove_app',
-    about: 'Removes a user-folder app: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project app is withdrawn through git.',
-    asks: (a) => `to remove ${trustedJsonText(a.app)}`,
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.remove(ctx.sessionId, app, trimmed(project), ctx.signal)),
   }),
   command('apps', {
     name: 'list_app_grants',

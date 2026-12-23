@@ -50,7 +50,7 @@ export type OnDemandApps = {
 }
 
 function givesApp(session: AppSessionKey, app: Pick<ExternalAppInfo, 'appId' | 'projectId'>): boolean {
-  return isAssistantKind(session.kind) ? app.projectId === null : session.projectId !== null && app.projectId === session.projectId
+  return !isAssistantKind(session.kind) && session.projectId !== null && app.projectId === session.projectId
 }
 
 export type AppNameBook = {

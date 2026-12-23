@@ -17,7 +17,7 @@ import { attachInlineViews, type InlineViews } from './inline-views.js'
 import { LinkedApps } from './linked-apps.js'
 import { linkedViews } from './linked-views.js'
 import { OriginPorts, parsePortBook, type PortBook } from './origin-ports.js'
-import { adoptedProjectOf, adoptedUserApp, UserAppAdoption } from './user-app-adoption.js'
+import { adoptedProjectOf, UserAppAdoption } from './user-app-adoption.js'
 import { recordViewHandover, restoreViewHandover } from './view-handover.js'
 import { ViewHost } from './view-host.js'
 
@@ -57,7 +57,6 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
     emitChanged: (ref, cause) => appChanges.emit(ref, cause),
     emitRunsChanged: (ref) => appRunChanges.emit(ref),
     usedIn,
-    adoptedUserApp: (appId, dir) => adoptedUserApp(store, appId, dir),
     adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),
   })
   externalApps.refresh()
@@ -68,6 +67,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const projectNameHere = (id: string): string => store.projects.listProjects().find((p) => p.id === id)?.name ?? id
   const adoption = new UserAppAdoption({
     rt: externalApps,
+    dataRoot: deps.dataRoot,
     store,
     sessionsMoved: (ids, projectId) => deps.projects.sessionsMovedToProject(ids, projectId),
     changed: () => push({ type: 'projects_changed' }),

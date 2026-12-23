@@ -52,7 +52,7 @@ export type TrustFlowHost = {
   readonly trustTexts: TrustTexts
 }
 
-export type ProjectApps = Pick<HostApps, 'atAdoptedFolder' | 'findApp'>
+export type ProjectApps = Pick<HostApps, 'findApp'>
 
 const manifestText = (text: string, max = 2000): string => plainQuoted(text, max).slice(1, -1)
 

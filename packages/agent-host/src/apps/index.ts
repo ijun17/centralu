@@ -7,7 +7,6 @@ import { proposedMcpServerNameError } from './contract.js'
 import { appPlaces, insideProjectRefusal, offRefusal } from './external/runtime.js'
 import { appsNotAsked, LINKED_FRESH_MS } from './linked-apps.js'
 import { APP_NAMES_PREFIX, namedApp, SessionAppsHub } from './session-apps.js'
-import { atAdoptedFolder } from './user-app-adoption.js'
 import { appsRuntime } from './host-runtime.js'
 import { wireReports } from './reports/wire-reports.js'
 import type { AppsDeps, HostApps } from './port.js'
@@ -27,7 +26,6 @@ export function wire(deps: AppsDeps): HostApps {
     offRefusal,
     LINKED_FRESH_MS,
     appsNotAsked,
-    atAdoptedFolder,
     AppAccess,
     SessionAppsHub,
     APP_NAMES_PREFIX,

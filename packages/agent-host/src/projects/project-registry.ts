@@ -5,7 +5,6 @@ import { gitSummary } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { HostApps } from '../apps/port.js'
 import { assistantHome } from '../data-dir.js'
 import { isPlace } from './places.js'
 
@@ -26,13 +25,11 @@ export type ProjectRegistryHost = {
   readonly registryTexts: ProjectRegistryTexts
   readonly worktreeRoot: string
   readonly merges: { checkMergedInBackground(projectId: string): void }
-  userAppFolders: () => readonly string[]
 }
 
 export class ProjectRegistry {
   constructor(
     private readonly host: ProjectRegistryHost,
-    private readonly apps: () => Pick<HostApps, 'atAdoptedFolder'>,
     private readonly files: () => Pick<ProjectFiles, 'workspace'>,
   ) {}
 
@@ -67,7 +64,7 @@ export class ProjectRegistry {
     return p.path
   }
 
-  async projectInfo(id: string, path: string, adopted = this.adoptedNow()): Promise<ProjectInfo> {
+  async projectInfo(id: string, path: string): Promise<ProjectInfo> {
     const row = this.projectRow(id)
     const git = await gitSummary(this.files().workspace(id, path).git)
     const stored = row?.defaultTool
@@ -78,7 +75,6 @@ export class ProjectRegistry {
       defaultModels: this.host.store.projects.projectToolDefaults(id),
       commands: this.host.store.projects.projectCommands(id),
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
-      ...(adopted.projects.has(id) || this.apps().atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
       ...(placeOf ? { placeOf } : {}),
       worktreeManager: (() => {
         const trunk = this.host.store.projects.worktreeTrunk(id)
@@ -121,12 +117,7 @@ export class ProjectRegistry {
   }
 
   async listProjects(): Promise<ProjectInfo[]> {
-    const adopted = this.adoptedNow()
-    return Promise.all(this.host.store.projects.listProjects().map((p) => this.projectInfo(p.id, p.path, adopted)))
-  }
-
-  private adoptedNow(): { projects: Set<string>; folders: readonly string[] } {
-    return { projects: new Set(Object.values(this.host.store.adoption.adopted()).map((r) => r.projectId)), folders: this.host.userAppFolders() }
+    return Promise.all(this.host.store.projects.listProjects().map((p) => this.projectInfo(p.id, p.path)))
   }
 
   async projectGitStatus(projectId: string): Promise<ProjectInfo> {

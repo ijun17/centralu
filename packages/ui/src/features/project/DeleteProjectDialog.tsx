@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { errorMessage, type ProjectInfo } from '@cc/protocol/client'
 import { isAway } from '@cc/core'
 import { useStore } from '../../store/store.js'
@@ -7,10 +7,7 @@ import { CheckRow } from '../../components/CheckRow.jsx'
 import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
 import { TextInput } from '../../components/TextField.jsx'
-import { usePlatform } from '../../app/PlatformProvider.jsx'
-import { awayNote, folderNote, type DeleteOutlook } from './deleteNote.js'
-
-const OUTLOOK_WAIT_MS = 3000
+import { awayNote } from './deleteNote.js'
 
 export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo; onClose: () => void }) {
   const deleteProject = useStore((s) => s.deleteProject)
@@ -18,20 +15,6 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   const [filesTicked, setWithFiles] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const platform = usePlatform()
-  const [outlook, setOutlook] = useState<DeleteOutlook | 'pending' | null>('pending')
-  useEffect(() => {
-    let current = true
-    const gaveUp = setTimeout(() => current && setOutlook(null), OUTLOOK_WAIT_MS)
-    platform.projects.deleteOutlook({ projectId: project.id }).then(
-      (r) => current && setOutlook(r.folder),
-      () => current && setOutlook(null),
-    )
-    return () => {
-      current = false
-      clearTimeout(gaveUp)
-    }
-  }, [platform, project.id])
   const away = useStore((s) => isAway(project, s.machines))
   const machineName = useMachineName(project.machine)
   const offersTrash = useStore((s) => !project.machine || s.machines[project.machine]?.trashesFolders === true)
@@ -40,7 +23,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   const armed = typed.trim() === project.name
 
   const remove = async () => {
-    if (!armed || busy || outlook === 'pending') return
+    if (!armed || busy) return
     setBusy(true)
     setError(null)
     try {
@@ -64,7 +47,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
       error={error}
       errorTestId="delete-project-error"
       action={
-        <Button type="submit" variant="danger" disabled={!armed || busy || outlook === 'pending'} data-testid="delete-project-confirm">
+        <Button type="submit" variant="danger" disabled={!armed || busy} data-testid="delete-project-confirm">
           {busy ? 'Deleting…' : withFiles ? 'Delete and trash folder' : 'Delete'}
         </Button>
       }
@@ -81,7 +64,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
           The project leaves Centralu with its always-allow rules and usage. Its sessions go to Centralu’s
           session archive — Settings → Archive deletes them for good.{' '}
           <span className="text-ink" data-testid="delete-project-folder-note">
-            {folderNote(project, outlook)}
+            The folder on disk is left alone.
           </span>
           {away && machineName && (
             <span className="text-ink" data-testid="delete-project-away-note">

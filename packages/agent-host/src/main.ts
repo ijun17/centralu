@@ -330,7 +330,6 @@ warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
 setTimeout(() => {
   apps.adoption.run().catch((e: Error) => console.error(`[apps] moving user-folder apps into projects failed: ${e.message}`))
-  apps.adoption.watch()
 }, 0)
 setTimeout(() => {
   hostMailbox.afterReady()

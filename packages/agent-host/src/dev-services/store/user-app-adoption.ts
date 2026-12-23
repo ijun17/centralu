@@ -129,13 +129,6 @@ export class UserAppAdoptionRecords {
     return moved
   }
 
-  forget(appId: string, mark: string): void {
-    this.updateJson(ADOPTED_USER_APPS_KEY, (adopted) => {
-      const r = adopted[appId]
-      if (isObj(r) && r.mark === mark) delete adopted[appId]
-    })
-  }
-
   private updateJson(key: string, edit: (value: Record<string, unknown>) => void): void {
     const raw = parseJson(this.settings.appSetting(key))
     const value: Record<string, unknown> = isObj(raw) ? raw : {}

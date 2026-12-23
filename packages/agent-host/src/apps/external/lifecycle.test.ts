@@ -147,53 +147,6 @@ describe('the spec generation is remembered per app', () => {
   })
 })
 
-describe('an app being removed', () => {
-  it('refuses a call while its folder moves — a policy refusal, not a failed call', async () => {
-    plantApp(join(dataRoot, 'apps'), 'scratch', {
-      server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, 'scratch.jsonl'), '--mode', 'normal'] },
-    })
-    make()
-    const user = { projectId: null, appId: 'scratch' }
-    await rt.tools(user)
-    const removal = rt.removeUserApp(user)
-    const out = await rt.call(user, 'echo', { text: 'hi' }, { kind: 'view' })
-    await removal
-    expect(out).toMatchObject({ status: 'rejected', error: 'This app is being removed' })
-  })
-
-  it('reads as it was while its folder moves — an app stopped after repeated failures stays failed', async () => {
-    plantApp(join(dataRoot, 'apps'), 'broken', {
-      server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, 'broken.jsonl'), '--mode', 'crash-on-start'] },
-    })
-    make({ maxFailures: 1 })
-    const user = { projectId: null, appId: 'broken' }
-    await expect(rt.tools(user)).rejects.toThrow()
-    const listed = () => rt.list().find((a) => a.appId === 'broken')?.status
-    expect(listed()).toBe('failed')
-    const removal = rt.removeUserApp(user)
-    expect(listed()).toBe('failed')
-    await removal
-    expect(listed()).toBeUndefined()
-  })
-
-  it('a running one is stopped before its folder moves to app-trash, since Windows will not move the folder a process works in', async () => {
-    const dir = plantApp(join(dataRoot, 'apps'), 'scratch', {
-      server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, 'scratch.jsonl'), '--mode', 'ignore-eof'] },
-    })
-    make()
-    const user = { projectId: null, appId: 'scratch' }
-    await rt.tools(user)
-    const [start] = starts('scratch')
-    const grandchild = await until(() => records('scratch').find((r) => r.t === 'grandchild')?.grandchild ?? 0, (pid) => pid > 0)
-    expect(start?.cwd).toBe(dir)
-
-    await rt.removeUserApp(user)
-    expect([start!.pid, grandchild].filter(alive)).toEqual([])
-    expect(existsSync(dir)).toBe(false)
-    expect(readdirSync(join(dataRoot, 'app-trash'))).toEqual([expect.stringMatching(/^scratch-\d+$/)])
-  })
-})
-
 describe('crashing', () => {
   it('defers with exponential backoff, and stops holding the reason after three consecutive failures', async () => {
     plant('broken', 'crash-on-start')

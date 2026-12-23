@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { removeDataQuietly } from '../../dev-services/data-folder.js'
 import { realOs } from '../../os/real.js'
 import type { Os } from '../../os/port.js'
@@ -14,40 +14,6 @@ export async function carryAppFiles(dataRoot: string, fromKey: string, toKey: st
 }
 
 const CARRY_STEP_MS = 5000
-
-export function returnAppFiles(dataRoot: string, fromKey: string, toKey: string, keep: string): void {
-  const item = (area: string, key: string, suffix = '') => join(dataRoot, area, key + suffix)
-  const back = (area: string, suffix = '') =>
-    returnOnce(item(area, fromKey, suffix), item(area, toKey, suffix), join(keep, area, basename(toKey) + suffix))
-  back('app-data')
-  for (const suffix of ['.log', '.log.1']) back('app-logs', suffix)
-  back(VERSIONS_REL)
-  const scope = dirname(fromKey)
-  if (scope !== '.') for (const area of ['app-data', 'app-logs', VERSIONS_REL]) removeIfEmpty(join(dataRoot, area, scope))
-}
-
-function removeIfEmpty(dir: string): void {
-  try {
-    rmdirSync(dir)
-  } catch {}
-}
-
-function returnOnce(from: string, to: string, aside: string): void {
-  if (!existsSync(from)) return
-  mkdirSync(dirname(to), { recursive: true })
-  const kept = existsSync(to)
-  if (kept) {
-    if (existsSync(aside)) throw new Error(`${aside} is already there`)
-    mkdirSync(dirname(aside), { recursive: true })
-    realOs().files.renameSync(to, aside)
-  }
-  try {
-    realOs().files.renameSync(from, to)
-  } catch (e) {
-    if (kept) realOs().files.renameSync(aside, to)
-    throw e
-  }
-}
 
 const LEFTOVER = /\.carry-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

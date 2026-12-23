@@ -162,28 +162,6 @@ export class TrashRecords {
     return { session, record: parseTrashRecord(row.trash), deletedAt: row.deletedAt }
   }
 
-  holdsProject(projectId: string): boolean {
-    return !!this.db
-      .prepare(
-        `SELECT 1 FROM sessions
-          WHERE deleted_at IS NOT NULL AND json_valid(trash) AND json_extract(trash, '$.projectId') = ? LIMIT 1`,
-      )
-      .get(projectId)
-  }
-
-  trashedProjectPaths(): string[] {
-    return (
-      this.db
-        .prepare<unknown[], { path: unknown }>(
-          `SELECT DISTINCT json_extract(trash, '$.projectPath') AS path FROM sessions
-            WHERE deleted_at IS NOT NULL AND json_valid(trash) AND json_extract(trash, '$.projectPath') IS NOT NULL`,
-        )
-        .all()
-    )
-      .map((r) => r.path)
-      .filter((p): p is string => typeof p === 'string')
-  }
-
   listTrash(): TrashedRow[] {
     const rows = this.db
       .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {

@@ -76,7 +76,7 @@ export class AppSessions {
       case 'sessions.list': {
         const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p.name]))
         const sessions = this.host.listSessions()
-          .filter((s) => app.projectId === null || s.projectId === app.projectId)
+          .filter((s) => s.projectId === app.projectId)
           .map((s) => ({
             id: s.id,
             name: s.name,
@@ -93,9 +93,6 @@ export class AppSessions {
         return { sessions }
       }
       case 'git.status': {
-        if (app.projectId === null) {
-          throw new Error('git.status needs a project — this app lives in your user folder, so there is no project to read')
-        }
         const project = this.host.store.projects.listProjects().find((p) => p.id === app.projectId)
         if (!project) throw new Error('the project of this app is gone')
         const { git } = this.workspace(project.id, project.path)
@@ -117,14 +114,9 @@ export class AppSessions {
     if (!found.installed || !found.loggedIn) {
       throw new Error(`${adapter.descriptor.label} cannot take ${req.appName}'s request: ${found.detail}`)
     }
-    let cwd: string
-    if (req.app.projectId !== null) {
-      const p = this.host.store.projects.listProjects().find((x) => x.id === req.app.projectId)
-      if (!p) throw new Error(`the project of ${req.appName} is gone`)
-      cwd = p.path
-    } else {
-      cwd = assistantHome()
-    }
+    const project = this.host.store.projects.listProjects().find((x) => x.id === req.app.projectId)
+    if (!project) throw new Error(`the project of ${req.appName} is gone`)
+    const cwd = project.path
 
     const info = await this.host.createSession({
       projectId: req.app.projectId,

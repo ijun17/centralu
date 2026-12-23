@@ -61,7 +61,7 @@ export class AssistantProposals {
     const nameError = this.proposedMcpServerNameError(spec.name)
     if (nameError) return { ok: false, refused: { why: 'serverName', error: nameError } }
     if (folderNameError(spec.name, true)) return { ok: false, refused: { why: 'folderName', name: spec.name } }
-    if (this.userAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
+    if (this.rootAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
     if (this.mcpProposals().some((p) => p.name === spec.name)) return { ok: false, refused: { why: 'pending', name: spec.name } }
     const proposals = this.mcpProposals()
     proposals.push({ name: spec.name, command: spec.command, args: spec.args, why: spec.why })
@@ -84,8 +84,8 @@ export class AssistantProposals {
     return { ok: true }
   }
 
-  private userAppExists(id: string): boolean {
-    return !!this.apps()?.list().some((a) => a.appId === id && (a.projectId === null || a.root === true))
+  private rootAppExists(id: string): boolean {
+    return !!this.apps()?.list().some((a) => a.appId === id && a.root === true)
   }
 
   private legacyMcpServers(): { name: string; command: string; args: string[] }[] {

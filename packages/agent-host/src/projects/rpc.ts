@@ -1,19 +1,16 @@
 import { DECLARATIONS as workspace } from './workspace/index.js'
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import type { CommandRunner, TerminalService } from '../terminal/index.js'
-import type { DeleteOutlook, SessionProjects } from './port.js'
+import type { SessionProjects } from './port.js'
 import { project, MERGE, fields, projectInfo } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isObj } from '../kernel/json-value.js'
-import { RpcMethods } from '@cc/protocol'
 
 type ProjectsContext = {
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
   readonly projects: Pick<SessionProjects, 'registry' | 'creation' | 'deletion' | 'files'>
   terminals?: Pick<TerminalService, 'closeCwd'>
   commands?: Pick<CommandRunner, 'stopCwd' | 'stopDropped'>
-  settleDeletedProjects?: () => Promise<void>
-  deleteOutlook?: DeleteOutlook
 }
 
 const OWN: readonly Declaration<ProjectsContext>[] = [
@@ -55,7 +52,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
   declare('projects.delete', {
     rights: 'asks',
     route: project(),
-    handler: async ({ projectId, deleteFiles }, { terminals, commands, settleDeletedProjects, projects }) => {
+    handler: async ({ projectId, deleteFiles }, { terminals, commands, projects }) => {
       let cwd: string | null = null
       try {
         cwd = projects.registry.cwdOf(projectId)
@@ -65,7 +62,6 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
         terminals?.closeCwd(cwd)
         commands?.stopCwd(cwd)
       }
-      void settleDeletedProjects?.()
       if (!deleteFiles) return { ok: true as const }
       if (cwd === null) return { ok: true as const, folder: 'stayed' as const, reason: 'its folder could not be found' }
       return { ok: true as const, ...(await projects.deletion.trashFolder(cwd)) }
@@ -74,8 +70,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
   declare('projects.deleteOutlook', {
     rights: 'everyday',
     route: project(),
-    raw: true,
-    handler: async (p: unknown, { deleteOutlook }) => ({ folder: (await deleteOutlook?.(RpcMethods['projects.deleteOutlook'].params.parse(p).projectId)) ?? 'stays' }),
+    handler: async () => ({ folder: 'stays' as const }),
   }),
   declare('projects.setTrusted', {
     rights: 'asks',

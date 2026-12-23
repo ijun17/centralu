@@ -28,11 +28,7 @@ export function putInOrder<T extends { id: string }>(items: readonly T[], ordere
 }
 
 export class ProjectsMock {
-  readonly deleteOutlooks = new Map<string, 'stays' | 'may_move' | 'around_may_move' | 'unsure'>()
-  readonly deleteOutlooksAsked: string[] = []
-  deleteOutlookUnknown = false
   folderTrash: { folder: 'trashed' } | { folder: 'stayed'; reason: string } = { folder: 'trashed' }
-  deleteOutlookHold: Promise<void> | null = null
   takenPaths = new Set<string>()
   readonly createProjectCalls: { name: string; parent?: string; machine?: string | null; source?: GitSource }[] = []
   nextCloneError: string | null = null
@@ -125,13 +121,7 @@ export class ProjectsMock {
       this.gridMock.gridPanels = this.gridMock.gridPanels.filter((p) => !(p.kind === 'app' && p.projectId === projectId))
       return deleteFiles ? { ok: true as const, ...this.folderTrash } : { ok: true as const }
     },
-    deleteOutlook: async ({ projectId }) => {
-      if (this.deleteOutlookUnknown) throw mockError('Unknown method: projects.deleteOutlook')
-      await this.deleteOutlookHold
-      const p = this.projectStore.list.find((x) => x.id === projectId)
-      this.deleteOutlooksAsked.push(projectId)
-      return { folder: this.deleteOutlooks.get(projectId) ?? (p?.fromUserFolder ? ('may_move' as const) : ('stays' as const)) }
-    },
+    deleteOutlook: async () => ({ folder: 'stays' as const }),
     setCommands: async ({ projectId, commands }) => {
       const p = this.projectStore.list.find((x) => x.id === projectId)
       if (!p) throw projectNotFound(projectId)

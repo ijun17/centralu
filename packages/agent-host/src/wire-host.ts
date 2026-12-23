@@ -50,7 +50,6 @@ export function wireHost(deps: HostDeps): Host {
       firstTool: (...a) => toolRegistry.firstTool(...a),
       refreshLaunchSettings: (...a) => launches.refreshLaunchSettings(...a),
       trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
-      userAppFolders: () => apps.userAppFolders(),
       appNamesMoved: () => apps.namesMoved(),
       appSessionMoved: (sessionId, projectId) => apps.appsHub?.sessionMoved(sessionId, projectId),
       forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),

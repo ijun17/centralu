@@ -67,6 +67,5 @@ export type ExternalAppsDeps = {
   emitRunsChanged?: (ref: AppRef) => void
   handover?: HandoverOptions
   usedIn?: Pick<UsedIn, 'projectsOf' | 'forgetProject' | 'onChanged'>
-  adoptedUserApp?: (appId: string, dir: string) => boolean
   adoptedProjectOf?: (appId: string) => string | undefined
 }

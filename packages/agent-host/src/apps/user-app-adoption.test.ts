@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { returnAppFiles } from './external/carry.js'
 import { ExternalApps, MANIFEST_FILE } from './external/runtime.js'
 import { MANIFEST_VERSION } from './external/manifest.js'
 import { plantImportedApp } from './external/test-helpers.js'
@@ -14,7 +13,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import type { AppSessionKey } from './session-apps.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
+import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf } from './user-app-adoption.js'
 
 let root = ''
 let dataRoot = ''
@@ -56,7 +55,6 @@ function makeRuntime(): void {
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
-    adoptedUserApp: (appId, dir) => adoptedUserApp(store, appId, dir),
     adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),
   })
   rt.refresh()
@@ -67,7 +65,7 @@ function makeHost(): void {
   emitted = []
   mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.attachRuntime(rt)
-  adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
+  adoption = new UserAppAdoption({ rt, dataRoot, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }
 
 beforeEach(async () => {
@@ -87,7 +85,7 @@ beforeEach(async () => {
   writeFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log.1'), 'older log\n')
   mkdirSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc'), { recursive: true })
   writeFileSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'), JSON.stringify({ id: '100-abc', at: 100, stamp: 'abc', files: 1, bytes: 1, reason: 'started' }))
-  rt.updateSecret({ projectId: null, appId: 'notes' }, 'TOKEN', 'secret-value')
+  rt.setSecret({ projectId: null, appId: 'notes' }, 'TOKEN', 'secret-value')
   store.appRuns.beginAppRun({
     id: 'run-1', projectId: null, appId: 'notes', kind: 'tool', tool: 'show', callerKind: 'view', callerSessionId: null, parentRunId: null,
     status: 'ok', durationMs: 3, argsDigest: 'd', argsSummary: '{}', error: null, createdAt: Date.now(), sessionId: null,
@@ -130,25 +128,6 @@ describe('a user-folder app becomes a project in place', () => {
     expect(changed).toBe(1)
   })
 
-  it('marks the projects it registered as folders of the user folder, and no other project', async () => {
-    const ordinary = join(root, 'ordinary')
-    mkdirSync(ordinary, { recursive: true })
-    const door = createRpcHandler(mgr, new Map(), { externalApps: rt })
-    await door('projects.add', { path: ordinary })
-    const listed = (await door('projects.list', {})) as ProjectInfo[]
-    expect(listed.find((x) => x.path === appDir())).toMatchObject({ name: 'notes', fromUserFolder: true })
-    expect(listed.find((x) => x.name === 'helper')).toMatchObject({ fromUserFolder: true })
-    expect(listed.find((x) => x.path === ordinary)).not.toHaveProperty('fromUserFolder')
-    const first = project()!.id
-    await door('projects.delete', { projectId: first })
-    store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
-    expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'again')).toMatchObject({ fromUserFolder: true })
-    store.projects.addProject({ id: 'inside', path: join(appDir(), 'sub'), name: 'sub' })
-    expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'inside')).not.toHaveProperty('fromUserFolder')
-    await door('projects.delete', { projectId: 'again' })
-    expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'again')).toBeUndefined()
-  })
-
   it('carries its data folder, and leaves the old one for a previous build', () => {
     expect(readFileSync(join(dataRoot, 'app-data', newKey(), 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(existsSync(join(dataRoot, 'app-data', OLD, 'state.json'))).toBe(true)
@@ -168,9 +147,6 @@ describe('a user-folder app becomes a project in place', () => {
     const file = JSON.parse(readFileSync(join(dataRoot, 'app-secrets.json'), 'utf8')) as Record<string, Record<string, string>>
     expect(file[newKey()]).toEqual({ TOKEN: 'secret-value' })
     expect(file[OLD]).toEqual({ TOKEN: 'secret-value' })
-  })
-
-  it('carries its grants, and the grants other apps hold to call it', () => {
   })
 
   it('moves its run ledger and kept failures to the project', () => {
@@ -276,323 +252,41 @@ describe('a user-folder app becomes a project in place', () => {
     expect(rt.resolve(old)).toEqual(old)
   })
 
-  it('one that appears later (an older build wrote it) follows, without a restart', async () => {
-    adoption.watch()
-    plantUserApp('server-x')
-    rt.refresh()
-    await expect.poll(() => rt.list().find((a) => a.appId === 'server-x')?.root).toBe(true)
-  })
 })
 
-describe('what deleting a project may do to its folder', () => {
-  const door = (name: string, params: unknown) =>
-    createRpcHandler(mgr, new Map(), { externalApps: rt, deleteOutlook: (id) => adoption.outlook(id) })(name as never, params)
-  const outlook = async (projectId: string) => ((await door('projects.deleteOutlook', { projectId })) as { folder: string }).folder
-  const gone = async () => {
-    await door('projects.delete', { projectId: project()!.id })
-    expect(existsSync(appDir())).toBe(true)
-  }
-
-  it('may move the folder of the adopted project; an ordinary project, or one it does not know, leaves its folder alone', async () => {
-    const ordinary = join(root, 'ordinary')
-    mkdirSync(ordinary, { recursive: true })
-    store.projects.addProject({ id: 'ordinary', path: ordinary, name: 'ordinary' })
-    expect(await outlook(project()!.id)).toBe('may_move')
-    expect(await outlook('ordinary')).toBe('stays')
-    expect(await outlook('no-such-project')).toBe('stays')
-  })
-
-  it('answers "stays" without the call wired (a host that links nothing)', async () => {
-    const bare = createRpcHandler(mgr, new Map(), { externalApps: rt })
-    expect(await bare('projects.deleteOutlook' as never, { projectId: project()!.id })).toEqual({ folder: 'stays' })
-  })
-
-  it('counts a project added again through a junction or a link, which the list\'s mark by spelling does not find', async () => {
-    await gone()
-    const link = join(root, 'linked-notes')
-    symlinkSync(appDir(), link, 'junction')
-    store.projects.addProject({ id: 'linked', path: link, name: 'notes' })
-    const listed = (await door('projects.list', {})) as ProjectInfo[]
-    expect(listed.find((x) => x.id === 'linked')).not.toHaveProperty('fromUserFolder')
-    expect(await outlook('linked')).toBe('may_move')
-  })
-
-  it('counts a project added again at the folder in another spelling', async () => {
-    await gone()
-    store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
-    expect(await outlook('again')).toBe('may_move')
-  })
-
-  it('leaves a project added again alone while the adopted project is still registered: deleting it cannot release the folder', async () => {
-    store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
-    expect(await outlook('again')).toBe('stays')
-  })
-
-  it('says the folder around a project inside it may move once the adopted project is gone, and leaves it alone before', async () => {
-    mkdirSync(join(appDir(), 'sub'), { recursive: true })
-    store.projects.addProject({ id: 'inside', path: join(appDir(), 'sub'), name: 'sub' })
-    expect(await outlook('inside')).toBe('stays')
-    await gone()
-    expect(await outlook('inside')).toBe('around_may_move')
-  })
-
-  it.runIf(process.platform === 'win32')('says it is not sure of a path it cannot resolve: a UNC path, a drive that is not there', async () => {
-    await gone()
-    store.projects.addProject({ id: 'share', path: '\\\\server\\share\\notes', name: 'notes' })
-    expect(await outlook('share')).toBe('unsure')
-    const letter = 'QRSTUVWXYZ'.split('').find((l) => !existsSync(`${l}:\\`))!
-    store.projects.addProject({ id: 'unplugged', path: `${letter}:\\notes`, name: 'notes' })
-    expect(await outlook('unplugged')).toBe('unsure')
-  })
-
-  it('does not mistake an unrelated project for one of an app folder before the adopted project is gone', async () => {
-    const elsewhere = join(root, 'elsewhere')
-    mkdirSync(elsewhere, { recursive: true })
-    store.projects.addProject({ id: 'elsewhere', path: elsewhere, name: 'elsewhere' })
-    expect(await outlook('elsewhere')).toBe('stays')
-    await gone()
-    expect(await outlook('elsewhere')).toBe('stays')
-  })
-
-  it('reads each adopted folder on its own: with two, the one whose project is gone decides for a project at it', async () => {
-    const helper = store.projects.listProjects().find((p) => p.name === 'helper')!
-    expect(await outlook(helper.id)).toBe('may_move')
-    await gone()
-    store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
-    expect(await outlook('again')).toBe('may_move')
-    expect(await outlook(helper.id)).toBe('may_move')
-  })
-
-  it('leaves it alone when the folder is not the one the adoption recorded (another folder of that name)', async () => {
+describe('a project made from the user folder is deleted like any project', () => {
+  it('its folder, its data and its secrets stay where they are, also once its archived sessions are gone', async () => {
     const pid = project()!.id
-    writeFileSync(join(appDir(), '.centralu', 'adopted'), 'someone-else')
-    expect(await outlook(pid)).toBe('stays')
-  })
-
-  it('is routed to the machine of a project, as the delete is', async () => {
-    const { ROUTES } = await import('../rpc.js')
-    expect(ROUTES.get('projects.deleteOutlook')).toEqual(ROUTES.get('projects.delete'))
-  })
-})
-
-describe('a deleted project gives its folder back', () => {
-  const adopted = () => JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY) ?? '{}') as Record<string, unknown>
-  const trashed = () => (existsSync(join(dataRoot, 'app-trash')) ? readdirSync(join(dataRoot, 'app-trash')) : [])
-  const helperDir = () => join(dataRoot, 'apps', 'helper')
-  const helperProject = () => store.projects.listProjects().find((p) => p.path === helperDir())!.id
-  let settling: Promise<void> = Promise.resolve()
-  const door = (name: string, params: unknown) =>
-    createRpcHandler(mgr, new Map(), { externalApps: rt, settleDeletedProjects: () => (settling = adoption.settle()) })(name as never, params)
-
-  it('keeps it while a session of the project is in the session archive; gives it back, with its data, once none is', async () => {
-    const pid = project()!.id
-    writeFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), '{"count":9}')
-    writeFileSync(join(dataRoot, 'app-logs', pid, 'notes.log'), 'project log\n')
+    const door = createRpcHandler(mgr, new Map(), { externalApps: rt })
+    expect(await door('projects.deleteOutlook', { projectId: pid })).toEqual({ folder: 'stays' })
     await door('projects.delete', { projectId: pid })
-    await settling
+    await door('trash.empty', {})
+    rt.refresh()
     expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(adopted().notes).toBeDefined()
-    expect(trashed()).toEqual([])
-
-    writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'rollback.json'), 'only here')
-    await door('trash.purge', { sessionId: 'builder' })
-    await settling
-    expect(existsSync(appDir())).toBe(false)
-    const entry = trashed().find((n) => /^notes-\d+$/.test(n))!
-    expect(trashed().sort()).toEqual([entry, `${entry}-user-data`])
-    expect(existsSync(join(dataRoot, 'app-trash', entry, MANIFEST_FILE))).toBe(true)
-    expect(adopted().notes).toBeUndefined()
-    expect(readFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), 'utf8')).toBe('{"count":9}')
-    expect(readFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log'), 'utf8')).toBe('project log\n')
-    expect(existsSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'))).toBe(true)
-    expect(existsSync(join(dataRoot, 'app-data', pid))).toBe(false)
-    expect(readdirSync(join(dataRoot, 'app-data', '_user')).filter((n) => n.includes('.carry-'))).toEqual([])
-    const kept = join(dataRoot, 'app-trash', `${entry}-user-data`)
-    expect(readFileSync(join(kept, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
-    expect(readFileSync(join(kept, 'app-data', 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(readFileSync(join(kept, 'app-logs', 'notes.log'), 'utf8')).toBe('latest log\n')
-    expect(readFileSync(join(kept, 'app-logs', 'notes.log.1'), 'utf8')).toBe('older log\n')
-    expect(existsSync(join(kept, 'app-versions', 'notes', '100-abc', 'meta.json'))).toBe(true)
-    rt.sweepCarryLeftovers()
-    expect(readFileSync(join(kept, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
-
-    renameSync(join(dataRoot, 'app-trash', entry), appDir())
-    rt.refresh()
-    expect(await adoption.run()).toBe(1)
-    expect(project()!.id).not.toBe(pid)
-    expect(readFileSync(join(dataRoot, 'app-data', project()!.id, 'notes', 'state.json'), 'utf8')).toBe('{"count":9}')
-  })
-
-  it('a project with nothing in the session archive gives it back when deleted; nothing comes back', async () => {
-    const pid = helperProject()
-    await door('projects.delete', { projectId: pid })
-    await settling
-    expect(existsSync(helperDir())).toBe(false)
-    expect(trashed().filter((n) => /^helper-\d+$/.test(n))).toHaveLength(1)
-    expect(adopted().helper).toBeUndefined()
+    expect(readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
+    expect(readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
+    expect(existsSync(join(dataRoot, 'app-trash'))).toBe(false)
     expect(await adoption.run()).toBe(0)
-    expect(store.projects.listProjects().find((p) => p.id === pid || p.path === helperDir())).toBeUndefined()
-  })
-
-  it('keeps a folder the person added again as a project when the session archive is emptied, and gives it back once that project goes too', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(adopted().notes).toBeDefined()
-    expect(readFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(trashed()).toEqual([])
-    rt.refresh()
-    await door('projects.delete', { projectId: 'again' })
-    await settling
-    expect(existsSync(appDir())).toBe(false)
-    expect(trashed().filter((n) => /^notes-\d+$/.test(n))).toHaveLength(1)
-  })
-
-  it("a host stopped between setting the old copy aside and moving the project's in leaves both; the next return finishes", () => {
-    const pid = project()!.id
-    const keep = join(dataRoot, 'app-trash', 'notes-1-user-data')
-    mkdirSync(join(keep, 'app-data'), { recursive: true })
-    renameSync(join(dataRoot, 'app-data', '_user', 'notes'), join(keep, 'app-data', 'notes'))
-    writeFileSync(join(keep, 'app-data', 'notes', 'rollback.json'), 'only here')
-    rt.sweepCarryLeftovers()
-    expect(readFileSync(join(keep, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
-    returnAppFiles(dataRoot, `${pid}/notes`, '_user/notes', join(dataRoot, 'app-trash', 'notes-2-user-data'))
-    expect(readFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(existsSync(join(dataRoot, 'app-data', pid))).toBe(false)
-    expect(readFileSync(join(keep, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
-  })
-
-  it('keeps a folder added again as a project through a link (a symbolic link, a junction)', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    const link = join(root, 'linked-notes')
-    symlinkSync(appDir(), link, 'junction')
-    store.projects.addProject({ id: 'linked', path: link, name: 'notes' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(adopted().notes).toBeDefined()
-    expect(trashed()).toEqual([])
-  })
-
-  it('keeps a folder a project lives inside', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    mkdirSync(join(appDir(), 'ui'))
-    store.projects.addProject({ id: 'inside', path: join(appDir(), 'ui'), name: 'ui' })
-    store.projects.addProject({ id: 'sibling', path: join(dataRoot, 'apps', 'notes-site'), name: 'notes-site' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(trashed()).toEqual([])
-    rt.refresh()
-    await door('projects.delete', { projectId: 'inside' })
-    await settling
-    expect(existsSync(appDir())).toBe(false)
-  })
-
-  it.runIf(process.platform === 'win32')('keeps the folder while a project is on a drive that is not there now (a subst gone since a restart)', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    const absent = 'QRSTUVWXYZ'.split('').find((d) => !existsSync(`${d}:\\`))!
-    store.projects.addProject({ id: 'unplugged', path: `${absent}:\\notes`, name: 'notes' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(trashed()).toEqual([])
-  })
-
-  it.runIf(process.platform !== 'win32')('keeps the folder while a project path cannot be resolved (a link loop)', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    const loop = join(root, 'loop')
-    symlinkSync(loop, loop)
-    store.projects.addProject({ id: 'looped', path: loop, name: 'loop' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(trashed()).toEqual([])
-  })
-
-  it.runIf(process.platform === 'win32')('keeps the folder while a project is on a share, which is never resolved', async () => {
-    const pid = project()!.id
-    await door('projects.delete', { projectId: pid })
-    await settling
-    store.projects.addProject({ id: 'shared', path: '\\\\nowhere.invalid\\share\\notes', name: 'notes' })
-    await door('trash.empty', {})
-    await settling
-    expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
-    expect(trashed()).toEqual([])
-  })
-
-  it('never touches a folder that is not the one the project was made from, nor what is kept for it', async () => {
-    const pid = helperProject()
-    mkdirSync(join(dataRoot, 'app-data', pid, 'helper'), { recursive: true })
-    writeFileSync(join(dataRoot, 'app-data', pid, 'helper', 'state.json'), 'project data')
-    await mgr.projects.deletion.deleteProject(pid)
-    rt.refresh()
-    rmSync(helperDir(), { recursive: true })
-    plantUserApp('helper')
-    writeFileSync(join(helperDir(), 'mine.txt'), 'keep me')
-    mkdirSync(join(dataRoot, 'app-data', '_user', 'helper'), { recursive: true })
-    writeFileSync(join(dataRoot, 'app-data', '_user', 'helper', 'state.json'), 'hand-made data')
-    rt.refresh()
-    expect(await adoption.run()).toBe(1)
-    expect(readFileSync(join(helperDir(), 'mine.txt'), 'utf8')).toBe('keep me')
-    expect(readFileSync(join(dataRoot, 'app-data', '_user', 'helper', 'state.json'), 'utf8')).toBe('hand-made data')
-    expect(readFileSync(join(dataRoot, 'app-data', pid, 'helper', 'state.json'), 'utf8')).toBe('project data')
-    expect(trashed()).toEqual([])
-    expect(adopted().helper).toMatchObject({ projectId: helperProject() })
-    expect(helperProject()).not.toBe(pid)
-  })
-
-  it('a give-back that fails is tried again while the host runs', async () => {
-    const retrying = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {}, retryMs: 20 })
-    writeFileSync(join(dataRoot, 'app-trash'), 'in the way')
-    await mgr.projects.deletion.deleteProject(helperProject())
-    rt.refresh()
-    expect(await retrying.run()).toBe(0)
-    expect(existsSync(join(helperDir(), MANIFEST_FILE))).toBe(true)
-    expect(adopted().helper).toBeDefined()
-    rmSync(join(dataRoot, 'app-trash'))
-    await expect.poll(() => existsSync(helperDir()), { timeout: 5000 * SLOW }).toBe(false)
-    expect(adopted().helper).toBeUndefined()
-  })
-
-  it('does nothing before the host is ready; its first run, once ready, gives back what is waiting', async () => {
-    const early = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {} })
-    await mgr.projects.deletion.deleteProject(helperProject())
-    rt.refresh()
-    await early.settle()
-    expect(existsSync(join(helperDir(), MANIFEST_FILE))).toBe(true)
-    expect(adopted().helper).toBeDefined()
-    expect(await early.run()).toBe(0)
-    expect(existsSync(helperDir())).toBe(false)
-    expect(adopted().helper).toBeUndefined()
+    expect(project()).toBeUndefined()
   })
 })
 
 describe('what is not moved, and when', () => {
-  it('a folder whose manifest names another id (a backup copy) or does not pass stays in the user folder, listed with its reason, and the log says so', async () => {
+  it('a folder whose manifest names another id (a backup copy) or does not pass stays where it is, and the log says why', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     plantUserApp('notes-copy', { id: 'notes' })
     plantUserApp('broken', { name: '' })
     rt.refresh()
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
-    const left = rt.list().filter((a) => a.projectId === null)
-    expect(left.map((a) => [a.appId, a.status])).toEqual([['broken', 'invalid'], ['notes-copy', 'invalid']])
-    expect(rt.list().filter((a) => a.appId === 'notes' && a.status !== 'invalid')).toHaveLength(1)
+    const log = said.mock.calls.map((c) => String(c[0]))
+    expect(log.find((l) => l.includes('user-folder app notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
+    expect(log.some((l) => l.includes('user-folder app broken'))).toBe(true)
+    for (const id of ['notes-copy', 'broken']) expect(existsSync(join(dataRoot, 'apps', id, MANIFEST_FILE))).toBe(true)
+    expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
   })
 
-  it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is not tried again this run', async () => {
+  it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is moved at the next start', async () => {
     plantUserApp('slow')
     rt.refresh()
     const carry = vi.spyOn(rt, 'carryAppState').mockRejectedValue(Object.assign(new Error("ETIMEDOUT: lstat 'x' did not answer within 5000 ms"), { code: 'ETIMEDOUT' }))
@@ -602,9 +296,9 @@ describe('what is not moved, and when', () => {
     expect(store.projects.listProjects()).toHaveLength(before)
     expect(existsSync(join(dataRoot, 'apps', 'slow', ...ADOPTION_MARK))).toBe(false)
     expect((JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY) ?? '{}') as Record<string, unknown>).slow).toBeUndefined()
-    expect(rt.list().some((a) => a.appId === 'slow' && a.projectId === null)).toBe(true)
-    expect(await adoption.run()).toBe(0)
-    expect(carry).toHaveBeenCalledTimes(1)
+    expect(existsSync(join(dataRoot, 'apps', 'slow', MANIFEST_FILE))).toBe(true)
+    carry.mockRestore()
+    expect(await adoption.run()).toBe(1)
   })
 
   it('carries the files again for a project added at the folder while they were carried, so they are the one the store moves them to', async () => {
@@ -656,7 +350,6 @@ describe('an app an earlier build imported and the person never enabled', () => 
   it('becomes a trusted project like any user-folder app (the accepted consequence of the review gate going)', async () => {
     plantImportedApp(dataRoot, 'gift', { server: { command: 'node', args: ['x.mjs'] } })
     rt.refresh()
-    expect(rt.list().find((a) => a.appId === 'gift')?.status).toBe('stopped')
     expect(await adoption.run()).toBe(1)
     const gift = rt.list().find((a) => a.appId === 'gift')!
     expect(gift).toMatchObject({ root: true, status: 'stopped', trusted: true })

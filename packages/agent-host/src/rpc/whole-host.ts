@@ -1,7 +1,7 @@
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UiCrash } from '../ui-crash-log.js'
 import type { MemoryProbe } from '../memory-probe.js'
-import type { DeleteOutlook, SessionProjects } from '../projects/port.js'
+import type { SessionProjects } from '../projects/port.js'
 import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { UpdateService } from '../updates/port.js'
 import type { UpdateApplyBroker } from '../updates/port.js'
@@ -32,8 +32,6 @@ import type {
 } from '@cc/protocol'
 
 export type RpcServices = {
-  settleDeletedProjects?: () => Promise<void>
-  deleteOutlook?: DeleteOutlook
   terminals?: TerminalService
   updates?: UpdateService
   commands?: CommandRunner

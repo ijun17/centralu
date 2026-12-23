@@ -18,7 +18,7 @@ export type {
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ProjectsDeps): SessionProjects {
-  const registry = new ProjectRegistry(deps.host, deps.apps, () => workspace.files)
+  const registry = new ProjectRegistry(deps.host, () => workspace.files)
   const workspace = wireWorkspace({ host: { ...deps.files, rootOf: (projectId) => registry.cwdOf(projectId), trusted: (projectId) => registry.projectTrusted(projectId) } })
   return {
     registry,

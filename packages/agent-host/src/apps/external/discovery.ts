@@ -3,16 +3,15 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, type
 import { join } from 'node:path'
 import { errorMessage, serverNameProblem, type AddonIcon } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
-import { MANIFEST_FILE, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
+import { MANIFEST_FILE, MAX_ICON_BYTES, MAX_MANIFEST_BYTES, appIdRefusal, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
 import { judgeImage } from '../../kernel/image-bytes.js'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { shippedPath } from '../../os.js'
 
 const PROJECT_APPS_REL = '.centralu/apps'
-export const USER_APPS_REL = 'apps'
+const LEFT_USER_APPS_REL = 'apps'
 export const PROJECT_APPS_PARTS = ['.centralu', 'apps'] as const
-export const USER_APPS_PARTS = ['apps'] as const
 
 export const VERBATIM_DIR = 'runtime'
 
@@ -49,7 +48,7 @@ export type ScanResult = {
   watch: string[]
 }
 
-export function scanApps(root: string, rel: string, ancestors: readonly string[]): ScanResult {
+function scanApps(root: string, rel: string, ancestors: readonly string[]): ScanResult {
   let entries: Dirent[]
   try {
     assertExistingPathSync(root, rel)
@@ -184,6 +183,16 @@ export function scanProject(root: string): ScanResult {
     apps: [...inner.apps, rootApp],
     watch: [...new Set(['', ...inner.watch, ...subfoldersOf(root, '')])],
   }
+}
+
+export type LeftUserApp = { appId: string; dir: string; error: string | null }
+
+export function leftUserApps(dataRoot: string, reservedIds: readonly string[]): LeftUserApp[] {
+  return scanApps(dataRoot, LEFT_USER_APPS_REL, []).apps.map(({ folder, dir, manifest, error }) => ({
+    appId: folder,
+    dir,
+    error: error ?? (manifest && appIdRefusal(manifest.id, reservedIds)),
+  }))
 }
 
 function invalid(folder: string, dir: string, error: string): ScannedApp {

@@ -16,7 +16,6 @@ export type AppUpkeepTexts = LookupTexts & {
   checkRemote(label: string): string
   checked(label: string, r: RpcResult<'apps.check'>): string
   versions(label: string, v: RpcResult<'apps.versions'>): string
-  restoreProject(label: string): string
   noSnapshots(label: string): string
   noVersion(label: string, id: string): string
   alreadyVersion(label: string): string
@@ -24,10 +23,6 @@ export type AppUpkeepTexts = LookupTexts & {
   runs(label: string, runs: RpcResult<'apps.runs'>, all: Projects): string
   errors(label: string, e: RpcResult<'apps.errors'>): string
   usage(label: string, u: RpcResult<'apps.usage'>): string
-  removeProject(label: string): string
-  removeDenied: string
-  removeWithdrawn: string
-  removed(label: string, machine: string | null): string
 }
 
 export type AppUpkeepMethod =
@@ -41,7 +36,6 @@ export type AppUpkeepMethod =
   | 'apps.runs'
   | 'apps.errors'
   | 'apps.usage'
-  | 'apps.remove'
 type Calls = WindowCalls<AppUpkeepMethod>
 
 export type AppsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
@@ -85,8 +79,7 @@ export class AppUpkeepFlow {
   }
 
   restoreVersion(named: string, project: string | undefined, id: string): Promise<FlowAnswer> {
-    return this.onApp(named, project, async (call, { app, label, ref }) => {
-      if (app.projectId) return { ok: false, error: this.texts.restoreProject(label) }
+    return this.onApp(named, project, async (call, { label, ref }) => {
       const v = await call('apps.versions', ref)
       if (v.kind !== 'snapshots') return { ok: false, error: this.texts.noSnapshots(label) }
       const target = v.snapshots.find((s) => s.id === id.trim())
@@ -128,21 +121,5 @@ export class AppUpkeepFlow {
 
   usage(named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.usage(label, await call('apps.usage', ref)) }))
-  }
-
-  remove(caller: string, named: string, project?: string, signal?: AbortSignal): Promise<FlowAnswer> {
-    return this.onApp(named, project, async (call, { app, all, label }) => {
-      if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
-      const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"
-      const question = [
-        `Remove the app ${appPlaceLabel(app, all)}?`,
-        `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
-        'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
-      ].join('\n')
-      const refused = await this.host.askChange({ sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
-      if (refused) return { ok: false, error: refused }
-      await call('apps.remove', { appId: app.appId, projectId: null, ...onMachine(app) })
-      return { ok: true, text: this.texts.removed(label, app.machine ? (all.machines.get(app.machine) ?? app.machine) : null) }
-    })
   }
 }

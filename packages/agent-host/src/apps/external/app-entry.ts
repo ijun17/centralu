@@ -8,7 +8,7 @@ import type { AppRef } from './ref.js'
 import type { AppCaller } from './runtime-types.js'
 import type { Audience } from './visibility.js'
 
-export type Scope = { key: string; projectId: string | null; root: string; trusted: boolean }
+export type Scope = { key: string; projectId: string; root: string; trusted: boolean }
 
 export type Life = {
   proc: AppProcess | null
@@ -36,7 +36,7 @@ export type Life = {
 
 export type AppTool = { tool: Tool; visibility: Audience[] }
 
-export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'removing' | 'failed'; reason: string }
+export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string }
 
 export function resetLife(L: Life): void {
   Object.assign(L, { failures: 0, retryAt: 0, lastError: null, gaveUp: false, gaveUpStamp: null, verdict: undefined })
@@ -62,7 +62,7 @@ export type AppEntry = {
 }
 
 export function keepsVersions(e: AppEntry): boolean {
-  return e.ref.projectId === null || (e.found.root === true && !existsSync(join(e.dir, '.git')))
+  return e.found.root === true && !existsSync(join(e.dir, '.git'))
 }
 
 export const invalidReason = (e: AppEntry): string => `This app's manifest is invalid: ${e.error ?? 'unknown error'}`

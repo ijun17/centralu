@@ -11,7 +11,7 @@ import type { appPlaces, ExternalApps, insideProjectRefusal, offRefusal } from '
 import type { appsNotAsked, LINKED_FRESH_MS, LinkedApps } from './linked-apps.js'
 import type { OriginPorts } from './origin-ports.js'
 import type { APP_NAMES_PREFIX, namedApp, SessionAppsHub } from './session-apps.js'
-import type { atAdoptedFolder, UserAppAdoption } from './user-app-adoption.js'
+import type { UserAppAdoption } from './user-app-adoption.js'
 import type { ViewHost } from './view-host.js'
 import type { appsRuntime } from './host-runtime.js'
 
@@ -49,7 +49,6 @@ export type HostApps = {
   readonly offRefusal: typeof offRefusal
   readonly LINKED_FRESH_MS: typeof LINKED_FRESH_MS
   readonly appsNotAsked: typeof appsNotAsked
-  readonly atAdoptedFolder: typeof atAdoptedFolder
   readonly AppAccess: typeof AppAccess
   readonly SessionAppsHub: typeof SessionAppsHub
   readonly APP_NAMES_PREFIX: typeof APP_NAMES_PREFIX

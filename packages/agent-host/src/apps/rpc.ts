@@ -149,7 +149,9 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.remove', {
     rights: 'asks',
     route: app(),
-    handler: async ({ appId, projectId }, { externalApps }) => ack(await requireService(externalApps, NO_EXTERNAL_APPS).removeUserApp({ appId, projectId })),
+    handler: async () => {
+      throw rpcError("A project app is part of the project's repository — remove it there")
+    },
   }),
   declare('apps.errors', {
     rights: 'everyday',

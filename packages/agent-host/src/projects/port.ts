@@ -31,8 +31,6 @@ export type SessionProjects = {
   readonly findProject: typeof findProject
 }
 
-export type DeleteOutlook = (projectId: string) => Promise<'stays' | 'may_move' | 'around_may_move' | 'unsure'>
-
 export type ProjectsDeps = {
   readonly host: ProjectRegistryHost & ProjectCreationHost & ProjectDeletionHost & TrustFlowHost
   readonly apps: () => ProjectApps

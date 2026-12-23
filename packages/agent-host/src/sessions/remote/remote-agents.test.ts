@@ -96,7 +96,7 @@ function agents(): RemoteAgents {
     adapters: new Map(),
     ...more,
   } as unknown as RemoteAgentsHost
-  const registry = registryOver(host as unknown as ProjectRegistryHost, () => ({ atAdoptedFolder: () => false }))
+  const registry = registryOver(host as unknown as ProjectRegistryHost)
   const ra = new RemoteAgents(
     host,
     () => ({ toolQueries: { sameModelFor: async () => undefined } }),

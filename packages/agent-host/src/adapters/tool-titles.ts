@@ -73,7 +73,6 @@ const CENTRALU_LABELS: Record<string, string> = {
   list_app_runs: 'Listed the runs of an app',
   list_app_errors: 'Listed the errors of an app',
   app_usage: 'Read the agent use of an app',
-  remove_app: 'Asked to remove an app',
   delete_archived: 'Asked to delete from the session archive for good',
   delete_all_archived: 'Asked to delete all archived sessions',
   propose_mcp_server: 'Proposed an MCP server',

@@ -1,22 +1,21 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { USER_APP_SCOPE, appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo } from '@cc/protocol'
+import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from './app-process.js'
 import { BrokerDesk, type BrokerHost } from './desk.js'
 import type { AppCheckReport } from './check.js'
 import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
-import { appTrashEntry, installRootApp, moveToAppTrash, removeUserApp, type FoldersHost, type MakeProject, type ServerAppSpec } from './app-folders.js'
+import { installRootApp, type FoldersHost, type MakeProject, type ServerAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
 import { AppUnavailableError } from './unavailable.js'
 import type { HeldErrorBundle, NewError } from './errors.js'
 import { folderFingerprint } from './fingerprint.js'
-import { USER_APPS_REL, scanApps, scanProject } from './discovery.js'
+import { scanProject } from './discovery.js'
 import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type AppRunListed } from './runs.js'
 import { SecretStore } from './secrets.js'
 import { AppStartEnv } from './app-start-env.js'
@@ -25,7 +24,7 @@ import { BusyBook } from './busy-book.js'
 import { NoticeAddresses } from './notices.js'
 import type { AppRef } from './ref.js'
 import { AppHandover } from './handover.js'
-import { carryAppFiles, returnAppFiles, sweepCarryLeftovers } from './carry.js'
+import { carryAppFiles, sweepCarryLeftovers } from './carry.js'
 import type { Snapshot } from './versions.js'
 import type { Audience } from './visibility.js'
 
@@ -62,7 +61,6 @@ export class ExternalApps {
   private appsListeners = createListeners((err) => console.error('[apps] apps-changed listener failed:', err))
   private appsNotePending = false
   private errorLog = new ErrorLog(() => this.appsChanged())
-  private removing = new Set<string>()
   private desk: BrokerDesk
   private handover: AppHandover
 
@@ -174,7 +172,6 @@ export class ExternalApps {
   refresh(): void {
     if (this.disposed) return
     const want = new Map<string, Scope>()
-    want.set(USER_APP_SCOPE, { key: USER_APP_SCOPE, projectId: null, root: this.deps.dataRoot, trusted: true })
     for (const p of this.deps.projects()) {
       want.set(p.id, { key: p.id, projectId: p.id, root: p.path, trusted: p.trusted })
     }
@@ -200,7 +197,7 @@ export class ExternalApps {
     for (const rec of this.busyBook.list()) {
       const ref = { projectId: rec.projectId, appId: rec.appId }
       this.busyBook.set(appKeyOf(ref), null)
-      const e = this.find(ref)
+      const e = this.find(this.resolve(ref))
       if (!e || this.blocker(e) || !e.manifest?.uses.background) continue
       console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
       this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[apps] ${this.label(ref)} could not start again: ${err.message}`))
@@ -307,11 +304,7 @@ export class ExternalApps {
       {
         timing: this.timing,
         lifecycle: this.lifecycle,
-        rescanNow: (r) => {
-          const key = r.projectId ?? USER_APP_SCOPE
-          if (this.scopes.has(key)) this.rescan(key)
-          else this.refresh()
-        },
+        rescanNow: (r) => this.rescanScopeOf(r),
         find: (r) => this.find(r),
         blocker: (e, opts) => this.blocker(e, opts),
         appsChanged: () => this.appsChanged(),
@@ -320,34 +313,19 @@ export class ExternalApps {
     )
   }
 
-  async removeUserApp(ref: AppRef): Promise<void> {
-    ref = this.resolve(ref)
-    return removeUserApp(this.folderHost, ref)
-  }
-
   private get folderHost(): FoldersHost {
     return {
       disposed: () => this.disposed,
       deps: this.deps,
-      rescanUser: () => this.rescanUser(),
       refresh: () => this.refresh(),
       rootEntry: (appId) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).find((e) => e.found.root === true && e.ref.appId === appId),
       find: (ref) => this.find(ref),
-      require: (ref) => this.require(ref),
       info: (e) => this.info(e),
-      dataDirOf: (ref) => this.startEnv.dataDirOf(ref),
-      removing: this.removing,
-      lifecycle: this.lifecycle,
     }
   }
 
-  private rescanUser(): void {
-    this.rescanScopeOf({ projectId: null, appId: '' })
-  }
-
   private rescanScopeOf(ref: AppRef): void {
-    const key = ref.projectId ?? USER_APP_SCOPE
-    if (this.scopes.has(key)) this.rescan(key)
+    if (ref.projectId !== null && this.scopes.has(ref.projectId)) this.rescan(ref.projectId)
     else this.refresh()
   }
 
@@ -363,28 +341,6 @@ export class ExternalApps {
   async carryAppState(from: AppRef, to: AppRef): Promise<void> {
     await carryAppFiles(this.deps.dataRoot, this.startEnv.appKey(from), this.startEnv.appKey(to))
     this.secrets.carry(this.startEnv.appKey(from), this.startEnv.appKey(to))
-  }
-
-  userAppDir(appId: string): string {
-    return join(this.deps.dataRoot, USER_APPS_REL, appId)
-  }
-
-  async projectStopped(projectId: string): Promise<void> {
-    const stopping = this.stopping.get(projectId)
-    if (!stopping) return
-    await stopping
-    if (this.stopping.get(projectId) === stopping) this.stopping.delete(projectId)
-  }
-
-  returnAdoptedApp(projectId: string, appId: string): string | null {
-    if (this.scopes.has(projectId)) throw new Error(`project ${projectId} is still registered`)
-    const from = this.startEnv.appKey({ projectId, appId })
-    const to = this.startEnv.appKey({ projectId: null, appId })
-    const dir = this.userAppDir(appId)
-    const at = Date.now()
-    const trashed = existsSync(dir) ? moveToAppTrash(this.deps.dataRoot, dir, appId, at) : null
-    returnAppFiles(this.deps.dataRoot, from, to, `${appTrashEntry(this.deps.dataRoot, appId, at)}-user-data`)
-    return trashed
   }
 
   sweepCarryLeftovers(): void {
@@ -419,7 +375,7 @@ export class ExternalApps {
   keepsVersions(ref: AppRef): boolean {
     ref = this.resolve(ref)
     const e = this.find(ref)
-    return e ? keepsVersions(e) : ref.projectId === null
+    return e !== undefined && keepsVersions(e)
   }
 
   snapshots(ref: AppRef): (Snapshot & { current: boolean })[] {
@@ -463,7 +419,7 @@ export class ExternalApps {
   }
 
   resolve(ref: AppRef): AppRef {
-    if (ref.projectId !== null || this.scopes.get(USER_APP_SCOPE)?.apps.has(ref.appId)) return ref
+    if (ref.projectId !== null) return ref
     const projectId = this.deps.adoptedProjectOf?.(ref.appId)
     const e = projectId ? this.scopes.get(projectId)?.apps.get(ref.appId) : undefined
     return e?.found.root ? e.ref : ref
@@ -476,7 +432,7 @@ export class ExternalApps {
   }
 
   private find(ref: AppRef): AppEntry | undefined {
-    return this.scopes.get(ref.projectId ?? USER_APP_SCOPE)?.apps.get(ref.appId)
+    return ref.projectId === null ? undefined : this.scopes.get(ref.projectId)?.apps.get(ref.appId)
   }
 
   private info(e: AppEntry): ExternalAppInfo {
@@ -513,7 +469,6 @@ export class ExternalApps {
       return { kind: 'untrusted', reason: "This app's project is not trusted, so the app does not start — trust the project and it will" }
     }
     if (this.isOff(e)) return { kind: 'off', reason: offRefusal(e.ref.appId) }
-    if (this.removing.has(appKeyOf(e.ref))) return { kind: 'removing', reason: 'This app is being removed' }
     if (e.life.gaveUp && !opts.fresh) {
       return {
         kind: 'failed',
@@ -524,12 +479,12 @@ export class ExternalApps {
   }
 
   private isOff(e: AppEntry): boolean {
-    return e.ref.projectId !== null && this.deps.usedIn?.projectsOf(addonOf(e)).length === 0
+    return this.deps.usedIn?.projectsOf(addonOf(e)).length === 0
   }
 
   private status(e: AppEntry): ExternalAppInfo['status'] {
     const blocked = this.blocker(e)
-    if (blocked && blocked.kind !== 'removing' && blocked.kind !== 'off') return blocked.kind
+    if (blocked && blocked.kind !== 'off') return blocked.kind
     if (blocked?.kind === 'off') return 'stopped'
     const L = e.life
     if (L.gaveUp) return 'failed'
@@ -543,7 +498,7 @@ export class ExternalApps {
     const held = this.scopes.get(key)
     if (!held || this.disposed) return
     const { scope } = held
-    const result = scope.projectId === null ? this.scanUserFolder(scope.root) : scanProject(scope.root)
+    const result = scanProject(scope.root)
     const seen = new Set<string>()
     let changed = false
     for (const found of result.apps) {
@@ -574,24 +529,15 @@ export class ExternalApps {
     if (changed) this.appsChanged()
   }
 
-  private scanUserFolder(root: string): ReturnType<typeof scanApps> {
-    const found = scanApps(root, USER_APPS_REL, [])
-    const adopted = this.deps.adoptedUserApp
-    return adopted ? { ...found, apps: found.apps.filter((a) => !adopted(a.folder, a.dir)) } : found
-  }
-
-  private readonly stopping = new Map<string, Promise<unknown>>()
-
   private dropScope(key: string): void {
     const held = this.scopes.get(key)
-    this.watchers.setWatched(key, held?.scope.root ?? join(this.deps.dataRoot, USER_APPS_REL), [])
+    if (!held) return
+    this.watchers.setWatched(key, held.scope.root, [])
     this.scopes.delete(key)
-    const halts: Promise<unknown>[] = []
-    for (const e of held?.apps.values() ?? []) {
-      halts.push(this.lifecycle.halt(e, 'project removed', { awaitTree: true }).catch(() => {}))
+    for (const e of held.apps.values()) {
+      void this.lifecycle.halt(e, 'project removed')
       this.forgetErrors(e.ref)
     }
-    if (halts.length) this.stopping.set(key, Promise.all(halts))
-    if (held?.apps.size) this.appsChanged()
+    if (held.apps.size) this.appsChanged()
   }
 }

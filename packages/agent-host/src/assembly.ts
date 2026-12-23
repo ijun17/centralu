@@ -143,8 +143,6 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     adapters: deps.adapters,
     services: {
       signIns: mgr.signIns,
-      settleDeletedProjects: () => apps.adoption.settle(),
-      deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
       themes: host.themes,
       reports: host.reports,
       terminals: host.terminals,

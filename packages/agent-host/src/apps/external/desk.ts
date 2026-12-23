@@ -70,8 +70,6 @@ export function resolveCallTarget(asker: AppRef, id: string, has: (ref: AppRef) 
     const same = { projectId: asker.projectId, appId: id }
     if (has(same)) return same
   }
-  const user = { projectId: null, appId: id }
-  if (has(user)) return user
   const found = roots(id)
   return found.length === 1 ? found[0]! : null
 }
@@ -247,9 +245,7 @@ export class BrokerDesk {
       return fail(
         several
           ? `call_app: more than one project is an app called "${id}", so it is not clear which one to call`
-          : app.ref.projectId === null
-            ? `call_app: there is no app "${id}" in your user folder, and no project is an app called that`
-            : `call_app: there is no app "${id}" in this project or in your user folder, and no project is an app called that`,
+          : `call_app: there is no app "${id}" in this project, and no project is an app called that`,
       )
     }
     const path = this.apps.chain(call.parentRunId)

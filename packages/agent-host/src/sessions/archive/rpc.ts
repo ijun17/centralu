@@ -2,7 +2,7 @@ import { declare, ack, type Declaration } from '../../rpc/declare.js'
 import type { SessionArchive } from './port.js'
 import { session, MERGE, fields, messages } from '../../links/routes.js'
 
-type ArchiveContext = { readonly archive: Pick<SessionArchive, 'trash' | 'purgeSession' | 'archived' | 'star'>; settleDeletedProjects?: () => Promise<void> }
+type ArchiveContext = { readonly archive: Pick<SessionArchive, 'trash' | 'purgeSession' | 'archived' | 'star'> }
 
 export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
   declare('agents.archiveIfAtRest', {
@@ -59,9 +59,8 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
   declare('trash.purge', {
     rights: 'asks',
     route: session(),
-    handler: async (p, { settleDeletedProjects, archive }) => {
+    handler: async (p, { archive }) => {
       await archive.purgeSession(p.sessionId)
-      void settleDeletedProjects?.()
       return { ok: true as const }
     },
   }),
@@ -90,10 +89,8 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
     rights: 'asks',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { settleDeletedProjects, archive }) => {
-      const r = await archive.trash.emptyTrash()
-      void settleDeletedProjects?.()
-      return r
+    handler: async (_p: unknown, { archive }) => {
+      return archive.trash.emptyTrash()
     },
   }),
 ]

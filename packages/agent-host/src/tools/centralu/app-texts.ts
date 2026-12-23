@@ -10,7 +10,7 @@ export const APP_TRUST_TEXTS = {
   grants: ({ apps, more, all }) => {
     const out: string[] = []
     for (const a of apps) {
-      const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder app, available everywhere'
+      const reach = a.root ? "reached through its project's trust" : null
       out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}${reach ? `; ${reach}` : ''}`)
     }
     if (more) out.push(`- and ${more} more apps`)
@@ -45,7 +45,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
       if (!v.repo) return `${label} is not in a git repository, so it has no version history.`
       if (!v.commits.length) return `No commit has touched ${label} yet. Its history is git's; restoring is done there.`
       const rows = v.commits.slice(0, UPKEEP_ROWS).map((c) => `- ${fromApp(c.shortSha, 40)}: ${fromApp(c.subject, 160)} (${shown(c.author)}, ${minuteText(c.when)})`)
-      return [`The recent commits that touched ${label}. A project app's history is git's: restore_app_version works on user-folder apps only.`, ...rows].join('\n')
+      return [`The recent commits that touched ${label}. Their history is git's: restore_app_version works only on a root add-on whose folder is not a git repository.`, ...rows].join('\n')
     }
     if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
     const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
@@ -53,7 +53,6 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     )
     return [`${counted(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
   },
-  restoreProject: (label) => `${label} is a project app: its history is git's, and restoring is done there.`,
   noSnapshots: (label) => `${label} keeps no snapshots; its history is git's.`,
   noVersion: (label, id) => `${label} has no kept version ${shown(id)}; list_app_versions names them.`,
   alreadyVersion: (label) => `The code of ${label} is already that version; nothing was done.`,
@@ -82,8 +81,4 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     const line = (name: string, x: typeof u.day) => `${name}: ${counted(x.runs, 'agent run')}, ${durationText(x.durationMs)}${x.tokens ? `, ${x.tokens.input} tokens in and ${x.tokens.output} out` : ''}`
     return [`The agent use ${label} requested:`, line('Last day', u.day), line('Last 30 days', u.month)].join('\n')
   },
-  removeProject: (label) => `${label} is a project app: a file in the repository, withdrawn through git. Only a user-folder app can be removed.`,
-  removeDenied: cardDenied('the app was not removed'),
-  removeWithdrawn: cardWithdrawn('the app was not removed'),
-  removed: (label, machine) => `Removed ${label}: its folder is in app-trash/ ${machine !== null ? `on ${shown(machine)}` : "in Centralu's data folder here"}, and it is detached from the sessions that had it.`,
 }

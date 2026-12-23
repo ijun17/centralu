@@ -71,10 +71,9 @@ export class AppAccess implements OnDemandApps {
   }
 
   allowed(session: AppSessionKey, app: ExternalAppInfo): boolean {
-    if (isAssistantKind(session.kind)) return app.projectId === null || (app.root === true && app.status !== 'untrusted')
+    if (isAssistantKind(session.kind)) return app.root === true && app.status !== 'untrusted'
     const from = session.projectId
     if (from === null || this.deps.trustGate(session.id, from, 'attaching apps')) return false
-    if (app.projectId === null) return true
     return app.root === true && app.projectId !== from && app.status !== 'untrusted'
   }
 
@@ -159,7 +158,7 @@ export class AppAccess implements OnDemandApps {
     return this.deps.hub
       .appsOf(session.id)
       .filter((a) => unusableAs(a) === null)
-      .filter((a) => a.projectId === null || (a.root === true && (assistant || a.projectId !== session.projectId)))
+      .filter((a) => a.root === true && (assistant || a.projectId !== session.projectId))
       .filter((a) => !have.some((h) => sameApp(h.ref, a)))
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
@@ -167,10 +166,10 @@ export class AppAccess implements OnDemandApps {
   private whyNot(session: AppSessionKey, app: ExternalAppInfo): NotAttachable {
     const ref = this.refOf(app)
     if (app.off === true) return { ref, why: 'off' }
-    if (app.projectId !== null && app.projectId === session.projectId) return { ref, why: 'own' }
+    if (app.projectId === session.projectId) return { ref, why: 'own' }
     if (app.status === 'untrusted') return { ref, why: 'untrusted' }
     if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
-    if (app.projectId !== null && app.root !== true) return { ref, why: 'insideProject' }
+    if (app.root !== true) return { ref, why: 'insideProject' }
     return { ref, why: 'other' }
   }
 
@@ -186,11 +185,10 @@ export class AppAccess implements OnDemandApps {
       const usable = this.candidates(session)
       const named = all.filter((a) => a.appId === id)
       const mine = named.filter((a) => usable.some((u) => sameApp(u, a)) || have.some((h) => sameApp(h.ref, a)))
-      const userFolder = mine.find((a) => a.projectId === null)
-      if (mine.length > 1 && !userFolder) {
+      if (mine.length > 1) {
         return { ok: false, error: this.deps.texts.appAmbiguous(id, mine.map((a) => this.refOf(a))) }
       }
-      app = userFolder ?? mine[0] ?? (named.length === 1 ? named[0] : undefined)
+      app = mine[0] ?? (named.length === 1 ? named[0] : undefined)
     } else {
       const project = want.slice(0, slash).trim()
       const id = want.slice(slash + 1).trim()
