@@ -3,7 +3,7 @@ import type { wireReports } from './reports/wire-reports.js'
 import type { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
-import type { FindApp, onMachine } from './app-lookup.js'
+import type { FindApp } from './app-lookup.js'
 import type { AppSessions, AppSessionsHost, AppsMail } from './app-sessions.js'
 import type { AppUpkeepFlow, AppUpkeepFlowHost, AppsProjects } from './app-upkeep-flow.js'
 import type { proposedMcpServerNameError } from './contract.js'
@@ -56,7 +56,6 @@ export type HostApps = {
   readonly APP_NAMES_PREFIX: typeof APP_NAMES_PREFIX
   readonly namedApp: typeof namedApp
   readonly findApp: FindApp
-  readonly onMachine: typeof onMachine
   readonly proposedMcpServerNameError: typeof proposedMcpServerNameError
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL
   readonly runtime: typeof appsRuntime
