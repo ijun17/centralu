@@ -29,7 +29,7 @@ const UPKEEP_ROWS = 30
 const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 
 export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
-  findHint: `${call('addon', 'find')} or ${call('centralu', 'list_app_grants')}`,
+  findHint: `${call('addon', 'find')} or ${call('centralu', 'list_addon_grants')}`,
   busy: (label, calls, tools) =>
     `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or add-on; stopping it would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
   restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,
@@ -45,16 +45,16 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
       if (!v.repo) return `${label} is not in a git repository, so it has no version history.`
       if (!v.commits.length) return `No commit has touched ${label} yet. Its history is git's; restoring is done there.`
       const rows = v.commits.slice(0, UPKEEP_ROWS).map((c) => `- ${fromApp(c.shortSha, 40)}: ${fromApp(c.subject, 160)} (${shown(c.author)}, ${minuteText(c.when)})`)
-      return [`The recent commits that touched ${label}. Their history is git's: restore_app_version works only on a root add-on whose folder is not a git repository.`, ...rows].join('\n')
+      return [`The recent commits that touched ${label}. Their history is git's: restore_addon_version works only on a root add-on whose folder is not a git repository.`, ...rows].join('\n')
     }
     if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
     const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
       (s) => `- ${fromApp(s.id, 80)}: ${minuteText(s.at)}, ${counted(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
     )
-    return [`${counted(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
+    return [`${counted(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_addon_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
   },
   noSnapshots: (label) => `${label} keeps no snapshots; its history is git's.`,
-  noVersion: (label, id) => `${label} has no kept version ${shown(id)}; list_app_versions names them.`,
+  noVersion: (label, id) => `${label} has no kept version ${shown(id)}; list_addon_versions names them.`,
   alreadyVersion: (label) => `The code of ${label} is already that version; nothing was done.`,
   restored: (label, target) =>
     `Restored ${label} to the version of ${minuteText(target.at)} (${fromApp(target.reason, 80)}). The code it had before is kept as a version, so restoring can be undone; ` +

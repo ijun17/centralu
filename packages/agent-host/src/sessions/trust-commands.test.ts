@@ -13,7 +13,7 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'set_agent_limits'] as const
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_addon_grants', 'set_agent_limits'] as const
 
 let root: string
 let store: Store
@@ -197,7 +197,7 @@ describe('set_project_trust', () => {
       const rules = await run(orc.id, 'list_approval_rules')
       expect(rules.text).toContain('No approval rule was listed.')
       expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
-      expect((await run(orc.id, 'list_app_grants')).text).toContain('Not listed: the add-ons on "Laptop", which is not connected just now.')
+      expect((await run(orc.id, 'list_addon_grants')).text).toContain('Not listed: the add-ons on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
     })
 
@@ -376,11 +376,11 @@ describe('app grants', () => {
     await inner('Alpha', 'helper')
     await project('Beta', { app: {} })
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'list_app_grants')
+    const r = await run(orc.id, 'list_addon_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
-    const one = await run(orc.id, 'list_app_grants', { app: 'helper' })
+    const one = await run(orc.id, 'list_addon_grants', { addon: 'helper' })
     expect(one.text).toContain('1 Centralu add-on:')
     expect(one.text).not.toContain('Beta')
   })
@@ -396,7 +396,7 @@ describe('app grants', () => {
     })
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_projects')).text).toContain(`- Alpha (p_${a.id.slice(0, 8)}) on the linked machine "Laptop": `)
-    expect((await run(orc.id, 'list_app_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": trusted')
+    expect((await run(orc.id, 'list_addon_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": trusted')
   })
 
 })

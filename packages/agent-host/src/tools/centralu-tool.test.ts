@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '@cc/protocol'
-import { COMMANDS, runCentralu } from './centralu-tool.js'
+import { COMMAND_NAMES, COMMANDS, runCentralu } from './centralu-tool.js'
 import { AREAS } from './centralu/command.js'
 import { ASSISTANT, contextFor, world, type GivenPorts } from './tools.test-helpers.js'
 import type { HistoryRequest } from '../usage/index.js'
@@ -25,7 +25,26 @@ describe('find and help', () => {
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
-  it.each(['report', 'reports', 'document', 'publish', 'artifact', 'html', 'chart'])('finds list_reports first by %j, which once found only check_app (#2948)', async (word) => {
+  it.each([
+    ['list_app_versions', 'list_addon_versions'],
+    ['restart_app', 'restart_addon'],
+    ['app_usage', 'addon_usage'],
+  ])('takes the old name %s with its argument `app` as %s, and lists only the new one', async (old, now) => {
+    const asked: unknown[][] = []
+    const answer = async (...a: unknown[]) => (asked.push(a), { ok: true, text: 'done' })
+    const given = { appUpkeep: { versions: answer, restart: answer, usage: answer } }
+    const byOldName = await run(given, old, { app: 'notes' })
+    expect(byOldName).toEqual({ text: 'done' })
+    expect(byOldName).toEqual(await run(given, now, { addon: 'notes' }))
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toContain('notes')
+    expect(asked[0]).toEqual(asked[1])
+    expect((await run({}, 'help', { action: old })).text).toBe((await run({}, 'help', { action: now })).text)
+    expect(COMMAND_NAMES).toContain(now)
+    expect(COMMAND_NAMES).not.toContain(old)
+  })
+
+  it.each(['report', 'reports', 'document', 'publish', 'artifact', 'html', 'chart'])('finds list_reports first by %j, which once found only check_addon (#2948)', async (word) => {
     expect((await run({}, 'find', { words: [word] })).text).toMatch(/^\d+ commands? match(es)?:\n- list_reports: Lists the HTML reports here and on linked machines: title, file and date\./)
   })
 

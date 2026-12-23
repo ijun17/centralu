@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
-import type { ToolOutput } from '../adapters/contract/tool-contract.js'
+import { addonCommandName, type ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
-import { action, argsObject, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
+import { action, argsObject, withAddonArg, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { asked, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
-import { APPS } from './centralu/apps.js'
+import { ADDONS } from './centralu/apps.js'
 import { ARCHIVE } from './centralu/archive.js'
 import { AREAS, type CommandSpec } from './centralu/command.js'
 import { LIMITS } from './centralu/limits.js'
@@ -20,7 +20,7 @@ import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
-export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...REPORTS, ...APPS, ...PREFERENCES, ...LIMITS]
+export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...REPORTS, ...ADDONS, ...PREFERENCES, ...LIMITS]
 export const COMMAND_NAMES: readonly string[] = COMMANDS.map((c) => c.name)
 
 const SPEC: ToolSpec<ToolContext> = {
@@ -47,6 +47,7 @@ export const CENTRALU_DESCRIPTION = [
   '- <command> {its args}: any command by name.',
 ].join('\n')
 
+const commandNamed = (name: string) => COMMANDS.find((c) => c.name === name)
 const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('centralu', action, args)
 const commandLine = (c: CommandSpec) => `- ${actionLine(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
@@ -87,7 +88,7 @@ function help(args: unknown): ToolOutput {
   const read = z.object({ area: z.string().optional(), action: z.string().optional() }).safeParse(argsObject(args))
   const { area, action } = read.success ? read.data : {}
   if (action) {
-    const c = COMMANDS.find((x) => x.name === action.trim())
+    const c = commandNamed(action.trim()) ?? commandNamed(addonCommandName(action.trim()))
     return c ? { text: usage('centralu', c) } : { ...findCommands(action.trim(), `No command ${trustedJsonText(action)}.`), isError: true }
   }
   if (area) {
@@ -108,7 +109,11 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   const name = action.trim()
   if (name === 'help') return help(args)
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
-  if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(name, `No command ${trustedJsonText(name)}.`), isError: true }
+  if (!commandNamed(name)) {
+    const renamed = addonCommandName(name)
+    if (commandNamed(renamed)) return runCentralu(ctx, renamed, withAddonArg(args))
+    return { ...findCommands(name, `No command ${trustedJsonText(name)}.`), isError: true }
+  }
   const raw = argsObject(args)
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)
   if (given.success && given.data.sessionId.trim() && given.data.sessionId.trim() !== ctx.sessionId) {
@@ -120,7 +125,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
 }
 
 function asksFor(name: string, args: unknown): string | null {
-  return COMMANDS.find((c) => c.name === name)?.asks?.(args) ?? null
+  return commandNamed(name)?.asks?.(args) ?? null
 }
 
 async function behindCard(ctx: ToolContext, name: string, asks: string | null, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {

@@ -1,5 +1,5 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { ADDON_TOOL, CENTRALU_MCP_NAME, OLD_ADDON_TOOL } from './contract/tool-contract.js'
+import { addonCommandName, ADDON_TOOL, CENTRALU_MCP_NAME, OLD_ADDON_TOOL } from './contract/tool-contract.js'
 import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
 export function isCentraluTool(call: { name: string } | { server: string; tool: string }, tool: string): boolean {
@@ -67,12 +67,12 @@ const CENTRALU_LABELS: Record<string, string> = {
   agent_models: 'Listed the models of an agent CLI',
   project_git_status: 'Read the git state of a project',
   search_project_files: 'Searched the files of a project',
-  list_app_versions: 'Listed the versions of an add-on',
-  restore_app_version: 'Restored an add-on to a version',
-  restart_app: 'Restarted an add-on',
-  list_app_runs: 'Listed the runs of an add-on',
-  list_app_errors: 'Listed the errors of an add-on',
-  app_usage: 'Read the agent use of an add-on',
+  list_addon_versions: 'Listed the versions of an add-on',
+  restore_addon_version: 'Restored an add-on to a version',
+  restart_addon: 'Restarted an add-on',
+  list_addon_runs: 'Listed the runs of an add-on',
+  list_addon_errors: 'Listed the errors of an add-on',
+  addon_usage: 'Read the agent use of an add-on',
   delete_archived: 'Asked to delete from the session archive for good',
   delete_all_archived: 'Asked to delete all archived sessions',
   propose_mcp_server: 'Proposed an MCP server',
@@ -80,7 +80,7 @@ const CENTRALU_LABELS: Record<string, string> = {
 }
 
 export function centraluMark(server: string, called: string, args: Record<string, unknown>): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } | null {
-  const tool = called === OLD_ADDON_TOOL ? ADDON_TOOL : called
+  const tool = addonCommandName(called)
   const origin = centraluServer(server)
   if (!origin || origin.app) return null
   const action = trimmed(args.action)

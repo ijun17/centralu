@@ -13,3 +13,4 @@ export const CENTRALU_MCP_NAME = RESERVED_NAME_PREFIX
 
 export const ADDON_TOOL = 'addon'
 export const OLD_ADDON_TOOL = 'app'
+export const addonCommandName = (name: string): string => name.replace(/(^|_)app(?=_|$)/, '$1addon')

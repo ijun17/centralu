@@ -75,6 +75,7 @@ export type GivenPorts = {
   machines?: MachineInfo[]
   handoff?: ToolContext['handoff']
   projects?: ToolContext['projects']
+  appUpkeep?: Partial<Record<keyof ToolContext['appUpkeep'], (...a: never[]) => unknown>>
 }
 
 export function contextFor(sessionId: string, w: ReturnType<typeof world>, given: GivenPorts, calls: Calls = [], projectId: string | null = 'p1'): ToolContext {
@@ -94,7 +95,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     projects: given.projects ?? recorded<ToolContext['projects']>({}, calls),
     trust: recorded<ToolContext['trust']>({}, calls),
     preferences: recorded<ToolContext['preferences']>({}, calls),
-    appUpkeep: recorded<ToolContext['appUpkeep']>({}, calls),
+    appUpkeep: recorded<ToolContext['appUpkeep']>(given.appUpkeep ?? {}, calls),
     archive: recorded<ToolContext['archive']>({}, calls),
     housekeeping: recorded<ToolContext['housekeeping']>({}, calls),
     appsModule: TOOL_APPS,

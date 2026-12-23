@@ -69,6 +69,8 @@ describe.each([
       expect(old.centralu, input.action).toEqual(now.centralu)
     }
     expect(summary('centralu', 'app', { action: 'find', args: { app: 'board' } }).title).toBe('board')
+    expect(summary('centralu', 'centralu', { action: 'restart_addon', args: { addon: 'board' } }).centralu).toEqual({ tool: 'restart_addon', label: 'Restarted an add-on' })
+    expect(summary('centralu', 'centralu', { action: 'restart_app', args: { app: 'board' } }).centralu).toEqual({ tool: 'restart_addon', label: 'Restarted an add-on' })
   })
 
   it("does not mark another server's tool", () => {

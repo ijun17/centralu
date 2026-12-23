@@ -2,59 +2,59 @@ import { z } from 'zod'
 import { trimmed } from '../../kernel/json-value.js'
 import { flowAnswer, command, proposal } from './command.js'
 
-const APP = z.string().describe('Its id or name.')
+const ADDON = z.string().describe('Its id or name.')
 const PROJECT = z.string().optional().describe("The project whose add-on it is, by name or id; needed only when two projects' add-ons share a name.")
 
-export const APPS = [
-  command('apps', {
-    name: 'list_app_versions',
+export const ADDONS = [
+  command('addons', {
+    name: 'list_addon_versions',
     about: "Lists an add-on's kept versions: snapshots of a root add-on whose folder is not a git repository, or recent commits, which are git's.",
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.versions(app, trimmed(project))),
+    args: z.object({ addon: ADDON, project: PROJECT }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.appUpkeep.versions(addon, trimmed(project))),
   }),
-  command('apps', {
-    name: 'restore_app_version',
+  command('addons', {
+    name: 'restore_addon_version',
     about: 'Restores a root add-on whose folder is not a git repository to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
-    args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
-    run: ({ app, project, id }, ctx) => flowAnswer(ctx.appUpkeep.restoreVersion(app, trimmed(project), id)),
+    args: z.object({ addon: ADDON, project: PROJECT, id: z.string().describe('The id list_addon_versions gives.') }),
+    run: ({ addon, project, id }, ctx) => flowAnswer(ctx.appUpkeep.restoreVersion(addon, trimmed(project), id)),
   }),
-  command('apps', {
-    name: 'restart_app',
+  command('addons', {
+    name: 'restart_addon',
     about: 'Stops an add-on (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.restart(ctx.sessionId, app, trimmed(project))),
+    args: z.object({ addon: ADDON, project: PROJECT }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.appUpkeep.restart(ctx.sessionId, addon, trimmed(project))),
   }),
-  command('apps', {
-    name: 'check_app',
+  command('addons', {
+    name: 'check_addon',
     about: "Restarts an add-on on its files and reports the problems with its manifest, tools and screens, as a session's add-on check does.",
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.check(ctx.sessionId, app, trimmed(project))),
+    args: z.object({ addon: ADDON, project: PROJECT }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.appUpkeep.check(ctx.sessionId, addon, trimmed(project))),
   }),
-  command('apps', {
-    name: 'list_app_runs',
+  command('addons', {
+    name: 'list_addon_runs',
     about: "Lists an add-on's recent runs: tool calls to it and what it asked of Centralu, with status, caller and how it was called.",
-    args: z.object({ app: APP, project: PROJECT, limit: z.number().int().optional().describe('1 to 100; 20 by default.') }),
-    run: ({ app, project, limit }, ctx) => flowAnswer(ctx.appUpkeep.runs(app, trimmed(project), limit)),
+    args: z.object({ addon: ADDON, project: PROJECT, limit: z.number().int().optional().describe('1 to 100; 20 by default.') }),
+    run: ({ addon, project, limit }, ctx) => flowAnswer(ctx.appUpkeep.runs(addon, trimmed(project), limit)),
   }),
-  command('apps', {
-    name: 'list_app_errors',
+  command('addons', {
+    name: 'list_addon_errors',
     about: "Lists an add-on's recent errors since the host started, with the last lines of its standard error (the add-on's own words, quoted as data).",
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.errors(app, trimmed(project))),
+    args: z.object({ addon: ADDON, project: PROJECT }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.appUpkeep.errors(addon, trimmed(project))),
   }),
-  command('apps', {
-    name: 'app_usage',
+  command('addons', {
+    name: 'addon_usage',
     about: 'Says how much agent use an add-on requested over the last day and the last 30 days.',
-    args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.usage(app, trimmed(project))),
+    args: z.object({ addon: ADDON, project: PROJECT }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.appUpkeep.usage(addon, trimmed(project))),
   }),
-  command('apps', {
-    name: 'list_app_grants',
+  command('addons', {
+    name: 'list_addon_grants',
     about: 'Lists add-ons with their trust.',
-    args: z.object({ app: APP.optional().describe('Only this add-on: its id or name.'), project: z.string().optional().describe("Only this project's add-ons, or where the add-on is.") }),
-    run: ({ app, project }, ctx) => flowAnswer(ctx.trust.listAppGrants(trimmed(app), trimmed(project))),
+    args: z.object({ addon: ADDON.optional().describe('Only this add-on: its id or name.'), project: z.string().optional().describe("Only this project's add-ons, or where the add-on is.") }),
+    run: ({ addon, project }, ctx) => flowAnswer(ctx.trust.listAppGrants(trimmed(addon), trimmed(project))),
   }),
-  proposal('apps', {
+  proposal('addons', {
     name: 'propose_mcp_server',
     about:
       'Proposes installing an MCP server to the person, when a capability like browser automation (Playwright) is needed. ' +

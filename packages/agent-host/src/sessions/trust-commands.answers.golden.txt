@@ -87,7 +87,7 @@ It has no add-on, as its machine listed them just now.
 > centralu {"action":"list_approval_rules","args":{}}
 < No approval rule was listed.
 Not listed: the rules kept on "Laptop", which is not connected just now.
-> centralu {"action":"list_app_grants","args":{}}
+> centralu {"action":"list_addon_grants","args":{}}
 < No add-on.
 Not listed: the add-ons on "Laptop", which is not connected just now.
 > centralu {"action":"list_projects","args":{}}
@@ -199,11 +199,11 @@ It has no add-on.
 ## approval rules > has no command that adds or widens a rule
 
 ## app grants > lists each app with its trust
-> centralu {"action":"list_app_grants","args":{}}
+> centralu {"action":"list_addon_grants","args":{}}
 < 2 Centralu add-ons:
 - "App helper" (id "helper") of the project "Alpha": trusted
 - "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust
-> centralu {"action":"list_app_grants","args":{"app":"helper"}}
+> centralu {"action":"list_addon_grants","args":{"addon":"helper"}}
 < 1 Centralu add-on:
 - "App helper" (id "helper") of the project "Alpha": trusted
 
@@ -211,7 +211,7 @@ It has no add-on.
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Alpha (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Alpha"; trusted
-> centralu {"action":"list_app_grants","args":{}}
+> centralu {"action":"list_addon_grants","args":{}}
 < 1 Centralu add-on:
 - "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": trusted
 
@@ -343,7 +343,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
-- apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, list_app_grants, propose_mcp_server
+- addons: list_addon_versions, restore_addon_version, restart_addon, check_addon, list_addon_runs, list_addon_errors, addon_usage, list_addon_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
 - reports: list_reports
@@ -360,7 +360,7 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"remove_approval_rule","args":{"id":1}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
-> centralu {"action":"list_app_grants","args":{"project":"id1","trusted":true}}
+> centralu {"action":"list_addon_grants","args":{"project":"id1","trusted":true}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"set_agent_limits","args":{"agentDepth":3}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.

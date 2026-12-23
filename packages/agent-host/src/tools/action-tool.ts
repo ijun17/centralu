@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
+import { isObj } from '../kernel/json-value.js'
 import { issuesText, wrongArguments } from '../kernel/tool-answers.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 
@@ -118,6 +119,13 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
       return !(field && blank && !z.safeParse(field, value).success && z.safeParse(field, undefined).success)
     }),
   )
+}
+
+export function withAddonArg(raw: unknown): unknown {
+  const args = argsObject(raw)
+  if (!isObj(args) || !('app' in args)) return args
+  const { app, ...rest } = args
+  return { addon: app, ...rest }
 }
 
 const HELP_ARGS = z.object({ action: z.string().optional() }).strict()
