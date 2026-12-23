@@ -232,7 +232,7 @@ if (real && a.startsWith('serve --switch')) {
     console.log(JSON.stringify({ v: 1, detach: { ok: false, reason: 'timeout', message: 'the host did not answer within 30 s' } }))
   } else if (real && F('FAKE_COPIES') === V) {
     const since = Date.now()
-    const copy = "const fs=require('fs');const [d,V,ms]=process.argv.slice(1);setTimeout(function(){const l=JSON.parse(fs.readFileSync(d+'/host.lock','utf8'));delete l.store;fs.writeFileSync(d+'/host.lock',JSON.stringify(l));fs.writeFileSync(d+'/running',V)},Number(ms));setInterval(function(){},1e6)"
+    const copy = "const fs=require('fs');const [d,V,ms]=process.argv.slice(1);setTimeout(function(){const l=JSON.parse(fs.readFileSync(d+'/host.lock','utf8'));delete l.store;fs.writeFileSync(d+'/host.lock.new',JSON.stringify(l));fs.renameSync(d+'/host.lock.new',d+'/host.lock');fs.writeFileSync(d+'/running',V)},Number(ms));setInterval(function(){},1e6)"
     const copying = await real.startDetached({ how: process.platform === 'win32' ? 'wmi' : 'setsid', execPath: process.execPath, args: ['-e', copy, d, V, String(F('FAKE_COPY_MS') || 35000)], env: process.env, cwd: d })
     if (!copying.ok) throw new Error(copying.message)
     writeFileSync(d + '/host.lock', JSON.stringify({ pid: copying.pid, started: real.processStartTime(copying.pid), at: Date.now(), by: 'serve', store: { doing: 'copy', step: 76, bytes: 1, since } }))
