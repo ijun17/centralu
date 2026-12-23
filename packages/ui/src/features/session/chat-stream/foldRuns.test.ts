@@ -108,23 +108,23 @@ describe('foldRuns: how a run is remembered and drawn', () => {
 })
 
 describe('liveStep and liveRun', () => {
-  it('is the last row of the run: the call by its words, Thinking for a thought', () => {
-    const chat = [tool({ title: 'first' }), tool({ title: 'run2.sh before', result: undefined, ok: undefined })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash: run2.sh before')
+  it('is the last row of the run: the call by its name, Thinking for a thought', () => {
+    const chat = [tool({ title: 'first' }), tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', result: undefined, ok: undefined })]
+    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Read')
     const ending = [tool(), thought()]
     expect(liveStep(ending, foldRuns(ending, none).runs[0]!)).toBe('Thinking')
   })
 
   it('does not stay on an earlier call still without an answer (a background agent) once the turn went on', () => {
     const chat = [tool({ tool: 'Agent', title: 'Research', result: undefined, ok: undefined }), tool({ title: 'git status' })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash: git status')
+    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash')
   })
 
-  it('names a Centralu call by its own label, and keeps one line of a command that runs over several', () => {
+  it('names a Centralu call by its own label, and shows neither its words nor a command', () => {
     const call = tool({ title: 'write the parser', centralu: { tool: 'start_agent', label: 'Started an agent' }, result: undefined, ok: undefined })
-    expect(liveStep([call], foldRuns([call], none).runs[0]!)).toBe('Started an agent: write the parser')
+    expect(liveStep([call], foldRuns([call], none).runs[0]!)).toBe('Started an agent')
     const chat = [tool({ title: 'cd app\nnpm test', result: undefined, ok: undefined })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash: cd app …')
+    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash')
   })
 
   it('is live only while working, for the last run, and through decided approvals after it', () => {

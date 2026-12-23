@@ -134,7 +134,7 @@ test('a question waiting on the person is on the page, not in the run before it'
   await expect(page.getByTestId('question-card').getByText('What should we have for lunch?')).toBeVisible()
 })
 
-test("a live run's line says the step it is on, and marks a failed call", async ({ page }) => {
+test("a live run's line names the tool it is on, never its command or path, and marks a failed call", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'run it')
   await emitEvent(page, 0, { type: 'state_change', state: 'working' })
@@ -142,12 +142,12 @@ test("a live run's line says the step it is on, and marks a failed call", async 
 
   const line = page.getByTestId('fold-line')
   await expect(line).toHaveCount(1)
-  await expect(page.getByTestId('fold-step')).toHaveText('Bash: npm run build')
+  await expect(page.getByTestId('fold-step')).toHaveText('Bash')
   await expect(page.getByTestId('fold-failed')).toHaveCount(0)
 
   await emitEvent(page, 0, { type: 'tool_result', callId: 'b1', ok: false, summary: 'exit 1' })
   await emitEvent(page, 0, { type: 'tool_call', callId: 'b2', summary: { tool: 'Read', title: 'Read: a.ts', paths: [] } })
-  await expect(page.getByTestId('fold-step')).toHaveText('Read: Read: a.ts')
+  await expect(page.getByTestId('fold-step')).toHaveText('Read')
   await expect(page.getByTestId('fold-failed')).toHaveText('1 failed')
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
 

@@ -56,7 +56,7 @@ export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined,
 
 export function liveStep(chat: readonly ChatItem[], fold: Fold): string | null {
   const last = chat[fold.last]
-  if (last?.kind === 'tool') return toolStep(last)
+  if (last?.kind === 'tool') return last.centralu?.label ?? last.tool
   return last ? 'Thinking' : null
 }
 
@@ -65,13 +65,6 @@ export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], workin
   if (!working || !run) return null
   for (let i = run.last + 1; i < chat.length; i++) if (chat[i]?.kind !== 'approval') return null
   return run
-}
-
-function toolStep(item: Extract<ChatItem, { kind: 'tool' }>): string {
-  const name = item.centralu?.label ?? item.tool
-  const title = item.title.split('\n').find((l) => l.trim() !== '')?.trim() ?? ''
-  const more = item.title.trim().includes('\n') ? ' …' : ''
-  return !title || title === item.tool ? name : `${name}: ${title}${more}`
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
