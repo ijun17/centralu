@@ -12,12 +12,12 @@
       "similarFunctions": 0,
       "sameNameHelpers": 0,
       "prosePairs": 0,
-      "classListPairs": 8
+      "classListPairs": 3
     },
     "packages/agent-host": {
       "files": 695,
       "ftaOver60": 69,
-      "clones": 14,
+      "clones": 12,
       "duplicatedPercent": 0.29,
       "similarFunctions": 3,
       "sameNameHelpers": 56,
@@ -66,13 +66,13 @@
     },
     "packages/ui": {
       "files": 381,
-      "ftaOver60": 40,
-      "clones": 7,
+      "ftaOver60": 36,
+      "clones": 6,
       "duplicatedPercent": 0.23,
       "similarFunctions": 1,
       "sameNameHelpers": 20,
       "prosePairs": 9,
-      "classListPairs": 229
+      "classListPairs": 210
     }
   },
   "hubs": {
