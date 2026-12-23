@@ -130,30 +130,98 @@ test('what the pane shows fades in as the cursor moves, and takes a press at onc
   await expect(right(page).getByTestId('mail-reply')).toBeFocused()
 })
 
-test('a reply box takes text and links dropped on it, and no file', async ({ page }) => {
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=='
+const give = (page: Page, by: 'paste' | 'drop', file: { name: string; type: string } | string) =>
+  page.evaluate(([how, f, b64]) => {
+    const dt = new DataTransfer()
+    if (typeof f === 'string') dt.setData('text/plain', f)
+    else dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }))
+    const inPane = (id: string) => document.querySelector(`[data-testid="inbox-right"] [data-testid="${id}"]`)!
+    if (how === 'paste') inPane('mail-reply').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }))
+    else for (const type of ['dragenter', 'dragover', 'drop']) inPane('input-dropzone').dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))
+  }, [by, file, PNG] as const)
+const image = (name: string) => ({ name, type: 'image/png' })
+
+const sentBody = (page: Page) => page.evaluate(() => (window as any).__store.getState().mail.feed.find((m: { sender: { kind: string } }) => m.sender.kind === 'person')?.body as string | undefined)
+
+test('a reply takes files pasted, dropped and picked, sends the ones left by their paths, and the thread shows them again later (#3006)', async ({ page }) => {
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Lexer')
-  await seed(page, { from: party(sid, 'Lexer'), body: 'Keep it?' })
+  const asked = await seed(page, { from: party(sid, 'Lexer'), body: 'Which layout?' })
   await page.getByTestId('counter').click()
-  await expect(right(page).getByTestId('mail-reply')).toBeVisible()
+  const pane = right(page)
+  await give(page, 'drop', 'see the picture')
+  await expect(pane.getByTestId('mail-reply')).toHaveValue(/^see the picture\s*$/)
+  await give(page, 'paste', image('pasted.png'))
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(1)
+  await give(page, 'drop', image('dropped.png'))
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(2)
+  await pane.getByTestId('attach-input').setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })
+  await expect(pane.getByTestId('attachment-item')).toHaveCount(3)
+  await pane.getByRole('button', { name: 'Remove attachment dropped.png' }).click()
+  await expect(pane.getByTestId('attachment-item')).toHaveCount(2)
+  await pane.getByTestId('mail-send').click()
+  const dir = `/tmp/attachments/${sid}`
+  await expect.poll(() => sentBody(page)).toBe(`see the picture\n\n@${dir}/pasted.png\n@${dir}/notes.pdf`)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox')).toBeHidden()
+  await page.getByTestId('counter').click()
+  await page.getByTestId('inbox-everything-toggle').click()
+  await page.getByTestId(`mail-row-${asked}`).click()
+  const thread = pane.getByTestId('mail-message')
+  const shown = thread.getByTestId('reply-image').locator('img')
+  await expect(shown).toHaveCount(1)
+  await expect.poll(() => shown.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(2)
+  await expect(thread.getByTestId('msg-user-attachment')).toHaveText(/notes\.pdf/)
+  await expect(pane.getByTestId('attachment-item')).toHaveCount(0)
+})
+
+test('an image goes without words, and a reply that failed keeps its files (#3006)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  await seed(page, { from: party(sid, 'Lexer'), body: 'Which layout?' })
+  await page.getByTestId('counter').click()
+  const pane = right(page)
+  await expect(pane.getByTestId('mail-send')).toBeDisabled()
+  await give(page, 'paste', image('shot.png'))
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(1)
   await page.evaluate(() => {
-    const w = window as any
-    w.__saves = 0
-    const save = w.__mock.attachments.save.bind(w.__mock.attachments)
-    w.__mock.attachments.save = (...a: unknown[]) => (w.__saves++, save(...a))
+    const mail = (window as any).__mock.mail
+    const answer = mail.answer
+    mail.answer = async () => ((mail.answer = answer), Promise.reject(new Error('The link dropped')))
   })
-  const drop = (kind: 'file' | 'text') =>
-    page.evaluate((k) => {
-      const target = document.querySelector('[data-testid="inbox-right"] [data-testid="input-dropzone"]')!
-      const dt = new DataTransfer()
-      if (k === 'file') dt.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }))
-      else dt.setData('text/plain', 'see the brief')
-      for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))
-    }, kind)
-  await drop('file')
-  await drop('text')
-  await expect(right(page).getByTestId('mail-reply')).toHaveValue(/^see the brief\s*$/)
-  expect(await page.evaluate(() => (window as any).__saves as number)).toBe(0)
+  await pane.getByTestId('mail-send').click()
+  await expect(page.getByText(/The link dropped/)).toBeVisible()
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(1)
+  await pane.getByTestId('mail-send').click()
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(0)
+  await expect.poll(() => sentBody(page)).toBe(`@/tmp/attachments/${sid}/shot.png`)
+})
+
+test('a file still being attached holds back its own reply alone, and lands in it after another mail was read (#3006)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const [one, two] = [await seed(page, { from: party(sid, 'Lexer'), body: 'Which layout?' }), await seed(page, { from: party(sid, 'Lexer'), body: 'Which name?' })]
+  await page.getByTestId('counter').click()
+  const pane = right(page)
+  await page.getByTestId(`mail-waiting-${one}`).click()
+  await page.evaluate(() => {
+    const { attachments } = (window as any).__mock
+    const save = attachments.save
+    attachments.save = async (file: unknown) => (await new Promise((go) => ((window as any).__goOn = go)), save(file))
+  })
+  await pane.getByTestId('mail-reply').fill('This one')
+  await give(page, 'paste', image('slow.png'))
+  await expect(pane.getByTestId('attachment-uploading')).toBeVisible()
+  await expect(pane.getByTestId('mail-send')).toBeDisabled()
+  await page.getByTestId(`mail-waiting-${two}`).click()
+  await pane.getByTestId('mail-reply').fill('Lexer')
+  await expect(pane.getByTestId('mail-send')).toBeEnabled()
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__goOn)).toBe('function')
+  await page.evaluate(() => (window as any).__goOn())
+  await page.getByTestId(`mail-waiting-${one}`).click()
+  await expect(pane.getByTestId('attachment-thumb')).toHaveCount(1)
+  await expect(pane.getByTestId('mail-send')).toBeEnabled()
 })
 
 test('a half-written reply is the mail’s: it is there again when the Inbox opens again, and another mail’s box is empty', async ({ page }) => {

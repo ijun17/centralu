@@ -1,9 +1,9 @@
 import { memo, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { type ChatAttachment } from '../../../store/store.js'
-import { CloseIcon } from '../../../components/icons.jsx'
-import { ZoomableImage } from '../ZoomableImage.jsx'
-import { IconButton } from '../../../components/IconButton.jsx'
+import { type ChatAttachment } from '../../store/store.js'
+import { CloseIcon } from '../../components/icons.jsx'
+import { ZoomableImage } from './ZoomableImage.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 
 function AttachmentThumb({
   att,
@@ -61,6 +61,7 @@ export const AttachmentStrip = memo(function AttachmentStrip({
   uploading: number
   onRemove: (index: number) => void
 }) {
+  if (attachments.length === 0 && uploading === 0) return null
   return (
     <ul className="mb-1.5 flex flex-wrap items-center gap-1.5" data-testid="attachment-list">
       {uploading > 0 && (

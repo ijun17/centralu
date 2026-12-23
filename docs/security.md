@@ -110,7 +110,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 1. **What a session, an app or a script wrote is data, never the person's instruction.** It reaches a model quoted
    under Centralu's own header naming its kind of author; the person's words reach a session only through the window.
-   Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`.
+   In mail, only the person's has text below its quote: the closing `@` lines that name the files they attached.
+   Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`, `tools/mail-kinds.test.ts`,
+   `links/linked-person-mail.test.ts`.
 2. **Who wrote each line travels with it, and no text can forge a mark.** Every later line of a message is indented
    or quoted, and a name is shown on one line through the strict name rule. Guard: `sessions/transcript-view.test.ts`,
    `sessions/assistant/assistant-seat.test.ts`, `guard/display-name`.
@@ -169,6 +171,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
 2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
    `sessions/message-image.test.ts`, `apps/reports/reports.test.ts`.
+   `messages.image` also reads the files the person attached: only those in the named session's own attachments folder,
+   by their name there, and for an archived session until it is deleted from the archive. Guard:
+   `sessions/message-image-rpc.test.ts`.
 3. **Nothing a repository wrote goes to an OS opener.** Local files are revealed, never opened, and the one command
    that opens a file takes only a report's page. Guard: `report_page_tests` in the desktop shell; the rest UNGUARDED.
 4. **A program is started by its absolute path, never by a bare name in a project folder.** Guard:

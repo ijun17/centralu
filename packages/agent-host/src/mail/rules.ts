@@ -97,9 +97,15 @@ export function kindRefusal(kind: 'answer' | 'ask' | 'note', a: { text?: string 
   return null
 }
 
+export function choiceAt(ask: MailRow | undefined, n = 0): { n: number; text: string } | undefined {
+  const text = ask?.choices?.[n - 1]
+  return text === undefined ? undefined : { n, text }
+}
+
 export function pickedChoice(ask: MailRow | undefined, mailId: string, choice: number | undefined): { n: number; text: string } | undefined {
   if (choice === undefined) return undefined
   if (!ask?.choices) throw new MailRefused({ why: 'no_choices', mailId: ask?.id ?? mailId })
-  if (!Number.isInteger(choice) || choice < 1 || choice > ask.choices.length) throw new MailRefused({ why: 'choice_needed', mailId: ask.id, choices: ask.choices, given: choice })
-  return { n: choice, text: ask.choices[choice - 1] ?? '' }
+  const picked = choiceAt(ask, choice)
+  if (!picked) throw new MailRefused({ why: 'choice_needed', mailId: ask.id, choices: ask.choices, given: choice })
+  return picked
 }

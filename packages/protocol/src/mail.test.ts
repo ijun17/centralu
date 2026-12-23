@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MailItem } from './entities/mail.js'
+import { closingAttachmentPaths, MailItem, withAttachmentPaths } from './entities/mail.js'
 import { RpcMethods } from './commands.js'
 import { HubMethods } from './machines-hub.js'
 
@@ -58,5 +58,29 @@ describe('a mail’s choices (#1630)', () => {
       expect(read.choices).toBeUndefined()
       expect(read).toMatchObject({ id: 'm1', body: 'Which?' })
     }
+  })
+})
+
+const saved = (name: string) => ({ path: `/data/attachments/s1/${name}` })
+const WINDOWS = { path: 'C:\\Users\\Jo Doe\\.centralu\\attachments\\s1\\1-a.png' }
+
+describe('the files a message names in its closing lines', () => {
+  it('are found as they were written, after words or alone, on either kind of path', () => {
+    for (const text of ['Look at these', 'two\n\nparagraphs', ''])
+      for (const attachments of [[saved('1-a.png')], [WINDOWS, saved('2-b.pdf')]])
+        for (const body of [withAttachmentPaths(text, attachments), withAttachmentPaths(text, attachments).trim()]) expect(closingAttachmentPaths({ body })).toEqual({ text, attachments })
+  })
+
+  it('are only the last lines that name a saved file: words that begin with @, and a file named before more words, stay words', () => {
+    for (const text of ['thanks\n@alice', 'see\n@src/app.ts', '@bob read docs/attachments/old/readme first', '@src/attachments/icons/logo.png', '@alice see https://x.com/attachments/12/a.png', `@${saved('1-a.png').path}\nis the one`, 'plain']) {
+      expect(closingAttachmentPaths({ body: text })).toEqual({ text, attachments: [] })
+      expect(closingAttachmentPaths({ body: `${text}\n@${saved('2-b.png').path}` })).toEqual({ text, attachments: [saved('2-b.png')] })
+    }
+  })
+
+  it('are none in a picked choice, whose words are the asker’s', () => {
+    const body = `@${saved('1-a.png').path}`
+    expect(closingAttachmentPaths({ body, choice: { n: 1, text: body } })).toEqual({ text: body, attachments: [] })
+    expect(closingAttachmentPaths({ body, choice: { n: 0, text: '' } })).toEqual({ text: '', attachments: [saved('1-a.png')] })
   })
 })

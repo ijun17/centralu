@@ -18,7 +18,7 @@ import { asksUnder, owes, said, type Said } from './answers.js'
 import { UlidMaker, messageIdOf } from '../kernel/ids.js'
 import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
-import { checkedBody, checkedChoices, refuse } from './rules.js'
+import { checkedBody, checkedChoices, choiceAt, refuse } from './rules.js'
 
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
 
@@ -85,12 +85,12 @@ export class Mailbox {
     return messageIdOf(this.opts.hostId, this.ulids.next(this.now()))
   }
 
-  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; later?: MailLater }): MailRow {
+  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; choice?: number; later?: MailLater }): MailRow {
     return this.run(() => {
       const now = this.now()
       const target = input.replyTo === undefined ? undefined : this.records.messages.message(input.replyTo)
       return this.put(
-        { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: input.later ? { later: input.later } : {}, subject: input.subject ?? null, choices: input.choices ?? null },
+        { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: { later: input.later, choice: choiceAt(target, input.choice) }, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
     })

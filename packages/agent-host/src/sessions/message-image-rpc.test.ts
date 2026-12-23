@@ -175,6 +175,55 @@ describe('a local file link a reply names (messages.resolveFile)', () => {
   })
 })
 
+describe('an image the person attached (#3006)', () => {
+  const attach = (sessionId: string) => rpc('attachments.save', { sessionId, name: 'shot.png', mime: 'image/png', dataBase64: PNG.toString('base64') }) as Promise<{ path: string }>
+  const other = async () => (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as SessionInfo
+
+  it('is shown from the session’s own folder, in the archive too, until it is deleted there', async () => {
+    const { path } = await attach(session.id)
+    expect(await image(path)).toMatchObject({ ok: true, mime: 'image/png', data: PNG.toString('base64') })
+    await rpc('agents.deleteSession', { sessionId: session.id })
+    expect(await image(path)).toMatchObject({ ok: true, data: PNG.toString('base64') })
+    await rpc('trash.purge', { sessionId: session.id })
+    await expect(image(path)).rejects.toThrow(/Session not found/)
+  })
+
+  it('is shown past the size a reply’s picture may have, up to what can be attached', async () => {
+    const big = Buffer.concat([PNG, Buffer.alloc(IMAGE_PREVIEW_MAX_BYTES)])
+    const { path } = (await rpc('attachments.save', { sessionId: session.id, name: 'big.png', mime: 'image/png', dataBase64: big.toString('base64') })) as { path: string }
+    expect(await image(path)).toMatchObject({ ok: true })
+  })
+
+  it('is not what another folder’s file of the same name shows', async () => {
+    const { path } = await attach(session.id)
+    expect(await image(path)).toMatchObject({ ok: true })
+    const copy = join(elsewhere, path.split(/[\\/]/).pop()!)
+    expect(await image(copy)).toMatchObject({ ok: false, reason: 'not_mentioned' })
+    const edited = Buffer.concat([PNG, Buffer.from('edited')])
+    writeFileSync(copy, edited)
+    agent().say(`![a](${copy})`)
+    expect(await image(copy)).toMatchObject({ ok: true, data: edited.toString('base64') })
+  })
+
+  itSymlink('is not a file outside the folder that a link in it leads to', async () => {
+    const { path } = await attach(session.id)
+    expect(await image(path)).toMatchObject({ ok: true })
+    writeFileSync(join(elsewhere, 'private.png'), PNG)
+    const link = join(path, '..', 'link.png')
+    symlinkSync(join(elsewhere, 'private.png'), link)
+    expect(await image(link)).toMatchObject({ ok: false, reason: 'not_mentioned' })
+  })
+
+  it('is refused to another session, open or archived', async () => {
+    const { path } = await attach(session.id)
+    expect(await image(path)).toMatchObject({ ok: true })
+    const asking = await other()
+    expect(await image(path, asking.id)).toMatchObject({ ok: false, reason: 'not_mentioned' })
+    await rpc('agents.deleteSession', { sessionId: asking.id })
+    await expect(image(path, asking.id)).rejects.toThrow(/Session not found/)
+  })
+})
+
 describe('a path no reply of this session names', () => {
   it('is refused before it is read, even when it is a real image', async () => {
     const file = join(elsewhere, 'grid.png')

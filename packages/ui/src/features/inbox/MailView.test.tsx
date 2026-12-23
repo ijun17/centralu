@@ -47,6 +47,21 @@ describe('a mail’s pane', () => {
     expect(html).not.toContain('role="switch"')
   })
 
+  it('shows the files the person’s mail names below its words, a picture drawn and another file by name; an agent’s mail keeps its lines (#3006)', () => {
+    const [shot, notes] = ['/data/attachments/s1/1-a.png', '/data/attachments/s1/2-b.pdf']
+    const body = `This one\n\n@${shot}\n@${notes}`
+    const mine = view(mail('m1', { sender: PERSON, to: PARSER, body }))
+    expect(mine).toContain(`data-testid="reply-image-waiting" data-path="${shot}"`)
+    expect(mine).toMatch(/data-testid="msg-user-attachment" title="2-b\.pdf"/)
+    expect(mine).not.toContain('@/data')
+    const theirs = view(mail('m1', { body }))
+    expect(theirs).not.toContain('data-testid="reply-image')
+    expect(theirs).toContain('@/data')
+    const picked = view(mail('m1', { sender: PERSON, to: PARSER, body: `@${shot}`, choice: { n: 1, text: `@${shot}` } }))
+    expect(picked).not.toContain('data-testid="reply-image')
+    expect(picked).toContain(`@${shot}`)
+  })
+
   it('answered, keeps the reply box and folds Done away', () => {
     const html = view(mail('m1', { needsReply: false, answered: true }))
     expect(html).toContain('data-testid="mail-reply"')
