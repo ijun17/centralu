@@ -21,6 +21,7 @@ type AppInfo = {
   uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string }
   shared?: boolean
   busy?: string
+  icon?: { mime: string; data: string }
 }
 
 function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
@@ -170,6 +171,17 @@ test('a user-folder app is removed from the list after asking once — cancellin
   await row.getByTestId('external-app-remove-yes').click()
   await expect.poll(removed).toEqual(['github-mcp'])
   await expect(row).toHaveCount(0)
+})
+
+test("an add-on's row draws the image its manifest names, and the generic icon for one the window cannot read", async ({ page }) => {
+  await openMock(page)
+  const pid = await addProject(page, '/tmp/alpha')
+  const icon = (data: string) => ({ icon: { mime: 'image/png', data } })
+  const readable = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8z8Dwn4EIwESMolGFtFEIAJ2yAhH+Iz4jAAAAAElFTkSuQmCC'
+  await setApps(page, [app('drawn', pid, icon(readable)), app('broken', pid, icon('iVBORw0KGgo='))])
+  await expect(page.getByTestId(`app-row-${pid}/drawn`).getByTestId('addon-icon')).toBeVisible()
+  await expect(page.getByTestId(`app-row-${pid}/broken`)).toBeVisible()
+  await expect(page.getByTestId(`app-row-${pid}/broken`).getByTestId('addon-icon')).toHaveCount(0)
 })
 
 test.describe('pinned views', () => {
