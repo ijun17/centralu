@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, NormalizedEvent } from '@cc/protocol'
 import { ClaudeStreamNormalizer } from './normalize.js'
-import { recordedWhere } from './recorded.test-helpers.js'
+import { CLAUDE_CLI, recordedWhere } from './recorded.test-helpers.js'
 import { sdk } from './sdk-message.test-helpers.js'
 
 const script = vi.hoisted(() => ({
@@ -178,13 +178,13 @@ describe('through the adapter (#290)', () => {
     script.messages = messages
     script.stopped = []
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/repo', permissionPreset: 'auto' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/repo', permissionPreset: 'auto' }, (e) => events.push(e))
     await new Promise((r) => setTimeout(r, 20))
     return { handle, events }
   }
 
   it('declares that it reports background work', () => {
-    expect(new ClaudeAdapter().capabilities.backgroundTasks).toBe(true)
+    expect(new ClaudeAdapter(CLAUDE_CLI).capabilities.backgroundTasks).toBe(true)
   })
 
   it('stopping one task asks the CLI to stop that task, and its ending arrives as the stream says', async () => {

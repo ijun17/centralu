@@ -324,6 +324,27 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'default-again',
+    tools: ['opencode'],
+    async run(d) {
+      d.session().updateSettings!({ model: 'opencode/deepseek-v4.1-flash-free', effort: 'high' })
+      await turn(d, 'Reply with exactly: noted')
+      await d.reopen()
+      await turn(d, 'Reply with exactly: again')
+    },
+  },
+  {
+    name: 'effort-again',
+    tools: ['opencode'],
+    async run(d) {
+      const model = 'opencode/deepseek-v4.1-flash-free'
+      d.session().updateSettings!({ model, effort: 'high' })
+      await turn(d, 'Reply with exactly: noted')
+      d.session().updateSettings!({ model, effort: null })
+      await turn(d, 'Reply with exactly: again')
+    },
+  },
+  {
     name: 'powershell',
     tools: ['claude'],
     preset: 'auto',
@@ -623,7 +644,8 @@ export async function drive(
       }
     }
   }
-  const opts = { sessionId, cwd, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
+  const openedWith: NonNullable<CreateSessionOpts['openedWith']> = { last: null, keep: (settings) => void (openedWith.last = settings) }
+  const opts = { sessionId, cwd, openedWith, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
   if (scenario.files) how.seed?.(scenario.files)
   if (scenario.signedOut) {
     const refusal = await guard(adapter.createSession(opts, emit).then((h) => h.dispose().then(() => null), (e: unknown) => e as { code?: string }))

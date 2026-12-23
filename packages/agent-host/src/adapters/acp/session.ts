@@ -5,7 +5,7 @@ import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
-import type { AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
 import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
@@ -16,7 +16,7 @@ import { UnmappedTypes } from '../unmapped.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { effortOptionOf, modelOptionOf } from './models.js'
+import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import { readToolCall, type AcpToolShape, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
@@ -33,7 +33,6 @@ import {
   readUpdate,
   SessionList,
   RequestPermission,
-  type ConfigOption,
   type PermissionOption,
   type PermissionOutcome,
   type ToolCallFields,
@@ -104,6 +103,8 @@ type Turn = {
   refusal: string | null
   denied: boolean
 }
+
+type ToolSettings = { model: string | null; effort: string | null }
 
 const TREE_NOTE_MS = 2_000
 
@@ -208,13 +209,13 @@ class AcpWire implements ToolWire {
 
   private opening: string | null = null
   private opened = false
-  private openedSettings: { model: string | null; effort: string | null } | null = null
-  private currentModel: string | null = null
-  private currentEffort: string | null = null
+  private openedSettings: ToolSettings | null = null
+  private readonly current: ToolSettings = { model: null, effort: null }
+  private openedWith: OpenedWith | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
   private settingsPending = 0
-  private refusedSincePutBack = { model: false, effort: false }
+  private readonly refusedSettings = new Set<keyof ToolSettings>()
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -262,39 +263,35 @@ class AcpWire implements ToolWire {
     this.io.emit(e)
   }
 
-  private updateEffortId(options: readonly ConfigOption[]): void {
-    const thought = effortOptionOf(options)
-    if (thought?.id) this.effortConfigId = thought.id
-  }
-
-  private handleConfigOptions(options: readonly ConfigOption[]): void {
-    this.updateEffortId(options)
+  private handleConfigOptions(options: OpenedSession['configOptions']): void {
+    if (!options) return
+    this.effortConfigId = effortOptionOf(options)?.id || this.effortConfigId
     if (this.deps.shape?.supportsModelOption) {
-      const currentModel = modelOptionOf(options)?.currentValue
-      const currentEffort = effortOptionOf(options)?.currentValue
-      if (typeof currentModel === 'string') this.currentModel = currentModel
-      if (typeof currentEffort === 'string') this.currentEffort = currentEffort
-      if (this.currentModel !== null || this.currentEffort !== null) {
-        this.openedSettings = {
-          model: this.currentModel,
-          effort: this.currentEffort,
-        }
-      }
+      this.current.model = currentModelOf(options) ?? this.current.model
+      this.current.effort = currentEffortOf(options) ?? this.current.effort
+      if (this.current.model !== null || this.current.effort !== null) this.openedSettings = { ...this.current }
       const kept = this.deps.shape.onConfigOptions?.(options)
       if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
     }
   }
 
-  private async setConfigOption(configId: string, value: string): Promise<boolean> {
+  private async setConfigOption(key: keyof ToolSettings, value: string): Promise<boolean> {
     if (!this.conversation) return false
+    const configId = key === 'model' ? 'model' : this.effortConfigId
     try {
-      await this.conn.request('session/set_config_option', {
+      const answer = await this.conn.request('session/set_config_option', {
         sessionId: this.conversation,
         configId,
         value,
       }, 20_000)
+      const options = OpenedSession.safeParse(answer).data?.configOptions
+      if (options && key === 'model') this.current.effort = currentEffortOf(options)
+      this.current[key] = value
+      this.openedSettings = { ...this.current }
+      this.refusedSettings.delete(key)
       return true
     } catch (err) {
+      this.refusedSettings.add(key)
       console.error(`[${this.label}] session/set_config_option failed (${configId}=${value}):`, err)
       return false
     }
@@ -311,30 +308,15 @@ class AcpWire implements ToolWire {
     this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
-        if (settings.model) {
-          const ok = await this.setConfigOption('model', settings.model)
-          this.refusedSincePutBack.model = !ok
-          if (ok) {
-            this.currentModel = settings.model
-            this.openedSettings = {
-              model: this.currentModel,
-              effort: this.currentEffort,
-            }
-          }
+        const keepsModel = settings.model === this.current.model
+        for (const key of ['model', 'effort'] as const) {
+          const value = settings[key]
+          if (value) await this.setConfigOption(key, value)
+          else if (value === null) this.refusedSettings.delete(key)
         }
-        if (settings.effort) {
-          const ok = await this.setConfigOption(this.effortConfigId, settings.effort)
-          this.refusedSincePutBack.effort = !ok
-          if (ok) {
-            this.currentEffort = settings.effort
-            this.openedSettings = {
-              model: this.currentModel,
-              effort: this.currentEffort,
-            }
-          }
-        }
-        if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
-          this.refusedSincePutBack = { model: false, effort: false }
+        if (keepsModel && settings.effort === null) await this.resetEffort(this.openedWith)
+        if (this.settingsPending === 1 && this.refusedSettings.size) {
+          this.refusedSettings.clear()
           this.putBackSettings()
         }
       })
@@ -343,8 +325,29 @@ class AcpWire implements ToolWire {
   }
 
   private putBackSettings(): void {
-    if (this.conn.isClosed || (this.currentModel === null && this.currentEffort === null)) return
-    this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.currentModel, effort: this.currentEffort, verbosity: null, by: 'tool' })
+    if (this.conn.isClosed || (this.current.model === null && this.current.effort === null)) return
+    this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.current.model, effort: this.current.effort, verbosity: null, by: 'tool' })
+  }
+
+  private async resetEffort(start: OpenedWith | null): Promise<void> {
+    const { model, effort } = this.current
+    if (!start || !model || !effort) return
+    if (model !== start.model) {
+      if (await this.setConfigOption('model', start.model)) await this.setConfigOption('model', model)
+    } else if (start.effort && start.effort !== effort) await this.setConfigOption('effort', start.effort)
+  }
+
+  private async applySettings(start: OpenedWith | null): Promise<void> {
+    const { model, effort } = this.opts
+    const first = model || (start?.model === this.current.model ? null : start?.model)
+    if (first) await this.setConfigOption('model', first)
+    const refused = this.refusedSettings.has('model')
+    if (effort) await this.setConfigOption('effort', effort)
+    else if (!refused || first !== start?.model) await this.resetEffort(start)
+    this.refusedSettings.clear()
+    if (!this.openedSettings || !start) return
+    if (!effort) this.openedSettings.effort = null
+    if (!refused && this.current.model === start.model) this.openedSettings.model = model ?? null
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
@@ -376,7 +379,7 @@ class AcpWire implements ToolWire {
         this.replaying = method === 'session/load'
         this.replay = this.replaying && this.deps.replays ? new ReplayedHistory(this.deps.shape) : null
         this.opening = resume.externalId
-        let opened: OpenedSession | null = null
+        let opened: OpenedSession
         try {
           opened = OpenedSession.parse((await this.conn.request(method, { ...base, sessionId: resume.externalId }, 150_000)) ?? {})
         } catch (err) {
@@ -394,37 +397,24 @@ class AcpWire implements ToolWire {
           this.deps.replays?.keep(resume.externalId, this.keptReplay)
         }
         this.replay = null
-        if (opened?.configOptions) {
-          this.handleConfigOptions(opened.configOptions)
-        }
+        this.handleConfigOptions(opened.configOptions)
         this.costTotal = this.opts.runningCost?.last ?? null
+        this.openedWith = this.opts.openedWith?.last ?? null
       } else {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
         this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
-        if (opened.configOptions) {
-          this.handleConfigOptions(opened.configOptions)
+        this.handleConfigOptions(opened.configOptions)
+        const { model, effort } = this.current
+        if (model) {
+          this.openedWith = { conversation: this.conversation, model, effort }
+          this.opts.openedWith?.keep(this.openedWith)
         }
         this.costTotal = 0
         this.opts.runningCost?.keep(0)
       }
-      if (this.deps.shape?.supportsModelOption) {
-        if (this.opts.model) {
-          const ok = await this.setConfigOption('model', this.opts.model)
-          if (ok) {
-            this.currentModel = this.opts.model
-            this.openedSettings = { model: this.currentModel, effort: this.currentEffort }
-          }
-        }
-        if (this.opts.effort) {
-          const ok = await this.setConfigOption(this.effortConfigId, this.opts.effort)
-          if (ok) {
-            this.currentEffort = this.opts.effort
-            this.openedSettings = { model: this.currentModel, effort: this.currentEffort }
-          }
-        }
-      }
+      if (this.deps.shape?.supportsModelOption) await this.applySettings(resume ? this.openedWith : null)
       this.opened = true
       return { externalId: this.conversation }
     } catch (err) {

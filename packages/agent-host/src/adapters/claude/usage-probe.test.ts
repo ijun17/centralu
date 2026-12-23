@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const fake = vi.hoisted(() => ({
   status: '{}',
@@ -50,7 +51,7 @@ vi.mock('../../env-path.js', () => ({ whichTool: () => '/usr/local/bin/claude' }
 
 const { ClaudeAdapter } = await import('./index.js')
 
-const quick = () => new ClaudeAdapter({ probeAskMs: 60, probeRetryMs: 10 })
+const quick = () => new ClaudeAdapter({ ...CLAUDE_CLI, probeAskMs: 60, probeRetryMs: 10 })
 
 const LOGGED_IN = JSON.stringify({ loggedIn: true, orgId: 'org-1', email: 'person@example.com', subscriptionType: 'max' })
 
@@ -59,7 +60,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.failFirst = 0
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const usage = await adapter.listUsage()
     expect(usage.windows).toMatchObject([{ id: 'weekly_all', percent: 61 }])
     expect(fake.queries).toHaveLength(1)
@@ -71,7 +72,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.failFirst = 2
-    const usage = await new ClaudeAdapter().listUsage()
+    const usage = await new ClaudeAdapter(CLAUDE_CLI).listUsage()
     expect(usage.windows[0]?.percent).toBe(61)
     expect(fake.queries).toHaveLength(1)
   })
@@ -80,7 +81,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.failFirst = 0
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     await Promise.all([adapter.listUsage(), adapter.listUsage()])
     expect(fake.queries).toHaveLength(1)
   })
@@ -88,7 +89,7 @@ describe('claude usage with no session running (#726)', () => {
   it('does not start a probe when Claude Code is not logged in, and says so', async () => {
     fake.status = JSON.stringify({ loggedIn: false })
     fake.queries.length = 0
-    await expect(new ClaudeAdapter().listUsage()).rejects.toThrow('not logged in')
+    await expect(new ClaudeAdapter(CLAUDE_CLI).listUsage()).rejects.toThrow('not logged in')
     expect(fake.queries).toHaveLength(0)
   })
 
@@ -97,7 +98,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.queries.length = 0
     fake.options.length = 0
     fake.failFirst = 0
-    await new ClaudeAdapter().listUsage()
+    await new ClaudeAdapter(CLAUDE_CLI).listUsage()
     const o = fake.options[0]!
     expect(o.settingSources).toEqual([])
     expect(o.strictMcpConfig).toBe(true)
@@ -111,7 +112,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.status = LOGGED_IN
     fake.failFirst = 0
     fake.options.length = 0
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const seen: unknown[] = []
     const reading = adapter.listUsage()
     await vi.waitFor(() => expect(fake.options.length).toBe(1))
@@ -132,7 +133,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.exitDelayMs = 150
     fake.folderAtExit = null
     try {
-      await new ClaudeAdapter().listUsage()
+      await new ClaudeAdapter(CLAUDE_CLI).listUsage()
       expect(fake.folderAtExit).toBe(true)
       expect(existsSync(String(fake.options.at(-1)!.cwd))).toBe(false)
     } finally {
@@ -166,7 +167,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.failFirst = 0
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
-      const adapter = new ClaudeAdapter()
+      const adapter = new ClaudeAdapter(CLAUDE_CLI)
       await adapter.listUsage()
       vi.setSystemTime(Date.now() + 4 * 60_000)
       await adapter.listUsage()
@@ -186,7 +187,7 @@ describe('claude usage with no session running (#726)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const started = Date.now()
-      await expect(new ClaudeAdapter().listUsage()).rejects.toThrow('does not support usage queries')
+      await expect(new ClaudeAdapter(CLAUDE_CLI).listUsage()).rejects.toThrow('does not support usage queries')
       expect(Date.now() - started).toBeLessThan(2_000)
     } finally {
       fake.noUsageCall = false
@@ -204,7 +205,7 @@ describe('claude usage with no session running (#726)', () => {
     const past = new Date(Date.now() - 3600_000)
     for (const d of [old, other]) utimesSync(d, past, past)
     try {
-      await new ClaudeAdapter().listUsage()
+      await new ClaudeAdapter(CLAUDE_CLI).listUsage()
       expect(existsSync(old)).toBe(false)
       expect(existsSync(fresh)).toBe(true)
       expect(existsSync(other)).toBe(true)
@@ -217,7 +218,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.failFirst = 0
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const session = await adapter.createSession({ sessionId: 's726', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     try {
       await adapter.listUsage()
@@ -231,19 +232,19 @@ describe('claude usage with no session running (#726)', () => {
 describe('the account claude reports (#726)', () => {
   it('fingerprints the account without letting the email or the organisation out', async () => {
     fake.status = LOGGED_IN
-    const a = await new ClaudeAdapter().account()
+    const a = await new ClaudeAdapter(CLAUDE_CLI).account()
     expect(a.loggedIn).toBe(true)
     expect(a.fingerprint).toMatch(/^[0-9a-f]{32}$/)
     expect(JSON.stringify(a)).not.toContain('example.com')
     expect(JSON.stringify(a)).not.toContain('org-1')
     fake.status = JSON.stringify({ loggedIn: true, orgId: 'org-1', email: 'Person@Example.com' })
-    expect((await new ClaudeAdapter().account()).fingerprint).toBe(a.fingerprint)
+    expect((await new ClaudeAdapter(CLAUDE_CLI).account()).fingerprint).toBe(a.fingerprint)
   })
 
   it('tells another account, another organisation and a login with no account apart', async () => {
     const fp = async (status: object) => {
       fake.status = JSON.stringify(status)
-      return (await new ClaudeAdapter().account()).fingerprint
+      return (await new ClaudeAdapter(CLAUDE_CLI).account()).fingerprint
     }
     const base = await fp({ loggedIn: true, orgId: 'org-1', email: 'a@x.com' })
     expect(await fp({ loggedIn: true, orgId: 'org-1', email: 'b@x.com' })).not.toBe(base)
@@ -254,6 +255,6 @@ describe('the account claude reports (#726)', () => {
 
   it('answers unknown, not logged out, from a CLI that prints no JSON', async () => {
     fake.status = 'error: unknown command auth'
-    expect(await new ClaudeAdapter().account()).toEqual({ loggedIn: null, fingerprint: null })
+    expect(await new ClaudeAdapter(CLAUDE_CLI).account()).toEqual({ loggedIn: null, fingerprint: null })
   })
 })

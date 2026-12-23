@@ -1,12 +1,16 @@
+import { z } from 'zod'
 import type { RestartPolicy, SessionProcesses } from './port.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { SessionCore } from './session-core.js'
 import type { RebuildCause, SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { inTurn } from '../idle.js'
+import { tryParseJson } from '../kernel/json-value.js'
 import type { AgentTools } from './ports.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
+
+const KeptOpening = z.object({ conversation: z.string(), model: z.string(), effort: z.string().nullable() })
 
 export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'>
 
@@ -38,6 +42,17 @@ export class LaunchRecords {
       last: resumed ? this.host.store.settings.amountSetting(key) : null,
       keep: (total) => {
         if (this.host.rowOf(sessionId)) this.host.store.settings.setAppSetting(key, String(total))
+      },
+    }
+  }
+
+  openedWithFor(sessionId: string, conversation: string | null): NonNullable<CreateSessionOpts['openedWith']> {
+    const key = `opened_with:${sessionId}`
+    const kept = KeptOpening.safeParse(tryParseJson(this.host.store.settings.appSetting(key) ?? '')).data
+    return {
+      last: kept?.conversation === conversation ? kept : null,
+      keep: (settings) => {
+        if (this.host.rowOf(sessionId)) this.host.store.settings.setAppSetting(key, JSON.stringify(settings))
       },
     }
   }

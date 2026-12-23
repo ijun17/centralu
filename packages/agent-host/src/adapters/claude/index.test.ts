@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const control = vi.hoisted(() => ({
   endStream: () => {},
@@ -59,10 +60,22 @@ const { NO_SESSION_FOR_MODELS } = await import('../contract.js')
 
 const tick = () => new Promise((r) => setTimeout(r, 10))
 
+describe('a claude session on a machine without the CLI (#3003)', () => {
+  it.each([['new', {}], ['reopened', { resumeExternalId: 'c1' }]])('a %s one is refused with the shared sentence, and the SDK starts no CLI of its own', async (_, how) => {
+    const before = ClaudeAdapter.liveQueries.size
+    const adapter = new ClaudeAdapter({ ...CLAUDE_CLI, executable: () => null })
+    await expect(adapter.createSession({ sessionId: 'gone', cwd: '/tmp', permissionPreset: 'ask', ...how }, () => {})).rejects.toMatchObject({
+      code: 'tool_not_installed',
+      message: 'Claude Code is not installed. npm i -g @anthropic-ai/claude-code',
+    })
+    expect(ClaudeAdapter.liveQueries.size).toBe(before)
+  })
+})
+
 describe('when a claude stream ends without warning', () => {
   it('raises adapter_crashed — so the session does not get stuck on working (the same signal as codex\'s onExit)', async () => {
     const events: NormalizedEvent[] = []
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     await adapter.createSession(
       { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
       (e) => events.push(e),
@@ -82,7 +95,7 @@ describe('when a claude stream ends without warning', () => {
 
   it('survives the string-content user message the CLI writes after /compact: the stream goes on, and no crash is raised', async () => {
     const events: NormalizedEvent[] = []
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const handle = await adapter.createSession({ sessionId: 's-compact', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     control.push({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 25485, post_tokens: 3686, duration_ms: 39099 } })
     control.push({ type: 'user', message: { role: 'user', content: 'This session is being continued from a previous conversation. Summary: ...' }, isSynthetic: true })
@@ -96,7 +109,7 @@ describe('when a claude stream ends without warning', () => {
 
   it('does not call it a crash when we ourselves closed it (the lesson from losing a day on codex)', async () => {
     const events: NormalizedEvent[] = []
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const handle = await adapter.createSession(
       { sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask' },
       (e) => events.push(e),
@@ -111,7 +124,7 @@ describe('when a claude stream ends without warning', () => {
 
   it('does not raise a crash even when the stream ends with an exception after closing, and terminates the process on close (#157)', async () => {
     const events: NormalizedEvent[] = []
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const handle = await adapter.createSession(
       { sessionId: 's4', cwd: '/tmp', permissionPreset: 'auto' },
       (e) => events.push(e),
@@ -127,7 +140,7 @@ describe('when a claude stream ends without warning', () => {
   })
 
   it('the usage window only borrows a live query — it never holds on to a closed session\'s query (#157)', async () => {
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const older = await adapter.createSession({ sessionId: 's5', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     const qOlder = control.queries.at(-1)!
     const newer = await adapter.createSession({ sessionId: 's6', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
@@ -141,7 +154,7 @@ describe('when a claude stream ends without warning', () => {
   })
 
   it('reads the model list from a session on the installed CLI, not from a newer session on another, and refuses when none is', async () => {
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const onInstalled = await adapter.createSession({ sessionId: 's12a', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     Object.assign(control.queries.at(-1)!, { supportedModels: async () => [{ value: 'new-model' }] })
     const onOld = await adapter.createSession({ sessionId: 's12b', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
@@ -155,7 +168,7 @@ describe('when a claude stream ends without warning', () => {
   })
 
   it('reads usage from an older live session when the newest cannot answer, and logs which one failed (#481)', async () => {
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const older = await adapter.createSession({ sessionId: 's481a', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     const qOlder = control.queries.at(-1)! as unknown as Record<string, unknown>
     const newer = await adapter.createSession({ sessionId: 's481b', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
@@ -177,7 +190,7 @@ describe('when a claude stream ends without warning', () => {
 
   it('reports the loss when closing with a message still in the queue — staying silent would just reproduce the original bug', async () => {
     const events: NormalizedEvent[] = []
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     const handle = await adapter.createSession(
       { sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask' },
       (e) => events.push(e),
@@ -201,7 +214,7 @@ describe('claude /goal — passed through when the CLI offers it, refused when i
   const start = async (sessionId: string, extra: Record<string, unknown> = {}) => {
     const events: NormalizedEvent[] = []
     control.inputs = []
-    const handle = await new ClaudeAdapter().createSession(
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
       { sessionId, cwd: '/tmp', permissionPreset: 'ask', ...extra },
       (e) => events.push(e),
     )
@@ -359,7 +372,7 @@ describe('claude /goal — passed through when the CLI offers it, refused when i
 describe('the CLI version a Claude process runs (#297)', () => {
   it('reports the init message’s claude_code_version once per process, though init comes again with every query', async () => {
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'v1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'v1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     control.push({ type: 'system', subtype: 'init', session_id: 'x', claude_code_version: '2.1.289' })
     control.push({ type: 'system', subtype: 'init', session_id: 'x', claude_code_version: '2.1.289' })
     await tick()
@@ -370,7 +383,7 @@ describe('the CLI version a Claude process runs (#297)', () => {
 
 describe('the compact command Centralu sends at a break (#1451)', () => {
   it('is /compact with the focus line after it when there is one', () => {
-    const adapter = new ClaudeAdapter()
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
     expect(adapter.compactCommand(null)).toBe('/compact')
     expect(adapter.compactCommand('keep the PR number')).toBe('/compact keep the PR number')
   })

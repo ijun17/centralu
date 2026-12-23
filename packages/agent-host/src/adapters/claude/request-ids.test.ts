@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type CanUseTool } from './claude-sdk-fake.test-helpers.js'
 import { settledNow } from '../approval-outcome.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const sdk = vi.hoisted(() => ({ canUseTool: null as CanUseTool | null }))
 
@@ -15,7 +16,7 @@ const { ClaudeAdapter } = await import('./index.js')
 
 async function processOf(sessionId: string) {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId, cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId, cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
   const ids = () => events.flatMap((e) => (e.type === 'approval_request' || e.type === 'question_request' ? [e.requestId] : []))
   return { handle, canUseTool: sdk.canUseTool!, ids }
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
+import { CLAUDE_CLI } from '../adapters/claude/recorded.test-helpers.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
@@ -94,7 +95,7 @@ beforeEach(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
   adapters = new Map<ToolName, AgentAdapter>([
-    ['claude', offline(new ClaudeAdapter({ startGapMs: 0 }))],
+    ['claude', offline(new ClaudeAdapter(CLAUDE_CLI))],
     ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
   ])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })

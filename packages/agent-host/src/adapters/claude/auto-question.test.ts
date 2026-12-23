@@ -3,6 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type QueryOptions } from './claude-sdk-fake.test-helpers.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const sdk = vi.hoisted(() => ({ options: null as null | QueryOptions }))
 
@@ -19,7 +20,7 @@ const { ClaudeAdapter } = await import('./index.js')
 describe('AskUserQuestion in auto sessions (#171)', () => {
   it('question choices come up as a card, and the permission mode stays bypassPermissions', async () => {
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'auto' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'auto' }, (e) => events.push(e))
     expect(sdk.options?.permissionMode).toBe('bypassPermissions')
     expect(sdk.options?.canUseTool).toBeTypeOf('function')
 
@@ -32,7 +33,7 @@ describe('AskUserQuestion in auto sessions (#171)', () => {
 
   it('denies every other request that reaches the callback, as old-style auto did — no card, no approval', async () => {
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 's2', cwd: '/x', permissionPreset: 'auto' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's2', cwd: '/x', permissionPreset: 'auto' }, (e) => events.push(e))
     const asks = () => events.filter((e) => e.type === 'approval_request').length
     const r = await answerOrCard(() => sdk.options!.canUseTool!('Bash', { command: 'touch cc-auto-probe.txt' }), asks)
     expect(r).toMatchObject({ behavior: 'deny' })
@@ -44,7 +45,7 @@ describe('AskUserQuestion in auto sessions (#171)', () => {
 describe("Centralu's own tools in auto sessions (#382)", () => {
   it('are allowed when an ask rule sends them to the callback, as under the other presets; anything else is still denied', async () => {
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession(
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
       { sessionId: 's3', cwd: '/x', permissionPreset: 'auto', centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } },
       (e) => events.push(e),
     )
@@ -58,7 +59,7 @@ describe("Centralu's own tools in auto sessions (#382)", () => {
 
 describe('the auto refusal names why the CLI asked (#2134)', () => {
   it("carries a hook's reason, names a rule only when one matched, and says it does not know otherwise", async () => {
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 's4', cwd: '/x', permissionPreset: 'auto' }, () => {})
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's4', cwd: '/x', permissionPreset: 'auto' }, () => {})
     const ask = async (cause: Record<string, unknown>) => {
       const r = await sdk.options!.canUseTool!('Bash', { command: 'echo probe123' }, cause)
       expect(r.behavior).toBe('deny')

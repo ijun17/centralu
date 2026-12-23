@@ -772,6 +772,162 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  describe('the default of an agent that brings a conversation back on an earlier pick', () => {
+    const option = (id: string, category: string, currentValue: string, values: string[]) => ({ id, category, type: 'select', currentValue, options: values.map((value) => ({ value })) })
+    const STANDARD = { model: 'standard', effort: 'low' }
+    const PICKED = { model: 'picked', effort: 'high' }
+    const agent = (now: { model: string; effort: string }, keepsEffort = false): PeerScript => {
+      const reported = () => [option('model', 'model', now.model, ['standard', 'picked']), option('effort', 'thought_level', now.effort, ['low', 'high'])]
+      return (method, params, peer) => {
+        if (method === 'session/new') Object.assign(now, STANDARD)
+        if (method === 'session/load' || method === 'session/new') return { result: { sessionId: SID, configOptions: reported() } }
+        if (method !== 'session/set_config_option') return base(method, params, peer)
+        const value = String(params.value)
+        if (value === 'gone') return { error: { code: -32602, message: 'no such model' } }
+        if (params.configId === 'effort') now.effort = value
+        else if (value !== now.model) Object.assign(now, { model: value, effort: keepsEffort ? now.effort : 'low' })
+        return { result: { configOptions: reported() } }
+      }
+    }
+    const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
+    const openedOn = (start: typeof STANDARD | null) => ({ openedWith: { last: start && { conversation: SID, ...start }, keep: () => {} } })
+    const reopen = async (from: typeof STANDARD, { start = STANDARD, keepsEffort = false, ...opts }: { start?: typeof STANDARD | null; keepsEffort?: boolean } & Partial<CreateSessionOpts> = {}) => {
+      const now = { ...from }
+      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...openedOn(start), ...opts }, modelProfile)
+      const s = await w.start()
+      const opened = s.takeOpenedSettings?.()
+      await s.dispose()
+      return { sent: sentTo(w.peers[0]!), opened, now }
+    }
+    const ON_DEFAULT = { opened: { model: null, effort: null }, now: STANDARD }
+    const UNTOUCHED = { sent: [], opened: PICKED, now: PICKED }
+
+    it('is what the conversation opened with, unless that is not known', async () => {
+      expect(await reopen(PICKED)).toEqual({ ...ON_DEFAULT, sent: ['standard'] })
+      expect(await reopen(PICKED, { keepsEffort: true })).toEqual({ ...ON_DEFAULT, sent: ['standard', 'low'] })
+      expect(await reopen({ ...STANDARD, effort: 'high' })).toEqual({ ...ON_DEFAULT, sent: ['low'] })
+      expect(await reopen(STANDARD)).toEqual({ ...ON_DEFAULT, sent: [] })
+      expect(await reopen(PICKED, { start: null })).toEqual(UNTOUCHED)
+    })
+
+    it('for the effort of a picked model is the one the agent gives that model when it moves to it', async () => {
+      expect(await reopen(PICKED, { model: 'picked' })).toEqual({ sent: ['picked', 'standard', 'picked'], opened: { model: 'picked', effort: null }, now: { model: 'picked', effort: 'low' } })
+      expect(await reopen(PICKED, { model: 'picked', start: null })).toEqual({ ...UNTOUCHED, sent: ['picked'] })
+      expect((await reopen(STANDARD, { model: 'gone' })).opened).toEqual({ model: 'standard', effort: null })
+    })
+
+    it('does not cost the picked model when the agent refuses to move back to it: reopened, the pick stays for the next start; live, the record gets the model that runs', async () => {
+      const now = { ...PICKED }
+      const accepts = agent(now)
+      let left = false
+      const refusesBack: PeerScript = (method, params, peer) => {
+        if (left && params.value === 'picked') return { error: { code: -32602, message: 'no such model' } }
+        left ||= params.value === 'standard'
+        return accepts(method, params, peer)
+      }
+      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      expect(now.model).toBe('standard')
+      expect(s.takeOpenedSettings?.()).toEqual({ model: 'picked', effort: null })
+      await s.dispose()
+
+      Object.assign(now, PICKED)
+      left = false
+      const live = world(refusesBack, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
+      const running = await live.start()
+      running.updateSettings!({ model: 'picked', effort: null })
+      expect(await live.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'standard', by: 'tool' })
+      await running.dispose()
+    })
+
+    const refusing = (now: typeof STANDARD, refused: string[]): PeerScript => {
+      const accepts = agent(now)
+      return (method, params, peer) => {
+        if (!refused.length || params.value !== refused[0]) return accepts(method, params, peer)
+        refused.shift()
+        return { error: { code: -32602, message: 'not now' } }
+      }
+    }
+
+    it('a move back refused while opening says nothing about a later pick: the record keeps the picked model', async () => {
+      const now = { ...PICKED }
+      const refused: string[] = []
+      const accepts = refusing(now, refused)
+      const w = world((method, params, peer) => {
+        if (params.value === 'standard') refused.push('picked')
+        return accepts(method, params, peer)
+      }, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      expect(now.model).toBe('standard')
+      s.updateSettings!({ effort: 'high' })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(now.effort).toBe('high')
+      expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+      await s.dispose()
+    })
+
+    it('refused once while opening is not asked for again; a picked model refused there still leaves the effort at the default', async () => {
+      const opening = async (now: typeof STANDARD, refused: string, model?: string) => {
+        const w = world(refusing(now, [refused]), { resumeExternalId: SID, model, ...openedOn(STANDARD) }, modelProfile)
+        const s = await w.start()
+        await s.dispose()
+        return sentTo(w.peers[0]!)
+      }
+      expect(await opening({ ...PICKED }, 'standard')).toEqual(['standard'])
+      expect(await opening({ ...STANDARD, effort: 'high' }, 'picked', 'picked')).toEqual(['picked', 'low'])
+    })
+
+    it('for the effort, refused live and followed by another model on its default, leaves the record on the default', async () => {
+      const now = { ...STANDARD, effort: 'high' }
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      s.updateSettings!({ model: 'picked', effort: null })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(sentTo(w.peers[0]!)).toEqual(['high', 'standard', 'low', 'picked'])
+      expect(now).toEqual({ model: 'picked', effort: 'low' })
+      expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+      await s.dispose()
+    })
+
+    it('leaves the record on the default, but a model the agent moves to by itself while opening is what the record gets', async () => {
+      expect((await reopen(PICKED, { effort: 'high' })).opened).toEqual({ model: null, effort: 'high' })
+      const now = { ...PICKED }
+      const accepts = agent(now)
+      const w = world((method, params, peer) => {
+        const answer = accepts(method, params, peer)
+        if (params.configId === 'effort') peer.update(SID, { sessionUpdate: 'config_option_update', configOptions: [option('model', 'model', 'fallback', ['fallback'])] })
+        return answer
+      }, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      expect(s.takeOpenedSettings?.()).toMatchObject({ model: 'fallback' })
+      await s.dispose()
+    })
+
+    it('for the effort, refused live, puts the record back on the effort that runs', async () => {
+      const now = { ...STANDARD, effort: 'high' }
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ ...now, by: 'tool' })
+      await s.dispose()
+    })
+
+    it('for the effort is back live when the model picked is the one that runs, and a move to another model asks nothing more', async () => {
+      const now = { ...STANDARD }
+      const w = world(agent(now), { effort: 'high' }, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      s.updateSettings!({ model: 'picked', effort: null })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(sentTo(w.peers[0]!)).toEqual(['high', 'standard', 'low', 'picked'])
+      await s.dispose()
+    })
+  })
+
   it('a message sent right after a model is picked waits for the pick, so its turn runs on that model', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, modelProfile)

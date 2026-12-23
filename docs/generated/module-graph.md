@@ -133,7 +133,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 37 |
+| sessions | base/kernel | 38 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 4 |
 | sessions | base/os | 13 |

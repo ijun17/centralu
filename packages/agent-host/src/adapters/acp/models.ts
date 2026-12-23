@@ -26,6 +26,12 @@ function selectValues(options: ConfigOption['options']): { value: string; name?:
   return out
 }
 
+const currentOf = (option: ConfigOption | undefined): string | null => (typeof option?.currentValue === 'string' ? option.currentValue : null)
+
+export const currentModelOf = (options: readonly ConfigOption[]): string | null => currentOf(modelOptionOf(options))
+
+export const currentEffortOf = (options: readonly ConfigOption[]): string | null => currentOf(effortOptionOf(options))
+
 export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOption[] {
   const modelOpt = modelOptionOf(configOptions)
   if (!modelOpt) return []

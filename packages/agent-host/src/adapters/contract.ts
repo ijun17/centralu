@@ -33,6 +33,8 @@ export function withAttachmentPaths(text: string, attachments: readonly Pick<Att
   return attachments?.length ? `${text}\n\n${attachments.map((a) => `@${a.path}`).join('\n')}` : text
 }
 
+export type OpenedWith = { conversation: string; model: string; effort: string | null }
+
 export type CreateSessionOpts = {
   spawn?: (spec: AgentSpawnSpec) => AgentProcess
   sessionId: string
@@ -49,6 +51,7 @@ export type CreateSessionOpts = {
   readableDirs?: string[]
   resumeExternalId?: string
   runningCost?: { last: number | null; keep(total: number): void }
+  openedWith?: { last: OpenedWith | null; keep(settings: OpenedWith): void }
   knownGoal?: SessionGoal
   agentVersion?: string
   centraluTools?: SessionToolCalls

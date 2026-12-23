@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const script = vi.hoisted(() => ({ messages: [] as unknown[], release: () => {}, options: {} as Record<string, unknown> }))
 
@@ -154,7 +155,7 @@ const backgroundRun = [
 async function run(messages: unknown[]): Promise<NormalizedEvent[]> {
   script.messages = messages
   const events: NormalizedEvent[] = []
-  const adapter = new ClaudeAdapter()
+  const adapter = new ClaudeAdapter(CLAUDE_CLI)
   const handle = await adapter.createSession({ sessionId: 's1', cwd: '/repo', permissionPreset: 'auto' }, (e) => events.push(e))
   await new Promise((r) => setTimeout(r, 20))
   await handle.dispose()

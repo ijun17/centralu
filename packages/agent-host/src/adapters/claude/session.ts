@@ -4,11 +4,12 @@ import { centraluInputId, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer } from '@cc/protocol'
+import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
 import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
-import { startToolProcess } from '../core/tool-process.js'
+import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
@@ -147,7 +148,8 @@ export class ClaudeSession implements SessionHandle {
     const preset = this.opts.permissionPreset
 
     const exe = this.launch.executable()
-    const run = exe ? await this.launch.links.ensure(exe) : null
+    if (!exe) throw toolNotInstalled(CLAUDE_DESCRIPTOR.label, CLAUDE_DESCRIPTOR.install)
+    const run = await this.launch.links.ensure(exe)
 
     this.servers.load()
     const servers = this.servers.mcpServers()
@@ -157,7 +159,7 @@ export class ClaudeSession implements SessionHandle {
       : {}
 
     await this.launch.gate.turn()
-    this.runKey = run?.key ?? null
+    this.runKey = run.key
     this.launch.links.acquire(this.runKey)
 
     const q: QueryHandle = (this.query = query({
@@ -166,7 +168,7 @@ export class ClaudeSession implements SessionHandle {
         sessionId: this.sessionId,
         opts: this.opts,
         userSettings: this.launch.userSettings,
-        executablePath: run?.path ?? undefined,
+        executablePath: run.path,
         servers,
         permissionOptions,
         codeIntelligence,

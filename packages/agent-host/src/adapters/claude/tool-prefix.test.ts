@@ -8,6 +8,7 @@ import type { AppSessionKey } from '../../apps/port.js'
 import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
 import type { SessionHandle } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const captured = vi.hoisted(() => ({
   options: null as Record<string, unknown> | null,
@@ -41,7 +42,7 @@ let lists: WeakMap<object, () => Promise<ListedTool[]>>
 const READER: AppSessionKey = { id: 'claude-reader', kind: 'worker', projectId: 'p1' }
 
 async function start(): Promise<void> {
-  handle = await new ClaudeAdapter().createSession(
+  handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
     {
       sessionId: READER.id,
       cwd: '/tmp',

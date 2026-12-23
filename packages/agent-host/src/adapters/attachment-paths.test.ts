@@ -3,6 +3,7 @@ import type { Attachment } from '@cc/protocol'
 import { fakeClaudeSdkWire } from './claude/claude-sdk-fake.test-helpers.js'
 import { withAttachmentPaths } from './contract.js'
 import { NO_GIT } from './codex/no-git.test-helpers.js'
+import { CLAUDE_CLI } from './claude/recorded.test-helpers.js'
 
 const wire = vi.hoisted(() => ({ claude: [] as Record<string, unknown>[], codex: [] as { method: string; params: Record<string, unknown> | undefined }[] }))
 
@@ -41,7 +42,7 @@ describe('attachments named by path', () => {
   })
 
   it('are what Claude Code reads', async () => {
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'att-claude', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'att-claude', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     handle.send('Look at these', { origin: { kind: 'human' }, attachments: FILES })
     await until(() => wire.claude.length === 1)
     expect(wire.claude.map((m) => (m.message as { content: { text: string }[] }).content[0]!.text)).toEqual([SENT])

@@ -7,6 +7,7 @@ import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import type { SessionToolCalls } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from '../codex/no-git.test-helpers.js'
+import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
 
@@ -41,6 +42,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => {
     },
   }
 })
+
+vi.mock('../../tool-launch.js', async (original) => ({ ...(await original<object>()), toolExecutable: () => CLAUDE_CLI.executable() }))
 
 const COMMAND = 'touch cc-trust-probe.txt'
 const RULE = `Bash(${COMMAND})`
@@ -122,7 +125,7 @@ async function askedIn(
   over: { noSettingFiles?: boolean } = {},
 ): Promise<boolean> {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 's', cwd, permissionPreset, projectTrusted, ...over }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd, permissionPreset, projectTrusted, ...over }, (e) => events.push(e))
   handle.send('touch it')
   for (let i = 0; i < 50 && state.verdicts.length === 0; i++) await tick()
   await tick()
@@ -135,7 +138,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     for (const resumeExternalId of [undefined, 'existing-session']) {
       it(`ask explicitly keeps manual approvals without a configured mode (no files: ${noSettingFiles}, resume: ${!!resumeExternalId})`, async () => {
         const events: NormalizedEvent[] = []
-        const handle = await new ClaudeAdapter().createSession(
+        const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
           { sessionId: 'manual', cwd: root, permissionPreset: 'ask', noSettingFiles, resumeExternalId },
           (e) => events.push(e),
         )
@@ -179,7 +182,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: a trusted project reads everything as before, an untrusted project reads only the user settings — the permission options stay the same`, async () => {
       const make = (projectTrusted: boolean | undefined) =>
-        new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: preset, projectTrusted }, () => {})
+        new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd: root, permissionPreset: preset, projectTrusted }, () => {})
 
       await (await make(true)).dispose()
       await (await make(false)).dispose()
@@ -201,7 +204,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: a session that reads no files at all (noSettingFiles: the Assistant) always gets [] regardless of trust — the permission options stay the same`, async () => {
       for (const projectTrusted of [true, false, undefined]) {
-        const h = await new ClaudeAdapter().createSession(
+        const h = await new ClaudeAdapter(CLAUDE_CLI).createSession(
           { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: tools('assistant') },
           () => {},
         )
@@ -218,7 +221,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   }
 
   it('without user settings: a trusted project reads its own files only, an untrusted one and the assistant read none', async () => {
-    const adapter = new ClaudeAdapter({ userSettings: false })
+    const adapter = new ClaudeAdapter({ ...CLAUDE_CLI, userSettings: false })
     for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted }, () => {})).dispose()
     await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted: true, noSettingFiles: true, centraluTools: tools('assistant') }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([['project', 'local'], [], [], []])
@@ -237,7 +240,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
 
   it("a project session that receives tools follows trust the same as a tool-less worker", async () => {
     for (const projectTrusted of [true, false]) {
-      const h = await new ClaudeAdapter().createSession({ sessionId: 'b', cwd: root, permissionPreset: 'ask', projectTrusted, centraluTools: tools('session') }, () => {})
+      const h = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'b', cwd: root, permissionPreset: 'ask', projectTrusted, centraluTools: tools('session') }, () => {})
       await h.dispose()
     }
     expect(state.options.map((o) => ('settingSources' in o ? o.settingSources : 'all'))).toEqual(['all', ['user']])
@@ -296,7 +299,7 @@ describe("the Assistant follows the person's own mode under ask (#382)", () => {
 
   it("the person's other modes are carried as they are", async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }))
-    await (await new ClaudeAdapter().createSession({ sessionId: 'o', cwd: root, permissionPreset: 'ask', noSettingFiles: true }, () => {})).dispose()
+    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'o', cwd: root, permissionPreset: 'ask', noSettingFiles: true }, () => {})).dispose()
     expect(state.options[0]).toMatchObject({ settingSources: [], permissionMode: 'acceptEdits' })
   })
 
@@ -316,7 +319,7 @@ describe("the Assistant follows the person's own mode under ask (#382)", () => {
 
   it("a project's ordinary session follows the same trusted settings mode explicitly", async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
-    await (await new ClaudeAdapter().createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted: true }, () => {})).dispose()
+    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted: true }, () => {})).dispose()
     expect(state.options[0]).toMatchObject({ permissionMode: 'bypassPermissions' })
   })
 })
@@ -324,8 +327,8 @@ describe("the Assistant follows the person's own mode under ask (#382)", () => {
 describe('the folder for an inherited note (#142)', () => {
   it('readableDirs becomes additionalDirectories, and without one there is no key at all', async () => {
     const notes = join(root, 'data', 'handoff', 'p1')
-    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask', readableDirs: [notes] }, () => {})).dispose()
-    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask' }, () => {})).dispose()
+    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask', readableDirs: [notes] }, () => {})).dispose()
+    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask' }, () => {})).dispose()
     const [heir, plain] = state.options
     expect(heir!.additionalDirectories).toEqual([notes])
     expect('additionalDirectories' in plain!).toBe(false)

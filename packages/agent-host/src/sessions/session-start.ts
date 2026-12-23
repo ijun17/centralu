@@ -46,7 +46,7 @@ export type SessionStartsOwn = {
   readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
-  readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'rememberBackgroundTasks' | 'rememberLaunchSettings' | 'rememberToolPrefix' | 'runningCostFor'>
+  readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberBackgroundTasks' | 'rememberLaunchSettings' | 'rememberToolPrefix' | 'runningCostFor'>
   readonly processes: Pick<SessionProcesses, 'handleSink' | 'leaving' | 'noticeTrustRestart' | 'running'>
   readonly restartPolicy: Pick<RestartPolicy, 'backgroundUnknown' | 'continuingTurns' | 'restartReasons' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
@@ -424,6 +424,7 @@ export class SessionStarts {
       permissionPreset: launched.permissionPreset,
       resumeExternalId: how.resumeExternalId ?? undefined,
       runningCost: this.own().launches.runningCostFor(m.id, !!how.resumeExternalId),
+      openedWith: this.own().launches.openedWithFor(m.id, how.resumeExternalId),
       ...(how.resumeExternalId && m.goal ? { knownGoal: m.goal } : {}),
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),
       ...this.own().launchInputs.settingFilesFor(m),
