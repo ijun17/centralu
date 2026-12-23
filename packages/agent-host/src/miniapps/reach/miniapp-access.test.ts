@@ -276,10 +276,10 @@ describe('a project that is an app (#1141)', () => {
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     sessions.set('o', { id: 'o', kind: 'orchestrator', projectId: null })
-    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu mini app is called "kit": Alpha/kit, Beta/kit. Name it as project/mini app.' })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu mini app is called "kit": Alpha/kit, Beta/kit. Name it as project/name.' })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true })
-    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu mini app is called "kit": Alpha/kit, Beta/kit. Name it as project/mini app.' })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu mini app is called "kit": Alpha/kit, Beta/kit. Name it as project/name.' })
   })
 
   it("the Assistant is given no app and attaches a root app itself, never a project's inner app; its own project's sessions get it; two of one id are named apart", async () => {

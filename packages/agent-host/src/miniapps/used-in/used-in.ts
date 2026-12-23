@@ -12,7 +12,7 @@ const insideProject = (miniapp: MiniappIdent): boolean => miniapp.projectId !== 
 const ownProject = (miniapp: MiniappIdent): string[] => (miniapp.projectId === null ? [] : [miniapp.projectId])
 
 export class UsedIn {
-  private readonly listeners = createListeners<UsedInChange>((err) => console.error('[miniapps] a "Used in" listener failed:', err))
+  private readonly listeners = createListeners<UsedInChange>((err) => console.error('[mini apps] a "Used in" listener failed:', err))
 
   constructor(private readonly settings: UsedInStore) {}
 

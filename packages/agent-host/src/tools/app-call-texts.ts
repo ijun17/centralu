@@ -35,8 +35,8 @@ export const APP_CALL_TEXTS: AppCallTexts = {
 export const ATTACH_TEXTS: AttachTexts = {
   cannotAttach: 'This session cannot attach Centralu mini apps.',
   attachNeedsProject: 'Only a session in a project can attach Centralu mini apps from other projects.',
-  appAmbiguous: (id, refs) => `More than one Centralu mini app is called ${JSON.stringify(id)}: ${refs.join(', ')}. Name it as project/mini app.`,
-  appProjectAmbiguous: (project, choices) => `More than one machine has a project named ${JSON.stringify(project)}: ${choices.map(projectChoice).join('; ')}. Name it as machine/project/app.`,
+  appAmbiguous: (id, refs) => `More than one Centralu mini app is called ${JSON.stringify(id)}: ${refs.join(', ')}. Name it as project/name.`,
+  appProjectAmbiguous: (project, choices) => `More than one machine has a project named ${JSON.stringify(project)}: ${choices.map(projectChoice).join('; ')}. Name it as machine/project/name.`,
 }
 
 export const APP_CHECK_TEXTS: AppCheckTexts = {

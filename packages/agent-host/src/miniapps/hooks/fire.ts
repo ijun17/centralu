@@ -31,7 +31,7 @@ export function fireWith({ miniapps, usedIn }: HooksDeps): HookPort {
       return Answered.parse(out.result?.structuredContent)
     } catch (e) {
       abort.abort()
-      console.error(`[miniapps] ${appKeyOf(hook.miniapp)} did not answer ${point}, going on without it: ${errorMessage(e)}`)
+      console.error(`[mini apps] ${appKeyOf(hook.miniapp)} did not answer ${point}, going on without it: ${errorMessage(e)}`)
       return null
     }
   }

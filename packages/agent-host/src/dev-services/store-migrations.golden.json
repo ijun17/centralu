@@ -870,7 +870,7 @@
     "type": "table",
     "name": "miniapp_run_failures",
     "tbl_name": "miniapp_run_failures",
-    "sql": "CREATE TABLE miniapp_run_failures (\n    run_id     TEXT PRIMARY KEY,\n    project_id TEXT,\n    miniapp_id   TEXT NOT NULL,\n    args       TEXT NOT NULL,\n    result     TEXT,\n    created_at INTEGER NOT NULL\n  )"
+    "sql": "CREATE TABLE miniapp_run_failures (\n    run_id     TEXT PRIMARY KEY,\n    project_id TEXT,\n    miniapp_id TEXT NOT NULL,\n    args       TEXT NOT NULL,\n    result     TEXT,\n    created_at INTEGER NOT NULL\n  )"
    },
    {
     "type": "table",
@@ -882,7 +882,7 @@
     "type": "table",
     "name": "miniapp_run_records",
     "tbl_name": "miniapp_run_records",
-    "sql": "CREATE TABLE miniapp_run_records (\n    run_id       TEXT PRIMARY KEY,\n    project_id   TEXT,\n    project_name TEXT,\n    miniapp_id     TEXT NOT NULL,\n    miniapp_name   TEXT NOT NULL,\n    session_id   TEXT NOT NULL,\n    session_name TEXT NOT NULL,\n    tool         TEXT NOT NULL,\n    status       TEXT NOT NULL,\n    duration_ms  INTEGER,\n    tokens_in    INTEGER,\n    tokens_out   INTEGER,\n    request      TEXT NOT NULL,\n    answer       TEXT NOT NULL,\n    output       TEXT,\n    started_at   INTEGER NOT NULL,\n    kept_at      INTEGER NOT NULL\n  )"
+    "sql": "CREATE TABLE miniapp_run_records (\n    run_id       TEXT PRIMARY KEY,\n    project_id   TEXT,\n    project_name TEXT,\n    miniapp_id   TEXT NOT NULL,\n    miniapp_name TEXT NOT NULL,\n    session_id   TEXT NOT NULL,\n    session_name TEXT NOT NULL,\n    tool         TEXT NOT NULL,\n    status       TEXT NOT NULL,\n    duration_ms  INTEGER,\n    tokens_in    INTEGER,\n    tokens_out   INTEGER,\n    request      TEXT NOT NULL,\n    answer       TEXT NOT NULL,\n    output       TEXT,\n    started_at   INTEGER NOT NULL,\n    kept_at      INTEGER NOT NULL\n  )"
    },
    {
     "type": "table",
@@ -894,7 +894,7 @@
     "type": "table",
     "name": "miniapp_runs",
     "tbl_name": "miniapp_runs",
-    "sql": "CREATE TABLE miniapp_runs (\n    id                TEXT PRIMARY KEY,\n    project_id        TEXT,\n    miniapp_id          TEXT NOT NULL,\n    kind              TEXT NOT NULL DEFAULT 'tool',\n    tool              TEXT NOT NULL,\n    caller_kind       TEXT NOT NULL,\n    caller_session_id TEXT,\n    session_id        TEXT,\n    parent_run_id     TEXT,\n    status            TEXT NOT NULL,\n    duration_ms       INTEGER,\n    tokens_in         INTEGER,\n    tokens_out        INTEGER,\n    args_digest       TEXT NOT NULL,\n    args_summary      TEXT NOT NULL,\n    request           TEXT,\n    answer            TEXT,\n    output            TEXT,\n    error             TEXT,\n    created_at        INTEGER NOT NULL\n  )"
+    "sql": "CREATE TABLE miniapp_runs (\n    id                TEXT PRIMARY KEY,\n    project_id        TEXT,\n    miniapp_id        TEXT NOT NULL,\n    kind              TEXT NOT NULL DEFAULT 'tool',\n    tool              TEXT NOT NULL,\n    caller_kind       TEXT NOT NULL,\n    caller_session_id TEXT,\n    session_id        TEXT,\n    parent_run_id     TEXT,\n    status            TEXT NOT NULL,\n    duration_ms       INTEGER,\n    tokens_in         INTEGER,\n    tokens_out        INTEGER,\n    args_digest       TEXT NOT NULL,\n    args_summary      TEXT NOT NULL,\n    request           TEXT,\n    answer            TEXT,\n    output            TEXT,\n    error             TEXT,\n    created_at        INTEGER NOT NULL\n  )"
    },
    {
     "type": "table",

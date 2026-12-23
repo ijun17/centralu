@@ -19,7 +19,7 @@ export type CheckHost = {
 const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
   invalid: 'manifest',
   untrusted: 'trust',
-  off: 'app',
+  off: 'mini app',
   failed: 'start',
 }
 
@@ -36,7 +36,7 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
   host.rescanNow(ref)
   const e = host.find(ref)
   if (!e) {
-    findings.push({ level: 'problem', where: 'app', message: 'there is no such mini app — its folder was removed or renamed' })
+    findings.push({ level: 'problem', where: 'mini app', message: 'its folder was removed or renamed' })
     return report(null)
   }
   for (const w of e.warnings) findings.push({ level: 'warning', where: 'manifest', message: w })

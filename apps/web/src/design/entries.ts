@@ -1,4 +1,3 @@
-import miniappIcon from '../../../../packages/ui/src/components/MiniappIcon.gallery.js'
 import badge from '../../../../packages/ui/src/components/Badge.gallery.js'
 import button from '../../../../packages/ui/src/components/Button.gallery.js'
 import checkRow from '../../../../packages/ui/src/components/CheckRow.gallery.js'
@@ -8,6 +7,7 @@ import disclosure from '../../../../packages/ui/src/components/Disclosure.galler
 import emptyState from '../../../../packages/ui/src/components/EmptyState.gallery.js'
 import listRow from '../../../../packages/ui/src/components/ListRow.gallery.js'
 import menu from '../../../../packages/ui/src/components/Menu.gallery.js'
+import miniappIcon from '../../../../packages/ui/src/components/MiniappIcon.gallery.js'
 import optionRow from '../../../../packages/ui/src/components/OptionRow.gallery.js'
 import pill from '../../../../packages/ui/src/components/Pill.gallery.js'
 import popover from '../../../../packages/ui/src/components/Popover.gallery.js'
@@ -20,7 +20,7 @@ import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.ga
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
-export const ENTRIES: readonly Entry[] = [miniappIcon, badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, optionRow, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
+export const ENTRIES: readonly Entry[] = [badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, miniappIcon, optionRow, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
 
 export const NO_ENTRY_YET: readonly string[] = [
   'ChoiceList',

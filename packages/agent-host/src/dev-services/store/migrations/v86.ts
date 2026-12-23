@@ -4,7 +4,7 @@ const MINIAPP_TABLES = `
   CREATE TABLE IF NOT EXISTS miniapp_runs (
     id                TEXT PRIMARY KEY,
     project_id        TEXT,
-    miniapp_id          TEXT NOT NULL,
+    miniapp_id        TEXT NOT NULL,
     kind              TEXT NOT NULL DEFAULT 'tool',
     tool              TEXT NOT NULL,
     caller_kind       TEXT NOT NULL,
@@ -28,7 +28,7 @@ const MINIAPP_TABLES = `
   CREATE TABLE IF NOT EXISTS miniapp_run_failures (
     run_id     TEXT PRIMARY KEY,
     project_id TEXT,
-    miniapp_id   TEXT NOT NULL,
+    miniapp_id TEXT NOT NULL,
     args       TEXT NOT NULL,
     result     TEXT,
     created_at INTEGER NOT NULL
@@ -37,8 +37,8 @@ const MINIAPP_TABLES = `
     run_id       TEXT PRIMARY KEY,
     project_id   TEXT,
     project_name TEXT,
-    miniapp_id     TEXT NOT NULL,
-    miniapp_name   TEXT NOT NULL,
+    miniapp_id   TEXT NOT NULL,
+    miniapp_name TEXT NOT NULL,
     session_id   TEXT NOT NULL,
     session_name TEXT NOT NULL,
     tool         TEXT NOT NULL,
