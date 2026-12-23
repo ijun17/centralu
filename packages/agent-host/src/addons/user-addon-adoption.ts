@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
 import { RESERVED_APP_IDS, errorMessage } from '@cc/protocol'
 import { leftUserApps, type LeftUserApp } from './found/discovery.js'
 import { hasManifest, type ExternalApps } from './runtime/runtime.js'
 import type { Store } from '../dev-services/store.js'
+import { realOs } from '../os/real.js'
+
+const {
+  files,
+  paths: { path: host },
+} = realOs()
 
 export type AdoptionDeps = {
   rt: Pick<ExternalApps, 'carryAppState' | 'sweepCarryLeftovers'>
@@ -18,7 +22,7 @@ export const ADOPTION_MARK = ['.centralu', 'adopted'] as const
 
 function adoptionMark(dir: string): string | null {
   try {
-    return readFileSync(join(dir, ...ADOPTION_MARK), 'utf8').trim() || null
+    return files.readFileSync(host.join(dir, ...ADOPTION_MARK), 'utf8').trim() || null
   } catch {
     return null
   }
@@ -28,7 +32,7 @@ export function adoptedProjectOf(store: Pick<Store, 'adoption'>, appId: string):
   return store.adoption.adopted()[appId]?.projectId
 }
 
-const spelled = (path: string) => resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+const spelled = (path: string) => host.resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
 
 export class UserAppAdoption {
   constructor(private readonly deps: AdoptionDeps) {}
@@ -72,9 +76,9 @@ export class UserAppAdoption {
       projectId = now
     }
     const mark = randomUUID()
-    mkdirSync(join(app.dir, ADOPTION_MARK[0]), { recursive: true })
-    writeFileSync(join(app.dir, ...ADOPTION_MARK), `${mark}\n`)
-    const moved = this.deps.store.adoption.carry(app.appId, { path, name: basename(path), newId: projectId }, mark)
+    files.mkdirSync(host.join(app.dir, ADOPTION_MARK[0]), { recursive: true })
+    files.writeFileSync(host.join(app.dir, ...ADOPTION_MARK), `${mark}\n`)
+    const moved = this.deps.store.adoption.carry(app.appId, { path, name: host.basename(path), newId: projectId }, mark)
     this.deps.sessionsMoved(moved.sessions, moved.projectId)
     console.error(`[add-ons] user-folder add-on ${app.appId} is now the add-on of project ${moved.projectId} (${path})`)
   }

@@ -1,5 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
@@ -8,11 +6,15 @@ import { MANIFEST_VERSION, OLD_MANIFEST_FILE } from './rules/manifest.js'
 import { plantImportedApp } from './runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.js'
+import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import type { AppSessionKey } from './reach/session-addons.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf } from './user-addon-adoption.js'
+
+const { files, paths } = realOs()
+const { join } = paths.path
 
 let root = ''
 let dataRoot = ''
@@ -29,9 +31,9 @@ const newKey = () => `${project()!.id}/notes`
 
 function plantUserApp(id: string, over: Record<string, unknown> = {}): string {
   const dir = join(dataRoot, 'apps', id)
-  mkdirSync(dir, { recursive: true })
+  files.mkdirSync(dir, { recursive: true })
   const manifest = { manifestVersion: MANIFEST_VERSION, id, name: `App ${id}`, version: '1.0.0', description: 'd', server: { command: 'node', args: ['server.mjs'] }, ...over }
-  writeFileSync(join(dir, OLD_MANIFEST_FILE), JSON.stringify(manifest))
+  files.writeFileSync(join(dir, OLD_MANIFEST_FILE), JSON.stringify(manifest))
   return dir
 }
 
@@ -70,20 +72,20 @@ function makeHost(): void {
 beforeEach(async () => {
   root = tempRoot('cc-adopt-')
   dataRoot = join(root, 'data')
-  mkdirSync(dataRoot)
+  files.mkdirSync(dataRoot)
   store = new Store()
   changed = 0
   plantUserApp('notes', { secrets: ['TOKEN'] })
   plantUserApp('helper')
   makeRuntime()
 
-  mkdirSync(join(dataRoot, 'app-data', '_user', 'notes'), { recursive: true })
-  writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), '{"count":7}')
-  mkdirSync(join(dataRoot, 'app-logs', '_user'), { recursive: true })
-  writeFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log'), 'latest log\n')
-  writeFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log.1'), 'older log\n')
-  mkdirSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc'), { recursive: true })
-  writeFileSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'), JSON.stringify({ id: '100-abc', at: 100, stamp: 'abc', files: 1, bytes: 1, reason: 'started' }))
+  files.mkdirSync(join(dataRoot, 'app-data', '_user', 'notes'), { recursive: true })
+  files.writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), '{"count":7}')
+  files.mkdirSync(join(dataRoot, 'app-logs', '_user'), { recursive: true })
+  files.writeFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log'), 'latest log\n')
+  files.writeFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log.1'), 'older log\n')
+  files.mkdirSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc'), { recursive: true })
+  files.writeFileSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'), JSON.stringify({ id: '100-abc', at: 100, stamp: 'abc', files: 1, bytes: 1, reason: 'started' }))
   rt.setSecret({ projectId: null, appId: 'notes' }, 'TOKEN', 'secret-value')
   store.appRuns.beginAppRun({
     id: 'run-1', projectId: null, appId: 'notes', kind: 'tool', tool: 'show', callerKind: 'view', callerSessionId: null, parentRunId: null,
@@ -100,7 +102,7 @@ beforeEach(async () => {
   session('orch', { kind: 'orchestrator' })
   store.settings.setAppSetting('session_app_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
   store.settings.saveWorkspace({ appSpans: { [OLD]: { cols: 3, rows: 2 } }, focusedApp: { projectId: null, appId: 'notes' } })
-  mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
+  files.mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
   makeHost()
   const hub = (mgr as unknown as { apps: { appsHub: { attach(k: AppSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
@@ -128,13 +130,13 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('carries its data folder, and leaves the old one for a previous build', () => {
-    expect(readFileSync(join(dataRoot, 'app-data', newKey(), 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(existsSync(join(dataRoot, 'app-data', OLD, 'state.json'))).toBe(true)
+    expect(files.readFileSync(join(dataRoot, 'app-data', newKey(), 'state.json'), 'utf8')).toBe('{"count":7}')
+    expect(files.existsSync(join(dataRoot, 'app-data', OLD, 'state.json'))).toBe(true)
   })
 
   it('carries its log and the older generation', () => {
-    expect(readFileSync(join(dataRoot, 'app-logs', `${newKey()}.log`), 'utf8')).toBe('latest log\n')
-    expect(readFileSync(join(dataRoot, 'app-logs', `${newKey()}.log.1`), 'utf8')).toBe('older log\n')
+    expect(files.readFileSync(join(dataRoot, 'app-logs', `${newKey()}.log`), 'utf8')).toBe('latest log\n')
+    expect(files.readFileSync(join(dataRoot, 'app-logs', `${newKey()}.log.1`), 'utf8')).toBe('older log\n')
   })
 
   it('carries its kept versions', () => {
@@ -143,7 +145,7 @@ describe('a user-folder app becomes a project in place', () => {
 
   it('carries its secrets, and keeps the old entry', () => {
     expect(rt.list().find((a) => a.appId === 'notes')?.secrets).toEqual([{ name: 'TOKEN', set: true }])
-    const file = JSON.parse(readFileSync(join(dataRoot, 'app-secrets.json'), 'utf8')) as Record<string, Record<string, string>>
+    const file = JSON.parse(files.readFileSync(join(dataRoot, 'app-secrets.json'), 'utf8')) as Record<string, Record<string, string>>
     expect(file[newKey()]).toEqual({ TOKEN: 'secret-value' })
     expect(file[OLD]).toEqual({ TOKEN: 'secret-value' })
   })
@@ -215,7 +217,7 @@ describe('a user-folder app becomes a project in place', () => {
 
   it('a different folder made later under the same name is a new app, and is registered', async () => {
     await mgr.projects.deletion.deleteProject(project()!.id)
-    rmSync(appDir(), { recursive: true })
+    files.rmSync(appDir(), { recursive: true })
     plantUserApp('notes')
     rt.refresh()
     expect(await adoption.run()).toBe(1)
@@ -226,10 +228,10 @@ describe('a user-folder app becomes a project in place', () => {
     await mgr.projects.deletion.deleteProject(project()!.id)
     rt.refresh()
     expect(await adoption.run()).toBe(0)
-    rmSync(appDir(), { recursive: true })
+    files.rmSync(appDir(), { recursive: true })
     plantUserApp('notes')
     const record = JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY)!) as Record<string, Record<string, unknown>>
-    record.notes!.ino = statSync(appDir(), { bigint: true }).ino.toString()
+    record.notes!.ino = files.statSync(appDir()).ino.toString()
     store.settings.setAppSetting(ADOPTED_USER_APPS_KEY, JSON.stringify(record))
     rt.refresh()
     expect(await adoption.run()).toBe(1)
@@ -261,10 +263,10 @@ describe('a project made from the user folder is deleted like any project', () =
     await door('projects.delete', { projectId: pid })
     await door('trash.empty', {})
     rt.refresh()
-    expect(existsSync(join(appDir(), OLD_MANIFEST_FILE))).toBe(true)
-    expect(readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
-    expect(existsSync(join(dataRoot, 'app-trash'))).toBe(false)
+    expect(files.existsSync(join(appDir(), OLD_MANIFEST_FILE))).toBe(true)
+    expect(files.readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
+    expect(files.readFileSync(join(dataRoot, 'app-data', OLD, 'state.json'), 'utf8')).toBe('{"count":7}')
+    expect(files.existsSync(join(dataRoot, 'app-trash'))).toBe(false)
     expect(await adoption.run()).toBe(0)
     expect(project()).toBeUndefined()
   })
@@ -281,7 +283,7 @@ describe('what is not moved, and when', () => {
     const log = said.mock.calls.map((c) => String(c[0]))
     expect(log.find((l) => l.includes('user-folder add-on notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
     expect(log.some((l) => l.includes('user-folder add-on broken'))).toBe(true)
-    for (const id of ['notes-copy', 'broken']) expect(existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
+    for (const id of ['notes-copy', 'broken']) expect(files.existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
   })
 
@@ -293,9 +295,9 @@ describe('what is not moved, and when', () => {
     expect(await adoption.run()).toBe(0)
     expect(carry).toHaveBeenCalledTimes(1)
     expect(store.projects.listProjects()).toHaveLength(before)
-    expect(existsSync(join(dataRoot, 'apps', 'slow', ...ADOPTION_MARK))).toBe(false)
+    expect(files.existsSync(join(dataRoot, 'apps', 'slow', ...ADOPTION_MARK))).toBe(false)
     expect((JSON.parse(store.settings.appSetting(ADOPTED_USER_APPS_KEY) ?? '{}') as Record<string, unknown>).slow).toBeUndefined()
-    expect(existsSync(join(dataRoot, 'apps', 'slow', OLD_MANIFEST_FILE))).toBe(true)
+    expect(files.existsSync(join(dataRoot, 'apps', 'slow', OLD_MANIFEST_FILE))).toBe(true)
     carry.mockRestore()
     expect(await adoption.run()).toBe(1)
   })
@@ -323,23 +325,23 @@ describe('what is not moved, and when', () => {
     plantUserApp('gone')
     rt.refresh()
     vi.spyOn(rt, 'carryAppState').mockImplementation(async () => {
-      rmSync(join(dataRoot, 'apps', 'gone'), { recursive: true, force: true })
+      files.rmSync(join(dataRoot, 'apps', 'gone'), { recursive: true, force: true })
     })
     const before = store.projects.listProjects().length
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects()).toHaveLength(before)
-    expect(existsSync(join(dataRoot, 'apps', 'gone'))).toBe(false)
+    expect(files.existsSync(join(dataRoot, 'apps', 'gone'))).toBe(false)
   })
 
   it('half copies an interrupted move left are swept', () => {
-    expect(existsSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'))).toBe(false)
+    expect(files.existsSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'))).toBe(false)
   })
 
   it('runs once the host is ready, where the steps a swap left for later run, not while it starts', () => {
-    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
+    const main = files.readFileSync(paths.fromFileUrl(new URL('../main.ts', import.meta.url)), 'utf8')
     const ready = main.indexOf('hostStdout.line(JSON.stringify({ ready: true')
     expect(ready).toBeGreaterThan(0)
-    const runs = [...main.matchAll(/apps\.adoption\.run\(\)/g)].map((m) => m.index!)
+    const runs = [...main.matchAll(/apps\.adoption\.run\(\)/g)].map((m) => m.index)
     expect(runs.length).toBeGreaterThan(0)
     for (const at of runs) expect(at).toBeGreaterThan(ready)
   })

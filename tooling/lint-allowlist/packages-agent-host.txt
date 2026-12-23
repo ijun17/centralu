@@ -174,7 +174,6 @@ packages/agent-host/src/addons/runtime/runtime.ts @typescript-eslint/no-non-null
 packages/agent-host/src/addons/runtime/runtime.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/addons/runtime/versions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/addons/runtime/versions.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/addons/user-addon-adoption.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/addons/views/addon-home-view.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/addons/views/addon-home-view.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/addons/views/csp.test.ts @typescript-eslint/no-unnecessary-type-assertion 1

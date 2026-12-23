@@ -1,13 +1,13 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps } from './runtime.js'
 import { PROJECT_APPS, plantApp } from './test-helpers.js'
+import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
-const server = { server: { command: process.execPath, args: [APP, '--env', 'API_KEY'] } }
+const { env, files, paths } = realOs()
+const { join } = paths.path
+const APP = paths.fromFileUrl(new URL('./test-fixtures/env-app.mjs', import.meta.url))
+const server = { server: { command: env.execPath, args: [APP, '--env', 'API_KEY'] } }
 
 let root = ''
 let dataRoot = ''
@@ -27,7 +27,7 @@ function make(projects: { id: string; path: string; trusted: boolean }[]): Exter
 beforeEach(() => {
   root = tempRoot('cc-apps-project-trust-')
   dataRoot = join(root, 'data')
-  mkdirSync(dataRoot)
+  files.mkdirSync(dataRoot)
 })
 
 afterEach(async () => {

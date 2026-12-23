@@ -78,7 +78,6 @@ packages/agent-host/src/addons/reach/addon-access.test.ts
 packages/agent-host/src/addons/reach/session-addons.test-helpers.ts
 packages/agent-host/src/addons/reach/session-addons.test.ts
 packages/agent-host/src/addons/rpc/addon-list-events.test.ts
-packages/agent-host/src/addons/rules/capabilities.test.ts
 packages/agent-host/src/addons/rules/limits.test.ts
 packages/agent-host/src/addons/rules/runtime-pins.test.ts
 packages/agent-host/src/addons/runtime/addon-entry.ts
@@ -97,7 +96,6 @@ packages/agent-host/src/addons/runtime/handover.ts
 packages/agent-host/src/addons/runtime/lifecycle.test.ts
 packages/agent-host/src/addons/runtime/notices.test.ts
 packages/agent-host/src/addons/runtime/notices.ts
-packages/agent-host/src/addons/runtime/project-trust.test.ts
 packages/agent-host/src/addons/runtime/reload.test.ts
 packages/agent-host/src/addons/runtime/root-addons.test.ts
 packages/agent-host/src/addons/runtime/runtime.ts
@@ -107,8 +105,6 @@ packages/agent-host/src/addons/runtime/test-fixtures/env-app.mjs
 packages/agent-host/src/addons/runtime/test-helpers.ts
 packages/agent-host/src/addons/runtime/versions.test.ts
 packages/agent-host/src/addons/runtime/versions.ts
-packages/agent-host/src/addons/user-addon-adoption.test.ts
-packages/agent-host/src/addons/user-addon-adoption.ts
 packages/agent-host/src/addons/views/addon-home-view.test.ts
 packages/agent-host/src/addons/views/csp.ts
 packages/agent-host/src/addons/views/inline-views.test.ts

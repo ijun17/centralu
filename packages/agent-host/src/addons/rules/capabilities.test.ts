@@ -1,18 +1,18 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppCaller, type AppRef } from '../runtime/runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp } from '../runtime/test-helpers.js'
+import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
+const { env, files, paths } = realOs()
+const { join } = paths.path
+const FIXTURE = paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
 let rt: ExternalApps
 
 const plant = (id: string, uses: Record<string, unknown>) =>
-  plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
+  plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: env.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 
@@ -35,8 +35,8 @@ const make = () => {
 
 beforeEach(() => {
   root = tempRoot('cc-capabilities-')
-  mkdirSync(join(root, 'p1'))
-  mkdirSync(join(root, 'data'))
+  files.mkdirSync(join(root, 'p1'))
+  files.mkdirSync(join(root, 'data'))
 })
 
 afterEach(async () => {
