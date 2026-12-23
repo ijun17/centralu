@@ -74,7 +74,7 @@ export class SessionEvents {
     this.turnHooks = new TurnHooks(host)
   }
 
-  private readonly turnHooks: TurnHooks
+  readonly turnHooks: TurnHooks
 
   onEvent(raw: NormalizedEvent, from: SessionHandle | null = null): void {
     const e = this.admit(raw, from)
@@ -359,7 +359,7 @@ export class SessionEvents {
       const refused = stillAllowed?.()
       if (refused) throw rpcError(refused)
     }
-    const asked = this.turnHooks.added(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text)
+    const asked = this.turnHooks.added(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text, () => rpcError('Stopped before it was sent.'))
     const added = asked ? await asked : ''
     await this.awake(sessionId, allowed, (m, h) => {
       const seq = this.host.store.messages.nextSeq(sessionId)
@@ -459,7 +459,7 @@ export class SessionEvents {
         handle.send(input.text, QUIET)
       })
     } else {
-      const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text)
+      const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text, () => new (this.modules().mail.MailNotAtRest)())
       const added = asked ? await asked : ''
       await this.awake(sessionId, clear, (_, handle) => {
         this.own().cards.cardRests.turnAsked(sessionId)

@@ -144,6 +144,55 @@ describe('what an add-on adds to a turn', () => {
     expect(w.adapter.last!.sent).toEqual(['one\n\na', 'two\n\nb'])
   })
 
+  it('is not waited for after a Stop: every message still being asked about goes back to its sender, and the next one is sent', async () => {
+    const { id } = await start()
+    answer = (_point, given) => ('text' in given && given.text === 'three' ? null : new Promise(() => {}))
+    const sent = ['one', 'two'].map((text) => expect(w.rpc('agents.send', { sessionId: id, text })).rejects.toThrow('Stopped before it was sent.'))
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
+    const before = w.events.length
+    const stop = vi.spyOn(w.adapter.last!, 'interrupt')
+    await w.rpc('agents.interrupt', { sessionId: id })
+    await Promise.all(sent)
+    expect([stop.mock.calls, w.events.slice(before)]).toEqual([[], []])
+    await w.rpc('agents.send', { sessionId: id, text: 'three' })
+    expect(w.adapter.last!.sent).toEqual(['three'])
+  })
+
+  it('stops the running turn too when a message to it is still being asked about', async () => {
+    const { id } = await start()
+    await w.rpc('agents.send', { sessionId: id, text: 'one' })
+    const stop = vi.spyOn(w.adapter.last!, 'interrupt')
+    answer = () => new Promise(() => {})
+    const sent = expect(w.rpc('agents.send', { sessionId: id, text: 'two' })).rejects.toThrow('Stopped before it was sent.')
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
+    await w.rpc('agents.interrupt', { sessionId: id })
+    await sent
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it('leaves mail in the mailbox when it is stopped while asked about', async () => {
+    const { id } = await start()
+    answer = () => new Promise(() => {})
+    const taken = vi.fn()
+    const given = w.mgr.events.deliverMail(id, { text: 'mail', quiet: false, line: '', taken })
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    w.mgr.inputs.interrupt(id)
+    await expect(given).rejects.toMatchObject({ name: 'MailNotAtRest' })
+    expect([taken.mock.calls, w.adapter.last!.sent]).toEqual([[], []])
+  })
+
+  it('keeps a session from counting as at rest while it is asked for', async () => {
+    const { id } = await start()
+    let give: (a: HookAnswer) => void = () => {}
+    answer = () => new Promise((r) => (give = r))
+    const sent = w.rpc('agents.send', { sessionId: id, text: 'one' })
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    expect(await w.mgr.archive.trash.archiveIfAtRest(id)).toMatchObject({ archived: false })
+    give(says('a'))
+    await sent
+    expect(w.adapter.last!.sent).toEqual(['one\n\na'])
+  })
+
   it("says who the input is from", async () => {
     const { id } = await start()
     await w.mgr.inputs.send(id, 'from a session', undefined, { sessionId: 'caller', name: 'Caller' })
