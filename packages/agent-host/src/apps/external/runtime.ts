@@ -49,6 +49,8 @@ import { DAY_MS } from '../../kernel/time-constants.js'
 export { resultText } from './app-calls.js'
 export { insideProjectRefusal, offRefusal, unusableAs } from './unusable.js'
 
+const addonOf = (e: AppEntry) => ({ ...e.ref, root: e.found.root === true })
+
 export class ExternalApps {
   private scopes = new Map<string, { scope: Scope; apps: Map<string, AppEntry> }>()
   private watchers: DirWatchers
@@ -103,6 +105,7 @@ export class ExternalApps {
       appsChanged: () => this.appsChanged(),
       emitChanged: (ref) => this.deps.emitChanged?.(ref),
     })
+    deps.usedIn?.onChanged(({ addon }) => this.usedInChanged(addon))
     const notify = deps.emitRunsChanged
     if (deps.runs && notify) this.deps = { ...deps, runs: announcingLedger(deps.runs, notify) }
     this.calls = new AppCalls({
@@ -234,8 +237,8 @@ export class ExternalApps {
     return this.appsListeners.add(listener)
   }
 
-  appSettingsChanged(ref?: AppRef): void {
-    const e = ref && this.find(ref)
+  private usedInChanged(ref: AppRef): void {
+    const e = this.find(ref)
     if (e && this.blocker(e)?.kind === 'off') void this.lifecycle.halt(e, 'turned off on this computer')
     this.appsChanged()
   }
@@ -349,6 +352,7 @@ export class ExternalApps {
   }
 
   forgetProject(projectId: string): void {
+    this.deps.usedIn?.forgetProject(projectId)
     try {
       this.secrets.forgetScope(projectId)
     } catch (e) {
@@ -497,6 +501,7 @@ export class ExternalApps {
       ...this.startEnv.secretSlots(e),
       ...(e.found.root ? { root: true } : {}),
       ...(this.isOff(e) ? { off: true } : {}),
+      ...(this.deps.usedIn ? { usedIn: this.deps.usedIn.projectsOf(addonOf(e)) } : {}),
       ...(m ? { uses: m.uses } : {}),
       ...(this.lifecycle.busyReason(e) !== null ? { busy: this.lifecycle.busyReason(e)! } : {}),
     }
@@ -519,7 +524,7 @@ export class ExternalApps {
   }
 
   private isOff(e: AppEntry): boolean {
-    return e.ref.projectId !== null && this.deps.off?.(e.ref) === true
+    return e.ref.projectId !== null && this.deps.usedIn?.projectsOf(addonOf(e)).length === 0
   }
 
   private status(e: AppEntry): ExternalAppInfo['status'] {

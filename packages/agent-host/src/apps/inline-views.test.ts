@@ -10,7 +10,7 @@ import { PROJECT_APPS, plantApp, until } from './external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { attachInlineViews, type InlineLimits, type InlineViews } from './inline-views.js'
 import { createRpcHandler } from '../rpc.js'
-import { readAppOff } from './app-access.js'
+import { UsedIn } from '../addons/used-in/used-in.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -58,6 +58,7 @@ let projectId = ''
 let events: NormalizedEvent[] = []
 let hostAdapters = new Map<ToolName, AgentAdapter>()
 let logged: string[] = []
+let usedIn: UsedIn
 
 type AppView = Extract<NormalizedEvent, { type: 'app_view' }>
 const appViews = () => events.filter((e): e is AppView => e.type === 'app_view')
@@ -76,12 +77,13 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   hostAdapters = adapters
   mgr = testHost(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
+  usedIn = new UsedIn(store.settings)
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
     reservedIds: ['control'],
     runs: storeRunLedger(store),
-    off: (ref) => readAppOff(store.settings, ref),
+    usedIn,
     watchFlushMs: 40,
     timing: { idleMs, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, maxFailures },
   })
@@ -96,7 +98,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   })
   inline = attachInlineViews(mgr.apps, rt, views, { log: (line) => logged.push(line), limits })
   store.projectRoots.onChanged(() => rt.refresh())
-  rpc = createRpcHandler(mgr, adapters, { externalApps: rt, views, inlineViews: inline })
+  rpc = createRpcHandler(mgr, adapters, { externalApps: rt, usedIn, views, inlineViews: inline })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
   const session = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
@@ -515,7 +517,7 @@ describe('a planned hand-over to the next host', () => {
       log: () => {},
     })
     inline = attachInlineViews(mgr.apps, rt, views, { log: (line) => logged.push(line) })
-    rpc = createRpcHandler(mgr, hostAdapters, { externalApps: rt, views, inlineViews: inline })
+    rpc = createRpcHandler(mgr, hostAdapters, { externalApps: rt, usedIn, views, inlineViews: inline })
   }
 
   it('a view in a conversation and a fixed view keep their ids, and calls, reads and messages through them work as before — still bound to their own conversation', async () => {

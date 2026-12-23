@@ -3,7 +3,7 @@ import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as kit from './external/test-helpers.js'
 import { MANIFEST_FILE } from './external/manifest.js'
-import { AppAccess, type AppAccessStore, readAppOff } from './app-access.js'
+import { AppAccess, type AppAccessStore } from './app-access.js'
 import type { Obj } from '../kernel/json-value.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
@@ -165,14 +165,6 @@ describe('attaching', () => {
     const a = hub.attach(session('w1', 'p1'))
     expect(await access.attach('w1', 'helper')).toMatchObject({ ok: true, server: 'app-helper' })
     expect(a.current().map((x) => x.server)).toEqual(['app-notes', 'app-helper'])
-  })
-
-  it('reads anything but 1 in the off switch as on', () => {
-    const ref = { projectId: 'p2', appId: 'board' }
-    for (const [value, off] of [['1', true], ['true', false], ['yes', false], ['2', false], ['', false]] as const) {
-      w.store.settings.setAppSetting('app_off:p2/board', value)
-      expect(readAppOff(w.store.settings, ref)).toBe(off)
-    }
   })
 
   it("refuses another project's inner app, an earlier build's share switch on or not, as one only its own project's sessions use", async () => {

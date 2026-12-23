@@ -174,6 +174,7 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
+- `addons.setUsedIn`, when the list names a project
 - `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends

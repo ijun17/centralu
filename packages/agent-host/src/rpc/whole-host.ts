@@ -17,6 +17,7 @@ import type {
   ViewHost,
 } from '../apps/port.js'
 import type { AppsAcrossDoor, HostApps, Reports } from '../apps/port.js'
+import type { UsedIn } from '../addons/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
@@ -37,6 +38,7 @@ export type RpcServices = {
   updates?: UpdateService
   commands?: CommandRunner
   externalApps?: ExternalApps
+  usedIn?: UsedIn
   views?: ViewHost
   inlineViews?: InlineViews
   themes?: ThemeFiles

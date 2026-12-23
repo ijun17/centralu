@@ -91,6 +91,9 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true })
 
+    await hub.router.handle('addons.setUsedIn', { projectId: 'm1.p-remote', addonId: 'board', projects: ['m1.p-remote', 'm1.p-other'] })
+    expect(machine.apps!.rt.list().find((a) => a.appId === 'board')?.usedIn).toEqual(['p-remote', 'p-other'])
+    await expect(hub.router.handle('addons.setUsedIn', { projectId: 'm1.p-remote', addonId: 'board', projects: ['p-hub'] })).rejects.toThrow()
     await hub.router.handle('apps.setOff', { projectId: 'm1.p-remote', appId: 'board', off: true })
     expect(machine.apps!.rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     const r = await live.call('app-board', 'peek', {})

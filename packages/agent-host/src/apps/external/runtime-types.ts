@@ -3,6 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/client'
 import { BROKER_KEEPALIVE_MS } from './broker.js'
 import type { HandoverOptions } from './handover.js'
 import type { AppRef } from './ref.js'
+import type { UsedIn } from '../../addons/used-in/port.js'
 import type { RunLedger } from './runs.js'
 
 export type AppCaller =
@@ -65,7 +66,7 @@ export type ExternalAppsDeps = {
   runs?: RunLedger
   emitRunsChanged?: (ref: AppRef) => void
   handover?: HandoverOptions
-  off?: (ref: AppRef) => boolean
+  usedIn?: Pick<UsedIn, 'projectsOf' | 'forgetProject' | 'onChanged'>
   adoptedUserApp?: (appId: string, dir: string) => boolean
   adoptedProjectOf?: (appId: string) => string | undefined
 }

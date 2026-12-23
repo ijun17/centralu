@@ -1,4 +1,4 @@
-import { AppAccess, writeAppOff } from './app-access.js'
+import { AppAccess } from './app-access.js'
 import { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import { appFinder } from './app-lookup.js'
 import { AppSessions } from './app-sessions.js'
@@ -29,7 +29,6 @@ export function wire(deps: AppsDeps): HostApps {
     appsNotAsked,
     atAdoptedFolder,
     AppAccess,
-    writeAppOff,
     SessionAppsHub,
     APP_NAMES_PREFIX,
     namedApp,

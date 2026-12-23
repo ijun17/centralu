@@ -57,16 +57,6 @@ export type AttachOutcome = { ok: true; server: string; tools: string[]; already
 
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
-const OFF_KEY = (ref: { projectId: string; appId: string }) => `app_off:${appKeyOf(ref)}`
-
-export function readAppOff(store: Pick<AppAccessStore['settings'], 'appSetting'>, ref: AppRef): boolean {
-  return ref.projectId !== null && store.appSetting(OFF_KEY({ projectId: ref.projectId, appId: ref.appId })) === '1'
-}
-
-export function writeAppOff(store: Pick<AppAccessStore['settings'], 'setAppSetting' | 'deleteAppSetting'>, ref: { projectId: string; appId: string }, off: boolean): void {
-  if (off) store.setAppSetting(OFF_KEY(ref), '1')
-  else store.deleteAppSetting(OFF_KEY(ref))
-}
 
 export class AppAccess implements OnDemandApps {
   private cache = new Map<string, Record_[]>()

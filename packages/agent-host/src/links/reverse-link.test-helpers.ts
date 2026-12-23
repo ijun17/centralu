@@ -94,7 +94,7 @@ export async function machineHost(
     if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ hubs }))
     const appsAcross =
       apps && o.apps === true ? { appsAcross: { calls: machineAppCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
-    const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mailPerson: personOf(mgr, mail) } : {}), ...appsAcross })
+    const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mailPerson: personOf(mgr, mail) } : {}), ...(apps ? { externalApps: apps.rt, usedIn: apps.usedIn } : {}), ...appsAcross })
     return { adapters, mgr, hubs, mail, apps, handler }
   }
   let host = boot()

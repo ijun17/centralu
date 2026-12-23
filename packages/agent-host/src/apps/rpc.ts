@@ -1,5 +1,4 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import type { AppsAcrossDoor } from './port.js'
 import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
@@ -17,7 +16,7 @@ import type { SessionAppWiring, TurnInputs } from '../sessions/port.js'
 import type { SessionProjects } from '../projects/port.js'
 
 type AppsContext = {
-  readonly apps: Pick<SessionAppWiring, 'appReach' | 'setAppOff' | 'linkedApproveIn'>
+  readonly apps: Pick<SessionAppWiring, 'appReach' | 'linkedApproveIn'>
   readonly appsModule: { readonly sessions: Pick<AppSessions, 'checkApp'> }
   readonly inputs: Pick<TurnInputs, 'sendFromApp'>
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
@@ -169,11 +168,6 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
       const r = await appsModule.sessions.checkApp({ appId, projectId })
       return { ok: r.ok, text: r.text, findings: r.findings }
     },
-  }),
-  declare('apps.setOff', {
-    rights: { asks: notSwitchedOn('off'), when: 'it turns the app back on' },
-    route: project(),
-    handler: async ({ appId, projectId, off }, { apps }) => ack(apps.setAppOff({ projectId, appId }, off)),
   }),
   declare('apps.setSecret', {
     rights: 'window',

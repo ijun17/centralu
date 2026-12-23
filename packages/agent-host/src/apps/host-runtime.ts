@@ -6,7 +6,7 @@ import type { SessionAppWiring } from '../sessions/port.js'
 import type { LinkedHubs } from '../links/linked-hubs.js'
 import type { ReverseCallTable } from '../links/reverse-calls.js'
 import type { RpcHandler } from '../links/router.js'
-import { readAppOff } from './app-access.js'
+import { wire as wireUsedIn } from '../addons/used-in/index.js'
 import { broadcastAppChanges, broadcastAppRuns } from './app-change-events.js'
 import { onExternalAppListChanged } from './app-list-events.js'
 import { storeRunLedger } from './app-run-ledger.js'
@@ -48,6 +48,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const { store, push } = deps
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
+  const usedIn = wireUsedIn(store.settings)
   const externalApps = new ExternalApps({
     projects: () => deps.projects.appRoots(),
     dataRoot: deps.dataRoot,
@@ -55,7 +56,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
     runs: storeRunLedger(store),
     emitChanged: (ref, cause) => appChanges.emit(ref, cause),
     emitRunsChanged: (ref) => appRunChanges.emit(ref),
-    off: (ref) => readAppOff(store.settings, ref),
+    usedIn,
     adoptedUserApp: (appId, dir) => adoptedUserApp(store, appId, dir),
     adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),
   })
@@ -100,6 +101,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   }
   return {
     externalApps,
+    usedIn,
     linkedApps,
     views,
     inlineViews,

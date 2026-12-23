@@ -5,6 +5,7 @@ const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
 const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
 const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
 const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
+const ADDONS = '^packages/agent-host/src/addons/'
 const APP_CALLERS =
   '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
 const DEV_TOOLS = '^packages/agent-host/scripts/'
@@ -145,6 +146,20 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
       to: { path: APP_RUNTIME },
+    },
+    {
+      name: 'sessions-blind-to-addons',
+      comment: 'Session code knows the add-ons only through the ports it declares itself (#2868).',
+      severity: 'error',
+      from: { path: '^packages/agent-host/src/(sessions|mail|tools|projects)/', pathNot: [TEST] },
+      to: { path: ADDONS },
+    },
+    {
+      name: 'addons-used-in-is-a-leaf',
+      comment: 'The "Used in" list takes the store and the kernel, never another add-on module or the runtime (#2868).',
+      severity: 'error',
+      from: { path: `${ADDONS}used-in/`, pathNot: ['/rpc\\.ts$', TEST] },
+      to: { path: `^packages/agent-host/src/(apps|sessions|mail|tools|addons/(?!used-in/))` },
     },
     {
       name: 'core-no-io',
