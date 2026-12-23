@@ -1,6 +1,6 @@
 const SEGMENT = '[A-Za-z0-9][A-Za-z0-9._~-]{0,63}'
 const SESSION_RE = new RegExp(`^session:(${SEGMENT})/(${SEGMENT})$`)
-const APP_RE = new RegExp(`^app:(${SEGMENT})/(${SEGMENT})/(${SEGMENT})$`)
+const APP_RE = new RegExp(`^(?:app|addon):(${SEGMENT})/(${SEGMENT})/(${SEGMENT})$`)
 
 export const PERSON = 'person'
 export const CENTRALU = 'centralu'

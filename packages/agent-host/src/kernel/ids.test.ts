@@ -64,6 +64,7 @@ describe('addresses', () => {
   it('a session, an app, the person and Centralu parse; the first two carry the host', () => {
     expect(parseAddress(sessionAddress('hub-1a2b3c4d', '9f2c'))).toEqual({ kind: 'session', host: 'hub-1a2b3c4d', sessionId: '9f2c' })
     expect(parseAddress(appAddress('hub-1a2b3c4d', 'p1', 'project-board'))).toEqual({ kind: 'app', host: 'hub-1a2b3c4d', projectId: 'p1', appId: 'project-board' })
+    expect(parseAddress('addon:hub-1a2b3c4d/p1/project-board')).toEqual(parseAddress(appAddress('hub-1a2b3c4d', 'p1', 'project-board')))
     expect(parseAddress(PERSON)).toEqual({ kind: 'person' })
     expect(parseAddress(CENTRALU)).toEqual({ kind: 'centralu' })
   })

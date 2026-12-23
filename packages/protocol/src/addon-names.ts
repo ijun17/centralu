@@ -14,7 +14,6 @@ const EVENT_NAMES = [
 const METHOD_NAMES = rpcMethodNames
   .filter((name) => name.startsWith('apps.'))
   .map((name) => [name, `addons.${name.slice('apps.'.length)}`] as const)
-  .filter(([, name]) => !rpcMethodNames.includes(name))
 
 const addonMethods = new Map<string, string>(METHOD_NAMES)
 const handledMethods = new Map<string, string>(METHOD_NAMES.map(([app, addon]) => [addon, app]))

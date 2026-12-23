@@ -960,7 +960,7 @@
     "type": "trigger",
     "name": "addon_run_failures_added",
     "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER addon_run_failures_added AFTER INSERT ON app_run_failures BEGIN\n        DELETE FROM addon_run_failures WHERE run_id = NEW.run_id;\n        INSERT INTO addon_run_failures (run_id, project_id, addon_id, args, result, created_at) VALUES (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at);\n      END"
+    "sql": "CREATE TRIGGER addon_run_failures_added AFTER INSERT ON app_run_failures BEGIN\n        INSERT INTO addon_run_failures (run_id, project_id, addon_id, args, result, created_at) VALUES (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at);\n      END"
    },
    {
     "type": "trigger",
@@ -978,7 +978,7 @@
     "type": "trigger",
     "name": "addon_run_messages_added",
     "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER addon_run_messages_added AFTER INSERT ON app_run_messages BEGIN\n        DELETE FROM addon_run_messages WHERE run_id = NEW.run_id AND seq = NEW.seq;\n        INSERT INTO addon_run_messages (run_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+    "sql": "CREATE TRIGGER addon_run_messages_added AFTER INSERT ON app_run_messages BEGIN\n        INSERT INTO addon_run_messages (run_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
    },
    {
     "type": "trigger",
@@ -996,7 +996,7 @@
     "type": "trigger",
     "name": "addon_run_records_added",
     "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER addon_run_records_added AFTER INSERT ON app_run_records BEGIN\n        DELETE FROM addon_run_records WHERE run_id = NEW.run_id;\n        INSERT INTO addon_run_records (run_id, project_id, project_name, addon_id, addon_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) VALUES (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at);\n      END"
+    "sql": "CREATE TRIGGER addon_run_records_added AFTER INSERT ON app_run_records BEGIN\n        INSERT INTO addon_run_records (run_id, project_id, project_name, addon_id, addon_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) VALUES (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at);\n      END"
    },
    {
     "type": "trigger",
@@ -1014,7 +1014,7 @@
     "type": "trigger",
     "name": "addon_run_subagent_messages_added",
     "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER addon_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN\n        DELETE FROM addon_run_subagent_messages WHERE run_id = NEW.run_id AND parent_call_id = NEW.parent_call_id AND seq = NEW.seq;\n        INSERT INTO addon_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+    "sql": "CREATE TRIGGER addon_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN\n        INSERT INTO addon_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
    },
    {
     "type": "trigger",
@@ -1032,7 +1032,7 @@
     "type": "trigger",
     "name": "addon_runs_added",
     "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER addon_runs_added AFTER INSERT ON app_runs BEGIN\n        DELETE FROM addon_runs WHERE id = NEW.id;\n        INSERT INTO addon_runs (id, project_id, addon_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) VALUES (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at);\n      END"
+    "sql": "CREATE TRIGGER addon_runs_added AFTER INSERT ON app_runs BEGIN\n        INSERT INTO addon_runs (id, project_id, addon_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) VALUES (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at);\n      END"
    },
    {
     "type": "trigger",
@@ -1050,19 +1050,19 @@
     "type": "trigger",
     "name": "app_settings_addon_added",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_addon_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
    },
    {
     "type": "trigger",
     "name": "app_settings_addon_changed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_addon_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(NEW.key, 19) END, NEW.value); END"
    },
    {
     "type": "trigger",
     "name": "app_settings_addon_removed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_addon_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END IS NOT NULL BEGIN\n        DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END;\n      END"
+    "sql": "CREATE TRIGGER app_settings_addon_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END IS NOT NULL BEGIN\n        DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'addons.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'addon_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_addons:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_addon_names:' || substr(OLD.key, 19) END;\n      END"
    },
    {
     "type": "trigger",

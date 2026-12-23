@@ -78,8 +78,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
 3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
    every build that writes the old form alone may read the new form first. UNGUARDED.
    The add-on names of step 86 are written by triggers on the old tables, so a build that knows only the old names
-   keeps both equal too. Write the old name; never write an `addon_` table or column directly. Guard:
-   `store-step-86.test.ts`.
+   keeps both equal too. Guard: `store-step-86.test.ts`.
+   Write the old name; never write an `addon_` table or column directly. UNGUARDED.
 4. **`minReader`.** A breaking step raises `min_reader_version` to its own version, or to the lower version it names
    when the builds from that version on already write everything it relies on. A host whose newest step is below the
    record refuses to start and changes nothing. Guard: `store-min-reader.test.ts`, `store-older-builds.test.ts`.

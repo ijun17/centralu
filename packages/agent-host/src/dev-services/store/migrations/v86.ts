@@ -78,6 +78,7 @@ const TABLES = ['runs', 'run_failures', 'run_records', 'run_messages', 'run_suba
 
 const SETTING_KEYS = [
   ['apps.viewPorts', 'addons.viewPorts'],
+  ['app_off:', 'addon_off:'],
   ['session_apps:', 'session_addons:'],
   ['session_app_names:', 'session_addon_names:'],
 ] as const
@@ -106,18 +107,17 @@ export class StepsV86 extends MigrationRange {
     const columns = this.db.prepare<unknown[], { name: string; pk: number }>(`PRAGMA table_info(${to})`).all()
     const names = columns.map((c) => c.name)
     const list = names.join(', ')
-    const same = (row: 'NEW' | 'OLD') => columns.filter((c) => c.pk > 0).map((c) => `${c.name} = ${row}.${c.name}`).join(' AND ')
+    const same = columns.filter((c) => c.pk > 0).map((c) => `${c.name} = OLD.${c.name}`).join(' AND ')
     this.db.exec(`
       INSERT OR REPLACE INTO ${to} (${list}) SELECT ${names.map(oldColumn).join(', ')} FROM ${from} ORDER BY rowid;
       CREATE TRIGGER IF NOT EXISTS ${to}_added AFTER INSERT ON ${from} BEGIN
-        DELETE FROM ${to} WHERE ${same('NEW')};
         INSERT INTO ${to} (${list}) VALUES (${names.map((n) => `NEW.${oldColumn(n)}`).join(', ')});
       END;
       CREATE TRIGGER IF NOT EXISTS ${to}_changed AFTER UPDATE ON ${from} BEGIN
-        UPDATE ${to} SET ${names.map((n) => `${n} = NEW.${oldColumn(n)}`).join(', ')} WHERE ${same('OLD')};
+        UPDATE ${to} SET ${names.map((n) => `${n} = NEW.${oldColumn(n)}`).join(', ')} WHERE ${same};
       END;
       CREATE TRIGGER IF NOT EXISTS ${to}_removed AFTER DELETE ON ${from} BEGIN
-        DELETE FROM ${to} WHERE ${same('OLD')};
+        DELETE FROM ${to} WHERE ${same};
       END;
     `)
   }

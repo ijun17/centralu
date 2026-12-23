@@ -68,6 +68,7 @@ function expectInStep(s: Build): void {
   const settings = (from: string) => all(s, `SELECT key, value FROM app_settings WHERE key GLOB '${from}*' ORDER BY key`)
   expect(settings('session_addons:')).toEqual(settings('session_apps:').map((r) => ({ ...r, key: String(r.key).replace('session_apps:', 'session_addons:') })))
   expect(settings('session_addon_names:')).toEqual(settings('session_app_names:').map((r) => ({ ...r, key: String(r.key).replace('session_app_names:', 'session_addon_names:') })))
+  expect(settings('addon_off:')).toEqual(settings('app_off:').map((r) => ({ ...r, key: String(r.key).replace('app_off:', 'addon_off:') })))
   expect(s.settings.appSetting('addons.viewPorts')).toBe(s.settings.appSetting('apps.viewPorts'))
 }
 
@@ -101,6 +102,7 @@ function use(s: Build, tag: string): void {
   s.settings.setAppSetting(`session_apps:made-${tag}`, '[]')
   s.settings.setAppSetting(`session_apps:made-${tag}`, `[{"appId":"${tag}"}]`)
   s.settings.setAppSetting(`session_app_names:made-${tag}`, `{"p1/notes":"app-${tag}"}`)
+  s.settings.setAppSetting(`app_off:p1/${tag}`, '[]')
   s.settings.setAppSetting('apps.viewPorts', `{"assigned":{"${tag}":1}}`)
   s.grid.setGridView(
     [

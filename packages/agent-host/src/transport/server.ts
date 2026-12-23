@@ -277,7 +277,7 @@ export class HostServer {
   }
 
   broadcast(event: NormalizedEvent): void {
-    const frameFor = this.recorded(event)
+    const frameFor = this.logged(event)
     for (const ws of this.clients) if (this.sees(ws, event)) this.sendTo(ws, frameFor(ws))
   }
 
@@ -286,17 +286,16 @@ export class HostServer {
   }
 
   tellHubs(event: NormalizedEvent): void {
-    const frameFor = this.recorded(event)
+    const frameFor = this.logged(event)
     for (const ws of this.hubLinks) this.sendTo(ws, frameFor(ws))
   }
 
-  private recorded(event: NormalizedEvent): (ws: WebSocket) => string {
-    const body = JSON.stringify(event)
+  private logged(event: NormalizedEvent): (ws: WebSocket) => string {
+    const body = eventBody(event, false)
     const { seq } = this.log.append(event, body.length)
-    const frame = `{"kind":"event","seq":${seq},"event":${body}}`
-    const type = addonEventName(event.type)
-    if (type === event.type) return () => frame
-    const renamed = eventFrame(seq, { ...event, type })
+    const frame = eventFrame(seq, body)
+    if (addonEventName(event.type) === event.type) return () => frame
+    const renamed = eventFrame(seq, eventBody(event, true))
     return (ws) => (this.addonNamed.has(ws) ? renamed : frame)
   }
 
@@ -690,7 +689,7 @@ export class HostServer {
   private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, rights: { limited: boolean; trustedDev: boolean }): void {
     const window = this.log.since(afterSeq, streamEpoch)
     const hub = this.hubLinks.has(ws)
-    const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => eventFrame(e.seq, this.addonNamed.has(ws) ? { ...e.event, type: addonEventName(e.event.type) } : e.event))
+    const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => eventFrame(e.seq, eventBody(e.event, this.addonNamed.has(ws))))
     let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, rights))
     for (const f of frames) bytes += wireBytes(f)
     if (bytes > this.limits.replayBudgetBytes) {
@@ -706,8 +705,8 @@ export class HostServer {
   }
 }
 
-
-const eventFrame = (seq: number, event: { type: string }): string => JSON.stringify({ kind: 'event', seq, event })
+const eventBody = (event: NormalizedEvent, addonNames: boolean): string => JSON.stringify(addonNames ? { ...event, type: addonEventName(event.type) } : event)
+const eventFrame = (seq: number, body: string): string => `{"kind":"event","seq":${seq},"event":${body}}`
 
 export function versionMismatchMessage(server: number, client: number, hostVersion?: string): string {
   const host = hostVersion ? `Centralu ${hostVersion}` : 'This host'
