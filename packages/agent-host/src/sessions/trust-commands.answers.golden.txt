@@ -88,8 +88,8 @@ It has no add-on, as its machine listed them just now.
 < No approval rule was listed.
 Not listed: the rules kept on "Laptop", which is not connected just now.
 > centralu {"action":"list_app_grants","args":{}}
-< No app.
-Not listed: the apps on "Laptop", which is not connected just now.
+< No add-on.
+Not listed: the add-ons on "Laptop", which is not connected just now.
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Seen (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Seen"; not trusted
@@ -200,11 +200,11 @@ It has no add-on.
 
 ## app grants > lists each app with its trust
 > centralu {"action":"list_app_grants","args":{}}
-< 2 apps:
+< 2 Centralu add-ons:
 - "App helper" (id "helper") of the project "Alpha": trusted
 - "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust
 > centralu {"action":"list_app_grants","args":{"app":"helper"}}
-< 1 app:
+< 1 Centralu add-on:
 - "App helper" (id "helper") of the project "Alpha": trusted
 
 ## app grants > names the machine of an app on a linked one
@@ -212,7 +212,7 @@ It has no add-on.
 < 1 project (set_project_trust changes trust):
 - Alpha (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Alpha"; trusted
 > centralu {"action":"list_app_grants","args":{}}
-< 1 app:
+< 1 Centralu add-on:
 - "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": trusted
 
 ## set_agent_limits > asks before any change, naming the limit as it is and as it becomes, and changes it once allowed
@@ -361,7 +361,7 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 > centralu {"action":"remove_approval_rule","args":{"id":1}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"list_app_grants","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"set_agent_limits","args":{"agentDepth":3}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, addon.
 > centralu {"action":"list_projects","args":{}}

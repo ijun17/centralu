@@ -81,7 +81,7 @@ describe('one row per request — under the run that triggered it', () => {
     expect(brokerRows().map((r) => [r.tool, r.status, r.parentRunId])).toEqual([
       ['host_data', 'rejected', undeclared.parent],
     ])
-    expect(brokerRows()[0]!.error).toContain(`host_data refused: "sessions.list" is not in this app's "uses.host"`)
+    expect(brokerRows()[0]!.error).toContain(`host_data refused: "sessions.list" is not in this add-on's "uses.host"`)
     expect(ledger.failures).toEqual([])
   })
 

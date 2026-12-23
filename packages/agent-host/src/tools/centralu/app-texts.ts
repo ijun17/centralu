@@ -10,16 +10,16 @@ export const APP_TRUST_TEXTS = {
   grants: ({ apps, more, all }) => {
     const out: string[] = []
     for (const a of apps) {
-      const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder app, available everywhere'
+      const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder add-on, available everywhere'
       out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}${reach ? `; ${reach}` : ''}`)
     }
     if (more) out.push(`- and ${more} more add-ons`)
     const count = apps.length + more
     const lines = [
-      count ? `${count} ${count === 1 ? 'app' : 'apps'}:` : 'No app.',
+      count ? `${count} ${count === 1 ? 'Centralu add-on' : 'Centralu add-ons'}:` : 'No add-on.',
       ...out,
     ]
-    lines.push(...awayLine(all, 'the apps'))
+    lines.push(...awayLine(all, 'the add-ons'))
     return lines.join('\n')
   },
 } satisfies Partial<TrustTexts>

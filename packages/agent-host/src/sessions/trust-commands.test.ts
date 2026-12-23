@@ -197,7 +197,7 @@ describe('set_project_trust', () => {
       const rules = await run(orc.id, 'list_approval_rules')
       expect(rules.text).toContain('No approval rule was listed.')
       expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
-      expect((await run(orc.id, 'list_app_grants')).text).toContain('Not listed: the apps on "Laptop", which is not connected just now.')
+      expect((await run(orc.id, 'list_app_grants')).text).toContain('Not listed: the add-ons on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
     })
 
@@ -381,7 +381,7 @@ describe('app grants', () => {
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
     const one = await run(orc.id, 'list_app_grants', { app: 'helper' })
-    expect(one.text).toContain('1 app:')
+    expect(one.text).toContain('1 Centralu add-on:')
     expect(one.text).not.toContain('Beta')
   })
 

@@ -57,8 +57,8 @@ export const APPS = [
   }),
   command('apps', {
     name: 'list_app_grants',
-    about: 'Lists apps with their trust.',
-    args: z.object({ app: APP.optional().describe('Only this app: its id or name.'), project: z.string().optional().describe("Only this project's apps, or where app is.") }),
+    about: 'Lists add-ons with their trust.',
+    args: z.object({ app: APP.optional().describe('Only this add-on: its id or name.'), project: z.string().optional().describe("Only this project's add-ons, or where the add-on is.") }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.trust.listAppGrants(trimmed(app), trimmed(project))),
   }),
   proposal('apps', {

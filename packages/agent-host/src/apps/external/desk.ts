@@ -84,7 +84,7 @@ const RunAgentArgs = z.object({
   tool: z.string().optional(),
 })
 
-const NOT_DECLARED = 'this app did not declare "uses": { "agent": … } in centralu.app.json — an app may run an agent only if its manifest says so'
+const NOT_DECLARED = 'this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so'
 
 type Answer = { status: 'ok' | 'error' | 'rejected' | 'delegated'; result: CallToolResult }
 
