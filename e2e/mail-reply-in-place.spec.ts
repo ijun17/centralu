@@ -36,9 +36,10 @@ test('A mail that waits for the person has its reply box open under it; words se
   await expect(mail.getByRole('button', { name: 'Reply' })).toHaveCount(0)
 
   await box.fill('the release branch')
-  await mail.getByTestId('mail-send').click()
+  await box.press('Enter')
   await expect(mail.getByTestId('mail-line-box')).toHaveCount(0)
   await expect(mail.getByRole('button', { name: 'Reply' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(mail.getByRole('button', { name: 'Reply' })).toBeFocused()
   const answer = await answerTo(page, ask)
   expect(answer.body).toBe('the release branch')
   await mailLine(page, sid, [answer.id])
@@ -177,4 +178,40 @@ test('A long mail between agents opened at the bottom keeps its line where it wa
   await unfold(bubble(page, task))
   await expect.poll(() => fromBottom(page)).toBeGreaterThan(300)
   expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
+})
+
+test('A mail between agents opened at the bottom and folded again leaves the conversation following (#3013)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 })
+  const { other, sid } = await twoSessions(page)
+  const say = (text: string) => page.evaluate(([s, t]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: t }), [sid, text] as const)
+  await say(Array.from({ length: 30 }, (_, i) => `Line ${i} of the answer`).join('\n\n'))
+  const task = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'Fix the parser.\n\nKeep the old format.' })
+  await mailLine(page, sid, [task])
+  await expect(bubble(page, task).getByTestId('mail-line-summary')).toBeInViewport()
+  await unfold(bubble(page, task))
+  await expect.poll(() => fromBottom(page)).toBeGreaterThan(50)
+  await bubble(page, task).getByTestId('mark-toggle').click()
+  await expect(bubble(page, task).getByTestId('mark-folded')).toHaveCount(0)
+  await say(Array.from({ length: 30 }, (_, i) => `Line ${i} of the next answer`).join('\n\n'))
+  await expect(page.getByText('Line 29 of the next answer', { exact: true })).toBeInViewport()
+})
+
+test('An ask to the person that is not in this Inbox shows as not answered, with nothing to press (#3013)', async ({ page }) => {
+  const { sid } = await twoSessions(page)
+  const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?', choices: ['main', 'release'] })
+  await page.evaluate((id) => {
+    const mail = (window as any).__mock.mail
+    const inbox = mail.inbox.bind(mail)
+    mail.inbox = async (...q: any[]) => {
+      const all = await inbox(...q)
+      const others = (list: any[]) => list.filter((m) => m.id !== id)
+      return { ...all, waiting: others(all.waiting), feed: others(all.feed) }
+    }
+  }, ask)
+  await page.evaluate(() => (window as any).__store.getState().loadMail())
+  await mailLine(page, sid, [ask], true)
+  await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Not answered')
+  await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
+  await expect(bubble(page, ask).getByTestId('mail-line-box')).toHaveCount(0)
+  await expect(bubble(page, ask).getByTestId('mail-line-reply')).toHaveCount(0)
 })

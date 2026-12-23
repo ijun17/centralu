@@ -209,7 +209,7 @@ export function ChatStream({
         }}
         onKeyDown={endLanding}
         onClick={(e) => opensMail(e.target) && letGo()}
-        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body [overflow-anchor:none] ${
+        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
         style={bottomPad === undefined ? undefined : { paddingBottom: `${bottomPad}px` }}
@@ -221,7 +221,7 @@ export function ChatStream({
         <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} />
 
         <div
-          className="relative w-full"
+          className="relative w-full [overflow-anchor:none]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
           data-sized-rows={virtualizer.itemSizeCache.size}
         >

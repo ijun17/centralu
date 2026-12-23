@@ -46,7 +46,8 @@ function Summary({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
 function WholeMail({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
   const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
   const toPerson = m.to.kind === 'person'
-  const waits = useStore((s) => toPerson && (!!s.mail?.waiting.some((w) => w.id === m.id) || (m.needsReply && !s.mail?.feed.some((f) => f.id === m.id))))
+  const waits = useStore((s) => toPerson && !!s.mail?.waiting.some((w) => w.id === m.id))
+  const answerable = useStore((s) => waits || !m.needsReply || !!s.mail?.feed.some((f) => f.id === m.id))
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
       <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
@@ -66,7 +67,7 @@ function WholeMail({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
         {byPerson && <MailFiles files={byPerson.attachments} sessionId={m.to.sessionId} />}
       </div>
       {m.choices && <Choices mail={m} open={waits} className={toPerson ? 'w-full' : 'w-[75%]'} />}
-      {mailPane(m).reply && <MailReply mail={m} waits={waits} />}
+      {mailPane(m).reply && answerable && <MailReply mail={m} waits={waits} />}
     </div>
   )
 }

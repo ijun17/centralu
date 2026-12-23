@@ -267,7 +267,10 @@ export function useChatScroll({
     if (stillLanding.current) return
 
     const cut = lastHeight.current - el.scrollHeight
-    if (cut > 0) lastTop.current = Math.max(0, lastTop.current - cut)
+    if (cut > 0) {
+      lastTop.current = Math.max(0, lastTop.current - cut)
+      if (isAtBottom(el)) stickToBottom.current = true
+    }
     lastHeight.current = el.scrollHeight
     const decision = decideFollow({
       sticking: stickToBottom.current,

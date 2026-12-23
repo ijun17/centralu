@@ -23,7 +23,7 @@ export function ActivityRow({ sessionId, activity }: { sessionId: string; activi
   const seconds = startedAt == null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000))
 
   return (
-    <div ref={rowRef} className="py-2" data-testid="activity-row">
+    <div ref={rowRef} className="py-2 [overflow-anchor:none]" data-testid="activity-row">
       {plan && plan.length > 0 && (
         <ul className="mb-1.5 flex flex-col gap-0.5" data-testid="activity-plan">
           {plan.map((step, i) => (
