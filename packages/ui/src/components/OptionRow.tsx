@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { rowFill } from './ListRow.jsx'
 
 const ROW = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm'
+export const ROW_HINT = 'readout block truncate text-2xs text-ink-faint'
 
 export function OptionRow({
   selected,
@@ -22,7 +23,7 @@ export function OptionRow({
   const body = hint ? (
     <span className="min-w-0 flex-1">
       <span className="flex min-w-0 items-center gap-2">{children}</span>
-      <span className="readout block truncate text-2xs text-ink-faint">{hint}</span>
+      <span className={ROW_HINT}>{hint}</span>
     </span>
   ) : (
     children

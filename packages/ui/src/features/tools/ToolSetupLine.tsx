@@ -15,6 +15,11 @@ export type TerminalHints = {
   missing: (label: string, detail: string) => string
 }
 
+const IN_A_TERMINAL: TerminalHints = {
+  login: (label, command) => `${label} needs a login — run ${command} in a terminal`,
+  missing: (label, detail) => `${label} not found (${detail})`,
+}
+
 export function ToolSetupLine({
   status,
   label,
@@ -22,7 +27,7 @@ export function ToolSetupLine({
   machine,
   shown,
   refusal,
-  terminal,
+  terminal = IN_A_TERMINAL,
   redetect,
   testId,
   className,
@@ -33,7 +38,7 @@ export function ToolSetupLine({
   machine?: MachineRef | null
   shown: boolean
   refusal?: string | null
-  terminal: TerminalHints
+  terminal?: TerminalHints
   redetect?: () => void
   testId: string
   className: string

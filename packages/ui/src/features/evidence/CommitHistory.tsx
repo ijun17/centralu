@@ -10,7 +10,7 @@ import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useGitRefreshKey } from './GitChanges.jsx'
-import { OptionRow } from '../../components/OptionRow.jsx'
+import { OptionRow, ROW_HINT } from '../../components/OptionRow.jsx'
 
 export function CommitHistory({ projectId }: { projectId: string }) {
   const platform = usePlatform()
@@ -70,7 +70,7 @@ export function CommitHistory({ projectId }: { projectId: string }) {
                 <span className="block truncate">
                   {c.subject}
                 </span>
-                <span className="readout block truncate text-2xs text-ink-faint">
+                <span className={ROW_HINT}>
                   {c.shortSha} · <RelativeAge when={c.when} />
                   {[
                     ...(withAuthor ? [c.author] : []),

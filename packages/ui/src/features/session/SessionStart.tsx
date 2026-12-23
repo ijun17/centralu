@@ -122,10 +122,6 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
       machine={machine}
       shown={stillNeeds}
       refusal={setupFor ? refusal(setupFor) : null}
-      terminal={{
-        login: (label, command) => `${label} needs a login — run ${command} in a terminal`,
-        missing: (label, detail) => `${label} not found (${detail})`,
-      }}
       redetect={() => void found.reload()}
       testId="session-start-tool-blocked"
       className="mt-2 max-w-[560px] text-center text-xs leading-body text-ink-muted"

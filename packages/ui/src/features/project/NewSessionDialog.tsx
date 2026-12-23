@@ -111,10 +111,6 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         machine={machine}
         shown={blocked}
         refusal={refusal(tool)}
-        terminal={{
-          login: (label, command) => `${label} needs a login — run ${command} in a terminal`,
-          missing: (label, detail) => `${label} not found (${detail})`,
-        }}
         redetect={() => void redetect()}
         testId="tool-blocked"
         className="text-xs leading-body text-ink-muted"
