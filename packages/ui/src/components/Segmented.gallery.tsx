@@ -30,6 +30,7 @@ export default entry({
       name: 'options',
       meaning: 'Each with its value and label; `disabled` is skipped by the arrow keys, `dim` can still be picked and the screen says below why it will not work yet',
     },
+    { name: 'joined', meaning: 'One small frame around all the options, the picked one filled, in place of `size` and a frame each: the switch in a panel’s heading' },
     { name: 'optionClassName', meaning: 'An option’s inside layout, never its colours' },
   ],
   rules: ['design-system.md §11', 'design-system.md §10'],
@@ -50,6 +51,21 @@ export default entry({
         />
       ),
       why: '`layout="wrap"` when the options can be wider than the dialog: the row breaks between whole options, never inside one (design-system.md §11)',
+    },
+    {
+      draw: () => (
+        <Segmented
+          label="Cache window"
+          joined
+          value="5h"
+          onChange={pick}
+          options={[
+            { value: '5h', label: '5 h' },
+            { value: 'today', label: 'Today' },
+          ]}
+        />
+      ),
+      why: '`joined` for a switch in a heading that changes what the section below shows; options that stand apart for a choice in a form or a setting (design-system.md §11)',
     },
   ],
   dont: [

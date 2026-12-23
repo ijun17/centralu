@@ -94,7 +94,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 10. States
 
 - **Hover**: a translucent `surface-hover` and the ink one step up, never white.
-- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation, or a delete that does not ask first. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside or takes back something that is not lost.
+- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation, or a delete or revoke that does not ask first, on every row of a list too. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside something that is not lost.
 - **Pressed, open**: `surface-hover`, held while what it opened is open. A `ghost` button takes it from `aria-pressed`, so the look and what a screen reader hears are one.
 - **Selected**: `surface-selected` and `ink`; a picked option in a waiting card adds the white edge.
 - **Disabled**: `opacity-50` and no hover, one fade everywhere, held by the shared components.
@@ -142,7 +142,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A command's log, a terminal | `CommandLogView`, `xterm.ts` with `terminalTheme.ts` |
 | An icon beside words or inside an `IconButton` | `ReportIcon`, `SidebarIcon`, `GridIcon` and the others in `icons.tsx` |
 | A text button | `Button`: one brightness for every frame, `ghost` for one with no frame, and `primary`, a step brighter on a fill, only for the action a dialog is for; `choice` for an option a question offers; `aria-pressed` for one that stays on, which reads as a picked `Segmented` option; `busy` with `busyText` while it works; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer), its key (`keyHint`) before the label |
-| One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
+| One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
 | A setting picked along a range | `SettingSlider` (`features/settings/`): one width, its value beside it |
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |

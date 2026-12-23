@@ -292,7 +292,7 @@ Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails 
 
 `packages/ui/src/components/Segmented.tsx`
 
-One of several, shown at once: `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)"
+One of several, shown at once: `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)"
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -300,12 +300,14 @@ One of several, shown at once: `Segmented` (a radio group: one Tab stop, the arr
 | `size` | sm, md | md |  |
 | `label` |  |  | The name of the radio group, for assistive technology |
 | `options` |  |  | Each with its value and label; `disabled` is skipped by the arrow keys, `dim` can still be picked and the screen says below why it will not work yet |
+| `joined` |  |  | One small frame around all the options, the picked one filled, in place of `size` and a frame each: the switch in a panel’s heading |
 | `optionClassName` |  |  | An option’s inside layout, never its colours |
 
 States drawn: disabled, dim; hover and focus are live on the page.
 
 Do:
 - `layout="wrap"` when the options can be wider than the dialog: the row breaks between whole options, never inside one (design-system.md §11)
+- `joined` for a switch in a heading that changes what the section below shows; options that stand apart for a choice in a form or a setting (design-system.md §11)
 
 Don’t:
 - A row of buttons for one of several: Segmented is a radio group, one Tab stop, the arrow keys pick (design-system.md §11)

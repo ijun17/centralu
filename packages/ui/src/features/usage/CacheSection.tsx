@@ -33,7 +33,7 @@ export function CacheSection({
         {cache.windows.length > 1 && (
           <Segmented
             label="Cache window"
-            size="sm"
+            joined
             className="ml-auto"
             value={w.id}
             onChange={setPicked}

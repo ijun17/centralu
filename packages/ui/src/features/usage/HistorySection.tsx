@@ -85,7 +85,7 @@ export function HistoryView({
         <Badge>Last {DAYS} days</Badge>
         <Segmented
           label="Group by"
-          size="sm"
+          joined
           className="ml-auto"
           value={by}
           onChange={onBy}

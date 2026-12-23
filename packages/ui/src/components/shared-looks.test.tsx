@@ -186,6 +186,18 @@ describe('Segmented', () => {
     expect(byId(html, 'mode-dark')).toContain('aria-checked="false"')
   })
 
+  it('joined is one frame around small options, the picked one filled, and still a radio group', () => {
+    const html = renderToStaticMarkup(<Segmented label="Window" joined value="light" options={options} onChange={() => {}} />)
+    const cls = (id: string) => (/class="([^"]*)"/.exec(byId(html, id))?.[1] ?? '').split(' ')
+    expect(classes(html, 'div')).toEqual(expect.arrayContaining(['rounded-md', 'border', 'border-line', 'p-px']))
+    expect(classes(html, 'div').filter((c) => c.startsWith('gap-'))).toEqual([])
+    expect(cls('mode-light')).toEqual(expect.arrayContaining(['rounded', 'px-1.5', 'text-2xs', 'leading-body', 'bg-surface-hover', 'text-ink']))
+    expect(cls('mode-dark')).toEqual(expect.arrayContaining(['text-ink-faint', 'enabled:hover:text-ink-muted']))
+    expect([...cls('mode-light'), ...cls('mode-dark')].filter((c) => c.startsWith('border'))).toEqual([])
+    expect(tag(html, 'div')).toContain('role="radiogroup"')
+    expect(byId(html, 'mode-light')).toContain('aria-checked="true"')
+  })
+
   it('takes Tab on the picked option only, so Tab leaves the group in one press', () => {
     const html = renderToStaticMarkup(<Segmented label="Mode" value="light" options={options} onChange={() => {}} />)
     expect(byId(html, 'mode-light')).toContain('tabindex="0"')
