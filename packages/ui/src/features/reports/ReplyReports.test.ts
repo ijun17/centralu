@@ -27,7 +27,7 @@ describe('the reports under a reply', () => {
     expect(knownLinks('s-cache', written)).toBeNull()
     expect((await resolveLinks(platform, 's-cache', written)).map((r) => r.id)).toEqual(['a'])
     expect((await resolveLinks(platform, 's-cache', written)).map((r) => r.id)).toEqual(['a'])
-    expect(resolve.mock.calls.map(([, path]) => path)).toEqual([...written, '/r/later/index.html'])
+    expect(resolve.mock.calls.map(([{ path }]) => path)).toEqual([...written, '/r/later/index.html'])
     expect(knownLinks('s-cache', ['/r/a/index.html'])?.map((r) => r.id)).toEqual(['a'])
     expect(knownLinks('another', ['/r/a/index.html'])).toBeNull()
   })

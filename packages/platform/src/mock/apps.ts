@@ -21,7 +21,7 @@ export class AppsMock {
   inlineInstanceProvider: ((appId: string, projectId: string | null) => string | Promise<string>) | null = null
   openViewProvider: ((appId: string, projectId: string | null, openKey?: string, recover?: boolean) => Promise<AppHomeView>) | null = null
   viewFrameProvider:
-    | ((frame: RpcParams<'apps.viewFrame'>) => Promise<AppViewFrame>)
+    | ((appId: string, instanceId: string, opts: Omit<RpcParams<'apps.viewFrame'>, 'appId' | 'instanceId'>) => Promise<AppViewFrame>)
     | null = null
   readonly appToolCalls: { appId: string; tool: string; args: Record<string, unknown>; from: AppCallOrigin }[] = []
   appToolHandler: ((appId: string, tool: string, args: Record<string, unknown>, from: AppCallOrigin) => AppToolResult | Promise<AppToolResult>) | null =
@@ -29,9 +29,9 @@ export class AppsMock {
   readonly appResources = new Map<string, RpcResult<'apps.readResource'>>()
   readonly appResourceReads: { appId: string; uri: string; from: AppCallOrigin }[] = []
   readonly apps: Pick<HostCalls['apps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'remove' | 'runs' | 'restart'> = {
-    viewFrame: async (frame) => {
+    viewFrame: async ({ appId, instanceId, ...opts }) => {
       if (!this.viewFrameProvider) throw new Error('This app view is not open')
-      return this.viewFrameProvider(frame)
+      return this.viewFrameProvider(appId, instanceId, opts)
     },
     readResource: async ({ appId, uri, ...from }) => {
       this.appResourceReads.push({ appId, uri, from })

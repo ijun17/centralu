@@ -138,7 +138,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
   async changeMachineInstall(machineId, kind, when) {
     const port = get().platform!.machines
     try {
-      const r = kind === 'update' ? await port.update({ machineId, ...(when ? { when } : undefined) }) : await port[kind](machineId)
+      const r = kind === 'update' ? await port.update({ machineId, when }) : await port[kind]({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, r.machine) }))
       if (kind === 'update' && 'note' in r && r.note) set({ toast: r.note })
       return true

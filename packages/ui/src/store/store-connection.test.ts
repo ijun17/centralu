@@ -657,8 +657,8 @@ describe('linked machines (#82)', () => {
 
     mock.emit({ type: 'machine_resync', machineId: 'box' })
 
-    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('box.mh-1', expect.anything()))
-    expect(load.mock.calls.map(([id]) => id)).not.toContain('mh-local')
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'box.mh-1' })))
+    expect(load.mock.calls.map(([{ sessionId }]) => sessionId)).not.toContain('mh-local')
   })
 
   it('a session of a machine that is away is never woken, not by focus and not by the reconnect recovery', async () => {
@@ -699,7 +699,7 @@ describe('linked machines (#82)', () => {
     await useStore.getState().attach(mock)
     const add = vi.spyOn(mock.projects, 'add')
     const p = await trustedProject(useStore,'/srv/other', 'box')
-    expect(add).toHaveBeenCalledWith('/srv/other', 'box')
+    expect(add).toHaveBeenCalledWith({ path: '/srv/other', machine: 'box' })
     expect(useStore.getState().projects[p.id]?.machine).toBe('box')
   })
 })
@@ -974,7 +974,7 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
 
   it('when a newer error exists the mark stays and the toast says so', async () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ cleared: false, newer: true })
+    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ ok: true, cleared: false, newer: true })
     failed(platform)
     await useStore.getState().markDone('e')
     expect(useStore.getState().sessions.e!.state).toBe('error')
@@ -983,7 +983,7 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
 
   it('a cleared error says nothing', async () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ cleared: true, newer: false })
+    vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ ok: true, cleared: true, newer: false })
     failed(platform)
     useStore.setState({ toast: null })
     await useStore.getState().markDone('e')

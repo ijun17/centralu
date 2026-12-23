@@ -60,6 +60,10 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   host-only method's params go in `<concept>.params.ts`, its result in `<concept>.results.ts`. Guard:
   `guard/import-boundary`, `screen-takes-protocol-through-client`, `no-test-helpers-in-shipped-code`,
   `tooling/styles.test.ts`.
+- **A screen calls the host by the protocol's names**: `platform.sessions.rename({ sessionId, name })` is the method
+  `sessions.rename` with its params, typed and sent from the protocol's table (`HostCalls`, `hostCalls`), so a new method
+  needs nothing in `platform` but its answer in the mock. Only `appViews` and `desktopFiles`, which do more than one
+  call, name methods by hand. Guard: `guard/one-call-to-the-host`.
 - **ui never knows its OS**: an OS difference belongs in a platform port or on the Rust side. Guard: `guard/ui-no-os`.
 - **Which OS this is is asked in a platform module only** (`PLATFORM_MODULES`, `tooling/os-layer.js`). Elsewhere,
   code asks one a question named for what differs (`hasProcessGroups`, `clonesFiles`), so each OS's answer is written

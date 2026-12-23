@@ -37,7 +37,7 @@ export async function readAll(id: string): Promise<string[]> {
   return useStore.getState().chat[id]!.map(line)
 }
 
-export function holdList(mock: Pick<Platform, 'agents'>): { asked: Promise<void>; release: () => void } {
+export function holdList(mock: Pick<Platform, 'sessions'>): { asked: Promise<void>; release: () => void } {
   const real = mock.sessions.list
   let release!: () => void
   let askedNow!: () => void

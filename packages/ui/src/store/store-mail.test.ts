@@ -72,10 +72,10 @@ describe('the list', () => {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
     const real = platform.mail.inbox
-    platform.mail.inbox = async ({ before }) => {
+    platform.mail.inbox = async (page) => {
       reads++
       if (reads === 1) await held
-      return real({ before })
+      return real(page)
     }
     useStore.setState({ platform })
     const first = useStore.getState().loadMail()
@@ -128,7 +128,7 @@ describe('a mail in the Inbox', () => {
     const asked = platform.seedMail({ from: worker, body: 'Which?', choices: ['main', 'dev'] })
     const spy = vi.spyOn(platform.mail, 'answer')
     expect(await useStore.getState().answerMail(asked, 'dev', 2)).toBe(true)
-    expect(spy).toHaveBeenCalledWith(asked, 'dev', 2)
+    expect(spy).toHaveBeenCalledWith({ id: asked, text: 'dev', choice: 2 })
   })
 
   it('Done takes it off the list without a reply, and the host’s refusal is toasted in its own words', async () => {
@@ -345,8 +345,8 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     expect(await replyMode(of(asked), useStore.getState().answerMail).send('neither: a hotfix branch')).toBe(true)
     expect(await replyMode(of(plain), useStore.getState().answerMail).send('No')).toBe(true)
     expect(answer.mock.calls).toEqual([
-      [asked, 'neither: a hotfix branch', 0],
-      [plain, 'No', undefined],
+      [{ id: asked, text: 'neither: a hotfix branch', choice: 0 }],
+      [{ id: plain, text: 'No', choice: undefined }],
     ])
     expect(send).not.toHaveBeenCalled()
   })

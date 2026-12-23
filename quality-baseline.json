@@ -45,8 +45,8 @@
       "classListPairs": 0
     },
     "packages/platform": {
-      "files": 68,
-      "ftaOver60": 6,
+      "files": 64,
+      "ftaOver60": 5,
       "clones": 2,
       "duplicatedPercent": 0.31,
       "similarFunctions": 0,

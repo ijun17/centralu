@@ -352,8 +352,8 @@ async function failedUnread(page: Page): Promise<string> {
     return m.agents.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' }).then((info: any) => {
       const row = (seq: number, role: string, text: string) => ({ sessionId: info.id, seq, role, kind: 'text', payload: { text }, ts: Date.now() })
       const read = m.messages.load
-      m.messages.load = (s: string, ...rest: unknown[]) =>
-        s === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(s, ...rest)))) : read(s, ...rest)
+      m.messages.load = (page: { sessionId: string }) =>
+        page.sessionId === info.id ? new Promise((done) => (w.__releaseHistory = () => done(read(page)))) : read(page)
       m.heldMessages.set(info.id, [row(1, 'user', 'What changed?'), row(2, 'assistant', 'Two files.')])
       m.heldSessions.get(info.id).lastSeq = 2
       return info.id as string

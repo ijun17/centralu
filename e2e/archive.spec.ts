@@ -155,7 +155,7 @@ test('a loss that appears after the dialog opened is shown at Archive, which mov
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
   await page.evaluate(() => {
-    ;(window as any).__mock.agents.archiveLosses = async () => []
+    ;(window as any).__mock.agents.archiveLosses = async () => ({ asks: [] })
   })
   await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
   await page.getByTestId(`session-menu-${id}`).click()
@@ -179,7 +179,7 @@ test('a dialog put away while the losses are being read moves nothing, also with
     ;(window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree: { path: '/tmp/alpha-wt', branch: 'feat/x' } } } }))
     const release: (() => void)[] = []
     ;(window as any).__release = () => release.splice(0).forEach((r) => r())
-    m.agents.archiveLosses = () => new Promise<string[]>((resolve) => release.push(() => resolve([])))
+    m.agents.archiveLosses = () => new Promise<{ asks: string[] }>((resolve) => release.push(() => resolve({ asks: [] })))
   }, id)
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()

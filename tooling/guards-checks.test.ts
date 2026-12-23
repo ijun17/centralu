@@ -624,6 +624,21 @@ describe('guard/rpc-declarations', () => {
   })
 })
 
+describe('guard/one-call-to-the-host (#2953)', () => {
+  const file = 'packages/platform/src/web/index.ts'
+  it.each([["rpc.call('git.status', { projectId })"], ["this.rpc.call('git.status', {})"], ['rpc.call(`git.status`, {})'], ["rpc?.call('git.status', {})"]])('reports %s', async (code) => {
+    expect(await lines(file, code, 'one-call-to-the-host')).toEqual([1])
+  })
+  it.each([['platform.git.status({ projectId })'], ['rpc.call(method, params)'], ["fn.call('a word')"], ["call('git.status', {})"]])('does not report %s', async (code) => {
+    await quiet(file, 'one-call-to-the-host', code, "rpc.call('git.status', {})")
+  })
+  it('lets the app views and the desktop files send their own, and no other file of the platform package', async () => {
+    const files = ['web/app-views.ts', 'web/desktop-files.ts', 'web/host-calls.ts', 'tauri/index.ts', 'mock/index.ts']
+    const found = await Promise.all(files.map(async (f) => [f, await lines(`packages/platform/src/${f}`, "rpc.call('git.status', {})", 'one-call-to-the-host')] as const))
+    expect(Object.fromEntries(found)).toEqual({ 'web/app-views.ts': [], 'web/desktop-files.ts': [], 'web/host-calls.ts': [1], 'tauri/index.ts': [1], 'mock/index.ts': [1] })
+  })
+})
+
 describe('guard/import-boundary, the UI protocol entry (#1648)', () => {
   const POSITIVE = "import { a } from '@cc/protocol'"
   it.each(['packages/ui/src/x.tsx', 'packages/platform/src/web/x.ts', 'packages/platform/src/mock/x.ts', 'packages/core/src/x.ts', 'apps/web/src/x.tsx'])('reports the whole protocol in %s', async (file) => {

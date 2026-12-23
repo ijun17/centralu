@@ -4,11 +4,11 @@ import type { Platform } from '@cc/platform/ports'
 import { useStore } from '../store/store.js'
 import { ErrorBoundary, reportCrash } from './ErrorBoundary.jsx'
 
-type Report = Parameters<Platform['diagnostics']['reportCrash']>[0]
+type Report = Parameters<Platform['ui']['reportCrash']>[0]
 
 function fakePlatform(call?: (r: Report) => Promise<void>) {
   const crashReports: Report[] = []
-  const platform = { diagnostics: { reportCrash: (r: Report) => (crashReports.push(r), call ? call(r) : Promise.resolve()) } } as unknown as Platform
+  const platform = { ui: { reportCrash: (r: Report) => (crashReports.push(r), call ? call(r) : Promise.resolve()) } } as unknown as Platform
   return { platform, crashReports }
 }
 
@@ -45,7 +45,7 @@ describe('a crashed screen is told to the host', () => {
     caught(platform, long, 'c'.repeat(50_000))
     caught(platform, 'x', '')
     const [a, b] = crashReports
-    expect([a!.message.length, a!.stack.length, a!.componentStack.length]).toEqual([20_000, 20_000, 20_000])
+    expect([a!.message.length, a!.stack!.length, a!.componentStack!.length]).toEqual([20_000, 20_000, 20_000])
     expect(b).toMatchObject({ message: 'x', stack: '' })
     log.mockRestore()
   })

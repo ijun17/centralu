@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { errorMessage, type ReportEntry } from '@cc/protocol/client'
-import type { ReportFrame } from '@cc/platform/ports'
+import { errorMessage, type ReportEntry, type RpcResult } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Button } from '../../components/Button.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
@@ -17,7 +16,7 @@ const OPENABLE = /^(https?:|mailto:)/i
 export function ReportFull({ report }: { report: ReportEntry }) {
   const platform = usePlatform()
   const frameRef = useRef<HTMLIFrameElement>(null)
-  const [frame, setFrame] = useState<ReportFrame | null>(null)
+  const [frame, setFrame] = useState<RpcResult<'reports.frame'> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
 

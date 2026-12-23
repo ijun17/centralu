@@ -26,7 +26,7 @@ export function PreviewCapture() {
       if (post?.kind !== 'preview') return
       clearTimeout(timer)
       live = false
-      void platform.reports.savePreview({ id: shot.id, modifiedAt: shot.modifiedAt, png: post.png, machine: shot.machine }).then((r) => r.saved).catch(() => false)
+      void platform.reports.savePreview({ id: shot.id, modifiedAt: shot.modifiedAt, png: post.png, machine: shot.machine }).catch(() => {})
       reportPreviews.put(shot, post.png)
     }
     window.addEventListener('message', heard)

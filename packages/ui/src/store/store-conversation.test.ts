@@ -755,7 +755,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const second = useStore.getState().respondApproval(id, 'r1', 'deny')
     finish.forEach((f) => f())
     await Promise.all([first, second])
-    expect(spy.mock.calls.map((c) => c[2])).toEqual(['allow'])
+    expect(spy.mock.calls.map(([answer]) => answer.decision)).toEqual(['allow'])
   })
 
   it('an answer in flight in one session does not swallow the same request id in another', async () => {
@@ -772,7 +772,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const second = useStore.getState().respondApproval(other.id, 'r1', 'deny')
     finish.forEach((f) => f())
     await Promise.all([first, second])
-    expect(spy.mock.calls.map((c) => [c[0], c[2]])).toEqual([[id, 'allow'], [other.id, 'deny']])
+    expect(spy.mock.calls.map(([answer]) => [answer.sessionId, answer.decision])).toEqual([[id, 'allow'], [other.id, 'deny']])
   })
 
   it('nothing is sent for a request whose card is already dismissed', async () => {

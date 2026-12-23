@@ -79,7 +79,7 @@ for (const width of [1280, 380]) {
       const resolve = reports.resolve.bind(reports)
       const gate = new Promise<void>((go) => ((window as any).__letReportsLoad = go))
       reports.resolve = async (...args: unknown[]) => (await gate, resolve(...args))
-      reports.preview = ((preview) => async (id: string, ...rest: unknown[]) => (id.endsWith('plain') ? new Promise(() => {}) : preview(id, ...rest)))(reports.preview.bind(reports))
+      reports.preview = ((preview) => async (shot: { id: string }) => (shot.id.endsWith('plain') ? new Promise(() => {}) : preview(shot)))(reports.preview.bind(reports))
     })
     await say(page, ['sales', 'costs', 'plain'].map((n) => `- ${ROOT}/2026-12-15-${n}/index.html`).join('\n'))
     await emitEvent(page, 0, { type: 'turn_complete' })

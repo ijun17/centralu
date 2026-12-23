@@ -543,6 +543,13 @@ const rpcDeclarations = guard(
   },
 )
 
+const oneCallToTheHost = guard('one-call-to-the-host', { call: "'{{method}}' is sent by hand: `hostCalls` gives every screen method its call from the protocol's table, `appViews` and `desktopFiles` hold the ones that do more (platform/src/web)" }, (_context, add) => ({
+  CallExpression(node) {
+    const method = plain(unwrap(node.arguments[0]))
+    if (unwrap(node.callee)?.type === 'MemberExpression' && nameOf(node.callee) === 'call' && RPC_METHODS.has(method)) add(node, 'call', { method })
+  },
+}))
+
 export const guards = {
   rules: {
     'no-hand-split': noHandSplit,
@@ -566,6 +573,7 @@ export const guards = {
     'held-files': heldFiles,
     'one-path-rule': onePathRule,
     'rpc-declarations': rpcDeclarations,
+    'one-call-to-the-host': oneCallToTheHost,
     'no-comments': noComments,
     ...tsRules,
     ...stdoutRules,
@@ -604,6 +612,11 @@ export const guardConfigs = [
   { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/agent-start': 'error', 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
   { files: ['packages/platform/src/mock/*.ts'], ignores: ['**/*.test.ts'], rules: { 'guard/no-hand-coded-error': 'error' } },
+  {
+    files: ['packages/platform/src/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/platform/src/web/app-views.ts', 'packages/platform/src/web/desktop-files.ts'],
+    rules: { 'guard/one-call-to-the-host': 'error' },
+  },
   {
     files: [`${HOST_SRC}/apps/external/**/*.{ts,tsx}`],
     rules: {

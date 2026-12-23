@@ -101,7 +101,7 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-e1', { tool: 'claude', deleteOld: true })
     stop()
 
-    expect(calls.mock.calls).toEqual([['ho-e1', { tool: 'claude', deleteOld: true }]])
+    expect(calls.mock.calls).toEqual([[{ sessionId: 'ho-e1', tool: 'claude', deleteOld: true }]])
     const heir = [...mock.heldSessions.values()].find((r) => r.name === 'Watched')!
     expect(gridWhenGone).toEqual([sessionGridPanel(heir.id)])
     expect(useStore.getState().focusedSessionId).toBe(heir.id)

@@ -48,7 +48,7 @@ describe('sidebar group folding (#666)', () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-go')
     mock.heldSessions.set('g-parent', sessionInfo('g-parent', { projectId: a.id }))
-    mock.heldSessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent', askedBy: 'g-parent' } as never))
+    mock.heldSessions.set('g-kid', sessionInfo('g-kid', { projectId: a.id, parentSessionId: 'g-parent', askedBy: 'g-parent' }))
     mock.heldSessions.set('g-app', sessionInfo('g-app', { projectId: a.id, appId: 'slider' }))
     mock.setExternalApps([
       { appId: 'slider', projectId: a.id, dir: '/tmp/group-go/.centralu/apps/slider', name: 'Slider', version: '0.1.0', description: null, home: 'home', trusted: true, status: 'stopped', error: null, warnings: [] } as never,
@@ -69,7 +69,7 @@ describe('sidebar group folding (#666)', () => {
     const mock = new MockPlatform()
     const hub = await trustedProject(mock,'/tmp/group-hub')
     mock.heldSessions.set('g-hub-parent', sessionInfo('g-hub-parent', { projectId: hub.id }))
-    mock.heldSessions.set('m1.g-far', sessionInfo('m1.g-far', { projectId: 'm1.p-far', machine: 'm1', askedBy: 'g-hub-parent' } as never))
+    mock.heldSessions.set('m1.g-far', sessionInfo('m1.g-far', { projectId: 'm1.p-far', machine: 'm1', askedBy: 'g-hub-parent' }))
     await useStore.getState().attach(mock)
     useStore.setState({ foldedProjects: [hub.id, 'm1.p-far'] })
     useStore.getState().setGroupsFolded(['session:g-hub-parent'], true)
@@ -371,7 +371,7 @@ describe('sidebar folding (#205)', () => {
 
     await useStore.getState().deleteProject(a.id, true)
 
-    expect([mock.trashedProjects, removed.mock.calls]).toEqual([[], [[a.id, { deleteFiles: true }]]])
+    expect([mock.trashedProjects, removed.mock.calls]).toEqual([[], [[{ projectId: a.id, deleteFiles: true }]]])
     expect(useStore.getState().toast).toBe('The project is deleted, but its folder stayed on Remote box: something there still holds it.')
     expect(useStore.getState().projects[a.id]).toBeUndefined()
   })
@@ -627,7 +627,7 @@ describe('view restoration', () => {
 
     useStore.getState().setView('grid')
     await new Promise((r) => setTimeout(r, 0))
-    expect((mock.workspaceSnapshot as { view?: string } | null)?.view).toBe('grid')
+    expect(mock.workspaceSnapshot?.view).toBe('grid')
   })
 
   it.each(['assistant', 'orchestrator'])('a workspace saved with view %s reopens the Assistant screen', async (view) => {
@@ -766,7 +766,7 @@ describe('restoring the workspace saves nothing until it is done', () => {
   it('a save made while attach is still reading its lists does not write over the stored snapshot (#2220)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-lists')
-    await mock.workspace.save({ layout: { focusedSessionId: null, view: 'grid', foldedProjects: [p.id], sidebarWidth: 301 } as never })
+    await mock.workspace.save({ layout: { focusedSessionId: null, view: 'grid', foldedProjects: [p.id], sidebarWidth: 301 } })
     const list = mock.apps.list.bind(mock.apps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
@@ -795,7 +795,7 @@ describe('restoring the workspace saves nothing until it is done', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-connect')
     mock.heldSessions.set('rc-s1', sessionInfo('rc-s1', { projectId: p.id }))
-    await mock.workspace.save({ layout: { focusedSessionId: 'rc-s1', view: 'grid', foldedProjects: [p.id] } as never })
+    await mock.workspace.save({ layout: { focusedSessionId: 'rc-s1', view: 'grid', foldedProjects: [p.id] } })
     const list = mock.apps.list.bind(mock.apps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
@@ -1271,7 +1271,7 @@ describe('back and forward between screens (#374)', () => {
 
   it('starts after a restart at the restored screen, not at the steps the restore took', async () => {
     const mock = await live()
-    mock.workspaceSnapshot = { focusedSessionId: 'nav-a', view: 'grid' } as never
+    mock.workspaceSnapshot = { focusedSessionId: 'nav-a', view: 'grid' }
     await st().attach(mock)
     expect(st().nav).toEqual({ entries: [{ kind: 'grid' }], index: 0 })
   })

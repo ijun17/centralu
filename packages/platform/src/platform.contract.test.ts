@@ -832,10 +832,10 @@ describe.each([
 
   describe('the notification switches (#1306)', () => {
     it('come across from the snapshot once, then the record is the source', async () => {
-      await h.platform.workspace.save({ layout: { notifyPolicy: { approval: true, error: true, done: false, allDone: true, whenFocused: false, sound: false } } as never })
+      await h.platform.workspace.save({ layout: { notifyPolicy: { approval: true, error: true, done: false, allDone: true, whenFocused: false, sound: false } } })
       expect((await h.platform.prefs.get()).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false, sound: false })
       expect((await h.platform.prefs.set({ patch: { notifyPolicy: { sound: true } } })).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
-      await h.platform.workspace.save({ layout: { notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, sound: false, done: true } } as never })
+      await h.platform.workspace.save({ layout: { notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, sound: false, done: true } } })
       expect((await h.platform.prefs.get()).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
     })
 

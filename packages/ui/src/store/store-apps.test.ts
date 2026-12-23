@@ -221,20 +221,20 @@ describe('a pinned view', () => {
 
   it('removing a linked machine’s user-folder app names that machine; removing this computer’s names none (#82)', async () => {
     const mock = await live()
-    const removed: unknown[][] = []
-    vi.spyOn(mock.apps, 'remove').mockImplementation(async (...args: unknown[]) => void removed.push(args))
+    const removed: unknown[] = []
+    vi.spyOn(mock.apps, 'remove').mockImplementation(async (app) => void removed.push(app))
     expect(await useStore.getState().removeUserApp('slider', 'm1')).toBe(true)
     expect(await useStore.getState().removeUserApp('slider')).toBe(true)
     expect(removed).toEqual([
-      ['slider', null, 'm1'],
-      ['slider', null, undefined],
+      { appId: 'slider', projectId: null, machine: 'm1' },
+      { appId: 'slider', projectId: null, machine: undefined },
     ])
   })
 
   it('Restart of a linked machine’s user-folder app restarts it on that machine, not this computer’s app of the same id (#82)', async () => {
     const mock = await live()
-    const restarts: unknown[][] = []
-    vi.spyOn(mock.apps, 'restart').mockImplementation(async (...args: unknown[]) => void restarts.push(args))
+    const restarts: unknown[] = []
+    vi.spyOn(mock.apps, 'restart').mockImplementation(async (app) => void restarts.push(app))
     useStore.getState().openApp(null, 'slider', { machine: 'm1' })
     await useStore.getState().startPinnedView('m1:_user/slider')
     await useStore.getState().restartApp('m1:_user/slider')
@@ -242,8 +242,8 @@ describe('a pinned view', () => {
     await useStore.getState().startPinnedView('_user/slider')
     await useStore.getState().restartApp('_user/slider')
     expect(restarts).toEqual([
-      ['slider', null, 'm1'],
-      ['slider', null, undefined],
+      { appId: 'slider', projectId: null, machine: 'm1' },
+      { appId: 'slider', projectId: null, machine: undefined },
     ])
   })
 

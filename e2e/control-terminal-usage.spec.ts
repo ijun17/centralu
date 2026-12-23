@@ -236,7 +236,7 @@ test('output that arrives between the terminal list and the view mounting is not
     const m = (window as any).__mock
     const real = m.terminal.list
     m.terminal.list = ({ projectId }: { projectId: string }) => {
-      const answer = real({ projectId }).then((r) => r.terminals)
+      const answer = real({ projectId })
       void answer
         .then(() => Promise.resolve())
         .then(() => Promise.resolve())

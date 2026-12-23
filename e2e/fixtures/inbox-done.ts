@@ -6,7 +6,7 @@ import { screenshots } from './screenshots.js'
 type Mock = {
   emit(e: Record<string, unknown>): void
   requestApproval(id: string, d: Record<string, unknown>): Promise<unknown>
-  sessions: Map<string, { lastSeq: number; lastReadSeq: number }>
+  heldSessions: Map<string, { lastSeq: number; lastReadSeq: number }>
 }
 
 async function twoSessions(page: Page): Promise<{ target: string; shown: string }> {
@@ -31,7 +31,7 @@ async function cutShort(page: Page, id: string, text: string) {
 
 const hostRead = (page: Page, id: string) =>
   page.evaluate((sid) => {
-    const s = ((window as any).__mock as Mock).sessions.get(sid)!
+    const s = ((window as any).__mock as Mock).heldSessions.get(sid)!
     return { lastSeq: s.lastSeq, lastReadSeq: s.lastReadSeq }
   }, id)
 
@@ -262,8 +262,8 @@ export function inboxDoneTests() {
     await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
     await page.evaluate((sid) => {
       const mock = (window as any).__mock as Mock
-      const agents = (window as any).__store.getState().platform.agents
-      agents.clearError = async () => {
+      const sessions = (window as any).__store.getState().platform.sessions
+      sessions.clearError = async () => {
         mock.emit({ type: 'state_change', sessionId: sid, state: 'working' })
         void mock.requestApproval(sid, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' })
         return { cleared: false }

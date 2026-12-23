@@ -481,7 +481,7 @@ describe('the always-allow notification (#170)', () => {
       sessions: { [s.id]: { ...s, pendingApproval: { requestId: 'r1', detail } } as never },
     })
     await useStore.getState().respondApproval(s.id, 'r1', 'always', scope)
-    return { matcher: spy.mock.calls[0]?.[4], toast: useStore.getState().toast }
+    return { matcher: spy.mock.calls[0]?.[0].matcher, toast: useStore.getState().toast }
   }
 
   it('a file edit sends its path, and the notification states that path', async () => {

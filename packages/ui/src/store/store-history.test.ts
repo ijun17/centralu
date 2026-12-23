@@ -537,7 +537,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     const real = mock.messages.load.bind(mock.messages)
     mock.messages.load = async (...args: Parameters<typeof real>) => {
       const page = await real(...args)
-      if (args[2] !== undefined) await gate
+      if (args[0].beforeSeq !== undefined) await gate
       return page
     }
     const paging = useStore.getState().loadOlder('raced')
