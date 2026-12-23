@@ -407,7 +407,7 @@ describe("a failed job's log", () => {
 
   it('says when the known-failures issue quotes the failure, across temp-folder names, and not otherwise', () => {
     expect(matchKnownFailure(firstFailure(VITEST_LOG), KNOWN)).toBe(
-      'packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collected…',
+      'packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collecte…',
     )
     expect(matchKnownFailure({ line: null, error: "Error: Cannot find module '/tmp/ckh-Ab12Cd/hosts/handoff-C/main.mjs'" }, KNOWN)).toBe(
       "Error: Cannot find module '/tmp/ckh-O0htlN/hosts/handoff-C/main.mjs'",
@@ -565,7 +565,7 @@ describe('the project board app: ci_status', { timeout: 30_000 * SLOW }, () => {
         'windows tests: failed',
         'linux-x64: not reported yet',
         'Failures:',
-        "windows tests (job 12): FAIL app-runtime packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collected — its entire group is ended | Error: EBUSY: resource busy or locked, rmdir 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\cc-apps-life-Zx81Qa\\proj\\.centralu\\apps\\parent' | known intermittent failure? #368 quotes \"packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collected…\"",
+        "windows tests (job 12): FAIL app-runtime packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collected — its entire group is ended | Error: EBUSY: resource busy or locked, rmdir 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\cc-apps-life-Zx81Qa\\proj\\.centralu\\apps\\parent' | known intermittent failure? #368 quotes \"packages/agent-host/src/addons/runtime/lifecycle.test.ts > the shutdown rule (S-5) > even a descendant left by an app that ended cleanly on its own is collecte…\"",
       ].join('\n'),
     )
     expect(r.data.verdict).toBe('failing')
