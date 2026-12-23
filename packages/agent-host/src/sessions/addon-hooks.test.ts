@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HookPoint } from '@cc/protocol'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import type { HookAnswer, HookPort } from './hooks.js'
+import type { HookAnswer, HookGiven } from './hooks.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -14,18 +14,18 @@ const OFF = '[Centralu] Notice: Memory is off.'
 
 let w: ReturnType<typeof managerWorld>
 let project: { id: string }
-let asked: { point: HookPoint; session: object; given: Record<string, unknown> }[]
-let answer: (point: HookPoint, given: Record<string, unknown>) => Promise<HookAnswer> | null
+let asked: { point: HookPoint; session: object; given: HookGiven[HookPoint] }[]
+let answer: (point: HookPoint, given: HookGiven[HookPoint]) => Promise<HookAnswer> | null
 
 beforeEach(async () => {
   w = managerWorld()
   project = await trustedProject(w.rpc, root)
   asked = []
   answer = (point) => Promise.resolve(says(`note at ${point}`))
-  w.mgr.late.hooks.set(((point, session, given) => {
-    asked.push({ point, session, given: given as Record<string, unknown> })
-    return answer(point, given as Record<string, unknown>)
-  }) as HookPort)
+  w.mgr.late.hooks.set((point, session, given) => {
+    asked.push({ point, session, given })
+    return answer(point, given)
+  })
 })
 
 const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
@@ -127,7 +127,7 @@ describe('what an add-on adds to a turn', () => {
   it('keeps the order of the inputs when the first is answered last', async () => {
     const { id } = await start()
     let first: (a: HookAnswer) => void = () => {}
-    answer = (_point, given) => (given.text === 'one' ? new Promise((r) => (first = r)) : Promise.resolve(says('b')))
+    answer = (_point, given) => ('text' in given && given.text === 'one' ? new Promise((r) => (first = r)) : Promise.resolve(says('b')))
     const sent = [w.rpc('agents.send', { sessionId: id, text: 'one' }), w.rpc('agents.send', { sessionId: id, text: 'two' })]
     await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
     first(says('a'))
@@ -138,6 +138,6 @@ describe('what an add-on adds to a turn', () => {
   it("says who the input is from", async () => {
     const { id } = await start()
     await w.mgr.inputs.send(id, 'from a session', undefined, { sessionId: 'caller', name: 'Caller' })
-    expect(at('turn.start').map((a) => a.given.source)).toEqual(['mail'])
+    expect(at('turn.start').map((a) => a.given)).toMatchObject([{ source: 'mail' }])
   })
 })

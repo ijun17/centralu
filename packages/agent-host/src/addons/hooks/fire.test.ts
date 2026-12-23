@@ -13,7 +13,7 @@ const ok = (structuredContent: unknown): Said => ({ status: 'ok', result: { stru
 
 function world(answers: Record<string, () => Said | Promise<Said>>, usedIn: (id: string) => boolean = () => true) {
   const asked: Asked[] = []
-  const hooks = Object.keys(answers).map((id) => ({ addon: { projectId: 'p1', appId: id, root: true } as AddonIdent, name: id[0]!.toUpperCase() + id.slice(1), tool: 'on_hook' }))
+  const hooks = Object.keys(answers).map((id) => ({ addon: { projectId: 'p1', appId: id, root: true }, name: id[0]!.toUpperCase() + id.slice(1), tool: 'on_hook' }))
   const fire = fireWith({
     addons: {
       hooksAt: () => hooks,
@@ -71,7 +71,7 @@ describe('asking the add-ons at a hook point', () => {
   it.each([['session.start', 600], ['turn.start', 1_000], ['compact', 1_000]] as const)('cuts a text for %s to %i characters, never inside one', async (point, max) => {
     const w = world({ memory: () => ok({ text: '🙂'.repeat(max + 1) }) })
     const given = { 'session.start': started, 'turn.start': turn, compact: { phase: 'done', percent: null } } as const
-    const said = (await w.fire(point, session, given[point] as never))!.parts[0]!.text.split('\n')[1]!
+    const said = (await w.fire(point, session, given[point]))!.parts[0]!.text.split('\n')[1]!
     expect(said).toBe('🙂'.repeat(max))
   })
 
@@ -80,7 +80,7 @@ describe('asking the add-ons at a hook point', () => {
     const w = world({ hangs: () => new Promise(() => {}), memory: () => ok({ text: 'here' }) })
     const given = { 'session.start': started, 'turn.start': turn, compact: { phase: 'done', percent: null } } as const
     const settled = vi.fn()
-    const answer = w.fire(point, session, given[point] as never)!
+    const answer = w.fire(point, session, given[point])!
     void answer.then(settled)
     await vi.advanceTimersByTimeAsync(waitMs - 1)
     expect(settled).not.toHaveBeenCalled()

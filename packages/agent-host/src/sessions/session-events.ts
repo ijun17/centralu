@@ -354,7 +354,8 @@ export class SessionEvents {
       const refused = stillAllowed?.()
       if (refused) throw rpcError(refused)
     }
-    const added = await this.askedOfAddons(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text)
+    const asked = this.askedOfAddons(sessionId, fromApp ? 'addon' : fromScript ? 'script' : from ? 'mail' : 'person', text)
+    const added = typeof asked === 'string' ? asked : await asked
     await this.awake(sessionId, allowed, (m, h) => {
       const seq = this.host.store.messages.nextSeq(sessionId)
       const inputId = centraluInputId()
@@ -451,7 +452,8 @@ export class SessionEvents {
         handle.send(input.text, { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
       })
     } else {
-      const added = await this.askedOfAddons(sessionId, input.by ? 'mail' : 'centralu', input.text)
+      const asked = this.askedOfAddons(sessionId, input.by ? 'mail' : 'centralu', input.text)
+      const added = typeof asked === 'string' ? asked : await asked
       await this.awake(sessionId, clear, (_, handle) => {
         this.own().cards.cardRests.turnAsked(sessionId)
         const id = input.id ?? centraluInputId()

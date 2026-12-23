@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
@@ -134,6 +134,8 @@ export type BrokerWorld = {
   projectId: string
   answerAppCalls: 'allow' | 'deny' | null
   plant(where: 'project' | 'user', id: string, uses: Record<string, unknown>): string
+  plantHooks(id: string, hook: 'answers' | 'hangs' | 'refuses', points: readonly string[]): void
+  records(id: string): { t: string; given?: Record<string, unknown> }[]
   appCall(session: SessionInfo, server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
   callFromSession(session: SessionInfo, server: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<AppToolResult>
   agentSessions(): SessionInfo[]
@@ -209,6 +211,18 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
         server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'mediation'] },
         uses,
       })
+    },
+    plantHooks(id, hook, points) {
+      kit.plantApp(join(repo, ...kit.PROJECT_APPS), id, {
+        name: id[0]!.toUpperCase() + id.slice(1),
+        server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'hooks', '--hook', hook, '--log', join(root, `${id}.jsonl`)] },
+        uses: { hooks: Object.fromEntries(points.map((p) => [p, 'on_hook'])) },
+      })
+      rt.refresh()
+    },
+    records(id) {
+      const file = join(root, `${id}.jsonl`)
+      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { t: string }) : []
     },
     appCall(session, server, tool, args, opts = {}) {
       const start = `${appNameOf(server)}: ${tool} `

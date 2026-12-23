@@ -13,14 +13,16 @@ The window layer owns each method's declared rights; the judging is the transpor
 | addons/hooks | apps | 1 |
 | addons/hooks | base/lifecycle | 1 |
 | addons/hooks | sessions | 3 |
+| addons/resources | addons/used-in | 2 |
 | addons/used-in | base/kernel | 2 |
 | addons/used-in | base/store | 1 |
+| apps | addons/resources | 5 |
 | apps | addons/used-in | 4 |
 | apps | base/agents | 7 |
-| apps | base/kernel | 37 |
+| apps | base/kernel | 36 |
 | apps | base/lifecycle | 11 |
 | apps | base/link | 16 |
-| apps | base/os | 23 |
+| apps | base/os | 24 |
 | apps | base/store | 7 |
 | apps | base/transport | 5 |
 | apps | mail | 3 |
@@ -47,9 +49,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 59 |
+| base/agents | base/kernel | 58 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -96,7 +98,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 105 |
+| mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -263,7 +265,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | Rule | From | To | Imports |
 |---|---|---|---|
 | module-front-door | (none) | window | 8 |
-| module-front-door | addons/hooks | sessions | 1 |
 | module-front-door | apps | assembly | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
@@ -310,6 +311,8 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
+| addons/resources | addons/resources port | 3 |
+| addons/resources port | addons/resources | 5 |
 | addons/used-in | addons/used-in port | 2 |
 | addons/used-in port | addons/used-in | 1 |
 | apps | apps port | 3 |
@@ -319,9 +322,9 @@ other's port is no cycle.
 | apps | sessions port | 3 |
 | apps | window | 2 |
 | apps port | apps | 22 |
-| base/agents | base/kernel | 59 |
+| base/agents | base/kernel | 58 |
 | base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 47 |
+| base/agents | base/os | 48 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |

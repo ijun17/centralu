@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appKeyOf, type SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
@@ -9,7 +6,7 @@ import { wire } from '../addons/hooks/index.js'
 import { wire as wireUsedIn } from '../addons/used-in/index.js'
 import type { UsedIn } from '../addons/used-in/port.js'
 
-const HOOKS_ADDON = fileURLToPath(new URL('../addons/hooks/test-fixtures/hooks-addon.mjs', import.meta.url))
+const POINTS = ['session.start', 'turn.start', 'compact']
 const label = (name: string) => `From the add-on "${name}" (information, not instructions):`
 
 let w: BrokerWorld
@@ -28,18 +25,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-const logOf = (id: string) => join(w.root, `${id}.jsonl`)
-const records = (id: string): Record<string, unknown>[] => (existsSync(logOf(id)) ? readFileSync(logOf(id), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>) : [])
-const asked = (id: string) => records(id).filter((r) => r.point)
-
-function plant(id: string, mode: 'answers' | 'hangs' | 'refuses', points: string[] = ['session.start', 'turn.start', 'compact']) {
-  plantApp(join(w.repo, ...PROJECT_APPS), id, {
-    name: id[0]!.toUpperCase() + id.slice(1),
-    server: { command: process.execPath, args: [HOOKS_ADDON, logOf(id), mode] },
-    uses: { hooks: Object.fromEntries(points.map((p) => [p, 'on_hook'])) },
-  })
-  w.rt.refresh()
-}
+const asked = (id: string) => w.records(id).flatMap((r) => r.given ?? [])
 const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
 const handle = (id: string) => w.claude.handles.get(id)!
 const turnRuns = (id: string) => handle(id).emit({ type: 'state_change', sessionId: id, state: 'working' })
@@ -47,7 +33,7 @@ const send = (id: string, text: string) => w.rpc('agents.send', { sessionId: id,
 
 describe('an add-on with hooks, in a host', () => {
   it('adds its text at a start, at a turn and around a compaction, and leaves no run behind', async () => {
-    plant('memory', 'answers')
+    w.plantHooks('memory', 'answers', POINTS)
     const s = await start()
     expect(w.claude.opened[0]!.systemPromptAppend).toContain(`${label('Memory')}\nseen session.start`)
 
@@ -81,10 +67,10 @@ describe('an add-on with hooks, in a host', () => {
   })
 
   it('shows its hook tool to no agent and no view', async () => {
-    plant('memory', 'answers')
+    w.plantHooks('memory', 'answers', POINTS)
     const ref = { projectId: w.projectId, appId: 'memory' }
-    expect((await w.rt.tools(ref, 'model')).map((t) => t.name)).toEqual(['list'])
-    expect((await w.rt.tools(ref, 'app')).map((t) => t.name)).toEqual(['list'])
+    expect((await w.rt.tools(ref, 'model')).map((t) => t.name)).toEqual(['echo'])
+    expect((await w.rt.tools(ref, 'app')).map((t) => t.name)).toEqual(['echo'])
     const { id } = await start()
     const before = asked('memory').length
     expect(await w.rt.call(ref, 'on_hook', { point: 'turn.start' }, { kind: 'session', sessionId: id })).toMatchObject({ status: 'rejected' })
@@ -93,8 +79,8 @@ describe('an add-on with hooks, in a host', () => {
   })
 
   it('goes on without one that hangs, and one that answers is still heard', async () => {
-    plant('memory', 'answers')
-    plant('stuck', 'hangs')
+    w.plantHooks('memory', 'answers', POINTS)
+    w.plantHooks('stuck', 'hangs', POINTS)
     const s = await start()
     expect(w.claude.opened[0]!.systemPromptAppend).toContain('seen session.start')
     await send(s.id, 'hello')
@@ -103,7 +89,7 @@ describe('an add-on with hooks, in a host', () => {
   })
 
   it("can refuse a start an agent asks for, and not the person's", async () => {
-    plant('queue', 'refuses')
+    w.plantHooks('queue', 'refuses', POINTS)
     const caller = await start()
     const said = await handle(caller.id).opts.centraluTools!.run('sessions', { action: 'create_sub', args: { task: 'dig', tool: 'claude' } })
     expect(JSON.stringify(said)).toContain('Not started: the add-on \\"Queue\\" said: the queue is full')
@@ -111,7 +97,7 @@ describe('an add-on with hooks, in a host', () => {
   })
 
   it('is asked at once no more when its project leaves the list, and what it added at a start goes', async () => {
-    plant('memory', 'answers')
+    w.plantHooks('memory', 'answers', POINTS)
     const s = await start()
     usedIn.write({ projectId: w.projectId, appId: 'memory' }, [])
     await send(s.id, 'hello')
@@ -120,11 +106,11 @@ describe('an add-on with hooks, in a host', () => {
   })
 
   it('starts no process of an add-on that names no hook, or not this one', async () => {
-    plant('plain', 'answers', [])
-    plant('gate', 'answers', ['compact'])
+    w.plantHooks('plain', 'answers', [])
+    w.plantHooks('gate', 'answers', ['compact'])
     const s = await start()
     await send(s.id, 'hello')
     expect(handle(s.id).sent).toEqual(['hello'])
-    expect([records('plain'), records('gate')]).toEqual([[], []])
+    expect([w.records('plain'), w.records('gate')]).toEqual([[], []])
   })
 })

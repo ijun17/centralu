@@ -104,6 +104,18 @@ serveStdio(() => {
       return json({ subscribed: uri })
     })
   }
+  if (MODE === 'hooks') {
+    const answer = (structuredContent) => ({ content: [{ type: 'text', text: 'ok' }], structuredContent })
+    const said = {
+      answers: (given) => answer({ text: `seen ${given.point}${given.phase ? ` ${given.phase}` : ''}` }),
+      hangs: () => new Promise(() => {}),
+      refuses: (given) => answer(given.point === 'session.start' ? { allow: false, reason: 'the queue is full' } : {}),
+    }
+    server.registerTool('on_hook', { description: 'Answers a hook', inputSchema: z.looseObject({ point: z.string() }) }, async (given) => {
+      log({ t: 'hook', given })
+      return said[arg('hook')](given)
+    })
+  }
   if (MODE === 'mediation') {
     const vis = (visibility) => ({ _meta: { ui: { visibility } } })
     server.registerTool('model_only', { description: 'Only for agents', ...vis(['model']) }, async () => say('model_only ran'))

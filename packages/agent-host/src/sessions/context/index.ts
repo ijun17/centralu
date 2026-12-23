@@ -44,10 +44,11 @@ export function wire(deps: ContextDeps): SessionContext {
       return host.adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
     },
     send: (id, text) => own().events.sendCompact(id, text),
-    sendThen: async (id, text, line, label, stands, compacted) => {
+    sendThen: (id, text, line, label, stands, compacted) => {
+      const deliver = (whole: string) =>
+        own().events.deliverMail(id, { text: whole, quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) })
       const asking = compacted ? askCompact(id, 'done', percentNow(id)) : null
-      const added = asking ? hookText((await asking).parts) : ''
-      await own().events.deliverMail(id, { text: withHookText(text, added), quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) })
+      return asking ? asking.then((a) => deliver(withHookText(text, hookText(a.parts)))) : deliver(text)
     },
     queued: (id) => {
       const held = host.handles.get(id)?.queuedInputs?.()
