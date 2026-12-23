@@ -16,7 +16,6 @@ function registered(role: RoleName, run: SessionToolCalls['run'] = async () => (
   const tools = Object.fromEntries(
     Object.entries(server.instance._registeredTools).map(([name, t]) => [name, t._meta?.['anthropic/alwaysLoad'] === true ? 'loaded' : 'deferred']),
   )
-  delete tools.app
   return { tools, instructions: server.instance.server._instructions, handler: (name: string) => server.instance._registeredTools[name]!.handler }
 }
 

@@ -61,6 +61,13 @@ describe('a call', () => {
     },
   )
 
+  it.each([{ app: 5 }, { app: ['notes'] }, { addon: 5 }])('refuses %j, where the name is not text, and checks no other add-on', async (args) => {
+    const r = await call(PARENT, 'addon', { action: 'check', args })
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/^Wrong arguments for addon check: addon: /)
+    expect(r.calls).toEqual([])
+  })
+
   it('takes args as JSON text and as an object alike', async () => {
     const asText = await call(PARENT, 'sessions', { action: 'compact', args: '{"focus":"the review"}' })
     const asObject = await call(PARENT, 'sessions', { action: 'compact', args: { focus: 'the review' } })

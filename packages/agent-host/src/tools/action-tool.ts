@@ -124,7 +124,7 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
 function withAddonArg(args: Obj, schema: z.ZodObject<z.ZodRawShape>): Obj {
   if (!('addon' in schema.shape) || !('app' in args)) return args
   const { app: _app, ...rest } = args
-  return { ...rest, addon: addonNamed(args) }
+  return { ...rest, addon: addonNamed(args) ?? args.addon ?? args.app }
 }
 
 const HELP_ARGS = z.object({ action: z.string().optional() }).strict()
