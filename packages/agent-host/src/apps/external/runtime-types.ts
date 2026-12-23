@@ -1,7 +1,6 @@
 import { APP_CALL_TIMEOUT_MS } from '@cc/protocol'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { BROKER_KEEPALIVE_MS } from './broker.js'
-import type { CapabilityBook } from './capabilities.js'
 import type { HandoverOptions } from './handover.js'
 import type { AppRef } from './ref.js'
 import type { RunLedger } from './runs.js'
@@ -65,7 +64,6 @@ export type ExternalAppsDeps = {
   emitChanged?: (ref: AppRef, cause?: AppCaller | null) => void
   runs?: RunLedger
   emitRunsChanged?: (ref: AppRef) => void
-  permissions?: CapabilityBook
   handover?: HandoverOptions
   off?: (ref: AppRef) => boolean
   adoptedUserApp?: (appId: string, dir: string) => boolean

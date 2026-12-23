@@ -323,9 +323,7 @@ export class MockPlatform implements Platform {
   get reachAsks() { return this.appReachMock.reachAsks }
 
   get secretWrites() { return this.appSettingsMock.secretWrites }
-  get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
-  get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
 
   get appVersions() { return this.appVersionsMock.appVersions }
   get restoredVersions() { return this.appVersionsMock.restoredVersions }

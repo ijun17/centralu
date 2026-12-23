@@ -6,8 +6,8 @@ import type { AppEntry, Blocker, OpenRun } from './app-entry.js'
 import type { AppProcess } from './app-process.js'
 import { RUN_META } from './broker.js'
 import { chainStart, madeFor as madeForSession } from './chain-start.js'
-import type { AgentCaller, CapabilityDenial, CapabilityOrigin } from './desk.js'
-import type { HeldErrorBundle } from './errors.js'
+import type { AgentCaller, CallOrigin } from './desk.js'
+import type { NewError } from './errors.js'
 import { NOTICE_META } from './notices.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
@@ -20,7 +20,7 @@ export type CallsHost = {
   readonly runs: RunLedger | null
   blocker(e: AppEntry): Blocker | null
   masker(ref: AppRef): (text: string) => string
-  recordError(e: AppEntry, b: Omit<HeldErrorBundle, 'text' | 'denied'> & { denied?: HeldErrorBundle['denied'] }, proc?: AppProcess | null): void
+  recordError(e: AppEntry, b: NewError, proc?: AppProcess | null): void
   emitChanged(ref: AppRef, cause?: AppCaller | null): void
   noticeAddress(e: AppEntry, sessionId: string): string | null
   approveCall: ApproveCall
@@ -37,12 +37,7 @@ export type AppCallOptions = {
 
 export class AppCalls {
   readonly openRuns = new Map<string, OpenRun>()
-  private denials = new Map<string, CapabilityDenial>()
   constructor(private host: CallsHost) {}
-
-  denied(runId: string, d: CapabilityDenial): void {
-    if (this.openRuns.has(runId) && !this.denials.has(runId)) this.denials.set(runId, d)
-  }
 
   chainOf(runId: string): { ref: AppRef; tool: string }[] {
     const path: { ref: AppRef; tool: string }[] = []
@@ -72,7 +67,7 @@ export class AppCalls {
     return out
   }
 
-  chainOrigin(runId: string): CapabilityOrigin | null {
+  chainOrigin(runId: string): CallOrigin | null {
     const run = chainStart(this.openRuns, runId)
     if (run?.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
     return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
@@ -104,11 +99,6 @@ export class AppCalls {
     let readOnly = false
     let callee: AppProcess | null = null
     const done = (status: AppRunStatus, result: CallToolResult | null, error: string | null): AppCallOutcome => {
-      const denial = this.denials.get(runId) ?? null
-      this.denials.delete(runId)
-      if (denial && status !== 'ok' && caller.kind === 'app' && this.openRuns.has(caller.parentRunId) && !this.denials.has(caller.parentRunId)) {
-        this.denials.set(caller.parentRunId, denial)
-      }
       if (status === 'error' && sent) {
         this.host.recordError(
           e,
@@ -120,7 +110,6 @@ export class AppCalls {
             tool: name,
             args: row.summary(),
             runId,
-            denied: denial && { appId: denial.app.appId, projectId: denial.app.projectId, name: denial.name, capability: denial.capability, text: denial.text },
           },
           callee,
         )

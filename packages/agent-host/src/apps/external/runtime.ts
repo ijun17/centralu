@@ -5,8 +5,7 @@ import { createListeners } from '@cc/common'
 import { USER_APP_SCOPE, appKeyOf, appLabel, noSuchAppText, secretValueProblem, type ExternalAppInfo } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from './app-process.js'
-import { BrokerDesk, type BrokerHost, type CapabilityDecisionListed } from './desk.js'
-import { memoryCapabilityBook } from './capabilities.js'
+import { BrokerDesk, type BrokerHost } from './desk.js'
 import type { AppCheckReport } from './check.js'
 import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
@@ -15,7 +14,7 @@ import { AppLifecycle } from './app-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
 import { AppUnavailableError } from './unavailable.js'
-import type { HeldErrorBundle } from './errors.js'
+import type { HeldErrorBundle, NewError } from './errors.js'
 import { folderFingerprint } from './fingerprint.js'
 import { USER_APPS_REL, scanApps, scanProject } from './discovery.js'
 import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type AppRunListed } from './runs.js'
@@ -35,7 +34,6 @@ export { MANIFEST_FILE } from './manifest.js'
 
 export type { AppCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
-export type { CapabilityBook } from './capabilities.js'
 export type { HostCapability } from './capabilities.js'
 
 export type { RunLedger, AppRunRow } from './runs.js'
@@ -126,11 +124,9 @@ export class ExternalApps {
         redactor: (ref) => this.startEnv.masker(ref),
         agentCallers: (ref) => this.calls.agentCallers(ref),
         chain: (runId) => this.calls.chainOf(runId),
-        denied: (runId, d) => this.calls.denied(runId, d),
         call: (ref, tool, args, caller, opts) => this.call(ref, tool, args, caller, opts),
         noticeSession: (ref, address) => this.notices.open(this.startEnv.appKey(ref), address),
       },
-      deps.permissions ?? memoryCapabilityBook(),
       this.deps.runs ?? null,
     )
     this.secrets = new SecretStore(deps.dataRoot)
@@ -148,21 +144,12 @@ export class ExternalApps {
     return this.errorLog.errors(appKeyOf(ref))
   }
 
-  private recordError(e: AppEntry, b: Omit<HeldErrorBundle, 'text' | 'denied'> & { denied?: HeldErrorBundle['denied'] }, proc: AppProcess | null = null): void {
+  private recordError(e: AppEntry, b: NewError, proc: AppProcess | null = null): void {
     this.errorLog.record(appKeyOf(e.ref), `${e.manifest?.name ?? e.ref.appId} (${this.label(e.ref)})`, b, proc)
   }
 
   attachBrokerHost(host: BrokerHost | null): void {
     this.desk.attach(host)
-  }
-
-  permissions(ref: AppRef): CapabilityDecisionListed[] {
-    return this.desk.permissions(this.resolve(ref))
-  }
-
-  forgetPermission(ref: AppRef, capability: string): void {
-    ref = this.resolve(ref)
-    this.desk.forgetPermission(ref, capability)
   }
 
   agentUse(ref: AppRef): { day: AgentUse; month: AgentUse } {

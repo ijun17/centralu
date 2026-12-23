@@ -9,27 +9,18 @@ import { call } from '../../kernel/call-shape.js'
 export const APP_TRUST_TEXTS = {
   grants: ({ apps, more, all }) => {
     const out: string[] = []
-    for (const { app: a, answers } of apps) {
+    for (const a of apps) {
       const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder app, available everywhere'
       out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}${reach ? `; ${reach}` : ''}`)
-      if (answers === null) out.push('  Its remembered answers could not be read just now.')
-      for (const p of answers ?? []) {
-        out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}`)
-      }
     }
     if (more) out.push(`- and ${more} more apps`)
     const count = apps.length + more
     const lines = [
-      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):` : 'No app.',
+      count ? `${count} ${count === 1 ? 'app' : 'apps'}:` : 'No app.',
       ...out,
     ]
-    lines.push(...awayLine(all, 'the apps and answers kept'))
+    lines.push(...awayLine(all, 'the apps'))
     return lines.join('\n')
-  },
-  noAnswer: (label, capability) => `${label} has no remembered answer for ${shown(capability)}; list_app_grants names them.`,
-  forgot: (label, answer) => {
-    const after = answer.decision === 'allow' ? 'it decided nothing, as what the app declares runs unasked' : 'the app can use that again'
-    return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`
   },
 } satisfies Partial<TrustTexts>
 
@@ -82,7 +73,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`
     const rows = e.recent.slice(0, 10).flatMap((b) => [
-      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}`,
+      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}`,
       ...b.stderr.slice(-5).map((l) => `    stderr ${fromApp(l, 200)}`),
     ])
     return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')

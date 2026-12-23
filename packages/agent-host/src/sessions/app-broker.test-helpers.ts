@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storePermissionBook, storeRunLedger, ExternalApps, appNameOf } from '../apps/apps.test-helpers.js'
+import { storeRunLedger, ExternalApps, appNameOf } from '../apps/apps.test-helpers.js'
 import type { RuntimeTiming } from '../apps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -182,7 +182,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     dataRoot,
     reservedIds: ['control'],
     runs: storeRunLedger(store),
-    permissions: storePermissionBook(store),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
   })
   rt.refresh()

@@ -1,5 +1,5 @@
 import type { AppProcess } from './app-process.js'
-import { ERRORS_KEPT, errorBundle, type HeldErrorBundle } from './errors.js'
+import { ERRORS_KEPT, errorBundle, type HeldErrorBundle, type NewError } from './errors.js'
 
 const STDERR_SETTLE_MS = 150
 
@@ -19,7 +19,7 @@ export class ErrorLog {
     return this.bundles.get(key)?.[0]?.at
   }
 
-  record(key: string, app: string, b: Omit<HeldErrorBundle, 'text' | 'denied'> & { denied?: HeldErrorBundle['denied'] }, proc: AppProcess | null): void {
+  record(key: string, app: string, b: NewError, proc: AppProcess | null): void {
     const list = this.bundles.get(key) ?? []
     let bundle = errorBundle(app, proc ? { ...b, stderr: proc.log.tailLines() } : b)
     list.unshift(bundle)

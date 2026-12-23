@@ -31,8 +31,6 @@ export const WINDOW_METHODS = [
   'approvals.rules',
   'approvals.deleteRule',
   'sessions.list',
-  'apps.permissions',
-  'apps.forgetPermission',
   'sessions.rename',
   'sessions.setStarred',
   'agents.clearBackgroundTasks',

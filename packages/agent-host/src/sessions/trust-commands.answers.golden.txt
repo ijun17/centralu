@@ -89,7 +89,7 @@ It has no app, as its machine listed them just now.
 Not listed: the rules kept on "Laptop", which is not connected just now.
 > centralu {"action":"list_app_grants","args":{}}
 < No app.
-Not listed: the apps and answers kept on "Laptop", which is not connected just now.
+Not listed: the apps on "Laptop", which is not connected just now.
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Seen (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Seen"; not trusted
@@ -198,51 +198,22 @@ It has no app.
 
 ## approval rules > has no command that adds or widens a rule
 
-## app grants > lists each app with its trust and the remembered answers
+## app grants > lists each app with its trust
 > centralu {"action":"list_app_grants","args":{}}
-< 2 apps, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+< 2 apps:
 - "App helper" (id "helper") of the project "Alpha": trusted
-  Denied: "app:other" ("may app:other"), since <date>
 - "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust
 > centralu {"action":"list_app_grants","args":{"app":"helper"}}
-< 1 app, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+< 1 app:
 - "App helper" (id "helper") of the project "Alpha": trusted
-  Denied: "app:other" ("may app:other"), since <date>
 
-## app grants > has nothing to forget of an allow an earlier build remembered: it decides nothing and is not listed (#2633 Q4)
-> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
-<! Nothing changed: "App helper" (id "helper") of the project "Alpha" has no remembered answer for "agent:claude"; list_app_grants names them.
-
-## app grants > forgets a deny only after the person allows it on a card, which says the app can then do it without asking
-> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
-< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
-? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
-The app declares it, so it can then do it without asking.
-! notice: centralu(action="forget_app_answer") failed after the person's card: Nothing changed: The person did not approve it, so nothing was forgotten. Do not ask again unless they tell you to.
-> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
-< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
-? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
-The app declares it, so it can then do it without asking.
-! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha": the app can use that again.
-> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
-< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
-? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
-The app declares it, so it can then do it without asking.
-! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha": the app can use that again.
-
-## app grants > asks the app's own machine for its answers, to list and to forget, and names the machine in both lists
+## app grants > names the machine of an app on a linked one
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Alpha (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Alpha"; trusted
 > centralu {"action":"list_app_grants","args":{}}
-< 1 app, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+< 1 app:
 - "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": trusted
-  Denied: "agent:claude" ("may agent:claude"), since <date>
-> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
-< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
-? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop" to "may agent:claude" ("agent:claude")?
-The app declares it, so it can then do it without asking.
-! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": the app can use that again.
 
 ## set_agent_limits > asks before any change, naming the limit as it is and as it becomes, and changes it once allowed
 > centralu {"action":"set_agent_limits","args":{"levels":3}}
@@ -372,7 +343,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
-- apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, forget_app_answer, propose_mcp_server
+- apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
 - limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
 - reports: list_reports
@@ -390,8 +361,6 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 > centralu {"action":"remove_approval_rule","args":{"id":1}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
 > centralu {"action":"list_app_grants","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
-> centralu {"action":"forget_app_answer","args":{"app":"x","capability":"agent:claude"}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
 > centralu {"action":"set_agent_limits","args":{"agentDepth":3}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.

@@ -7,7 +7,7 @@ import { removeTree } from '../../../../tooling/remove-tree.js'
 import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
-import { ExternalApps, storePermissionBook } from '../apps/apps.test-helpers.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -34,7 +34,6 @@ beforeEach(() => {
     projects: () => store.projects.projectRoots(),
     dataRoot: data,
     reservedIds: ['control'],
-    permissions: storePermissionBook(store),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>

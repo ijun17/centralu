@@ -57,16 +57,9 @@ export const APPS = [
   }),
   command('apps', {
     name: 'list_app_grants',
-    about: "Lists apps with their trust and the person's remembered answers to what each asked for.",
+    about: 'Lists apps with their trust.',
     args: z.object({ app: APP.optional().describe('Only this app: its id or name.'), project: z.string().optional().describe("Only this project's apps, or where app is.") }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.trust.listAppGrants(trimmed(app), trimmed(project))),
-  }),
-  command('apps', {
-    name: 'forget_app_answer',
-    about: "Forgets an app grant, the person's answer to one thing an app asked for: an allow at once, a deny once the person agrees.",
-    asks: (a) => `to forget their answer to ${trustedJsonText(a.app)} for ${trustedJsonText(a.capability)}`,
-    args: z.object({ app: APP, project: PROJECT, capability: z.string().describe('As list_app_grants names it.') }),
-    run: ({ app, project, capability }, ctx) => flowAnswer(ctx.trust.forgetAnswer(ctx.sessionId, app, trimmed(project), capability, ctx.signal)),
   }),
   proposal('apps', {
     name: 'propose_mcp_server',

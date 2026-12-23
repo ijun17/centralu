@@ -150,12 +150,12 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.permissions', {
     rights: 'everyday',
     route: app(),
-    handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).permissions({ appId, projectId }),
+    handler: async () => [],
   }),
   declare('apps.forgetPermission', {
     rights: 'everyday',
     route: app(),
-    handler: async ({ appId, projectId, capability }, { externalApps }) => ack(requireService(externalApps, NO_EXTERNAL_APPS).forgetPermission({ appId, projectId }, capability)),
+    handler: async () => ack(undefined),
   }),
   declare('apps.usage', {
     rights: 'everyday',

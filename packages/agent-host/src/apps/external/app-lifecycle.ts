@@ -2,7 +2,7 @@ import { appKeyOf } from '@cc/protocol'
 import { AppProcess, AppStartError, type SpawnSpec } from './app-process.js'
 import { folderFingerprint } from './fingerprint.js'
 import type { AppEntry, AppTool, Blocker } from './app-entry.js'
-import type { HeldErrorBundle } from './errors.js'
+import type { NewError } from './errors.js'
 import { toolNameError } from './manifest.js'
 import type { AppRef } from './ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
@@ -14,7 +14,7 @@ export type LifecycleHost = {
   readonly timing: RuntimeTiming
   disposed(): boolean
   appsChanged(): void
-  recordError(e: AppEntry, b: Omit<HeldErrorBundle, 'text' | 'denied'> & { denied?: HeldErrorBundle['denied'] }, proc?: AppProcess | null): void
+  recordError(e: AppEntry, b: NewError, proc?: AppProcess | null): void
   blocker(e: AppEntry): Blocker | null
   spawnSpec(e: AppEntry, pipeId: number): SpawnSpec
   snapshot(e: AppEntry, stamp: string): void

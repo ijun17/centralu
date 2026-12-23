@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ASSISTANT_CHANGE, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE, storePermissionBook } from '../apps/apps.test-helpers.js'
+import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -13,7 +13,7 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'set_agent_limits'] as const
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'set_agent_limits'] as const
 
 let root: string
 let store: Store
@@ -25,7 +25,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-trust-')))
   mkdirSync(join(root, 'data'))
   store = new Store()
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'], permissions: storePermissionBook(store) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'] })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, () => {})
   mgr.apps.attachRuntime(rt)
@@ -197,7 +197,7 @@ describe('set_project_trust', () => {
       const rules = await run(orc.id, 'list_approval_rules')
       expect(rules.text).toContain('No approval rule was listed.')
       expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
-      expect((await run(orc.id, 'list_app_grants')).text).toContain('Not listed: the apps and answers kept on "Laptop", which is not connected just now.')
+      expect((await run(orc.id, 'list_app_grants')).text).toContain('Not listed: the apps on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
     })
 
@@ -364,7 +364,6 @@ describe('approval rules', () => {
 })
 
 describe('app grants', () => {
-  const answer = (decision: 'allow' | 'deny', capability = 'agent:claude') => ({ capability, text: `may ${capability}`, decision, stamp: 's', decidedAt: Date.UTC(2026, 9, 1) })
   async function inner(projectName: string, appId: string, over: Record<string, unknown> = {}): Promise<ProjectInfo> {
     const p = await project(projectName)
     manifest(join(p.path, '.centralu', 'apps', appId), appId, over)
@@ -373,62 +372,23 @@ describe('app grants', () => {
     return p
   }
 
-  it('lists each app with its trust and the remembered answers', async () => {
-    const a = await inner('Alpha', 'helper')
+  it('lists each app with its trust', async () => {
+    await inner('Alpha', 'helper')
     await project('Beta', { app: {} })
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny', 'app:other'))
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
-    expect(r.text).not.toContain('Allowed')
-    expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
     const one = await run(orc.id, 'list_app_grants', { app: 'helper' })
-    expect(one.text).toContain('1 app,')
+    expect(one.text).toContain('1 app:')
     expect(one.text).not.toContain('Beta')
   })
 
-  it('has nothing to forget of an allow an earlier build remembered: it decides nothing and is not listed (#2633 Q4)', async () => {
+  it('names the machine of an app on a linked one', async () => {
     const a = await inner('Alpha', 'helper')
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
-    const orc = await mgr.assistantSlot.assistant()
-    const none = await run(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' })
-    expect(card(orc.id)).toBeUndefined()
-    expect(none.isError).toBe(true)
-    expect(none.text).toContain('has no remembered answer for "agent:claude"')
-  })
-
-  it('forgets a deny only after the person allows it on a card, which says the app can then do it without asking', async () => {
-    const a = await inner('Alpha', 'helper')
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
-    const orc = await mgr.assistantSlot.assistant()
-    const kept = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'deny')
-    expect(kept.question).toContain('Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?')
-    expect(kept.question).toContain('The app declares it, so it can then do it without asking.')
-    expect(kept.r.isError).toBe(true)
-    expect(store.permissions.listAppPermissions(`${a.id}/helper`)).toMatchObject([{ capability: 'agent:claude', decision: 'deny' }])
-
-    const gone = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'allow')
-    expect(gone.r.text).toContain('Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha": the app can use that again')
-    expect(store.permissions.listAppPermissions(`${a.id}/helper`)).toEqual([])
-
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
-    const raced = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'allow', async () => {
-      store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
-    })
-    expect(raced.r.isError, raced.r.text).toBeFalsy()
-    expect(store.permissions.listAppPermissions(`${a.id}/helper`)).toEqual([])
-  })
-
-  it("asks the app's own machine for its answers, to list and to forget, and names the machine in both lists", async () => {
-    const a = await inner('Alpha', 'helper')
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
-    const asked: { method: string; machine?: string }[] = []
     mgr.late.window.set(async (method, params) => {
       if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status: 'connected' }]
-      if (method === 'apps.permissions' || method === 'apps.forgetPermission') asked.push({ method, machine: (params as { machine?: string }).machine })
       const r = await rpc(method, params)
       if (method === 'projects.list') return (r as ProjectInfo[]).map((x) => (x.id === a.id ? { ...x, machine: 'm1' } : x))
       if (method === 'apps.list') return (r as Record<string, unknown>[]).map((x) => (x.projectId === a.id ? { ...x, machine: 'm1' } : x))
@@ -436,15 +396,7 @@ describe('app grants', () => {
     })
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_projects')).text).toContain(`- Alpha (p_${a.id.slice(0, 8)}) on the linked machine "Laptop": `)
-    expect((await run(orc.id, 'list_app_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": ')
-    expect(asked).toEqual([{ method: 'apps.permissions', machine: 'm1' }])
-    asked.length = 0
-    const { r } = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'allow')
-    expect(r.isError).toBeFalsy()
-    expect(asked).toEqual([
-      { method: 'apps.permissions', machine: 'm1' },
-      { method: 'apps.forgetPermission', machine: 'm1' },
-    ])
+    expect((await run(orc.id, 'list_app_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": trusted')
   })
 
 })
@@ -543,11 +495,9 @@ describe('who may run them', () => {
     for (const name of COMMANDS) {
       const args = name.includes('rule')
         ? { id: ruleId }
-        : name === 'forget_app_answer'
-            ? { app: 'x', capability: 'agent:claude' }
-            : name === 'set_agent_limits'
-              ? { agentDepth: 3 }
-              : { project: target.id, trusted: true }
+        : name === 'set_agent_limits'
+          ? { agentDepth: 3 }
+          : { project: target.id, trusted: true }
       expect(await mgr.assistantSlot.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
         isError: true,
         text: expect.stringMatching(/^No tool "centralu" in Centralu/),

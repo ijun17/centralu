@@ -1,4 +1,3 @@
-import { storePermissionBook } from './app-permission-book.js'
 import { storeRunLedger } from './app-run-ledger.js'
 import { ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
@@ -16,7 +15,6 @@ export function hostApps(store: Store, mgr: Host) {
     dataRoot,
     reservedIds: ['control'],
     runs: storeRunLedger(store),
-    permissions: storePermissionBook(store),
     off: (ref) => readAppOff(store.settings, ref),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })

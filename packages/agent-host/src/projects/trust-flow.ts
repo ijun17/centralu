@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import type { LookupTexts, HostApps } from '../apps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
-import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
+import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import { refusedReason } from '../kernel/rpc-error.js'
@@ -13,8 +13,6 @@ export type AgentLimitChanges = {
 
 export type ApprovalRuleRow = RpcResult<'approvals.rules'>[number]
 export type RuleOwners = { all: Projects; sessions: Map<string, string> }
-export type AppGrants = { app: ExternalAppInfo; answers: RpcResult<'apps.permissions'> | null }
-type Answer = RpcResult<'apps.permissions'>[number]
 export type LimitValue = { key: 'agentDepth'; value: string }
 
 export type TrustTexts = LookupTexts & {
@@ -30,9 +28,7 @@ export type TrustTexts = LookupTexts & {
   rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
   noRule(id: number): string
   ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
-  grants(f: { apps: readonly AppGrants[]; more: number; all: Projects }): string
-  noAnswer(label: string, capability: string): string
-  forgot(label: string, answer: Answer): string
+  grants(f: { apps: readonly ExternalAppInfo[]; more: number; all: Projects }): string
   limitsAsAsked(limits: readonly LimitValue[]): string
   limitsChanged(limits: readonly LimitValue[]): string
 }
@@ -45,8 +41,6 @@ export type TrustMethod =
   | 'approvals.rules'
   | 'approvals.deleteRule'
   | 'sessions.list'
-  | 'apps.permissions'
-  | 'apps.forgetPermission'
   | 'prefs.get'
   | 'prefs.set'
 type Calls = WindowCalls<TrustMethod>
@@ -102,7 +96,7 @@ const GRANT_ROWS = 50
 export class TrustFlow {
   constructor(
     private readonly host: TrustFlowHost,
-    private readonly apps: () => Pick<ProjectApps, 'findApp' | 'onMachine'>,
+    private readonly apps: () => Pick<ProjectApps, 'findApp'>,
   ) {}
 
   private get texts(): TrustTexts {
@@ -212,38 +206,8 @@ export class TrustFlow {
         if ('error' in found) return { ok: false, error: found.error }
         pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
       }
-      const listed: AppGrants[] = []
-      for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await call('apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.apps().onMachine(app) }).catch(() => null) })
-      return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
+      return { ok: true, text: this.texts.grants({ apps: pool.slice(0, GRANT_ROWS), more: Math.max(0, pool.length - GRANT_ROWS), all }) }
     })
-  }
-
-  forgetAnswer(caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<FlowAnswer> {
-    return this.windowed(async (call) => {
-      const found = await this.namedApp(call, named, project)
-      if ('error' in found) return { ok: false, error: found.error }
-      const { a, all, label } = found
-      const remembered = async () =>
-        (await call('apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.apps().onMachine(a) })).find((p) => p.capability === capability.trim())
-      const answer = await remembered()
-      if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
-      if (answer.decision !== 'allow') {
-        const question = [
-          `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
-          'The app declares it, so it can then do it without asking.',
-        ].join('\n')
-        const refused = await this.ask(caller, question, signal, 'forgotten')
-        if (refused) return { ok: false, error: refused }
-      }
-      await call('apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.apps().onMachine(a) })
-      return { ok: true, text: this.texts.forgot(label, answer) }
-    })
-  }
-
-  private async namedApp(call: Calls, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
-    const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
-    const found = this.apps().findApp(apps, all, named, project, this.texts)
-    return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
   setLimits(caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<FlowAnswer> {

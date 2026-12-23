@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
-import { memoryCapabilityBook } from './capabilities.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -20,13 +19,12 @@ const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 const rowsOf = (appId: string) => ledger.rows.filter((r) => r.appId === appId)
 const brokerRows = () => ledger.rows.filter((r) => r.kind === 'broker')
 
-const make = (host: Partial<BrokerHost> = {}, permissions = memoryCapabilityBook()) => {
+const make = (host: Partial<BrokerHost> = {}) => {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
     runs: ledger,
-    permissions,
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -76,18 +74,14 @@ describe('one row per request — under the run that triggered it', () => {
     expect(brokerRows()[0]!.durationMs).toBeGreaterThanOrEqual(0)
   })
 
-  it('a denial is also a row — outside the declaration (host data), or not allowed by the person (agent)', async () => {
+  it('a refusal is also a row — what the app did not declare', async () => {
     plant('notes', { agent: true })
-    const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'deny', decidedAt: 1 } }])
-    make({}, book)
+    make()
     const undeclared = await ask('notes', 'host_data', { name: 'sessions.list' })
-    const denied = await ask('notes', 'run_agent', { task: 'x' })
     expect(brokerRows().map((r) => [r.tool, r.status, r.parentRunId])).toEqual([
       ['host_data', 'rejected', undeclared.parent],
-      ['run_agent', 'rejected', denied.parent],
     ])
     expect(brokerRows()[0]!.error).toContain(`host_data refused: "sessions.list" is not in this app's "uses.host"`)
-    expect(brokerRows()[1]!.error).toContain('run_agent refused: the person did not allow App notes to run an agent')
     expect(ledger.failures).toEqual([])
   })
 

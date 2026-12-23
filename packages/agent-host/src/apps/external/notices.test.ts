@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { memoryCapabilityBook } from './capabilities.js'
 import { BrokerDesk, type DeskApps } from './desk.js'
 import type { AppManifest } from './manifest.js'
 import { ExternalApps, resultText, type AppCaller, type AppRef } from './runtime.js'
@@ -158,7 +157,7 @@ describe("the desk's own checks on a notice (#1161 item 1)", () => {
   function desk() {
     const told: string[] = []
     const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskApps
-    const d = new BrokerDesk(apps, memoryCapabilityBook(), memoryLedger())
+    const d = new BrokerDesk(apps, memoryLedger())
     d.attach(fakeBrokerHost({ appNotice: async (_sessionId, text) => void told.push(text) }))
     const app = (uses: AppManifest['uses']) => ({ ref: ref('queue'), name: 'queue', manifest: { uses } as AppManifest })
     return { d, told, app }

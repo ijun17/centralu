@@ -9,7 +9,6 @@ import type { RpcHandler } from '../links/router.js'
 import { readAppOff } from './app-access.js'
 import { broadcastAppChanges, broadcastAppRuns } from './app-change-events.js'
 import { onExternalAppListChanged } from './app-list-events.js'
-import { storePermissionBook } from './app-permission-book.js'
 import { storeRunLedger } from './app-run-ledger.js'
 import { runtimeViewSource } from './app-view-source.js'
 import { appsBackNotice, appsBackOn, appsPeers, appsReverse, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
@@ -54,7 +53,6 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
     dataRoot: deps.dataRoot,
     reservedIds: RESERVED_APP_IDS,
     runs: storeRunLedger(store),
-    permissions: storePermissionBook(store),
     emitChanged: (ref, cause) => appChanges.emit(ref, cause),
     emitRunsChanged: (ref) => appRunChanges.emit(ref),
     off: (ref) => readAppOff(store.settings, ref),

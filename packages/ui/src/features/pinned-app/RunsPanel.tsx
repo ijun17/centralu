@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { appKeyOf } from '@cc/core'
-import { errorMessage, sameApp, type AgentUse, type AppPermission, type AppRun, type AppUsage } from '@cc/protocol/client'
+import { sameApp, type AgentUse, type AppRun, type AppUsage } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { formatClock, formatCount, formatDuration } from '../../app/format.js'
@@ -34,7 +33,6 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Permissions appId={appId} projectId={projectId} machine={machine} changed={changed} />
         <AgentUseSection appId={appId} projectId={projectId} machine={machine} runs={runs} />
         {error && (
           <p className="px-3 py-2 text-xs text-ink-muted" role="alert">
@@ -58,51 +56,6 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
         </ol>
       </div>
     </aside>
-  )
-}
-
-function Permissions({ appId, projectId, machine, changed }: { appId: string; projectId: string | null; machine?: string | null; changed: number }) {
-  const platform = usePlatform()
-  const setToast = useStore((s) => s.setToast)
-  const [again, setAgain] = useState(0)
-  const list: AppPermission[] | undefined = useLoad(
-    () => platform.apps.permissions({ appId, projectId, machine }),
-    [platform, appId, projectId, machine],
-    [changed, again],
-  ).data
-  const forget = async (p: AppPermission) => {
-    try {
-      await platform.apps.forgetPermission({ appId, projectId, capability: p.capability, machine })
-    } catch (e) {
-      setToast(`Could not forget: ${errorMessage(e)}`)
-    }
-    setAgain((n) => n + 1)
-  }
-  if (!list || list.length === 0) return null
-  return (
-    <section className="border-b border-line px-3 py-2" data-testid="runs-permissions">
-      <Badge as="p" readout>
-        Permissions
-      </Badge>
-      <ul className="mt-1 space-y-1">
-        {list.map((p) => (
-          <li key={p.capability} className="flex items-baseline gap-2 text-xs" data-testid="permission-row" data-capability={p.capability} data-decision={p.decision}>
-            <span className={`min-w-0 flex-1 break-words ${p.current ? 'text-ink-muted' : 'text-ink-faint line-through'}`} title={p.capability}>
-              {p.text}
-            </span>
-            <span className={`readout shrink-0 ${p.decision === 'deny' ? 'text-ink' : 'text-ink-faint'}`} data-testid="permission-decision">
-              {p.current ? 'denied' : 'outdated'}
-            </span>
-            <Button variant="ghost" size="xs" className="shrink-0"
-              onClick={() => void forget(p)}
-              data-testid="permission-forget"
-            >
-              Forget
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 

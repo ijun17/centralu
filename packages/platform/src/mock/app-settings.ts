@@ -1,21 +1,15 @@
 import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
-import type { AppPermission, AppUsage } from '@cc/protocol/client'
+import type { AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
 export class AppSettingsMock {
   readonly secretWrites: { appId: string; projectId: string | null; name: string; value: string | null }[] = []
-  readonly appPermissions = new Map<string, AppPermission[]>()
   readonly appUsage = new Map<string, AppUsage>()
-  readonly forgottenPermissions: { appId: string; projectId: string | null; capability: string }[] = []
   readonly apps: Pick<HostCalls['apps'], 'permissions' | 'forgetPermission' | 'usage' | 'setOff' | 'setSecret'> = {
-    permissions: async ({ appId, projectId }) => structuredClone(this.appPermissions.get(appKeyOf(projectId, appId)) ?? []),
-    forgetPermission: async ({ appId, projectId, capability }) => {
-      const key = appKeyOf(projectId, appId)
-      this.appPermissions.set(key, (this.appPermissions.get(key) ?? []).filter((p) => p.capability !== capability))
-      this.forgottenPermissions.push({ appId, projectId, capability })
-    },
+    permissions: async () => [],
+    forgetPermission: async () => {},
     usage: async ({ appId, projectId }) => structuredClone(
         this.appUsage.get(appKeyOf(projectId, appId)) ?? {
           day: { runs: 0, durationMs: 0, tokens: null },

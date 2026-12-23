@@ -2,15 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { NOTICE_TOOL, type BrokerCall, type BrokerToolName } from './broker.js'
-import {
-  HOST_CAPABILITIES,
-  capabilityKey,
-  hostCapabilityText,
-  isHostCapability,
-  type Capability,
-  type CapabilityBook,
-  type HostCapability,
-} from './capabilities.js'
+import { HOST_CAPABILITIES, isHostCapability, type HostCapability } from './capabilities.js'
 import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
@@ -43,7 +35,6 @@ export type DeskApps = {
   redactor(ref: AppRef): (text: string) => string
   chain(runId: string): { ref: AppRef; tool: string }[]
   agentCallers(ref: AppRef): AgentCaller[]
-  denied(runId: string, denial: CapabilityDenial): void
   noticeSession(ref: AppRef, address: string): string | null
   call(
     ref: AppRef,
@@ -54,9 +45,7 @@ export type DeskApps = {
   ): Promise<{ status: string; result: CallToolResult | null; error: string | null }>
 }
 
-export type CapabilityDenial = { app: AppRef; name: string; capability: string; text: string }
-
-export type CapabilityOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: AppRef }
+export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: AppRef }
 
 export type BrokerHost = {
   defaultAgentTool(projectId: string | null): string | null
@@ -94,12 +83,6 @@ const RunAgentArgs = z.object({
   choices: z.array(z.string()).optional(),
   tool: z.string().optional(),
 })
-
-export type CapabilityDecisionListed = { capability: string; text: string; decision: 'allow' | 'deny'; decidedAt: number; current: boolean }
-
-function deniedText(tool: BrokerToolName, appName: string, text: string): string {
-  return `${tool} refused: the person did not allow ${appName} to ${text}. They can change this in the app's Runs panel (Permissions → Forget).`
-}
 
 const NOT_DECLARED = 'this app did not declare "uses": { "agent": … } in centralu.app.json — an app may run an agent only if its manifest says so'
 
@@ -152,7 +135,6 @@ export class BrokerDesk {
   private host: BrokerHost | null = null
   constructor(
     private apps: DeskApps,
-    private book: CapabilityBook,
     private ledger: RunLedger | null = null,
   ) {}
 
@@ -165,7 +147,7 @@ export class BrokerDesk {
     if (tool !== 'call_app') row.open()
     try {
       const a =
-        tool === 'run_agent' ? await this.runAgent(app, args, call, row) : tool === 'call_app' ? await this.callApp(app, args, call) : await this.hostData(app, args, call)
+        tool === 'run_agent' ? await this.runAgent(app, args, call, row) : tool === 'call_app' ? await this.callApp(app, args, call) : await this.hostData(app, args)
       if (a.status !== 'delegated') row.close(a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
       return a.result
     } catch (e) {
@@ -212,7 +194,7 @@ export class BrokerDesk {
     return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` }
   }
 
-  private async hostData(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall): Promise<Answer> {
+  private async hostData(app: DeskApp, raw: Record<string, unknown>): Promise<Answer> {
     const parsed = HostDataArgs.safeParse(raw)
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { name } = parsed.data
@@ -225,8 +207,6 @@ export class BrokerDesk {
     }
     const host = this.host
     if (!host) return refuse('host_data is unavailable: this Centralu has no host data to give')
-    const denied = this.permit('host_data', app, { kind: 'host', name }, hostCapabilityText(name, app.ref.projectId === null ? 'user' : 'project'), call)
-    if (denied) return denied
     const data = await host.hostData(name, app.ref)
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }
   }
@@ -242,9 +222,6 @@ export class BrokerDesk {
     if (!host) return refuse('run_agent is unavailable: this Centralu has no agent sessions to lend')
     const picked = pickAgentTool(declared, requested, host.defaultAgentTool(app.ref.projectId))
     if ('error' in picked) return refuse(`run_agent refused: ${picked.error}`)
-
-    const denied = this.permit('run_agent', app, { kind: 'agent', tool: picked.tool }, `run an agent (${host.agentLabel(picked.tool)}) in a new session`, call)
-    if (denied) return denied
 
     const r = await host.startAgent({ app: app.ref, appName: app.name, tool: picked.tool, task, ...(choices?.length ? { choices } : {}), callers: this.apps.agentCallers(app.ref) })
     row.agent = { request: task }
@@ -286,32 +263,9 @@ export class BrokerDesk {
           `Centralu stops a chain at ${CHAIN_DEPTH_MAX} so apps cannot call each other without end`,
       )
     }
-    const where = target.projectId === null && app.ref.projectId !== null ? ' from your user folder' : ''
-    const denied = this.permit('call_app', app, { kind: 'app', target }, `call the app "${this.apps.name(target)}"${where}`, call)
-    if (denied) return denied
     const o = await this.apps.call(target, tool, args ?? {}, { kind: 'app', parentRunId: call.parentRunId }, { signal: call.signal })
     if (o.result) return { status: 'delegated', result: o.status === 'ok' ? o.result : { ...o.result, isError: true } }
     const how = o.status === 'cancelled' ? 'was cancelled' : o.status === 'rejected' ? 'was refused' : 'failed'
     return { status: 'delegated', result: { content: [{ type: 'text', text: `call_app: ${id}.${tool} ${how} — ${o.error ?? 'no reason was given'}` }], isError: true } }
-  }
-
-  private permit(tool: BrokerToolName, app: DeskApp, capability: Capability, text: string, call: BrokerCall): Answer | null {
-    const key = capabilityKey(capability)
-    const known = this.book.get(app.ref, key)
-    if (!known || known.decision === 'allow') return null
-    this.apps.denied(call.parentRunId, { app: app.ref, name: app.name, capability: key, text })
-    return refuse(deniedText(tool, app.name, text))
-  }
-
-  permissions(ref: AppRef): (CapabilityDecisionListed)[] {
-    return this.book
-      .list(ref)
-      .filter((d) => d.decision === 'deny')
-      .sort((a, b) => b.decidedAt - a.decidedAt)
-      .map((d) => ({ capability: d.capability, text: d.text, decision: d.decision, decidedAt: d.decidedAt, current: true }))
-  }
-
-  forgetPermission(ref: AppRef, capability: string): void {
-    this.book.forget(ref, capability)
   }
 }

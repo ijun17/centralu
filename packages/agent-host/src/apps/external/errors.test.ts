@@ -2,10 +2,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppRef } from './runtime.js'
-import { memoryCapabilityBook, type CapabilityBook } from './capabilities.js'
 import { appTemplateDir } from './discovery.js'
 import { scaffoldApp } from './app-template.test-helpers.js'
-import { fakeBrokerHost, until } from './test-helpers.js'
+import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
@@ -32,12 +31,11 @@ afterEach(async () => {
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
-function make(permissions?: CapabilityBook) {
+function make() {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
-    ...(permissions ? { permissions } : {}),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, maxFailures: 5, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -191,44 +189,6 @@ describe('the list\'s lastErrorAt', () => {
     await until(() => heard, (n) => n > 0)
     expect(info().lastErrorAt).toBe(rt.errors(ref('reader')).latest!.at)
     expect(changed).toEqual([])
-  })
-})
-
-describe('a call stopped by a denied capability is not an app bug', () => {
-  it('carries the decision whether it was a remembered denial or the failure of an app that called the denied one — a real bug still comes through as itself', async () => {
-    const summarize = `centralu.tool(server, 'summarize', { description: 'Sum up', inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => ({
-    content: [{ type: 'text', text: String(await centralu.agent('sum up')) }],
-  }))`
-    app('notes', tools(summarize), (m) => (m.uses = { agent: true }))
-    app(
-      'board',
-      tools(`centralu.tool(server, 'digest', { description: 'Digest', inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => ({
-    content: [{ type: 'text', text: String(await centralu.callApp('notes', 'summarize')) }],
-  }))
-  centralu.tool(server, 'save', { description: 'Save', inputSchema: z.object({}), annotations: { readOnlyHint: false } }, async () => {
-    throw new Error('disk full')
-  })`),
-      (m) => (m.uses = { apps: ['notes'] }),
-    )
-    const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', decidedAt: 1 } }])
-    const r = make(book)
-    r.attachBrokerHost(fakeBrokerHost())
-    const denied = { appId: 'notes', projectId: 'p1', name: 'App notes', capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session' }
-
-    const first = await r.call(ref('notes'), 'summarize', {}, SESSION)
-    expect(first.status).toBe('error')
-    expect(r.errors(ref('notes')).latest).toMatchObject({ kind: 'tool', tool: 'summarize', runId: first.runId, denied })
-
-    const again = await r.call(ref('notes'), 'summarize', {}, SESSION)
-    expect(r.errors(ref('notes')).latest).toMatchObject({ runId: again.runId, denied })
-
-    const nested = await r.call(ref('board'), 'digest', {}, SESSION)
-    expect(nested.status).toBe('error')
-    expect(r.errors(ref('board')).latest).toMatchObject({ tool: 'digest', runId: nested.runId, denied })
-
-    const bug = await r.call(ref('board'), 'save', {}, SESSION)
-    expect(bug.status).toBe('error')
-    expect(r.errors(ref('board')).latest).toMatchObject({ tool: 'save', runId: bug.runId, denied: null })
   })
 })
 

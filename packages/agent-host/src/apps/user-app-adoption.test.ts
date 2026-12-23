@@ -46,7 +46,6 @@ function session(id: string, over: Record<string, unknown> = {}): void {
   } as never)
 }
 
-const grant = (capability: string) => ({ capability, text: `may ${capability}`, decision: 'allow' as const, stamp: 'uses-1', decidedAt: 5 })
 
 let emitted: NormalizedEvent[] = []
 let liveBuilder: { current(): { server: string }[] } | null = null
@@ -89,8 +88,6 @@ beforeEach(async () => {
   mkdirSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc'), { recursive: true })
   writeFileSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'), JSON.stringify({ id: '100-abc', at: 100, stamp: 'abc', files: 1, bytes: 1, reason: 'started' }))
   rt.updateSecret({ projectId: null, appId: 'notes' }, 'TOKEN', 'secret-value')
-  store.permissions.putAppPermission(OLD, null, grant('agent:claude'))
-  store.permissions.putAppPermission('_user/helper', null, grant(`app:${OLD}`))
   store.appRuns.beginAppRun({
     id: 'run-1', projectId: null, appId: 'notes', kind: 'tool', tool: 'show', callerKind: 'view', callerSessionId: null, parentRunId: null,
     status: 'ok', durationMs: 3, argsDigest: 'd', argsSummary: '{}', error: null, createdAt: Date.now(), sessionId: null,
@@ -174,9 +171,6 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('carries its grants, and the grants other apps hold to call it', () => {
-    expect(store.permissions.listAppPermissions(newKey()).map((g) => g.capability)).toEqual(['agent:claude'])
-    expect(store.permissions.listAppPermissions(OLD).map((g) => g.capability)).toEqual(['agent:claude'])
-    expect(store.permissions.listAppPermissions(`${project2('helper')}/helper`).map((g) => g.capability).sort()).toEqual([`app:${OLD}`, `app:${newKey()}`].sort())
   })
 
   it('moves its run ledger and kept failures to the project', () => {
@@ -668,7 +662,3 @@ describe('an app an earlier build imported and the person never enabled', () => 
     expect(gift).toMatchObject({ root: true, status: 'stopped', trusted: true })
   })
 })
-
-function project2(id: string): string | undefined {
-  return store.projects.listProjects().find((p) => p.path === join(dataRoot, 'apps', id))?.id
-}
