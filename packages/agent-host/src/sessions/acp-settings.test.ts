@@ -15,8 +15,8 @@ class Acp extends AcpAdapter {
 }
 
 const MODELS = ['old', 'new', 'newer']
-const EFFORTS = ['default', 'low', 'high']
-const STANDARD = { model: 'old', effort: 'default' }
+const EFFORTS = ['low', 'high']
+const STANDARD = { model: 'old', effort: 'low' }
 const select = (id: string, category: string, currentValue: string, values: string[]) => ({ id, name: id, category, type: 'select', currentValue, options: values.map((value) => ({ value, name: value })) })
 
 describe('a setting changed on a running session of an ACP tool', () => {
@@ -38,7 +38,11 @@ describe('a setting changed on a running session of an ACP tool', () => {
     }
     if (method === 'session/set_config_option') {
       const answer = setModel(method, params, peer)
-      if (answer && 'result' in answer) conversation[params.configId as 'model' | 'effort'] = String(params.value)
+      const value = String(params.value)
+      if (answer && 'result' in answer) {
+        if (params.configId === 'effort') conversation.effort = value
+        else if (value !== conversation.model) conversation = { model: value, effort: 'low' }
+      }
       return answer
     }
     if (method === 'session/prompt') return { hold: true }
@@ -116,7 +120,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     await eventually(() => peers.length === 2 && session().live && session().state === 'idle')
     await host.launches.refreshToolDefinitions()
     expect(launched).toEqual(['auto', 'ask'])
-    expect(modelsSet(peers[1]!)).toEqual(['new'])
+    expect(modelsSet(peers[1]!).at(-1)).toBe('new')
     expect(session()).toMatchObject({ model: 'new', permissionPreset: 'ask', live: true })
   })
 
@@ -158,12 +162,14 @@ describe('a setting changed on a running session of an ACP tool', () => {
   it('the effort a model pick clears goes with the pick, live; clearing the effort of the same model restarts (#2998)', async () => {
     await change({ model: 'new', effort: 'high' })
     expect((await change({ model: 'newer', effort: null })).applied).toBe('saved')
+    await eventually(() => conversation.model === 'newer')
+    expect(conversation.effort).toBe('low')
     await change({ effort: 'high' })
-    await eventually(() => conversation.model === 'newer' && conversation.effort === 'high')
+    await eventually(() => conversation.effort === 'high')
     expect(peers).toHaveLength(1)
     expect((await change({ model: 'newer', effort: null })).applied).toBe('restarted')
     expect(peers).toHaveLength(2)
-    expect(conversation).toEqual({ model: 'newer', effort: 'default' })
+    expect(conversation).toEqual({ model: 'newer', effort: 'low' })
   })
 
   it('an imported conversation opens with the settings it has, and goes to the default once the person picks it', async () => {
@@ -193,7 +199,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     await peers[0]!.next((m) => m.method === 'session/set_config_option' && (m.params as { value: string }).value === 'new')
     setModel = () => ({ result: {} })
     expect((await change({ permissionPreset: 'ask' })).applied).toBe('restarted')
-    expect(modelsSet(peers[1]!)).toEqual(['new'])
+    expect(modelsSet(peers[1]!).at(-1)).toBe('new')
     expect(session().model).toBe('new')
   })
 

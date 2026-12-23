@@ -17,7 +17,7 @@ export const currentModelOf = (options: readonly ConfigOption[]): string | null 
 
 export const currentEffortOf = (options: readonly ConfigOption[]): string | null => currentOf(effortOptionOf(options))
 
-export function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
+function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
   if (!Array.isArray(options)) return []
   const out: { value: string; name?: string }[] = []
   const add = (raw: unknown) => {
@@ -74,29 +74,31 @@ export function offeredModels(
 ): { onConfigOptions: (options: readonly ConfigOption[], ofNewSession?: boolean) => Promise<void>; newSession: () => Promise<NewSessionSettings | null>; list: () => Promise<ModelOption[]> } {
   let latest: { models: KeptModel[]; version: Promise<string | null> } | null = null
   let onDisk: string | null | undefined
+  let keeping: Promise<void> = Promise.resolve()
   const known = async (): Promise<KeptModel[]> => {
     const saved = latest ? null : await readSaved(file)
     return latest?.models ?? saved?.models ?? []
   }
+  const keep = async (options: readonly ConfigOption[], ofNewSession: boolean): Promise<void> => {
+    const models = keptModels(options, ofNewSession, await known())
+    if (models.length === 0) return
+    const offered = { models, version: version() }
+    latest = offered
+    await offered.version
+      .then(async (v) => {
+        if (!v) return
+        const text = `${JSON.stringify({ version: v, models })}\n`
+        const { files, paths } = realOs()
+        onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
+        if (text === onDisk) return
+        await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
+        await writeFileWholeAsync(files, file, text)
+        onDisk = text
+      })
+      .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
+  }
   return {
-    async onConfigOptions(options, ofNewSession = false) {
-      const models = keptModels(options, ofNewSession, await known())
-      if (models.length === 0) return
-      const offered = { models, version: version() }
-      latest = offered
-      await offered.version
-        .then(async (v) => {
-          if (!v) return
-          const text = `${JSON.stringify({ version: v, models })}\n`
-          const { files, paths } = realOs()
-          onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
-          if (text === onDisk) return
-          await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
-          await writeFileWholeAsync(files, file, text)
-          onDisk = text
-        })
-        .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
-    },
+    onConfigOptions: (options, ofNewSession = false) => (keeping = keeping.then(() => keep(options, ofNewSession))),
     async newSession() {
       return newSessionOf(await known())
     },

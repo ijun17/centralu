@@ -123,6 +123,21 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('effort-again')) {
+      it('effort-again: the effort of the running model goes back to what the agent gave that model first', async () => {
+        const efforts = loadRecording(join(RECORDINGS, dir, 'effort-again.jsonl')).frames.flatMap((f) => {
+          const options = (f.dir === 'in' ? (f.msg?.result as { configOptions?: { id: string; currentValue: string }[] } | undefined)?.configOptions : undefined) ?? []
+          return options.flatMap((o) => (o.id === 'effort' ? [o.currentValue] : []))
+        })
+        const [first, pick, sameModel, again] = efforts
+        expect([pick, sameModel, again]).toEqual(['high', 'high', first])
+        const { sent, problems, left } = await replay(dir, 'effort-again')
+        expect({ problems, left }).toEqual({ problems: [], left: 0 })
+        const models = sent.flatMap((m) => (m.method === 'session/set_config_option' && (m.params as { configId: string }).configId === 'model' ? [(m.params as { value: string }).value] : []))
+        expect(models).toEqual([models[0], models[0], expect.not.stringMatching(models[0]!), models[0]])
+      })
+    }
+
     if (names.includes('repo-rules-trusted') && names.includes('repo-rules-untrusted')) {
       it("repo-rules: the project's AGENTS.md is followed in a trusted project and not in another", async () => {
         const said = async (name: string) => of((await replay(dir, name)).events, 'message_delta').map((e) => e.text).join('')

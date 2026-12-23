@@ -279,6 +279,28 @@ describe('offeredModels', () => {
     expect(await k.at().newSession()).toEqual({ model: 'opencode/beam-free', effort: null })
   })
 
+  it('keeps the later of two new sessions, also when the file is still being read for the earlier one', async () => {
+    const k = kept()
+    const offered = k.at()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const absent = () => Object.assign(new Error('ENOENT: simulated'), { code: 'ENOENT' })
+    const read = vi
+      .spyOn(files.promises, 'readFile')
+      .mockImplementationOnce(() => gate.then(() => Promise.reject(absent())))
+      .mockRejectedValueOnce(absent())
+    try {
+      const earlier = offered.onConfigOptions(OPENCODE_OPTIONS, true)
+      const later = offered.onConfigOptions(picked('opencode/beam-free'), true)
+      await new Promise((r) => setImmediate(r))
+      release()
+      await Promise.all([earlier, later])
+      expect(await offered.newSession()).toMatchObject({ model: 'opencode/beam-free' })
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('reads the list an older Centralu kept, with no default known', async () => {
     const k = kept()
     files.mkdirSync(dirname(k.file), { recursive: true })

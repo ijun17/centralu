@@ -16,7 +16,7 @@ import { UnmappedTypes } from '../unmapped.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { currentEffortOf, currentModelOf, effortOptionOf, selectValues } from './models.js'
+import { currentEffortOf, currentModelOf, effortOptionOf, type NewSessionSettings } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import { readToolCall, type AcpToolShape, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
@@ -106,8 +106,6 @@ type Turn = {
 }
 
 type ToolSettings = { model: string | null; effort: string | null }
-
-const DEFAULT_EFFORT = 'default'
 
 const TREE_NOTE_MS = 2_000
 
@@ -214,7 +212,6 @@ class AcpWire implements ToolWire {
   private opened = false
   private openedSettings: ToolSettings | null = null
   private readonly current: ToolSettings = { model: null, effort: null }
-  private offered: readonly ConfigOption[] = []
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
   private settingsPending = 0
@@ -272,7 +269,6 @@ class AcpWire implements ToolWire {
   }
 
   private handleConfigOptions(options: readonly ConfigOption[], ofNewSession = false): void {
-    this.offered = options
     this.updateEffortId(options)
     if (this.deps.shape?.supportsModelOption) {
       this.current.model = currentModelOf(options) ?? this.current.model
@@ -293,7 +289,6 @@ class AcpWire implements ToolWire {
         value,
       }, 20_000)
       const options = OpenedSession.safeParse(answer).data?.configOptions
-      if (options) this.offered = options
       if (options && key === 'model') this.current.effort = currentEffortOf(options)
       this.current[key] = value
       this.openedSettings = { ...this.current }
@@ -315,10 +310,12 @@ class AcpWire implements ToolWire {
     this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
+        const keepsModel = settings.model === this.current.model
         for (const key of ['model', 'effort'] as const) {
           const value = settings[key]
           if (value) this.refusedSincePutBack[key] = !(await this.setConfigOption(key, value))
         }
+        if (keepsModel && settings.effort === null) await this.resetEffort(await this.deps.shape?.newSession?.())
         if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
           this.refusedSincePutBack = { model: false, effort: false }
           this.putBackSettings()
@@ -333,17 +330,24 @@ class AcpWire implements ToolWire {
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.current.model, effort: this.current.effort, verbosity: null, by: 'tool' })
   }
 
+  private async resetEffort(start: NewSessionSettings | null | undefined): Promise<void> {
+    const { model, effort } = this.current
+    if (!start || !model || !effort) return
+    if (model !== start.model) {
+      if (await this.setConfigOption('model', start.model)) this.refusedSincePutBack.model = !(await this.setConfigOption('model', model))
+    } else if (start.effort && start.effort !== effort) await this.setConfigOption('effort', start.effort)
+  }
+
   private async applySettings(orDefault: boolean): Promise<void> {
-    const start = (orDefault && (await this.deps.shape?.newSession?.())) || null
-    const model = this.opts.model || start?.model
-    if (model && (this.opts.model || model !== this.current.model)) await this.setConfigOption('model', model)
-    const namesDefault = orDefault && selectValues(effortOptionOf(this.offered)?.options).some((o) => o.value === DEFAULT_EFFORT)
-    const standard = namesDefault ? DEFAULT_EFFORT : start?.model === this.current.model ? start.effort : null
-    const effort = this.opts.effort || standard
-    if (effort && (this.opts.effort || effort !== currentEffortOf(this.offered))) await this.setConfigOption('effort', effort)
-    if (!this.openedSettings) return
-    if (!this.opts.model && this.current.model === start?.model) this.openedSettings.model = null
-    if (!this.opts.effort && this.current.effort === standard) this.openedSettings.effort = null
+    const start = orDefault && this.current.model ? await this.deps.shape?.newSession?.() : null
+    const { model, effort } = this.opts
+    const first = model || (start?.model === this.current.model ? null : start?.model)
+    if (first) await this.setConfigOption('model', first)
+    if (effort) await this.setConfigOption('effort', effort)
+    else await this.resetEffort(start)
+    if (!this.openedSettings || !start) return
+    if (!effort) this.openedSettings.effort = null
+    if (this.refusedSincePutBack.model || (!model && this.current.model === start.model)) this.openedSettings.model = model ?? null
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
@@ -408,7 +412,7 @@ class AcpWire implements ToolWire {
         this.costTotal = 0
         this.opts.runningCost?.keep(0)
       }
-      if (this.deps.shape?.supportsModelOption) await this.applySettings(!!resume && !this.opts.openedElsewhere && this.offered.length > 0)
+      if (this.deps.shape?.supportsModelOption) await this.applySettings(!!resume && !this.opts.openedElsewhere)
       this.opened = true
       return { externalId: this.conversation }
     } catch (err) {

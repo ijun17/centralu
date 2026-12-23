@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
@@ -772,44 +772,115 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  describe('a reopened conversation the agent brings back on an earlier pick', () => {
+  describe('the default of an agent that brings a conversation back on an earlier pick', () => {
     const option = (id: string, category: string, currentValue: string, values: string[]) => ({ id, category, type: 'select', currentValue, options: values.map((value) => ({ value })) })
-    const agent = (efforts: string[], remembers = { model: 'picked', effort: 'high' }): PeerScript => {
-      const now = { ...remembers }
-      const reported = () => [option('model', 'model', now.model, ['standard', 'picked']), option('effort', 'thought_level', now.effort, efforts)]
+    const STANDARD = { model: 'standard', effort: 'low' }
+    const PICKED = { model: 'picked', effort: 'high' }
+    const agent = (now: { model: string; effort: string }, keepsEffort = false): PeerScript => {
+      const reported = () => [option('model', 'model', now.model, ['standard', 'picked']), option('effort', 'thought_level', now.effort, ['low', 'high'])]
       return (method, params, peer) => {
+        if (method === 'session/new') Object.assign(now, STANDARD)
         if (method === 'session/load' || method === 'session/new') return { result: { sessionId: SID, configOptions: reported() } }
         if (method !== 'session/set_config_option') return base(method, params, peer)
-        now[params.configId as 'model' | 'effort'] = String(params.value)
+        const value = String(params.value)
+        if (value === 'gone') return { error: { code: -32602, message: 'no such model' } }
+        if (params.configId === 'effort') now.effort = value
+        else if (value !== now.model) Object.assign(now, { model: value, effort: keepsEffort ? now.effort : 'low' })
         return { result: { configOptions: reported() } }
       }
     }
-    const NAMED = ['default', 'low', 'high']
-    const UNNAMED = ['low', 'high']
-    const STANDARD = { model: 'standard', effort: 'low' }
-    const reopen = async (script: PeerScript, start: { model: string; effort: string | null } | null, opts: Partial<CreateSessionOpts> = {}) => {
-      const w = world(script, { resumeExternalId: SID, ...opts }, { ...profile, shape: { supportsModelOption: true, newSession: async () => start } })
+    const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
+    const known = (start: typeof STANDARD | null): AcpProfile => ({ ...profile, shape: { supportsModelOption: true, newSession: async () => start } })
+    const reopen = async (from: typeof STANDARD, { start = STANDARD, keepsEffort = false, ...opts }: { start?: typeof STANDARD | null; keepsEffort?: boolean } & Partial<CreateSessionOpts> = {}) => {
+      const now = { ...from }
+      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...opts }, known(start))
       const s = await w.start()
       const opened = s.takeOpenedSettings?.()
       await s.dispose()
-      return { sent: sentTo(w.peers[0]!), opened }
+      return { sent: sentTo(w.peers[0]!), opened, now }
     }
-    const sentTo = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' ? [(m.params as { value: string }).value] : []))
+    const ON_DEFAULT = { opened: { model: null, effort: null }, now: STANDARD }
+    const UNTOUCHED = { sent: [], opened: PICKED, now: PICKED }
 
-    const PUT_BACK = { sent: ['standard', 'low'], opened: { model: null, effort: null } }
-    const UNTOUCHED = { sent: [], opened: { model: 'picked', effort: 'high' } }
-
-    it('on the default gets the model and effort of a new session, unless none is known, it was opened outside Centralu, or it is there already', async () => {
-      expect(await reopen(agent(UNNAMED), STANDARD)).toEqual(PUT_BACK)
-      expect(await reopen(agent(UNNAMED), null)).toEqual(UNTOUCHED)
-      expect(await reopen(agent(UNNAMED), STANDARD, { openedElsewhere: true })).toEqual(UNTOUCHED)
-      expect(await reopen(agent(UNNAMED, STANDARD), STANDARD)).toEqual({ ...PUT_BACK, sent: [] })
+    it('is what a new session opened with, unless none is known, it was opened outside Centralu, or the agent reports no model', async () => {
+      expect(await reopen(PICKED)).toEqual({ ...ON_DEFAULT, sent: ['standard'] })
+      expect(await reopen(PICKED, { keepsEffort: true })).toEqual({ ...ON_DEFAULT, sent: ['standard', 'low'] })
+      expect(await reopen({ ...STANDARD, effort: 'high' })).toEqual({ ...ON_DEFAULT, sent: ['low'] })
+      expect(await reopen(STANDARD)).toEqual({ ...ON_DEFAULT, sent: [] })
+      expect(await reopen(PICKED, { start: null })).toEqual(UNTOUCHED)
+      expect(await reopen(PICKED, { openedElsewhere: true })).toEqual(UNTOUCHED)
+      const silent = world(base, { resumeExternalId: SID }, known(STANDARD))
+      await (await silent.start()).dispose()
+      expect(sentTo(silent.peers[0]!)).toEqual([])
     })
 
-    it('gets the effort the agent calls default, also with a model of its own, whose effort stays where no name says default', async () => {
-      expect(await reopen(agent(NAMED), STANDARD)).toEqual({ ...PUT_BACK, sent: ['standard', 'default'] })
-      expect(await reopen(agent(NAMED), STANDARD, { model: 'picked' })).toEqual({ sent: ['picked', 'default'], opened: { model: 'picked', effort: null } })
-      expect(await reopen(agent(UNNAMED), STANDARD, { model: 'picked' })).toEqual({ ...UNTOUCHED, sent: ['picked'] })
+    it('for the effort of a picked model is the one the agent gives that model when it moves to it', async () => {
+      expect(await reopen(PICKED, { model: 'picked' })).toEqual({ sent: ['picked', 'standard', 'picked'], opened: { model: 'picked', effort: null }, now: { model: 'picked', effort: 'low' } })
+      expect(await reopen(PICKED, { model: 'picked', start: null })).toEqual({ ...UNTOUCHED, sent: ['picked'] })
+      expect((await reopen(STANDARD, { model: 'gone' })).opened).toEqual({ model: 'standard', effort: null })
+    })
+
+    it('does not cost the picked model when the agent refuses to move back to it: reopened, the pick stays for the next start; live, the record gets the model that runs', async () => {
+      const now = { ...PICKED }
+      const accepts = agent(now)
+      let left = false
+      const refusesBack: PeerScript = (method, params, peer) => {
+        if (left && params.value === 'picked') return { error: { code: -32602, message: 'no such model' } }
+        left ||= params.value === 'standard'
+        return accepts(method, params, peer)
+      }
+      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked' }, known(STANDARD))
+      const s = await w.start()
+      expect(now.model).toBe('standard')
+      expect(s.takeOpenedSettings?.()).toEqual({ model: 'picked', effort: null })
+      await s.dispose()
+
+      Object.assign(now, PICKED)
+      left = false
+      const live = world(refusesBack, { resumeExternalId: SID, openedElsewhere: true }, known(STANDARD))
+      const running = await live.start()
+      running.updateSettings!({ model: 'picked', effort: null })
+      expect(await live.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'standard', by: 'tool' })
+      await running.dispose()
+    })
+
+    it('for the effort is back live when the model picked is the one that runs, and a move to another model asks nothing more', async () => {
+      const now = { ...STANDARD }
+      const w = world(agent(now), { effort: 'high' }, known(STANDARD))
+      const s = await w.start()
+      s.updateSettings!({ model: 'standard', effort: null })
+      s.updateSettings!({ model: 'picked', effort: null })
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      expect(sentTo(w.peers[0]!)).toEqual(['high', 'standard', 'low', 'picked'])
+      await s.dispose()
+    })
+
+    it.each([
+      ['opencode', () => openCodeProfile({ version: async () => '1' })],
+      ['grok', () => grokProfile({ version: async () => '1' })],
+      [
+        'antigravity',
+        () => {
+          const agy = antigravityProfile({ dataDir: tempRoot('cc-agy-default-') })
+          mkdirSync(agy.home.root, { recursive: true })
+          return agy
+        },
+      ],
+    ] as const)('is remembered by the %s profile from its new sessions alone', async (_tool, real) => {
+      const { shape } = real()
+      const now = { ...PICKED }
+      const at = async (opts: Partial<CreateSessionOpts>) => {
+        const s = await world(agent(now), opts, { ...profile, ...(shape ? { shape } : {}) }).start()
+        await s.dispose()
+      }
+      await at({ resumeExternalId: SID })
+      expect(now).toEqual(PICKED)
+      await at({})
+      await at({ resumeExternalId: SID, model: 'picked', effort: 'high' })
+      expect(now).toEqual(PICKED)
+      await at({ resumeExternalId: SID })
+      expect(now).toEqual(STANDARD)
     })
   })
 
