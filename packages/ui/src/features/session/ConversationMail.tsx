@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { closingAttachmentPaths, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
@@ -47,7 +48,9 @@ function WholeMail({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
   const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
   const toPerson = m.to.kind === 'person'
   const waits = useStore((s) => toPerson && !!s.mail?.waiting.some((w) => w.id === m.id))
-  const answerable = useStore((s) => waits || !m.needsReply || !!s.mail?.feed.some((f) => f.id === m.id))
+  const [waited, setWaited] = useState(waits)
+  if (waits && !waited) setWaited(true)
+  const answerable = useStore((s) => waited || !m.needsReply || !!s.mail?.feed.some((f) => f.id === m.id))
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
       <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>

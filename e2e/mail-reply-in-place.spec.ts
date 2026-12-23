@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { nextFrames } from './fixtures/control.js'
 import { answerTo, bubble, mailLine, party, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=='
@@ -17,6 +18,21 @@ const give = (page: Page, mailId: string, how: 'paste' | 'drop') =>
 
 const stream = (page: Page) => page.getByTestId('chat-stream')
 const fromBottom = (page: Page) => stream(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+
+async function inboxWithout(page: Page, mailId: string, lists: ('waiting' | 'feed')[]): Promise<void> {
+  await page.evaluate(
+    async ([id, names]) => {
+      const mail = (window as any).__mock.mail
+      const inbox = mail.inbox.bind(mail)
+      mail.inbox = async (...q: any[]) => {
+        const all = await inbox(...q)
+        return { ...all, ...Object.fromEntries(names.map((n) => [n, all[n].filter((m: any) => m.id !== id)])) }
+      }
+      await (window as any).__store.getState().loadMail()
+    },
+    [mailId, lists] as const,
+  )
+}
 
 async function asked(page: Page, spec: Record<string, unknown> = {}): Promise<{ other: string; sid: string; ask: string }> {
   const { other, sid } = await twoSessions(page)
@@ -125,15 +141,53 @@ test('A reply that failed keeps the box and its words (#3013)', async ({ page })
   await expect(bubble(page, ask).getByTestId('mail-reply')).toHaveValue('main')
 })
 
-test('Words being typed in the reply box stay under the caret when the mail is answered from another window (#3013)', async ({ page }) => {
+test('A reply that fails after another window answered opens again with its words (#3013)', async ({ page }) => {
   const { ask } = await asked(page)
-  const box = bubble(page, ask).getByTestId('mail-reply')
-  await box.pressSequentially('And also')
-  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'main' }), ask)
-  await expect(bubble(page, ask).getByRole('button', { name: 'Reply', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await box.pressSequentially(' this')
-  await expect(box).toHaveValue('And also this')
-  await expect(box).toBeFocused()
+  await page.evaluate((id) => {
+    const mail = (window as any).__mock.mail
+    const answer = mail.answer.bind(mail)
+    mail.answer = async () => {
+      mail.answer = answer
+      await answer({ id, text: 'main' })
+      await new Promise((later) => ((window as any).__fail = later))
+      throw new Error('The link dropped')
+    }
+  }, ask)
+  await bubble(page, ask).getByTestId('mail-reply').fill('release')
+  await bubble(page, ask).getByTestId('mail-reply').press('Enter')
+  await expect(bubble(page, ask).getByTestId('mail-line-box')).toHaveCount(0)
+  await page.evaluate(() => (window as any).__fail())
+  await expect(bubble(page, ask).getByTestId('mail-reply')).toHaveValue('release')
+})
+
+for (const where of ['in', 'older than'] as const) {
+  test(`Words being typed under a mail ${where} the loaded Inbox stay under the caret when another window answers it (#3013)`, async ({ page }) => {
+    const { ask } = await asked(page)
+    if (where === 'older than') await inboxWithout(page, ask, ['feed'])
+    const box = bubble(page, ask).getByTestId('mail-reply')
+    await box.pressSequentially('And also')
+    await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'main' }), ask)
+    await expect(bubble(page, ask).getByRole('button', { name: 'Reply', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.type(' this')
+    await expect(box).toHaveValue('And also this')
+    await expect(box).toBeFocused()
+  })
+}
+
+test('A reader a little above the end keeps their place when the agent stops working (#3013)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 })
+  const { sid } = await twoSessions(page)
+  await page.evaluate(([s, text]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text }), [sid, Array.from({ length: 30 }, (_, i) => `Line ${i} of the answer`).join('\n\n')] as const)
+  await expect(page.getByTestId('activity-row')).toBeInViewport()
+  await stream(page).hover()
+  await page.mouse.wheel(0, -100)
+  await expect.poll(() => fromBottom(page)).toBeGreaterThan(95)
+  const top = () => page.getByText('Line 25 of the answer', { exact: true }).evaluate((el) => el.getBoundingClientRect().top)
+  const at = await top()
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: s }), sid)
+  await expect(page.getByTestId('activity-row')).toHaveCount(0)
+  await nextFrames(page, 5)
+  expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
 })
 
 test('The conversation follows at the bottom as a reply box opens and closes, and a reader further up keeps their place (#3013)', async ({ page }) => {
@@ -199,16 +253,7 @@ test('A mail between agents opened at the bottom and folded again leaves the con
 test('An ask to the person that is not in this Inbox shows as not answered, with nothing to press (#3013)', async ({ page }) => {
   const { sid } = await twoSessions(page)
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?', choices: ['main', 'release'] })
-  await page.evaluate((id) => {
-    const mail = (window as any).__mock.mail
-    const inbox = mail.inbox.bind(mail)
-    mail.inbox = async (...q: any[]) => {
-      const all = await inbox(...q)
-      const others = (list: any[]) => list.filter((m) => m.id !== id)
-      return { ...all, waiting: others(all.waiting), feed: others(all.feed) }
-    }
-  }, ask)
-  await page.evaluate(() => (window as any).__store.getState().loadMail())
+  await inboxWithout(page, ask, ['waiting', 'feed'])
   await mailLine(page, sid, [ask], true)
   await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Not answered')
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()

@@ -23,10 +23,8 @@ export function MailReply({ mail: m, waits }: { mail: MailItem; waits: boolean }
         answered.current = true
         const sent = await answer(...reply)
         answered.current = sent
-        if (sent) {
-          if (holdsFocus(box.current)) button.current?.focus({ preventScroll: true })
-          setAsked(false)
-        }
+        if (sent && holdsFocus(box.current)) button.current?.focus({ preventScroll: true })
+        setAsked(!sent)
         return sent
       }),
     [m, answer],
