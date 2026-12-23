@@ -886,8 +886,23 @@ describe('model and effort selection in ACP session', () => {
       s.updateSettings!({ model: 'picked', effort: null })
       s.send('go')
       await w.peers[0]!.next(isPrompt)
+      expect(sentTo(w.peers[0]!)).toEqual(['high', 'standard', 'low', 'picked'])
       expect(now).toEqual({ model: 'picked', effort: 'low' })
       expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+      await s.dispose()
+    })
+
+    it('leaves the record on the default, but a model the agent moves to by itself while opening is what the record gets', async () => {
+      expect((await reopen(PICKED, { effort: 'high' })).opened).toEqual({ model: null, effort: 'high' })
+      const now = { ...PICKED }
+      const accepts = agent(now)
+      const w = world((method, params, peer) => {
+        const answer = accepts(method, params, peer)
+        if (params.configId === 'effort') peer.update(SID, { sessionUpdate: 'config_option_update', configOptions: [option('model', 'model', 'fallback', ['fallback'])] })
+        return answer
+      }, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
+      const s = await w.start()
+      expect(s.takeOpenedSettings?.()).toMatchObject({ model: 'fallback' })
       await s.dispose()
     })
 
