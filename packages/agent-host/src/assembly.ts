@@ -65,7 +65,7 @@ export function assemble(deps: AssembleDeps) {
   })
   const addonHooks = wireAddonHooks({ addons: apps.externalApps, usedIn: apps.usedIn })
   late.hooks.set(addonHooks.fire)
-  apps.usedIn.onChanged(({ addon, removed }) => mgr.addonStartTexts.withdraw(appKeyOf(addon), removed, addonHooks.offText))
+  apps.usedIn.onChanged(({ addon, removed }) => mgr.apps.startTexts.withdraw(appKeyOf(addon), removed, addonHooks.offText))
   const reports = mgr.appsModule.reports({
     dataRoot: deps.dataRoot,
     links: store.reportLinks,

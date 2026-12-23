@@ -19,8 +19,7 @@ function world() {
   }
   const own = () => ({
     access: { openSession: () => {}, notBeingRemoved: () => {} },
-    addonStartTexts: { takeOff: () => [] },
-    apps: { rootAppsNotice: () => null },
+    apps: { rootAppsNotice: () => null, startTexts: { takeOff: () => [] } },
     cards: { cardRests: { turnAsked: () => {} } },
     processes: {
       resuming: new Set<string>(),

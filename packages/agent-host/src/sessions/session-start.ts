@@ -1,6 +1,5 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import type { AddonStartTexts } from './addon-start-texts.js'
 import { hookSession, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -41,8 +40,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
-  readonly addonStartTexts: Pick<AddonStartTexts, 'forget' | 'keep' | 'textFor'>
-  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules' | 'cardRests'>
   readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
@@ -198,7 +196,7 @@ export class SessionStarts {
     const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
     start.row = info
     try {
-      this.own().addonStartTexts.keep(id, await this.startTexts(info, params))
+      this.own().apps.startTexts.keep(id, await this.startTexts(info, params))
       stillWanted()
       if (params.handoff?.fromSessionId) this.own().apps.appAccess?.carry(params.handoff.fromSessionId, id)
       const noCodeIntelligence = codeIntelligenceOff({
@@ -231,7 +229,7 @@ export class SessionStarts {
       })
     } catch (err) {
       this.host.starting.delete(id)
-      this.own().addonStartTexts.forget(id)
+      this.own().apps.startTexts.forget(id)
       if (params.handoff?.fromSessionId) this.own().apps.appsHub?.sessionGone(id)
       if (this.host.meta.has(id)) await this.dropUnheard(id)
       const left = err instanceof StartUnanswered ? [] : await discard()
@@ -446,7 +444,7 @@ export class SessionStarts {
       ...(how.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
       ...this.own().handoffs.handoffNotes.handoffReadDirs(m, how.inheritsHandoff),
       centraluTools: this.own().tools.calls(m),
-      systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().addonStartTexts.textFor(m.id)].filter(Boolean).join('\n\n') || undefined,
+      systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().apps.startTexts.textFor(m.id)].filter(Boolean).join('\n\n') || undefined,
       centraluBridge: bridgeOf(this.host.endpoint?.(m.id)),
       hostAccess: hostAccessOf(this.host.endpoint?.(m.id)),
       apps,

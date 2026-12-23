@@ -80,11 +80,11 @@ describe('an add-on taken off a project', () => {
   it('loses its start text in the sessions of that project alone, and each is told once', async () => {
     const { id } = await start()
     const handle = w.adapter.last!
-    w.mgr.addonStartTexts.withdraw('p1/memory', ['another project'], offText)
-    w.mgr.addonStartTexts.withdraw('p1/other', [project.id], offText)
+    w.mgr.apps.startTexts.withdraw('p1/memory', ['another project'], offText)
+    w.mgr.apps.startTexts.withdraw('p1/other', [project.id], offText)
     expect([kept(id) !== null, handle.nudges]).toEqual([true, []])
-    w.mgr.addonStartTexts.withdraw('p1/memory', [project.id], offText)
-    w.mgr.addonStartTexts.withdraw('p1/memory', [project.id], offText)
+    w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
+    w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     expect([kept(id), handle.nudges]).toEqual([null, [OFF]])
     await sleep()
     answer = () => null
@@ -98,7 +98,7 @@ describe('an add-on taken off a project', () => {
     if (asleep) await sleep()
     else w.adapter.last!.takesNudges = false
     answer = () => null
-    w.mgr.addonStartTexts.withdraw('p1/memory', [project.id], offText)
+    w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     await w.rpc('agents.send', { sessionId: id, text: 'one' })
     await w.rpc('agents.send', { sessionId: id, text: 'two' })
     expect(w.adapter.last!.sent.slice(-2)).toEqual([`${OFF}\n\none`, 'two'])

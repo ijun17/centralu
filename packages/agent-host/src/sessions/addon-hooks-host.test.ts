@@ -18,7 +18,7 @@ beforeEach(async () => {
   usedIn = wireUsedIn(w.store.settings)
   const hooks = wire({ addons: w.rt, usedIn })
   w.mgr.late.hooks.set(hooks.fire)
-  usedIn.onChanged(({ addon, removed }) => w.mgr.addonStartTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
+  usedIn.onChanged(({ addon, removed }) => w.mgr.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
 })
 afterEach(async () => {
   await w.dispose()

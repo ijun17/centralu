@@ -1,4 +1,5 @@
 import type { SessionEvents } from './port.js'
+import { AddonStartTexts, type AddonStartTextsHost } from './addon-start-texts.js'
 import type { SessionAssistant } from './assistant/port.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { AgentTools } from './ports.js'
@@ -18,7 +19,7 @@ import type { SessionsModules } from './other-modules.js'
 
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts }
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: AppCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & AddonStartTextsHost
 
 export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
@@ -33,8 +34,11 @@ export class SessionAppWiring {
     private readonly host: SessionAppWiringHost,
     private readonly own: () => SessionAppWiringOwn,
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
-  ) {}
+  ) {
+    this.startTexts = new AddonStartTexts(host)
+  }
 
+  readonly startTexts: AddonStartTexts
   appsHub: SessionAppsHub | null = null
   appAccess: AppAccess | null = null
 
