@@ -172,7 +172,7 @@ export class AppProcess {
 
   private async connect(spec: SpawnSpec): Promise<void> {
     const { stdout, stdin } = this.child
-    if (!stdout || !stdin) throw new Error('the app process has no stdio pipes')
+    if (!stdout || !stdin) throw new Error('the add-on process has no stdio pipes')
     const died = new Promise<never>((_, reject) => {
       this.exitWaiters.push(() => reject(new Error(`exited before it was ready (${describeExit(this.exit!)})`)))
     })

@@ -493,10 +493,10 @@ async function withApp(page: Page): Promise<void> {
 
 uxTask({
   id: 'grid-app.mouse',
-  task: 'Put an app on the grid',
+  task: 'Put an add-on on the grid',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['Open the grid, then drag the app\'s sidebar row onto it, as the empty grid says ("Drag sessions and apps here from the sidebar")'],
+  notes: ['Open the grid, then drag the add-on\'s sidebar row onto it, as the empty grid says ("Drag sessions and add-ons here from the sidebar")'],
   start: withApp,
   run: async (u, page) => {
     await u.click(page.getByTestId('grid-button'))
@@ -568,7 +568,7 @@ uxTask({
 
 uxTask({
   id: 'update-app.mouse',
-  task: 'Update the app when a new version is out',
+  task: 'Update Centralu when a new version is out',
   path: 'mouse',
   access: 'discoverable',
   notes: ['The "Update" capsule in the top bar installs, its version in the tooltip (owner, 2026-10-18); pressed again it relaunches into it (#352)'],

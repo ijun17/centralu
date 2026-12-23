@@ -112,13 +112,13 @@ export class AssistantProposals {
         )
       } catch (err) {
         left.push(s)
-        console.error(`[apps] approved MCP server "${s.name}" was not moved into an app: ${errorMessage(err)}`)
+        console.error(`[add-ons] approved MCP server "${s.name}" was not moved into an add-on: ${errorMessage(err)}`)
       }
     }
     if (left.length === 0) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)
     else this.store.setAppSetting(LEGACY_MCP_SERVERS_KEY, JSON.stringify(left))
     const moved = legacy.length - left.length
-    if (moved > 0) console.error(`[apps] ${moved} approved MCP server(s) moved into root apps`)
+    if (moved > 0) console.error(`[add-ons] ${moved} approved MCP server(s) moved into root add-ons`)
   }
 
   skillProposals(): { name: string; content: string; why?: string }[] {
@@ -174,7 +174,7 @@ export class AssistantProposals {
     }
 
     const rt = this.apps()
-    if (!rt) return { ok: false, error: 'External apps are unavailable — the approved server has nowhere to run', restart: false }
+    if (!rt) return { ok: false, error: 'External add-ons are unavailable — the approved server has nowhere to run', restart: false }
     try {
       await rt.installRootApp(
         {
@@ -186,7 +186,7 @@ export class AssistantProposals {
         this.makeProject,
       )
     } catch (err) {
-      return { ok: false, error: `Could not install "${name}" as an app: ${errorMessage(err)}`, restart: false }
+      return { ok: false, error: `Could not install "${name}" as an add-on: ${errorMessage(err)}`, restart: false }
     }
     dropProposal()
     return { ok: true, restart: false }

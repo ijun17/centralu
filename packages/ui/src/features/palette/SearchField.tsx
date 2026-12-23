@@ -18,7 +18,7 @@ export function SearchField() {
       aria-expanded={open}
       data-testid="search-button"
       {...{ [SEARCH_ANCHOR]: '' }}
-      title="Search sessions, projects, apps and past conversations"
+      title="Search sessions, projects, add-ons and past conversations"
     >
       <SearchIcon />
       <span className="truncate">Search</span>

@@ -71,14 +71,14 @@ export class PrivateJsonFile<T> {
       if (errnoCode(e) === 'ENOENT') return this.settled(this.opts.empty())
       return this.stuck('is unreadable and could not be moved aside', `${reason}, and it could not be moved aside (${errnoCode(e) ?? 'unknown error'})`)
     }
-    console.error(`[apps] ${this.opts.label} is unreadable (${reason}); moved to ${basename(aside)}. ${this.opts.lost}`)
+    console.error(`[add-ons] ${this.opts.label} is unreadable (${reason}); moved to ${basename(aside)}. ${this.opts.lost}`)
     this.standIn = false
     this.lastTrouble = { movedTo: basename(aside), at: Date.now(), reason }
     return this.opts.empty()
   }
 
   private stuck(what: string, reason: string): T {
-    if (!this.standIn) console.error(`[apps] ${this.opts.label} ${what} (${reason}); it is left as it is and not written until it can be read. ${this.opts.lost}`)
+    if (!this.standIn) console.error(`[add-ons] ${this.opts.label} ${what} (${reason}); it is left as it is and not written until it can be read. ${this.opts.lost}`)
     if (!this.standIn) this.lastTrouble = { movedTo: null, at: Date.now(), reason }
     else if (this.lastTrouble) this.lastTrouble = { ...this.lastTrouble, reason }
     this.standIn = true

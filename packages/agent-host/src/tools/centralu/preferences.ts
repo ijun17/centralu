@@ -49,7 +49,7 @@ const CHANGES = z
       notifications: z
         .object({
           approval: z.boolean().optional().describe('Notify of new mail in the Inbox: approvals, questions, errors and mail to the person.'),
-          whenFocused: z.boolean().optional().describe('Notify even while the app is focused.'),
+          whenFocused: z.boolean().optional().describe('Notify even while Centralu is focused.'),
           sound: z.boolean().optional(),
         })
         .strict()

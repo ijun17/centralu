@@ -22,7 +22,7 @@ export function plantApp(
     id,
     name: `App ${id}`,
     version: '0.1.0',
-    description: `test app ${id}`,
+    description: `test add-on ${id}`,
     server: { command: process.execPath, args: ['server.mjs'] },
     ...over,
   }

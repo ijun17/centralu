@@ -13,10 +13,10 @@ function extAppsInline(): string {
   const local = m[1]
     .split(',')
     .map((e) => e.trim().split(/\s+as\s+/))
-    .find(([, exported]) => exported === 'App')?.[0]
+    .find(([, exported]) => exported === 'Add-on')?.[0]
   if (!local) throw new Error('ext-apps bundle does not export App')
   if (src.includes('</script')) throw new Error('ext-apps bundle would close the inline script')
-  return `${src.slice(0, m.index)}\nconst App = ${local};`
+  return `${src.slice(0, m.index)}\nconst Add-on = ${local};`
 }
 
 let bundle: string | null = null

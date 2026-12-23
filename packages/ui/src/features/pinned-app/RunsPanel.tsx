@@ -118,7 +118,7 @@ const STATUS: Record<AppRun['status'], string> = {
   cancelled: 'cancelled',
 }
 
-const CALLER: Record<AppRun['callerKind'], string> = { view: 'View', session: 'Session', app: 'App' }
+const CALLER: Record<AppRun['callerKind'], string> = { view: 'View', session: 'Session', app: 'Add-on' }
 
 function RunRow({
   run,

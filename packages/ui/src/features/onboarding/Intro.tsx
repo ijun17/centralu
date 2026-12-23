@@ -27,7 +27,7 @@ export function Intro() {
           Meet your <span className="text-ink">Assistant</span>.
         </h1>
         <p className="mt-2 text-md leading-body text-ink-muted">
-          It watches every session and answers whatever you ask about this app.
+          It watches every session and answers whatever you ask about Centralu.
         </p>
         <p className="mt-5 text-sm text-ink-faint">Run it on:</p>
 

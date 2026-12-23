@@ -95,7 +95,7 @@ describe('audience — both directions', () => {
     make()
     const out = await rt.call(ref('notes'), 'bad_visibility', {}, VIEW)
     expect(out).toMatchObject({ status: 'rejected' })
-    expect(out.error).toContain('This app has no tool named')
+    expect(out.error).toContain('This add-on has no tool named')
     expect(rt.list()[0]!.warnings.join('\n')).toContain('bad_visibility')
   })
 })
@@ -199,9 +199,9 @@ describe('the broker server (fd 3)', () => {
   it('accepts a broker call carrying its own run id — a request never declared is refused by the desk with a reason', async () => {
     make()
     const text = await brokerAnswer('notes', { mode: 'run' })
-    expect(text).toBe('broker isError=true: run_agent refused: this app did not declare "uses": { "agent": … } in centralu.app.json — an app may run an agent only if its manifest says so')
-    expect(await brokerAnswer('notes', { mode: 'run', tool: 'call_app' })).toContain('call_app refused: "other" is not in this app\'s "uses.apps"')
-    expect(await brokerAnswer('notes', { mode: 'run', tool: 'host_data' })).toContain('host_data refused: "sessions.list" is not in this app\'s "uses.host"')
+    expect(text).toBe('broker isError=true: run_agent refused: this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so')
+    expect(await brokerAnswer('notes', { mode: 'run', tool: 'call_app' })).toContain('call_app refused: "other" is not in this add-on\'s "uses.apps"')
+    expect(await brokerAnswer('notes', { mode: 'run', tool: 'host_data' })).toContain('host_data refused: "sessions.list" is not in this add-on\'s "uses.host"')
   })
 
   it('a broker call with no run id is refused (an app waking itself up on its own)', async () => {
@@ -212,7 +212,7 @@ describe('the broker server (fd 3)', () => {
   it('a made-up id, a finished run\'s id, and another app\'s live id are all refused', async () => {
     plant('other')
     make()
-    expect(await brokerAnswer('notes', { mode: 'given', runId: 'run_deadbeef' })).toContain('rejected: run_deadbeef is not an open run of this app')
+    expect(await brokerAnswer('notes', { mode: 'given', runId: 'run_deadbeef' })).toContain('rejected: run_deadbeef is not an open run of this add-on')
 
     const finished = await rt.call(ref('notes'), 'whoami', {}, VIEW)
     expect(await brokerAnswer('notes', { mode: 'given', runId: finished.runId })).toContain(`rejected: ${finished.runId} is not an open run`)
@@ -220,7 +220,7 @@ describe('the broker server (fd 3)', () => {
     const ac = new AbortController()
     const live = rt.call(ref('other'), 'slow', {}, SESSION, { signal: ac.signal })
     const liveId = await openRunOf('other')
-    expect(await brokerAnswer('notes', { mode: 'given', runId: liveId })).toContain(`rejected: ${liveId} is not an open run of this app`)
+    expect(await brokerAnswer('notes', { mode: 'given', runId: liveId })).toContain(`rejected: ${liveId} is not an open run of this add-on`)
     ac.abort()
     await live
     expect(readFileSync(join(dataRoot, 'app-logs', 'p1', 'notes.log'), 'utf8')).toContain('broker rejected run_agent')

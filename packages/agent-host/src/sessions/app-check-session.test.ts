@@ -90,7 +90,7 @@ afterEach(async () => {
 })
 
 function projectApp(id: string): void {
-  scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} app` })
+  scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} add-on` })
   rt.refresh()
 }
 
@@ -112,7 +112,7 @@ describe('a session tries out the apps it edits', () => {
   it('app check restarts an app in the folder, by default when it is the only one or by name, and refuses one outside it; the Assistant, whose folder holds none, checks none', async () => {
     projectApp('notes')
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
-    for (const args of [{ app: 'notes' }, {}]) {
+    for (const args of [{ addon: 'notes' }, {}]) {
       const r = await mgr.assistantSlot.runCentraluTool(worker.id, 'addon', { action: 'check', args })
       expect(r.isError).toBeFalsy()
       expect(r.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
@@ -120,16 +120,16 @@ describe('a session tries out the apps it edits', () => {
     const other = await mgr.assistantSlot.runCentraluTool(worker.id, 'addon', { action: 'check', args: { addon: 'project-board' } })
     expect(other).toEqual({
       isError: true,
-      text: 'Not restarted: "project-board" is not in your folder. You can check only apps you can edit.\nInstead: ask a session in its project.',
+      text: 'Not restarted: "project-board" is not in your folder. You can check only Centralu add-ons you can edit.\nInstead: ask a session in its project.',
     })
     const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'addon', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     projectApp('todo')
     const two = await mgr.assistantSlot.runCentraluTool(worker.id, 'addon', { action: 'check', args: {} })
-    expect(two).toEqual({ isError: true, text: 'Not restarted: 2 apps are in your folder ("notes", "todo"). Name the one to check: addon(action="check", args={addon: "notes"}).' })
+    expect(two).toEqual({ isError: true, text: 'Not restarted: 2 Centralu add-ons are in your folder ("notes", "todo"). Name the one to check: addon(action="check", args={addon: "notes"}).' })
     expect((await mgr.assistantSlot.runCentraluTool(worker.id, 'addon', { action: 'check', args: { addon: 'todo' } })).text).toMatch(/^Restarted "todo"/)
     const orch = await mgr.assistantSlot.assistant()
-    for (const args of [{ app: 'notes' }, {}]) {
+    for (const args of [{ addon: 'notes' }, {}]) {
       const refused = await mgr.assistantSlot.runCentraluTool(orch.id, 'addon', { action: 'check', args })
       expect(refused.isError).toBe(true)
       expect(refused.text).toMatch(/^Not restarted: /)

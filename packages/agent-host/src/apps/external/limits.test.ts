@@ -73,8 +73,8 @@ describe('chains', () => {
     expect(deep).toMatchObject({
       isError: true,
       text:
-        'call_app refused: this chain would be 4 app calls deep (a.ask_broker → b.ask_broker → c.ask_broker → d.echo) — ' +
-        'Centralu stops a chain at 3 so apps cannot call each other without end',
+        'call_app refused: this chain would be 4 add-on calls deep (a.ask_broker → b.ask_broker → c.ask_broker → d.echo) — ' +
+        'Centralu stops a chain at 3 so add-ons cannot call each other without end',
     })
     expect(ledger.rows.filter((r) => r.appId === 'd')).toEqual([])
     const refused = ledger.rows.find((r) => r.kind === 'broker' && r.status === 'rejected')!

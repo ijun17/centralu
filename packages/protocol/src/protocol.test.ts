@@ -168,7 +168,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       kind: 'project_access',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api' },
-      text: 'use the apps',
+      text: 'use the add-ons',
     },
   },
   {
@@ -335,7 +335,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     projectId: 'p1',
     tool: 'spoof',
     phase: 'rejected',
-    reason: 'This app does not serve ui://other/main',
+    reason: 'This add-on does not serve ui://other/main',
   },
   {
     type: 'app_view',
@@ -345,7 +345,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     projectId: 'p1',
     tool: 'show',
     phase: 'closed',
-    reason: 'This app was removed',
+    reason: 'This add-on was removed',
   },
   { type: 'reasoning_delta', sessionId: 's1', seq: 14, text: '**Reviewing path constraints**' },
   { type: 'reasoning_delta', sessionId: 's1', estTokens: 150 },

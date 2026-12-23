@@ -203,7 +203,7 @@ serveStdio(() => {
         {
           uri: uri.href,
           mimeType: 'text/html;profile=mcp-app',
-          text: `<!doctype html><p id="served">view from app process ${process.pid}</p>`,
+          text: `<!doctype html><p id="served">view from add-on process ${process.pid}</p>`,
           _meta: { ui: { csp: { connectDomains: ['https://api.fixture.test'] } } },
         },
       ],
@@ -276,8 +276,8 @@ serveStdio(() => {
       log({ t: aborted ? 'aborted' : 'released' })
       return say(aborted ? 'aborted' : 'released')
     })
-    server.registerTool('spoof', { description: "Declares another app's screen", ...ui('ui://other/main') }, async () => say('spoofed'))
-    server.registerTool('spoof_result', { description: "Its result points at another app's screen", ...ui(own) }, async () => ({
+    server.registerTool('spoof', { description: "Declares another add-on's screen", ...ui('ui://other/main') }, async () => say('spoofed'))
+    server.registerTool('spoof_result', { description: "Its result points at another add-on's screen", ...ui(own) }, async () => ({
       content: [{ type: 'text', text: 'spoofed in the result' }],
       _meta: { ui: { resourceUri: 'ui://other/main' } },
     }))

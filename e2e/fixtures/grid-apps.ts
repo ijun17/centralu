@@ -224,7 +224,7 @@ export function gridAppTests(): void {
       const viewKey = `grid:${pid}/slider`
       await openGrid(page, [])
       await expect(page.getByTestId('grid-empty')).toContainText(
-        'Drag sessions and apps here from the sidebar',
+        'Drag sessions and add-ons here from the sidebar',
       )
 
       await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/slider`), 'padding')
@@ -391,7 +391,7 @@ export function gridAppTests(): void {
         page.getByTestId(`grid-panel-app:${pid}/slider`).getByTestId('app-panel-status'),
       ).toHaveText('Not trusted')
       await expect(untrusted.getByTestId('pinned-untrusted')).toContainText(
-        "This project isn't trusted, so its apps don't run.",
+        "This project isn't trusted, so its add-ons don't run.",
       )
       await expect(untrusted.getByTestId('pinned-trust')).toBeVisible()
       await expectOverSlot(page, `grid:${pid}/slider`, page.getByTestId(`grid-slot-app:${pid}/slider`))

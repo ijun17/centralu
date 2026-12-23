@@ -19,7 +19,7 @@ const realSetTimeout = globalThis.setTimeout
 async function untilIo(ok: () => boolean, ms = 15_000): Promise<void> {
   const end = performance.now() + ms
   while (!ok()) {
-    if (performance.now() > end) throw new Error('timed out waiting for the app')
+    if (performance.now() > end) throw new Error('timed out waiting for the add-on')
     await new Promise((r) => realSetTimeout(r, 10))
   }
 }

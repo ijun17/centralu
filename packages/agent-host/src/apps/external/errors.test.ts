@@ -72,7 +72,7 @@ describe('keeps recent errors per app', () => {
     expect(latest!.at).toBeGreaterThanOrEqual(t0)
     expect(latest!.message).not.toContain('--- stderr')
     expect(latest!.stderr.join('\n')).toContain('forgot to define the tools')
-    expect(latest!.text).toMatch(/^App App broken \(p1\/broken\): the app could not start \(\d{4}-/)
+    expect(latest!.text).toMatch(/^Add-on App broken \(p1\/broken\): the add-on could not start \(\d{4}-/)
     expect(latest!.text).toContain('stderr (last lines):')
   })
 

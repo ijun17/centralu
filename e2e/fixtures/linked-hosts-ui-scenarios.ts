@@ -154,7 +154,7 @@ export function linkedHostsUiTests(): void {
       await page.goto('/')
       await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected')
 
-      await test.step('a project app of the machine opens, from the hub’s own door, and its tool calls reach the machine', async () => {
+      await test.step('a project add-on of the machine opens, from the hub’s own door, and its tool calls reach the machine', async () => {
         const key = `${MACHINE}.p-remote/board`
         await page.getByTestId(`app-row-${key}`).click()
         const view = appView(page, key)
@@ -168,7 +168,7 @@ export function linkedHostsUiTests(): void {
         expect(calls.find((c) => c.method === 'apps.invoke')?.params).toMatchObject({ appId: 'board', projectId: `${MACHINE}.p-remote` })
       })
 
-      await test.step('an app that asks for its own origin gets one of the hub’s per-app ports', async () => {
+      await test.step('an add-on that asks for its own origin gets one of the hub’s per-app ports', async () => {
         const key = `${MACHINE}.p-remote/board-own`
         await page.getByTestId(`app-row-${key}`).click()
         await expect(appView(page, key).locator('#count')).toHaveText('0', { timeout: 30_000 })
@@ -180,7 +180,7 @@ export function linkedHostsUiTests(): void {
         expect([pair.hub.port, pair.remotePort]).not.toContain(origin)
       })
 
-      await test.step('the machine’s user-folder app opens by its machine, apart from this computer’s app of the same id', async () => {
+      await test.step('the machine’s user-folder add-on opens by its machine, apart from this computer’s add-on of the same id', async () => {
         await page.getByTestId(`app-row-${MACHINE}:_user/notes`).click()
         await expect(page.getByTestId(`pinned-app-${MACHINE}:_user/notes`).getByTestId('pinned-title')).toHaveText('Remote notes')
         await expect(appView(page, `${MACHINE}:_user/notes`).locator('#count')).toHaveText('0', { timeout: 30_000 })
@@ -325,7 +325,7 @@ export function linkedHostsUiTests(): void {
       const gridView = (key: string) =>
         page.getByTestId(`pinned-app-grid:${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 
-      await test.step('a project app of the machine, dropped on the empty grid, shows its view', async () => {
+      await test.step('a project add-on of the machine, dropped on the empty grid, shows its view', async () => {
         await dragRowToGrid(page, page.getByTestId(`app-row-${board}`), 'padding')
         await expect(page.getByTestId(`grid-panel-app:${board}`)).toBeVisible()
         await expect
@@ -334,7 +334,7 @@ export function linkedHostsUiTests(): void {
         await expect(gridView(board).locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
 
-      await test.step('the machine’s user-folder app and this computer’s app of the same id are two panels', async () => {
+      await test.step('the machine’s user-folder add-on and this computer’s add-on of the same id are two panels', async () => {
         await dragRowToGrid(page, page.getByTestId(`app-row-${theirNotes}`), { panel: `app:${board}`, side: 'after' })
         await expect(page.getByTestId(`grid-panel-app:${theirNotes}`)).toBeVisible()
         await dragRowToGrid(page, page.getByTestId('app-row-_user/notes'), { panel: `app:${theirNotes}`, side: 'after' })

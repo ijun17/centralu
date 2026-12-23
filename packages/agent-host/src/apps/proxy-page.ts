@@ -22,7 +22,7 @@ export const PROXY_SCRIPT = `(function () {
   var inner = document.createElement('iframe')
   inner.setAttribute('sandbox', cfg.sandbox)
   if (cfg.allow) inner.setAttribute('allow', cfg.allow)
-  inner.setAttribute('title', 'app view')
+  inner.setAttribute('title', 'add-on view')
   document.body.appendChild(inner)
   var toInner = cfg.mode === 'app' ? cfg.appOrigin : '*'
   var innerOrigin = cfg.mode === 'app' ? cfg.appOrigin : 'null'
@@ -58,7 +58,7 @@ const DEFAULT_COLOR_SCHEME = 'dark'
 export function proxyPageHtml(config: ProxyPageConfig): string {
   return [
     '<!doctype html>',
-    '<html><head><meta charset="utf-8"><title>app view</title>',
+    '<html><head><meta charset="utf-8"><title>add-on view</title>',
     `<meta name="color-scheme" content="${DEFAULT_COLOR_SCHEME}">`,
     '<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style>',
     '</head><body>',

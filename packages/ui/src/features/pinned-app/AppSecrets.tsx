@@ -26,7 +26,7 @@ export function AppSecrets({ app }: { app: ExternalCatalogApp }) {
         ))}
       </ul>
       <p className="mt-2 text-xs leading-body text-ink-faint">
-        Values stay on this machine and are never shown again. The app gets a new value the next time it starts.
+        Values stay on this machine and are never shown again. The add-on gets a new value the next time it starts.
       </p>
     </div>
   )

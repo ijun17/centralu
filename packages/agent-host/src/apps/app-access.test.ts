@@ -98,7 +98,7 @@ describe('finding apps (app find)', () => {
     }
     expect(refs(['board'])).toEqual(['board'])
     expect(refs(['beta board'])).toEqual([])
-    expect(access.find('o')).toEqual({ ok: false, error: 'Only a session in a project can attach apps from other projects.' })
+    expect(access.find('o')).toEqual({ ok: false, error: 'Only a session in a project can attach Centralu add-ons from other projects.' })
     projects[0]!.trusted = false
     try {
       expect(access.find('w1')).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
@@ -266,10 +266,10 @@ describe('a project that is an app (#1141)', () => {
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     sessions.set('o', { id: 'o', kind: 'orchestrator', projectId: null })
-    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": Alpha/kit, Beta/kit. Name it as project/app.' })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu add-on is called "kit": Alpha/kit, Beta/kit. Name it as project/add-on.' })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true })
-    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": Alpha/kit, Beta/kit. Name it as project/app.' })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one Centralu add-on is called "kit": Alpha/kit, Beta/kit. Name it as project/add-on.' })
   })
 
   it("the Assistant is given the user-folder apps and attaches a root app itself, never a project's inner app; its own project's sessions get it; two of one id are named apart", async () => {

@@ -88,7 +88,7 @@ export function ProjectHeader({
               className={`cursor-pointer text-left text-md font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
-              aria-label={rootApp ? `${project.name} — open the app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
+              aria-label={rootApp ? `${project.name} — open the add-on${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
               data-testid={`project-header-${project.name}`}
             >
               {rootApp ? <span className="truncate">{project.name}</span> : project.name}

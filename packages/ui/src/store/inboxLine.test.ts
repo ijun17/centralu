@@ -45,6 +45,6 @@ describe('the line of each row of the Inbox (owner, 2026-12-22)', () => {
 
   it('a new app, and what it may do', () => {
     const arrival = { key: 'p/a', projectId: 'p', appId: 'a', title: 'Board', asks: ['Read this project'], at: NOW }
-    expect(line({ name: 'Board', arrival })).toBe('Board is a new app. Can read this project')
+    expect(line({ name: 'Board', arrival })).toBe('Board is a new add-on. Can read this project')
   })
 })

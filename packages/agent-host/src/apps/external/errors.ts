@@ -9,8 +9,8 @@ type AppErrorKind = AppErrorBundle['kind']
 export const ERRORS_KEPT = 10
 
 const KIND_LABEL: Record<AppErrorKind, string> = {
-  start: 'the app could not start',
-  crash: "the app's process ended",
+  start: 'the add-on could not start',
+  crash: "the add-on's process ended",
   tool: 'a tool call failed',
 }
 

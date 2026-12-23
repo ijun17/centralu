@@ -32,7 +32,7 @@ type AppsContext = {
   reports?: Reports
 }
 
-const NO_VIEWS = 'App views are unavailable'
+const NO_VIEWS = 'Add-on views are unavailable'
 const reportsOf = ({ reports }: AppsContext) => requireService(reports, 'Reports are unavailable')
 
 function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: AppsContext): { addon: AddonIdent; list: UsedIn } {
@@ -78,14 +78,14 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     handler: async ({ appId, projectId, openKey, lease }, { views }, ctx) => {
       const prior = requireService(views, NO_VIEWS).homeOpen({ appId, projectId }, openKey, lease && ctx ? ctx.client : undefined)
       if (prior) return prior
-      throw new Error('The original app open could not be recovered — the home tool may or may not have run; check before opening again')
+      throw new Error('The original add-on open could not be recovered — the home tool may or may not have run; check before opening again')
     },
   }),
   declare('apps.holdViews', {
     rights: 'window',
     route: HUB,
     handler: async ({ instanceIds }, { views }, ctx) => {
-      if (!ctx) throw rpcError('App views are held through a window connection')
+      if (!ctx) throw rpcError('Add-on views are held through a window connection')
       return { missing: requireService(views, NO_VIEWS).hold(instanceIds, ctx.client) }
     },
   }),
@@ -93,7 +93,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'window',
     route: session((r, q) => q.inlineView(r)),
     handler: async ({ sessionId, callId }, { inlineViews }) => {
-      if (!inlineViews) throw rpcError('App views are unavailable')
+      if (!inlineViews) throw rpcError('Add-on views are unavailable')
       return inlineViews.reopen(sessionId, callId)
     },
   }),
@@ -109,10 +109,10 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     handler: async ({ sessionId, instanceId, text }, { inlineViews, views, externalApps, inputs }) => {
       const owner = inlineViews?.owner(instanceId) ?? null
       if (owner && owner.sessionId !== sessionId) {
-        throw rpcError('This app view is not open in that conversation')
+        throw rpcError('This add-on view is not open in that conversation')
       }
       const ref = owner?.ref ?? views?.describe(instanceId)?.app ?? null
-      if (!ref) throw rpcError('This app view is not open')
+      if (!ref) throw rpcError('This add-on view is not open')
       const name = externalApps?.list().find((a) => sameApp(a, ref))?.name
       await inputs.sendFromApp(sessionId, text, { appId: ref.appId, projectId: ref.projectId, name: name ?? ref.appId }, owner ? 'inline' : 'pinned')
       return { ok: true as const }
@@ -158,7 +158,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   }),
   declare('apps.reach', {
     rights: 'everyday',
-    route: session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The app') })),
+    route: session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The add-on') })),
     handler: async ({ sessionId, appId, projectId }, { apps }) => apps.appReach(sessionId, { appId, projectId }),
   }),
   declare('apps.permissions', {

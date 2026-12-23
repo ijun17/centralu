@@ -52,7 +52,7 @@ describe('host_data — closed list, default is refusal', () => {
     rt.refresh()
     expect(await ask('notes', { name: 'sessions.list' })).toMatchObject({
       isError: true,
-      text: 'host_data refused: "sessions.list" is not in this app\'s "uses.host" — declare it in centralu.app.json: "uses": { "host": ["sessions.list"] }',
+      text: 'host_data refused: "sessions.list" is not in this add-on\'s "uses.host" — declare it in centralu.app.json: "uses": { "host": ["sessions.list"] }',
     })
     expect(asked).toEqual([])
   })

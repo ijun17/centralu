@@ -85,7 +85,7 @@ export function contextAt(
     const mark =
       r.role !== 'user' ? (predecessor ? '[predecessor]' : '[agent]')
       : author.kind === 'person' ? (predecessor ? '[person, to the predecessor]' : '[person]')
-      : `[${author.kind} ${JSON.stringify(author.name)}]`
+      : `[${author.kind === 'app' ? 'add-on' : author.kind} ${JSON.stringify(author.name)}]`
     parts.push(`${mark} ${indentedLines(t)}`)
   }
   return parts.join('\n')
@@ -146,7 +146,7 @@ export function assistantMemory(reader: MessageReader, sessionId: string, before
   return [
     '',
     '# Past conversation (before this process started)',
-    'A summary pulled from the record of this app. The context disappeared when the tool changed, but the conversation continues —',
+    "A summary pulled from Centralu's record. The context disappeared when the tool changed, but the conversation continues —",
     'do not act like this is a first meeting; look further with recall if needed.',
     ...lines,
   ].join('\n')

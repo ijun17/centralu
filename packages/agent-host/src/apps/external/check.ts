@@ -29,7 +29,7 @@ export function checkTools(manifest: AppManifest, tools: readonly Tool[]): { fin
   const findings: CheckFinding[] = []
   const summaries: CheckedTool[] = []
   const screens = new Set<string>()
-  if (tools.length === 0) findings.push(warning('tool list', 'the app lists no tools — neither agents nor its screen have anything to call'))
+  if (tools.length === 0) findings.push(warning('tool list', 'the add-on lists no tools — neither agents nor its screen have anything to call'))
 
   for (const t of tools) {
     const where = `tool ${t.name}`
@@ -47,7 +47,7 @@ export function checkTools(manifest: AppManifest, tools: readonly Tool[]): { fin
           where,
           'annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. ' +
             "Without it the tool counts as one that changes things: a session asks before every call, Codex's auto preset does not call it, " +
-            "and every call makes all of this app's open screens read again",
+            "and every call makes all of this add-on's open screens read again",
         ),
       )
     } else if (readOnly && ann?.destructiveHint === true) {
@@ -87,14 +87,14 @@ export function checkTools(manifest: AppManifest, tools: readonly Tool[]): { fin
     const where = `home (${manifest.home})`
     const home = tools.find((t) => t.name === manifest.home)
     if (!home) {
-      findings.push(problem(where, 'the tool centralu.app.json names as home is not in the tool list — the app cannot be opened from the sidebar'))
+      findings.push(problem(where, 'the tool centralu.app.json names as home is not in the tool list — the add-on cannot be opened from the sidebar'))
     } else {
       if (resourceUriOf(home).uri === null) {
         findings.push(problem(where, 'the home tool has no screen — add `_meta: { ui: { resourceUri: "ui://…" } }` and register that resource with `centralu.uiResource`'))
       }
       const vis = visibilityOf(home)
       if (vis.ok && !vis.visibility.includes('app')) {
-        findings.push(problem(where, `the home tool is not open to the screen (visibility: ${JSON.stringify(vis.visibility)}) — when the app opens, Centralu calls home from the screen's side`))
+        findings.push(problem(where, `the home tool is not open to the screen (visibility: ${JSON.stringify(vis.visibility)}) — when the add-on opens, Centralu calls home from the screen's side`))
       }
     }
   }
@@ -149,6 +149,6 @@ export function formatReport(
   }
   for (const s of r.screens) lines.push(`Screen ${s.uri}: ${count(s.chars, 'character')}`)
   if (context.process) lines.push(`Process: ${context.process}`)
-  if (!ok && context.stderr) lines.push(`The app's stderr (last lines):\n${context.stderr}`)
+  if (!ok && context.stderr) lines.push(`The add-on's stderr (last lines):\n${context.stderr}`)
   return { ok, ...r, restarted: context.restarted, notes: context.notes, text: lines.join('\n') }
 }

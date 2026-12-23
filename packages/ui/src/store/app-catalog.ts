@@ -28,7 +28,7 @@ export type AppCatalog = {
   byMachine: Record<string, ExternalCatalogApp[]>
 }
 
-export const UNTRUSTED_REASON = "This project isn't trusted, so its apps don't run."
+export const UNTRUSTED_REASON = "This project isn't trusted, so its add-ons don't run."
 
 export function isRemoteUserApp(info: ExternalAppInfo): boolean {
   return !!info.machine && info.projectId === null
@@ -61,12 +61,12 @@ export function appStatus(info: ExternalAppInfo, machines: MachineNames = {}): A
     case 'unconfirmed':
       return {
         label: !info.imported || info.imported.confirmedAt ? 'Needs review' : 'Not enabled',
-        reason: info.error ?? 'This app was imported and is not enabled yet.',
+        reason: info.error ?? 'This add-on was imported and is not enabled yet.',
         runnable: false,
         tone: 'alert',
       }
     case 'invalid':
-      return { label: 'Invalid', reason: info.error ?? 'The app manifest could not be read.', runnable: false, tone: 'alert' }
+      return { label: 'Invalid', reason: info.error ?? 'The add-on manifest could not be read.', runnable: false, tone: 'alert' }
   }
 }
 

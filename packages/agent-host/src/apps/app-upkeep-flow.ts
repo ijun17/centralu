@@ -135,9 +135,9 @@ export class AppUpkeepFlow {
       if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
       const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"
       const question = [
-        `Remove the app ${appPlaceLabel(app, all)}?`,
-        `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
-        'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
+        `Remove the add-on ${appPlaceLabel(app, all)}?`,
+        `Its folder moves to app-trash/ ${where}, kept and not deleted, and the add-on is detached from every session it was attached to, so its tools vanish from them.`,
+        'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder add-on: if it was imported and had not been reviewed, that waiting review is forgotten.',
       ].join('\n')
       const refused = await this.host.askChange({ sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
       if (refused) return { ok: false, error: refused }

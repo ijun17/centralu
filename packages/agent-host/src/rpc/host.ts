@@ -28,7 +28,7 @@ export const DECLARATIONS: readonly Declaration<HostContext>[] = [
     raw: true,
     handler: async (p: unknown, { stopHost, stopGate }) => {
       if (!stopHost) {
-        throw rpcError('This host runs under the Centralu app, which stops it: quit the app instead')
+        throw rpcError('This host runs under a Centralu window, which stops it: quit Centralu instead')
       }
       const { ifIdle, forUpdate } = RpcMethods['host.stop'].params.parse(p ?? {})
       if (ifIdle) {

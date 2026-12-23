@@ -141,7 +141,7 @@ export function usesLines(uses: AppUses): string[] {
   if (uses.agent === true) out.push('Run your default agent in a new session')
   else if (Array.isArray(uses.agent) && uses.agent.length)
     out.push(`Run your agent in a new session: ${uses.agent.join(', ')}`)
-  if (uses.apps?.length) out.push(`Call other apps: ${uses.apps.join(', ')}`)
+  if (uses.apps?.length) out.push(`Call other add-ons: ${uses.apps.join(', ')}`)
   if (uses.host?.length)
     out.push(`Read Centralu data: ${uses.host.map((name) => HOST_DATA_WORDS[name] ?? name).join('; ')}`)
   if (uses.background) out.push(`Keep running in the background while busy: ${uses.background}`)

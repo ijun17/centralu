@@ -16,7 +16,7 @@ export function appViews(rpc: RpcClient): AppViewsPort {
       const view = recover && openKey
         ? await rpc.call('apps.recoverView', { ...params, openKey })
         : await rpc.call('apps.openView', { ...params, ...(openKey ? { openKey } : {}) })
-      return { ...view, toolResult: readable(view.toolResult, 'The app answered with a result this window cannot read') }
+      return { ...view, toolResult: readable(view.toolResult, 'The add-on answered with a result this window cannot read') }
     },
     reopenInlineView: async (sessionId, callId) => {
       const { toolResult, ...view } = await rpc.call('apps.inlineReopen', { sessionId, callId })

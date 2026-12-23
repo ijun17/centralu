@@ -217,7 +217,7 @@ function failure(target: string, code: string, detail: string): string {
     case 'no_host':
       return `The package for ${detail} carries no host; this version cannot be installed on ${target}`
     case 'no_launcher':
-      return `Centralu ${detail} predates installs from the app; install a newer version`
+      return `Centralu ${detail} cannot be installed from another computer; install a newer version`
     case 'node_runs':
       return `The Node downloaded on ${target} does not run there`
     case 'missing':
@@ -225,7 +225,7 @@ function failure(target: string, code: string, detail: string): string {
     case 'remove':
       return `What this computer installed on ${target} could not be removed: ${detail || 'no reason given'}`
     case 'dev_unmanaged':
-      return `${target} runs no Centralu this computer installed; install the release there from the app first, so a dev build has a release to go back to`
+      return `${target} runs no Centralu this computer installed; install the release there from Centralu first, so a dev build has a release to go back to`
     case 'dev_repo':
       return `There is no Centralu working copy at ${detail || 'the folder given'} on ${target}`
     case 'dev_git':

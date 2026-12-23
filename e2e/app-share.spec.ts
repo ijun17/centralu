@@ -107,7 +107,7 @@ test.describe('secret fields (E)', () => {
     })
     await slot.getByTestId('secret-input').fill(VALUE)
     await slot.getByTestId('secret-save').click()
-    await expect(slot.getByTestId('secret-error')).toHaveText('This app does not declare a secret named API_KEY')
+    await expect(slot.getByTestId('secret-error')).toHaveText('This add-on does not declare a secret named API_KEY')
     expect(await secretWrites(page)).toEqual([])
     await page.evaluate(() => {
       const m = (window as any).__mock
@@ -140,7 +140,7 @@ test.describe('secret fields (E)', () => {
 test.describe('an app an earlier build imported', () => {
   test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
     await openMock(page)
-    const reason = 'This app was imported and is not enabled yet. Review what it runs, then enable it'
+    const reason = 'This add-on was imported and is not enabled yet. Review what it runs, then enable it'
     await setApps(page, [
       app('notes', null, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
     ])
@@ -208,7 +208,7 @@ test.describe('versions', () => {
         {
           kind: 'git',
           repo: true,
-          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes app', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
+          commits: [{ sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak the notes add-on', author: 'Ann', when: 2_000_000, parents: ['a'.repeat(40)] }],
         },
       ] as const,
     )
@@ -219,7 +219,7 @@ test.describe('versions', () => {
     const history = pinned.getByTestId('versions-git')
     await expect(history).toContainText('git keeps its versions')
     await expect(history.getByTestId('version-commit')).toHaveCount(1)
-    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes app')
+    await expect(history.getByTestId('version-commit')).toContainText('Tweak the notes add-on')
     await expect(pinned.getByTestId('versions-restore-previous')).toHaveCount(0)
     await expect(pinned.getByTestId('version-restore')).toHaveCount(0)
   })

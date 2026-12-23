@@ -296,7 +296,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
-        platform.apps.list().catch(orEmpty('the app list', [] as ExternalAppInfo[])),
+        platform.apps.list().catch(orEmpty('the add-on list', [] as ExternalAppInfo[])),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
       ])

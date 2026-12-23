@@ -80,7 +80,7 @@ export class AppVersions {
           const from = join(dir, r)
           const st = statSync(from)
           bytes += st.size
-          if (bytes > SNAPSHOT_MAX_BYTES) throw new Error(`the app folder is larger than ${SNAPSHOT_MAX_BYTES} bytes`)
+          if (bytes > SNAPSHOT_MAX_BYTES) throw new Error(`the add-on folder is larger than ${SNAPSHOT_MAX_BYTES} bytes`)
           copyFileSync(from, join(files, r))
           utimesSync(join(files, r), st.atime, st.mtime)
           count++

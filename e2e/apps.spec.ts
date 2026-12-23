@@ -101,7 +101,7 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
   const pid = await addProject(page, '/tmp/alpha')
   const ask = page.getByTestId('trust-ask-alpha')
   await expect(ask).toBeVisible()
-  await expect(ask).toContainText("Trusting lets this project's sessions start, with its settings, and its apps run")
+  await expect(ask).toContainText("Trusting lets this project's sessions start, with its settings, and its add-ons run")
 
   await page.getByTestId('trust-ask-no-alpha').click()
   await expect(ask).toHaveCount(0)
@@ -140,7 +140,7 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
 
   const row = page.getByTestId(`external-app-${pid}/notes`)
   await expect(row.getByTestId('external-app-status')).toHaveText('Not trusted')
-  await expect(row.getByTestId('external-app-reason')).toHaveText("This project isn't trusted, so its apps don't run.")
+  await expect(row.getByTestId('external-app-reason')).toHaveText("This project isn't trusted, so its add-ons don't run.")
   await row.getByTestId('external-app-trust').click()
   const card = row.getByTestId('external-app-trust-card')
   await expect(card.getByTestId(`external-app-trust-card-app-${pid}/notes`)).toContainText('App notes')
@@ -344,7 +344,7 @@ test.describe('pinned views', () => {
     await setApps(page, [app('headless', pid, { home: null, description: 'Only tools for agents.' })])
     await page.getByTestId(`app-row-${pid}/headless`).click()
     const empty = page.getByTestId(`pinned-app-${pid}/headless`).getByTestId('pinned-no-screen')
-    await expect(empty).toContainText('This app has no screen.')
+    await expect(empty).toContainText('This add-on has no screen.')
     await expect(empty).toContainText('Only tools for agents.')
     expect(await opened(page)).toEqual([])
   })
@@ -380,7 +380,7 @@ test.describe('pinned views', () => {
     await row.click()
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     const blocked = pinned.getByTestId('pinned-untrusted')
-    await expect(blocked).toContainText("This project isn't trusted, so its apps don't run.")
+    await expect(blocked).toContainText("This project isn't trusted, so its add-ons don't run.")
     expect(await opened(page)).toEqual([])
 
     await blocked.getByTestId('pinned-trust').click()
@@ -476,7 +476,7 @@ test.describe('pinned views', () => {
     await page.getByTestId(`app-row-${pid}/slider`).click()
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     const failed = pinned.getByTestId('pinned-failed')
-    await expect(failed).toContainText('This app stopped after failing repeatedly.')
+    await expect(failed).toContainText('This add-on stopped after failing repeatedly.')
     await expect(failed.getByTestId('pinned-reason')).toContainText('fixture: cannot open the thing it needs')
     expect(await opened(page)).toEqual([])
 
@@ -496,7 +496,7 @@ test.describe('pinned views', () => {
 
     await setApps(page, [app('slider', pid, { status: 'crashed', error: 'exited (code 7)' })])
     const banner = pinned.getByTestId('pinned-crashed')
-    await expect(banner).toContainText('This app stopped.')
+    await expect(banner).toContainText('This add-on stopped.')
     await expect(banner.getByTestId('pinned-reason')).toHaveText('exited (code 7)')
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     await expect(page.getByTestId(`app-row-${pid}/slider`).getByTestId('app-row-hint')).toHaveText('crashed')
@@ -566,7 +566,7 @@ test.describe('pinned views', () => {
     await expect(rows).toHaveCount(4)
     await expect(rows.getByTestId('run-tool')).toHaveText(['agent_only', 'crash', 'set_interval', 'home'])
     await expect(rows.getByTestId('run-status')).toHaveText(['refused', 'failed', 'ok', 'ok'])
-    await expect(rows.getByTestId('run-caller')).toHaveText(['View', `Session · ${session.name}`, 'App', 'View'])
+    await expect(rows.getByTestId('run-caller')).toHaveText(['View', `Session · ${session.name}`, 'Add-on', 'View'])
     await expect(rows.getByTestId('run-duration')).toHaveText(['0ms', '5ms', '1.5s', '42ms'])
     await expect(rows.nth(0).getByTestId('run-time')).toHaveAttribute('datetime', new Date(t0).toISOString())
     await expect(rows.nth(0)).toHaveAttribute('data-failed', 'true')
@@ -603,7 +603,7 @@ test.describe('pinned views', () => {
     })
     const chain = (agent: Record<string, unknown>) => [
       mk('ask', 'slider', 'broker', 'run_agent', 'r1', t0 + 300, agent),
-      mk('h-ask', 'helper', 'broker', 'host_data', 'h1', t0 + 250, { status: 'rejected', error: 'host_data refused: "git.status" is not in this app\'s "uses.host"' }),
+      mk('h-ask', 'helper', 'broker', 'host_data', 'h1', t0 + 250, { status: 'rejected', error: 'host_data refused: "git.status" is not in this add-on\'s "uses.host"' }),
       mk('h1', 'helper', 'tool', 'lookup', 'r1', t0 + 200),
       mk('r1', 'slider', 'tool', 'summarize', null, t0 + 100),
     ]
@@ -614,7 +614,7 @@ test.describe('pinned views', () => {
     await pinned.getByTestId('pinned-runs-toggle').click()
     const rows = pinned.getByTestId('runs-panel').getByTestId('run-row')
     await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'App helper · lookup', 'host_data', 'run_agent'])
-    await expect(rows.getByTestId('run-caller')).toHaveText(['View', 'App', 'Asked by App helper', 'Asked by App slider'])
+    await expect(rows.getByTestId('run-caller')).toHaveText(['View', 'Add-on', 'Asked by App helper', 'Asked by App slider'])
     expect(await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-depth'), e.getAttribute('data-kind')]))).toEqual([
       ['0', 'tool'],
       ['1', 'tool'],
@@ -765,7 +765,7 @@ test.describe('pinned views', () => {
     const icon = (await mark.boundingBox())!
     expect(icon.x).toBeGreaterThanOrEqual(text.x + text.width)
     expect(icon.x - (text.x + text.width)).toBeLessThan(12)
-    await expect(name).toHaveAttribute('aria-label', 'board — open the app')
+    await expect(name).toHaveAttribute('aria-label', 'board — open the add-on')
     await name.hover()
     await expect(page.getByTestId('project-detail-board')).toBeVisible()
     await expect(page.getByTestId('project-app-status-board')).toHaveCount(0)
@@ -783,14 +783,14 @@ test.describe('pinned views', () => {
 
     await block.getByTestId('project-menu-board').click()
     await expect(page.getByTestId('new-session-board')).toBeVisible()
-    await expect(page.getByTestId('project-menu-open-board')).not.toContainText('Open as app')
+    await expect(page.getByTestId('project-menu-open-board')).not.toContainText('Open as add-on')
     await page.keyboard.press('Escape')
     await addProject(page, '/tmp/plain')
     await expect(page.getByTestId('project-app-mark-plain')).toHaveCount(0)
     await page.getByTestId('project-header-plain').click()
     await expect(page.getByTestId('project-view-name')).toHaveText('plain')
     await page.getByTestId('project-menu-plain').click()
-    await expect(page.getByTestId('project-menu-open-plain')).not.toContainText('Open as app')
+    await expect(page.getByTestId('project-menu-open-plain')).not.toContainText('Open as add-on')
     await page.keyboard.press('Escape')
   })
 
@@ -862,7 +862,7 @@ test.describe('pinned views', () => {
     const mark = page.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'invalid')
     await expect(mark).toHaveClass(/opacity-50/)
-    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the app — invalid: centralu.app.json is not JSON')
+    await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the add-on — invalid: centralu.app.json is not JSON')
     await page.getByTestId('project-header-board').hover()
     await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.app.json is not JSON')
     await setApps(page, [])
@@ -877,13 +877,13 @@ test.describe('pinned views', () => {
       app('notes', pid, { name: 'Notes', description: 'Plain notes', status: 'untrusted', trusted: false }),
     ])
     const card = page.getByTestId('trust-ask-board')
-    await expect(card.getByTestId('trust-ask-apps-title-board')).toHaveText('Its 2 apps:')
+    await expect(card.getByTestId('trust-ask-apps-title-board')).toHaveText('Its 2 add-ons:')
     const board = card.getByTestId(`trust-ask-app-${pid}/board`)
     await expect(board).toContainText('Board')
     await expect(board.getByTestId('trust-card-app-description')).toHaveText('The team board\nwith more lines')
-    await expect(board.getByTestId('trust-ask-app-reach')).toHaveText('This project is this app: the Assistant and your other projects can use it.')
+    await expect(board.getByTestId('trust-ask-app-reach')).toHaveText('This project is this add-on: the Assistant and your other projects can use it.')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can run your default agent in a new session')
-    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can call other apps: notes')
+    await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can call other add-ons: notes')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText("the names and states of its project's sessions (sessions.list)")
     const notes = card.getByTestId(`trust-ask-app-${pid}/notes`)
     await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Uses nothing beyond its own tools')
@@ -912,7 +912,7 @@ test.describe('pinned views', () => {
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])
     await page.getByTestId('counter').click()
     const item = page.getByTestId(`mail-waiting-app-arrival:${pid}/timer`)
-    await expect(item).toContainText('Timer is a new app. Can run your default agent in a new session')
+    await expect(item).toContainText('Timer is a new add-on. Can run your default agent in a new session')
     await page.getByTestId(`inbox-open-app-arrival:${pid}/timer`).click()
     await expect(page.getByTestId(`pinned-app-${pid}/timer`)).toBeVisible()
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])

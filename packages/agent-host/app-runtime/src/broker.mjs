@@ -22,7 +22,7 @@ function open() {
     sock = new net.Socket({ fd: 3, readable: true, writable: true })
   } catch (e) {
     throw new BrokerError(
-      `Centralu's broker pipe (fd 3) is not open, so this app cannot ask Centralu for anything. ` +
+      `Centralu's broker pipe (fd 3) is not open, so this add-on cannot ask Centralu for anything. ` +
         `This happens when server.mjs runs outside Centralu (for example by hand). (${e.message})`,
     )
   }

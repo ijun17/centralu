@@ -388,7 +388,7 @@ export const REPLAYS: Replay[] = [
     tool: 'claude',
     scenario: 'mcp-app',
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find apps', 'App', 'Called an app'])
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find add-ons', 'Add-on', 'Called an add-on'])
     },
   },
   {

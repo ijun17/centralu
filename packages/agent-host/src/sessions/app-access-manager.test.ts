@@ -60,7 +60,7 @@ function repo(name: string): string {
 }
 
 const appServer = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
-const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test app ${id}` })
+const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test add-on ${id}` })
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
@@ -118,7 +118,7 @@ describe('trust', () => {
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('untrusted')
     expect((await find(s.id)).text).not.toContain('beta/board')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching add-ons is refused/) })
     expect(card(s.id)).toBeUndefined()
     expect((await rt.call({ projectId: beta, appId: 'board' }, 'peek', {}, { kind: 'session', sessionId: s.id })).status).toBe('rejected')
   })
@@ -130,7 +130,7 @@ describe('trust', () => {
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     const listed = (await find(s.id)).text
-    expect(listed).toContain('No app matches.')
+    expect(listed).toContain('No Centralu add-on matches.')
     expect(listed).toContain('not trusted')
     expect(card(s.id)).toBeUndefined()
   })
@@ -185,7 +185,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
   it("another project's inner app is refused with no card; the session's own project's apps are its own", async () => {
     const s = await create(alpha, 'claude')
-    const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is an app inside its project, which only that project\'s sessions use', 'called')) }
+    const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is an add-on inside its project, which only that project\'s sessions use', 'called')) }
     expect((await find(s.id)).text).not.toContain('secret')
     expect(await call(s.id, 'beta/secret', 'peek')).toEqual(inside)
     expect(card(s.id)).toBeUndefined()
@@ -209,7 +209,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     expect((await find(s.id)).text).toContain('not trusted')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching add-ons is refused/) })
   })
 
   it('an "off" an older window sends for the session tools leaves attached apps', async () => {
@@ -266,9 +266,9 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect((await call(heir.id, 'ledger', 'peek')).isError).toBe(false)
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
     const note = store.messages.loadMessages(heir.id, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')?.note ?? ''
-    expect(note).toContain('The previous session had these apps attached.')
-    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: addon(action="find", args={addon: "beta/board"}) lists them.')
-    expect(note).toContain('- app "gamma/ledger" — attached to you too — handle: app-ledger.')
+    expect(note).toContain('The previous session had these Centralu add-ons attached.')
+    expect(note).toContain('- add-on "beta/board" — attached to you too — handle: app-board. Its tools are yours: addon(action="find", args={addon: "beta/board"}) lists them.')
+    expect(note).toContain('- add-on "gamma/ledger" — attached to you too — handle: app-ledger.')
     expect(note).not.toContain('not attached to you')
   })
 

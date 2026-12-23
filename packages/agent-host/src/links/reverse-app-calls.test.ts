@@ -152,7 +152,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
     const feed = (id: string) => machine.store.mailbox.messages.feedOf(sessionAddress(machine.id, id), { limit: 10 })
     await eventually(() => feed(W1).length === 1)
     expect(feed(W1)[0]).toMatchObject({ sender: appAddress(machine.id, qualify(hub.id, 'p-hub'), 'board'), body: 'the queue moved', needsReply: false })
-    await expect(notice(`m1.${W2}`, 'not yours', { appId: 'board', projectId: 'p-hub', name: 'Board' })!).rejects.toThrow('does not use this app')
+    await expect(notice(`m1.${W2}`, 'not yours', { appId: 'board', projectId: 'p-hub', name: 'Board' })!).rejects.toThrow('does not use this add-on')
     expect(feed(W2)).toEqual([])
   })
 
@@ -202,7 +202,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
   })
 
   it.each([
-    ['recorded as offering no apps', 'runs', JSON.stringify({ id: 'HUB', name: 'Hub mac', apps: false })],
+    ['recorded as offering no add-ons', 'runs', JSON.stringify({ id: 'HUB', name: 'Hub mac', apps: false })],
     ['recorded by a build from before `apps`', 'is withheld', JSON.stringify({ id: 'HUB', name: 'Hub mac' })],
   ] as const)('after a restart, its hub away and %s: the copy %s', async (_, then, record) => {
     const { machine, hub, attach } = await world()

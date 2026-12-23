@@ -217,7 +217,7 @@ describe('a slow call — Claude waits', () => {
       sendRaw(900, appCall('notes', 'hold'))
       const deadline = performance.now() + 15_000
       while (!w.records('notes').some((r) => r.t === 'holding')) {
-        if (performance.now() > deadline) throw new Error('the app never started holding')
+        if (performance.now() > deadline) throw new Error('the add-on never started holding')
         await new Promise((r) => realSetTimeout(r, 10))
       }
       await vi.advanceTimersByTimeAsync(6 * 60_000)

@@ -65,7 +65,7 @@ const { values } = parseArgs({
 })
 
 if (values['without-user-settings'] && launch.startedBy !== null) {
-  console.error('[agent-host] --without-user-settings is for a host a script starts, not the app, the keeper or serve')
+  console.error('[agent-host] --without-user-settings is for a host a script starts, not the desktop app, the keeper or serve')
   process.exit(1)
 }
 
@@ -329,7 +329,7 @@ hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
 setTimeout(() => {
-  apps.adoption.run().catch((e: Error) => console.error(`[apps] moving user-folder apps into projects failed: ${e.message}`))
+  apps.adoption.run().catch((e: Error) => console.error(`[add-ons] moving user-folder add-ons into projects failed: ${e.message}`))
   apps.adoption.watch()
 }, 0)
 setTimeout(() => {

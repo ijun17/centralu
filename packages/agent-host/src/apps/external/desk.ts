@@ -117,7 +117,7 @@ function pickAgentTool(declared: boolean | string[] | undefined, requested: stri
     if (requested !== undefined && requested !== fallback) {
       return {
         error:
-          `this app declared "agent": true, which lets it use the person's default agent (${fallback}) only. ` +
+          `this add-on declared "agent": true, which lets it use the person's default agent (${fallback}) only. ` +
           `To ask for ${requested} by name, list it in centralu.app.json: "uses": { "agent": ["${requested}"] }`,
       }
     }
@@ -126,7 +126,7 @@ function pickAgentTool(declared: boolean | string[] | undefined, requested: stri
   const list = Array.isArray(declared) ? declared : []
   if (list.length === 0) return { error: NOT_DECLARED }
   if (requested !== undefined) {
-    return list.includes(requested) ? { tool: requested } : { error: `${requested} is not in this app's "uses.agent" (${list.join(', ')})` }
+    return list.includes(requested) ? { tool: requested } : { error: `${requested} is not in this add-on's "uses.agent" (${list.join(', ')})` }
   }
   return { tool: fallback && list.includes(fallback) ? fallback : list[0]! }
 }
@@ -168,9 +168,9 @@ export class BrokerDesk {
       return why
     }
     if (!app.manifest.uses.notices) {
-      return refuse('notify refused: this app does not declare "uses": { "notices": true } in centralu.app.json')
+      return refuse('notify refused: this add-on does not declare "uses": { "notices": true } in centralu.app.json')
     }
-    if (!sessionId) return refuse('notify refused: not an address this app was given with a call (a session that called it)')
+    if (!sessionId) return refuse('notify refused: not an address this add-on was given with a call (a session that called it)')
     const host = this.host
     if (!host?.appNotice) return refuse('notify is unavailable: this Centralu has no sessions to tell')
     row.open()
@@ -191,7 +191,7 @@ export class BrokerDesk {
 
   answers(ref: AppRef, mailId: string): { answers: Record<string, unknown> } | { refused: string } {
     const answers = this.host?.appAnswers?.(ref, mailId)
-    return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` }
+    return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this add-on sent` }
   }
 
   private async hostData(app: DeskApp, raw: Record<string, unknown>): Promise<Answer> {
@@ -203,7 +203,7 @@ export class BrokerDesk {
     }
     const declared = app.manifest.uses.host ?? []
     if (!declared.includes(name)) {
-      return refuse(`host_data refused: "${name}" is not in this app's "uses.host" — declare it in centralu.app.json: "uses": { "host": ["${name}"] }`)
+      return refuse(`host_data refused: "${name}" is not in this add-on's "uses.host" — declare it in centralu.app.json: "uses": { "host": ["${name}"] }`)
     }
     const host = this.host
     if (!host) return refuse('host_data is unavailable: this Centralu has no host data to give')
@@ -237,8 +237,8 @@ export class BrokerDesk {
     const listed = app.manifest.uses.apps ?? []
     if (!listed.includes(id)) {
       return refuse(
-        `call_app refused: "${id}" is not in this app's "uses.apps"${listed.length ? ` (${listed.join(', ')})` : ''} — ` +
-          'an app may call only the apps its manifest lists',
+        `call_app refused: "${id}" is not in this add-on's "uses.apps"${listed.length ? ` (${listed.join(', ')})` : ''} — ` +
+          'an add-on may call only the add-ons its manifest lists',
       )
     }
     const target = resolveCallTarget(app.ref, id, (r) => this.apps.has(r), (i) => this.apps.roots(i))
@@ -246,10 +246,10 @@ export class BrokerDesk {
       const several = this.apps.roots(id).length > 1
       return fail(
         several
-          ? `call_app: more than one project is an app called "${id}", so it is not clear which one to call`
+          ? `call_app: more than one project is an add-on called "${id}", so it is not clear which one to call`
           : app.ref.projectId === null
-            ? `call_app: there is no app "${id}" in your user folder, and no project is an app called that`
-            : `call_app: there is no app "${id}" in this project or in your user folder, and no project is an app called that`,
+            ? `call_app: there is no add-on "${id}" in your user folder, and no project is an add-on called that`
+            : `call_app: there is no add-on "${id}" in this project or in your user folder, and no project is an add-on called that`,
       )
     }
     const path = this.apps.chain(call.parentRunId)
@@ -259,8 +259,8 @@ export class BrokerDesk {
     }
     if (path.length >= CHAIN_DEPTH_MAX) {
       return refuse(
-        `call_app refused: this chain would be ${path.length + 1} app calls deep (${shown}) — ` +
-          `Centralu stops a chain at ${CHAIN_DEPTH_MAX} so apps cannot call each other without end`,
+        `call_app refused: this chain would be ${path.length + 1} add-on calls deep (${shown}) — ` +
+          `Centralu stops a chain at ${CHAIN_DEPTH_MAX} so add-ons cannot call each other without end`,
       )
     }
     const o = await this.apps.call(target, tool, args ?? {}, { kind: 'app', parentRunId: call.parentRunId }, { signal: call.signal })

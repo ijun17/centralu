@@ -713,7 +713,7 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
     expect(server.isError).toBeFalsy()
     expect(mgr.assistantSlot.mcpProposals()).toEqual([expect.objectContaining({ name: 'playwright', command: 'npx', args: ['-y', '@playwright/mcp'] })])
     expect(await mgr.assistantSlot.runCentraluTool(orc.id, 'propose_skill', { name: 'other', content: 'x' })).toEqual({
-      text: 'No tool "propose_skill" in Centralu. The tools you have: mail, sessions, app, centralu.',
+      text: 'No tool "propose_skill" in Centralu. The tools you have: mail, sessions, addon, centralu.',
       isError: true,
     })
     expect(mgr.assistantSlot.skillProposals()).toEqual([])
@@ -765,7 +765,7 @@ describe('after the control app was removed (#372)', () => {
     }
     const orc = await mgr.assistantSlot.assistant()
     const r = await mgr.assistantSlot.runCentraluTool(orc.id, 'control_notify', { text: 'x' })
-    expect(r).toEqual({ text: 'No tool "control_notify" in Centralu. The tools you have: mail, sessions, app, centralu.', isError: true })
+    expect(r).toEqual({ text: 'No tool "control_notify" in Centralu. The tools you have: mail, sessions, addon, centralu.', isError: true })
   })
 
   it.each([

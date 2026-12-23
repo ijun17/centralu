@@ -141,7 +141,7 @@ describe('the spec generation is remembered per app', () => {
     await rt.tools(ref('notes'))
     await rt.check(ref('notes'))
     const [first, second] = starts('notes')
-    expect(second, 'the check restarted the app').toBeDefined()
+    expect(second, 'the check restarted the add-on').toBeDefined()
     expect(methodsOf(first!.pid)).toContain('server/discover')
     expect(methodsOf(second!.pid)).toContain('server/discover')
   })
@@ -158,7 +158,7 @@ describe('an app being removed', () => {
     const removal = rt.removeUserApp(user)
     const out = await rt.call(user, 'echo', { text: 'hi' }, { kind: 'view' })
     await removal
-    expect(out).toMatchObject({ status: 'rejected', error: 'This app is being removed' })
+    expect(out).toMatchObject({ status: 'rejected', error: 'This add-on is being removed' })
   })
 
   it('reads as it was while its folder moves — an app stopped after repeated failures stays failed', async () => {

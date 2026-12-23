@@ -301,20 +301,20 @@ async function cachePhase(d: Driver): Promise<void> {
     }
     await step('first', 'first', OK)
     await step('steady', 'next turn', OK)
-    await step('help', 'next turn', 'Call the app tool with action "help" and tell me in one sentence what it covers.', [
+    await step('help', 'next turn', 'Call the add-on tool with action "help" and tell me in one sentence what it covers.', [
       call('mcp__centralu__app', { action: 'help' }),
-      say('It covers apps.'),
+      say('It covers add-ons.'),
     ])
-    await step('find app', 'next turn', 'Use the app tool to find the counter app from my other project. Do not call its tools yet; just say you found it.', [
+    await step('find add-on', 'next turn', 'Use the add-on tool to find the counter add-on from my other project. Do not call its tools yet; just say you found it.', [
       call('mcp__centralu__app', { action: 'find', args: { words: 'counter' } }),
       say('Found.'),
     ])
-    await step('first app call', 'first call of an app', "Call the counter app's peek tool through the app tool and tell me what it says.", [
+    await step('first add-on call', 'first call of an add-on', "Call the counter add-on's peek tool through the add-on tool and tell me what it says.", [
       call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }),
       say('It says peeked.'),
     ])
-    await step('app call again', 'next turn', 'Peek at the counter app once more.', [call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }), say('Peeked.')])
-    await step('after app', 'next turn', OK)
+    await step('add-on call again', 'next turn', 'Peek at the counter add-on once more.', [call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }), say('Peeked.')])
+    await step('after add-on', 'next turn', OK)
     await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
     await step('preset change', 'preset changed (ask → auto)', OK)
     await d.host.rpc('agents.restartSession', { sessionId: s.id })
@@ -351,7 +351,7 @@ async function resultsPhase(d: Driver, seed: Json): Promise<void> {
       say('Found.'),
     ]],
     ['search again', 'Search for pg_dump the same way too, one line.', [call('mcp__centralu__sessions', { action: 'find', args: { words: 'pg_dump' } }), say('Found.')]],
-    ['guide', 'Read the app guide with the app tool (action guide, no topic) and name its sections in one line.', [call('mcp__centralu__app', { action: 'guide' }), say('Sections.')]],
+    ['guide', 'Read the add-on guide with the add-on tool (action guide, no topic) and name its sections in one line.', [call('mcp__centralu__app', { action: 'guide' }), say('Sections.')]],
     ['last', OK, []],
   ]
   for (const [name, text, fake] of steps) {
@@ -399,7 +399,7 @@ async function tidy(d: Driver, keep: string[]): Promise<void> {
       if (project) rmSync(join(project.path as string, '.centralu', 'apps', String(a.appId)), { recursive: true, force: true })
       continue
     }
-    await host.rpc('apps.remove', { appId: a.appId, projectId: null }).catch((e) => log(`could not remove app ${a.appId}: ${e}`))
+    await host.rpc('apps.remove', { appId: a.appId, projectId: null }).catch((e) => log(`could not remove add-on ${a.appId}: ${e}`))
   }
   for (const p of ((await host.rpc('agents.skillProposals', {}).catch(() => ({ proposals: [] }))).proposals ?? []) as Json[]) {
     await host.rpc('agents.resolveSkillProposal', { name: p.name, approve: false }).catch(() => {})

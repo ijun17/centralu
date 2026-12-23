@@ -68,7 +68,7 @@ function appLines(a: ExternalAppInfo): string[] {
   const title = a.name?.trim() ? a.name : a.appId
   const description = a.description?.trim() ? `: ${plainQuoted(a.description.trim(), 2000)}` : ''
   const out = [`- ${shown(title)} (id ${shown(a.appId)})${description}`]
-  if (a.root) out.push('  This project is this app: the Assistant and your other projects can use it.')
+  if (a.root) out.push('  This project is this add-on: the Assistant and your other projects can use it.')
   out.push(...canLines(a, '  '))
   return out
 }
@@ -135,10 +135,10 @@ export class TrustFlow {
       const listed = p.machine ? ', as its machine listed them just now' : ''
       const question = [
         `Trust the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-        "Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
+        "Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
         ...(apps.length
-          ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
-          : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
+          ? [`${apps.length === 1 ? 'Its add-on' : `Its ${apps.length} add-ons`}${listed}:`, ...apps.flatMap(appLines)]
+          : [p.machine ? 'It has no add-on, as its machine listed them just now.' : 'It has no add-on.']),
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'trusted')
       if (refused) return { ok: false, error: refused }
@@ -150,7 +150,7 @@ export class TrustFlow {
   private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<FlowAnswer> {
     const question = [
       `Take trust away from the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-      "Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
+      "Its add-ons stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
       'Its idle sessions restart for it now, a busy one when its turn ends.',
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')

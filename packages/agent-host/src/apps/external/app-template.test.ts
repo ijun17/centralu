@@ -42,7 +42,7 @@ afterEach(async () => {
 function scaffold(id: string, name = 'Counter'): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} app` })
+  scaffoldApp(appTemplateDir(), dir, { id, name, description: `${name} add-on` })
   return dir
 }
 
@@ -94,7 +94,7 @@ describe('the expanded template starts with node alone', () => {
       let stderr = ''
       transport.stderr?.on('data', (b: Buffer) => (stderr += b.toString()))
       await c.connect(transport).catch((e: Error) => {
-        throw new Error(`${e.message}; the app's stderr: ${stderr}`)
+        throw new Error(`${e.message}; the add-on's stderr: ${stderr}`)
       })
       return c
     }
@@ -222,12 +222,12 @@ describe('the helper', () => {
     const out = await r.call(ref('asker'), 'summarize', { text: 'hello' }, { kind: 'session', sessionId: 's1' })
     expect(out.status).toBe('error')
     expect(resultText(out.result!)).toBe(
-      'centralu.agent() failed: run_agent refused: this app did not declare "uses": { "agent": … } in centralu.app.json — an app may run an agent only if its manifest says so',
+      'centralu.agent() failed: run_agent refused: this add-on did not declare "uses": { "agent": … } in centralu.app.json — an add-on may run an agent only if its manifest says so',
     )
     const other = await r.call(ref('asker'), 'ask_other', {}, { kind: 'session', sessionId: 's1' })
-    expect(resultText(other.result!)).toContain('centralu.callApp("other", "echo") failed: call_app refused: "other" is not in this app\'s "uses.apps"')
+    expect(resultText(other.result!)).toContain('centralu.callApp("other", "echo") failed: call_app refused: "other" is not in this add-on\'s "uses.apps"')
     const log = readFileSync(join(dataRoot, 'app-logs', 'p1', 'asker.log'), 'utf8')
-    expect(log).toContain('[centralu] centralu.agent() failed: run_agent refused: this app did not declare')
+    expect(log).toContain('[centralu] centralu.agent() failed: run_agent refused: this add-on did not declare')
   })
 })
 
@@ -280,7 +280,7 @@ describe('centralu.agent', () => {
     const mine = await r.call(ref('asker'), 'answers', { mailId: 'm1' }, { kind: 'session', sessionId: 's1' })
     expect([mine.status, mine.result!.structuredContent]).toEqual(['ok', answers])
     const other = await r.call(ref('asker'), 'answers', { mailId: 'm9' }, { kind: 'session', sessionId: 's1' })
-    expect(resultText(other.result!)).toBe('centralu.answers() failed: answers refused: "m9" is not a mail this app sent')
+    expect(resultText(other.result!)).toBe('centralu.answers() failed: answers refused: "m9" is not a mail this add-on sent')
     expect(asked).toEqual([[ref('asker'), 'm1'], [ref('asker'), 'm9']])
   })
 
@@ -303,11 +303,11 @@ describe('centralu.agent', () => {
     r.attachBrokerHost(fakeBrokerHost({ startAgent: async (req) => (tools.push(req.tool), { sessionId: 's', mailId: `on ${req.tool}` }) }))
     const s1 = { kind: 'session' as const, sessionId: 's1' }
     const byName = await r.call(ref('any'), 'summarize', { text: 'x', tool: 'codex' }, s1)
-    expect(resultText(byName.result!)).toContain('run_agent refused: this app declared "agent": true, which lets it use the person\'s default agent (claude) only')
+    expect(resultText(byName.result!)).toContain('run_agent refused: this add-on declared "agent": true, which lets it use the person\'s default agent (claude) only')
     expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'codex' }, s1)).result!)).toBe('on codex')
     expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x' }, s1)).result!)).toBe('on codex')
     const outside = await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'claude' }, s1)
-    expect(resultText(outside.result!)).toContain('run_agent refused: claude is not in this app\'s "uses.agent" (codex)')
+    expect(resultText(outside.result!)).toContain('run_agent refused: claude is not in this add-on\'s "uses.agent" (codex)')
     expect(tools).toEqual(['codex', 'codex'])
   })
 

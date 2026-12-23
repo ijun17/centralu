@@ -235,8 +235,8 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
       { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Two are back.' } } },
       delta('The local investigation is back too. A Codex'),
       notification,
-      delta(' session quietly refuses when an app tool is called.'),
-      parentText('The local investigation is back too. A Codex session quietly refuses when an app tool is called.'),
+      delta(' session quietly refuses when an add-on tool is called.'),
+      parentText('The local investigation is back too. A Codex session quietly refuses when an add-on tool is called.'),
       result,
     ])
     const kinds = events.map((e) => (e.type === 'tool_result' ? `result:${e.callId}` : e.type))

@@ -36,7 +36,7 @@ export class NoticeAddresses {
       if (this.key.length >= 32) return this.key
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.error(`[apps] the notice key ${this.keyFile} does not read: ${(e as Error).message}`)
+        console.error(`[add-ons] the notice key ${this.keyFile} does not read: ${(e as Error).message}`)
         this.key = null
         return null
       }
@@ -51,7 +51,7 @@ export class NoticeAddresses {
         this.key = null
         return this.loadKeyOnce()
       }
-      console.error(`[apps] the notice key ${this.keyFile} could not be written: ${(e as Error).message}`)
+      console.error(`[add-ons] the notice key ${this.keyFile} could not be written: ${(e as Error).message}`)
       this.key = null
     }
     return this.key

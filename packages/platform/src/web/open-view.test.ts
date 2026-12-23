@@ -19,11 +19,11 @@ describe('the result of opening a view', () => {
       expect((await platform.appViews.openView('notes', null, undefined, undefined)).toolResult).toBe(good)
       call.mockResolvedValueOnce({ ...opened, toolResult: { content: ['not an object'] } })
       const bad = await platform.appViews.openView('notes', null, undefined, undefined)
-      expect(bad.toolResult).toEqual({ content: [{ type: 'text', text: 'The app answered with a result this window cannot read' }], isError: true })
+      expect(bad.toolResult).toEqual({ content: [{ type: 'text', text: 'The add-on answered with a result this window cannot read' }], isError: true })
       expect(bad.instanceId).toBe('i1')
       call.mockResolvedValueOnce({ ...opened, toolResult: { content: [null] } })
       const recovered = await platform.appViews.openView('notes', null, undefined, key, true)
-      expect(recovered.toolResult).toEqual({ content: [{ type: 'text', text: 'The app answered with a result this window cannot read' }], isError: true })
+      expect(recovered.toolResult).toEqual({ content: [{ type: 'text', text: 'The add-on answered with a result this window cannot read' }], isError: true })
     } finally {
       await platform.dispose()
       call.mockRestore()

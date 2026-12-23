@@ -58,7 +58,7 @@ export class StreamTransport implements Transport {
   }
 
   send(message: JSONRPCMessage): Promise<void> {
-    if (this.closed) return Promise.reject(new Error('app connection closed'))
+    if (this.closed) return Promise.reject(new Error('add-on connection closed'))
     return new Promise((resolve, reject) => {
       this.writable.write(serializeMessage(message), (err) => (err ? reject(err) : resolve()))
     })

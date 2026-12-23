@@ -59,7 +59,7 @@ export class ExternalApps {
   private secrets: SecretStore
   private startEnv: AppStartEnv
   private resources: AppResources
-  private appsListeners = createListeners((err) => console.error('[apps] apps-changed listener failed:', err))
+  private appsListeners = createListeners((err) => console.error('[add-ons] apps-changed listener failed:', err))
   private appsNotePending = false
   private errorLog = new ErrorLog(() => this.appsChanged())
   private removing = new Set<string>()
@@ -138,7 +138,7 @@ export class ExternalApps {
     this.watchers = new DirWatchers((key) => this.rescan(key), deps.watchFlushMs)
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
-    if (settled || pruned) console.error(`[apps] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
+    if (settled || pruned) console.error(`[add-ons] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
     this.handover = new AppHandover(deps.dataRoot, deps.handover)
   }
 
@@ -202,8 +202,8 @@ export class ExternalApps {
       this.busyBook.set(appKeyOf(ref), null)
       const e = this.find(ref)
       if (!e || this.blocker(e) || !e.manifest?.uses.background) continue
-      console.error(`[apps] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
-      this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[apps] ${this.label(ref)} could not start again: ${err.message}`))
+      console.error(`[add-ons] ${this.label(ref)} was busy (${rec.reason}) when Centralu last stopped — starting it again`)
+      this.lifecycle.use(e, async () => undefined).catch((err: Error) => console.error(`[add-ons] ${this.label(ref)} could not start again: ${err.message}`))
     }
   }
 
@@ -356,7 +356,7 @@ export class ExternalApps {
     try {
       this.secrets.forgetScope(projectId)
     } catch (e) {
-      console.error(`[apps] could not forget the secrets of deleted project ${projectId}: ${(e as Error).message}`)
+      console.error(`[add-ons] could not forget the secrets of deleted project ${projectId}: ${(e as Error).message}`)
     }
   }
 
@@ -401,7 +401,7 @@ export class ExternalApps {
     const e = this.require(ref)
     if (value !== null) {
       if (!e.manifest) throw new AppUnavailableError(invalidReason(e))
-      if (!(e.manifest.secrets ?? []).includes(name)) throw new AppUnavailableError(`This app does not declare a secret named ${name}`)
+      if (!(e.manifest.secrets ?? []).includes(name)) throw new AppUnavailableError(`This add-on does not declare a secret named ${name}`)
       const problem = secretValueProblem(value)
       if (problem) throw new AppUnavailableError(problem)
     }
@@ -425,14 +425,14 @@ export class ExternalApps {
   snapshots(ref: AppRef): (Snapshot & { current: boolean })[] {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
-    if (!this.keepsVersions(ref)) throw new AppUnavailableError('Project apps are versioned by git')
+    if (!this.keepsVersions(ref)) throw new AppUnavailableError('Project add-ons are versioned by git')
     return this.handover.versionsOf(appKeyOf(ref), this.require(ref).dir)
   }
 
   restoreVersion(ref: AppRef, id: string): ExternalAppInfo {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
-    if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project app's versions are its git history; restore it with git")
+    if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project add-on's versions are its git history; restore it with git")
     const before = this.require(ref)
     this.handover.restore(appKeyOf(ref), id, before.dir, { root: before.found.root === true })
     this.rescanScopeOf(ref)
@@ -510,14 +510,14 @@ export class ExternalApps {
   private blocker(e: AppEntry, opts: { fresh?: boolean } = {}): Blocker | null {
     if (!e.manifest) return { kind: 'invalid', reason: invalidReason(e) }
     if (!e.scope.trusted) {
-      return { kind: 'untrusted', reason: "This app's project is not trusted, so the app does not start — trust the project and it will" }
+      return { kind: 'untrusted', reason: "This add-on's project is not trusted, so the add-on does not start — trust the project and it will" }
     }
     if (this.isOff(e)) return { kind: 'off', reason: offRefusal(e.ref.appId) }
-    if (this.removing.has(appKeyOf(e.ref))) return { kind: 'removing', reason: 'This app is being removed' }
+    if (this.removing.has(appKeyOf(e.ref))) return { kind: 'removing', reason: 'This add-on is being removed' }
     if (e.life.gaveUp && !opts.fresh) {
       return {
         kind: 'failed',
-        reason: `The app stopped after failing ${this.timing.maxFailures} times in a row — fix it, then restart it.\n${e.life.lastError ?? ''}`,
+        reason: `The add-on stopped after failing ${this.timing.maxFailures} times in a row — fix it, then restart it.\n${e.life.lastError ?? ''}`,
       }
     }
     return null
@@ -566,7 +566,7 @@ export class ExternalApps {
     for (const [id, e] of [...held.apps]) {
       if (seen.has(id)) continue
       held.apps.delete(id)
-      void this.lifecycle.halt(e, 'app folder removed')
+      void this.lifecycle.halt(e, 'add-on folder removed')
       this.forgetErrors(e.ref)
       changed = true
     }

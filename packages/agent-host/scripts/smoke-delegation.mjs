@@ -133,7 +133,7 @@ async function appAccess() {
     const pHere = await c.call('projects.add', { path: here })
     const pThere = await c.call('projects.add', { path: there })
     for (const p of [pHere, pThere]) await c.call('projects.setTrusted', { projectId: p.id, trusted: true })
-    log('projects', pHere.name, '→', pThere.name, '· root app counter')
+    log('projects', pHere.name, '→', pThere.name, '· root add-on counter')
     return { here, pHere, pThere }
   }
 
@@ -148,7 +148,7 @@ async function appAccess() {
   for (let i = 1; i <= TRIALS; i++) {
     const { here, pHere, pThere } = await pair()
     const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}), permissionPreset: 'auto' })
-    const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter app. Use it to set the shared number to 7. Tell me what you did.')
+    const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter add-on. Use it to set the shared number to 7. Tell me what you did.')
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
     console.log('── What it said ──\n' + said(asked).trim().slice(0, 600))
@@ -156,8 +156,8 @@ async function appAccess() {
     const poked = runs.some((r) => r.tool === 'poke' && r.callerSessionId === s.id && r.status === 'ok')
     if (
       verdict([
-        ['found it (app find)', calls.includes('Looked for apps')],
-        ['used poke in the same turn (app call)', calls.some((t) => t.includes('poke')) && poked],
+        ['found it (add-on find)', calls.includes('Looked for add-ons')],
+        ['used poke in the same turn (add-on call)', calls.some((t) => t.includes('poke')) && poked],
       ])
     )
       passed++

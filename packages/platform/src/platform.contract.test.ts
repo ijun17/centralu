@@ -1046,7 +1046,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
       expect(refused.structuredContent).toBeUndefined()
       expect(JSON.stringify(refused.content)).toContain('visibility')
 
-      await expect(platform.appViews.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such app: user\/control/)
+      await expect(platform.appViews.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such add-on: user\/control/)
 
       await waitFor(() => heard.some((e) => e.type === 'external_app_state_changed'))
       const changed = heard.filter((e) => e.type === 'external_app_state_changed')
@@ -1213,7 +1213,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
       expect(await slots()).toEqual([{ name: 'API_KEY', set: true }])
       expect(JSON.stringify(await platform.apps.list())).not.toContain(VALUE)
 
-      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This app does not declare a secret named NOPE')
+      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This add-on does not declare a secret named NOPE')
       await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: '' })).rejects.toThrow('Enter a value, or clear the secret instead')
       await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: 'abc' })).rejects.toThrow('A secret needs at least 4 characters')
       await platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: null })

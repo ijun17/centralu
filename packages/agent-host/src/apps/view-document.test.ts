@@ -44,9 +44,9 @@ describe('viewDocumentFromResource', () => {
   })
 
   it.each([
-    ['plain text/html', { contents: [{ uri: URI, mimeType: 'text/html', text: '<p>' }] }, /not an app view/],
-    ['no mime', { contents: [{ uri: URI, text: '<p>' }] }, /not an app view/],
-    ['json', { contents: [{ uri: URI, mimeType: 'application/json', text: '{}' }] }, /not an app view/],
+    ['plain text/html', { contents: [{ uri: URI, mimeType: 'text/html', text: '<p>' }] }, /not an add-on view/],
+    ['no mime', { contents: [{ uri: URI, text: '<p>' }] }, /not an add-on view/],
+    ['json', { contents: [{ uri: URI, mimeType: 'application/json', text: '{}' }] }, /not an add-on view/],
     ['no body', { contents: [{ uri: URI, mimeType: VIEW_MIME_TYPE }] }, /neither text nor blob/],
     ['no contents', { contents: [] }, /no content/],
     ['not an object', null, /no content/],

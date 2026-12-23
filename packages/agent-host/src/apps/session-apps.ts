@@ -92,9 +92,9 @@ const unaskedHere = (found: RiskTool | undefined, own: boolean, args: Record<str
 export class SessionAppsHub {
   private live = new Map<string, Attachment>()
   readonly detached = new Map<string, Detached>()
-  private callListeners = createListeners<SessionAppCall>((err) => console.error(`[apps] session-call listener failed:`, err))
-  private progressListeners = createListeners<SessionAppProgress>((err) => console.error(`[apps] session-call progress listener failed:`, err))
-  private goneListeners = createListeners<string>((err) => console.error(`[apps] session-gone listener failed:`, err))
+  private callListeners = createListeners<SessionAppCall>((err) => console.error(`[add-ons] session-call listener failed:`, err))
+  private progressListeners = createListeners<SessionAppProgress>((err) => console.error(`[add-ons] session-call progress listener failed:`, err))
+  private goneListeners = createListeners<string>((err) => console.error(`[add-ons] session-gone listener failed:`, err))
 
   constructor(
     readonly rt: ExternalApps,
@@ -148,7 +148,7 @@ export class SessionAppsHub {
   }
 
   approveForLinked(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
-    if (!this.opts.linked?.calledInto(p.session, peer.id)) throw rpcError(`That session called no app on ${peer.name}`)
+    if (!this.opts.linked?.calledInto(p.session, peer.id)) throw rpcError(`That session called no add-on on ${peer.name}`)
     const approval = this.opts.approval
     return approval ? this.decide({ sessionId: p.session, app: `${p.app} on ${peer.name}`, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
   }
@@ -389,7 +389,7 @@ class Attachment implements SessionAppAttachment {
     try {
       return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.runStatus)
     } catch (err) {
-      console.error(`[apps] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
+      console.error(`[add-ons] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
       return withRunStatus([], this.hub.opts.runStatus)
     }
   }

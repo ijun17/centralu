@@ -874,7 +874,7 @@ describe('UpdateService', () => {
         run: async (file: string) => {
           if (copyFails && file === '/host/node') {
             copyFails = false
-            throw new Error('the app is busy')
+            throw new Error('the add-on is busy')
           }
         },
       }

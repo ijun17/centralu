@@ -154,7 +154,7 @@ export class UserAppAdoption {
     const prior = this.running
     return (prior ? prior.catch(() => 0).then(() => this.run()) : this.run()).then(
       () => undefined,
-      (e: Error) => console.error(`[apps] giving back the folders of deleted projects failed: ${e.message}`),
+      (e: Error) => console.error(`[add-ons] giving back the folders of deleted projects failed: ${e.message}`),
     )
   }
 
@@ -170,7 +170,7 @@ export class UserAppAdoption {
       if (a.status !== 'invalid') return true
       if (this.said.get(a.appId) !== a.error) {
         this.said.set(a.appId, a.error ?? '')
-        console.error(`[apps] user-folder app ${a.appId} stays in the user folder, not made a project: ${a.error ?? 'its manifest is invalid'}`)
+        console.error(`[add-ons] user-folder add-on ${a.appId} stays in the user folder, not made a project: ${a.error ?? 'its manifest is invalid'}`)
       }
       return false
     })
@@ -182,7 +182,7 @@ export class UserAppAdoption {
       try {
         this.deps.rt.sweepCarryLeftovers()
       } catch (e) {
-        console.error(`[apps] could not sweep half copies an interrupted move left: ${(e as Error).message}`)
+        console.error(`[add-ons] could not sweep half copies an interrupted move left: ${(e as Error).message}`)
       }
     }
     await this.giveBack()
@@ -193,7 +193,7 @@ export class UserAppAdoption {
         adopted++
       } catch (e) {
         this.failed.add(app.appId)
-        console.error(`[apps] could not make user-folder app ${app.appId} a project (${app.dir}); it stays in the user folder: ${(e as Error).message}`)
+        console.error(`[add-ons] could not make user-folder add-on ${app.appId} a project (${app.dir}); it stays in the user folder: ${(e as Error).message}`)
       }
     }
     if (adopted > 0) {
@@ -231,7 +231,7 @@ export class UserAppAdoption {
     try {
       records = Object.entries(this.deps.store.adoption.adopted())
     } catch (e) {
-      console.error(`[apps] could not read which folders became projects: ${(e as Error).message}`)
+      console.error(`[add-ons] could not read which folders became projects: ${(e as Error).message}`)
       return
     }
     for (const [appId, record] of records) {
@@ -244,12 +244,12 @@ export class UserAppAdoption {
         const to = this.deps.rt.returnAdoptedApp(record.projectId, appId)
         this.deps.store.adoption.forget(appId, record.mark)
         this.retries.delete(appId)
-        console.error(`[apps] deleted project ${record.projectId} gave back user-folder app ${appId}${to ? `: its folder is in ${to}` : ''}`)
+        console.error(`[add-ons] deleted project ${record.projectId} gave back user-folder add-on ${appId}${to ? `: its folder is in ${to}` : ''}`)
       } catch (e) {
         const tries = (this.retries.get(appId) ?? 0) + 1
         this.retries.set(appId, tries)
         const again = tries <= GIVE_BACK_RETRIES
-        console.error(`[apps] deleted project ${record.projectId} could not give back user-folder app ${appId} yet${again ? '' : ' (tried again at the next start)'}: ${(e as Error).message}`)
+        console.error(`[add-ons] deleted project ${record.projectId} could not give back user-folder add-on ${appId} yet${again ? '' : ' (tried again at the next start)'}: ${(e as Error).message}`)
         if (again) setTimeout(() => void this.settle(), this.deps.retryMs ?? GIVE_BACK_RETRY_MS).unref()
       }
     }
@@ -271,6 +271,6 @@ export class UserAppAdoption {
     this.retries.delete(app.appId)
     const moved = this.deps.store.adoption.carry(app.appId, { path, name: basename(path), newId: projectId }, mark)
     this.deps.sessionsMoved(moved.sessions, moved.projectId)
-    console.error(`[apps] user-folder app ${app.appId} is now the app of project ${moved.projectId} (${path})`)
+    console.error(`[add-ons] user-folder add-on ${app.appId} is now the add-on of project ${moved.projectId} (${path})`)
   }
 }

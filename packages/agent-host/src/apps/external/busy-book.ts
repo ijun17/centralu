@@ -12,7 +12,7 @@ export class BusyBook {
       label: 'app-busy.json',
       empty: () => ({}),
       valid: (d): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d),
-      lost: 'The apps that were busy are not started again.',
+      lost: 'The add-ons that were busy are not started again.',
       indent: 2,
     })
   }
@@ -30,7 +30,7 @@ export class BusyBook {
       mkdirSync(dirname(this.file), { recursive: true })
       this.doc.write(all)
     } catch (e) {
-      console.error(`[apps] could not record which apps are busy in ${this.file}: ${(e as Error).message}`)
+      console.error(`[add-ons] could not record which add-ons are busy in ${this.file}: ${(e as Error).message}`)
     }
   }
 

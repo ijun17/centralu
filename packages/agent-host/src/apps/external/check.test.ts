@@ -45,7 +45,7 @@ function make(timing: Partial<RuntimeTiming> = {}) {
 function app(id: string, server?: string, manifest?: (m: Record<string, unknown>) => void): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
-  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} app` })
+  scaffoldApp(appTemplateDir(), dir, { id, name: id, description: `${id} add-on` })
   if (server !== undefined) writeFileSync(join(dir, 'server.mjs'), `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'\n${server}\n`)
   if (manifest) {
     const m = JSON.parse(readFileSync(join(dir, 'centralu.app.json'), 'utf8'))
@@ -75,7 +75,7 @@ describe('the template as-is passes', () => {
     expect(r.text).toMatch(/^check p1\/counter: passed/)
     expect(r.text).toContain('show — reads, model+app, screen ui://counter/index.html')
     expect(r.text).toContain('increment — changes, model+app')
-    expect(r.text).toContain('reset — changes, app')
+    expect(r.text).toContain('reset — changes, add-on')
     expect(r.text).toMatch(/Screen ui:\/\/counter\/index\.html: \d{4,} characters/)
     expect(r.text).toMatch(/Process: pid \d+, (modern|legacy) \(.+\), restarted from the files on disk/)
     expect(status('counter')).toBe('running')
@@ -99,7 +99,7 @@ describe('a broken app states what is wrong and where', () => {
     const r = await make().check(ref('annot'))
     expect(problems(r.text)).toEqual([
       '- problem [tool save] annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. ' +
-        "Without it the tool counts as one that changes things: a session asks before every call, Codex's auto preset does not call it, and every call makes all of this app's open screens read again",
+        "Without it the tool counts as one that changes things: a session asks before every call, Codex's auto preset does not call it, and every call makes all of this add-on's open screens read again",
     ])
     expect(r.text).toContain('save — no readOnlyHint, model+app')
   })
@@ -161,10 +161,10 @@ describe('a broken app states what is wrong and where', () => {
       '- problem [home (show)] the home tool has no screen — add `_meta: { ui: { resourceUri: "ui://…" } }` and register that resource with `centralu.uiResource`',
     ])
     expect(problems((await r.check(ref('hidden-home'))).text)).toEqual([
-      '- problem [home (show)] the home tool is not open to the screen (visibility: ["model"]) — when the app opens, Centralu calls home from the screen\'s side',
+      '- problem [home (show)] the home tool is not open to the screen (visibility: ["model"]) — when the add-on opens, Centralu calls home from the screen\'s side',
     ])
     expect(problems((await r.check(ref('lost-home'))).text)).toEqual([
-      '- problem [home (open)] the tool centralu.app.json names as home is not in the tool list — the app cannot be opened from the sidebar',
+      '- problem [home (open)] the tool centralu.app.json names as home is not in the tool list — the add-on cannot be opened from the sidebar',
     ])
   })
 
@@ -196,7 +196,7 @@ describe('a broken app states what is wrong and where', () => {
     })
     const r = await make().check(ref('manifest'))
     expect(problems(r.text)).toEqual([
-      "- problem [centralu.app.json] the folder name (manifest) and the manifest's id (other) differ — the folder name is the app's id",
+      "- problem [centralu.app.json] the folder name (manifest) and the manifest's id (other) differ — the folder name is the add-on's id",
     ])
     expect(r.text).toContain('- warning [centralu.app.json] unknown field, ignored: extra')
   })
@@ -269,7 +269,7 @@ describe('a check never leaves the app in a strange state', () => {
     await until(() => (r as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
     const rep = await r.check(ref('slow'))
     expect(rep.text).toContain(
-      '- note: 1 call was still running after 200 milliseconds, so the app was not restarted — this report is about the process that was already running, which may not have your latest code',
+      '- note: 1 call was still running after 200 milliseconds, so the add-on was not restarted — this report is about the process that was already running, which may not have your latest code',
     )
     expect(rep.text).toContain('the process that was already running')
     writeFileSync(gate, '')

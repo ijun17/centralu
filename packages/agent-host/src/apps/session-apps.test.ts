@@ -175,7 +175,7 @@ describe('calling', () => {
     for (const server of ['app-other', 'app-helper']) {
       const out = await a.call(server, 'echo', { text: 'x' })
       expect(out.isError).toBe(true)
-      expect(JSON.stringify(out.content)).toContain('This session has no app named')
+      expect(JSON.stringify(out.content)).toContain('This session has no Centralu add-on named')
     }
     expect(w.rt.runs({ projectId: 'p2', appId: 'other' })).toEqual([])
     expect(w.rt.runs({ projectId: null, appId: 'helper' })).toEqual([])

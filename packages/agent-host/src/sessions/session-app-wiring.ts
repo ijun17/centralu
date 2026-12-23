@@ -54,7 +54,7 @@ export class SessionAppWiring {
     }
   }
 
-  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's app notices")
+  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's add-on notices")
   readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
 
   async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
@@ -69,7 +69,7 @@ export class SessionAppWiring {
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
     await hub.opts.linked?.refresh(m.id, this.modules().apps.LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId }
-    if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
+    if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this add-on')
     this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
@@ -117,7 +117,7 @@ export class SessionAppWiring {
       if (this.host.meta.has(p.sessionId)) this.own().events.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
     rt.attachBrokerHost(this.brokerHost())
-    this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[apps] moving approved MCP servers into root apps failed: ${errorMessage(err)}`))
+    this.own().assistantSlot.proposals.migrateApprovedMcpServers(rt).catch((err: unknown) => console.error(`[add-ons] moving approved MCP servers into root add-ons failed: ${errorMessage(err)}`))
   }
 
   appReach(sessionId: string, ref: AppRef): AppReach {

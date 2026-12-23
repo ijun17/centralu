@@ -66,7 +66,7 @@ describe('external app RPC — trust', () => {
   it('apps.restart only reaches discovered apps — a nonexistent app is rejected with its name', async () => {
     const { id } = (await rpc('projects.add', { path: projRoot })) as { id: string }
     await expect(rpc('apps.restart', { appId: 'notes', projectId: id })).resolves.toEqual({ ok: true })
-    await expect(rpc('apps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such app: .*\/ghost/)
+    await expect(rpc('apps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such add-on: .*\/ghost/)
   })
 
   it('setting trust on a nonexistent project does not silently succeed', async () => {
@@ -91,7 +91,7 @@ describe('external app RPC — apps.invoke', () => {
 
   it("with no projectId the call goes to the user folder — the retired control app's tools are gone (#372)", async () => {
     await expect(rpc('apps.invoke', { appId: 'control', name: 'control_notify', args: { text: 'x' } })).rejects.toThrow(
-      /There is no such app: user\/control/,
+      /There is no such add-on: user\/control/,
     )
   })
 })

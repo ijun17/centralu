@@ -9,8 +9,8 @@ const check = (answer: Awaited<ReturnType<AppsPort['check']>>) =>
 
 describe('addon check', () => {
   it('points an app the caller cannot edit to a session of its project', async () => {
-    const r = await check({ ok: false, text: '"notes" is not in your folder and you did not make it. You can check only apps you can edit.', notEditable: true })
-    expect(r).toEqual({ isError: true, text: 'Not restarted: "notes" is not in your folder and you did not make it. You can check only apps you can edit.\nInstead: ask a session in its project.' })
+    const r = await check({ ok: false, text: '"notes" is not in your folder and you did not make it. You can check only Centralu add-ons you can edit.', notEditable: true })
+    expect(r).toEqual({ isError: true, text: 'Not restarted: "notes" is not in your folder and you did not make it. You can check only Centralu add-ons you can edit.\nInstead: ask a session in its project.' })
   })
 
   it('reports the problems of a restarted app and the step after them', async () => {
@@ -26,7 +26,7 @@ describe('addon check', () => {
   })
 
   it('says only why for any other failure', async () => {
-    expect(await check({ ok: false, text: 'no app is in your folder and you are building none.' })).toEqual({ isError: true, text: 'Not restarted: no app is in your folder and you are building none.' })
+    expect(await check({ ok: false, text: 'no add-on is in your folder and you are building none.' })).toEqual({ isError: true, text: 'Not restarted: no add-on is in your folder and you are building none.' })
   })
 })
 
@@ -71,7 +71,7 @@ describe('an app the caller cannot attach', () => {
   it("points an Assistant at mail for a project's inner app", async () => {
     expect(await callWith({ ref: 'Beta/board', why: 'insideProject' })).toEqual({
       isError: true,
-      text: 'Not called: Beta/board is an app inside its project, which only that project\'s sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).',
+      text: 'Not called: Beta/board is an add-on inside its project, which only that project\'s sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).',
     })
   })
 

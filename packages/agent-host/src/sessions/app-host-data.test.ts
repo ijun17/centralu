@@ -98,7 +98,7 @@ describe('git.status', () => {
     const assistant = await w.mgr.assistantSlot.assistant()
     expect(await read(assistant, 'app-timer', 'git.status')).toMatchObject({
       isError: true,
-      text: 'host_data failed: git.status needs a project — this app lives in your user folder, so there is no project to read',
+      text: 'host_data failed: git.status needs a project — this add-on lives in your user folder, so there is no project to read',
     })
   })
 })

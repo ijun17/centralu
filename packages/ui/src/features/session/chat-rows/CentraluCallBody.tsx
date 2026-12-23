@@ -65,7 +65,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined
 export function rowAuthor(row: Row): string {
   const role = str(row.role)
   if (role !== 'user') return role === 'assistant' ? 'agent' : role
-  return str(row.from) || (row.fromScript ? `script ${str(row.fromScript)}` : row.fromApp ? `app ${str(row.fromApp)}` : 'person')
+  return str(row.from) || (row.fromScript ? `script ${str(row.fromScript)}` : row.fromApp ? `add-on ${str(row.fromApp)}` : 'person')
 }
 
 function TranscriptRow({ row }: { row: Row }) {

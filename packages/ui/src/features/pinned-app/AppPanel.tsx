@@ -98,7 +98,7 @@ export function AppPanel({
         )}
         <Button variant="ghost" size="sm" className={`${span ? '' : 'ml-auto '}shrink-0`}
           onClick={onOpen}
-          title="Open this app on its own, with its runs, secrets and versions"
+          title="Open this add-on on its own, with its runs, secrets and versions"
           data-testid={openTestId}
         >
           Open

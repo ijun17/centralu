@@ -121,7 +121,7 @@ export class ViewHost {
   homeOpen(app: AppRef, key: string, holder?: number): Promise<HomeView> | null {
     const inst = [...this.instances.values()].find((i) => i.home?.key === key)
     if (!inst) return null
-    if (!sameApp(inst.app, app)) fail('This open key belongs to another app')
+    if (!sameApp(inst.app, app)) fail('This open key belongs to another add-on')
     if (inst.home!.outcome) {
       if (holder !== undefined) this.hold([inst.id], holder)
       return Promise.resolve(inst.home!.outcome!)
@@ -133,7 +133,7 @@ export class ViewHost {
       return opening
     }
     return Promise.reject(new Error(
-      'Host restarted while the home tool was running — the app may or may not have done this; check before opening again',
+      'Host restarted while the home tool was running — the add-on may or may not have done this; check before opening again',
     ))
   }
 
@@ -188,7 +188,7 @@ export class ViewHost {
       this.drop(inst.id)
       closed++
     }
-    if (closed > 0) this.log(`[agent-host] closed ${closed} app view${closed === 1 ? '' : 's'} no window claimed`)
+    if (closed > 0) this.log(`[agent-host] closed ${closed} add-on view${closed === 1 ? '' : 's'} no window claimed`)
     if ([...this.instances.values()].some((i) => i.lease?.orphanSince != null)) this.scheduleSweep()
     return closed
   }
@@ -247,12 +247,12 @@ export class ViewHost {
   async frame(p: { app: AppRef; instanceId: string; hostOrigin: string }): Promise<ViewFrame> {
     const remote = REMOTE_INSTANCE_ID.test(p.instanceId)
     const inst = remote ? undefined : this.instances.get(p.instanceId)
-    if (!remote && (!inst || !sameApp(inst.app, p.app))) fail('This app view is not open')
-    if (!this.allowed.has(p.hostOrigin)) fail(`App views cannot be shown from origin ${p.hostOrigin}`)
+    if (!remote && (!inst || !sameApp(inst.app, p.app))) fail('This add-on view is not open')
+    if (!this.allowed.has(p.hostOrigin)) fail(`Add-on views cannot be shown from origin ${p.hostOrigin}`)
     const port = this.opts.hostPort()
     if (port === null) fail('The host is not listening yet')
     const shown = inst ? await this.localShown(inst, true) : await this.remoteShown(p.instanceId)
-    if (!sameApp(shown.app, p.app)) fail('This app view is not open')
+    if (!sameApp(shown.app, p.app)) fail('This add-on view is not open')
     const csp = buildViewCsp(shown.doc.csp)
     if (csp.dropped.length) {
       this.log(`[agent-host] view ${shown.uri} (${shown.key}): CSP entries not allowed: ${csp.dropped.join(', ')}`)
@@ -267,7 +267,7 @@ export class ViewHost {
 
   async document(instanceId: string): Promise<RemoteViewDocument> {
     const inst = INSTANCE_ID.test(instanceId) ? this.instances.get(instanceId) : undefined
-    if (!inst) fail('This app view is not open')
+    if (!inst) fail('This add-on view is not open')
     const resource = await this.source().readResource(inst.app, inst.uri)
     return { app: { ...inst.app }, uri: inst.uri, origin: this.originMode(inst.app), resource }
   }
@@ -279,7 +279,7 @@ export class ViewHost {
   async readResource(app: AppRef, uri: string, instanceId?: string): Promise<unknown> {
     if (instanceId !== undefined) {
       const inst = this.instances.get(instanceId)
-      if (!inst || !sameApp(inst.app, app)) fail('This app view is not open')
+      if (!inst || !sameApp(inst.app, app)) fail('This add-on view is not open')
     }
     return this.source().readResource(app, uri)
   }
@@ -342,7 +342,7 @@ export class ViewHost {
   }
 
   private source(): ViewSource {
-    return this.opts.source ?? fail('App views are unavailable: the app runtime is not running')
+    return this.opts.source ?? fail('Add-on views are unavailable: the add-on runtime is not running')
   }
 
   private originMode(app: AppRef): OriginMode {
@@ -362,10 +362,10 @@ export class ViewHost {
   private async remoteShown(instanceId: string): Promise<Shown> {
     const machine = REMOTE_INSTANCE_ID.exec(instanceId)?.[1]
     const remote = this.opts.remote
-    if (!machine || !remote) fail('This app view is not open')
+    if (!machine || !remote) fail('This add-on view is not open')
     const d = await remote.document(instanceId)
     const app = { projectId: d.app.projectId ?? null, appId: d.app.appId }
-    if (app.projectId !== null && !app.projectId.startsWith(`${machine}.`)) fail('This app view is not open')
+    if (app.projectId !== null && !app.projectId.startsWith(`${machine}.`)) fail('This add-on view is not open')
     const shown: Shown = {
       app,
       uri: d.uri,

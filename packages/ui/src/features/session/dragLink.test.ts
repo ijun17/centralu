@@ -8,9 +8,9 @@ const ISSUE = 'https://github.com/ijun17/centralu/issues/306'
 
 describe('what a dropped link or text becomes (#308)', () => {
   it('a link with a one-line title becomes a Markdown link with that title', () => {
-    const d = droppedText(ISSUE, '#306 App panels too narrow')
-    expect(d).toEqual({ kind: 'link', url: ISSUE, title: '#306 App panels too narrow' })
-    expect(droppedPiece(d!)).toBe(`[#306 App panels too narrow](${ISSUE})`)
+    const d = droppedText(ISSUE, '#306 Add-on panels too narrow')
+    expect(d).toEqual({ kind: 'link', url: ISSUE, title: '#306 Add-on panels too narrow' })
+    expect(droppedPiece(d!)).toBe(`[#306 Add-on panels too narrow](${ISSUE})`)
   })
 
   it('the address stands as its own title when the text is several lines, empty, or the address itself', () => {
@@ -97,17 +97,17 @@ describe('the line under a link from an app the session cannot reach', () => {
   it('names the app and says what would fix it, for each reason', () => {
     const say = (r: Parameters<typeof appReachNotice>[0], project: string | null = 'alpha') => appReachNotice(r, 'Project board', project)
     expect(say({ reachable: false, reason: 'other-project' })).toBe(
-      "This session can't use Project board's tools: the app belongs to alpha. Ask in a session of alpha to use them.",
+      "This session can't use Project board's tools: the add-on belongs to alpha. Ask in a session of alpha to use them.",
     )
-    expect(say({ reachable: false, reason: 'other-project' }, null)).toMatch(/one of your apps, which only the Assistant can use/)
+    expect(say({ reachable: false, reason: 'other-project' }, null)).toMatch(/one of your add-ons, which only the Assistant can use/)
     expect(say({ reachable: false, reason: 'untrusted' })).toMatch(/alpha is not trusted\. Trust the project/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'failed' })).toMatch(/Restart it from its view/)
-    expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/: the app is not turned on yet\.$/)
+    expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/: the add-on is not turned on yet\.$/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'off' })).toBe(
-      "This session can't use Project board's tools: the app is turned off on its computer. Turn it on in Settings → Add-ons.",
+      "This session can't use Project board's tools: the add-on is turned off on its computer. Turn it on in Settings → Add-ons.",
     )
     expect(say({ reachable: false, reason: 'app-unusable', status: 'invalid' })).toMatch(/manifest is not valid/)
-    expect(say({ reachable: false, reason: 'restart' })).toMatch(/Codex thread started before the app was attached\. Restart the session/)
+    expect(say({ reachable: false, reason: 'restart' })).toMatch(/Codex thread started before the add-on was attached\. Restart the session/)
     expect(say({ reachable: false, reason: 'bridge-failed' })).toMatch(/bridge did not start in this session\. Restart the session/)
     expect(say({ reachable: false, reason: 'unavailable' })).toMatch(/not available/)
   })

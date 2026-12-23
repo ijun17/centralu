@@ -50,7 +50,7 @@ const DEFAULTS = { sweepEveryMs: 60_000, warnPairTurns: WARN_PAIR_TURNS_PER_HOUR
 function relationOf(sender: string): string {
   if (sender === CENTRALU) return 'Centralu'
   if (isPerson(sender)) return 'the person'
-  return senderKind(sender) === 'app' ? 'an app' : 'a session'
+  return senderKind(sender) === 'app' ? 'an add-on' : 'a session'
 }
 
 export class MailDelivery {

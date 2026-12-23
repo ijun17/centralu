@@ -72,7 +72,7 @@ export class SessionProcesses {
     if (!m) return
     const text = this.modules().projects.registry.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
-      : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
+      : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its add-ons don't run until you trust it."
     this.own().events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
   }
 

@@ -37,7 +37,7 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
   host.rescanNow(ref)
   const e = host.find(ref)
   if (!e) {
-    findings.push({ level: 'problem', where: 'app', message: 'there is no such app — its folder was removed or renamed' })
+    findings.push({ level: 'problem', where: 'app', message: 'there is no such add-on — its folder was removed or renamed' })
     return report(null)
   }
   for (const w of e.warnings) findings.push({ level: 'warning', where: 'centralu.app.json', message: w })
@@ -59,7 +59,7 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
     const busy = e.life.inflight
     if (!(await host.lifecycle.drain(e, host.timing.checkDrainMs))) {
       notes.push(
-        `${busy} call${busy === 1 ? ' was' : 's were'} still running after ${durationText(host.timing.checkDrainMs)}, so the app was not restarted — ` +
+        `${busy} call${busy === 1 ? ' was' : 's were'} still running after ${durationText(host.timing.checkDrainMs)}, so the add-on was not restarted — ` +
           'this report is about the process that was already running, which may not have your latest code',
       )
       break

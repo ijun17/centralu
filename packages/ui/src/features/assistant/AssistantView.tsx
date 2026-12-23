@@ -130,8 +130,8 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
   return (
     <div className="w-full max-w-md px-6" data-testid="assistant-suggestions">
       <p className="text-md text-ink-muted">
-        This is your <span className="text-ink">assistant</span>. Ask it anything about this
-        app or your sessions — try one:
+        This is your <span className="text-ink">assistant</span>. Ask it anything about
+        Centralu or your sessions — try one:
       </p>
       <div className="mt-3 space-y-2">
         {QUESTIONS.map((q) => (

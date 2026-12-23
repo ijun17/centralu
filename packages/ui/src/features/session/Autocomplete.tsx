@@ -137,7 +137,7 @@ export function useAutocomplete({
             item: {
               value: `/${g.name}`,
               label: `/${g.name}`,
-              hint: `${g.description} — opens in app`,
+              hint: `${g.description} — opens in Centralu`,
             },
           })),
         ...skillsNow.commands

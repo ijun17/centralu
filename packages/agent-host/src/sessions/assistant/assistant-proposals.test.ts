@@ -176,7 +176,7 @@ describe('approved MCP servers of the old directory move into apps', () => {
     let refuse = new Set(['centralu'])
     const apps = {
       installRootApp: (a: { id: string }) => {
-        if (refuse.has(a.id)) throw new Error('not an app id')
+        if (refuse.has(a.id)) throw new Error('not an add-on id')
         installed.push(a.id)
       },
       list: () => [],

@@ -45,13 +45,13 @@ describe('apps.versions', () => {
   it('a project app is the recent commits that touched its app folder — other commits are not mixed in', async () => {
     plantApp(join(repo, ...PROJECT_APPS), 'notes')
     git('add', '.')
-    git('commit', '-qm', 'Add the notes app')
+    git('commit', '-qm', 'Add the notes add-on')
     writeFileSync(join(repo, 'README.md'), 'unrelated\n')
     git('add', '.')
     git('commit', '-qm', 'Unrelated change')
     writeFileSync(join(repo, '.centralu', 'apps', 'notes', 'server.mjs'), '// tweak\n')
     git('add', '.')
-    git('commit', '-qm', 'Tweak the notes app')
+    git('commit', '-qm', 'Tweak the notes add-on')
     rt.refresh()
 
     const v = (await rpc('apps.versions', { appId: 'notes', projectId })) as AppVersions
@@ -60,11 +60,11 @@ describe('apps.versions', () => {
     if (v.kind !== 'git') return
     expect(v.repo).toBe(true)
     expect(v.commits.map((c) => [c.subject, c.author])).toEqual([
-      ['Tweak the notes app', 'Tester'],
-      ['Add the notes app', 'Tester'],
+      ['Tweak the notes add-on', 'Tester'],
+      ['Add the notes add-on', 'Tester'],
     ])
     await expect(rpc('apps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
-      "A project app's versions are its git history; restore it with git",
+      "A project add-on's versions are its git history; restore it with git",
     )
   })
 
@@ -90,14 +90,14 @@ describe('apps.versions', () => {
   it("a root app in a repository is the repository's recent commits — its folder is the whole project", async () => {
     rootManifest()
     git('add', '.')
-    git('commit', '-qm', 'Make the project an app')
+    git('commit', '-qm', 'Make the project an add-on')
     writeFileSync(join(repo, 'README.md'), 'anything\n')
     git('add', '.')
     git('commit', '-qm', 'Change the project')
     rt.refresh()
     const v = (await rpc('apps.versions', { appId: 'board', projectId })) as AppVersions
     expect(v).toMatchObject({ kind: 'git', repo: true })
-    if (v.kind === 'git') expect(v.commits.map((c) => c.subject)).toEqual(['Change the project', 'Make the project an app'])
+    if (v.kind === 'git') expect(v.commits.map((c) => c.subject)).toEqual(['Change the project', 'Make the project an add-on'])
   })
 
   it('a root app outside git is the copies Centralu keeps, like a user-folder app', async () => {

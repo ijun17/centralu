@@ -361,7 +361,7 @@ test('Pressing Enter on /usage opens the usage screen instead of sending it — 
 
   await page.getByTestId('prompt-input').fill('/usa')
   await expect(page.getByTestId('autocomplete')).toContainText('/usage')
-  await expect(page.getByTestId('autocomplete')).toContainText('opens in app')
+  await expect(page.getByTestId('autocomplete')).toContainText('opens in add-on')
 
   const userCount = (sid: string) =>
     ((window as any).__store.getState().chat[sid] ?? []).filter((i: any) => i.kind === 'user').length

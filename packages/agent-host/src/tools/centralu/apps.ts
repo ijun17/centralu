@@ -3,54 +3,54 @@ import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { flowAnswer, command, proposal } from './command.js'
 
 const APP = z.string().describe('Its id or name.')
-const PROJECT = z.string().optional().describe("The project whose app it is, by name or id; needed only when two projects' apps share a name.")
+const PROJECT = z.string().optional().describe("The project whose add-on it is, by name or id; needed only when two projects' add-ons share a name.")
 
 export const APPS = [
   command('apps', {
     name: 'list_app_versions',
-    about: "Lists an app's kept versions (a user-folder app's snapshots, or a project app's recent commits, which are git's).",
+    about: "Lists an add-on's kept versions (a user-folder add-on's snapshots, or a project add-on's recent commits, which are git's).",
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.versions(app, trimmed(project))),
   }),
   command('apps', {
     name: 'restore_app_version',
-    about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
+    about: 'Restores a user-folder add-on to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
     run: ({ app, project, id }, ctx) => flowAnswer(ctx.appUpkeep.restoreVersion(app, trimmed(project), id)),
   }),
   command('apps', {
     name: 'restart_app',
-    about: 'Stops an app (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
+    about: 'Stops an add-on (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.restart(ctx.sessionId, app, trimmed(project))),
   }),
   command('apps', {
     name: 'check_app',
-    about: "Restarts an app on its files and reports the problems with its manifest, tools and screens, as a session's app check does.",
+    about: "Restarts an add-on on its files and reports the problems with its manifest, tools and screens, as a session's add-on check does.",
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.check(ctx.sessionId, app, trimmed(project))),
   }),
   command('apps', {
     name: 'list_app_runs',
-    about: "Lists an app's recent runs: tool calls to it and what it asked of Centralu, with status, caller and how it was called.",
+    about: "Lists an add-on's recent runs: tool calls to it and what it asked of Centralu, with status, caller and how it was called.",
     args: z.object({ app: APP, project: PROJECT, limit: z.number().int().optional().describe('1 to 100; 20 by default.') }),
     run: ({ app, project, limit }, ctx) => flowAnswer(ctx.appUpkeep.runs(app, trimmed(project), limit)),
   }),
   command('apps', {
     name: 'list_app_errors',
-    about: "Lists an app's recent errors since the host started, with the last lines of its standard error (the app's own words, quoted as data).",
+    about: "Lists an add-on's recent errors since the host started, with the last lines of its standard error (the add-on's own words, quoted as data).",
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.errors(app, trimmed(project))),
   }),
   command('apps', {
     name: 'app_usage',
-    about: 'Says how much agent use an app requested over the last day and the last 30 days.',
+    about: 'Says how much agent use an add-on requested over the last day and the last 30 days.',
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.usage(app, trimmed(project))),
   }),
   command('apps', {
     name: 'remove_app',
-    about: 'Removes a user-folder app: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project app is withdrawn through git.',
+    about: 'Removes a user-folder add-on: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project add-on is withdrawn through git.',
     asks: (a) => `to remove ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.remove(ctx.sessionId, app, trimmed(project), ctx.signal)),
@@ -65,8 +65,8 @@ export const APPS = [
     name: 'propose_mcp_server',
     about:
       'Proposes installing an MCP server to the person, when a capability like browser automation (Playwright) is needed. ' +
-      'It installs nothing itself. If the person approves, that server becomes a root app (a new project in the projects folder); ' +
-      'the app tool reaches its tools.',
+      'It installs nothing itself. If the person approves, that server becomes a root add-on (a new project in the projects folder); ' +
+      'the addon tool reaches its tools.',
     args: z.object({
       name: z.string().describe('Server name (for example, playwright): lowercase letters, digits and hyphens, 32 characters or fewer. Becomes the tool prefix.'),
       command: z.string().describe('The command to run (for example, npx).'),
@@ -76,6 +76,6 @@ export const APPS = [
     proposed: (a) => ({ name: a.name.trim(), command: a.command.trim(), args: a.args, why: a.why }),
     lacking: (p) => (p.name && p.command ? null : 'Give name and command: a proposal cannot be made without knowing what to start and how.'),
     send: (proposals, p) => proposals.proposeMcpServer(p),
-    words: (p) => ({ what: `the "${p.name}" MCP server`, approved: 'that server becomes a root app (a new project in the projects folder)', after: `the app tool reaches the new tools as "${p.name}"`, until: 'It is not installed until approved.' }),
+    words: (p) => ({ what: `the "${p.name}" MCP server`, approved: 'that server becomes a root add-on (a new project in the projects folder)', after: `the addon tool reaches the new tools as "${p.name}"`, until: 'It is not installed until approved.' }),
   }),
 ]

@@ -63,7 +63,7 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
         {versions?.kind === 'snapshots' && (
           <>
             <p className="px-3 pt-2 text-xs leading-body text-ink-faint">
-              Kept on this machine each time the app starts on new code. The last five stay.
+              Kept on this machine each time the add-on starts on new code. The last five stay.
             </p>
             {previous && (
               <Button
@@ -73,13 +73,13 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
                 onClick={() => void restore(previous)}
                 busy={busy}
                 busyText="Restoring…"
-                title="The current files are kept as a version first, and the app restarts on the restored code"
+                title="The current files are kept as a version first, and the add-on restarts on the restored code"
                 data-testid="versions-restore-previous"
               >
                 Restore previous version
               </Button>
             )}
-            {snaps.length === 0 && <EmptyState className="px-3 py-3">No versions yet. One is kept the first time the app starts.</EmptyState>}
+            {snaps.length === 0 && <EmptyState className="px-3 py-3">No versions yet. One is kept the first time the add-on starts.</EmptyState>}
             <ol className="mt-2">
               {snaps.map((s) => (
                 <li key={s.id} className="border-b border-line px-3 py-1.5 text-xs" data-testid="version-row" data-current={s.current || undefined}>
@@ -120,10 +120,10 @@ function GitHistory({ versions }: { versions: Extract<AppVersions, { kind: 'git'
     <div data-testid="versions-git">
       <p className="px-3 pt-2 text-xs leading-body text-ink-faint">
         {versions.repo
-          ? 'This app lives in the project, so git keeps its versions. Commits that touched it, newest first; restore with git.'
-          : 'This project is not a git repository, so there is no history for this app.'}
+          ? 'This add-on lives in the project, so git keeps its versions. Commits that touched it, newest first; restore with git.'
+          : 'This project is not a git repository, so there is no history for this add-on.'}
       </p>
-      {versions.repo && versions.commits.length === 0 && <EmptyState className="px-3 py-3">No commits touch this app yet.</EmptyState>}
+      {versions.repo && versions.commits.length === 0 && <EmptyState className="px-3 py-3">No commits touch this add-on yet.</EmptyState>}
       <ol className="mt-2">
         {versions.commits.map((c) => (
           <li key={c.sha} className="border-b border-line px-3 py-1.5 text-xs" data-testid="version-commit">

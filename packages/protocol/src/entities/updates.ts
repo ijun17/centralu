@@ -36,12 +36,12 @@ export function applyOffer(update: UpdateStatus, windowVersion: string, relaunch
   if (update.latest && !isNewerVersion(update.latest, windowVersion)) return { kind: 'current' }
   if (!relaunch?.ready) return { kind: 'restart', ...(relaunch?.reason ? { reason: relaunch.reason } : {}) }
   const disk = relaunch.version
-  if (!disk) return { kind: 'restart', reason: 'The app on disk does not say which version it is, so relaunching could start any build.' }
+  if (!disk) return { kind: 'restart', reason: 'The Centralu on disk does not say which version it is, so relaunching could start any build.' }
   if (!isNewerVersion(disk, windowVersion)) {
-    return { kind: 'restart', reason: `The app on disk is ${disk}, not newer than this window (${windowVersion}); relaunching would not start the update.` }
+    return { kind: 'restart', reason: `The Centralu on disk is ${disk}, not newer than this window (${windowVersion}); relaunching would not start the update.` }
   }
   if (update.latest && !sameVersion(disk, update.latest)) {
-    return { kind: 'restart', reason: `The app on disk is ${disk}, not the installed ${update.latest}; relaunching would start another build.` }
+    return { kind: 'restart', reason: `The Centralu on disk is ${disk}, not the installed ${update.latest}; relaunching would start another build.` }
   }
   return { kind: 'apply' }
 }

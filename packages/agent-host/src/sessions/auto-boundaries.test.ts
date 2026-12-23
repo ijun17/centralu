@@ -33,10 +33,10 @@ describe('auto Centralu boundaries (#603)', () => {
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.projects.registry.setProjectTrusted(w.caller.id, false)
     w.mgr.table.starting.set('unborn-auto', { projectId: null, cwd: '', row: { ...w.mgr.table.listSessions()[0]!, id: 'unborn-auto', permissionPreset: 'auto' }, early: [] })
-    const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
-    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
+    const refusal = `Project "${w.caller.name}" is not trusted, so attaching add-ons is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching add-ons')).toBe(refusal)
     await w.mgr.projects.registry.setProjectTrusted(w.caller.id, true)
-    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching add-ons')).toBeNull()
   })
 
   describe('the levels (#867)', () => {

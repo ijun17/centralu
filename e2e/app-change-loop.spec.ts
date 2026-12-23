@@ -40,7 +40,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   mkdirSync(dataRoot)
   mkdirSync(join(projRoot, '.centralu', 'apps'), { recursive: true })
   const dir = join(projRoot, '.centralu', 'apps', APP)
-  scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter app' })
+  scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter add-on' })
   if (opts.unannotatedShow) {
     const file = join(dir, 'server.mjs')
     const line = '      annotations: { readOnlyHint: true },\n'

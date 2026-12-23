@@ -105,7 +105,7 @@ describe('one row per request — under the run that triggered it', () => {
 
     const outside = await ask('notes', 'call_app', { app: 'third', tool: 'echo' })
     expect(brokerRows()).toMatchObject([{ appId: 'notes', tool: 'call_app', status: 'rejected', parentRunId: outside.parent }])
-    expect(brokerRows()[0]!.error).toContain(`call_app refused: "third" is not in this app's "uses.apps"`)
+    expect(brokerRows()[0]!.error).toContain(`call_app refused: "third" is not in this add-on's "uses.apps"`)
   })
 
   it('when a request is cancelled, its row closes as cancelled', async () => {
@@ -155,7 +155,7 @@ describe('a request the gatekeeper never accepted is also a row — with no pare
       ['run_agent', 'rejected', null],
     ])
     expect(refused[0]!.error).toContain('rejected: a broker call must carry the run id')
-    expect(refused[1]!.error).toBe(`rejected: ${otherRun} is not an open run of this app`)
+    expect(refused[1]!.error).toBe(`rejected: ${otherRun} is not an open run of this add-on`)
     expect(ledger.rows.filter((r) => r.parentRunId === otherRun).map((r) => r.appId)).toEqual(['other'])
   })
 })

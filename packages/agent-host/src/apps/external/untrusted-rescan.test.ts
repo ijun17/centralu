@@ -47,7 +47,7 @@ afterEach(async () => {
 
 describe('an app auto started in a project never trusted (#839)', () => {
   it('no caller can start it, an auto session included: its tools and its calls are refused, and no process starts', async () => {
-    await expect(rt.tools(ref, 'model')).rejects.toThrow("This app's project is not trusted")
+    await expect(rt.tools(ref, 'model')).rejects.toThrow("This add-on's project is not trusted")
     expect((await rt.call(ref, 'echo', { text: 'x' }, { kind: 'session', sessionId: 'auto-1' })).status).toBe('rejected')
     rt.refresh()
     expect(starts('notes')).toHaveLength(0)

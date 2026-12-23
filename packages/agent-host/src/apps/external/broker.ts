@@ -32,7 +32,7 @@ export type BrokerAdmission = {
 const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<z.ZodRawShape> }> = {
   run_agent: {
     description:
-      "Start a session of the person's agent under this app, whose work is task: a mail from this app that needs a reply, with choices when given. Answers at once with sessionId and mailId in structuredContent; the session's reply is read with answers",
+      "Start a session of the person's agent under this add-on, whose work is task: a mail from this add-on that needs a reply, with choices when given. Answers at once with sessionId and mailId in structuredContent; the session's reply is read with answers",
     input: z.object({
       task: z.string(),
       choices: z.array(z.string()).optional(),
@@ -40,12 +40,12 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
     }),
   },
   call_app: {
-    description: "Call a tool of another app that this app's manifest lists in uses.apps (its tools open to agents only)",
+    description: "Call a tool of another add-on that this add-on's manifest lists in uses.apps (its tools open to agents only)",
     input: z.object({ app: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
   },
   host_data: {
     description:
-      "Read Centralu's own data by name — a closed list (sessions.list, git.status), only the names this app declares in uses.host. All of it is read-only",
+      "Read Centralu's own data by name — a closed list (sessions.list, git.status), only the names this add-on declares in uses.host. All of it is read-only",
     input: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
   },
 }
@@ -74,7 +74,7 @@ export function serveBroker(
         BUSY_TOOL,
         {
           description:
-            'Say this app is busy with background work (busy: true, with what it is doing as reason) or no longer (busy: false), so Centralu keeps its process running meanwhile. Needs "uses": { "background": "…" } in the manifest; no run id',
+            'Say this add-on is busy with background work (busy: true, with what it is doing as reason) or no longer (busy: false), so Centralu keeps its process running meanwhile. Needs "uses": { "background": "…" } in the manifest; no run id',
           inputSchema: z.object({ busy: z.boolean(), reason: z.string().max(200).optional() }),
         },
         async ({ busy, reason }) => {
@@ -91,7 +91,7 @@ export function serveBroker(
         NOTICE_TOOL,
         {
           description:
-            'Mail a session that called this app, needing no reply, to the address the call carried in _meta["centralu/notice"]. Needs "uses": { "notices": true } in the manifest; no run id',
+            'Mail a session that called this add-on, needing no reply, to the address the call carried in _meta["centralu/notice"]. Needs "uses": { "notices": true } in the manifest; no run id',
           inputSchema: z.object({ to: z.string().max(400), text: z.string() }),
         },
         async ({ to, text: body }) => {
@@ -105,7 +105,7 @@ export function serveBroker(
       )
       server.registerTool(
         ANSWERS_TOOL,
-        { description: 'The replies to a mail this app sent (centralu.agent), and where it stands; no run id', inputSchema: z.object({ mailId: z.string().max(200) }) },
+        { description: 'The replies to a mail this add-on sent (centralu.agent), and where it stands; no run id', inputSchema: z.object({ mailId: z.string().max(200) }) },
         async ({ mailId }) => {
           const r = admission.answers(mailId)
           if ('refused' in r) return text(r.refused, true)
@@ -114,7 +114,7 @@ export function serveBroker(
       )
       server.registerTool(
         ARCHIVE_TOOL,
-        { description: 'Archive a session this app started (centralu.agent) once its work is done; it stays readable. No run id', inputSchema: z.object({ sessionId: z.string().max(200) }) },
+        { description: 'Archive a session this add-on started (centralu.agent) once its work is done; it stays readable. No run id', inputSchema: z.object({ sessionId: z.string().max(200) }) },
         async ({ sessionId }) => {
           const r = await admission.archive(sessionId)
           return 'refused' in r ? text(r.refused, true) : text(r.archived)
@@ -124,7 +124,7 @@ export function serveBroker(
         server.registerTool(tool, { description: schemas[tool].description, inputSchema: schemas[tool].input }, async (args, ctx) => {
           const presented = ctx.mcpReq._meta?.[RUN_META]
           if (typeof presented !== 'string' || presented.length === 0) {
-            const why = 'rejected: a broker call must carry the run id of the call being handled (an app waking up by itself is out of scope)'
+            const why = 'rejected: a broker call must carry the run id of the call being handled (an add-on waking up by itself is out of scope)'
             admission.note(`broker rejected ${tool}: no run id`)
             admission.refused(tool, args as Record<string, unknown>, why)
             return text(why, true)
@@ -132,8 +132,8 @@ export function serveBroker(
           const runSignal = admission.openRun(presented)
           if (!runSignal) {
             const shown = presented.length > 80 ? `${presented.slice(0, 80)}…` : presented
-            const why = `rejected: ${shown} is not an open run of this app`
-            admission.note(`broker rejected ${tool}: ${shown} is not an open run of this app`)
+            const why = `rejected: ${shown} is not an open run of this add-on`
+            admission.note(`broker rejected ${tool}: ${shown} is not an open run of this add-on`)
             admission.refused(tool, args as Record<string, unknown>, why)
             return text(why, true)
           }

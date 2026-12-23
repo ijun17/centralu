@@ -95,9 +95,9 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const inlineViews: InlineViews = attachInlineViews(deps.sessions, externalApps, views)
   try {
     const { restored, skipped } = restoreViewHandover(store.settings, views, inlineViews)
-    if (restored + skipped > 0) console.error(`[agent-host] app views handed over: ${restored} restored, ${skipped} not`)
+    if (restored + skipped > 0) console.error(`[agent-host] add-on views handed over: ${restored} restored, ${skipped} not`)
   } catch (err) {
-    console.error(`[agent-host] could not restore the app views handed over: ${stackOf(err)}`)
+    console.error(`[agent-host] could not restore the add-on views handed over: ${stackOf(err)}`)
   }
   return {
     externalApps,
@@ -127,9 +127,9 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
     handOverViews(): void {
       try {
         const n = recordViewHandover(store.settings, views, inlineViews)
-        if (n > 0) console.error(`[agent-host] ${n} open app views handed over to the next host`)
+        if (n > 0) console.error(`[agent-host] ${n} open add-on views handed over to the next host`)
       } catch (err) {
-        console.error(`[agent-host] could not hand the open app views over: ${stackOf(err)}`)
+        console.error(`[agent-host] could not hand the open add-on views over: ${stackOf(err)}`)
       }
     },
   }

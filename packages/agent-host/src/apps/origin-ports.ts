@@ -60,7 +60,7 @@ export function parsePortBook(raw: string | null, say: (line: string) => void): 
   if (v && typeof v === 'object' && !Array.isArray(v)) return v as PortBook
   const retired = [...new Set((raw.match(/\d+/g) ?? []).map(Number).filter(validPort))]
   say(
-    `is not a JSON object (${JSON.stringify(raw.slice(0, 80))}): its ${retired.length} port number(s) are retired so none goes to another app, and its apps get new ports`,
+    `is not a JSON object (${JSON.stringify(raw.slice(0, 80))}): its ${retired.length} port number(s) are retired so none goes to another add-on, and its add-ons get new ports`,
   )
   return { assigned: {}, retired }
 }

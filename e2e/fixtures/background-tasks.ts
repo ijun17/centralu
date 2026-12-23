@@ -8,7 +8,7 @@ const WATCH = { id: 'w1', kind: 'mcp', description: 'Watch the logs', ambient: t
 const LONG = {
   id: 'a9c1long',
   kind: 'agent',
-  description: 'Fix new-UI-old-host crash and white first launch window on the packaged macOS app',
+  description: 'Fix new-UI-old-host crash and white first launch window on the packaged macOS add-on',
   stopsWithTurn: true,
   stoppable: true,
 }
