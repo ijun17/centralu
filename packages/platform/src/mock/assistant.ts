@@ -1,5 +1,5 @@
 import type { SessionInfo, ToolName } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import { mockSessionInfo } from './session-info.js'
 import type { SessionStore } from './session-store.js'
@@ -13,10 +13,10 @@ export class AssistantMock {
   set assistantTool(tool: ToolName) {
     this.savedAssistantTool = tool
   }
-  readonly agents: Pick<AgentPort, 'assistant' | 'assistantPeek' | 'configureAssistant'> = {
-    assistant: async () => [...this.store.sessions.values()].find((x) => x.projectId === null) ?? this.make({ tool: this.assistantTool }),
-    assistantPeek: async () => [...this.store.sessions.values()].find((x) => x.projectId === null) ?? null,
-    configureAssistant: async (tool: ToolName) => {
+  readonly assistant: Pick<HostCalls['assistant'], 'get' | 'peek' | 'configure'> = {
+    get: async () => [...this.store.sessions.values()].find((x) => x.projectId === null) ?? this.make({ tool: this.assistantTool }),
+    peek: async () => [...this.store.sessions.values()].find((x) => x.projectId === null) ?? null,
+    configure: async ({ tool }) => {
       this.assistantTool = tool
     },
   }

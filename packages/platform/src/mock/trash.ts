@@ -1,3 +1,4 @@
+import type { HostCalls } from '../ports/index.js'
 import type { SessionInfo, StoredMessage, SubagentStepsHeld, TrashedRun, TrashedSubagentSteps } from '@cc/protocol/client'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -48,7 +49,7 @@ export class TrashMock {
     this.emit({ type: 'session_deleted', sessionId })
   }
 
-  readonly trash = {
+  readonly trash: HostCalls['trash'] = {
     list: async () => {
       const sessions = [...this.trashBin.values()]
         .sort((a, b) => b.deletedAt - a.deletedAt)
@@ -72,24 +73,24 @@ export class TrashMock {
       const subagentSteps = this.trashedSubagentEntries()
       return { sessions, runs, bytes: [...sessions, ...runs, ...subagentSteps].reduce((n, x) => n + x.bytes, 0), subagentSteps }
     },
-    readRun: async (runId: string, limit = 200, beforeSeq?: number) => {
+    readRun: async ({ runId, limit = 200, beforeSeq }) => {
       const k = this.keptRuns.get(runId)
       if (!k) throw mockError(`Not in the session archive: ${runId}`, 'session_not_found')
       const filtered = beforeSeq ? k.messages.filter((m) => m.seq < beforeSeq) : k.messages
       return { request: k.request, answer: k.answer, ...(k.output !== undefined ? { output: k.output } : {}), messages: filtered.slice(-limit) }
     },
-    purgeRuns: async (runIds: string[]) => {
+    purgeRuns: async ({ runIds }) => {
       let purged = 0
       for (const id of runIds) if (this.keptRuns.delete(id)) purged++
       return { purged }
     },
-    read: async (sessionId: string, limit = 200, beforeSeq?: number) => {
+    read: async ({ sessionId, limit = 200, beforeSeq }) => {
       const t = this.trashBin.get(sessionId)
       if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const filtered = beforeSeq ? t.messages.filter((m) => m.seq < beforeSeq) : t.messages
       return filtered.slice(-limit)
     },
-    purge: async (sessionId: string) => {
+    purge: async ({ sessionId }) => {
       const t = this.trashBin.get(sessionId)
       if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       if (t.removeExternal) this.externallyDeleted.push(sessionId)
@@ -101,11 +102,25 @@ export class TrashMock {
     },
     empty: async () => {
       const ids = [...this.trashBin.keys()]
-      for (const id of ids) await this.trash.purge(id)
+      for (const id of ids) await this.trash.purge({ sessionId: id })
       return { purged: ids.length, failed: [] }
     },
-    subagentUsage: async () => ({ sessions: this.subagentEntries() }),
-    trashSubagentSteps: async (sessionId: string) => {
+    restoreSubagentSteps: async ({ sessionId }) => {
+      const trashed = this.trashedSteps(sessionId)
+      for (const [key, m] of trashed) this.store.subagentTrashedAt.delete(`${key} ${m.seq}`)
+    },
+    purgeSubagentSteps: async ({ sessionId, upTo }) => {
+      const trashed = this.trashedSteps(sessionId, upTo)
+      for (const [key, m] of trashed) {
+        this.store.subagentTrashedAt.delete(`${key} ${m.seq}`)
+        this.store.subagentMessages.set(key, (this.store.subagentMessages.get(key) ?? []).filter((r) => r.seq !== m.seq))
+      }
+    },
+  }
+
+  readonly subagents: HostCalls['subagents'] = {
+    usage: async () => ({ sessions: this.subagentEntries() }),
+    trash: async ({ sessionId }) => {
       if (!this.store.sessions.has(sessionId)) {
         throw mockError('That session is no longer here: it was deleted, or is in the session archive', 'session_not_found')
       }
@@ -118,17 +133,6 @@ export class TrashMock {
         moved.bytes += stepBytes(m)
       }
       return moved
-    },
-    restoreSubagentSteps: async (sessionId: string) => {
-      const trashed = this.trashedSteps(sessionId)
-      for (const [key, m] of trashed) this.store.subagentTrashedAt.delete(`${key} ${m.seq}`)
-    },
-    purgeSubagentSteps: async (sessionId: string, upTo: number) => {
-      const trashed = this.trashedSteps(sessionId, upTo)
-      for (const [key, m] of trashed) {
-        this.store.subagentTrashedAt.delete(`${key} ${m.seq}`)
-        this.store.subagentMessages.set(key, (this.store.subagentMessages.get(key) ?? []).filter((r) => r.seq !== m.seq))
-      }
     },
   }
 

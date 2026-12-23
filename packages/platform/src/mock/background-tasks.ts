@@ -1,6 +1,6 @@
 import type { BackgroundTask, NormalizedEvent } from '@cc/protocol/client'
 import { applyBackgroundTasks } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
@@ -16,8 +16,8 @@ export class BackgroundTasksMock {
     if (event.type === 'background_tasks') this.backgroundTasks.set(event.sessionId, applyBackgroundTasks(this.backgroundOf(event.sessionId), event))
   }
 
-  readonly agents: Pick<AgentPort, 'interrupt' | 'stopBackgroundTask' | 'clearBackgroundTasks'> = {
-    interrupt: async (sessionId: string) => {
+  readonly agents: Pick<HostCalls['agents'], 'interrupt' | 'stopBackgroundTask' | 'clearBackgroundTasks'> = {
+    interrupt: async ({ sessionId }) => {
       this.interrupts.push(sessionId)
       const live = this.backgroundOf(sessionId).filter((t) => t.status === 'running')
       const stops = live.filter((t) => t.stopsWithTurn === true)
@@ -31,7 +31,7 @@ export class BackgroundTasksMock {
       }
       this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     },
-    stopBackgroundTask: async (sessionId: string, taskId: string) => {
+    stopBackgroundTask: async ({ sessionId, taskId }) => {
       const live = this.backgroundOf(sessionId).filter((t) => t.status === 'running')
       const task = live.find((t) => t.id === taskId)
       if (!task) throw mockError('That background task is no longer running')
@@ -39,7 +39,7 @@ export class BackgroundTasksMock {
       this.stoppedTasks.push(taskId)
       this.emit({ type: 'background_tasks', sessionId, live: live.filter((t) => t.id !== taskId), ended: [{ ...task, status: 'stopped' }] })
     },
-    clearBackgroundTasks: async (sessionId: string) => {
+    clearBackgroundTasks: async ({ sessionId }) => {
       this.emit({ type: 'background_tasks', sessionId, live: this.backgroundOf(sessionId).filter((t) => t.status === 'running'), clearEnded: true })
     },
   }

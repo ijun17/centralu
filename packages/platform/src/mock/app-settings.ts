@@ -1,3 +1,4 @@
+import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
 import type { AppPermission, AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
@@ -8,29 +9,27 @@ export class AppSettingsMock {
   readonly appPermissions = new Map<string, AppPermission[]>()
   readonly appUsage = new Map<string, AppUsage>()
   readonly forgottenPermissions: { appId: string; projectId: string | null; capability: string }[] = []
-  readonly apps = {
-    permissions: async (appId: string, projectId: string | null): Promise<AppPermission[]> =>
-      structuredClone(this.appPermissions.get(appKeyOf(projectId, appId)) ?? []),
-    forgetPermission: async (appId: string, projectId: string | null, capability: string) => {
+  readonly apps: Pick<HostCalls['apps'], 'permissions' | 'forgetPermission' | 'usage' | 'setOff' | 'setSecret'> = {
+    permissions: async ({ appId, projectId }) => structuredClone(this.appPermissions.get(appKeyOf(projectId, appId)) ?? []),
+    forgetPermission: async ({ appId, projectId, capability }) => {
       const key = appKeyOf(projectId, appId)
       this.appPermissions.set(key, (this.appPermissions.get(key) ?? []).filter((p) => p.capability !== capability))
       this.forgottenPermissions.push({ appId, projectId, capability })
     },
-    usage: async (appId: string, projectId: string | null): Promise<AppUsage> =>
-      structuredClone(
+    usage: async ({ appId, projectId }) => structuredClone(
         this.appUsage.get(appKeyOf(projectId, appId)) ?? {
           day: { runs: 0, durationMs: 0, tokens: null },
           month: { runs: 0, durationMs: 0, tokens: null },
         },
       ),
-    setOff: async (appId: string, projectId: string, off: boolean): Promise<void> => {
+    setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
       if (!a) throw new Error(`No such app: ${appId}`)
       if (off) Object.assign(a, { off: true, status: 'stopped' })
       else delete a.off
       this.emit({ type: 'external_apps_changed' })
     },
-    setSecret: async (appId: string, projectId: string | null, name: string, value: string | null, machine?: string): Promise<void> => {
+    setSecret: async ({ appId, projectId, name, value, machine }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))
       const slot = a.secrets?.find((s) => s.name === name)

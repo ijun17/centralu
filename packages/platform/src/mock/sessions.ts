@@ -1,6 +1,6 @@
-import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, StoredMessage, ToolName } from '@cc/protocol/client'
+import type { Attachment, SessionInfo, MessageImage, RpcParams } from '@cc/protocol/client'
 import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN } from '@cc/protocol/client'
-import type { AgentPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -28,8 +28,8 @@ export class SessionsMock {
   readonly attachmentData = new Map<string, string>()
   restarted: string[] = []
 
-  lastCreateParams: CreateSessionParams | null = null
-  readonly createParamsLog: CreateSessionParams[] = []
+  lastCreateParams: RpcParams<'agents.createSession'> | null = null
+  readonly createParamsLog: RpcParams<'agents.createSession'>[] = []
   mockWorktreeDirty = false
   readonly messageImages = new Map<string, MessageImage>()
   readonly messageImageCalls: { sessionId: string; path: string }[] = []
@@ -42,8 +42,8 @@ export class SessionsMock {
     s.live = true
     this.emit({ type: 'session_live', sessionId, live: true })
   }
-  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'rename' | 'setStarred' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
-    createSession: async (params: CreateSessionParams) => {
+  readonly agents: Pick<HostCalls['agents'], 'createSession' | 'send' | 'switchTool' | 'autoCompact' | 'worktreeStatus' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession'> = {
+    createSession: async (params) => {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
       if (params.worktree) this.checkWorktree(params)
@@ -134,19 +134,7 @@ export class SessionsMock {
       }
       return info
     },
-    saveAttachment: async (_sessionId: string, name: string, mime: string, dataBase64: string) => {
-      const att = {
-        kind: mime.startsWith('image/') ? ('image' as const) : ('file' as const),
-        path: `/tmp/att/${name}`,
-        name,
-        mime,
-        bytes: dataBase64.length,
-      }
-      this.savedAttachments.push(att)
-      this.attachmentData.set(att.path, dataBase64)
-      return att
-    },
-    send: async (sessionId: string, text: string, attachments?: Attachment[]) => {
+    send: async ({ sessionId, text, attachments }) => {
       if (attachments?.length) this.sentAttachments.push(...attachments)
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
@@ -170,15 +158,7 @@ export class SessionsMock {
       s.lastReadSeq = s.lastSeq
       this.emit({ type: 'state_change', sessionId, state: 'working' })
     },
-    reorderSessions: async (projectId: string, orderedIds: string[]) => {
-      const all = [...this.store.sessions.values()]
-      const mine = putInOrder(all.filter((s) => s.projectId === projectId), orderedIds)
-      let k = 0
-      const next = all.map((s) => (s.projectId === projectId ? (mine[k++] ?? s) : s))
-      this.store.sessions = new Map(next.map((s) => [s.id, s] as const))
-      return next.map((s) => ({ ...s }))
-    },
-    switchTool: async (sessionId: string, tool: ToolName) => {
+    switchTool: async ({ sessionId, tool }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
       const next = {
@@ -196,22 +176,22 @@ export class SessionsMock {
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
       return next
     },
-    autoCompact: async (sessionId: string) => {
+    autoCompact: async ({ sessionId }) => {
       const c = DEFAULT_AUTO_COMPACT
       const window = this.store.sessions.get(sessionId)?.context?.window ?? null
       return { controlled: c.controlled, share: c.share, tokens: c.controlled && window ? Math.round(window * c.share) : null }
     },
-    worktreeStatus: async (sessionId: string) => {
+    worktreeStatus: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s?.worktree) return null
       return { ...s.worktree, dirty: this.mockWorktreeDirty, changedFiles: this.mockWorktreeDirty ? 2 : 0 }
     },
-    deleteSession: async (sessionId: string, deleteWorktree = false, deleteExternal = false) => {
+    deleteSession: async ({ sessionId, deleteWorktree = false, deleteExternal = false }) => {
       if (!this.store.sessions.has(sessionId)) return this.emit({ type: 'session_deleted', sessionId })
       if (this.store.sessions.get(sessionId)?.starred) throw mockError(STARRED_REFUSAL)
       this.trashMock.moveToTrash(sessionId, deleteWorktree, deleteExternal)
     },
-    archiveIfAtRest: async (sessionId: string, deleteExternal = false) => {
+    archiveIfAtRest: async ({ sessionId, deleteExternal = false }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) return { archived: false as const, asks: [] }
       if (s.starred) throw mockError(STARRED_REFUSAL)
@@ -219,17 +199,8 @@ export class SessionsMock {
       this.trashMock.moveToTrash(sessionId, false, deleteExternal)
       return { archived: true as const }
     },
-    archiveLosses: async (sessionId: string) => (this.store.sessions.get(sessionId)?.askedBy ? [MOCK_LOSS] : []),
-    updateSettings: async (
-      sessionId: string,
-      s: {
-        model?: string | null
-        effort?: string | null
-        verbosity?: string | null
-        serviceTier?: string | null
-        permissionPreset?: PermissionPreset
-      },
-    ) => {
+    archiveLosses: async ({ sessionId }) => ({ asks: this.store.sessions.get(sessionId)?.askedBy ? [MOCK_LOSS] : [] }),
+    updateSettings: async ({ sessionId, ...s }) => {
       const sess = this.store.sessions.get(sessionId)
       if (!sess) throw mockError('Session not found', 'session_not_found')
       if (s.model !== undefined) sess.model = s.model
@@ -256,7 +227,7 @@ export class SessionsMock {
       })
       return { ...sess }
     },
-    restartSession: async (sessionId: string) => {
+    restartSession: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
       this.restarted.push(sessionId)
@@ -267,7 +238,7 @@ export class SessionsMock {
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
     },
-    resumeSession: async (sessionId: string) => {
+    resumeSession: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
       this.resumeCalls.push(sessionId)
@@ -278,7 +249,33 @@ export class SessionsMock {
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
     },
-    rename: async (sessionId: string, name: string) => {
+  }
+
+  readonly attachments: HostCalls['attachments'] = {
+    save: async ({ name, mime, dataBase64 }) => {
+      const att = {
+        kind: mime.startsWith('image/') ? ('image' as const) : ('file' as const),
+        path: `/tmp/att/${name}`,
+        name,
+        mime,
+        bytes: dataBase64.length,
+      }
+      this.savedAttachments.push(att)
+      this.attachmentData.set(att.path, dataBase64)
+      return att
+    },
+  }
+
+  readonly sessions: Pick<HostCalls['sessions'], 'reorder' | 'rename' | 'setStarred' | 'markRead' | 'stopContinue' | 'clearError' | 'list'> = {
+    reorder: async ({ projectId, orderedIds }) => {
+      const all = [...this.store.sessions.values()]
+      const mine = putInOrder(all.filter((s) => s.projectId === projectId), orderedIds)
+      let k = 0
+      const next = all.map((s) => (s.projectId === projectId ? (mine[k++] ?? s) : s))
+      this.store.sessions = new Map(next.map((s) => [s.id, s] as const))
+      return next.map((s) => ({ ...s }))
+    },
+    rename: async ({ sessionId, name }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
       if (FORMAT_CHARS.test(name)) throw mockError(SESSION_NAME_HIDDEN)
@@ -288,61 +285,64 @@ export class SessionsMock {
       s.autoNamed = false
       this.emit({ type: 'session_title', sessionId, title: next, auto: false })
     },
-    setStarred: async (sessionId: string, starred: boolean) => {
+    setStarred: async ({ sessionId, starred }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
       if ((s.starred ?? false) === starred) return
       s.starred = starred
       this.emit({ type: 'session_starred', sessionId, starred })
     },
-    markRead: async (sessionId: string, seq: number) => {
+    markRead: async ({ sessionId, seq }) => {
       const s = this.store.sessions.get(sessionId)
       if (s) s.lastReadSeq = Math.max(s.lastReadSeq, seq)
     },
-    stopContinue: async (sessionId: string) => {
+    stopContinue: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw new Error(`No session ${sessionId}`)
       const i = s.interruption
-      if (!i?.autoContinue) return { stopped: false }
+      if (!i?.autoContinue) return { ok: true, stopped: false }
       const { autoContinue: _, ...stop } = i
       s.interruption = stop
       this.emit({ type: 'interruption', sessionId, interruption: stop })
-      return { stopped: true }
+      return { ok: true, stopped: true }
     },
-    clearError: async (sessionId: string, seq: number) => {
+    clearError: async ({ sessionId, seq }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw new Error(`No session ${sessionId}`)
       s.lastReadSeq = Math.max(s.lastReadSeq, seq)
       const newer = s.state === 'error' && s.lastSeq > seq
-      if (s.state !== 'error' || newer) return { cleared: false, newer }
+      if (s.state !== 'error' || newer) return { ok: true, cleared: false, newer }
       s.state = 'idle'
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
-      return { cleared: true, newer: false }
+      return { ok: true, cleared: true, newer: false }
     },
-    listSessions: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
-    loadMessages: async (sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']) => {
+    list: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
+  }
+
+  readonly messages: Pick<HostCalls['messages'], 'load' | 'image' | 'subagent' | 'subagentTrashed'> = {
+    load: async ({ sessionId, limit = 200, beforeSeq, role }) => {
       const all = this.store.messages.get(sessionId) ?? []
       const filtered = all.filter((m) => (!beforeSeq || m.seq < beforeSeq) && (!role || m.role === role))
       return filtered.slice(-limit)
     },
-    messageImage: async (sessionId: string, path: string): Promise<MessageImage> => {
+    image: async ({ sessionId, path }) => {
       this.messageImageCalls.push({ sessionId, path })
       return this.messageImages.get(path) ?? { ok: false, reason: 'not_found', message: `There is no file at ${path}` }
     },
-    loadSubagentMessages: async (sessionId: string, parentCallId: string, afterSeq = 0, limit = SUBAGENT_STEPS_PAGE) => {
+    subagent: async ({ sessionId, parentCallId, afterSeq = 0, limit = SUBAGENT_STEPS_PAGE }) => {
       this.store.subagentReads += 1
       const key = `${sessionId} ${parentCallId}`
       const all = this.store.subagentMessages.get(key) ?? []
       return all.filter((m) => m.seq > afterSeq && !this.store.subagentTrashedAt.has(`${key} ${m.seq}`)).slice(0, limit)
     },
-    subagentTrashed: async (sessionId: string, parentCallId: string) => {
+    subagentTrashed: async ({ sessionId, parentCallId }) => {
       const key = `${sessionId} ${parentCallId}`
       const all = this.store.subagentMessages.get(key) ?? []
       return { steps: all.filter((m) => this.store.subagentTrashedAt.has(`${key} ${m.seq}`)).length }
     },
   }
 
-  private checkWorktree(params: CreateSessionParams): void {
+  private checkWorktree(params: RpcParams<'agents.createSession'>): void {
     const p = this.projectStore.list.find((x) => x.id === params.projectId)
     const refuse = (message: string) => mockError(message)
     if (!p?.git?.isRepo || p.git.denied) {

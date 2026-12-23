@@ -1,6 +1,6 @@
 import type { MailItem, MailParty } from '@cc/protocol/client'
 import { offersChoices, offersNoChoices } from '@cc/protocol/client'
-import type { MailPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
@@ -69,8 +69,8 @@ export class MailMock {
     if (k.item.to.kind === 'person') k.item.unread = false
   }
 
-  readonly mail: MailPort = {
-    inbox: async (before) => {
+  readonly mail: HostCalls['mail'] = {
+    inbox: async ({ before } = {}) => {
       const newest = [...this.mails].reverse()
       const mine = newest.filter((k) => k.item.to.kind === 'person' || k.item.sender.kind === 'person')
       const from = before === undefined ? 0 : mine.findIndex((k) => k.item.id === before) + 1
@@ -81,8 +81,8 @@ export class MailMock {
         older: page.length > FEED_PAGE,
       }
     },
-    peek: async (id) => ({ mail: this.shown(this.must(id)) }),
-    read: async (id) => {
+    peek: async ({ id }) => ({ mail: this.shown(this.must(id)) }),
+    read: async ({ id }) => {
       const k = this.must(id)
       const chain = this.chainOf(k)
       const unread = chain.filter((c) => c.item.unread)
@@ -96,7 +96,7 @@ export class MailMock {
         chain: chain.map((c) => this.shown(c)),
       }
     },
-    answer: async (id, text, choice) => {
+    answer: async ({ id, text, choice }) => {
       const k = this.must(id)
       const { choices } = k.item
       const n = choice ? choice : undefined
@@ -111,7 +111,7 @@ export class MailMock {
       this.emit({ type: 'mail_changed', toPerson: true })
       return { id: sent }
     },
-    done: async (id) => {
+    done: async ({ id }) => {
       const k = this.must(id)
       k.owed = false
       this.readBy(k)

@@ -1,5 +1,5 @@
 import type { DevTab, HostRequest } from '@cc/protocol/client'
-import type { HostRequestsPort } from '../ports/index.js'
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 
@@ -37,9 +37,9 @@ export class HostRequestsMock {
     this.emit({ type: 'host_request_resolved', requestId, outcome: 'withdrawn' })
   }
 
-  readonly requests: HostRequestsPort = {
+  readonly requests: HostCalls['requests'] = {
     list: async () => this.open.map((r) => ({ ...r })),
-    answer: async (requestId, decision) => {
+    answer: async ({ requestId, decision }) => {
       const i = this.open.findIndex((r) => r.requestId === requestId)
       if (i < 0) return { ok: false }
       this.open.splice(i, 1)
@@ -47,8 +47,11 @@ export class HostRequestsMock {
       this.emit({ type: 'host_request_resolved', requestId, outcome: decision === 'allow' ? 'allowed' : 'denied' })
       return { ok: true }
     },
+  }
+
+  readonly host: HostCalls['host'] = {
     devTabs: async () => this.devTabs.map((t) => ({ ...t })),
-    revokeDevTab: async (id) => {
+    revokeDevTab: async ({ id }) => {
       this.devTabs = this.devTabs.filter((t) => t.id !== id)
     },
   }

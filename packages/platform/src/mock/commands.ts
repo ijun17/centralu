@@ -1,3 +1,4 @@
+import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { TerminalsMock } from './terminals.js'
 
@@ -35,12 +36,12 @@ export class CommandsMock {
     for (const [key, r] of this.commandRuns) {
       if (!key.startsWith(`${projectId}\u0000`) || !r.running || keep.has(r.command)) continue
       if (this.stopDoesNotEnd) throw new Error(`${r.command} did not stop, so it stays on the list`)
-      await this.commands.stop(projectId, r.command)
+      this.exitCommand(projectId, r.command, 130)
     }
   }
 
-  readonly commands = {
-    run: async (projectId: string, command: string, _cols: number, _rows: number) => {
+  readonly commands: HostCalls['commands'] = {
+    run: async ({ projectId, command }) => {
       const r = {
         command,
         runId: `mock-run-${this.clock.next()}`,
@@ -53,21 +54,21 @@ export class CommandsMock {
       const { history: _h, ...rest } = r
       return rest
     },
-    stop: async (projectId: string, command: string) => {
+    stop: async ({ projectId, command }) => {
       this.exitCommand(projectId, command, 130)
     },
-    state: async (projectId: string) => {
+    state: async ({ projectId }) => {
       const out = []
       for (const [k, r] of this.commandRuns) {
         if (!k.startsWith(`${projectId}\u0000`)) continue
         const { history: _h, ...rest } = r
         out.push(rest)
       }
-      return out
+      return { runs: out }
     },
-    log: async (projectId: string, command: string) => {
+    log: async ({ projectId, command }) => {
       const r = this.commandRuns.get(this.runKey(projectId, command))
-      return r ? { ...r } : null
+      return { run: r ? { ...r } : null }
     },
     resize: async () => {},
   }

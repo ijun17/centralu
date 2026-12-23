@@ -1,5 +1,5 @@
 import { deliver } from '../deliver.js'
-import type { TerminalPort } from '../ports/index.js'
+import type { HostCalls, EventsPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { ProjectStore } from './project-store.js'
 import { mockError } from './mock-error.js'
@@ -33,18 +33,19 @@ export class TerminalsMock {
     return this.projectStore.list.find((p) => p.id === projectId)?.path ?? projectId
   }
 
-  readonly terminal: TerminalPort = {
-    list: async (projectId: string) => {
+  readonly terminal: HostCalls['terminal'] = {
+    list: async ({ projectId }) => {
       const cwd = this.cwdOf(projectId)
-      return (this.terminalState.byCwd.get(cwd) ?? []).map((t) => ({
+      const terminals = (this.terminalState.byCwd.get(cwd) ?? []).map((t) => ({
         terminalId: t.id,
         cwd,
         title: t.title,
         history: t.history,
         alive: t.alive,
       }))
+      return { terminals }
     },
-    create: async (projectId: string) => {
+    create: async ({ projectId }) => {
       if (this.createError !== null) throw new Error(this.createError)
       const cwd = this.cwdOf(projectId)
       const list = this.terminalState.byCwd.get(cwd) ?? []
@@ -58,7 +59,7 @@ export class TerminalsMock {
       this.terminalState.byCwd.set(cwd, list)
       return { terminalId: t.id, cwd, title: t.title, history: t.history, alive: true }
     },
-    close: async (terminalId: string) => {
+    close: async ({ terminalId }) => {
       this.terminalState.closed.push(terminalId)
       for (const [cwd, list] of this.terminalState.byCwd) {
         const next = list.filter((t) => t.id !== terminalId)
@@ -68,13 +69,13 @@ export class TerminalsMock {
         else this.terminalState.byCwd.set(cwd, next)
       }
     },
-    input: async (terminalId: string, data: string) => {
+    input: async ({ terminalId, data }) => {
       this.terminalState.input.push({ terminalId, data })
     },
-    resize: async (terminalId: string, cols: number, rows: number) => {
+    resize: async ({ terminalId, cols, rows }) => {
       this.terminalState.resized.push({ terminalId, cols, rows })
     },
-    restart: async (terminalId: string) => {
+    restart: async ({ terminalId }) => {
       for (const [cwd, list] of this.terminalState.byCwd) {
         for (const t of list) {
           if (t.id !== terminalId) continue
@@ -84,11 +85,14 @@ export class TerminalsMock {
       }
       throw mockError('Terminal not found')
     },
-    onOutput: (h: (e: { terminalId: string; data: string }) => void) => {
+  }
+
+  readonly events: Pick<EventsPort, 'onTerminalOutput' | 'onTerminalExit'> = {
+    onTerminalOutput: (h: (e: { terminalId: string; data: string }) => void) => {
       this.termHandlers.add(h)
       return () => this.termHandlers.delete(h)
     },
-    onExit: (h: (e: { terminalId: string; exitCode: number | null }) => void) => {
+    onTerminalExit: (h: (e: { terminalId: string; exitCode: number | null }) => void) => {
       this.termExitHandlers.add(h)
       return () => this.termExitHandlers.delete(h)
     },

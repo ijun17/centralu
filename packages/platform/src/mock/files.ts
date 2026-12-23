@@ -1,5 +1,5 @@
 import { REPORT_POST, reportKey, type ReportEntry } from '@cc/protocol/client'
-import type { FsFile, ReportsPort } from '../ports/index.js'
+import type { HostCalls, DesktopFilesPort } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { MemoryFs } from './memory-fs.js'
 
@@ -17,32 +17,37 @@ export class FilesMock {
 
   searchError: string | null = null
 
-  readonly fs = {
-    search: async (_projectId: string, query: string, limit = 20) => {
+  readonly files: HostCalls['files'] = {
+    search: async ({ query, limit = 20 }) => {
       if (this.searchError !== null) throw new Error(this.searchError)
       return this.memoryFs.search(query, limit)
     },
-    listDir: async (_projectId: string, path: string) => this.memoryFs.listDir(path),
-    watch: async (projectId: string, paths: string[]) => {
+  }
+
+  readonly fs: HostCalls['fs'] = {
+    listDir: async ({ path }) => this.memoryFs.listDir(path),
+    watch: async ({ projectId, paths }) => {
       this.watchedDirs.set(projectId, [...paths])
       return { watched: paths.length }
     },
-    readFile: async (projectId: string, path: string, sessionId?: string): Promise<FsFile> => {
+    readFile: async ({ projectId, path, sessionId }) => {
       this.fileOps.push({ op: 'read', projectId, path, ...(sessionId ? { sessionId } : {}) })
       const own = sessionId ? this.sessionFiles.get(sessionId)?.[path] : undefined
       if (own !== undefined) return { text: own, truncated: false, binary: false, bytes: own.length }
       return this.memoryFs.readFile(path)
     },
-    exists: async (projectId: string, paths: string[], sessionId?: string) => {
+    exists: async ({ projectId, paths, sessionId }) => {
       this.existsAsked.push({ projectId, paths: [...paths], ...(sessionId ? { sessionId } : {}) })
       const own = sessionId ? Object.keys(this.sessionFiles.get(sessionId) ?? {}) : []
       const files = [...own, ...Object.keys(this.memoryFs.state.files)]
       return { exists: paths.map((p) => files.some((f) => f === p || f.endsWith(`/${p}`))) }
     },
-    resolve: async (_projectId: string, path: string, _sessionId?: string) => this.memoryFs.resolve(path),
-    move: async (_projectId: string, from: string, toDir: string) => this.memoryFs.move(from, toDir),
-    importFile: async (_projectId: string, toDir: string, name: string, dataBase64: string) =>
-      this.memoryFs.importFile(toDir, name, dataBase64),
+    resolve: async ({ path }) => this.memoryFs.resolve(path),
+    move: async ({ from, toDir }) => this.memoryFs.move(from, toDir),
+    importFile: async ({ toDir, name, dataBase64 }) => this.memoryFs.importFile(toDir, name, dataBase64),
+  }
+
+  readonly desktopFiles: Pick<DesktopFilesPort, 'trash' | 'trashProjectFolder' | 'revealMessageImage' | 'revealMessageFile' | 'reveal'> = {
     trash: async (_projectId: string, path: string) => {
       this.memoryFs.trash(path)
       this.trashed.push(path)
@@ -88,34 +93,37 @@ export class ReportsMock {
     this.emit({ type: 'reports_changed' })
   }
 
-  readonly reports: ReportsPort = {
+  readonly reports: HostCalls['reports'] = {
     list: async () => [...this.reportFiles.values()].sort((a, b) => b.modifiedAt - a.modifiedAt).map(({ html: _html, ...entry }) => entry),
-    resolve: async (sessionId, path) => {
+    resolve: async ({ sessionId, path }) => {
       const report = [...this.reportFiles.values()].find((r) => path === `${r.path}/index.html`)
       if (!report || !this.linked.get(sessionId)?.has(path)) return null
       const { html: _html, ...entry } = report
       return entry
     },
-    frame: async (id, o) => {
-      const report = this.reportFiles.get(reportKey({ id, machine: o.machine ?? null }))
+    frame: async ({ id, machine, capture }) => {
+      const report = this.reportFiles.get(reportKey({ id, machine: machine ?? null }))
       if (!report) return { url: null, refused: 'gone' }
-      const html = o.capture ? `<script>parent.postMessage({ ${REPORT_POST}: { kind: 'preview', png: '${this.capturedPng}' } }, '*')</script>` : report.html
+      const html = capture ? `<script>parent.postMessage({ ${REPORT_POST}: { kind: 'preview', png: '${this.capturedPng}' } }, '*')</script>` : report.html
       return { url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), refused: null }
     },
-    preview: async (id, machine) => this.previews.get(reportKey({ id, machine: machine ?? null })) ?? null,
-    savePreview: async (id, _modifiedAt, png, machine) => {
+    preview: async ({ id, machine }) => ({ png: this.previews.get(reportKey({ id, machine: machine ?? null })) ?? null }),
+    savePreview: async ({ id, png, machine }) => {
       const key = reportKey({ id, machine: machine ?? null })
-      if (!this.reportFiles.has(key)) return false
+      if (!this.reportFiles.has(key)) return { saved: false }
       this.previews.set(key, png)
-      return true
+      return { saved: true }
     },
-    remove: async (id) => {
+  }
+
+  readonly desktopFiles: Pick<DesktopFilesPort, 'removeReport' | 'openReport'> = {
+    removeReport: async (id) => {
       this.removed.push(id)
       this.reportFiles.delete(id)
       this.emit({ type: 'reports_changed' })
       return { supported: true }
     },
-    openInBrowser: async (id) => {
+    openReport: async (id) => {
       this.opened.push(id)
       return { supported: true }
     },

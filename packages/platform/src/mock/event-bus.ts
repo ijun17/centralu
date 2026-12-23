@@ -1,5 +1,5 @@
 import type { NormalizedEvent } from '@cc/protocol/client'
-import type { AgentPort, ConnectionState, Unsubscribe } from '../ports/index.js'
+import type { EventsPort, ConnectionState, Unsubscribe } from '../ports/index.js'
 import { deliver } from '../deliver.js'
 
 export type Emit = (event: NormalizedEvent) => void
@@ -20,7 +20,7 @@ export class EventBus {
     this.handlers.clear()
     this.connHandlers.clear()
   }
-  readonly agents: Pick<AgentPort, 'subscribe' | 'onConnectionChange'> = {
+  readonly events: Pick<EventsPort, 'subscribe' | 'onConnectionChange'> = {
     subscribe: (handler: (e: NormalizedEvent, id?: string) => void): Unsubscribe => {
       this.handlers.add(handler)
       return () => this.handlers.delete(handler)

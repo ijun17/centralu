@@ -1,32 +1,35 @@
-import type { CacheStats, ToolName, UsageHistory } from '@cc/protocol/client'
-import type { AgentPort, MachineRef, UsageAnswer } from '../ports/index.js'
+import type { CacheStats, RpcResult, ToolName, UsageHistory } from '@cc/protocol/client'
+import type { HostCalls } from '../ports/index.js'
 
 export class UsageMock {
-  usageState: UsageAnswer = {
+  usageState: RpcResult<'agents.usage'> = {
     supported: true,
     usage: { plan: 'max', windows: [], daily: [] },
   }
-  machineUsage: Record<string, UsageAnswer> = {}
-  toolUsage: Record<string, UsageAnswer> = {}
-  settledUsage: Record<string, UsageAnswer> = {}
+  machineUsage: Record<string, RpcResult<'agents.usage'>> = {}
+  toolUsage: Record<string, RpcResult<'agents.usage'>> = {}
+  settledUsage: Record<string, RpcResult<'agents.usage'>> = {}
   settleDelayMs = 0
   usageCalls: { tool: ToolName; machine: string | null; settle: boolean; poll: boolean }[] = []
   cacheStats: Record<string, CacheStats> = {}
   usageHistoryState: UsageHistory = { by: 'session', readings: [], rows: [] }
   usageHistoryCalls: { by: string; groupBy: string; machine: string | null }[] = []
   usageHistoryError: string | null = null
-  readonly agents: Pick<AgentPort, 'usage' | 'usageHistory'> = {
-    usageHistory: async (range, machine) => {
-      this.usageHistoryCalls.push({ by: range.by, groupBy: range.groupBy, machine: machine ?? null })
+  readonly usage: Pick<HostCalls['usage'], 'history'> = {
+    history: async ({ by, groupBy, machine }) => {
+      this.usageHistoryCalls.push({ by, groupBy, machine: machine ?? null })
       if (this.usageHistoryError !== null) throw new Error(this.usageHistoryError)
-      return { ...this.usageHistoryState, by: range.by }
+      return { ...this.usageHistoryState, by }
     },
-    usage: async (tool: ToolName, machine?: MachineRef, opts?: { settle?: boolean; poll?: boolean }) => {
-      this.usageCalls.push({ tool, machine: machine ?? null, settle: opts?.settle === true, poll: opts?.poll === true })
-      if (opts?.settle && this.settleDelayMs > 0) await new Promise((r) => setTimeout(r, this.settleDelayMs))
+  }
+
+  readonly agents: Pick<HostCalls['agents'], 'usage'> = {
+    usage: async ({ tool, machine, settle = false, poll = false }) => {
+      this.usageCalls.push({ tool, machine: machine ?? null, settle, poll })
+      if (settle && this.settleDelayMs > 0) await new Promise((r) => setTimeout(r, this.settleDelayMs))
       const key = machine ? `${machine}.${tool}` : tool
       const cache = this.cacheStats[key]
-      const answer = (opts?.settle && this.settledUsage[key]) || this.toolUsage[key] || ((machine && this.machineUsage[machine]) || this.usageState)
+      const answer = (settle && this.settledUsage[key]) || this.toolUsage[key] || ((machine && this.machineUsage[machine]) || this.usageState)
       return { ...answer, ...(cache ? { cache } : {}) }
     },
   }

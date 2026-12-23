@@ -1,6 +1,6 @@
 import { defaultCapabilities } from '../capabilities.js'
-import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
-import type { AgentPort, DiagnosticsPort, Platform } from '../ports/index.js'
+import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type RpcParams } from '@cc/protocol/client'
+import type { DesktopFilesPort, EventsPort, HostCalls, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
 import { AppReachMock } from './app-reach.js'
 import { AppVersionsMock } from './app-versions.js'
@@ -68,7 +68,7 @@ export class MockPlatform implements Platform {
   private readonly terminalsMock = new TerminalsMock(this.clock, this.projectStore)
   private readonly commandsMock = new CommandsMock(this.clock, this.terminalsMock)
   private readonly filesMock = new FilesMock()
-  private readonly handoffMock = new HandoffMock(this.store, this.projectStore, () => this.agents, this.forward, (from, to) => {
+  private readonly handoffMock = new HandoffMock(this.store, this.projectStore, () => this, this.forward, (from, to) => {
     const grid = gridWithSuccessor(this.gridMock.gridPanels, from, to)
     if (grid) this.gridMock.gridPanels = grid
   }, (settings) => this.assistantMock.make(settings))
@@ -85,11 +85,9 @@ export class MockPlatform implements Platform {
   readonly mockReports = new ReportsMock(this.forward)
   private readonly usageMock = new UsageMock()
 
-  readonly agents: AgentPort = {
+  readonly agents: HostCalls['agents'] = {
     ...this.sessionsMock.agents,
     ...this.approvalsMock.agents,
-    ...this.assistantMock.agents,
-    ...this.gridMock.agents,
     ...this.toolsMock.agents,
     ...this.backgroundMock.agents,
     ...this.handoffMock.agents,
@@ -97,29 +95,40 @@ export class MockPlatform implements Platform {
     ...this.externalSessionsMock.agents,
     ...this.usageMock.agents,
     ...this.agentVersionsMock.agents,
-    ...this.bus.agents,
   }
-  readonly apps = {
+  readonly sessions = this.sessionsMock.sessions
+  readonly messages: HostCalls['messages'] = { ...this.sessionsMock.messages, ...this.rulesMock.messages }
+  readonly attachments = this.sessionsMock.attachments
+  readonly assistant: HostCalls['assistant'] = { ...this.assistantMock.assistant, ...this.handoffMock.assistant }
+  readonly grid = this.gridMock.grid
+  readonly usage = this.usageMock.usage
+  readonly apps: HostCalls['apps'] = {
     ...this.appsMock.apps,
     ...this.appReachMock.apps,
     ...this.appSettingsMock.apps,
     ...this.appVersionsMock.apps,
   }
-  readonly projects = {
+  readonly appViews = this.appsMock.appViews
+  readonly projects: HostCalls['projects'] = {
     ...this.projectsMock.projects,
-    setCommands: async (projectId: string, commands: SavedCommand[]) => {
+    setCommands: async ({ projectId, commands }) => {
       await this.commandsMock.stopDropped(projectId, new Set(commands.map((c) => c.command.trim())))
-      return this.projectsMock.projects.setCommands(projectId, commands)
+      return this.projectsMock.projects.setCommands({ projectId, commands })
     },
   }
+  readonly worktrees = this.projectsMock.worktrees
   readonly machines = this.machinesMock.machines
   readonly mail = this.mailMock.mail
   readonly mockMail = this.mailMock
   readonly trash = this.trashMock.trash
+  readonly subagents = this.trashMock.subagents
   readonly fs = this.filesMock.fs
+  readonly files = this.filesMock.files
+  readonly desktopFiles: DesktopFilesPort = { ...this.filesMock.desktopFiles, ...this.mockReports.desktopFiles, ...this.themesMock.desktopFiles }
   readonly git = this.gitMock.git
   readonly terminal = this.terminalsMock.terminal
   readonly commands = this.commandsMock.commands
+  readonly events: EventsPort = { ...this.bus.events, ...this.terminalsMock.events, listeners: () => ({}) }
   readonly system = this.systemMock.system
   readonly workspace = this.preferencesMock.workspace
   readonly prefs = this.preferencesMock.prefs
@@ -127,22 +136,24 @@ export class MockPlatform implements Platform {
   readonly reports = this.mockReports.reports
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
-  readonly crashReports: { message: string; stack: string; componentStack: string; version?: string }[] = []
+  readonly host = this.hostRequestsMock.host
+  readonly crashReports: RpcParams<'ui.reportCrash'>[] = []
   readonly memoryReports: Record<string, number>[] = []
   memoryProbeOn = false
-  readonly diagnostics: DiagnosticsPort = {
-    reportCrash: async (r) => void this.crashReports.push(r),
-    reportMemory: async (counts) => {
+  readonly ui: HostCalls['ui'] = {
+    reportCrash: async (crash) => {
+      this.crashReports.push(crash)
+      return {}
+    },
+    reportMemory: async ({ counts } = {}) => {
       if (counts && this.memoryProbeOn) this.memoryReports.push(counts)
       return { on: this.memoryProbeOn }
     },
-    listeners: () => ({}),
   }
   readonly relaunch = this.keeperMock.relaunch
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes
-  readonly search = this.rulesMock.search
-  readonly rules = this.rulesMock.rules
+  readonly approvals = this.rulesMock.approvals
 
   constructor(opts: MockOptions = {}) {
     if (opts.now) this.clock.now = opts.now
@@ -177,10 +188,10 @@ export class MockPlatform implements Platform {
     this.filesMock.memoryFs.state = state
   }
 
-  get sessions() { return this.store.sessions }
-  set sessions(value: SessionStore['sessions']) { this.store.sessions = value }
-  get messages() { return this.store.messages }
-  set messages(value: SessionStore['messages']) { this.store.messages = value }
+  get heldSessions() { return this.store.sessions }
+  set heldSessions(value: SessionStore['sessions']) { this.store.sessions = value }
+  get heldMessages() { return this.store.messages }
+  set heldMessages(value: SessionStore['messages']) { this.store.messages = value }
   get subagentMessages() { return this.store.subagentMessages }
   set subagentMessages(value: SessionStore['subagentMessages']) { this.store.subagentMessages = value }
   get subagentReads() { return this.store.subagentReads }
