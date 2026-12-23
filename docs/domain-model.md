@@ -7,18 +7,18 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 ### 1.1 Projects and sessions
 
 - **Project**: a folder registered with Centralu, git or not (`ProjectInfo`; not workspace, repo).
-- **Trusted project**: a project the person said yes to, so its apps run and its repository settings apply ([security.md](security.md) §1.3).
+- **Trusted project**: a project the person said yes to, so its add-ons run and its repository settings apply ([security.md](security.md) §1.3).
 - **Session**: one conversation with one agent tool, with its own state, model, permission preset and, when live, process (`SessionInfo`; not chat, thread, agent).
 - **Agent tool**: the CLI a session runs, such as Claude Code or Codex (`ToolName`; not model, provider).
 - **Project default tool**: the tool a new session in the project starts on when none is named, moved only by the person's pick in their own window (`projects.default_tool`).
 - **Adapter**: the module that wraps one agent tool in the common contract and turns its output into normalized events (`AgentAdapter`; not driver).
 - **Session kind**: what a session is created as: `worker`, `assistant` or `coordinator`, which no session has any more (`SessionKind`).
 - **Report**: one HTML file an agent writes for the person under `~/Centralu/reports/`, shown isolated (`ReportEntry`; not artifact).
-- **Assistant**: the one session of the whole app, in no project, that sees and directs every session.
-- **Ordinary session**: a `worker` in a project that is not an app's agent or an old builder (`isOrdinary`).
+- **Assistant**: the one session of the whole of Centralu, in no project, that sees and directs every session.
+- **Ordinary session**: a `worker` in a project that is not an add-on's agent or an old builder (`isOrdinary`).
 - **Worktree session**: a session working in a git worktree of its own, apart from its project's folder (`SessionInfo.worktree`; not branch session).
-- **Old builder**: a session an earlier build made to build one app, read only so it is never taken for an app's agent (`wasBuilder`).
-- **App-agent session**: a session an app started with `run_agent`, a role read off its `appId` and never stored (`isAppAgent`).
+- **Old builder**: a session an earlier build made to build one add-on, read only so it is never taken for an add-on's agent (`wasBuilder`).
+- **Add-on agent session**: a session an add-on started with `run_agent`, a role read off its `appId` and never stored (`isAppAgent`).
 - **Delegated session**: a session another session gave a task by mail with `kind: "ask"`, with no mark of its own (not delegate).
 - **Started agent**: a session another session started with `sessions create_sub`, marked with `askedBy`.
 - **Level**: a session's height in its project's sidebar, fixed when it is made (not depth).
@@ -50,40 +50,40 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Question**: a choice the agent asks the person to make, of which any number may wait (`Question`; not prompt).
 - **Unread**: whether there is content past what the person last saw (`lastReadSeq`), independent of state.
 
-### 1.3 Apps
+### 1.3 Add-ons
 
-- **App**: a small MCP server with optional views, identified by project and id: a person uses its views, agents call its tools (not plugin, extension, mod).
-- **Manifest**: `centralu.app.json`, the file that makes a folder an app.
-- **Root app**: a project whose own folder has the manifest at its root, so the project is the app (not app project).
-- **Project app**: an app in `<project>/.centralu/apps/<id>/`, which runs only in a trusted project.
-- **User-folder app**: an app in `<data>/apps/<id>/`, with no project (not global app).
-- **Off on this computer**: a project app the person turned off on one computer because another computer runs it (not disabled).
-- **Reaching an app**: a session uses any app `app find` shows it, with no attach step (not attach, install).
-- **App status**: derived each time, never stored (`ExternalAppStatus`).
-- **View**: an app's screen, an MCP Apps `ui://` resource; an open one is a **view instance** (not iframe).
+- **Add-on**: a small MCP server with optional views, identified by project and id: a person uses its views, agents call its tools (not app, plugin, extension, mod). Names in code and in the store still say `app`.
+- **Manifest**: `centralu.addon.json`, the file that makes a folder an add-on; the older `centralu.app.json` is still read.
+- **Root add-on**: a project whose own folder has the manifest at its root, so the project is the add-on (not add-on project).
+- **Project add-on**: an add-on in `<project>/.centralu/addons/<id>/`, or in the older `.centralu/apps/<id>/`, which runs only in a trusted project.
+- **User-folder add-on**: an add-on in `<data>/apps/<id>/`, with no project (not global add-on).
+- **Off on this computer**: a project add-on the person turned off on one computer because another computer runs it (not disabled).
+- **Reaching an add-on**: a session uses any add-on `addon find` shows it, with no attach step (not attach, install).
+- **Add-on status**: derived each time, never stored (`ExternalAppStatus`).
+- **View**: an add-on's screen, an MCP Apps `ui://` resource; an open one is a **view instance** (not iframe).
 - **Inline view**: a view opened under the tool card of the call that produced it.
-- **Pinned view**: the view the manifest's `home` tool opens in the app's screen (not home page).
-- **App panel**: an app placed on the grid, with its own view instance and a span (not widget).
-- **Span**: how many grid cells, columns by rows, an app panel takes (`GridSpan`; not size).
-- **App run**: one recorded call of an app's tool or of the broker, chained by `parentRunId` (`AppRun`; not invocation).
-- **Broker**: the MCP server the host offers an app to ask Centralu for things, such as `run_agent`.
-- **Capability**: what an app may ask the broker for, declared in the manifest's `uses` and granted by the person once per app (not permission).
-- **App secret**: a value an app's manifest names, kept on this machine and never in the store.
-- **App version**: a kept copy of an app outside git, or a project app's git history.
-- **App guide**: Centralu's guide to building an app (`app guide`), not a guide to one app.
+- **Pinned view**: the view the manifest's `home` tool opens in the add-on's screen (not home page).
+- **Add-on panel**: an add-on placed on the grid, with its own view instance and a span (not widget).
+- **Span**: how many grid cells, columns by rows, an add-on panel takes (`GridSpan`; not size).
+- **Add-on run**: one recorded call of an add-on's tool or of the broker, chained by `parentRunId` (`AppRun`; not invocation).
+- **Broker**: the MCP server the host offers an add-on to ask Centralu for things, such as `run_agent`.
+- **Capability**: what an add-on may ask the broker for, declared in the manifest's `uses` and granted by the person once per add-on (not permission).
+- **Add-on secret**: a value an add-on's manifest names, kept on this machine and never in the store.
+- **Add-on version**: a kept copy of an add-on outside git, or a project add-on's git history.
+- **Add-on guide**: Centralu's guide to building an add-on (`addon guide`), not a guide to one add-on.
 
 ### 1.4 Screens
 
 - **Focus view**: the main layout, the sidebar plus one session.
 - **Inbox**: the box of mail to the person, across projects: mail from sessions, and what waits on the person, written as mail from Centralu. A finished turn is not in it.
-- **Grid**: several session and app panels at once.
+- **Grid**: several session and add-on panels at once.
 - **Project screen**: a project's page of panels the person added, plus git.
 - **Workspace**: the UI's own state as one snapshot, saved on every change and restored at start.
 
 ### 1.5 Processes and builds
 
 - **Window**: the Tauri shell and the webview showing the React UI (not client).
-- **Host**: the Node process that owns sessions, the store and apps, one per data folder (not server, backend).
+- **Host**: the Node process that owns sessions, the store and add-ons, one per data folder (not server, backend).
 - **Store**: the host's SQLite database, which only the host writes.
 - **Data folder**: `~/.centralu`, or the folder `CC_DATA_DIR` names (`chooseDataDir`).
 - **Keeper**: the `centralu-keeper` executable of macOS release builds that starts and supervises the host and owns the front door (not daemon).
@@ -91,7 +91,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Per-build copy**: `<data>/hosts/<build>/`, the copy of a build's host that a keeper runs.
 - **Drain**: refusing new calls and giving running ones time to end before a stop.
 - **Stop / stop for an update**: how a host leaves; a stop for an update also lists the work the next host continues.
-- **Codex bridge**: a small Node MCP server that `codex app-server` starts for a session to reach Centralu's tools and apps.
+- **Codex bridge**: a small Node MCP server that `codex app-server` starts for a session to reach Centralu's tools and add-ons.
 - **`centralu serve`**: the npm launcher that runs a host headless, with no window and no keeper.
 - **Stream epoch**: a random id per host life; a client that sees it change resyncs instead of replaying.
 - **Machine**: a computer running its own host, linked to the others host to host (`MachineInfo`; not remote, server).
@@ -100,7 +100,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 ### 1.6 Words that mean two things
 
 - **Handoff**: a session handing its work to a successor; open views passed to the next host are the **view handover**.
-- **Capability**: what an agent tool supports (`AdapterCapabilities`), or what an app may ask the broker for.
+- **Capability**: what an agent tool supports (`AdapterCapabilities`), or what an add-on may ask the broker for.
 - **Commands**: the slash commands a tool offers, or a project's saved commands, run as **command runs**.
 - **Sidecar**: only a host the Tauri shell started directly; under a keeper the host is the keeper's child.
 - **`@cc`, `CC_*`**: the package scope and environment prefix, from the project's earlier name.

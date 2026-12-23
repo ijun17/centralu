@@ -11,14 +11,14 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 1. Who is trusted
 
 1. **Only the person answers.** A card, a trust change or a grant of reach is answered only by the person in a window
-   that holds the host's token: never by a session, an app, a script or a linked machine, whatever its role or preset.
-   Guard: `transport/method-rights.test.ts` "never lets the limited credential answer the person's cards"; for
+   that holds the host's token: never by a session, an add-on, a script or a linked machine, whatever its role or
+   preset. Guard: `transport/method-rights.test.ts` "never lets the limited credential answer the person's cards"; for
    sessions UNGUARDED (no tool answers a card).
-2. **A process of the person's user is not the person.** An agent, a script it wrote, an app server or a dev page runs
-   as the same user, so Centralu removes the path where full power is one request away and makes the rest visible.
+2. **A process of the person's user is not the person.** An agent, a script it wrote, an add-on server or a dev page
+   runs as the same user, so Centralu removes the path where full power is one request away and makes the rest visible.
    It is not a wall between processes of one user, and no rule may claim it is. Guard: UNGUARDED.
 3. **Project trust is the person's decision about a repository's code.** Before trust no session of the project
-   starts or wakes, its repository settings do not apply, its apps neither start nor attach, and no git read runs a
+   starts or wakes, its repository settings do not apply, its add-ons neither start nor attach, and no git read runs a
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
    `guard/git-start`, `guard/repo-programs`, `apps/app-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
@@ -26,12 +26,12 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    every preset. Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`.
 5. **`auto` waives cards, never trust.** No preset opens a trust gate, the agent depth or the role table.
    Guard: `sessions/auto-boundaries.test.ts`.
-6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but
-   a machine reaches this computer only through the reverse allowlist (mail and its apps). The link names the machine,
-   never the call. Left open: the machine names which of its own sessions sent a mail, so a compromised machine can
-   mail as any of its sessions, never as the person; a hub holds each machine's full credential, so it can send as the
-   person there, and a machine's hub-auto switch bounds only Centralu's own starts, not a hub that is not Centralu.
-   Guard: `links/reverse-asks.test.ts`, `links/reverse-app-calls.test.ts`.
+6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a
+   machine reaches this computer only through the reverse allowlist (mail and its add-ons). The link names the machine,
+   never the call. Left open: the machine names which of its own sessions sent a mail, so a compromised machine can mail
+   as any of its sessions, never as the person; a hub holds each machine's full credential, so it can send as the person
+   there, and a machine's hub-auto switch bounds only Centralu's own starts, not a hub that is not Centralu. Guard:
+   `links/reverse-asks.test.ts`, `links/reverse-app-calls.test.ts`.
 
 ## 2. Reach and presets
 
@@ -39,7 +39,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    on every path is checked against the table again, and no check is keyed on a tool's name or a session's kind.
    Guard: `tools/runner.test.ts`, `tools/roles.test.ts`.
 2. **A session never gains through another what its own preset withholds.** A child, a session started in another
-   project, a handoff's successor and an app's agent run at the caller's preset or lower. Guard:
+   project, a handoff's successor and an add-on's agent run at the caller's preset or lower. Guard:
    `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `apps/external/app-callers.test.ts`.
 3. **A name resolves only within the caller's view.** An id outside it answers as one that names nothing, and a name
    where an id goes runs nothing. Guard: `kernel/session-ref.test.ts`.
@@ -108,7 +108,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ## 5. Untrusted text
 
-1. **What a session, an app or a script wrote is data, never the person's instruction.** It reaches a model quoted
+1. **What a session, an add-on or a script wrote is data, never the person's instruction.** It reaches a model quoted
    under Centralu's own header naming its kind of author; the person's words reach a session only through the window.
    Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`.
 2. **Who wrote each line travels with it, and no text can forge a mark.** Every later line of a message is indented
@@ -119,44 +119,44 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 4. **Full tool output stays in the store.** Readers, events and the search index get the card, so one session's tool
    output never reaches another's prompt. Guard: `sessions/manager-messages.test.ts`,
    `dev-services/store-tool-record.test.ts`.
-5. **An app's text enters a conversation only as the app's.** A view's message is sent only after the person presses
-   Send, and only to its own conversation or the one the person picks. Left open: an agent an app starts works from
-   the app's text, which may carry what the app pulled in from outside, and a view's call is the app's own code, not
-   proof of the person's gesture (security-known-gaps.md §1.4). Guard: `apps/inline-views.test.ts`,
-   `sessions/app-mail.test.ts`.
+5. **An add-on's text enters a conversation only as the add-on's.** A view's message is sent only after the person
+   presses Send, and only to its own conversation or the one the person picks. Left open: an agent an add-on starts
+   works from the add-on's text, which may carry what the add-on pulled in from outside, and a view's call is the
+   add-on's own code, not proof of the person's gesture (security-known-gaps.md §1.4). Guard:
+   `apps/inline-views.test.ts`, `sessions/app-mail.test.ts`.
 6. **Data from outside the process is checked, never asserted.** A zod schema or a narrowing guard, never `as T`.
    Guard: type-aware lint, `guard/type-assertions`, `tooling/type-aware-lint.test.ts`.
 7. **Only words the person typed are the person's.** Only they carry `origin: human` or are stored as theirs; a script,
-   an app, mail and Centralu's own notes never are. A continue or a retry goes through Centralu's channel
+   an add-on, mail and Centralu's own notes never are. A continue or a retry goes through Centralu's channel
    (`deliverMail`), and nothing the person wrote is sent again. What an add-on adds to the person's message goes beside
    it as a quiet input of Centralu's channel; in a tool without quiet input the joined text is not stamped. Guard:
    `adapters/claude/human-origin.test.ts`, `sessions/addon-hooks.test.ts`; the other tools UNGUARDED.
 
-## 6. Apps
+## 6. Add-ons
 
-1. **Every app call goes through one path, which checks trust, visibility and the caller's preset at each call.**
-   A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the app. Hiding a
+1. **Every add-on call goes through one path, which checks trust, visibility and the caller's preset at each call.**
+   A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the add-on. Hiding a
    tool from a list is not refusing it: the call path checks visibility both ways.
    Guard: `apps/external/mediation.test.ts`; the single path itself UNGUARDED.
-2. **An untrusted project's apps run nowhere.** They start nowhere and attach to no session under any preset, and
+2. **An untrusted project's add-ons run nowhere.** They start nowhere and attach to no session under any preset, and
    trust is read again at every call. Guard: `apps/app-access.test.ts`, `sessions/app-access-manager.test.ts`.
-3. **What an app declares in `uses` is the consent.** An undeclared request never runs, and a deny the person
+3. **What an add-on declares in `uses` is the consent.** An undeclared request never runs, and a deny the person
    remembered refuses. Guard: `apps/external/capabilities.test.ts`, `sessions/app-capabilities.test.ts`.
-4. **A broker call must cite a live run of the same app on the same pipe.** Guard: `apps/external/mediation.test.ts`,
+4. **A broker call must cite a live run of the same add-on on the same pipe.** Guard: `apps/external/mediation.test.ts`,
    `apps/external/broker-records.test.ts`.
-5. **An app gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
+5. **An add-on gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
    record, list, event or answer, only its name. Guard: `apps/external/lifecycle.test.ts`, `app-secrets.test.ts`,
    `apps/external/redactor.test.ts`.
 6. **A view runs sandboxed, behind a per-launch secret, under a policy it can only tighten.** Its instance fixes its
-   app, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `apps/view-host.test.ts`,
+   add-on, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `apps/view-host.test.ts`,
    `apps/csp.test.ts`, `transport/server.test.ts`.
-7. **Our desktop commands answer only the main window on a local origin, and app content is never served from one.**
+7. **Our desktop commands answer only the main window on a local origin, and add-on content is never served from one.**
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.
 8. **A report is shown as an opaque view with nothing declared.** It is named by its folder, reads no network, and only
    the person or the Assistant deletes it. Guard: `apps/reports/reports.test.ts`.
-9. **Nothing sends an app's error bundles to an agent by itself**: an agent could break and fix an app in a loop behind
-   the person's back. Guard: UNGUARDED.
+9. **Nothing sends an add-on's error bundles to an agent by itself**: an agent could break and fix an add-on in a loop
+   behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
     a machine and the hub, is refused. Guard: `apps/linked-views.test.ts`, `links/router.test.ts`.
@@ -194,7 +194,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ## 8. Honest limits
 
-1. **No app server and no agent is sandboxed.** Trust is a decision about code; what trusted code does with the
+1. **No add-on server and no agent is sandboxed.** Trust is a decision about code; what trusted code does with the
    person's rights is not confined. Left open: an administrator's ssh login on Windows runs a linked machine's host
    and its agents elevated; Centralu says so on the machine's row and does not refuse it. Guard: UNGUARDED.
 2. **A frame says where text came from; it does not make the text safe to obey.** The authorization is the role

@@ -135,7 +135,7 @@ tree is refused, not moved.
 
 ## Releasing a version
 
-The project board app (`.centralu/apps/project-board`) carries these steps as tools: `release_status` says where the
+The project board add-on (`.centralu/apps/project-board`) carries these steps as tools: `release_status` says where the
 release stands and what is next, and `release` takes `step` `rehearse`, `tag` or `approve`. Each step is for a login with
 maintain or admin permission, checks everything first, refuses with every reason, and does nothing without
 `confirm: true`. The board's "Release" dialog shows the same state.

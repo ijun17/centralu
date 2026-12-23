@@ -38,8 +38,8 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 ### Approval cards
 
 - A card this build cannot read (a kind it does not know, or a known kind with a word it does not have) reads as an
-  `other` card with `about: 'unknown_card'`, which offers allow and deny only. Guard: `protocol.test.ts` ("a newer host's
-  approval card", "golden: every approval card kind").
+  `other` card with `about: 'unknown_card'`, which offers allow and deny only. Guard: `protocol.test.ts` ("a newer
+  host's approval card", "golden: every approval card kind").
 - A new card kind or event detail that released windows must show rides on `other` with an `about`, and the whole
   question in `raw`: a released window parses events strictly and drops what it cannot read. A kind of its own is only
   for a card the fallback can stand in for in an older window. Guard: partly, the golden fixtures and
@@ -121,8 +121,12 @@ processes):
   `current` names. `current` is replaced only by a rename, after the old one became `previous`, the rollback target;
   one installer runs at a time (`install.lock`). Guard: `machines/install.test.ts`, `links/tunnel.test.ts`.
 
-## App manifests
+## Add-on manifests
 
+- **The older names are still read**: `centralu.app.json`, the folder `.centralu/apps/`, `uses.apps`, and the
+  `CENTRALU_APP_*` variables an add-on's server starts with. Where an add-on has both, the add-on name wins:
+  `centralu.addon.json`, `.centralu/addons/`, `uses.addons`. An add-on that has to run on an older Centralu too keeps
+  the older names. Guard: `manifest.test.ts`, `discovery.test.ts`, `apps/external/lifecycle.test.ts`.
 - `manifestVersion` must be `1`; any other value is refused with "update Centralu". An unknown manifest field is a
   warning, so an older Centralu reads what it knows. A change of meaning goes through `manifestVersion`, never through
   a new field. Guard: `manifest.test.ts` checks the behavior; the policy is UNGUARDED.
@@ -149,5 +153,5 @@ use a `store.before-<step>.db.partial` file: it is not whole.
 5. Rename the copy you chose to `store.db`. Leave any other copy where it is.
 6. Start Centralu. Turn "Automatic updates" back on only when you want the newer version again.
 
-The copy holds nothing from after the update. Files outside the store (attachments, apps' data, worktrees) are not
+The copy holds nothing from after the update. Files outside the store (attachments, add-ons' data, worktrees) are not
 copied and stay as they are.
