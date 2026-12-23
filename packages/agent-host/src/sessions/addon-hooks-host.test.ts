@@ -25,7 +25,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-const asked = (id: string) => w.records(id).flatMap((r) => r.given ?? [])
+const asked = (id: string) => w.records(id).flatMap((r) => (r.given ? [r.given] : []))
 const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
 const handle = (id: string) => w.claude.handles.get(id)!
 const turnRuns = (id: string) => handle(id).emit({ type: 'state_change', sessionId: id, state: 'working' })

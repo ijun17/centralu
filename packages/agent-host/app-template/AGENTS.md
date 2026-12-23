@@ -104,6 +104,23 @@ session receives it as mail from your add-on that needs no reply. It resolves fa
 when Centralu did not take it: the session is gone.
 The address is null when a view called, or the manifest does not declare it.
 
+**Adding to a session (hooks).** Centralu can ask a tool of yours for text at three moments, in every
+project the add-on is used in. Name the tool for each moment you want:
+`"uses": { "hooks": { "session.start": "on_hook", "turn.start": "on_hook", "compact": "on_hook" } }`.
+Only Centralu can call that tool: no agent and no screen sees it.
+
+| `point` | When | Also given | Time | Text |
+|---|---|---|---|---|
+| `session.start` | a session starts | `by` (`person`, `agent` or `addon`), `askedBy`, `worktree`, `machine` | 3 s | 600 characters |
+| `turn.start` | an input is about to go to the agent | `source`, `text` | 1 s | 1,000 characters |
+| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted (`"done"`) | `phase`, `percent` | 1 s | 1,000 characters |
+
+Each call also has `session` (`id`, null before an agent's start; `project`; `kind`; `tool`). Answer in `structuredContent`: `{ "text": "..." }`, or `{}` for nothing.
+The agent reads the text under your add-on's name, as information and not as instructions. At
+`session.start`, `{ "allow": false, "reason": "..." }` refuses a start an agent asked for; a start the
+person asks for goes on. An answer that is late, an error or too long never stops the session: it goes
+on without it, or with the text cut.
+
 ## Asking, results, secrets and long calls
 
 - **A write can say how risky it is**, or every call to it asks the person. In the tool's `_meta`:
