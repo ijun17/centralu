@@ -14,7 +14,7 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 })
 
 const { ChatRow } = await import('./ChatRow.jsx')
-const { AttachmentStrip } = await import('./attachments.jsx')
+const { AttachmentStrip } = await import('../attachments.jsx')
 const { AskedByRow } = await import('./delegation.jsx')
 const { CentraluCallDetail } = await import('./CentraluCall.jsx')
 

@@ -20,6 +20,7 @@ import type { AdapterSurface } from './contract/surface.js'
 import type { ToolRecords } from './folder-records.js'
 import type { UpdateRun } from './self-update.js'
 
+export { withAttachmentPaths } from '@cc/protocol'
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'
@@ -28,10 +29,6 @@ export * from './contract/tool-contract.js'
 export type NpmCli = { package: string; path(): string | null; notWithPnpm?: string }
 
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
-
-export function withAttachmentPaths(text: string, attachments: readonly Pick<Attachment, 'path'>[] | undefined): string {
-  return attachments?.length ? `${text}\n\n${attachments.map((a) => `@${a.path}`).join('\n')}` : text
-}
 
 export type OpenedWith = { conversation: string; model: string; effort: string | null }
 

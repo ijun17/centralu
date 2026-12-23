@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
-export const ATTACHMENT_MAX_BASE64 = Math.ceil((32 * 1048576) / 3) * 4
+export const ATTACHMENT_MAX_BYTES = 32 * 1048576
+export const ATTACHMENT_MAX_BASE64 = Math.ceil(ATTACHMENT_MAX_BYTES / 3) * 4
 
 export const FS_EXISTS_MAX_PATHS = 200
 

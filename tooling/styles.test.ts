@@ -210,7 +210,7 @@ describe('Tauri permissions', () => {
 
   it('the top bar height agrees across the config, Rust and the screen', () => {
     const header = readFileSync(join(ROOT, 'packages/ui/src/app/App.tsx'), 'utf8')
-    const m = /className="box-content flex h-(\d+) shrink-0 items-center gap-4 border-b /.exec(header)
+    const m = /className="box-content flex h-(\d+) shrink-0 items-center gap-\d+ border-b /.exec(header)
     expect(m, 'could not find the top bar\'s h-* class').toBeTruthy()
     const barPx = Number(m![1]) * 4
     const BUTTON = 12

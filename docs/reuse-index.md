@@ -40,6 +40,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `centraluToolOfName` | `(name: string): string \| null` | centralu-calls.ts |
 | `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
+| `closingAttachmentPaths` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): { text: string; attachments: Pick<Attachment, 'path'>[] }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `displayName` | `(value: unknown, max = Infinity): string` | plain-line.ts |
@@ -159,6 +160,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `wireJoin` | `(...parts: string[]): string` | paths.ts |
 | `wireParent` | `(path: string): string` | paths.ts |
 | `wireSegments` | `(path: string): string[]` | paths.ts |
+| `withAttachmentPaths` | `(text: string, attachments: readonly Pick<Attachment, 'path'>[] \| undefined): string` | entities/mail.ts |
 | `withoutToolRecord` | `(e: NormalizedEvent): NormalizedEvent` | events.ts |
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `writtenReports` | `(text: string): string[]` | entities/reports.ts |

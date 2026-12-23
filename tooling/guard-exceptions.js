@@ -295,11 +295,8 @@ export const EXCEPTIONS = {
       reason: "a saved command's row: its fill belongs to the row, which also holds the run and edit buttons",
     },
     'packages/ui/src/features/session/Composer.tsx': {
-      counts: { textarea: 1, input: 1 },
-      reason: {
-        textarea: "the session composer: mentions, commands and files on top of what TextComposer does",
-        input: "the hidden file picker behind the attach button",
-      },
+      counts: { textarea: 1 },
+      reason: "the session composer: mentions, commands and files on top of what TextComposer does",
     },
     'packages/ui/src/features/session/KeptDraft.tsx': {
       counts: { popover: 1 },
@@ -328,8 +325,11 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/session/TextComposer.tsx': {
-      counts: { textarea: 1 },
-      reason: "the shared field for a message, which the other screens use",
+      counts: { textarea: 1, input: 1 },
+      reason: {
+        textarea: "the shared field for a message, which the other screens use",
+        input: "the hidden file picker behind the attach button",
+      },
     },
     'packages/ui/src/features/session/ZoomableImage.tsx': {
       counts: { button: 1 },

@@ -1,5 +1,5 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { isSessionId, type Attachment } from '@cc/protocol'
 import { dataRoot } from '../data-dir.js'
 import { dataBytes, removeData } from './data-folder.js'
@@ -38,8 +38,20 @@ export async function saveAttachment(
   return { kind: mime.startsWith('image/') ? 'image' : 'file', path: file, name, mime, bytes: buf.length }
 }
 
+async function attachmentPath(sessionId: string, path: string): Promise<string> {
+  return resolveExisting(sessionDir(sessionId), basename(path))
+}
+
+export async function ownAttachmentPath(sessionId: string, path: string): Promise<string | null> {
+  try {
+    return realOs().paths.same(dirname(path), sessionDir(sessionId)) ? await attachmentPath(sessionId, path) : null
+  } catch {
+    return null
+  }
+}
+
 export async function readAttachment(sessionId: string, path: string): Promise<string> {
-  return (await readFile(await resolveExisting(sessionDir(sessionId), basename(path)))).toString('base64')
+  return (await readFile(await attachmentPath(sessionId, path))).toString('base64')
 }
 
 export async function clearAttachments(sessionId: string): Promise<void> {

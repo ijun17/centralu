@@ -1,4 +1,4 @@
-import { oneLineText, sentenceStart, displayName } from '@cc/protocol'
+import { closingAttachmentPaths, displayName, oneLineText, sentenceStart, withAttachmentPaths } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 import { mailKind, type ReaderMail, type MailView } from '../mail/port.js'
@@ -51,13 +51,14 @@ export function mailText(i: ReaderMail, ops: MailView): string {
   const kind = mailKind(i)
   const open = !settledWords(i)
   const owed = kind === 'ask' && i.row !== null && open
-  const lines = [headOf(i, ops), quote(m.body)]
+  const { text, attachments } = isPerson(m.sender) ? closingAttachmentPaths({ body: m.body, choice: m.facts.choice }) : { text: m.body, attachments: [] }
+  const lines = [headOf(i, ops), ...(text || !attachments.length ? [quote(text)] : [])]
   if (m.choices && open) lines.push(choicesText(m.choices))
   if (kind === 'answer' && m.facts.choice && m.facts.choice.n > 0) lines.push(`It picks choice ${m.facts.choice.n}: ${JSON.stringify(m.facts.choice.text)}.`)
   if (owed) lines.push(askLine(m))
   const facts = kind === 'answer' && i.row ? answerLine(m, ops) : null
   if (facts) lines.push(facts)
-  return lines.join('\n')
+  return withAttachmentPaths(lines.join('\n'), attachments)
 }
 
 function headOf(i: ReaderMail, ops: MailView): string {

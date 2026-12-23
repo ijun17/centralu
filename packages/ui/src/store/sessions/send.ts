@@ -131,7 +131,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     set((s) => (s.keptDrafts.some((d) => d.sessionId === sessionId) ? { keptDrafts: s.keptDrafts.filter((d) => d.sessionId !== sessionId) } : {}))
   },
 
-  async attachFile(sessionId, file) {
+  async attachFile(sessionId, file, countedBy = sessionId) {
     const platform = get().platform
     if (!platform) return null
     if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -140,9 +140,9 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     }
     const count = (d: number) =>
       set((s) => {
-        const n = (s.uploading[sessionId] ?? 0) + d
-        const { [sessionId]: _was, ...rest } = s.uploading
-        return { uploading: n > 0 ? { ...rest, [sessionId]: n } : rest }
+        const n = (s.uploading[countedBy] ?? 0) + d
+        const { [countedBy]: _was, ...rest } = s.uploading
+        return { uploading: n > 0 ? { ...rest, [countedBy]: n } : rest }
       })
     count(1)
     try {

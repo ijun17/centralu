@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import type { MailItem } from '@cc/protocol/client'
+import { closingAttachmentPaths, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, partyName, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
@@ -10,6 +10,7 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
 import { CompactHeader } from '../session/SessionHeader.js'
+import { MailFiles } from '../session/MailFiles.js'
 import { Markdown } from '../session/Markdown.js'
 import { MailChoices, pickedIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
@@ -88,7 +89,7 @@ function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions
 
 function MailBubble({ mail: m, plain = false, opened = false, children }: { mail: MailItem; plain?: boolean; opened?: boolean; children?: ReactNode }) {
   const mine = m.sender.kind === 'person'
-  const asWritten = mine || plain
+  const own = mine ? closingAttachmentPaths(m) : null
   return (
     <div
       className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
@@ -98,8 +99,9 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
         {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
       </span>
-      <div className={`max-w-[75%] break-words text-md ${asWritten ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
-        {asWritten ? m.body : <Markdown text={m.body} projectRoot={null} />}
+      <div className={`max-w-[75%] break-words text-md ${own || plain ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
+        {own || plain ? (own?.text ?? m.body) : <Markdown text={m.body} projectRoot={null} />}
+        {own && <MailFiles files={own.attachments} sessionId={m.to.sessionId} />}
       </div>
       {children}
     </div>

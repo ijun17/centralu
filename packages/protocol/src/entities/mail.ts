@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Attachment } from './sessions.js'
 
 export const MailParty = z.object({
   address: z.string(),
@@ -42,3 +43,16 @@ export const MailOpened = z.object({
 export type MailOpened = z.infer<typeof MailOpened>
 
 export const chainRoot = (m: Pick<MailItem, 'id' | 'rootId'>): string => m.rootId ?? m.id
+
+const SAVED_FILE_LINE = /^@(?:[A-Za-z]:)?(?=[/\\]).*[/\\]attachments[/\\][^/\\]+[/\\][^/\\]+$/
+
+export function withAttachmentPaths(text: string, attachments: readonly Pick<Attachment, 'path'>[] | undefined): string {
+  return attachments?.length ? `${text}\n\n${attachments.map((a) => `@${a.path}`).join('\n')}` : text
+}
+
+export function closingAttachmentPaths({ body, choice }: { body: string; choice?: MailItem['choice'] | undefined }): { text: string; attachments: Pick<Attachment, 'path'>[] } {
+  if (choice?.n) return { text: body, attachments: [] }
+  const lines = body.split('\n')
+  const from = lines.findLastIndex((l) => !SAVED_FILE_LINE.test(l)) + 1
+  return { text: lines.slice(0, from).join('\n').trimEnd(), attachments: lines.slice(from).map((l) => ({ path: l.slice(1) })) }
+}

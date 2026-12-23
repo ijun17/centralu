@@ -2,6 +2,7 @@ import type { SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
 import { sep } from 'node:path'
 import {
+  ATTACHMENT_MAX_BYTES,
   appViewRecord,
   continuesStreamRow,
   endsStreamRow,
@@ -26,7 +27,7 @@ import {
   stripFileLocation,
   writtenForms,
 } from './message-image.js'
-import { readAttachment, saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import { ownAttachmentPath, readAttachment, saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
@@ -225,7 +226,9 @@ export class SessionRecord {
     } catch {}
   }
 
-  messageImage(sessionId: string, written: string): Promise<MessageImage> {
+  async messageImage(sessionId: string, written: string): Promise<MessageImage> {
+    const attached = await ownAttachmentPath(sessionId, written)
+    if (attached !== null) return readMessageImage(attached, ATTACHMENT_MAX_BYTES)
     return this.atWritten(sessionId, written, 'read', (abs) => readMessageImage(abs))
   }
 

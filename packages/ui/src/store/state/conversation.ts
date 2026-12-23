@@ -45,7 +45,7 @@ export type ConversationSlice = {
   setStickToBottom(sessionId: string, sticking: boolean): void
   setScrollAnchor(sessionId: string, anchor: { seq: number; offset: number } | null): void
   send(sessionId: string, text: string, attachments?: ChatAttachment[]): Promise<void>
-  attachFile(sessionId: string, file: File): Promise<ChatAttachment | null>
+  attachFile: (sessionId: string, file: File, countedBy?: string) => Promise<ChatAttachment | null>
   respondApproval(
     sessionId: string,
     requestId: string,
