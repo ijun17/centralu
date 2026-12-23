@@ -7,7 +7,7 @@ import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../../data-dir.js'
 import type { RestartPolicy } from '../restart-policy.js'
-import { branchWasThereKey, codeIntelligenceKey, noteSeat } from '../session-facts.js'
+import { branchWasThereKey, codeIntelligenceKey, holdsConversation, noteSeat } from '../session-facts.js'
 import type { SessionRecord } from '../session-record.js'
 import type { StagedRemoval } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
@@ -48,7 +48,7 @@ export class SessionPurge {
       const externalId = s.externalId ?? s.importedFrom
       if (record.removeExternal && externalId) {
         const held = [...this.host.meta.values()].some(
-          (x) => x.tool === s.tool && (x.externalId === externalId || x.importedFrom === externalId),
+          (x) => x.tool === s.tool && holdsConversation(x, externalId),
         )
         if (!held) {
           const remove = conversationRemover(this.host.adapters, s.tool)

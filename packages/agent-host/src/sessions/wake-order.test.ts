@@ -43,6 +43,24 @@ describe('a send while the session wakes (#839)', () => {
     expect(w.events.find((e) => e.type === 'history_synced' && e.sessionId === t)).toMatchObject({ added: 2 })
   })
 
+  it('adds nothing read for a conversation a tool switch left meanwhile, and the new tool starts (#2999)', async () => {
+    const { t, held } = await asleep()
+    const waking = w.mgr.processes.resumeSession(t)
+    await w.until(() => held.reading)
+    await w.mgr.processes.switchTool(t, 'codex')
+    const before = w.store.messages.loadMessages(t, 20)
+    held.release([
+      { role: 'assistant', text: 'Ready.' },
+      { role: 'user', text: 'from the terminal' },
+      { role: 'assistant', text: 'Done there.' },
+    ])
+    await waking
+    expect(w.store.messages.loadMessages(t, 20)).toEqual(before)
+    expect(w.events.some((e) => e.type === 'history_synced' && e.sessionId === t)).toBe(false)
+    await w.mgr.inputs.send(t, 'Start here')
+    expect(w.adapters.get('codex')!.handles.get(t)!.sent).toEqual(['Start here'])
+  })
+
   it('goes in after the message that woke it, in the order they were sent', async () => {
     const { t, held } = await asleep()
     const first = w.mgr.inputs.send(t, 'first')

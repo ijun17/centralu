@@ -13,6 +13,7 @@ import { isCentraluNote } from '../adapters/input-receipts.js'
 import { folderBeforeMove } from '../lifecycle/folder-move.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
+import { holdsConversation } from './session-facts.js'
 
 const HISTORY_LIMIT = 200
 
@@ -121,7 +122,7 @@ export class ExternalConversations {
   holderOf(externalId: string, exceptSessionId?: string): SessionInfo | null {
     for (const s of this.host.meta.values()) {
       if (s.id === exceptSessionId || !this.host.handles.has(s.id)) continue
-      if (s.externalId === externalId || s.importedFrom === externalId) return s
+      if (holdsConversation(s, externalId)) return s
     }
     return null
   }
@@ -149,6 +150,7 @@ export class ExternalConversations {
     } catch {
       return 0
     }
+    if (!holdsConversation(info, externalId)) return 0
     if (history.length === 0) {
       mark()
       return 0

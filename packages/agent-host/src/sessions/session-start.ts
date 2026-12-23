@@ -21,7 +21,7 @@ import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
-import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat } from './session-facts.js'
+import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, holdsConversation, noteSeat } from './session-facts.js'
 import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
@@ -276,7 +276,7 @@ export class SessionStarts {
 
     if (params.importHistory && params.resumeExternalId) {
       await this.host.externals.importHistory(info, adapter, params.resumeExternalId, params.cwd)
-      if (info.importedFrom !== params.resumeExternalId) {
+      if (!holdsConversation(info, params.resumeExternalId)) {
         if (!info.externalId) this.forgetConversation(info)
         return info
       }
@@ -514,7 +514,7 @@ export class SessionStarts {
         inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
         cause: 'new_process',
         stillWanted: () => {
-          const withdrawn = this.withdrawn(m, tool)
+          const withdrawn = this.withdrawn(m, tool, resumeId)
           if (withdrawn) throw new WakeWithdrawn(withdrawn)
         },
         record: (taken) => {
@@ -573,11 +573,11 @@ export class SessionStarts {
     return { session: m, resumed: true }
   }
 
-  private withdrawn(m: Readonly<SessionInfo>, tool: ToolName): WakeRefused | null {
+  private withdrawn(m: Readonly<SessionInfo>, tool: ToolName, resumeId: string | null | undefined): WakeRefused | null {
     const leaving = this.host.leaving.get(m.id)
     if (leaving) return leaving
     if (!this.host.meta.has(m.id)) return { why: 'deleted' }
-    if (m.tool !== tool) return { why: 'switched' }
+    if (m.tool !== tool || (resumeId && !holdsConversation(m, resumeId))) return { why: 'switched' }
     return this.host.lettingGo ? { why: 'quitting' } : null
   }
 }

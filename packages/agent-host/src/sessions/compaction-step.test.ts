@@ -101,6 +101,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       let up = () => {}
       const create = claude.createSession.bind(claude)
       claude.createSession = async (opts, emit) => {
+        claude.createSession = create
         await new Promise<void>((resolve) => (up = resolve))
         return create(opts, emit)
       }
