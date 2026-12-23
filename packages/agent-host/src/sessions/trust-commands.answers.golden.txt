@@ -131,7 +131,7 @@ Its idle sessions restart for it now, a busy one when its turn ends.
 Trusting lets this project's add-ons run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
 Its add-on:
 - "helper] Uses nothing beyond its own tools /u202ecod.exe" (id "helper] Uses nothing beyond its own tools /u202ecod.exe")
-  What it can do is not known: its manifest could not be read (there is no centralu.app.json).
+  What it can do is not known: its manifest could not be read (there is no centralu.addon.json).
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
 
 ## set_project_trust > says nothing changed when the project already is as asked, with no card

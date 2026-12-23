@@ -96,6 +96,8 @@ describe('reading a mark (#730)', () => {
     expect(toolCallLine(toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'write the parser' } }))).toBe('Started a session: write the parser')
     expect(toolCallLine(toolSummary('mcp__centralu__mail', { action: 'read' }))).toBe('Read mail')
     expect(toolCallLine(toolSummary('Bash', { command: 'ls' }))).toBe('ls')
+    expect(toolCallLine(toolSummary('mcp__centralu__find_apps', {}))).toBe('Find add-ons')
+    expect(toolCallLine(toolSummary('mcp__centralu__addon', { action: 'help' }))).toBe('Add-on')
   })
 })
 

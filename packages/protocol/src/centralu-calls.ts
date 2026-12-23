@@ -32,8 +32,8 @@ export function centraluCallOf(
 export function centraluCallLabel(c: NonNullable<ToolSummary['centralu']>, appName?: string): string {
   if (c.label) return c.label
   const words = c.tool.replace(/[_-]+/g, ' ').trim()
-  const tool = words ? sentenceStart(words) : c.tool
-  return c.app ? `${appName ?? c.app}: ${words || c.tool}` : tool
+  if (c.app) return `${appName ?? c.app}: ${words || c.tool}`
+  return words ? sentenceStart(words.replace(/\b(?:app|addon)(s?)\b/, 'add-on$1')) : c.tool
 }
 
 export function centraluCallTitle(

@@ -123,8 +123,8 @@ describe('liveStep and liveRun', () => {
   it('names a Centralu call by its own label, and keeps one line of a command that runs over several', () => {
     const call = tool({ title: 'write the parser', centralu: { tool: 'start_agent', label: 'Started an agent' }, result: undefined, ok: undefined })
     expect(liveStep([call], foldRuns([call], none).runs[0]!)).toBe('Started an agent: write the parser')
-    const chat = [tool({ title: 'cd add-on\nnpm test', result: undefined, ok: undefined })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash: cd add-on …')
+    const chat = [tool({ title: 'cd app\nnpm test', result: undefined, ok: undefined })]
+    expect(liveStep(chat, foldRuns(chat, none).runs[0]!)).toBe('Bash: cd app …')
   })
 
   it('is live only while working, for the last run, and through decided approvals after it', () => {
