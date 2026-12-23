@@ -90,6 +90,11 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   `sub-module-siblings`, `store-through-repositories`, `base-blind-to-modules` (dependency-cruiser, an error once the
   module is on `STRICT` or `BLIND`); `no-circular`; [generated/module-graph.md](generated/module-graph.md) fails while
   stale or on a new import or cycle between two modules.
+- **Inside the sessions module, a class calls another directly.** It takes the core values, `own()` (the finished
+  sessions module) and `modules()` (the others), and declares its own `Pick` of each: never `SessionsModule` as a whole.
+  A call that needs no logic gets no arrow in `sessions/wire.ts`; one that needs some is a method of its owner. A type
+  of a sibling folder comes through `sessions/sub-modules.ts`. Guard: `tooling/sessions-wire.test.ts`, `sub-module-siblings`;
+  `SessionCore`'s size: `sessions/session-core.test.ts`; the narrow `Pick` UNGUARDED.
 - **Each RPC method is declared once, by the module that owns it** (`declare()`, `agent-host/src/rpc/declare.ts`): its
   rights, its route and its handler, which takes only the part of the host it reaches. Guard: `guard/rpc-declarations`,
   `rpc.test.ts`; [generated/method-rights.md](generated/method-rights.md).

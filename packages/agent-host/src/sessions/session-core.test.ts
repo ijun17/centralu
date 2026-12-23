@@ -19,9 +19,9 @@ function coreMembers(source: string): string[] {
 }
 
 describe('SessionCore', () => {
-  it(`gives at most ${MOST_MEMBERS} members: the sessions, their record, the adapters and handles, the events`, () => {
+  it(`gives at most ${MOST_MEMBERS} members: the sessions, their record, the adapters and handles`, () => {
     const members = coreMembers(SOURCE)
-    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'putHandle', 'dropHandle', 'emit', 'onEvent']
+    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'putHandle', 'dropHandle', 'emit']
     expect(members).toEqual(expect.arrayContaining(given))
     expect(members.length).toBeLessThanOrEqual(MOST_MEMBERS)
   })

@@ -1,4 +1,4 @@
-import type { SessionCore } from '../sessions/port.js'
+import type { SessionCore, SessionEvents } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
@@ -32,7 +32,7 @@ export type ProjectCreationTexts = {
   noMachineNamed(named: string, nothing: 'added' | 'made'): string
 }
 
-export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
+export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'store'> & Pick<SessionEvents, 'onEvent'> & {
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly creationTexts: ProjectCreationTexts
   readonly linkedReader: LinkedSessions | null

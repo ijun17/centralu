@@ -3,7 +3,7 @@ import type { ApprovalRules, ApprovalRulesHost } from './approval-rules.js'
 import type { CardRests } from './card-rest.js'
 import type { HostCards, HostCardsHost, HostCardsOwn } from './host-cards.js'
 
-export type { HostAsk, HostAskAnswer, HostCardsHost } from './host-cards.js'
+export type { HostAsk, HostAskAnswer } from './host-cards.js'
 
 export type SessionCards = {
   readonly askChange: AskChange

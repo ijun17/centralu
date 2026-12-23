@@ -3,7 +3,7 @@ import type { SessionWorktree, WorktreeDeps } from './port.js'
 import { repairWorktreeRecoveryRemovals, stageWorktreeRecoveryRemoval, worktreeRecoveryBytes } from './worktree-recovery.js'
 import { WorktreeSessions } from './worktree-sessions.js'
 
-export type { ForkBase, SessionWorktree, WorktreeDeps, WorktreeHost, WorktreeStatus } from './port.js'
+export type { ForkBase, SessionWorktree, WorktreeDeps, WorktreeStatus } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: WorktreeDeps): SessionWorktree {

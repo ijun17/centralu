@@ -107,7 +107,7 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly levelsAllowed: LevelsAllowed
   readonly sessionTexts: SessionTexts
   readonly window: WindowPort<WindowMethod>
-  hear(listener: (e: NormalizedEvent) => void): void
+  readonly hear: EventsOut['hear']
   readonly access: SessionAccess
   readonly interruptions: InterruptionWatch
   readonly launchInputs: LaunchInputs
@@ -193,8 +193,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })
-  out.hear((e) => sleeper.observe(e))
-  out.hear((e) => signIns.observe(e))
+  out.hear(sleeper.observe)
+  out.hear(signIns.observe)
   const turnContinue = new TurnContinue(core, own, modules)
   const assistantSlot = wireAssistant({ host: core, own, modules })
 
@@ -231,7 +231,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     levelsAllowed,
     sessionTexts: core.sessionTexts,
     window,
-    hear: (listener) => out.hear(listener),
+    hear: out.hear,
     access,
     interruptions,
     launchInputs,

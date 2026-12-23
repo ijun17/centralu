@@ -26,7 +26,7 @@ export class ToolSignIns {
     private readonly now: () => number = Date.now,
   ) {}
 
-  observe(e: NormalizedEvent): void {
+  readonly observe = (e: NormalizedEvent): void => {
     if (e.type === 'turn_complete') {
       const ran = e.sessionId ? this.toolOf(e.sessionId) : undefined
       if (ran) this.worked(ran)

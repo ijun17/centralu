@@ -77,7 +77,7 @@
   },
   "hubs": {
     "fanOut": {
-      "packages/agent-host/src/sessions/wire.ts": 46,
+      "packages/agent-host/src/sessions/wire.ts": 44,
       "packages/ui/src/app/App.tsx": 40,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,

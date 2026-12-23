@@ -40,7 +40,6 @@ export type SessionCore = {
   putHandle: (sessionId: string, handle: SessionHandle) => void
   dropHandle: (sessionId: string) => void
   readonly emit: (e: NormalizedEvent) => void
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
 }
 
 export function liveTools(core: Pick<SessionCore, 'handles' | 'meta'>): ToolName[] {
@@ -109,7 +108,7 @@ export class EventsOut {
     for (const listener of this.heard) listener(e)
   }
 
-  hear(listener: (e: NormalizedEvent) => void): void {
+  readonly hear = (listener: (e: NormalizedEvent) => void): void => {
     this.heard.push(listener)
   }
 }

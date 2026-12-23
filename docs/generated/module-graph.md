@@ -391,7 +391,7 @@ other's port is no cycle.
 | sessions port | sessions | 22 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
-| sessions/assistant port | sessions | 4 |
+| sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 4 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 9 |
