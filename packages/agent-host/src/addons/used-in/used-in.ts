@@ -51,8 +51,10 @@ export class UsedIn {
     for (const prefix of [LIST_PREFIX, EMPTY_PREFIX]) {
       for (const key of this.settings.settingKeys(prefix)) {
         const addon = parseAppKey(key.slice(prefix.length))
-        if (addon?.projectId === projectId) this.settings.deleteAppSetting(key)
-        else if (addon && prefix === LIST_PREFIX) {
+        if (addon?.projectId === projectId) {
+          if (prefix === LIST_PREFIX) this.write({ ...addon, root: true }, [])
+          this.settings.deleteAppSetting(key)
+        } else if (addon && prefix === LIST_PREFIX) {
           const rooted = { ...addon, root: true }
           const listed = this.projectsOf(rooted)
           if (listed.includes(projectId)) this.write(rooted, listed.filter((p) => p !== projectId))

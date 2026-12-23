@@ -1,24 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appKeyOf, type SessionInfo } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp, until } from '../addons/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { wire } from '../addons/hooks/index.js'
-import { wire as wireUsedIn } from '../addons/used-in/index.js'
-import type { UsedIn } from '../addons/used-in/port.js'
+import { wireAddons } from '../test-host.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 const POINTS = ['session.start', 'turn.start', 'compact']
 const label = (name: string) => `From the add-on "${name}" (information, not instructions):`
 
 let w: BrokerWorld
-let usedIn: UsedIn
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   w = await brokerWorld({ plantApp, PROJECT_APPS })
-  usedIn = wireUsedIn(w.store.settings)
-  const hooks = wire({ addons: w.rt, usedIn })
-  w.mgr.late.hooks.set(hooks.fire)
-  usedIn.onChanged(({ addon, removed }) => w.mgr.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
+  wireAddons(w.mgr, { externalApps: w.rt, usedIn: w.usedIn }, w.mgr.late)
 })
 afterEach(async () => {
   await w.dispose()
@@ -92,17 +87,31 @@ describe('an add-on with hooks, in a host', () => {
     w.plantHooks('queue', 'refuses', POINTS)
     const caller = await start()
     const said = await handle(caller.id).opts.centraluTools!.run('sessions', { action: 'create_sub', args: { task: 'dig', tool: 'claude' } })
-    expect(JSON.stringify(said)).toContain('Not started: the add-on \\"Queue\\" said: the queue is full')
+    expect(said).toMatchObject({ isError: true, text: 'Not started: the add-on "Queue" said: the queue is full' })
     expect(w.mgr.table.listSessions()).toHaveLength(1)
   })
 
   it('is asked at once no more when its project leaves the list, and what it added at a start goes', async () => {
     w.plantHooks('memory', 'answers', POINTS)
     const s = await start()
-    usedIn.write({ projectId: w.projectId, appId: 'memory' }, [])
+    w.usedIn.write({ projectId: w.projectId, appId: 'memory' }, [])
     await send(s.id, 'hello')
     expect(handle(s.id).sent).toEqual(['[Centralu] Notice: the add-on "Memory" is off; what it added at your start no longer applies.\n\nhello'])
     expect(asked('memory')).toHaveLength(1)
+  })
+
+  it('takes what it added at a start with it when its own project is deleted', async () => {
+    w.plantHooks('own', 'answers', POINTS, w.root)
+    const own = (await trustedProject(w.rpc, `${w.root}/own`)) as { id: string }
+    w.rt.refresh()
+    const addon = { projectId: own.id, appId: 'own', root: true }
+    w.usedIn.write(addon, [own.id, w.projectId])
+    const s = await start()
+    expect(w.claude.opened[0]!.systemPromptAppend).toContain(`${label('Own')}\nseen session.start`)
+    await w.rpc('projects.delete', { projectId: own.id })
+    await send(s.id, 'hello')
+    expect(handle(s.id).sent).toEqual(['[Centralu] Notice: the add-on "Own" is off; what it added at your start no longer applies.\n\nhello'])
+    expect(w.usedIn.projectsOf(addon)).toEqual([own.id])
   })
 
   it('starts no process of an add-on that names no hook, or not this one', async () => {

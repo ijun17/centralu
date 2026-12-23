@@ -14,6 +14,7 @@ const OFF = '[Centralu] Notice: Memory is off.'
 
 let w: ReturnType<typeof managerWorld>
 let project: { id: string }
+let off: string[]
 let asked: { point: HookPoint; session: object; given: HookGiven[HookPoint] }[]
 let answer: (point: HookPoint, given: HookGiven[HookPoint]) => Promise<HookAnswer> | null
 
@@ -21,10 +22,14 @@ beforeEach(async () => {
   w = managerWorld()
   project = await trustedProject(w.rpc, root)
   asked = []
+  off = []
   answer = (point) => Promise.resolve(says(`note at ${point}`))
-  w.mgr.late.hooks.set((point, session, given) => {
-    asked.push({ point, session, given })
-    return answer(point, given)
+  w.mgr.late.hooks.set({
+    fire: (point, session, given) => {
+      asked.push({ point, session, given })
+      return answer(point, given)
+    },
+    isOn: (_point, addon, of) => of === project.id && !off.includes(addon),
   })
 })
 
@@ -59,6 +64,36 @@ describe('what an add-on adds at a start', () => {
     expect(at('session.start')).toEqual([])
   })
 
+  it.each([
+    ['while it was asked', { answers: true }],
+    ['after it was asked at the door', { startTexts: says('from the door').parts }],
+  ])('is left out when the add-on was taken off the project %s', async (_when, { answers, ...more }: { answers?: boolean; startTexts?: HookAnswer['parts'] }) => {
+    answer = async () => {
+      off.push('p1/memory')
+      return says('note at session.start')
+    }
+    if (!answers) off.push('p1/memory')
+    const { id } = await start(more)
+    expect([kept(id), at('session.start').length]).toEqual([null, answers ? 1 : 0])
+    expect(startText()).not.toMatch(/note at|from the door/)
+  })
+
+  it("is what the other computer's add-ons gave, for a start asked for there", async () => {
+    off.push('p1/memory')
+    await start({ fromHub: { callerPreset: 'ask', startTexts: says('from there').parts } })
+    expect(startText().endsWith('from there')).toBe(true)
+    expect(asked).toEqual([])
+  })
+
+  it('is asked for here, as for an agent, when the computer that asks for the start says nothing of it, and a no holds', async () => {
+    const { id } = await start({ fromHub: { callerPreset: 'ask' } })
+    expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: null }])
+    expect(kept(id)).not.toBeNull()
+    answer = async () => ({ parts: [], refused: 'the add-on "Queue" said: full', missed: [] })
+    await expect(start({ fromHub: { callerPreset: 'ask' } })).rejects.toThrow('Could not start claude session: the add-on "Queue" said: full')
+    expect(w.mgr.table.listSessions()).toHaveLength(1)
+  })
+
   it('is not kept for a start that failed', async () => {
     w.adapter.failCreate = 'no'
     await expect(start()).rejects.toThrow()
@@ -70,7 +105,7 @@ describe('what an add-on adds at a start', () => {
     const { id } = await start()
     const bare = startText()
     expect(kept(id)).toBeNull()
-    w.mgr.late.hooks.set(() => null)
+    w.mgr.late.hooks.set({ fire: () => null, isOn: () => true })
     await start()
     expect(startText()).toBe(bare)
   })
@@ -114,6 +149,16 @@ describe('what an add-on adds to a turn', () => {
     expect(w.adapter.last!.sent).toEqual(['hello'])
     expect(w.adapter.last!.aheads).toEqual(['note at turn.start'])
     expect(w.adapter.last!.origins).toEqual([{ kind: 'human' }])
+  })
+
+  it("goes in the same message as a notice in front of the person's words, which then are not stamped human", async () => {
+    const { id } = await start()
+    Object.assign(w.adapter, { quietInput: true })
+    w.adapter.last!.takesNudges = false
+    w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
+    await w.rpc('agents.send', { sessionId: id, text: 'hello' })
+    expect(w.adapter.last!.sent).toEqual([`${OFF}\n\nhello\n\nnote at turn.start`])
+    expect(w.adapter.last!.origins).toEqual([undefined])
   })
 
   it("comes after the person's words in a tool that does not, and they are not stamped human", async () => {

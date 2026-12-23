@@ -135,7 +135,7 @@ export type BrokerWorld = {
   projectId: string
   answerAppCalls: 'allow' | 'deny' | null
   plant(id: string, uses: Record<string, unknown>): string
-  plantHooks(id: string, hook: 'answers' | 'hangs' | 'refuses', points: readonly string[]): void
+  plantHooks(id: string, hook: 'answers' | 'hangs' | 'refuses', points: readonly string[], folder?: string): void
   records(id: string): { t: string; given?: Record<string, unknown> }[]
   appCall(session: SessionInfo, server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
   callFromSession(session: SessionInfo, server: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<AppToolResult>
@@ -217,8 +217,8 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
         uses,
       })
     },
-    plantHooks(id, hook, points) {
-      kit.plantApp(join(repo, ...kit.PROJECT_APPS), id, {
+    plantHooks(id, hook, points, folder = join(repo, ...kit.PROJECT_APPS)) {
+      kit.plantApp(folder, id, {
         name: id[0]!.toUpperCase() + id.slice(1),
         server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'hooks', '--hook', hook, '--log', join(root, `${id}.jsonl`)] },
         uses: { hooks: Object.fromEntries(points.map((p) => [p, 'on_hook'])) },

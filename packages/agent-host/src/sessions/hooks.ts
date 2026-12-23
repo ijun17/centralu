@@ -13,6 +13,8 @@ export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: st
 
 export type HookPort = <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P]) => Promise<HookAnswer> | null
 
+export type AddonHookPort = { readonly fire: HookPort; readonly isOn: (point: HookPoint, addon: string, project: string | null) => boolean }
+
 export const hookSession = (m: Pick<SessionInfo, 'id' | 'projectId' | 'kind' | 'tool'>): HookSession => ({ id: m.id, project: m.projectId, kind: m.kind, tool: m.tool })
 
 export const hookText = (parts: readonly HookPart[]): string => parts.map((p) => p.text).join('\n\n')

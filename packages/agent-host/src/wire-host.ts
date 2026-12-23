@@ -139,9 +139,9 @@ export function wireHost(deps: HostDeps): Host {
 
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
 
-export function wireAddons(host: Host, { externalApps, usedIn }: ReturnType<HostApps['runtime']>, late: HostDeps['late']): void {
+export function wireAddons(host: Host, { externalApps, usedIn }: Pick<ReturnType<HostApps['runtime']>, 'externalApps' | 'usedIn'>, late: HostDeps['late']): void {
   const hooks = wireAddonHooks({ addons: externalApps, usedIn })
-  late.hooks.set(hooks.fire)
+  late.hooks.set(hooks)
   usedIn.onChanged(({ addon, removed }) => host.apps.startTexts.withdraw(appKeyOf(addon), removed, hooks.offText))
 }
 

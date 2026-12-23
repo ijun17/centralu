@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HookSession } from '../../sessions/port.js'
 import type { AddonIdent } from '../used-in/port.js'
 import { fireWith } from './fire.js'
+import { wire } from './index.js'
 
 type Said = { status: 'ok' | 'failed'; result: { structuredContent?: unknown } | null; error?: string }
 type Asked = { addon: string; tool: string; args: Record<string, unknown>; caller: unknown; signal: AbortSignal | undefined }
@@ -116,4 +117,14 @@ describe('asking the add-ons at a hook point', () => {
     expect((await world(no).fire('session.start', session, { ...started, by: 'addon' }))?.refused).toBeNull()
     expect((await world(no).fire('turn.start', session, turn))?.refused).toBeNull()
   })
+})
+
+it('says whether an add-on still adds at a point in a project: it names the point, and the project is on its list', () => {
+  const addon: AddonIdent = { projectId: 'p1', appId: 'memory', root: true }
+  const { isOn } = wire({
+    addons: { hooksAt: (point) => (point === 'session.start' ? [{ addon, name: 'Memory', tool: 'on_hook' }] : []), call: vi.fn() },
+    usedIn: { isOnFor: (_addon, project) => project === 'p2' },
+  })
+  expect(isOn('session.start', 'p1/memory', 'p2')).toBe(true)
+  expect([isOn('session.start', 'p1/memory', 'p1'), isOn('session.start', 'p1/other', 'p2'), isOn('compact', 'p1/memory', 'p2')]).toEqual([false, false, false])
 })

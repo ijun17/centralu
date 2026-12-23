@@ -1,6 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import { hookSession, type HookPart, type HookPort } from './hooks.js'
+import { hookSession, type AddonHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './session-core.js'
@@ -36,7 +36,7 @@ function externalMissingReason(label: string, cwd: string): string {
   )
 }
 
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort }
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: AddonHookPort['isOn'] }
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
@@ -331,11 +331,16 @@ export class SessionStarts {
   }
 
   private async startTexts(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
-    const asked = params.startTexts ?? params.fromHub?.startTexts
-    if (asked) return asked
-    const by = params.appId ? 'addon' : 'person'
-    const answer = this.host.hook('session.start', hookSession(info), { by, askedBy: info.askedBy ?? null, worktree: info.worktree != null, machine: null })
-    return answer ? (await answer).parts : []
+    if (params.fromHub?.startTexts) return params.fromHub.startTexts
+    const parts = params.startTexts ?? (await this.askedAtStart(info, params))
+    return parts.filter((p) => this.host.hookOn('session.start', p.addon, info.projectId))
+  }
+
+  private async askedAtStart(info: SessionInfo, params: NewSession): Promise<HookPart[]> {
+    const by = params.appId ? 'addon' : params.fromHub ? 'agent' : 'person'
+    const said = await this.host.hook('session.start', hookSession(info), { by, askedBy: info.askedBy ?? null, worktree: info.worktree != null, machine: null })
+    if (said?.refused) throw new Error(said.refused)
+    return said?.parts ?? []
   }
 
   private async bringUp(m: SessionInfo, how: BringUp): Promise<SessionHandle> {

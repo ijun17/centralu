@@ -1,5 +1,5 @@
 import type { ExternalApps } from '../port.js'
-import type { HookPort } from '../../sessions/port.js'
+import type { AddonHookPort } from '../../sessions/port.js'
 import type { UsedIn } from '../used-in/port.js'
 
 export type HooksDeps = {
@@ -7,7 +7,6 @@ export type HooksDeps = {
   readonly usedIn: Pick<UsedIn, 'isOnFor'>
 }
 
-export type AddonHooks = {
-  readonly fire: HookPort
+export type AddonHooks = AddonHookPort & {
   readonly offText: (addonName: string) => string
 }
