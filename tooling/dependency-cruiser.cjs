@@ -163,10 +163,10 @@ module.exports = {
     },
     {
       name: 'addons-resources-is-a-leaf',
-      comment: 'The readable resources take the kernel and the sources they declare, never another add-on module, the runtime or the sessions (#2868).',
+      comment: 'The readable resources take the kernel, the "Used in" list, and the sources they declare, never the runtime or the sessions (#2868).',
       severity: 'error',
       from: { path: `${ADDONS}resources/`, pathNot: [TEST] },
-      to: { path: `^packages/agent-host/src/(apps|sessions|projects|mail|tools|dev-services|addons/(?!resources/))` },
+      to: { path: `^packages/agent-host/src/(apps|sessions|projects|mail|tools|dev-services|addons/(?!resources/|used-in/))` },
     },
     {
       name: 'core-no-io',

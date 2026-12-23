@@ -33,16 +33,17 @@ async function project(name: string): Promise<{ id: string; path: string }> {
   return { id, path }
 }
 
-function addon(p: { id: string; path: string }, id: string, era: 'modern' | 'legacy' = 'modern') {
+function addon(p: { id: string; path: string }, id: string, era: 'modern' | 'legacy' = 'modern', at: 'inside' | 'root' = 'inside') {
   const log = join(root, `${id}.log`)
-  plantApp(join(p.path, ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'resources', '--log', log, '--broker-era', era] } })
+  const [parent, folder] = at === 'root' ? [root, paths.path.basename(p.path)] : [join(p.path, ...PROJECT_APPS), id]
+  plantApp(parent, folder, { id, server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'resources', '--log', log, '--broker-era', era] } })
   apps.externalApps.refresh()
   const call = async (tool: string, args: Record<string, unknown> = {}) => {
     const out = await apps.externalApps.call({ projectId: p.id, appId: id }, tool, args, { kind: 'view' })
     return { ok: out.result !== null && !out.result.isError, data: out.result?.structuredContent as Record<string, unknown>, said: JSON.stringify(out.result?.content ?? out.error) }
   }
   const updates = (): string[] => files.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as { t: string; uri: string }).filter((l) => l.t === 'updated').map((l) => l.uri)
-  return { call, updates }
+  return { id, call, updates }
 }
 
 const session = async (p: { id: string; path: string }) => (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
@@ -114,6 +115,22 @@ describe('what an add-on reads', () => {
     }
     const listed = (await board.call('list')).data.resources as { uri: string; name: string }[]
     expect(listed.map((r) => [r.uri, r.name])).toEqual([['centralu://sessions', 'sessions'], [`centralu://git/${here.id}`, 'here']])
+  })
+
+  it('follows the "Used in" list of a root add-on, and says so to the one whose list changed', { timeout: 40_000 * SLOW }, async () => {
+    const [here, elsewhere] = [await project('here'), await project('elsewhere')]
+    const board = addon(here, 'board', 'modern', 'root')
+    const near = addon(here, 'near')
+    const other = await session(elsewhere)
+    for (const a of [board, near]) expect(await a.call('subscribe', { uri: 'centralu://sessions' })).toMatchObject({ ok: true })
+    expect(await rows(board)).toEqual([])
+    apps.usedIn.write({ projectId: here.id, appId: board.id, root: true }, [here.id, elsewhere.id])
+    await eventually(() => board.updates().includes('centralu://sessions'))
+    expect((await rows(board)).map((r) => r.id)).toEqual([other.id])
+    expect((await board.call('read', { uri: `centralu://sessions/${other.id}/transcript` })).ok).toBe(true)
+    expect(near.updates()).toEqual([])
+    apps.usedIn.write({ projectId: here.id, appId: board.id, root: true }, [here.id])
+    expect(await rows(board)).toEqual([])
   })
 
   it('leaves an archived session out', { timeout: 30_000 * SLOW }, async () => {

@@ -36,7 +36,7 @@ describe('sessions.list', () => {
     expect(r.isError).toBe(false)
     const sessions = (r.structured as { sessions: Record<string, unknown>[] }).sessions
     expect(sessions.map((s) => [s.id, s.project, s.kind, s.tool])).toEqual([[mine.id, 'repo', 'worker', 'claude']])
-    expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'branch', 'createdAt', 'id', 'kind', 'live', 'name', 'project', 'state', 'tool', 'waitingSince'])
+    expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'askedBy', 'asksPerson', 'branch', 'createdAt', 'id', 'kind', 'level', 'live', 'look', 'machine', 'merged', 'name', 'needsAnswer', 'pr', 'project', 'state', 'tool', 'waitingSince'])
     expect(sessions[0]!.name).toBe('plan the launch — the codename is BLUEBI…')
     expect(JSON.stringify(r.structured)).not.toContain('BLUEBIRD')
   })

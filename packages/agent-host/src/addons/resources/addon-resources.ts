@@ -1,42 +1,33 @@
-import type { NormalizedEvent } from '@cc/protocol'
+import { appKeyOf, type NormalizedEvent } from '@cc/protocol'
+import type { AddonIdent } from '../used-in/port.js'
 import { changedBy } from './changes.js'
-import type { OnFor, ResourceData, ResourceReader } from './reader.js'
+import type { AddonResourcesDeps, ResourceDoor } from './port.js'
+import type { OnFor } from './reader.js'
+import { SESSIONS_URI } from './uris.js'
 
 export const CHANGE_WINDOW_MS = 1_000
 
-export type AddonKey = { appId: string; projectId: string | null; root?: boolean }
-
-export type ResourceDoor = {
-  projects(): { id: string; name: string }[]
-  sessions(): ResourceData
-  transcript(sessionId: string): ResourceData | null
-  git(projectId: string): Promise<ResourceData | null>
-  listen(updated: (uri: string) => void): () => void
-}
-
-type Listener = { on: OnFor; updated: (uri: string) => void; pending: Set<string>; timer: NodeJS.Timeout | null }
-
-export type AddonResourcesDeps = {
-  reader: ResourceReader
-  isOnFor(addon: AddonKey, projectId: string): boolean
-  projectOf(sessionId: string): string | null
-}
+type Listener = { addon: string; on: OnFor; updated: (uri: string) => void; pending: Set<string>; timer: NodeJS.Timeout | null }
 
 export class AddonResources {
   private readonly listeners = new Set<Listener>()
 
-  constructor(private readonly deps: AddonResourcesDeps) {}
+  constructor(private readonly deps: AddonResourcesDeps) {
+    deps.usedIn.onChanged(({ addon }) => {
+      for (const l of this.listeners) if (l.addon === appKeyOf(addon)) this.queue(l, SESSIONS_URI)
+    })
+  }
 
-  open(addon: AddonKey): ResourceDoor {
-    const { reader, isOnFor } = this.deps
-    const on: OnFor = (projectId) => projectId !== null && isOnFor(addon, projectId)
+  open(addon: AddonIdent): ResourceDoor {
+    const { reader, usedIn } = this.deps
+    const on: OnFor = (projectId) => usedIn.isOnFor(addon, projectId)
     return {
       projects: () => reader.projects(on),
       sessions: () => reader.sessions(on),
       transcript: (sessionId) => reader.transcript(sessionId, on),
       git: (projectId) => reader.git(projectId, on),
       listen: (updated) => {
-        const l: Listener = { on, updated, pending: new Set(), timer: null }
+        const l: Listener = { addon: appKeyOf(addon), on, updated, pending: new Set(), timer: null }
         this.listeners.add(l)
         return () => {
           this.listeners.delete(l)

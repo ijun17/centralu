@@ -1,5 +1,5 @@
 import { ResourceNotFoundError, ResourceTemplate, type McpServer, type ReadResourceResult } from '@modelcontextprotocol/server'
-import type { ResourceDoor } from './addon-resources.js'
+import type { ResourceDoor } from './port.js'
 import type { ResourceData } from './reader.js'
 import { GIT_TEMPLATE, gitUri, SESSIONS_URI, TRANSCRIPT_TEMPLATE } from './uris.js'
 

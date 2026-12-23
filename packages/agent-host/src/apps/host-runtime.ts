@@ -6,7 +6,7 @@ import type { SessionAppWiring } from '../sessions/port.js'
 import type { LinkedHubs } from '../links/linked-hubs.js'
 import type { ReverseCallTable } from '../links/reverse-calls.js'
 import type { RpcHandler } from '../links/router.js'
-import { AddonResources } from '../addons/resources/index.js'
+import { wire as wireResources } from '../addons/resources/index.js'
 import { wire as wireUsedIn } from '../addons/used-in/index.js'
 import type { AppSessions } from './app-sessions.js'
 import { broadcastAppChanges, broadcastAppRuns } from './app-change-events.js'
@@ -52,10 +52,10 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
   const appChanges = broadcastAppChanges(push)
   const appRunChanges = broadcastAppRuns(push)
   const usedIn = wireUsedIn(store.settings)
-  const resources = new AddonResources({
+  const resources = wireResources({
     reader: deps.data.reader,
     projectOf: (sessionId) => deps.data.projectOf(sessionId),
-    isOnFor: (addon, projectId) => usedIn.isOnFor(addon, projectId),
+    usedIn,
   })
   const externalApps = new ExternalApps({
     resources,
