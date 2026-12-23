@@ -460,6 +460,16 @@ describe('changing the projects an add-on is used in (#2868)', () => {
     vi.spyOn(mock.addons, 'setUsedIn').mockRejectedValue(new Error('the machine is not reachable right now'))
     await useStore.getState().setUsedIn('p1', 'board', [])
     expect(useStore.getState().toast).toBe('Could not change where Project board is used: the machine is not reachable right now')
+    await vi.waitFor(() => expect(useStore.getState().externalApps[0]?.usedIn).toEqual(['p1', 'p2']))
+  })
+
+  it('shows the new list before the host answers, so a second change starts from the first', async () => {
+    const mock = new MockPlatform()
+    mock.externalAppList = [appInfo('board', { name: 'Project board', root: true, usedIn: ['p1', 'p2'] }), appInfo('notes', { usedIn: ['p1'] })]
+    await useStore.getState().attach(mock)
+    vi.spyOn(mock.addons, 'setUsedIn').mockReturnValue(new Promise(() => {}))
+    void useStore.getState().setUsedIn('p1', 'board', ['p2'])
+    expect(useStore.getState().externalApps.map((a) => a.usedIn)).toEqual([['p2'], ['p1']])
   })
 })
 

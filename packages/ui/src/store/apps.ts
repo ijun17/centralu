@@ -260,10 +260,12 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async setUsedIn(projectId, addonId, projects) {
     const platform = get().platform
     if (!platform) return
+    set((s) => ({ externalApps: s.externalApps.map((a) => (isApp(a, projectId, addonId) ? { ...a, usedIn: projects } : a)) }))
     try {
       await platform.addons.setUsedIn({ addonId, projectId, projects })
     } catch (e) {
       const info = get().externalApps.find((a) => isApp(a, projectId, addonId))
+      void get().refreshExternalApps()
       set({ toast: `Could not change where ${info ? appTitleOf(info) : addonId} is used: ${errorMessage(e)}` })
     }
   },
