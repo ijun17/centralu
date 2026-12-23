@@ -34,6 +34,8 @@ an item is added only with the owner's decision.
    Keychain). 2026-10-28, #59.
 6. **Antigravity writes one encoder under `~/.gemini`,** outside the home Centralu gives it. 2026-10-27, #59.
 7. **An image anywhere on disk that an agent's reply names is shown in the window.** 2026-10-07, PR #442.
+8. **A folder replaced by a link right after it was checked can lead a file operation outside the project.** Only a
+   program already running on that machine can do it. 2026-12-23, #2953.
 
 ## 3. Credentials and linked machines
 
