@@ -9,7 +9,7 @@ export const InitializeResult = z.looseObject({
       loadSession: nullish(z.boolean()),
       promptCapabilities: nullish(z.looseObject({ image: nullish(z.boolean()) })),
       sessionCapabilities: nullish(
-        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional() }),
+        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional(), additionalDirectories: z.unknown().optional() }),
       ),
     }),
   ),

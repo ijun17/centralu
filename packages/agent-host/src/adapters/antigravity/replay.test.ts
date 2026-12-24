@@ -6,7 +6,7 @@ import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { callOrder, of, replaySpawner, type Recording } from '../frames/replay.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
-import { agyRecording, driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, sentFrames, sessionOpts, tempData, turnEnded } from './agent-files.test-helpers.js'
+import { agyRecording, driven, exists, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sentFrames, sessionOpts, tempData, turnEnded } from './agent-files.test-helpers.js'
 import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 const recording = agyRecording
@@ -33,11 +33,12 @@ function world(rec: Recording, opts: { signedIn?: boolean } = {}) {
     Object.assign(p, { noteTree: async () => void notes.push(Date.now()) })
     return p
   }
-  const profile = antigravityProfile({ dataDir: temp.dir, platform: HOST_TEST_PLATFORM, arch: 'x64' })
+  const reports = pathIn(temp.dir, 'Centralu', 'reports')
+  const profile = antigravityProfile({ dataDir: temp.dir, platform: HOST_TEST_PLATFORM, arch: 'x64', reportsFolder: reports })
   const adapter = new AntigravityAdapter(profile, spawnNoted)
   const d = driven()
   const orMismatch = <T>(p: Promise<T>): Promise<T> => Promise.race([p, state.failed])
-  return { adapter, profile, state, peers, sent, notes, ...d, event: (pick: Parameters<typeof d.event>[0]) => orMismatch(d.event(pick)), orMismatch }
+  return { adapter, profile, reports, state, peers, sent, notes, ...d, event: (pick: Parameters<typeof d.event>[0]) => orMismatch(d.event(pick)), orMismatch }
 }
 
 async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<AntigravityAdapter['createSession']>>, text: string, decide: 'allow' | 'deny') {
@@ -276,6 +277,26 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(of(w.events.slice(before), 'tool_call')).toHaveLength(0)
     expect(of(w.events.slice(before), 'message_delta').map((e) => e.text).join('')).toContain('echo hello-from-shell')
     expect(of(w.events, 'turn_complete')).toHaveLength(2)
+  })
+
+  it('load: a new and a reopened session are both given the reports folder, made when it is missing; the release that does not offer folders is given none (#2954)', async () => {
+    const w = world(recording152('load'))
+    expect(exists(w.reports)).toBe(false)
+    const first = await open(w)
+    expect(exists(w.reports)).toBe(true)
+    await turn(w, first, 'Run echo hello-from-shell', 'allow')
+    await first.dispose()
+    await (await open(w, 'ask', 'ses-1')).dispose()
+    const opening = (sent: Record<string, unknown>[]) => sent.filter((m) => m.method === 'session/new' || m.method === 'session/load')
+    expect(w.sent.flatMap(opening)).toMatchObject([
+      { method: 'session/new', params: { additionalDirectories: [w.reports] } },
+      { method: 'session/load', params: { additionalDirectories: [w.reports] } },
+    ])
+
+    const old = world(recording('load'))
+    await (await open(old, 'ask', 'ses-1')).dispose()
+    expect(old.sent.flatMap(opening).map((m) => Object.keys(m.params as object))).toEqual([['cwd', 'mcpServers', 'sessionId']])
+    expect(exists(old.reports)).toBe(false)
   })
 
   it('history: the folder lists the closed conversation, and a new process reads its words back by its load (#2612)', async () => {
