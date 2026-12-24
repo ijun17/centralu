@@ -1,4 +1,4 @@
-import { setupOfDetection, type AdapterCapabilities, type ToolName, type ToolSetup, type ToolStatus } from '@cc/protocol/client'
+import { setupOfDetection, toolUsable, type AdapterCapabilities, type ToolName, type ToolSetup, type ToolStatus } from '@cc/protocol/client'
 import type { Emit } from './event-bus.js'
 import type { HostCalls, MachineRef } from '../ports/index.js'
 
@@ -77,7 +77,7 @@ export class ToolsMock {
     if (t) {
       t.setup = setup
       t.installed = setup.state !== 'not_installed' && setup.state !== 'installing'
-      t.loggedIn = setup.state === 'ready' || setup.state === 'unknown'
+      t.loggedIn = toolUsable(setup)
     }
     if (!machine) this.emit({ type: 'tool_setup', tool, setup })
     return setup
@@ -107,7 +107,8 @@ export class ToolsMock {
     },
     cancelSignIn: async ({ tool, machine }) => {
       this.setupCalls.push({ action: 'cancelSignIn', tool, machine })
-      return this.setSetup(tool, { ...this.setupOf(tool, machine), state: 'signed_out', waiting: undefined, failure: { reason: 'cancelled', message: 'Sign-in cancelled' } }, machine)
+      const now = this.setupOf(tool, machine)
+      return this.setSetup(tool, { ...now, state: now.signIn === 'none' ? 'ready' : 'signed_out', waiting: undefined, failure: { reason: 'cancelled', message: 'Sign-in cancelled' } }, machine)
     },
     models: async ({ tool }) => ({ supported: true, models: this.mockToolProfiles.get(tool)?.models ?? [] }),
     commands: async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolSetup, ToolStatus } from '@cc/protocol/client'
-import { changedSetupTools, setsUpHere, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
+import { changedSetupTools, offersMore, setsUpHere, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
 
 const managed = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'centralu', signIn: 'centralu', ...over })
 const status = (name: string, installed: boolean, loggedIn: boolean, setup?: ToolSetup): ToolStatus => ({
@@ -101,6 +101,28 @@ describe('setupView: a tool with ways to sign in from Centralu (#3104)', () => {
       expect(setupView(waiting('https://example.com/device'), linked)).toEqual({ kind: 'enter_code', url: 'https://example.com/device', code: 'ABCD' })
       expect(setupView(waiting('javascript:alert(1)'), linked)).toEqual({ kind: 'enter_code', url: null, code: 'ABCD' })
     }
+  })
+})
+
+describe('a tool that works without a sign-in, and has ways to add one (#3104)', () => {
+  const device = { id: 'openai', label: 'ChatGPT', needs: 'code' as const }
+  const free = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'terminal', signIn: 'none', ways: [device], ...over })
+
+  it('has a line only where more is asked for, and it says a failure there', () => {
+    const ways = [{ ...device, elsewhere: false }]
+    expect(setupView(free({}), false)).toEqual({ kind: 'ready' })
+    expect(setupView(free({}), false, true)).toEqual({ kind: 'choose_way', ways, failed: null, optional: true })
+    expect(setupView(free({ failure: { reason: 'failed', message: 'no' } }), false, true)).toMatchObject({ failed: { reason: 'failed', message: 'no' } })
+    expect(setupView(managed({ ways: [device] }), false, true)).toEqual({ kind: 'ready' })
+    expect(offersMore(free({ state: 'not_installed' }), false)).toBe(false)
+    expect(offersMore(free({ ways: undefined }), false)).toBe(false)
+  })
+
+  it('stays usable while one runs: signed in as before, and no signed-out donut', () => {
+    const running = free({ state: 'signing_in' })
+    const [tool] = withLiveSetups([status('opencode', true, true, free({}))], { opencode: running })
+    expect(tool).toMatchObject({ installed: true, loggedIn: true })
+    expect(signedOutTools([status('opencode', true, true, running)])).toEqual([])
   })
 })
 

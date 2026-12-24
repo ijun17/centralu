@@ -51,6 +51,10 @@ export function setupOfDetection(installed: boolean, loggedIn: boolean | null): 
   return { state, install: 'terminal', signIn: 'terminal' }
 }
 
+export function toolUsable({ state, signIn }: Pick<ToolSetup, 'state' | 'signIn'>): boolean {
+  return state === 'ready' || state === 'unknown' || (state === 'signing_in' && signIn === 'none')
+}
+
 export function signInStep(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' | 'centralu' = 'terminal'): string {
   return from === 'terminal' ? `Run ${d.login} in a terminal.` : d.login
 }

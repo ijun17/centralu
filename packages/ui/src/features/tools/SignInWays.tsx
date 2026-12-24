@@ -12,6 +12,7 @@ type Actions = ReturnType<typeof useToolSetupActions>
 export function ChooseWay({
   ways,
   failed,
+  optional = false,
   label,
   machineName,
   actions,
@@ -20,6 +21,7 @@ export function ChooseWay({
 }: {
   ways: readonly WayHere[]
   failed: { reason: 'timed_out' | 'failed'; message: string } | null
+  optional?: boolean
   label: string
   machineName: string | null
   actions: Actions
@@ -38,7 +40,7 @@ export function ChooseWay({
   return (
     <>
       {row(
-        failed ? signInFailureText(failed) : `${label} is not signed in.`,
+        failed ? signInFailureText(failed) : optional ? 'Free models need no sign-in.' : `${label} is not signed in.`,
         <Button
           ref={trigger}
           size="sm"

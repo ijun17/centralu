@@ -1,4 +1,4 @@
-import { setupOfDetection, type ToolSetup, type ToolSignInWay, type ToolStatus } from '@cc/protocol/client'
+import { setupOfDetection, toolUsable, type ToolSetup, type ToolSignInWay, type ToolStatus } from '@cc/protocol/client'
 
 export type WayHere = ToolSignInWay & { elsewhere: boolean }
 
@@ -15,7 +15,7 @@ export type SetupView =
   | { kind: 'unsupported'; message: string }
   | { kind: 'sign_in' }
   | { kind: 'signing_in' }
-  | { kind: 'choose_way'; ways: WayHere[]; failed: SignInFailure | null }
+  | { kind: 'choose_way'; ways: WayHere[]; failed: SignInFailure | null; optional?: true }
   | { kind: 'enter_code'; url: string | null; code: string }
   | ({ kind: 'sign_in_failed' } & SignInFailure)
   | { kind: 'ineligible'; verifyUri: string | null }
@@ -40,15 +40,19 @@ export function setsUpHere(setup: ToolSetup | undefined, linked: boolean): boole
   return setup?.install === 'centralu' || setup?.signIn === 'centralu' || waysHere(setup, linked).length > 0
 }
 
+export function offersMore(setup: ToolSetup | undefined, linked: boolean): boolean {
+  return setup?.signIn === 'none' && setup.state !== 'not_installed' && waysHere(setup, linked).length > 0
+}
+
 export function setupOf(status: ToolStatus, live: ToolSetup | undefined, linked: boolean): ToolSetup {
   return (linked ? undefined : live) ?? status.setup ?? setupOfDetection(status.installed, status.loggedIn)
 }
 
-export function setupView(setup: ToolSetup, linked: boolean): SetupView {
+export function setupView(setup: ToolSetup, linked: boolean, more = false): SetupView {
   switch (setup.state) {
     case 'ready':
     case 'unknown':
-      return { kind: 'ready' }
+      return more && offersMore(setup, linked) ? { kind: 'choose_way', ways: waysHere(setup, linked), failed: signInFailure(setup), optional: true } : { kind: 'ready' }
     case 'not_installed':
       if (setup.install === 'terminal') return { kind: 'terminal_install' }
       if (setup.failure?.reason === 'unsupported_platform') return { kind: 'unsupported', message: setup.failure.message }
@@ -79,7 +83,7 @@ export function withLiveSetups(tools: readonly ToolStatus[], live: Partial<Recor
     return {
       ...t,
       installed: s.state !== 'not_installed' && s.state !== 'installing',
-      loggedIn: s.state === 'ready' || s.state === 'unknown',
+      loggedIn: toolUsable(s),
       setup: s,
     }
   })
@@ -111,6 +115,6 @@ export function changedSetupTools(before: string, after: string): string[] {
 export function signedOutTools(tools: readonly ToolStatus[]): ToolStatus[] {
   return tools.filter((t) => {
     const s = t.setup ?? setupOfDetection(t.installed, t.loggedIn)
-    return s.state === 'signed_out' || s.state === 'signing_in'
+    return s.state === 'signed_out' || (s.state === 'signing_in' && !toolUsable(s))
   })
 }

@@ -75,6 +75,11 @@ const WAYS = [
   { id: 'chatgpt-code', label: 'ChatGPT with a code', needs: 'code' },
   { id: 'api-key', label: 'API key…', needs: 'key' },
 ]
+const OPENCODE_WAYS = [
+  { id: 'openai', label: 'ChatGPT', needs: 'code' },
+  { id: 'github-copilot', label: 'GitHub Copilot', needs: 'code' },
+  { id: 'xai', label: 'SuperGrok', needs: 'code' },
+]
 const ownSignIn = (state: string, over: Record<string, unknown> = {}): Setup => ({ state, install: 'terminal', signIn: 'terminal', ways: WAYS, ...over })
 
 async function codex(page: Page, setup: Setup, machine?: string): Promise<void> {
@@ -299,6 +304,48 @@ export function signInWaysTests(): void {
     await page.getByTestId('redetect').click()
     await page.getByTestId('intro-card-codex-setup-sign-in').click()
     await expect(page.getByTestId('intro-card-codex-setup-ways').getByRole('menuitem')).toHaveCount(3)
+  })
+
+  test("OpenCode's first-run card adds a provider with a code without picking the tool, says it once it is signed in, and stays pickable (#3104)", async ({ page }) => {
+    await openMock(page)
+    await expect(page.getByTestId('intro')).toBeVisible()
+    const detail = (signedIn: string) => `opencode 1.19.6${signedIn} · run opencode auth login in a terminal to add other providers`
+    const openCode = (over: Record<string, unknown> = {}): Setup => ({ state: 'ready', install: 'terminal', signIn: 'none', ways: OPENCODE_WAYS, ...over })
+    const detects = (said: string) =>
+      page.evaluate(
+        ([s, d]: readonly [Setup, string]) => {
+          const m = (window as unknown as MockWindow).__mock
+          const claude = m.detected.find((t: any) => t.name === 'claude')
+          m.detected = [claude, { ...claude, name: 'opencode', label: 'OpenCode', mark: 'O', login: 'opencode auth login', installed: true, loggedIn: true, detail: d, setup: s }]
+        },
+        [openCode(), said] as const,
+      )
+    await detects(detail(''))
+    await page.getByTestId('redetect').click()
+    const line = page.getByTestId('intro-card-opencode-setup')
+    const at = (s: string) => page.getByTestId(`intro-card-opencode-setup-${s}`)
+    await expect(line).toContainText('Free models need no sign-in.')
+    await screenshots(page, 'opencode-1-card')
+    await at('sign-in').click()
+    await expect(at('ways').getByRole('menuitem')).toHaveText(['ChatGPT', 'GitHub Copilot', 'SuperGrok'])
+    await screenshots(page, 'opencode-2-ways')
+    await at('way-openai').click()
+    await expect(at('code')).toHaveText('ABCD-EFGHI')
+    await showsWhole(page, 'intro-card-opencode-setup')
+    await screenshots(page, 'opencode-3-code')
+    await at('stop-sign-in').click()
+    await expect(line).toContainText('Free models need no sign-in.')
+    await told(page, openCode({ failure: { reason: 'failed', message: 'OpenCode did not finish the sign-in' } }), 'opencode')
+    await expect(at('retry-sign-in')).toBeVisible()
+    await screenshots(page, 'opencode-4-failed')
+    await at('retry-sign-in').click()
+    await at('way-xai').click()
+    await detects(detail(' · signed in to SuperGrok'))
+    await told(page, openCode(), 'opencode')
+    await expect(page.getByTestId('intro-card-opencode-run')).toContainText('signed in to SuperGrok')
+    await expect(page.getByTestId('intro')).toBeVisible()
+    await page.getByTestId('intro-card-opencode-run').click()
+    await expect(page.getByTestId('intro')).toHaveCount(0)
   })
 }
 

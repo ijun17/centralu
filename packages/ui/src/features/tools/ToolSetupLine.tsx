@@ -30,6 +30,7 @@ export function ToolSetupLine({
   refusal,
   terminal = IN_A_TERMINAL,
   redetect,
+  more = false,
   testId,
   className,
 }: {
@@ -41,13 +42,14 @@ export function ToolSetupLine({
   refusal?: string | null
   terminal?: TerminalHints
   redetect?: () => void
+  more?: boolean
   testId: string
   className: string
 }) {
   const linked = !!machine
   const machineName = useMachineName(machine)
   const live = useStore((s) => s.toolSetups[status?.name ?? ''])
-  const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
+  const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked, more) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
   const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing' || view.kind === 'signing_in' || view.kind === 'enter_code', redetect)
 
   const now = { view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
@@ -158,7 +160,7 @@ export function ToolSetupLine({
       case 'choose_way':
         return (
           <>
-            <ChooseWay ways={v.ways} failed={v.failed} label={said.label} machineName={said.machineName ?? null} actions={actions} row={row} id={id} />
+            <ChooseWay ways={v.ways} failed={v.failed} optional={v.optional} label={said.label} machineName={said.machineName ?? null} actions={actions} row={row} id={id} />
             {failure}
           </>
         )
