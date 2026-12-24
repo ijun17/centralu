@@ -5,6 +5,7 @@ import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { blocksOf, type AssistantBody } from './json.js'
 import { assistantEvents, userEvents } from './model-messages.js'
+import { ProgressNotes } from './progress-notes.js'
 import { toolResultEvent } from '../tool-result.js'
 import { isCentraluInputId, isCentraluNote } from '../input-receipts.js'
 
@@ -84,10 +85,11 @@ export async function readClaudeHistory(
   if (!Array.isArray(rows)) return []
   const out: HistoryMessage[] = []
   const agents = new Set<string>()
+  const notes = new ProgressNotes()
   for (const r of rows) {
     try {
       const message = readableMessage(r?.message)
-      if (r?.type === 'assistant') out.push(...assistantLines(message, agents))
+      if (r?.type === 'assistant') out.push(...assistantLines(message, agents, notes))
       else if (r?.type === 'user') {
         const sent = isCentraluInputId(r.uuid)
         out.push(...userLines(message, agents, sent, !sent && typeof r.uuid === 'string' && byTheCli.has(r.uuid)))
@@ -135,9 +137,9 @@ function readableMessage(message: unknown): AssistantBody {
   return { content: blocksOf(message.content), id: message.id, usage: isObj(message.usage) ? message.usage : undefined }
 }
 
-function assistantLines(message: AssistantBody, agents: Set<string>): HistoryMessage[] {
+function assistantLines(message: AssistantBody, agents: Set<string>, notes: ProgressNotes): HistoryMessage[] {
   const out: HistoryMessage[] = []
-  const events = assistantEvents({ message }, HISTORY_SESSION)
+  const events = assistantEvents({ message }, HISTORY_SESSION, { notes })
   for (const e of events) {
     if (e.type === 'message_delta' && e.text.trim()) out.push({ role: 'assistant', text: e.text.trim() })
     else out.push(...historyEvents([e]))
