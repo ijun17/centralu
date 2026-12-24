@@ -25,6 +25,7 @@ export type MiniappLateTextsOwn = {
   readonly startTexts: Pick<MiniappStartTexts, 'mailed'>
   notice(sessionId: string, text: string, dedupeKey: string): boolean
   linkedChild(sessionId: string): object | undefined
+  hostIsLeaving(): boolean
 }
 
 export class MiniappLateTexts {
@@ -71,6 +72,7 @@ export class MiniappLateTexts {
   }
 
   private heard(sessionId: string, miniapp: string, said: LateText | null): void {
+    if (this.own.hostIsLeaving()) return
     const waiting = this.read(sessionId)
     if (!waiting) return
     this.mail(sessionId, { ...waiting, miniapps: waiting.miniapps.flatMap((m) => (m.miniapp !== miniapp ? [m] : said ? [{ ...m, said }] : [])) })
