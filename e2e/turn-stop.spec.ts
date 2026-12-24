@@ -139,6 +139,11 @@ test('In a grid panel too short for its message box, Tab reaches Stop and brings
   await expect(shell).not.toHaveAttribute('data-up', 'true')
   await shell.getByTestId('turn-stop').focus()
   await expect(shell).toHaveAttribute('data-up', 'true')
+  await shell.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))))
+  await expect(async () => {
+    const [tip, button] = [await page.getByRole('tooltip').boundingBox(), await shell.getByTestId('turn-stop').boundingBox()]
+    expect(tip!.y + tip!.height).toBeLessThanOrEqual(button!.y)
+  }).toPass({ timeout: 5000 })
   await page.keyboard.press('Enter')
   await expect.poll(() => stops(page)).toBe(1)
 })

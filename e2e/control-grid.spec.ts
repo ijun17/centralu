@@ -424,7 +424,7 @@ test('Grid: only the responding panel has the answering border', async ({ page }
   await expect(panelB).toHaveAttribute('data-look', 'finished')
 
   await page.getByTestId(`grid-panel-${a}`).getByTestId('prompt-input').fill('something that takes a while')
-  await page.getByTestId(`grid-panel-${a}`).getByTestId('send').click()
+  await page.getByTestId(`grid-panel-${a}`).getByTestId('send').press('Enter')
 
   await expect(panelA).toHaveAttribute('data-look', 'working')
   await expect(panelB).toHaveAttribute('data-look', 'finished')

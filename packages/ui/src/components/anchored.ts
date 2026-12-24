@@ -83,12 +83,14 @@ export function useAnchoredPlacement(
     place()
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
+    window.addEventListener('transitionend', place)
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     const el = popoverRef.current
     if (el && observer) for (const node of [el, ...Array.from(el.children)]) observer.observe(node)
     return () => {
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
+      window.removeEventListener('transitionend', place)
       observer?.disconnect()
     }
   }, [open, anchorKey, pointX, pointY, popoverRef, align, side])

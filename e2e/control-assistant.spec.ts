@@ -295,7 +295,7 @@ test("An instructed message is not absorbed even when the person's identical sen
   await newSession(page, 'alpha', 'work')
 
   await page.getByTestId('prompt-input').fill('the same sentence')
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
   await emitEvent(page, 0, {
     type: 'user_message',
     seq: 993,
