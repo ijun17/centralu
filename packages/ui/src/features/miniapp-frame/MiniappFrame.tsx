@@ -393,7 +393,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         title={`${appId} view`}
         sandbox={PROXY_SANDBOX}
         data-testid="app-frame-iframe"
-        className={`block w-full rounded-md border border-line ${fill ? 'min-h-0 flex-1' : ''}`}
+        className={`block rounded-md border border-line ${fill ? 'min-h-0 w-full flex-1' : 'box-content w-[calc(100%-2px)]'}`}
         style={{
           ...(fill ? {} : { height }),
           display: phase === 'ready' || phase === 'loading' || phase === 'reconnecting' ? 'block' : 'none',
