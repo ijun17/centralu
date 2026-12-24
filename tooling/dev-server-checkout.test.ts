@@ -5,6 +5,7 @@ import { createServer as httpServer, type Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createServer, resolveConfig, type Plugin, type ViteDevServer } from 'vite'
 import { REUSE_ENV, checkoutMarker, checkoutRoot, resolvedFolder, reuseServer, servedCheckout, tellMainServer } from './dev-server-checkout.js'
+import { liveDevServer } from '../packages/agent-host/src/transport/dev-server.js'
 import { configOf } from './e2e-affected.js'
 import { freePort } from './free-port.js'
 
@@ -49,6 +50,29 @@ describe('which checkout a dev server serves (#2451)', () => {
     const page = await fetch(new URL('/__centralu/checkout', url), { headers: { accept: '*/*' } })
     expect(page.status).toBe(200)
     expect(await servedCheckout(url)).toEqual({ root: null })
+  })
+
+  it('is found by the host as a live server only when dev:live started it', async () => {
+    const plainDev = await devServer([checkoutMarker()])
+    const noMarker = await devServer([])
+    const live = await devServer([checkoutMarker(true)])
+    const ports = [plainDev, noMarker].map((url) => Number(new URL(url).port))
+    expect(await liveDevServer([...ports, await freePort()])).toBeNull()
+    expect(await liveDevServer([...ports, Number(new URL(live).port)])).toBe(live)
+  })
+
+  it('is asked by the host for its headers only, so a program on the port cannot hold the answer or fill the memory', async () => {
+    const asked: (string | undefined)[] = []
+    const program = httpServer((req, res) => {
+      asked.push(req.method)
+      res.writeHead(200, { 'content-type': 'application/json', 'centralu-dev-live': '1' })
+      res.flushHeaders()
+    })
+    plain.push(program)
+    const port = await freePort()
+    await new Promise<void>((resolve) => program.listen(port, '127.0.0.1', resolve))
+    expect(await liveDevServer([port])).toBe(`http://127.0.0.1:${port}`)
+    expect(asked).toEqual(['HEAD'])
   })
 
   it('answers null when nothing listens', async () => {

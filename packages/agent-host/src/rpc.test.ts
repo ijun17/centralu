@@ -8,7 +8,6 @@ import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import type { TestHost } from './test-host.js'
-import { DevTabs } from './transport/dev-tabs.js'
 import { eventually, quietFor } from '../../../tooling/test-timing.js'
 
 const NO_HOST = { preferences: {}, toolRegistry: { detect: (a: { detect: () => unknown }) => a.detect() } } as unknown as TestHost
@@ -213,19 +212,6 @@ describe('parameters at the boundary', () => {
 
   it('host.stop still checks it can stop before it reads its parameters', async () => {
     await expect(rpc('host.stop', { ifIdle: 'yes' })).rejects.toThrow(/quit Centralu instead/)
-  })
-})
-
-describe('host.devTabCode and host.trustDevTab', () => {
-  it('give a code only to a limited caller without a session, and refuse a full caller’s trust call', async () => {
-    const rpc = createRpcHandler(NO_HOST, new Map(), { devTabs: new DevTabs() })
-    await expect(rpc('host.devTabCode', {}, { client: 1, rights: 'limited' })).resolves.toEqual({ code: expect.stringMatching(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/) })
-    for (const ctx of [{ client: 1, rights: 'full' as const }, { client: 1, rights: 'limited' as const, session: 's1' }, { client: 1 }]) {
-      await expect(rpc('host.devTabCode', {}, ctx)).rejects.toThrow('Only a dev browser tab holding the limited credential asks to be trusted')
-    }
-    await expect(rpc('host.trustDevTab', { code: 'K7M-4P2' }, { client: 1, rights: 'full' })).rejects.toThrow('Only a dev browser tab holding the limited credential')
-    const serve = createRpcHandler(NO_HOST, new Map(), {})
-    await expect(serve('host.devTabCode', {}, { client: 1, rights: 'limited' })).rejects.toThrow('Only a desktop host trusts a dev browser tab')
   })
 })
 

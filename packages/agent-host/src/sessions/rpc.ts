@@ -43,7 +43,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
 
 const NO_SLEEPER = 'Putting sessions to sleep is unavailable on this host'
 
-const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' && !ctx.trustedDev ? { credential: scriptLabel(ctx.label) } : undefined)
+const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' ? { credential: scriptLabel(ctx.label) } : undefined)
 
 const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.createSession', {

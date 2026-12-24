@@ -6,7 +6,6 @@ import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { UpdateService } from '../updates/port.js'
 import type { UpdateApplyBroker } from '../updates/port.js'
 import type { HostRequests } from '../host-requests.js'
-import type { DevTabs } from '../transport/dev-tabs.js'
 import type { AgentVersionService } from '../updates/port.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
 import type { SessionSleeper, SessionsModule } from '../sessions/port.js'
@@ -50,7 +49,7 @@ export type RpcServices = {
   stopGate?: StopGate
   handover?: (h: HostHandover | null) => void
   systemEnding?: (cancelled: boolean) => void
-  devTabs?: DevTabs
+  devTab?: (client: number) => string
   activity?: () => HostActivity
   updateApply?: UpdateApplyBroker
   hubs?: {

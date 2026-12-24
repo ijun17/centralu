@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket, type RawData } from 'ws'
-import { PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
+import { PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, type RpcContext } from './server.js'
 import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof, proofNonce, provesCredential } from './host-proof.js'
 import { LAST_READ_KEPT_MS, readCredentialFile, UsedCredentials, usedEvent, verifierOf, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
@@ -569,6 +569,54 @@ async function reportConnect(port: number, token: string, extra: Record<string, 
 }
 
 const reportSettle = () => quietFor(150)
+
+describe('a tab whose window holds a listed credential', () => {
+  it('is let in while the credential is listed, and leaves with it', async () => {
+    let listed = [reportEntry('cccccccc', 'window', REPORT_WINDOW)]
+    let client = 0
+    let locked = false
+    const read = () => {
+      if (locked) throw Object.assign(new Error('locked'), { code: 'EACCES' })
+      return JSON.stringify({ v: 2, key: REPORT_KEY, port: null, full: listed })
+    }
+    const host = new HostServer({ rights: METHOD_RIGHTS,
+      port: 0,
+      token: REPORT_KEY,
+      credentialSweepMs: 20,
+      fullCredentials: () => readCredentialFile('serve.json', read, () => {}),
+      onRpc: async (_method, _params, ctx) => { client = ctx!.client; return {} },
+    })
+    server = host
+    const port = await host.listen()
+    const shows = [SHOWS_HOST_REQUESTS]
+    const window = await reportConnect(port, REPORT_WINDOW, { shows })
+    window.ws.send(JSON.stringify({ kind: 'rpc', id: '1', method: 'projects.list', params: {} }))
+    await eventually(() => client !== 0)
+    const code = new URLSearchParams(host.openTab(client)).get('code')!
+    const token = `${code}.${'k'.repeat(44)}`
+
+    const tab = await reportConnect(port, token, { shows })
+    expect(tab.frames[0]).toMatchObject({ kind: 'hello_ok' })
+    expect(tab.frames[0]).not.toHaveProperty('rights')
+
+    locked = true
+    expect((await reportConnect(port, token, { shows })).closed()).toBe(4001)
+    locked = false
+    expect((await reportConnect(port, token, { shows })).frames[0]).toMatchObject({ kind: 'hello_ok' })
+
+    listed = []
+    await eventually(() => tab.closed() !== null && window.closed() !== null)
+    expect((await reportConnect(port, token, { shows })).closed()).toBe(4001)
+  })
+
+  it('is not opened for a linked machine, whatever its hello says it shows', async () => {
+    const h = await reportHost()
+    await reportConnect(h.port, REPORT_HUB, { shows: [SHOWS_HOST_REQUESTS] })
+    expect(() => h.host.openTab(1)).toThrow('Only a Centralu window')
+    await reportConnect(h.port, REPORT_WINDOW, { shows: [SHOWS_HOST_REQUESTS] })
+    expect(h.host.openTab(2)).toContain('code=')
+  })
+})
 
 describe('a full hello, reported as it is let in (#1712)', () => {
   it('tells a hub linked to the host at once, and no window or limited caller', async () => {

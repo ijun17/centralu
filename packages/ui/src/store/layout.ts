@@ -1,10 +1,11 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, type GridPanel } from '@cc/protocol/client'
 import { appKeyOf, gridPanelKey, sanitizeGridPanels, withPanelSpan } from '@cc/core'
 import type { AppState, Overlay, StoreGet, StoreSet } from './state.js'
 import { activateTab } from './panelLayout.js'
 import { FOLDED_GROUPS_MAX, deadFoldKeys, sameKeys } from './foldGroups.js'
 import { gridAppViewKey } from './appKeys.js'
 import { omitKey } from './patch.js'
+import { coalescedRead } from './single-flight.js'
 import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
 
@@ -35,6 +36,15 @@ function fitWidth(px: number, minReal: number, max: number, otherLane: number, z
 }
 
 let foldSaveSeq = 0
+
+let gridWrites = 0
+
+function dismissLeft(get: StoreGet, panels: readonly GridPanel[]): void {
+  const kept = new Set(panels.map(gridPanelKey))
+  for (const p of get().gridPanels) {
+    if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId))
+  }
+}
 
 type LayoutActions = Pick<
   AppState,
@@ -74,6 +84,7 @@ type LayoutActions = Pick<
   | 'setAppSpan'
   | 'setGridPanelSpan'
   | 'setGridPanels'
+  | 'refreshGrid'
   | 'setToast'
 >
 
@@ -303,16 +314,33 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     const platform = get().platform
     if (!platform) return
     const before = get().gridPanels
-    const kept = new Set(panels.map(gridPanelKey))
-    for (const p of before) {
-      if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId))
-    }
+    gridWrites++
+    dismissLeft(get, panels)
     set({ gridPanels: panels })
     try {
       set({ gridPanels: sanitizeGridPanels(await platform.grid.set({ panels })) })
     } catch (e) {
       set({ gridPanels: before, toast: `Could not save layout: ${errorMessage(e)}` })
+      await get().refreshGrid()
     }
+  },
+
+  refreshGrid() {
+    let asked = gridWrites
+    return coalescedRead(
+      'grid',
+      get,
+      (platform) => {
+        asked = gridWrites
+        return platform.grid.get({ tagged: true })
+      },
+      (kept) => {
+        if (asked !== gridWrites) return true
+        const panels = sanitizeGridPanels(kept)
+        dismissLeft(get, panels)
+        set({ gridPanels: panels })
+      },
+    )
   },
 
   setToast(toast, action) {

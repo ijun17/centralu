@@ -52,6 +52,7 @@ export const TOUCHES: Record<NormalizedEvent['type'], readonly Touches[]> = {
   external_app_runs_changed: NOTHING,
   external_app_state_changed: NOTHING,
   goal: NOTHING,
+  grid_changed: NOTHING,
   host_credential_used: NOTHING,
   host_handover: NOTHING,
   host_request: NOTHING,

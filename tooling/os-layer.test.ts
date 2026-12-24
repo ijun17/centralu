@@ -622,13 +622,13 @@ describe("the shards, split by each file's measured time", () => {
       durationsFromReports([
         report('D:\\a\\centralu\\centralu\\packages\\agent-host\\src\\os.test.ts', 1234),
         report('/home/runner/work/centralu/centralu/tooling/launcher-cmd.test.ts', 50),
-        report('/home/runner/work/centralu/centralu/apps/web/src/DevTrustBanner.test.ts', 300),
+        report('/home/runner/work/centralu/centralu/apps/web/src/bootstrap.test.ts', 300),
         report('/Users/runner/work/centralu/centralu/packages/agent-host/src/miniapps/reach/miniapp-access.test.ts', 700),
       ]),
     ).toEqual({
       'packages/agent-host/src/os.test.ts': 1.2,
       'tooling/launcher-cmd.test.ts': 0.1,
-      'apps/web/src/DevTrustBanner.test.ts': 0.3,
+      'apps/web/src/bootstrap.test.ts': 0.3,
       'packages/agent-host/src/miniapps/reach/miniapp-access.test.ts': 0.7,
     })
     expect(() => durationsFromReports([{ not: 'a report' }])).toThrow(/testResults/)

@@ -11,10 +11,8 @@ export type WebPlatformOptions = {
   hostUrl?: string
   token: string
   WebSocketImpl?: typeof WebSocket
-  devTabKey?: () => string | null
   nativeFiles?: NativeFiles
   capabilities?: Partial<PlatformCapabilities>
-  onRpcClient?: (rpc: RpcClient) => void
 }
 
 let askedNotifications = false
@@ -70,8 +68,7 @@ class WebSystemPort implements SystemPort {
 
 export function createWebPlatform(opts: WebPlatformOptions): Platform {
   const url = new URL(opts.hostUrl ?? 'ws://127.0.0.1:5175')
-  const rpc = new RpcClient({ url: url.toString(), token: opts.token, WebSocketImpl: opts.WebSocketImpl, ...(opts.devTabKey ? { devTabKey: opts.devTabKey } : {}) })
-  opts.onRpcClient?.(rpc)
+  const rpc = new RpcClient({ url: url.toString(), token: opts.token, WebSocketImpl: opts.WebSocketImpl })
   rpc.connect()
 
   const unsubscribeEndpoint = opts.onEndpointChange?.((next) => {

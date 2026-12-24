@@ -482,6 +482,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'themes_changed' },
   { type: 'reports_changed' },
   { type: 'prefs_changed' },
+  { type: 'grid_changed' },
   {
     type: 'host_request',
     request: {

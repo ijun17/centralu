@@ -3,8 +3,9 @@ import type { RpcServices } from './whole-host.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
+import { liveDevServer } from '../transport/dev-server.js'
 
-type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding' | 'devTabs'>
+type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding' | 'devTab'>
 
 export const DECLARATIONS: readonly Declaration<HostContext>[] = [
   declare('host.activity', {
@@ -51,35 +52,14 @@ export const DECLARATIONS: readonly Declaration<HostContext>[] = [
     route: HUB,
     handler: async ({ cancelled }, { systemEnding }) => ack(systemEnding?.(cancelled === true)),
   }),
-  declare('host.devTabCode', {
-    rights: 'everyday',
-    route: HUB,
-    handler: async (_p, { devTabs }, ctx) => {
-      if (!devTabs) throw rpcError('Only a desktop host trusts a dev browser tab')
-      if (ctx?.rights !== 'limited' || ctx.session !== undefined) throw rpcError('Only a dev browser tab holding the limited credential asks to be trusted')
-      return { code: devTabs.issueCode(ctx.client) }
-    },
-  }),
-  declare('host.trustDevTab', {
-    rights: 'asks',
-    route: HUB,
-    raw: true,
-    handler: async () => {
-      throw rpcError('Only a dev browser tab holding the limited credential asks to be trusted')
-    },
-  }),
-  declare('host.devTabs', {
+  declare('host.devServer', {
     rights: 'window',
     route: HUB,
-    raw: true,
-    handler: async (_p: unknown, { devTabs }) => devTabs?.list() ?? [],
-  }),
-  declare('host.revokeDevTab', {
-    rights: 'window',
-    route: HUB,
-    handler: async ({ id }, { devTabs }) => {
-      devTabs?.revoke(id)
-      return { ok: true as const }
+    handler: async ({ open }, { devTab }, ctx) => {
+      const url = await liveDevServer()
+      if (url === null || !open) return { url }
+      if (!devTab || !ctx) throw rpcError('This host cannot open the dev tab')
+      return { url: `${url}/#${devTab(ctx.client)}` }
     },
   }),
 ]

@@ -4,7 +4,6 @@ import { useLoad } from '../../app/useLoad.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { GrantList } from './GrantList.jsx'
-import { DevTabsSection } from './DevTabsSection.jsx'
 
 type Rule = {
   id: number
@@ -67,7 +66,6 @@ export function PermissionsPage() {
           testIds={{ list: 'rules-list', empty: 'rules-empty', failed: 'rules-failed', error: 'rules-error' }}
         />
       </SettingsGroup>
-      <DevTabsSection />
     </SettingsPage>
   )
 }

@@ -6,6 +6,7 @@ describe('a linked machine\'s events about itself', () => {
 
   it('drops prefs_changed, also when it names a session', () => {
     expect(q.event({ type: 'prefs_changed' })).toBeNull()
+    expect(q.event({ type: 'grid_changed' })).toBeNull()
     expect(q.event({ type: 'prefs_changed', sessionId: 's1' })).toBeNull()
   })
 

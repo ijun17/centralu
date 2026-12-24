@@ -14,4 +14,5 @@ export type GridSlice = {
   setGridPanelSpan(key: string, span: GridSpan | null): Promise<void>
   gridPanels: GridPanel[]
   setGridPanels(panels: GridPanel[]): Promise<void>
+  refreshGrid(): Promise<void>
 }

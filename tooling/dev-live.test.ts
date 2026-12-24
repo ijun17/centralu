@@ -10,7 +10,6 @@ import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
 
 const TOKEN = 'ccs1:some-session:0123456789abcdef'
-const SESSION = { CC_HOST_URL: 'ws://127.0.0.1:41234', CC_HOST_CREDENTIAL: TOKEN }
 const cleanups: (() => void)[] = []
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c() })
 
@@ -44,42 +43,25 @@ describe('dev:live: the command', () => {
     expect(() => servePort({ PORT: '70000' })).toThrow(/PORT must be/)
   })
 
-  it('starts Vite on 127.0.0.1 with its session\'s host in the child\'s env only, and never prints the credential', async () => {
+  it('starts Vite on 127.0.0.1 marked as live, with no host and no credential for the page', async () => {
     const port = await freePort()
     const r = recorder()
-    expect(await run({ ...SESSION, PORT: String(port) }, r.deps)).toBe(0)
+    expect(await run({ PORT: String(port) }, r.deps)).toBe(0)
     expect(r.launches).toHaveLength(1)
     const launch = r.launches[0]!
     expect(launch.args).toEqual(['--config', 'vite.config.ts', '--host', '127.0.0.1', '--port', String(port), '--strictPort'])
     expect(launch.cwd).toMatch(/apps[\\/]web$/)
-    expect(launch.env.VITE_HOST_URL).toBe(SESSION.CC_HOST_URL)
-    expect(launch.env.VITE_HOST_TOKEN).toBe(TOKEN)
-    expect(r.out.join('\n')).toContain(`http://127.0.0.1:${port}/`)
+    expect(launch.env).toEqual({ PORT: String(port), CC_DEV_LIVE: '1' })
+    expect(r.out.join('\n')).toMatch(/Open the dev tab/)
     expect(r.out.join('\n')).toMatch(/single-user machine only/)
-    expect(r.out.join('\n')).toMatch(/after it restarts, run this again from a session/)
-    expect([...r.out, ...r.errs, ...launch.args].join('\n')).not.toContain(TOKEN)
-    expect(process.env.VITE_HOST_TOKEN).toBeUndefined()
-  })
-
-  it.each([
-    ['neither', {}],
-    ['no credential', { CC_HOST_URL: SESSION.CC_HOST_URL }],
-    ['no address', { CC_HOST_CREDENTIAL: TOKEN }],
-  ])('stops with one line outside a Centralu session (%s), and starts no Vite', async (_name, env) => {
-    const r = recorder()
-    expect(await run(env, r.deps)).toBe(1)
-    expect(r.launches).toEqual([])
-    expect(r.errs).toEqual([expect.stringMatching(/^dev:live: This has to run inside a Centralu session/)])
-    expect(r.errs.join('\n')).not.toContain(TOKEN)
   })
 
   it('stops with one line when the port is taken, and starts no Vite', async () => {
     const held = await heldPort()
     const r = recorder()
-    expect(await run({ ...SESSION, PORT: String(held) }, r.deps)).toBe(1)
+    expect(await run({ PORT: String(held) }, r.deps)).toBe(1)
     expect(r.launches).toEqual([])
     expect(r.errs).toEqual([expect.stringContaining(`Port ${held} on 127.0.0.1 is already in use`)])
-    expect(r.errs.join('\n')).not.toContain(TOKEN)
   })
 })
 

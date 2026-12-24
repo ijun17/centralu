@@ -11,7 +11,7 @@ export const resolvedFolder = (dir: string): string => realpathSync.native(dir)
 
 export const checkoutRoot = (): string => resolvedFolder(fileURLToPath(new URL('..', import.meta.url)))
 
-export function checkoutMarker(): Plugin {
+export function checkoutMarker(live = false): Plugin {
   const body = JSON.stringify({ root: checkoutRoot() })
   return {
     name: 'centralu-checkout',
@@ -19,6 +19,7 @@ export function checkoutMarker(): Plugin {
     configureServer(server) {
       server.middlewares.use(CHECKOUT_PATH, (_req, res) => {
         res.setHeader('content-type', 'application/json')
+        if (live) res.setHeader('centralu-dev-live', '1')
         res.end(body)
       })
     },
