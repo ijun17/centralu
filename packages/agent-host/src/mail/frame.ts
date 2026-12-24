@@ -1,4 +1,5 @@
 import { type MailDelivered } from '@cc/protocol'
+import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 
 export function deliveryLine(messages: number, relations: ReadonlySet<string>): string {
   const parties = [...relations]
@@ -9,6 +10,12 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
 export type SentLine = { text: string; sent: true; mail: MailDelivered[] }
 export function sentLine(mailId: string): SentLine {
   return { text: 'Sent a mail', sent: true, mail: [{ messageId: mailId }] }
+}
+
+export function relationOf(sender: string): string {
+  if (sender === CENTRALU) return 'Centralu'
+  if (isPerson(sender)) return 'the person'
+  return senderKind(sender) === 'app' ? 'a mini app' : 'a session'
 }
 
 export type ListedMail = MailDelivered & { relation: string }

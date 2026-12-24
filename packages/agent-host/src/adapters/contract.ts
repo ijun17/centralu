@@ -114,6 +114,7 @@ export type InputObserver = {
   complete(): void
   fail(error: Error): void
   accepted?(): void
+  read?(): void
 }
 
 export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centralu' }
@@ -124,6 +125,8 @@ export interface SessionHandle {
   send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
   nudge?(text: string): boolean | Promise<boolean>
   queuedInputs?(): number
+  tellsReads?(): boolean
+  stopping?(): boolean
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null
   sendTracked?(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void>

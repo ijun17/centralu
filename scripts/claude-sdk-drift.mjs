@@ -23,12 +23,11 @@ const EXPORTS = [
 
 const TYPED = [
   'interrupt',
-  'cancel_queued',
-  'cancel_async_message',
   'interrupt_receipt_v1',
   'interrupt_cancel_queued_v1',
   'user_message_uuid',
   'user_message_uuids',
+  'command_lifecycle',
   'supportedCommands',
   'getContextUsage',
   'supportedModels',
@@ -53,7 +52,6 @@ const TYPED = [
   'gitBranch',
   'sessionStore',
   'includeSubagents',
-  'SDKMessageOrigin',
   'displayName',
   'supportsEffort',
   'supportedEffortLevels',

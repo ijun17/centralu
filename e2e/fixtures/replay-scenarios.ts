@@ -610,6 +610,8 @@ export const REPLAYS: Replay[] = [
 ]
 
 const NOT_PLAYED: Record<string, string> = {
+  'claude/steered': 'its second input is a mail the host hands over during the turn; the replay host has no other session to send it, and mail-order.test plays it through the host to the order of the lines',
+  'claude/steered-stopped': 'its second input is a mail the host hands over during the turn; the replay host has no other session to send it, and mail-order.test plays it through the host to the one line it shows',
   'claude/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
   'claude/question-declined': 'the screen has no Stop while a question card is open: it is answered by an option or by words, which the question scenario plays',
   'codex/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
