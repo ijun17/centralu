@@ -216,7 +216,7 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
 type SwitchAnswer = { ok?: unknown; reason?: unknown; by?: unknown; startedAt?: unknown; message?: unknown }
 
 async function handSwitch(c: HostControl, command: RemoteCommand, ended: SwitchState | null | undefined): Promise<{ r: RemoteRun; answer: SwitchAnswer | undefined }> {
-  const until = Date.now() + Math.min(LET_GO_MS, c.followMs ?? LET_GO_MS)
+  const until = Date.now() + LET_GO_MS
   for (;;) {
     const r = await c.exec(command)
     const answer = lineOf(r.stdout, 'switch') as SwitchAnswer | undefined
