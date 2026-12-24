@@ -13,6 +13,7 @@ test.beforeAll(async () => {
     'fixture-port ui://fixture-port/main': { html: fixtureViewHtml() },
     'other-port ui://other-port/main': { html: fixtureViewHtml() },
     'plain ui://plain/main': { html: fixtureViewHtml({ ignoreNotifications: true }) },
+    'full-height ui://full-height/main': { html: fixtureViewHtml({ bodyStyle: 'box-sizing:border-box;height:100vh' }) },
   })
 })
 
@@ -186,6 +187,24 @@ test('theme and font size go out in the host context, and changing font size sen
   expect(Object.keys(changed)).toEqual(['centralu'])
   expect(changed.centralu.fontScale).toBe(1.25)
   expect(changed.centralu.variables).toEqual(connected.hostContext.centralu.variables)
+})
+
+test('a view gets the whole height its content asked for, and a view as tall as its window keeps its first height', async ({ page }) => {
+  for (const appId of ['fixture', 'full-height']) {
+    await mount(page, appId, { appId, projectId: null, instanceId: fx.open({ projectId: null, appId }, `ui://${appId}/main`) })
+  }
+  const content = await innerFrame(page, 'fixture')
+  await innerFrame(page, 'full-height')
+  const heights = await page.getByTestId('frame-full-height').getByTestId('app-frame-iframe').evaluate(async (el) => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 30; i++) {
+      seen.add(el.style.height)
+      await new Promise((r) => requestAnimationFrame(r))
+    }
+    return [...seen]
+  })
+  expect(heights).toEqual(['160px'])
+  await expect.poll(() => content.evaluate(() => document.documentElement.getBoundingClientRect().height - window.innerHeight)).toBeLessThanOrEqual(0)
 })
 
 test('teardown is sent before taking a view down, and its answer is awaited — a view that does not answer is waited on only briefly', async ({ page }) => {
