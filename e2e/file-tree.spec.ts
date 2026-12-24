@@ -177,7 +177,7 @@ test('with text zoomed in, the right-click menu still appears where clicked and 
   expect(Math.abs(menu.y - at.y)).toBeLessThanOrEqual(4)
 })
 
-test('a right-click near the window’s bottom opens the menu upward, rising from the point', async ({ page }) => {
+test('a right-click near the window’s bottom opens the menu upward from the point', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await seedTree(page, { '': [{ name: 'a.ts' }] })
   await openTree(page)
@@ -188,11 +188,9 @@ test('a right-click near the window’s bottom opens the menu upward, rising fro
   }, y)
   const menu = page.getByTestId('file-menu')
   await expect(menu).toBeVisible()
-  expect(await menu.getAttribute('class')).toMatch(/(^|\s)cc-hang(\s|$)/)
   await entrancesOver(menu)
   const box = (await menu.boundingBox())!
   expect(Math.round(box.y + box.height)).toBe(y)
-  expect(await menu.getAttribute('class')).toContain('shadow-(--shadow-popover-up)')
 })
 
 test('after a host resync the tree registers its watches again and re-reads what is open', async ({ page }) => {

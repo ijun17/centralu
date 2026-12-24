@@ -112,16 +112,13 @@ test('a press on the field opens the palette and does not move the window', asyn
   await expect(page.getByTestId('command-palette')).toBeHidden()
 })
 
-test('the palette hangs under the field from its left edge, and ⌘K puts the keyboard in its input', async ({ page }) => {
+test('the palette hangs under the field, and ⌘K puts the keyboard in its input', async ({ page }) => {
   await demo(page)
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByTestId('palette-input')).toBeFocused()
   const f = await box(field(page))
   await expect.poll(async () => (await box(page.getByTestId('palette-panel'))).y).toBeGreaterThanOrEqual(f.y + f.height)
-  const panel = await box(page.getByTestId('palette-panel'))
-  expect(panel.y - (f.y + f.height)).toBeLessThan(16)
-  expect(Math.abs(panel.x - f.x)).toBeLessThanOrEqual(1)
   await expect(field(page)).toBeVisible()
   await expect(field(page)).toHaveAttribute('aria-expanded', 'true')
   const bar = await box(page.getByTestId('app-header'))

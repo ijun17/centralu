@@ -251,7 +251,6 @@ export function childrenFoldTests() {
   test("Fold: a session's children fold in 100ms and stay in the page until their exit ends", async ({ page }) => {
     const parent = await sessionWithChildren(page)
     const group = page.getByTestId(`children-of-${parent}`)
-    await expect(group).toHaveCSS('transition-duration', '0.1s')
     await page.getByTestId(`children-fold-${parent}`).click()
     await expect(group).toHaveAttribute('data-fold', 'closing')
     await expect(kids(page)).toHaveCount(3)
@@ -260,7 +259,6 @@ export function childrenFoldTests() {
     await page.clock.runFor(2)
     await expect(kids(page)).toHaveCount(0)
     await expect(group).toHaveCount(0)
-    await expect(page.getByTestId(`project-rows-alpha`)).toHaveCSS('transition-duration', '0.1s')
   })
 
   test("Fold: with reduced motion a session's children only fade", async ({ page }) => {

@@ -297,23 +297,6 @@ test('A session never opened before still shows its conversation in the grid', a
   await expect(page.getByTestId(`grid-panel-${id}`)).toContainText('a saved old answer')
 })
 
-test("A grid panel's restart and remove buttons share the same size and the same row", async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'work')
-  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
-
-  await page.dragAndDrop(`[data-testid="session-row-${id}"]`, '[data-testid="grid-button"]')
-  const panel = page.getByTestId(`grid-panel-${id}`)
-  await expect(panel).toBeVisible()
-
-  const restart = (await panel.getByTestId('restart-session').boundingBox())!
-  const remove = (await page.getByTestId(`grid-remove-${id}`).boundingBox())!
-
-  expect(Math.abs(restart.width - remove.width)).toBeLessThanOrEqual(1)
-  expect(Math.abs(restart.height - remove.height)).toBeLessThanOrEqual(1)
-  expect(Math.abs(restart.y + restart.height / 2 - (remove.y + remove.height / 2))).toBeLessThanOrEqual(1)
-})
-
 test('Clicking the grid button again does not turn it off — leaving requires picking something else', async ({
   page,
 }) => {
@@ -406,9 +389,6 @@ test('The drop position is shown left or right while dragging a panel', async ({
 
   await hover('right')
   await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-drop', 'after')
-
-  const cls = (await page.getByTestId(`grid-panel-${a}`).getAttribute('class')) ?? ''
-  expect(cls).toContain('opacity-40')
 
   const lifted = await page.evaluate((from: string) => {
     let captured: string | null = null

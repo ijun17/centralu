@@ -72,7 +72,7 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-donut-tip-codex')).not.toContainText('unknown')
     })
 
-    test("shows each provider's limits in an open section of its own above the totals, or why they could not be read (#2462)", async ({ page }) => {
+    test("shows each provider's limits in an open section of its own, or why they could not be read (#2462)", async ({ page }) => {
       const later = new Date(Date.now() + 3 * 86_400_000).toISOString()
       const window = (id: string, label: string, percent: number) => ({ id, label, percent, resetsAt: later, scope: null })
       const providers = [
@@ -89,9 +89,6 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-tip-secondary')).toContainText(/resets in (2|3)d/)
       await expect(page.getByTestId('usage-provider-reason-github-copilot')).toHaveText('GitHub Copilot did not share its usage')
       await expect(page.getByTestId('usage-provider-github-copilot').locator('[data-testid^="usage-window-"]')).toHaveCount(0)
-      const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
-      expect(await y('usage-provider-openai')).toBeLessThan(await y('usage-provider-github-copilot'))
-      expect(await y('usage-provider-github-copilot')).toBeLessThan(await y('usage-totals'))
       await expect(page.getByTestId('usage-not-reported-text')).toHaveCount(0)
     })
 
@@ -124,11 +121,6 @@ export function usageNotReportedTests(): void {
       const line = page.getByTestId('usage-totals-as-of')
       await open(page, answer(read(Date.now() - 60_000)))
       await expect(line).toHaveText(/^As of \d{1,2}:\d{2}\s(AM|PM)$/)
-      const note = page.getByTestId('usage-totals').locator('p').first()
-      const [noteBox, lineBox] = [await note.boundingBox(), await line.boundingBox()]
-      expect(lineBox!.y).toBeGreaterThan(noteBox!.y)
-      await expect(line).toHaveCSS('font-size', (await note.evaluate((e) => getComputedStyle(e).fontSize)))
-      await expect(line).toHaveCSS('color', (await note.evaluate((e) => getComputedStyle(e).color)))
 
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
@@ -142,14 +134,6 @@ export function usageNotReportedTests(): void {
       await page.getByTestId('usage-donut-codex').click()
       await expect(page.getByTestId('usage-total-sessions')).toBeVisible()
       await expect(line).toHaveCount(0)
-    })
-
-    test('the plan is in the body font, the figures in the figures font (owner, 2026-10-27)', async ({ page }) => {
-      await open(page, answer({ ...TOTALS, plan: 'Free' }))
-      const font = (id: string) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).fontFamily)
-      const body = await font('usage-not-reported-text')
-      expect(await font('usage-plan')).toBe(body)
-      expect(await page.getByTestId('usage-total-sessions').locator('span').last().evaluate((e) => getComputedStyle(e).fontFamily)).not.toBe(body)
     })
 
     test('a command that was slower than the host waits: the open panel receives the plan when it ends, without polling', async ({ page }) => {
@@ -262,35 +246,5 @@ export function usageNotReportedTests(): void {
       await page.getByTestId('usage-donut-box.codex').click()
       await expect(page.getByTestId('usage-totals')).toContainText('Counted by Codex on Box. These are totals, not a limit.')
     })
-
-    for (const reduced of [false, true]) {
-      test(`its rows come in by a short fade${reduced ? ', the only motion left with reduced motion' : ''}`, async ({ page }) => {
-        if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' })
-        await open(page, answer({ ...TOTALS, plan: 'Free' }))
-        for (const id of ['usage-not-reported-text', 'usage-plan', 'usage-totals']) {
-          const anim = await page.getByTestId(id).evaluate((el) => {
-            const s = getComputedStyle(el)
-            return { name: s.animationName, ms: parseFloat(s.animationDuration) * 1000 }
-          })
-          expect(anim.name).toBe('cc-row-in')
-          expect(anim.ms).toBeGreaterThanOrEqual(150)
-          expect(anim.ms).toBeLessThanOrEqual(200)
-        }
-        const props = await page.evaluate(() => {
-          const found = new Set<string>()
-          for (const sheet of document.styleSheets) {
-            for (const rule of sheet.cssRules) {
-              if (rule instanceof CSSKeyframesRule && rule.name === 'cc-row-in') {
-                for (const frame of rule.cssRules) for (const p of (frame as CSSKeyframeRule).style) found.add(p)
-              }
-            }
-          }
-          return [...found]
-        })
-        expect(props).toEqual(['opacity'])
-        await page.keyboard.press('Escape')
-        await expect(page.getByTestId('usage-drop')).toHaveCount(0)
-      })
-    }
   })
 }

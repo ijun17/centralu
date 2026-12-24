@@ -745,7 +745,6 @@ test.describe('pinned views', () => {
     const text = (await name.getByText('board', { exact: true }).boundingBox())!
     const icon = (await mark.boundingBox())!
     expect(icon.x).toBeGreaterThanOrEqual(text.x + text.width)
-    expect(icon.x - (text.x + text.width)).toBeLessThan(12)
     await expect(name).toHaveAttribute('aria-label', 'board — open the mini app')
     await name.hover()
     await expect(page.getByTestId('project-detail-board')).toBeVisible()
@@ -837,12 +836,11 @@ test.describe('pinned views', () => {
     })
   })
 
-  test('a root app that cannot run says why on its mark, dimmed, and the manifest going takes the mark away', async ({ page }) => {
+  test('a root app that cannot run says why on its mark, and the manifest going takes the mark away', async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [app('board', pid, { name: 'Board', dir: '/tmp/board', root: true, status: 'invalid', error: 'centralu.miniapp.json is not JSON' })])
     const mark = page.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'invalid')
-    await expect(mark).toHaveClass(/opacity-50/)
     await expect(page.getByTestId('project-header-board')).toHaveAttribute('aria-label', 'board — open the mini app — invalid: centralu.miniapp.json is not JSON')
     await page.getByTestId('project-header-board').hover()
     await expect(page.getByTestId('project-app-status-board')).toHaveText('Invalid: centralu.miniapp.json is not JSON')

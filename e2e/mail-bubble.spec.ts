@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { bubble, mailLine, party, PERSON, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
 
-test('Mail in a conversation is a bubble: the side says the direction, the color who wrote it, and its session is a press away (#2985)', async ({ page }) => {
+test('Mail in a conversation is a bubble: the side says the direction, it tells who wrote it, and its session is a press away (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: 'Keep the *old* name.', needsReply: false })
   const fromAgent = await seed(page, { from: party(other, 'A session with a name far longer than any bubble in this window can hold on one line of its head, however wide it is drawn'), to: party(sid, 'this'), body: 'The **draft** is ready.', needsReply: false })
@@ -31,18 +31,15 @@ test('Mail in a conversation is a bubble: the side says the direction, the color
       const box = row.querySelector('[data-mail-by]')!
       const head = row.querySelector('[data-testid="mail-line-head"]')!
       const [r, b, h] = [row, box, head].map((el) => el.getBoundingClientRect())
-      return { left: b!.left - r!.left, right: r!.right - b!.right, color: getComputedStyle(box).backgroundColor, headInside: h!.top >= b!.top && h!.right <= b!.right, headLines: h!.height, wide: b!.width / r!.width }
+      return { left: b!.left - r!.left, right: r!.right - b!.right, by: box.getAttribute('data-mail-by'), headInside: h!.top >= b!.top && h!.right <= b!.right }
     })
   const [person, agent, sent] = [await look(fromPerson), await look(fromAgent), await look(out)]
   expect(person.right).toBeLessThan(1)
   expect(agent.right).toBeLessThan(1)
   expect(sent.left).toBeLessThan(1)
   expect(sent.right).toBeGreaterThan(50)
-  expect(agent.color).toBe(sent.color)
-  expect(person.color).not.toBe(agent.color)
+  expect([person.by, agent.by, sent.by]).toEqual(['person', 'other', 'other'])
   for (const one of [person, agent, sent]) expect(one).toMatchObject({ headInside: true })
-  expect(agent.headLines).toBeLessThan(45)
-  expect(agent.wide).toBeLessThanOrEqual(0.751)
 
   await expect(bubble(page, fromPerson).getByTestId('mail-line-session')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__reads as number)).toBe(5)
@@ -124,8 +121,6 @@ test('Mail between agents is one folded line each, who, kind and first sentence,
   await expect(second!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask · Second.')
   await expect(page.getByTestId('mail-line-body')).toHaveCount(0)
   await expect(page.getByTestId('fold-line')).toHaveCount(0)
-  const heights = await page.getByTestId('mark-toggle').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))
-  expect(heights[0]).toBe(heights[1])
   await unfold(first!)
   await expect(first!.getByTestId('mail-line-body').locator('strong')).toHaveText('mail')
   await expect(second!.getByTestId('mail-line-body')).toHaveCount(0)

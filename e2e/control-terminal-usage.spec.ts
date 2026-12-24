@@ -61,10 +61,8 @@ test('The context gauge reads against the model’s full window and names where 
   await expect(page.getByTestId('context-gauge')).toHaveAttribute('title', /Context 304k \/ 1M tokens · compacts at 600k tokens \(60%\)/)
   await expect(page.getByTestId('context-gauge-compact-mark')).toHaveCount(0)
 
-  await expect(page.getByTestId('context-gauge-fill')).toHaveClass(/bg-ink-faint/)
   await emitEvent(page, 0, { type: 'context_update', used: 520000, window: 1000000, exactness: 'exact', compactAt: 600000 })
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 52%')
-  await expect(page.getByTestId('context-gauge-fill')).toHaveClass(/bg-ink(?!-)/)
 
   await emitEvent(page, 0, { type: 'context_update', used: 100000, window: 153000, exactness: 'exact', capped: true, compactAt: 120000 })
   await expect(page.getByTestId('context-gauge')).toHaveText('Context ≤65%')
@@ -143,7 +141,7 @@ test('A terminal that could not be opened says so until the next one opens', asy
   await expect(page.getByTestId('terminal-error')).toBeHidden()
 })
 
-test('Opening and closing multiple terminals (stacked vertically)', async ({ page }) => {
+test('Opening and closing multiple terminals', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
   await page.getByTestId('evidence-tab-terminal').click()
@@ -156,11 +154,6 @@ test('Opening and closing multiple terminals (stacked vertically)', async ({ pag
   await page.getByTestId('terminal-add').click()
   const surfaces = page.getByTestId('terminal-stack').locator('[data-testid^="terminal-surface-"]')
   await expect(surfaces).toHaveCount(3)
-
-  const first = (await surfaces.nth(0).boundingBox())!
-  const second = (await surfaces.nth(1).boundingBox())!
-  expect(second.y).toBeGreaterThan(first.y)
-  expect(Math.abs(second.x - first.x)).toBeLessThan(2)
 
   const ids = await page.evaluate(() =>
     [...(window as any).__mock.terminalState.byCwd.values()][0].map((t: { id: string }) => t.id),

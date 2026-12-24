@@ -340,6 +340,9 @@ a rule there, tried on virtual files that fail without it, not a test that walks
 fail, quote the failure in the commit or the PR, then restore it. A test that still passes
 with the fix removed is not testing the fix.
 
+**A change that is only a look (a color, a size, spacing, alignment, a font, the style of an
+animation) is shown by before and after pictures in the pull request, not by a test.**
+
 **Code with a boundary gets a sweep, not one typical value.** Buffers, batches, caps, pages and
 limits fail at sizes nobody picks by hand: the keeper's handoff failed on macOS only when about
 8,000 bytes sat in the socket buffer before a descriptor batch, while 4,000 and 20,000 passed

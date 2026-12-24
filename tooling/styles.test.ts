@@ -349,6 +349,11 @@ describe('the stylesheet holds what the window and WebKit need, which no look on
     expect(bodies('[data-tauri-drag-region] [data-no-drag]').join('\n')).toMatch(/(?:^|\s)user-select:\s*text/)
   })
 
+  it('draws checkboxes itself, tick included, since WebKit draws native ones differently in a window that is not active', () => {
+    expect(bodies("input[type='checkbox']").some((b) => /(?:^|\s)appearance:\s*none/.test(b))).toBe(true)
+    expect(bodies("input[type='checkbox']:checked::after").some((b) => /border-right:\s*[\d.]+px solid/.test(b))).toBe(true)
+  })
+
   it('leaves no final frame on an entrance that moves by transform: a transform left in place makes a containing block and changes what a backdrop-filter inside shows', () => {
     for (const selector of ['.cc-hang', '.cc-drop', '.cc-composer-rise']) {
       const rules = bodies(selector).join('\n')

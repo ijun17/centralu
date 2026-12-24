@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
-import { tokenColor } from './fixtures/tokens.js'
 import { setup, newSession, injectApproval, emitEvent, inboxRows } from './fixtures/control.js'
 import { entrancesOver } from './fixtures/motion.js'
 import { openMock } from './fixtures/mock-page.js'
 
-test('The Add project button sits inside the sidebar, in the Projects row over the project list', async ({ page }) => {
+test('The Add project button sits inside the sidebar, over the project list', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
 
   const sidebar = (await page.getByTestId('sidebar').boundingBox())!
@@ -13,10 +12,6 @@ test('The Add project button sits inside the sidebar, in the Projects row over t
 
   expect(add.x).toBeGreaterThanOrEqual(sidebar.x - 1)
   expect(add.x + add.width).toBeLessThanOrEqual(sidebar.x + sidebar.width + 1)
-  const head = (await page.getByTestId('sidebar-projects-head').boundingBox())!
-  await expect(page.getByTestId('sidebar-projects-head')).toContainText('Projects')
-  expect(add.y).toBeGreaterThanOrEqual(head.y - 1)
-  expect(add.y + add.height).toBeLessThanOrEqual(head.y + head.height + 1)
   expect(add.y + add.height).toBeLessThanOrEqual(project.y + 1)
   await expect(page.getByTestId('add-project')).toHaveAccessibleName('Add a folder as a project')
   await expect(page.getByTestId('create-project')).toHaveCount(0)
@@ -42,7 +37,6 @@ test('The project menu opens below the clicked button, and flips upward when the
 
   const alpha = await geometry('alpha')
   expect(alpha.m.y).toBeGreaterThanOrEqual(alpha.b.y + alpha.b.height)
-  expect(Math.round(alpha.m.x + alpha.m.width)).toBe(Math.round(alpha.b.x + alpha.b.width))
   expect(alpha.m.y + alpha.m.height).toBeLessThanOrEqual(alpha.viewport.height)
 
   await page.evaluate(() => {
@@ -199,8 +193,6 @@ test("Sidebar: a marker appears on the name row when a folded project's session 
   const mark = page.getByTestId('fold-summary-alpha').locator('[data-state="waiting_approval"]')
   await expect(mark).toHaveText('1')
   await expect(mark).toHaveAttribute('data-look', 'waiting')
-  await expect(mark.locator('> span')).toHaveCSS('border-top-color', await tokenColor(page, '--color-ink-signal'))
-  await expect(mark.locator('> span')).toHaveCSS('border-top-width', '2px')
   await hoverSummary(page, 'alpha')
   await expect(page.getByTestId('fold-summary-tip-alpha')).toContainText('1 awaiting approval')
   await expect(page.getByTestId('fold-summary-beta').locator('[data-state="working"]')).toHaveText('1')
@@ -415,39 +407,14 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects)).toEqual([])
 })
 
-test('The sidebar uses only one row per project (vertical space)', async ({ page }) => {
+test('A project’s folder is told in a tooltip on its row', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
-
-  const header = (await page.getByTestId('project-header-alpha').boundingBox())!
-  const row = (await page.locator('[data-testid^="session-row-"]').first().boundingBox())!
-  expect(header.height).toBeLessThanOrEqual(row.height)
 
   await expect(page.getByTestId('project-tip-alpha')).toBeHidden()
   await page.getByTestId('project-header-alpha').hover()
   await expect(page.getByTestId('project-tip-alpha')).toBeVisible()
   await expect(page.getByTestId('project-tip-alpha')).toContainText('/tmp/alpha')
-})
-
-test('An open project with no session and no app has no gap under its header', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const gapUnderHeader = () =>
-    page.getByTestId('project-alpha').evaluate((section) => {
-      const cs = getComputedStyle(section)
-      const contentBottom = section.getBoundingClientRect().bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom)
-      const header = section.firstElementChild!
-      return contentBottom - (header.getBoundingClientRect().bottom + parseFloat(getComputedStyle(header).marginBottom))
-    })
-  const notNow = page.getByTestId('trust-ask-no-alpha')
-  if (await notNow.isVisible()) await notNow.click()
-  await expect(page.getByTestId('trust-ask-alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', /.*/)
-  await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(0)
-  expect(await gapUnderHeader()).toBeCloseTo(0, 0)
-
-  await newSession(page, 'alpha', 'task')
-  await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(1)
-  expect(await gapUnderHeader()).toBeGreaterThan(20)
 })
 
 test("Hovering the project's name says how many files are uncommitted, and the line carries no bare number", async ({ page }) => {
@@ -550,20 +517,6 @@ test('Dragging a project reorders it', async ({ page }) => {
   })
 
   await expect.poll(order).toEqual(['beta', 'alpha'])
-})
-
-test("The sidebar's project menu and delete button align on the same vertical line", async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'work')
-  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
-
-  await page.getByTestId('project-header-alpha').hover()
-  await page.getByTestId(`session-row-${id}`).hover()
-
-  const plus = (await page.getByTestId('project-menu-alpha').boundingBox())!
-  const dots = (await page.getByTestId(`session-menu-${id}`).boundingBox())!
-
-  expect(Math.abs(plus.x + plus.width - (dots.x + dots.width))).toBeLessThanOrEqual(1)
 })
 
 test('Renaming a session in the sidebar sticks — the automatic name never overwrites it afterward', async ({

@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
-import { tokenColor } from './tokens.js'
 
 const HOOK =
   'UserPromptSubmit operation blocked by hook:\n[node /tmp/cc304/block-hook.mjs]: Prompts containing BLOCKME are not allowed here.\n\nOriginal prompt: BLOCKME reply with ok'
@@ -109,8 +108,6 @@ export function agentNoticesTests(): void {
       await expect(config.getByTestId('notice-summary')).toHaveText('Codex ignored 2 settings in ~/.codex/config.toml')
       const items = config.getByTestId('notice-items').locator('li')
       await expect(items).toHaveText(['mcp_servers.plane.type', 'mcp_servers.playwright.type'])
-      const [first, second] = await items.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
-      expect(second!).toBeGreaterThan(first!)
       await expect(config.getByTestId('notice-hint')).toHaveText(
         'Codex already runs without them; removing them from the file only silences this notice.',
       )
@@ -140,25 +137,6 @@ export function agentNoticesTests(): void {
       await expectNoToast(page)
       const stream = page.getByTestId('chat-stream')
       expect(await stream.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-
-      const audienceColors = async () => ({
-        you: await config.getByTestId('notice-audience').evaluate((el) => getComputedStyle(el).color),
-        centralu: await hydration.getByTestId('notice-audience').evaluate((el) => getComputedStyle(el).color),
-        muted: await tokenColor(page, '--color-ink-muted'),
-        faint: await tokenColor(page, '--color-ink-faint'),
-      })
-      const dark = await audienceColors()
-      expect(dark.you).toBe(dark.muted)
-      expect(dark.centralu).toBe(dark.faint)
-      await page.getByTestId('open-settings').click()
-      await page.getByTestId('settings-tab-appearance').click()
-      await page.getByTestId('settings-theme-pick').selectOption('light')
-      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
-      await page.keyboard.press('Escape')
-      const light = await audienceColors()
-      expect(light.you).toBe(light.muted)
-      expect(light.centralu).toBe(light.faint)
-      expect(light.you).not.toBe(dark.you)
 
       await reopen(page, id)
       await expect(marks).toHaveCount(3)

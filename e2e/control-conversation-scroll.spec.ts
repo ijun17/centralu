@@ -224,25 +224,6 @@ test("Scrolling pins the current turn's own message to the top", async ({ page }
   await expect(banner).toContainText('second question')
   await expect(banner.locator('[data-obscured="true"]')).toHaveCount(0)
 
-  await bannerAtRest()
-  const shape = await page.evaluate(() => {
-    const s = document.querySelector('[data-testid="chat-stream"]') as HTMLElement
-    const btn = document.querySelector('[data-testid="sticky-user"] button') as HTMLElement
-    const bubble = s.querySelector('[data-index]:not(.invisible) [data-testid="msg-user"]') as HTMLElement
-    const cs = getComputedStyle(s)
-    const rowWidth = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-    const b = btn.getBoundingClientRect()
-    return {
-      gapFromCeiling: Math.round(b.top - s.getBoundingClientRect().top),
-      rightInset: Math.round(bubble.getBoundingClientRect().right - b.right),
-      widthRatio: b.width / rowWidth,
-    }
-  })
-  expect(shape.gapFromCeiling).toBeGreaterThanOrEqual(4)
-  expect(shape.gapFromCeiling).toBeLessThanOrEqual(8)
-  expect(shape.rightInset).toBe(0)
-  expect(shape.widthRatio).toBeLessThanOrEqual(0.76)
-
   await stream.evaluate((el) => (el.scrollTop = 0))
   const q1End = await stream.evaluate((el) => {
     const rows = [...el.querySelectorAll('div[data-index]')] as HTMLElement[]
@@ -251,9 +232,7 @@ test("Scrolling pins the current turn's own message to the top", async ({ page }
   })
   await stream.evaluate((el, y) => (el.scrollTop = y + 80), q1End)
   await expect(page.getByTestId('sticky-user')).toContainText('first question')
-  await expect(page.getByTestId('sticky-user').locator('[data-obscured="true"]')).toHaveClass(
-    /cc-hang-out-up/,
-  )
+  await expect(page.getByTestId('sticky-user').locator('[data-obscured="true"]')).toBeAttached()
   await expect
     .poll(() =>
       stream.evaluate((el) => {

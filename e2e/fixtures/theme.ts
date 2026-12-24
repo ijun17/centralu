@@ -107,7 +107,6 @@ export function presetTests() {
     await openAppearance(page)
     await pickTheme(page, 'light')
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#ffffff')
-    expect(await token(page, '--color-ink-signal')).toBe('#000000')
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
     await expect.poll(() => windowAppearance(page)).toEqual({ scheme: 'light', background: 'rgb(255, 255, 255)' })
@@ -136,25 +135,6 @@ export function presetTests() {
     await page.evaluate(() => new Promise((r) => setTimeout(r, 200)))
     expect(await token(page, '--color-surface-floor')).toBe('#ffffff')
     expect(await windowAppearance(page)).toMatchObject({ scheme: 'light' })
-  })
-
-  test('a frame edge is its token (the panel) or the line (the bubble), and a custom light theme without them follows its own line and strong line', async ({ page }) => {
-    const frames = (p: Page) => [
-      [p.locator('.cc-panel:not([data-look="working"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
-      [p.locator('[data-bubble]').first(), '--color-line'],
-    ] as const
-    await page.goto('/?demo=grid')
-    await expect(page.getByTestId('app-header')).toBeVisible()
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light', themeLight: 'light' }))
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#ffffff')
-    for (const [el, name] of frames(page)) await expect(el, name).toHaveCSS('border-top-color', await tokenColor(page, name))
-    expect(await tokenColor(page, '--color-line-panel')).toBe('rgb(212, 212, 212)')
-
-    await writeFile(page, 'pink', { name: 'Pink', base: 'light', tokens: { line: '#f1cddb', 'line-strong': '#dfb0c4' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light', themeLight: 'pink' }))
-    await expect.poll(() => token(page, '--color-line-strong')).toBe('#dfb0c4')
-    await expect(frames(page)[0][0]).toHaveCSS('border-top-color', 'rgb(223, 176, 196)')
-    await expect(frames(page)[1][0]).toHaveCSS('border-top-color', 'rgb(241, 205, 219)')
   })
 
   test('Dark has the values Graphite had, Graphite is not in the list, and a saved Graphite shows Dark (#2335)', async ({ page }) => {

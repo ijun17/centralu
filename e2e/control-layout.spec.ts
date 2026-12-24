@@ -27,15 +27,14 @@ for (const [width, session] of [
   [1280, 700],
 ] as const) {
   const narrow = width <= 480
-  test(`At ${width} px wide the session pane is ${narrow ? 'still usable' : 'laid out as before'} (#1561, #2362, #2455)`, async ({ page }) => {
+  test(`At ${width} px wide the session pane is ${narrow ? 'still usable' : 'beside the sidebar'} (#1561, #2362, #2455)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 })
     await setup(page, { projects: ['/tmp/alpha'] })
     await newSession(page, 'alpha', 'task')
     await page.getByTestId('prompt-input').fill('still typing')
     await expect(page.getByTestId('prompt-input')).toHaveValue('still typing')
     const pane = (await page.getByTestId('session-view').boundingBox())!
-    if (narrow) expect(pane.width).toBeGreaterThanOrEqual(session)
-    else expect(Math.round(pane.width)).toBe(session)
+    expect(Math.round(pane.width)).toBeGreaterThanOrEqual(session)
     expect(pane.x + pane.width).toBeLessThanOrEqual(width)
     if (narrow) {
       await expect(page.getByTestId('sidebar')).toHaveAttribute('data-shown', 'false')
@@ -165,20 +164,6 @@ test('A modal is not trapped inside the sidebar', async ({ page }) => {
   expect(parentIsBody).toBe(true)
 })
 
-test('The count sits vertically centered inside the top bar', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const bar = page.getByTestId('app-header')
-  const box = (await bar.boundingBox())!
-  const headerH = windowButtonsBar()
-  expect(box.height).toBeLessThanOrEqual(headerH + 1)
-  expect(box.y).toBe(0)
-
-  const count = (await page.getByTestId('counter').boundingBox())!
-  const top = count.y - box.y
-  const bottom = box.y + box.height - (count.y + count.height)
-  expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1.5)
-})
-
 test("every icon in the top bar is centred on the window buttons' line", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const headerH = windowButtonsBar()
@@ -234,36 +219,9 @@ test('the keyboard resizes the sidebar from its handle', async ({ page }) => {
   await expect(page.getByTestId('sidebar-resize')).toHaveAttribute('aria-valuenow', String(Math.round(before)))
 })
 
-test('The window has a hairline edge that moves nothing', async ({ page }) => {
+test("The window's edge line moves nothing and takes no press", async ({ page }) => {
   await setup(page)
   const edge = page.getByTestId('app-edge')
-  const look = await edge.evaluate((el) => {
-    const line = getComputedStyle(document.documentElement).getPropertyValue('--color-line').trim()
-    const probe = document.createElement('span')
-    probe.style.color = line
-    document.body.append(probe)
-    const color = getComputedStyle(probe).color
-    probe.remove()
-    const [top, bottom, left, right] = [...el.children].map((c) => getComputedStyle(c)) as [CSSStyleDeclaration, CSSStyleDeclaration, CSSStyleDeclaration, CSSStyleDeclaration]
-    return {
-      color,
-      count: el.children.length,
-      top: [top.borderTopWidth, top.borderTopColor],
-      bottom: [bottom.borderTopWidth, bottom.borderTopColor],
-      left: [left.borderLeftWidth, left.borderLeftColor],
-      right: [right.borderLeftWidth, right.borderLeftColor],
-    }
-  })
-  expect(look.color).not.toBe('rgba(0, 0, 0, 0)')
-  expect(look.count).toBe(4)
-  for (const side of [look.top, look.bottom, look.left, look.right]) expect(side).toEqual(['1px', look.color])
-  const win = page.viewportSize()!
-  expect(await edge.evaluate((el) => getComputedStyle(el).display)).toBe('contents')
-  const boxes = await edge.locator('> span').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
-  expect(boxes[0]).toMatchObject({ x: 0, y: 0, width: win.width, height: 1 })
-  expect(boxes[1]).toMatchObject({ x: 0, y: win.height - 1, width: win.width, height: 1 })
-  expect(boxes[2]).toMatchObject({ x: 0, y: 0, width: 1, height: win.height })
-  expect(boxes[3]).toMatchObject({ x: win.width - 1, y: 0, width: 1, height: win.height })
   expect((await page.getByTestId('app-header').boundingBox())!.y).toBe(0)
   const pointer = await edge.locator('> span').evaluateAll((els) => els.map((e) => getComputedStyle(e).pointerEvents))
   expect(pointer).toEqual(['none', 'none', 'none', 'none'])

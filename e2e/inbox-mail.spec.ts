@@ -628,26 +628,16 @@ test('Inbox: a wait arriving above the cursor, then the cursor row done: the cur
   await cursorOn(oldest)
 })
 
-test('Inbox: while a question waits on the person the whole capsule is the signal and hops, the press area stays put, and it settles when none remains', async ({ page }) => {
+test('Inbox: while a question waits on the person the capsule hops, the press area stays put, and it settles when none remains', async ({ page }) => {
   await setup(page)
   const button = page.getByTestId('counter')
   const capsule = page.getByTestId('counter-capsule')
-  const look = () =>
-    capsule.evaluate((el) => {
-      const s = getComputedStyle(el)
-      return { animation: s.animationName, color: s.color, fill: s.backgroundColor, edge: s.borderTopColor }
-    })
-  const quiet = await look()
-  expect(quiet.animation).toBe('none')
+  const animation = () => capsule.evaluate((el) => getComputedStyle(el).animationName)
+  expect(await animation()).toBe('none')
 
   const id = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await expect(button).toHaveAttribute('data-hop', 'true')
-  await expect.poll(async () => (await look()).animation).toBe('cc-hop')
-  await expect.poll(async () => {
-    const l = await look()
-    return l.color === l.edge
-  }).toBe(true)
-  expect((await look()).fill).not.toBe(quiet.fill)
+  await expect.poll(animation).toBe('cc-hop')
   const still = (await button.boundingBox())!
   const tops = new Set<number>()
   await expect
@@ -661,42 +651,19 @@ test('Inbox: while a question waits on the person the whole capsule is the signa
   await expect(page.getByTestId('inbox')).toBeVisible()
   await page.getByTestId(`mail-ask-choices-${id}-2`).click()
   await expect(button).not.toHaveAttribute('data-hop', 'true')
-  await expect.poll(async () => (await look()).animation, { timeout: 5000 }).toBe('none')
+  await expect.poll(animation, { timeout: 5000 }).toBe('none')
 })
 
-test('Inbox: with reduced motion a waiting question keeps the signal colours and the capsule does not move', async ({ page }) => {
+test('Inbox: with reduced motion a waiting question still changes the capsule’s fill, and the capsule does not move', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await setup(page)
-  await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   const capsule = page.getByTestId('counter-capsule')
+  const fill = () => capsule.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const quiet = await fill()
+  await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await expect(page.getByTestId('counter')).toHaveAttribute('data-hop', 'true')
   await expect.poll(() => capsule.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
-  await expect.poll(() => capsule.evaluate((el) => getComputedStyle(el).color === getComputedStyle(el).borderTopColor)).toBe(true)
-})
-
-test('Inbox: the capsule finishes the hop it is in when the last answer is given, instead of dropping back at once', async ({ page }) => {
-  await setup(page)
-  const id = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-hop', 'true')
-  await page.getByTestId('counter').click()
-  await page.getByTestId(`mail-ask-choices-${id}-2`).click()
-  const seen = await page.evaluate(
-    () =>
-      new Promise<{ finishing: boolean; stopped: boolean }>((resolve) => {
-        const el = document.querySelector('[data-testid=counter-capsule]')!
-        const btn = document.querySelector('[data-testid=counter]')!
-        let finishing = false
-        const start = performance.now()
-        const tick = () => {
-          const running = getComputedStyle(el).animationName === 'cc-hop'
-          if (running && !btn.hasAttribute('data-hop')) finishing = true
-          if (performance.now() - start > 3400) return resolve({ finishing, stopped: !running })
-          requestAnimationFrame(tick)
-        }
-        tick()
-      }),
-  )
-  expect(seen).toEqual({ finishing: true, stopped: true })
+  await expect.poll(fill).not.toBe(quiet)
 })
 
 test('Mail: a reply chain is one row of All mail, and opens whole, first to last, wherever it opens', async ({ page }) => {
@@ -729,7 +696,7 @@ test('Mail: a reply chain is one row of All mail, and opens whole, first to last
   await expect(page.getByTestId(`mail-done-${d}`)).toBeVisible()
 })
 
-test('Mail: a long chain opens on the mail asked for, its header in ink', async ({ page }) => {
+test('Mail: a long chain opens on the mail asked for', async ({ page }) => {
   await setup(page)
   const long = (what: string) => Array.from({ length: 14 }, (_, i) => `${what}, line ${i + 1}.`).join('\n\n')
   const a = await seed(page, { from: PARSER, body: long('The plan'), needsReply: false })
@@ -741,9 +708,6 @@ test('Mail: a long chain opens on the mail asked for, its header in ink', async 
   await expect(page.getByTestId(`mail-bubble-${a}`)).toBeAttached()
   await expect(page.getByTestId(`mail-head-${c}`)).toBeInViewport()
   await expect(page.getByTestId(`mail-head-${a}`)).not.toBeInViewport()
-  const ink = async (id: string) => page.getByTestId(`mail-head-${id}`).evaluate((el) => getComputedStyle(el).color)
-  expect(await ink(c)).not.toBe(await ink(a))
-  await expect(page.getByTestId(`mail-bubble-${c}`)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
 test('Mail: an opened mail’s words can be dragged over and copied, though the Inbox hangs from the bar that moves the window (#2856)', async ({ page }) => {

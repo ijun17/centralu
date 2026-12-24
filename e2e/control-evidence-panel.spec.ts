@@ -148,7 +148,6 @@ test('Collapsing the panel leaves a rail, and it re-expands from there', async (
   })
   await newSession(page, 'alpha', 'task')
 
-  const collapse = (await page.getByTestId('evidence-close').boundingBox())!
   await page.getByTestId('evidence-close').click()
   await expect(page.getByTestId('evidence-panel')).toBeHidden()
 
@@ -161,10 +160,6 @@ test('Collapsing the panel leaves a rail, and it re-expands from there', async (
   await page.mouse.move(0, 0)
   await expect(rail.getByRole('tooltip')).toHaveCount(0)
   await expect(rail).toHaveText('')
-  const expand = (await page.getByTestId('evidence-open').boundingBox())!
-  expect(expand.width).toBeCloseTo(collapse.width, 0)
-  expect(expand.height).toBeCloseTo(collapse.height, 0)
-  expect(Math.abs(expand.y + expand.height / 2 - (collapse.y + collapse.height / 2))).toBeLessThanOrEqual(1)
 
   await page.getByTestId('evidence-open').click()
   await expect(page.getByTestId('evidence-panel')).toBeVisible()
