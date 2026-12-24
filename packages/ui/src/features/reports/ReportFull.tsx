@@ -4,6 +4,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Button } from '../../components/Button.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { IconButton } from '../../components/IconButton.jsx'
 import { StepIcon } from '../../components/icons.jsx'
 import { useStore } from '../../store/store.js'
 import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
@@ -52,16 +53,13 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor" data-testid="report-full">
       <DragRegion className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-        <Button size="sm" onClick={() => useStore.getState().openReport(null)} data-testid="report-back">
-          <span className="flex items-center gap-1">
-            <StepIcon dir={-1} size={12} />
-            All reports
-          </span>
-        </Button>
+        <IconButton label="All reports" onClick={() => useStore.getState().openReport(null)} testId="report-back">
+          <StepIcon dir={-1} />
+        </IconButton>
         <h1 className="min-w-0 flex-1 truncate text-md font-medium text-ink" data-testid="report-title">
           {report.title}
         </h1>
-        <ReportMenu report={report} />
+        <ReportMenu report={report} className="flex" />
       </DragRegion>
       {link && (
         <div className="shrink-0 border-b border-line px-2 pb-2">
