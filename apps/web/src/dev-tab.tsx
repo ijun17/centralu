@@ -10,7 +10,7 @@ export type DevTab = { readonly VITE_HOST_URL: string; readonly VITE_HOST_TOKEN:
 
 export function devTabOf(address: Pick<Location, 'hash' | 'pathname' | 'search'>, kept: Storage, history: Pick<History, 'replaceState'>): DevTab | null {
   const given = new URLSearchParams(address.hash.slice(1))
-  const port = given.get('port')
+  const port = /^\d{1,5}$/.exec(given.get('port') ?? '')?.[0]
   const code = given.get('code')
   if (port && code) {
     const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES))))
@@ -29,7 +29,7 @@ export function besideTheApp(platform: Platform, tab: Storage): Platform {
     },
     save: async ({ layout }) => tab.setItem(LAYOUT, JSON.stringify(layout)),
   }
-  return { ...platform, workspace, system: Object.assign(platform.system, { notify: async () => {} }) }
+  return { ...platform, workspace, host: { devServer: async () => ({ url: null }) }, system: Object.assign(platform.system, { notify: async () => {} }) }
 }
 
 export function watchHost(events: Pick<Platform['events'], 'onConnectionChange'>, setGone: (gone: boolean) => void): Unsubscribe {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-const CODE_MS = 60_000
+const CODE_MS = 5 * 60_000
 const KEY_CHARS = 43
 
 export type HeldCredential = { id: string; publicKey?: string }

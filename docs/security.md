@@ -103,8 +103,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
   `transport/link-proof.test.ts`, `links/remote-client.test.ts`.
 - **A socket cannot hold the host's memory or a slot without end.** Before its hello it may send one small frame, in
   limited time, with a limited number waiting at once. Guard: `transport/server.test.ts`.
-- **A browser tab gets the window's rights only from the window.** The window asks for a code that works once, within a
-  minute, and only together with a key the page makes; the code alone, or with another key, opens nothing. A session, a
+- **A browser tab gets the window's rights only from the window.** The window asks for a code that works once, within five
+  minutes, and only together with a key the page makes; the code alone, or with another key, opens nothing. A session, a
   script and a linked machine get no code. Left open: security-known-gaps.md §4.1 to §4.3. Guard:
   `transport/window-tabs.test.ts`, `transport/server.test.ts`, `transport/limited-token.test.ts`, `tooling/dev-tab.test.ts`.
 - **A loopback port is not per user.** Any user of the machine can reach it, so a served page carries no credential,

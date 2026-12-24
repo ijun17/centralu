@@ -5,6 +5,7 @@ import { activateTab } from './panelLayout.js'
 import { FOLDED_GROUPS_MAX, deadFoldKeys, sameKeys } from './foldGroups.js'
 import { gridAppViewKey } from './appKeys.js'
 import { omitKey } from './patch.js'
+import { coalescedRead } from './single-flight.js'
 import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
 
@@ -320,21 +321,26 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
       set({ gridPanels: sanitizeGridPanels(await platform.grid.set({ panels })) })
     } catch (e) {
       set({ gridPanels: before, toast: `Could not save layout: ${errorMessage(e)}` })
-    } finally {
-      gridWrites++
+      await get().refreshGrid()
     }
   },
 
-  async refreshGrid() {
-    const platform = get().platform
-    if (!platform) return
-    const asked = gridWrites
-    try {
-      const panels = sanitizeGridPanels(await platform.grid.get({ tagged: true }))
-      if (asked !== gridWrites) return
-      dismissLeft(get, panels)
-      set({ gridPanels: panels })
-    } catch {}
+  refreshGrid() {
+    let asked = gridWrites
+    return coalescedRead(
+      'grid',
+      get,
+      (platform) => {
+        asked = gridWrites
+        return platform.grid.get({ tagged: true })
+      },
+      (kept) => {
+        if (asked !== gridWrites) return true
+        const panels = sanitizeGridPanels(kept)
+        dismissLeft(get, panels)
+        set({ gridPanels: panels })
+      },
+    )
   },
 
   setToast(toast, action) {

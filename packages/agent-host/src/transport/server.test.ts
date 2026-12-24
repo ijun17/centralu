@@ -97,7 +97,7 @@ async function startWithTabs() {
   const s = await start(async (method, _params, ctx) => (method === 'host.devServer' ? s.server.openTab(ctx!.client) : { rights: ctx!.rights, window: ctx!.window === true }))
   const codeFrom = async (c: ReturnType<typeof connect>) => {
     const { result } = await rpcCall(c, 'code', 'host.devServer', {})
-    return new URLSearchParams(String(result)).get('code')!
+    return new URLSearchParams(typeof result === 'string' ? result : '').get('code')!
   }
   return { ...s, codeFrom }
 }
@@ -140,12 +140,40 @@ describe('a tab opened from a window', () => {
     expect((await enter(port, `${code}.${OTHER_KEY}`)).said).toBe(4001)
   })
 
+  it('gets no code for a further tab, so ending it ends all that came from its code', async () => {
+    const { port, codeFrom } = await startWithTabs()
+    const tab = await enter(port, `${await codeFrom(await enter(port, TOKEN))}.${KEY}`)
+    expect((await rpcCall(tab, '1', 'host.devServer', {})).ok).toBe(false)
+  })
+
+  it('does nothing more once it is refused, also when it leaves the close unanswered', async () => {
+    const calls: string[] = []
+    const s = await start(async (method, _params, ctx) => {
+      calls.push(method)
+      return method === 'host.devServer' ? s.server.openTab(ctx!.client) : {}
+    })
+    const app = await enter(s.port, TOKEN)
+    const { result } = await rpcCall(app, 'code', 'host.devServer', {})
+    const code = new URLSearchParams(typeof result === 'string' ? result : '').get('code')!
+    const first = await enter(s.port, `${code}.${OTHER_KEY}`)
+    expect(first.said).toBe('in')
+    first.ws.close = () => {}
+    first.ws.pause()
+    await enter(s.port, `${code}.${KEY}`)
+    first.send({ kind: 'rpc', id: '1', method: 'trash.purge', params: {} })
+    first.ws.resume()
+    await first.closed()
+    await rpcCall(app, '2', 'projects.list', {})
+    expect(calls).toEqual(['host.devServer', 'projects.list'])
+  })
+
   it.each([
     ['a script of the person', () => TOKEN, []],
     ['the limited credential', () => limitedToken(TOKEN), [SHOWS_HOST_REQUESTS]],
     ['a session', () => sessionToken(TOKEN, 's1'), [SHOWS_HOST_REQUESTS]],
   ])('gets no code when %s asks', async (_who, token, shows) => {
-    const { port } = await startWithTabs()
+    const { port, codeFrom } = await startWithTabs()
+    expect(await codeFrom(await enter(port, TOKEN))).toMatch(/./)
     const asker = await enter(port, token(), shows)
     expect(asker.said).toBe('in')
     expect((await rpcCall(asker, '1', 'host.devServer', {})).ok).toBe(false)

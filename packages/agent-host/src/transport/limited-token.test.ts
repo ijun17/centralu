@@ -574,11 +574,16 @@ describe('a tab whose window holds a listed credential', () => {
   it('is let in while the credential is listed, and leaves with it', async () => {
     let listed = [reportEntry('cccccccc', 'window', REPORT_WINDOW)]
     let client = 0
+    let locked = false
+    const read = () => {
+      if (locked) throw Object.assign(new Error('locked'), { code: 'EACCES' })
+      return JSON.stringify({ v: 2, key: REPORT_KEY, port: null, full: listed })
+    }
     const host = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: REPORT_KEY,
       credentialSweepMs: 20,
-      fullCredentials: () => readCredentialFile('serve.json', () => JSON.stringify({ v: 2, key: REPORT_KEY, port: null, full: listed }), () => {}),
+      fullCredentials: () => readCredentialFile('serve.json', read, () => {}),
       onRpc: async (_method, _params, ctx) => { client = ctx!.client; return {} },
     })
     server = host
@@ -593,6 +598,11 @@ describe('a tab whose window holds a listed credential', () => {
     const tab = await reportConnect(port, token, { shows })
     expect(tab.frames[0]).toMatchObject({ kind: 'hello_ok' })
     expect(tab.frames[0]).not.toHaveProperty('rights')
+
+    locked = true
+    expect((await reportConnect(port, token, { shows })).closed()).toBe(4001)
+    locked = false
+    expect((await reportConnect(port, token, { shows })).frames[0]).toMatchObject({ kind: 'hello_ok' })
 
     listed = []
     await eventually(() => tab.closed() !== null && window.closed() !== null)

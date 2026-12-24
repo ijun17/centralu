@@ -11,8 +11,8 @@ function tabs() {
 }
 
 it.each([
-  [59_999, true],
-  [60_000, false],
+  [299_999, true],
+  [300_000, false],
 ])('takes an unused code after %i ms: %s', (after, taken) => {
   const t = tabs()
   const code = t.tabs.code(undefined)
@@ -20,11 +20,11 @@ it.each([
   expect(t.tabs.enter(`${code}.${KEY}`) !== null).toBe(taken)
 })
 
-it('keeps the first key past the minute, and an old code found later ends nothing', () => {
+it('keeps the first key once the code is old, and the old code found later ends nothing', () => {
   const t = tabs()
   const code = t.tabs.code(undefined)
   t.tabs.enter(`${code}.${KEY}`)
-  t.clock.at = 60_000
+  t.clock.at = 300_000
   expect(t.tabs.enter(`${code}.${OTHER}`)).toBeNull()
   expect(t.ended).toEqual([])
   t.tabs.code(undefined)

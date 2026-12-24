@@ -310,11 +310,12 @@ export class HostServer {
 
   openTab(client: number): string {
     const ws = this.byClient.get(client)
-    if (!ws || !this.showing.has(ws) || this.hubLinks.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
+    if (!ws || !this.showing.has(ws) || this.hubLinks.has(ws) || this.tabOf.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
     return `port=${this.port}&code=${this.tabs.code(this.fullBy.get(ws))}`
   }
 
   private endTab(code: string): void {
+    console.error('[agent-host] a second page came with the code of a dev tab; both were refused')
     for (const [ws, of] of this.tabOf) if (of === code) this.refuse(ws, CLOSE_AUTH, 'opened by another page')
   }
 
@@ -347,7 +348,7 @@ export class HostServer {
 
   private sweepWithdrawn(read: CredentialsRead): void {
     for (const [ws, held] of this.fullBy) {
-      if (stillListed(read, held)) continue
+      if (credentialStands(read, held)) continue
       this.fullBy.delete(ws)
       this.hubLinks.delete(ws)
       this.refuse(ws, CLOSE_AUTH, read.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'credential withdrawn')
@@ -390,6 +391,7 @@ export class HostServer {
     req.socket.on('data', countPreHello)
 
     ws.on('message', async (raw) => {
+      if (ws.readyState !== ws.OPEN) return
       if (!authed && rawBytes(raw) > TRANSPORT_LIMITS.maxHelloFrameBytes) return this.refuse(ws, CLOSE_AUTH, 'not a hello')
       let parsedJson: unknown
       try {
@@ -442,7 +444,7 @@ export class HostServer {
         const keyMatch = byKey && listed ? verifyKeyHello({ signing: this.signing, pending: proven, auth: frame.data.auth, keys: listed.keys ?? [] }) : null
         const match = listed && !byKey ? isFullCredential(listed.full, frame.data.token) : null
         const entering = this.tabs.enter(frame.data.token)
-        const tab = entering && (!listed || (entering.credential && stillListed(listed, entering.credential))) ? entering : null
+        const tab = entering && (!listed || (!listed.unreadable && entering.credential && credentialStands(listed, entering.credential))) ? entering : null
         const full = tab !== null || (byKey ? keyMatch !== null : listed ? match !== null : sameSecret(frame.data.token, this.opts.token))
         if (listed) this.sweepWithdrawn(listed)
         if (byKey && !full) return this.refuse(ws, CLOSE_AUTH, listed?.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'bad token')
@@ -709,7 +711,7 @@ export class HostServer {
   }
 }
 
-function stillListed(read: CredentialsRead, held: HeldCredential): boolean {
+function credentialStands(read: CredentialsRead, held: HeldCredential): boolean {
   if (held.publicKey === undefined) return read.open.some((c) => c.id === held.id)
   return (read.openKeys ?? []).some((k) => k.id === held.id && k.publicKey === held.publicKey)
 }

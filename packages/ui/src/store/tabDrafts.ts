@@ -9,8 +9,16 @@ function draftOf(value: unknown): Draft | null {
   return { text: value.text, attachments: value.attachments.flatMap((a) => Attachment.safeParse(a).data ?? []) }
 }
 
+function parsed(text: string | null): unknown {
+  try {
+    return JSON.parse(text ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
 function draftsOf(text: string | null): Record<string, Draft> {
-  const kept: unknown = JSON.parse(text ?? '{}')
+  const kept = parsed(text)
   const drafts: Record<string, Draft> = {}
   for (const [id, value] of Object.entries(isRecord(kept) ? kept : {})) {
     const draft = draftOf(value)

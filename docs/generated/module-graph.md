@@ -51,7 +51,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/os | base/lifecycle | 6 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
-| base/transport | base/kernel | 7 |
+| base/transport | base/kernel | 6 |
 | base/transport | base/lifecycle | 4 |
 | machines | base/kernel | 11 |
 | machines | base/lifecycle | 5 |
@@ -316,7 +316,7 @@ other's port is no cycle.
 | base/os | base/lifecycle | 6 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
-| base/transport | base/kernel | 7 |
+| base/transport | base/kernel | 6 |
 | base/transport | base/lifecycle | 4 |
 | machines | machines port | 2 |
 | machines | mail port | 2 |

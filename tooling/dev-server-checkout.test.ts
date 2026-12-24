@@ -61,6 +61,20 @@ describe('which checkout a dev server serves (#2451)', () => {
     expect(await liveDevServer([...ports, Number(new URL(live).port)])).toBe(live)
   })
 
+  it('is asked by the host for its headers only, so a program on the port cannot hold the answer or fill the memory', async () => {
+    const asked: (string | undefined)[] = []
+    const program = httpServer((req, res) => {
+      asked.push(req.method)
+      res.writeHead(200, { 'content-type': 'application/json', 'centralu-dev-live': '1' })
+      res.flushHeaders()
+    })
+    plain.push(program)
+    const port = await freePort()
+    await new Promise<void>((resolve) => program.listen(port, '127.0.0.1', resolve))
+    expect(await liveDevServer([port])).toBe(`http://127.0.0.1:${port}`)
+    expect(asked).toEqual(['HEAD'])
+  })
+
   it('answers null when nothing listens', async () => {
     expect(await servedCheckout(`http://127.0.0.1:${await freePort()}`)).toBeNull()
   })

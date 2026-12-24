@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectionState } from '@cc/platform/ports'
+import { isRecord } from '@cc/protocol/client'
 import { resolveConfig } from 'vite'
 import { MockPlatform } from '@cc/platform/mock'
 import { besideTheApp, devTabOf, watchHost } from '../apps/web/src/dev-tab.js'
 import { keepDraftsIn, useStore } from '@cc/ui'
+import { DECLARATIONS } from '../packages/agent-host/src/rpc/host.js'
 
 const tabStorage = (kept = new Map<string, string>()) => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }) as Storage
 
@@ -23,8 +25,23 @@ describe('the dev tab', () => {
     expect(page('#port=4100&code=abc').tab).not.toEqual(opened.tab)
   })
 
-  it('is no tab of a window without a code', () => {
-    expect(page('')).toMatchObject({ tab: null, replaced: [] })
+  it.each(['', '#port=4100', '#port=9999@other.example&code=abc', '#port=http://other.example&code=abc'])('is no tab of a window with the address %j', (hash) => {
+    expect(page(hash)).toMatchObject({ tab: null, replaced: [] })
+  })
+
+  it('takes the address the host gives, whose code stays out of every request', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { headers: { 'centralu-dev-live': '1' } }))
+    const { handler } = DECLARATIONS.find((d) => d.method === 'host.devServer')!
+    const answer = await handler({ open: true } as never, { devTab: () => 'port=4100&code=abc' }, { client: 1 })
+    const { hash, pathname, search } = new URL(String(isRecord(answer) && answer.url))
+    expect({ pathname, search }).toEqual({ pathname: '/', search: '' })
+    expect(page(hash).tab?.VITE_HOST_URL).toBe('ws://127.0.0.1:4100')
+  })
+
+  it('offers no further dev tab, which the host would refuse', async () => {
+    const app = new MockPlatform()
+    app.devServer = 'http://127.0.0.1:5173'
+    expect(await besideTheApp(app, tabStorage()).host.devServer({})).toEqual({ url: null })
   })
 
   it.each<[string, ConnectionState[], boolean]>([
@@ -69,6 +86,11 @@ describe('the dev tab', () => {
     keepDraftsIn(storage)()
     const { data: _, ...file } = image
     expect(useStore.getState().drafts).toEqual({ s1: { text: 'half a thought', attachments: [file] } })
+  })
+
+  it('starts with no drafts when the kept ones cannot be read', () => {
+    keepDraftsIn(tabStorage(new Map([['cc-tab-drafts', '{"s1":']])))()
+    expect(useStore.getState().drafts).toEqual({})
   })
 
   it.each([
