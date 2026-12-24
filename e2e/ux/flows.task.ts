@@ -416,7 +416,7 @@ uxTask({
   },
   goal: async (page) => {
     await expect(page.getByTestId('confirm-handoff')).toBeHidden()
-    await expect(page.getByTestId('chat-stream').getByTestId('mail-line-summary')).toHaveText('From Centralu')
+    await expect(page.getByTestId('chat-stream').getByTestId('fold-summary')).toHaveText('1 mail')
   },
   budget: { operators: 20, M: 4, seconds: 12.9 },
 })

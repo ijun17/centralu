@@ -30,6 +30,7 @@ export const ChatRow = memo(function ChatRow({
   leaving = false,
   nested = false,
   hit = false,
+  arriving = false,
 }: {
   item: ChatItem
   projectRoot: string | null
@@ -38,6 +39,7 @@ export const ChatRow = memo(function ChatRow({
   leaving?: boolean
   nested?: boolean
   hit?: boolean
+  arriving?: boolean
 }) {
   if (item.kind === 'user') {
     const relayed = isRelayed(item)
@@ -100,7 +102,7 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'mark') {
-    if (item.notice) return <NoticeMark notice={item.notice} sessionId={sessionId} />
+    if (item.notice) return <NoticeMark notice={item.notice} sessionId={sessionId} arriving={arriving} />
     return (
       <MarkLine
         icon={<MarkIcon kind={item.mark} />}

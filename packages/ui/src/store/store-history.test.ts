@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
+import type { MailItem, NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { inlineViewsFromHistory, messagesToChat, useStore } from './store.js'
 import { RETRY_MS } from './retry.js'
@@ -77,6 +77,129 @@ describe('history cursor', () => {
     expect(rows.map((row) => row.storedSeq)).toEqual(Array.from({ length: 140 }, (_, i) => i + 1))
     expect(useStore.getState().searchTargets.h590).toMatchObject({ seq: 40 })
     expect(mock.resumeCalls).toEqual([])
+  })
+})
+
+describe('a page of history that holds mail (#3099)', () => {
+  const ID = 'mailed'
+  const MAILS = [5, 120, 230]
+  const rows = Array.from({ length: 260 }, (_, i) =>
+    MAILS.includes(i + 1)
+      ? { sessionId: ID, seq: i + 1, role: 'system' as const, kind: 'marker' as const, payload: { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message', mail: [{ messageId: `m_${i + 1}` }] }, ts: i + 1 }
+      : { sessionId: ID, seq: i + 1, role: 'user' as const, kind: 'text' as const, payload: { text: `line ${i + 1}` }, ts: i + 1 },
+  )
+  const s = () => useStore.getState()
+
+  it.each([
+    ['the newest page', 230, async () => void s().focusSession(ID)],
+    ['an older page', 120, async () => {
+      s().focusSession(ID)
+      await vi.waitFor(() => expect(s().history[ID]).toMatchObject({ oldestSeq: 161, loading: false }))
+      void s().loadOlder(ID)
+    }],
+    ['the page of a search hit', 5, async () => void s().openSearchHit(ID, 5)],
+  ])('%s comes in with its mail read, so none of its rows moves into or out of a run', async (_page, seq, open) => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set(ID, sessionInfo(ID, { live: false }))
+    mock.heldMessages.set(ID, rows)
+    let answer!: () => void
+    const answered = new Promise<void>((r) => (answer = r))
+    const asked: string[] = []
+    mock.mail.peek = async ({ id }) => {
+      asked.push(id)
+      if (id === `m_${seq}`) await answered
+      throw Object.assign(new Error('no longer kept'), { code: 'refused' })
+    }
+    await s().attach(mock)
+    const mailRowWithoutItsMail = vi.fn()
+    useStore.subscribe((now) => {
+      if (now.chat[ID]?.some((row) => row.storedSeq === seq) && now.mailPeeks[`m_${seq}`]?.state !== 'gone') mailRowWithoutItsMail()
+    })
+    await open()
+    await vi.waitFor(() => expect(asked).toContain(`m_${seq}`))
+    answer()
+    await vi.waitFor(() => expect(s().chat[ID]?.some((row) => row.storedSeq === seq)).toBe(true))
+    expect(mailRowWithoutItsMail).not.toHaveBeenCalled()
+  })
+})
+
+describe('pages that wait for their mail at the same time (#3099)', () => {
+  const mailRow = (id: string, seq: number, messageId: string) => ({ sessionId: id, seq, role: 'system' as const, kind: 'marker' as const, payload: { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message', mail: [{ messageId }] }, ts: seq })
+  const textRow = (id: string, seq: number) => ({ sessionId: id, seq, role: 'user' as const, kind: 'text' as const, payload: { text: `line ${seq}` }, ts: seq })
+  const refused = Object.assign(new Error('no longer kept'), { code: 'refused' })
+  const s = () => useStore.getState()
+
+  async function twoWith(mailOf: Record<string, string>) {
+    const mock = new MockPlatform()
+    for (const [id, messageId] of Object.entries(mailOf)) {
+      mock.heldSessions.set(id, sessionInfo(id, { live: false }))
+      mock.heldMessages.set(id, [textRow(id, 1), mailRow(id, 2, messageId)])
+    }
+    const asked: ((e: Error) => void)[] = []
+    mock.mail.peek = () => new Promise((_, reject) => asked.push(reject))
+    await s().attach(mock)
+    return { mock, asked }
+  }
+
+  it.each([
+    ['the same mail', { left: 'm_1', right: 'm_1' }],
+    ['two mails', { left: 'm_1', right: 'm_2' }],
+  ])('two conversations with %s each come in with it, also when both answers come at once', async (_which, mailOf) => {
+    const { asked } = await twoWith(mailOf)
+    const unread = vi.fn()
+    useStore.subscribe((now) => {
+      for (const [id, messageId] of Object.entries(mailOf)) if (now.chat[id]?.length && now.mailPeeks[messageId]?.state !== 'gone') unread(id)
+    })
+    const loads = Object.keys(mailOf).map((id) => s().loadHistory(id))
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    for (const answer of asked) answer(refused)
+    await Promise.all(loads)
+    expect(Object.keys(mailOf).map((id) => s().chat[id]?.length)).toEqual([2, 2])
+    expect(unread).not.toHaveBeenCalled()
+  })
+
+  it('a page whose mail answers after a newer read of the same conversation is dropped', async () => {
+    const { mock, asked } = await twoWith({ left: 'm_1' })
+    const first = s().loadHistory('left')
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    mock.heldMessages.set('left', [textRow('left', 1)])
+    await s().loadHistory('left', { rowsChanged: true })
+    asked[0]!(refused)
+    await first
+    expect(s().chat['left']).toHaveLength(1)
+  })
+
+  it.each([
+    ['fails after its page read it', ['page', 'live']],
+    ['failed before its page read it', ['live', 'page']],
+  ] as const)('a mail whose own read %s stays read', async (_when, order) => {
+    const { mock } = await twoWith({ left: 'm_1' })
+    const mail = { id: 'm_1', body: 'Which branch?' } as MailItem
+    const asked: { read: () => void; fail: () => void }[] = []
+    mock.mail.peek = () => new Promise((resolve, reject) => asked.push({ read: () => resolve({ mail }), fail: () => reject(new Error('link down')) }))
+    const live = s().peekMail(['m_1'])
+    const page = s().loadHistory('left')
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    const answer = { live: () => (asked[0]!.fail(), live), page: () => (asked[1]!.read(), page) }
+    for (const which of order) await answer[which]()
+    expect(s().mailPeeks['m_1']).toEqual({ state: 'read', mail })
+  })
+
+  it('a mail that does not answer holds its page five seconds, then says so in its row', async () => {
+    const { asked } = await twoWith({ left: 'm_1' })
+    vi.useFakeTimers()
+    try {
+      const load = s().loadHistory('left')
+      await vi.advanceTimersByTimeAsync(4_900)
+      expect(asked).toHaveLength(1)
+      expect(s().chat['left']).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(200)
+      await load
+      expect(s().chat['left']).toHaveLength(2)
+      expect(s().mailPeeks['m_1']).toEqual({ state: 'failed', reason: 'Reading it took too long' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

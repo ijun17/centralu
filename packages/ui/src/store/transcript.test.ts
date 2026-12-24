@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NormalizedEvent, StoredMessage } from '@cc/protocol'
+import { CONTEXT_FILLING_LABEL, type NormalizedEvent, type StoredMessage } from '@cc/protocol'
 import { appendChat, bumpChatKeysAbove, mailIdsIn, messagesToChat, nextChatKey, type ChatItem, type NoticeLine } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
@@ -21,6 +21,14 @@ describe('the line of a mail the session sent (#2985)', () => {
       expect(items[1]).not.toHaveProperty('notice.sent')
       expect(mailIdsIn(items)).toEqual(['m_out', 'm_in'])
     }
+  })
+})
+
+describe("Centralu's notice that the context is filling up (#3099)", () => {
+  it('is known by its label, live and stored, and no other notice is', () => {
+    const notices = [['Centralu', CONTEXT_FILLING_LABEL], ['Centralu', 'compaction'], ['Hook', CONTEXT_FILLING_LABEL]].map(([from, label], i) => ({ type: 'notice', level: 'info', from, label, text: 'About 60% full.', seq: i + 1 }))
+    const stored = messagesToChat(notices.map((n) => row(n.seq, 'marker', { ...n, sessionId: 's' })))
+    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.contextFilling)).toEqual([true, undefined, undefined])
   })
 })
 

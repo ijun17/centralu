@@ -11,6 +11,7 @@ import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
 import { keepRowImages } from '../images.js'
+import { foldFacts } from '../mailPeeks.js'
 import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
 import { raiseSession } from './notices.js'
 
@@ -90,7 +91,7 @@ export function conversationEvent(
       chat !== undefined &&
       !st.history[sessionId]?.loading &&
       (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
-        ? trimWindow(chat, shown ? shownRows((id) => !!st.inlineViews[sessionId]?.[id]) : OFFSCREEN_ROWS)
+        ? trimWindow(chat, shown ? shownRows(foldFacts(st.inlineViews[sessionId], st.mailPeeks, st.mail)) : OFFSCREEN_ROWS)
         : null
     return {
       sessions,

@@ -21,6 +21,7 @@ export type ReportsDeps = {
   liveSession: (sessionId: string) => boolean
   sessionProject: (sessionId: string) => { projectId: string | null } | null
   repliesName: (sessionId: string, written: string) => boolean
+  mailsLink: (sessionId: string, written: string) => boolean
   writtenPath: (sessionId: string, written: string) => string | null
   page: (html: string, hostOrigin: string, scripts: readonly string[]) => { csp: string; body: string }
   allowedOrigins: readonly string[]
@@ -50,23 +51,23 @@ export class Reports {
   }
 
   resolve(sessionId: string, written: string): ReportEntry | null {
-    if (!this.deps.repliesName(sessionId, written)) return null
-    const session = this.deps.sessionProject(sessionId)
-    const report = session && this.reportAt(sessionId, written)
-    if (!session || !report) return null
-    this.deps.links.link(report.id, sessionId, session.projectId, this.deps.os.clock.now())
-    return this.entry(report, this.deps.links.all())
+    if (!this.deps.repliesName(sessionId, written) && !this.deps.mailsLink(sessionId, written)) return null
+    const report = this.linkedFrom(sessionId, written)
+    return report && this.entry(report, this.deps.links.all())
   }
 
-  noteReply(sessionId: string, text: string): void {
+  noteLinks(sessionId: string, text: string): void {
+    if (!text.includes(REPORT_FILE)) return
     try {
-      const session = this.deps.sessionProject(sessionId)
-      if (!session || !text.includes(REPORT_FILE)) return
-      for (const written of writtenReports(text)) {
-        const report = this.reportAt(sessionId, written)
-        if (report) this.deps.links.link(report.id, sessionId, session.projectId, this.deps.os.clock.now())
-      }
+      for (const written of writtenReports(text)) this.linkedFrom(sessionId, written)
     } catch {}
+  }
+
+  private linkedFrom(sessionId: string, written: string): ReportFile | null {
+    const session = this.deps.sessionProject(sessionId)
+    const report = session && this.reportAt(sessionId, written)
+    if (report && this.deps.links.link(report.id, sessionId, session.projectId, this.deps.os.clock.now())) this.deps.changed()
+    return report
   }
 
   preview(id: string): { png: string | null } {

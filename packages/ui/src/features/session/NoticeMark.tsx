@@ -11,8 +11,8 @@ function quoted(text: string): ReactNode[] {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <span key={i} className="text-ink-muted">{part}</span> : part))
 }
 
-export function NoticeMark({ notice, sessionId }: { notice: NoticeLine; sessionId: string }) {
-  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} sessionId={sessionId} />
+export function NoticeMark({ notice, sessionId, arriving = false }: { notice: NoticeLine; sessionId: string; arriving?: boolean }) {
+  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} sessionId={sessionId} arriving={arriving} />
   const shown = audienceShown(notice)
   return (
     <MarkLine

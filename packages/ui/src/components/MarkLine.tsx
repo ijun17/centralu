@@ -9,7 +9,6 @@ const PROSE = 'max-w-[34rem]'
 export function MarkLine({
   icon,
   failed,
-  wide,
   children,
   folded,
   onOpen,
@@ -17,7 +16,6 @@ export function MarkLine({
 }: {
   icon: ReactNode
   failed?: boolean
-  wide?: boolean
   children: ReactNode
   folded?: ReactNode
   onOpen?: () => void
@@ -43,7 +41,7 @@ export function MarkLine({
           <Pill
             size="line"
             tone="faint"
-            className={wide ? '' : PROSE}
+            className={PROSE}
             {...(folded ? { onClick: () => {
                   if (!open) onOpen?.()
                   setOpen(!open)

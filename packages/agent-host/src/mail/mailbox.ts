@@ -8,7 +8,7 @@ import type {
   NewRecipient,
   StoredMail,
 } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from '../kernel/address.js'
+import { CENTRALU, PERSON, isPerson, ownSessionId, parseAddress, senderKind, sessionAddress } from '../kernel/address.js'
 import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
 import type { MailTexts } from './mail-texts.js'
@@ -146,8 +146,7 @@ export class Mailbox {
   }
 
   private across(address: string): boolean {
-    const p = parseAddress(address)
-    return p?.kind === 'session' && (p.host !== this.opts.hostId || p.sessionId.includes('.'))
+    return parseAddress(address)?.kind === 'session' && ownSessionId(address, this.opts.hostId) === null
   }
 
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {

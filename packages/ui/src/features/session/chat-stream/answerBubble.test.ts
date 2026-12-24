@@ -48,11 +48,22 @@ describe('bubbleOf', () => {
 })
 
 describe('reportLinks', () => {
-  const chat = [user(), linking('a'), user(), linking('b'), call(), said()]
+  it('leave out only the bubble a running turn still writes: a row after it or the end of the turn finishes it (#3093)', () => {
+    const answer = [user(), linking('a'), user(), linking('b')]
+    expect(under(answer, 1)).toEqual({ 1: ['a'] })
+    for (const after of [call(), thought(), image(), line('mail', { mail: true }), user()]) {
+      expect(under([...answer, after], 1)).toEqual({ 1: ['a'], 3: ['b'] })
+      expect(under([...answer, after, linking('c'), said()], 1)).toEqual({ 1: ['a'], 3: ['b'] })
+      expect(under([...answer, after, linking('c'), said()])).toEqual({ 1: ['a'], 3: ['b'], 6: ['c'] })
+    }
+    expect(under(answer)).toEqual({ 1: ['a'], 3: ['b'] })
+  })
 
-  it('leave out what a running turn still writes, and hold it once the turn ends', () => {
-    expect(under(chat, 1)).toEqual({ 1: ['a'] })
-    expect(under(chat)).toEqual({ 1: ['a'], 3: ['b'] })
+  it('stand under the last finished bubble while the turn links the report again, and move only once that bubble is finished (#3093)', () => {
+    const answer = [user(), linking('a'), call(), linking('a')]
+    expect(under(answer, 1)).toEqual({ 1: ['a'] })
+    expect(under([...answer, call()], 1)).toEqual({ 3: ['a'] })
+    expect(under(answer)).toEqual({ 3: ['a'] })
   })
 
   it('keep the finished reply while a turn that a person, mail or a compaction started runs, before and after its first words (#3065)', () => {
@@ -66,7 +77,6 @@ describe('reportLinks', () => {
   it('keep the finished reply from the start of the next turn, before any row of it is there', () => {
     expect(under([user(), linking('a', 5)], 10)).toEqual({ 1: ['a'] })
     expect(under([user(), linking('a', 10)], 10)).toEqual({})
-    expect(under([user(), linking('a', 5), call(5)], 10)).toEqual({})
   })
 
   it('stand under the last bubble that links the report, once in one answer, and again in the next answer', () => {
@@ -88,7 +98,7 @@ describe('reportLinks', () => {
     const half = (id: string): ChatItem => ({ ...linking(id), messageId: 'm1' }) as ChatItem
     for (const middle of [[linking('a'), call(), mail()], [linking('a'), call(), mark()], [half('a'), mail()], [linking('a'), mail({ sent: true })], [linking('a'), mail({ from: 'Codex' })]]) {
       const answer = [user(), ...middle, half('a')]
-      expect(under(answer, 1)).toEqual({})
+      expect(under(answer, 1)).toEqual({ 1: ['a'] })
       expect(under(answer)).toEqual({ [answer.length - 1]: ['a'] })
       expect(ends(answer)).toEqual([answer.length - 1])
     }
@@ -110,7 +120,7 @@ describe('the end of an answer, live and read again from the store (#3065)', () 
       expect(ends(chat)).toEqual([0, 2])
     }
     for (const chat of both([words(1, 'm1', report('a')), mailLine(2), words(3, 'm1', 'and more')])) {
-      expect(under(chat, 0)).toEqual({})
+      expect(under(chat, 0)).toEqual({ 0: ['a'] })
       expect(ends(chat)).toEqual([2])
     }
   })
@@ -127,7 +137,7 @@ describe('mail read after a mail the agent sent, whose call the conversation doe
     expect(ends(whole)).toEqual([5])
     expect([...answerEnds(whole, shown)]).toEqual([4])
     expect([...reportLinks(whole, null, shown).keys()]).toEqual([4])
-    expect(reportLinks(whole.slice(0, -1), 0, shown.slice(0, -1)).size).toBe(0)
+    expect([...reportLinks(whole, 0, shown).keys()]).toEqual([1])
   })
 })
 

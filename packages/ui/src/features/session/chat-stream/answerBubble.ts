@@ -19,8 +19,6 @@ export function bubbleOf(chat: readonly ChatItem[], i: number): BubblePart | nul
   return before ? (after ? 'mid' : 'last') : after ? 'first' : 'solo'
 }
 
-type Answer = { words: number[]; ended: boolean }
-
 function opensTurnAfterWords(item: ChatItem): boolean {
   return item.kind === 'mark' && (item.mark === 'compaction' || (item.notice?.from === 'Centralu' && !item.notice.sent))
 }
@@ -29,51 +27,42 @@ function runsOnInto(a: ChatItem | undefined, b: ChatItem): boolean {
   return a?.kind === 'assistant' && b.kind === 'assistant' && a.messageId !== undefined && a.messageId === b.messageId
 }
 
-function answersOf(chat: readonly ChatItem[]): Answer[] {
-  const answers: Answer[] = []
-  let open: Answer | undefined
+function answersOf(chat: readonly ChatItem[]): number[][] {
+  const answers: number[][] = []
+  let open: number[] | undefined
   let before: ChatItem | undefined
   const begin = () => {
-    open = { words: [], ended: false }
+    open = []
     answers.push(open)
     return open
   }
-  const end = () => {
-    if (open) open.ended = true
-    open = undefined
-  }
   chat.forEach((item, i) => {
     if (item.kind === 'mark') {
-      if (inBubble(before) && opensTurnAfterWords(item)) end()
+      if (inBubble(before) && opensTurnAfterWords(item)) open = undefined
       return
     }
-    const last = answers.at(-1)
-    if (item.kind === 'user') {
-      end()
-      begin()
-    } else if (last && runsOnInto(before, item)) {
-      last.ended = false
-      open = last
-    }
-    const answer = open ?? begin()
-    if (inBubble(item)) answer.words.push(i)
+    if (item.kind === 'user') begin()
+    else if (runsOnInto(before, item)) open = answers.at(-1)
+    const words = open ?? begin()
+    if (inBubble(item)) words.push(i)
     before = item
   })
   return answers
 }
 
-function answersShown(whole: readonly ChatItem[], shown: readonly ChatItem[]): Answer[] {
+function answersShown(whole: readonly ChatItem[], shown: readonly ChatItem[]): number[][] {
   const at = new Map<ChatItem | undefined, number>(shown.map((item, i) => [item, i]))
-  return answersOf(whole).map(({ words, ended }) => ({ ended, words: words.flatMap((i) => at.get(whole[i]) ?? []) }))
+  return answersOf(whole).map((words) => words.flatMap((i) => at.get(whole[i]) ?? []))
 }
 
 export function answerEnds(whole: readonly ChatItem[], shown: readonly ChatItem[]): Set<number> {
-  return new Set(answersShown(whole, shown).flatMap((a) => a.words.slice(-1)))
+  return new Set(answersShown(whole, shown).flatMap((words) => words.slice(-1)))
 }
 
-function saidBefore(chat: readonly ChatItem[], at: number): boolean {
-  const last = chat.findLast((item) => item.kind !== 'mark')
-  return inBubble(last) && last?.at !== undefined && last.at < at
+function beingWritten(chat: readonly ChatItem[], workingSince: number | null): ChatItem | undefined {
+  const last = chat.at(-1)
+  const saidBefore = workingSince === null || (last?.at !== undefined && last.at < workingSince)
+  return inBubble(last) && !saidBefore ? last : undefined
 }
 
 const nameOf = (written: string): string => linkedReportName(written) ?? written
@@ -90,12 +79,13 @@ function bubbleEnd(chat: readonly ChatItem[], i: number): number {
 
 export function reportLinks(whole: readonly ChatItem[], workingSince: number | null, shown: readonly ChatItem[]): Map<number, string[]> {
   const under = new Map<number, string[]>()
-  for (const { words, ended } of answersShown(whole, shown)) {
-    if (!ended && workingSince !== null && !saidBefore(whole, workingSince)) continue
+  const unfinished = beingWritten(whole, workingSince)
+  for (const words of answersShown(whole, shown)) {
     const reports = new Map<string, { last: number; written: Set<string> }>()
     for (const i of words) {
       const item = shown[i]
       if (item?.kind !== 'assistant' || !item.text.includes(REPORT_FILE)) continue
+      if (unfinished && shown[bubbleEnd(shown, i)] === unfinished) continue
       for (const w of writtenReports(item.text)) {
         const written = reports.get(nameOf(w))?.written ?? new Set()
         reports.delete(nameOf(w))
@@ -111,7 +101,7 @@ export function reportLinks(whole: readonly ChatItem[], workingSince: number | n
 }
 
 export function lastAnswer(chat: readonly ChatItem[]): { rows: readonly ChatItem[]; from: number } {
-  const end = answersOf(chat).at(-1)?.words.at(-1) ?? -1
+  const end = answersOf(chat).at(-1)?.at(-1) ?? -1
   let from = Math.max(end, 0)
   while (from > 0 && inBubble(chat[from - 1])) from--
   return { rows: chat.slice(from, end + 1), from }

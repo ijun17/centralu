@@ -329,6 +329,24 @@ describe('after a press that opens or closes something', () => {
     expect(scroller.scrollTop).toBe(20 * ROW - scroller.clientHeight)
   })
 
+  it('a run closed before its opened rows are measured gives the place back, for their height is no new text (#3099)', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames()
+    wheelTo(scroller.bottom - 60)
+    const place = scroller.scrollTop
+    act(() => view.letGo())
+    show('s1', chat, 100)
+    act(() => view.followOnceFolded())
+    show('s1', chat, 140)
+    expect(scroller.scrollTop).toBe(place)
+    show('s1', chat)
+    expect(scroller.scrollTop).toBe(place)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
   it('a tool run closed at the end follows again', () => {
     const chat = rows(1, 20)
     show('s1', chat, 600)
