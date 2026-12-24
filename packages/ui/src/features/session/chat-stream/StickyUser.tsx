@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { useStore, type ChatItem } from '../../../store/store.js'
+import { GAP_ROW, useStore, type ChatItem } from '../../../store/store.js'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from '../chat-rows/bubbleLook.js'
 import { FromArrowIcon } from '../../../components/icons.jsx'
 
@@ -20,7 +20,7 @@ export function useStickyUser({
   virtualizer: Virtualizer<HTMLDivElement, Element>
   folded?: boolean
 }) {
-  const [heldIndex, setStickyIndex] = useState<number | null>(null)
+  const [foundIndex, setStickyIndex] = useState<number | null>(null)
   const pinnedIndex = useRef<number | null>(null)
   const stickyRef = useRef<HTMLDivElement>(null)
   const scheduleStickyOverlap = useRef<() => void>(() => {})
@@ -32,7 +32,7 @@ export function useStickyUser({
     let found: number | null = null
     for (const m of virtualizer.measurementsCache) {
       if (m.end > top) break
-      if (chat[m.index]?.kind === 'user') found = m.index
+      if (chat[m.index]?.kind === 'user' || chat[m.index] === GAP_ROW) found = m.index
     }
     if (found === pinnedIndex.current) return
     pinnedIndex.current = found
@@ -41,13 +41,19 @@ export function useStickyUser({
 
   useEffect(syncSticky, [syncSticky, chat.length])
 
-  const askBeforeSeq = useStore((s) => (heldIndex === null && s.history[sessionId]?.more ? s.history[sessionId].oldestSeq : null))
+  const belowGap = foundIndex !== null && chat[foundIndex] === GAP_ROW
+  const heldIndex = belowGap ? null : foundIndex
+  const askBeforeSeq = useStore((s) => {
+    const held = s.history[sessionId]
+    if (belowGap) return held?.gap?.before ?? null
+    return heldIndex === null && held?.more ? held.oldestSeq : null
+  })
   const askBefore = useStore((s) => s.askBefore[sessionId])
   useEffect(() => {
     if (askBeforeSeq !== null) void useStore.getState().loadAskBefore(sessionId, askBeforeSeq)
   }, [sessionId, askBeforeSeq])
   const asked = askBeforeSeq !== null && askBefore?.beforeSeq === askBeforeSeq ? askBefore.row : null
-  const stickyIndex = heldIndex ?? (asked ? -1 : null)
+  const stickyIndex = heldIndex ?? (asked ? (foundIndex ?? -1) : null)
 
   const pinned = heldIndex !== null ? chat[heldIndex] : (asked ?? undefined)
   const pinnedText =

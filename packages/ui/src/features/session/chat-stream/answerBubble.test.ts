@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { linkedReportName, type NormalizedEvent, type StoredMessage } from '@cc/protocol/client'
-import type { ChatItem } from '../../../store/store.js'
+import { GAP_ROW, type ChatItem } from '../../../store/store.js'
 import { appendChat, messagesToChat, type NoticeLine } from '../../../store/transcript.js'
 import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer, reportLinks } from './answerBubble.js'
+import { foldRuns } from './foldRuns.js'
 import { withoutSentCalls } from './sentCalls.js'
 
 let key = 0
@@ -44,6 +45,20 @@ describe('bubbleOf', () => {
 
   it('lets no gap stand inside a bubble: only its first and middle pieces run on', () => {
     expect(['solo', 'first', 'mid', 'last', null].map((p) => joinsNext(p as never))).toEqual([false, true, true, false, false])
+  })
+})
+
+describe('rows on two sides of messages that are not loaded (#3125)', () => {
+  it('are two bubbles of two answers, and the last answer starts below', () => {
+    const chat = [user(), said(1), call(), GAP_ROW, call(), said(2)]
+    expect(parts([said(), GAP_ROW, said()])).toEqual(['solo', null, 'solo'])
+    expect(ends(chat)).toEqual([1, 5])
+    expect(lastAnswer([said(), GAP_ROW, said()])).toMatchObject({ from: 2 })
+  })
+
+  it('fold on their own', () => {
+    const facts = { hasView: () => false, withPerson: () => false }
+    expect(foldRuns([call(), call(), GAP_ROW, call()], facts).runs).toMatchObject([{ first: 0, last: 1 }, { first: 3, last: 3 }])
   })
 })
 

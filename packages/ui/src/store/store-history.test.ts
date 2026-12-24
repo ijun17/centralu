@@ -7,6 +7,8 @@ import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from '.
 
 beforeEach(resetStore)
 
+const seqs = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+
 describe('history cursor', () => {
   const many = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -74,7 +76,7 @@ describe('history cursor', () => {
 
     await vi.waitFor(() => expect(useStore.getState().chat.h590?.some((row) => row.storedSeq === 40)).toBe(true))
     const rows = useStore.getState().chat.h590!
-    expect(rows.map((row) => row.storedSeq)).toEqual(Array.from({ length: 140 }, (_, i) => i + 1))
+    expect(rows.map((row) => row.storedSeq)).toEqual([...seqs(1, 140), ...seqs(161, 260)])
     expect(useStore.getState().searchTargets.h590).toMatchObject({ seq: 40 })
     expect(mock.resumeCalls).toEqual([])
   })
@@ -128,6 +130,132 @@ describe('history cursor', () => {
     expect(useStore.getState().history.h3084).toEqual(history.h3084)
     expect(useStore.getState().chat.h3084).toBe(chat.h3084)
     expect(useStore.getState().searchTargets).not.toHaveProperty('h3084')
+  })
+})
+
+describe('the rows missing between a jump and the newest ones (#3125)', () => {
+  const ID = 'far'
+  const s = () => useStore.getState()
+  const held = () => s().chat[ID]!.map((row) => row.storedSeq)
+  const cursor = () => s().history[ID]!
+  const textRow = (seq: number) => ({ sessionId: ID, seq, role: 'user' as const, kind: 'text' as const, payload: { text: `line ${seq}` }, ts: seq })
+
+  async function far(seqsStored: number[]) {
+    const mock = new MockPlatform()
+    mock.heldSessions.set(ID, sessionInfo(ID, { live: false }))
+    mock.heldSessions.set('other', sessionInfo('other', { live: false }))
+    mock.heldMessages.set(ID, seqsStored.map(textRow))
+    await s().attach(mock)
+    return mock
+  }
+  async function jump(seq: number) {
+    s().openSearchHit(ID, seq)
+    await vi.waitFor(() => {
+      expect(held()).toContain(seq)
+      expect(cursor().loading).toBe(false)
+    })
+  }
+
+  it.each([['after', [700, 800, 900]], ['before', [801, 701, 601]]] as const)(
+    'come in page by page from the edge the person comes from (%s), each once and in place, while live rows arrive',
+    async (edge, firstPages) => {
+      const mock = await far(seqs(1, 1000))
+      await jump(500)
+      expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+      expect(cursor()).toMatchObject({ oldestSeq: 401, more: true, gap: { after: 600, before: 901 } })
+
+      for (const at of firstPages) {
+        const loading = s().loadOlder(ID, edge)
+        mock.emit({ sessionId: ID, type: 'message_delta', role: 'assistant', text: 'live', messageId: `m${at}` })
+        await loading
+        expect(held().filter((n) => n! <= 1000)).toEqual(
+          edge === 'after' ? [...seqs(401, at), ...seqs(901, 1000)] : [...seqs(401, 600), ...seqs(at, 1000)],
+        )
+        expect(cursor().gap).toEqual(at === 900 || at === 601 ? undefined : edge === 'after' ? { after: at, before: 901 } : { after: 600, before: at })
+      }
+      expect(held().slice(0, 600)).toEqual(seqs(401, 1000))
+      expect(held().length).toBeGreaterThan(600)
+      await s().loadOlder(ID)
+      expect(held().slice(0, 700)).toEqual(seqs(301, 1000))
+    },
+  )
+
+  it('are asked for once more where numbers have no row, and the line goes when the edges meet', async () => {
+    await far([...seqs(1, 300), ...seqs(451, 600)])
+    await jump(150)
+    expect(cursor().gap).toEqual({ after: 250, before: 501 })
+    await s().loadOlder(ID, 'after')
+    expect(cursor().gap).toEqual({ after: 350, before: 501 })
+    await s().loadOlder(ID, 'before')
+    expect(cursor().gap).toBeUndefined()
+    expect(held()).toEqual([...seqs(51, 300), ...seqs(451, 600)])
+  })
+
+  it('stay missing while older rows come in above them, and while the newest stretch alone is shorter than what a left conversation keeps', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    const gap = cursor().gap
+    await s().loadOlder(ID)
+    expect(held()).toEqual([...seqs(301, 600), ...seqs(901, 1000)])
+    expect(cursor()).toMatchObject({ oldestSeq: 301, gap })
+    useStore.setState((st) => ({ chat: { ...st.chat, [ID]: st.chat[ID]!.slice(0, 330) } }))
+    s().focusSession('other')
+    expect(held()).toEqual([...seqs(581, 600), ...seqs(901, 930)])
+    expect(cursor()).toMatchObject({ oldestSeq: 581, more: true, gap })
+  })
+
+  it('are none where the target is near the newest rows, and nothing older is offered above the first row', async () => {
+    await far(seqs(1, 260))
+    await jump(120)
+    expect(cursor().gap).toBeUndefined()
+    await jump(5)
+    expect(held()).toEqual(seqs(1, 260))
+    expect(cursor()).toMatchObject({ more: false })
+  })
+
+  it('a second jump keeps only the newest stretch, and going back to the first target loads it again', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    await jump(50)
+    expect(held()).toEqual([...seqs(1, 150), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 150, before: 901 })
+    await jump(500)
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 600, before: 901 })
+  })
+
+  it('a load that fails says so and leaves the line to try again', async () => {
+    const mock = await far(seqs(1, 1000))
+    await jump(500)
+    const before = { chat: s().chat[ID], cursor: cursor() }
+    const load = vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(new Error('link down'))
+    await s().loadOlder(ID, 'before')
+    expect(s().toast).toBe('Could not load past conversation: link down')
+    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual(before)
+    load.mockRestore()
+    await s().loadOlder(ID, 'before')
+    expect(cursor().gap).toEqual({ after: 600, before: 801 })
+  })
+
+  it('are still missing after the newest rows are read again, less what that brought', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    s().focusSession('other')
+    await jump(500)
+    expect(cursor().gap).toEqual({ after: 600, before: 951 })
+    await s().loadHistory(ID, { rowsChanged: true })
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 600, before: 901 })
+  })
+
+  it('leave with the rows above them when the person leaves, and no question from up there is pinned', async () => {
+    const mock = await far(seqs(1, 1000))
+    mock.heldMessages.set(ID, seqs(1, 1000).map((n) => ({ ...textRow(n), role: n > 900 ? ('assistant' as const) : ('user' as const) })))
+    await jump(500)
+    s().focusSession('other')
+    expect(held()).toEqual(seqs(951, 1000))
+    expect(cursor()).toEqual({ oldestSeq: 951, more: true, loading: false, gap: undefined })
+    expect(s().askBefore[ID]).toBeUndefined()
   })
 })
 
