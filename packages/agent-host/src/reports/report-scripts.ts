@@ -21,15 +21,50 @@ export const CAPTURE_SCRIPT = `(function () {
   'use strict'
   ${POST}
   var W = 1280, H = 800, OUT_W = ${REPORT_PREVIEW.width}, OUT_H = ${REPORT_PREVIEW.height}
+  var IMAGES_MS = 1000
   function background() {
     var none = 'rgba(0, 0, 0, 0)'
     var b = getComputedStyle(document.body).backgroundColor
     if (!b || b === none) b = getComputedStyle(document.documentElement).backgroundColor
-    return !b || b === none ? '#fff' : b
+    if (b && b !== none) return b
+    document.body.style.backgroundColor = 'Canvas'
+    return getComputedStyle(document.body).backgroundColor
+  }
+  function schemeShown(mode) {
+    var asked = getComputedStyle(document.documentElement).colorScheme
+    var meta = document.querySelector('meta[name="color-scheme"]')
+    if (asked === 'normal' && meta) asked = meta.content
+    return /dark/.test(asked) && (mode === 'dark' || !/light/.test(asked)) ? 'dark' : 'light'
+  }
+  function picture(page, scheme) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" style="color-scheme:' + scheme + '"><foreignObject width="100%" height="100%">' +
+      new XMLSerializer().serializeToString(page) + '</foreignObject></svg>'
+    return new Promise(function (loaded) {
+      var pic = new Image()
+      pic.onload = function () { loaded(pic) }
+      pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    })
+  }
+  function holdImages(copies) {
+    var held = []
+    document.querySelectorAll('img').forEach(function (img, i) {
+      var r = img.getBoundingClientRect()
+      var left = Math.ceil(Math.max(0, r.left) * OUT_W / W), right = Math.floor(Math.min(W, r.right) * OUT_W / W)
+      var top = Math.ceil(Math.max(0, r.top) * OUT_H / H), bottom = Math.floor(Math.min(H, r.bottom) * OUT_H / H)
+      if (img.naturalWidth && left < right && top < bottom) held.push({ copy: copies[i], left: left, right: right, top: top, bottom: bottom })
+    })
+    return held
+  }
+  function sameIn(box, now, bare) {
+    for (var y = box.top; y < box.bottom; y++)
+      for (var i = (y * OUT_W + box.left) * 4, end = (y * OUT_W + box.right) * 4; i < end; i++) if (now[i] !== bare[i]) return false
+    return true
   }
   function capture() {
     var bg = background()
+    var mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', scheme = schemeShown(mode)
     var clone = document.documentElement.cloneNode(true)
+    var held = holdImages(clone.querySelectorAll('img'))
     var from = document.querySelectorAll('canvas'), to = clone.querySelectorAll('canvas')
     for (var i = 0; i < from.length && i < to.length; i++) {
       try {
@@ -41,26 +76,43 @@ export const CAPTURE_SCRIPT = `(function () {
       } catch (e) {}
     }
     clone.querySelectorAll('script').forEach(function (s) { s.remove() })
+    clone.querySelectorAll('style').forEach(function (s) {
+      s.textContent = s.textContent.replace(/[(] *prefers-color-scheme *: *(dark|light) *[)]/gi, function (_, m) {
+        return m.toLowerCase() === mode ? '(min-width: 0px)' : '(max-width: 0px)'
+      })
+    })
     clone.style.minHeight = H + 'px'
     clone.style.background = bg
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '"><foreignObject width="100%" height="100%">' +
-      new XMLSerializer().serializeToString(clone) + '</foreignObject></svg>'
-    var pic = new Image()
-    pic.onload = function () {
-      var c = document.createElement('canvas')
-      c.width = OUT_W
-      c.height = OUT_H
-      var x = c.getContext('2d')
+    clone.style.colorScheme = scheme
+    var c = document.createElement('canvas')
+    c.width = OUT_W
+    c.height = OUT_H
+    var x = c.getContext('2d', { willReadFrequently: true })
+    function draw(pic) {
+      x.setTransform(1, 0, 0, 1, 0, 0)
       x.fillStyle = bg
       x.fillRect(0, 0, OUT_W, OUT_H)
       x.scale(OUT_W / W, OUT_H / H)
       x.drawImage(pic, 0, 0)
-      try {
-        var url = c.toDataURL('image/png')
-        post({ kind: 'preview', png: url.slice(url.indexOf(',') + 1) })
-      } catch (e) {}
+      return x.getImageData(0, 0, OUT_W, OUT_H).data
     }
-    pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    function send() {
+      var url = c.toDataURL('image/png')
+      post({ kind: 'preview', png: url.slice(url.indexOf(',') + 1) })
+    }
+    var whole = picture(clone, scheme)
+    if (!held.length) return whole.then(draw).then(send)
+    held.forEach(function (h) { h.copy.style.setProperty('object-position', '-99999px 0', 'important') })
+    Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
+      var bare = draw(pics[1]), until = performance.now() + IMAGES_MS
+      function again() {
+        var now = draw(pics[0])
+        var missing = held.some(function (h) { return sameIn(h, now, bare) })
+        if (missing && performance.now() < until) requestAnimationFrame(again)
+        else send()
+      }
+      again()
+    })
   }
   function later() {
     var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()

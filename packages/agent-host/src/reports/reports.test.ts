@@ -248,6 +248,21 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.os.files.readdirSync(kept)).toHaveLength(1)
   })
 
+  it('does not use a preview kept without the images of its report, and keeps one of the two (#3131)', () => {
+    const r = rig(as)
+    write(r, REPORT, '<title>Plan</title>')
+    const kept = r.os.paths.path.join(r.os.env.home, '.centralu', 'report-previews')
+    const { modifiedAt } = r.reports.list()[0]!
+    const old = `${createHash('sha256').update(REPORT).digest('hex').slice(0, 32)}-${modifiedAt}.png`
+    r.os.files.mkdirSync(kept, { recursive: true })
+    r.os.files.writeFileSync(r.os.paths.path.join(kept, old), Buffer.from(png(640, 400), 'base64'))
+    expect(r.reports.preview(REPORT)).toEqual({ png: null })
+    expect(r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
+    expect(r.reports.preview(REPORT)).toEqual({ png: png(640, 400) })
+    expect(r.os.files.readdirSync(kept)).toHaveLength(1)
+    expect(r.os.files.readdirSync(kept)).not.toContain(old)
+  })
+
   it('reads a report of unclosed image tags once, not once per tag (#3066)', async () => {
     const r = rig(as)
     put(r, 'a.png', 'A')
