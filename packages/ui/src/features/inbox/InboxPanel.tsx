@@ -6,6 +6,12 @@ import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
 
 export const INBOX_WIDE = 880
+const INBOX_NARROW = 560
+
+export const besideOrAcross = (room: { right: number; window: number }) => ({
+  maxWidth: room.window,
+  left: Math.min(0, room.right - Math.min(INBOX_NARROW, room.window)),
+})
 
 export const INBOX_LAYOUTS = ['wide', 'narrow', 'covered'] as const
 
@@ -15,6 +21,7 @@ export function InboxPanel({
   list,
   pane,
   className = '',
+  style,
   ...rest
 }: { layout: (typeof INBOX_LAYOUTS)[number]; header: ReactNode; list: ReactNode; pane: ReactNode } & Omit<ComponentPropsWithRef<'div'>, 'children'>) {
   const paneBox = (
@@ -24,7 +31,8 @@ export function InboxPanel({
   )
   return (
     <div
-      className={`flex ${layout === 'wide' ? 'w-[880px]' : 'w-[560px]'} flex-col overflow-hidden rounded-bubble border border-line bg-surface-side shadow-(--shadow-modal) ${className}`}
+      className={`flex flex-col overflow-hidden rounded-bubble border border-line bg-surface-side shadow-(--shadow-modal) ${className}`}
+      style={{ width: layout === 'wide' ? INBOX_WIDE : INBOX_NARROW, ...style }}
       data-layout={layout === 'wide' ? 'wide' : 'narrow'}
       {...rest}
     >
@@ -81,15 +89,15 @@ function Hint({ keys, word }: { keys: string[]; word: string }) {
   )
 }
 
-export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolean): number | null {
-  const [room, setRoom] = useState<number | null>(null)
+export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolean): { right: number; window: number } | null {
+  const [room, setRoom] = useState<{ right: number; window: number } | null>(null)
   useLayoutEffect(() => {
     if (!shown) return
     const read = () => {
       const from = panel.current?.offsetParent?.getBoundingClientRect().left
       if (from === undefined) return
       const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
-      setRoom(Math.floor((window.innerWidth - from) / zoom) - EDGE)
+      setRoom({ right: Math.floor((window.innerWidth - from) / zoom) - EDGE, window: Math.floor(window.innerWidth / zoom) - 2 * EDGE })
     }
     read()
     window.addEventListener('resize', read)

@@ -47,6 +47,7 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 A capsule is the shared `Pill`.
 
 - **An icon and a count; the words are in a tooltip.**
+- **In a narrow window the bar gives way in this order**: the peek, all usage donuts, the update capsule's words, then the gaps (`useGivingWay`). The Inbox's icon and count, Settings and the window's buttons never leave.
 - **The inbox capsule** counts the rows of the Inbox above All mail, and the badge on Centralu's icon is the same number; its edge is by §1's white-edge rule. While an answer waits on the person the whole capsule is the signal and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
 - **The Inbox drops from the capsule and stays inside the window**; its list scrolls inside it, and with room the pane stands beside the list (§11, "The Inbox's list").
 - **The peek**: the line of a row that just arrived in the Inbox is written out inside the capsule for a moment (`PEEK_MS`), then folds back into the count, only while the window is in front. A session that goes on by itself arrives without one.
