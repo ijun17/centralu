@@ -346,7 +346,8 @@ if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataR
   void updates.followHost()
 }
 links.start()
-mgr.apps.lateTexts.goOnAfterRestart(host.hooks.unreachedText)
+void mgr.worktree.removeUnstarted()
+mgr.apps.lateTexts.goOnAfterRestart()
 agentVersions.start()
 sleeper.start()
 mgr.context.start()

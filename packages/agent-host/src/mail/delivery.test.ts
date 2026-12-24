@@ -53,7 +53,7 @@ describe('delivery', () => {
     const m = send(w, 'Also the docs.')
     await w.advance(0)
     expect(w.to('b')).toHaveLength(1)
-    expect(w.to('b')[0]!.input).toMatchObject({ joins: true })
+    expect(w.to('b')[0]!.input.stillGoes?.()).toBe(true)
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
 
@@ -85,6 +85,28 @@ describe('a stopped session', () => {
     w.delivery.poke('b')
     await w.advance(2 * 60_000)
     expect(w.to('b')).toEqual([])
+  })
+
+  it('is not woken by the mail that was on its way at the stop', async () => {
+    const w = world()
+    w.states.set('b', { kind: 'ready', live: true, quiet: false, joins: true })
+    send(w, 'Which branch?', true)
+    await w.advance(0)
+    stopped(w, w.clock.t)
+    expect(w.to('b')[0]!.input.stillGoes?.()).toBe(false)
+  })
+
+  it('is woken by mail sent after the stop also when a first message goes ahead of it', async () => {
+    const w = world()
+    w.states.set('b', { kind: 'busy', why: 'turn' })
+    w.mailbox.notice(B, { body: 'Go on with "old".', facts: { opening: true } })
+    stopped(w, w.clock.t)
+    await w.advance(0)
+    expect(w.to('b')).toEqual([])
+    const fresh = send(w, 'Which branch?', true)
+    await w.advance(0)
+    await w.advance(60_000)
+    expect(w.to('b').map((d) => [d.input.text.includes('Go on with'), d.input.text.includes(fresh.id)])).toEqual([[true, false], [false, true]])
   })
 
   it('is woken by mail sent after the stop, which takes what waited with it', async () => {

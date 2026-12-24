@@ -245,19 +245,15 @@ export async function gitRevParse(cwd: string, ref: string): Promise<string | nu
   }
 }
 
+export async function gitIgnoredPaths(at: GitAt): Promise<string[]> {
+  const raw = await git(at, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+  return raw.split('\0').filter(Boolean)
+}
+
 export async function gitIgnoredEntries(at: GitAt, limit = 50): Promise<{ path: string; bytes: number | null }[]> {
   const cwd = gitIn(at).cwd
   if (!(await isRepo(cwd))) return []
-  let raw: string
-  try {
-    raw = await git(at, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
-  } catch {
-    return []
-  }
-  const paths = raw
-    .split('\0')
-    .filter(Boolean)
-    .filter((p) => !p.endsWith('.DS_Store'))
+  const paths = (await gitIgnoredPaths(at).catch(() => [])).filter((p) => !p.endsWith('.DS_Store'))
   if (paths.length === 0) return []
 
   const listed = paths.slice(0, limit)

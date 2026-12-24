@@ -75,7 +75,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 106 |
+| mcp | base/kernel | 104 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -146,7 +146,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/store | 1 |
 | reports | base/transport | 2 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 41 |
+| sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 5 |
 | sessions | base/os | 13 |
@@ -208,11 +208,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
 | sessions/remote | sessions | 32 |
-| sessions/worktree | base/kernel | 3 |
+| sessions/worktree | base/kernel | 4 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |
-| sessions/worktree | base/os | 9 |
-| sessions/worktree | sessions | 10 |
+| sessions/worktree | base/os | 16 |
+| sessions/worktree | sessions | 14 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
 | terminal | base/link | 2 |
@@ -331,7 +331,7 @@ other's port is no cycle.
 | mail | sessions port | 2 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
-| mail port | mail | 16 |
+| mail port | mail | 15 |
 | mcp | machines port | 2 |
 | mcp | mail port | 8 |
 | mcp | miniapps/main port | 7 |

@@ -22,6 +22,7 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
     processes: { resuming: new Set<string>(), processesClosing: new Set<string>(), resumeSession: async () => ({ resumed: true }) },
     record: { closeStream: () => {} },
     restartPolicy: { deferredRestarts: new Map(), applyDeferredRestart: () => {} },
+    tenure: { refuseWhileLettingGo: () => {} },
   })
   const modules = modulesOver({ mail: { ...DELIVERY_STEPS, view: { mailStopped: (id: string, why: string) => void stops.push([id, why]), mailRuns: () => {}, mailPoke: () => {}, mailTurnEnded: () => {} } } })
   const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, own as unknown as () => SessionEventsOwn, modules)

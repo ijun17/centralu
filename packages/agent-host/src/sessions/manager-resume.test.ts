@@ -8,6 +8,7 @@ import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from '../adapters/input-receipts.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryMessage } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { freshStartKey } from './session-facts.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
@@ -28,7 +29,7 @@ const addProject = () => trustedProject(rpc, tmpdir()) as Promise<{ id: string; 
 describe('loading past sessions', () => {
   class ListingAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
     }
     listed: { cwd: string; limit: number } | null = null
     read: { externalId: string; cwd: string } | null = null
@@ -125,11 +126,12 @@ describe('loading past sessions', () => {
       }
     }
 
-    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}) {
+    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}, more: object = {}) {
       const a = new ListingAdapter()
       const codex = new NewTool()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a], ['codex', codex]])
       const m = testHost(store, adapters, (e) => events.push(e))
+      wireHostMail(m, store)
       const call = createRpcHandler(m, adapters)
       const read = a.readExternalHistory.bind(a)
       a.readExternalHistory = async (externalId, cwd) => {
@@ -139,7 +141,7 @@ describe('loading past sessions', () => {
         return read(externalId, cwd)
       }
       const p = (await trustedProject(call, tmpdir())) as { id: string }
-      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true })) as { id: string }
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true, ...more })) as { id: string }
       return { a, codex, m, id: s.id }
     }
 
@@ -156,6 +158,12 @@ describe('loading past sessions', () => {
       expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'claude', externalId: null, importedFrom: null })
       expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
       expect(a.lastOpts?.resumeExternalId).toBeUndefined()
+    })
+
+    it('gives its first message to the new tool', async () => {
+      const { a, codex } = await switchedWhileLoading(undefined, { initialPrompt: 'go on' })
+      await vi.waitFor(() => expect(codex.last?.sent).toEqual(['[Centralu] Notice: go on']))
+      expect(a.last!.sent).toEqual([])
     })
 
     it('leaves the conversation the new tool already began', async () => {
@@ -260,7 +268,7 @@ describe('a record unchanged outside is not read again', () => {
 
   class LockingAdapter extends SyncAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: true, backgroundTasks: false,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: true, backgroundTasks: true,
     }
   }
 
@@ -314,7 +322,7 @@ describe('a record unchanged outside is not read again', () => {
 describe('a deleted session can be recovered from the past-conversations list', () => {
   class ListingAdapter2 extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
     }
     async listExternalSessions() {
       return [{ externalId: 'ext-past', title: 'Work from yesterday', updatedAt: 111 }]
@@ -349,7 +357,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
 describe('when the tool cannot find the conversation', () => {
   class GoneAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
     }
     present: string[] = ['ext-1']
     failList = false
@@ -377,7 +385,7 @@ describe('when the tool cannot find the conversation', () => {
       a.listExternalSessions = async (cwd?: string) => (asked.push(cwd!), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
       const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
-      await m.tenure.disposeAll()
+      await m.processes.sleepSession(s.id)
       const r = await m.processes.resumeSession(s.id)
       expect(r.resumed).toBe(true)
       expect(asked).toEqual([now, before])
@@ -393,7 +401,7 @@ describe('when the tool cannot find the conversation', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const startedIn = a.lastCwd
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.present = []
     const r = await m.processes.resumeSession(s.id)
@@ -409,7 +417,7 @@ describe('when the tool cannot find the conversation', () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.failCreate = Object.assign(new Error('This conversation is already open elsewhere'), {
       code: 'conversation_locked',
@@ -425,7 +433,7 @@ describe('when the tool cannot find the conversation', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.failList = true
     a.failCreate = Object.assign(new Error('Fake has no record of this conversation'), { code: 'conversation_gone' })
@@ -458,7 +466,7 @@ describe('when the tool cannot find the conversation', () => {
       const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(imported ? { resumeExternalId: imported, importHistory: true } : {}) })) as { id: string }
       a.opened = []
       a.refuse = true
-      await m.tenure.disposeAll()
+      await m.processes.sleepSession(s.id)
       return { a, m, id: s.id }
     }
 
@@ -469,7 +477,7 @@ describe('when the tool cannot find the conversation', () => {
       expect(r.resumed).toBe(true)
       expect(a.opened).toEqual(['ext-old', undefined])
       expect(m.table.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
-      await m.tenure.disposeAll()
+      await m.processes.sleepSession(id)
       a.opened = []
       store.messages.appendMessages([{ sessionId: id, seq: 2, role: 'assistant', kind: 'text', payload: { text: 'hi' }, ts: 2 }])
       await m.processes.resumeSession(id)
@@ -558,7 +566,7 @@ describe('when the tool cannot find the conversation', () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.failList = true
     const r = await m.processes.resumeSession(s.id)
@@ -572,7 +580,7 @@ describe('when the tool cannot find the conversation', () => {
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.present = ['ext-1']
     expect((await m.processes.resumeSession(s.id)).resumed).toBe(true)
@@ -613,11 +621,11 @@ describe('the same conversation is not opened by two at once', () => {
   it('can be reopened once the session holding it goes to sleep', async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    await call('agents.createSession', {
+    const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
-    })
+    })) as { id: string }
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     const second = await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -659,7 +667,7 @@ describe('catching up on a conversation continued outside', () => {
     })) as { id: string }
     expect(await texts(call, s.id)).toEqual(['First question', 'First answer'])
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
 
     a.toolHistory.push({ role: 'user', text: 'something said in the terminal' }, { role: 'assistant', text: 'a terminal answer' })
 
@@ -679,7 +687,7 @@ describe('catching up on a conversation continued outside', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     await m.processes.resumeSession(s.id)
 
     expect(await texts(call, s.id)).toEqual(['First question'])
@@ -710,7 +718,7 @@ describe('catching up on a conversation continued outside', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
     a.last!.emitEvent({ type: 'compaction', sessionId: s.id, failed: false })
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory.push(compaction, { role: 'user', text: 'said in the terminal' }, compaction, { role: 'assistant', text: 'a terminal answer' })
     await m.processes.resumeSession(s.id)
     expect(await rows(call, s.id)).toEqual([
@@ -757,7 +765,7 @@ describe('catching up on a conversation continued outside', () => {
     a.last!.emitEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'Let me look' })
     a.last!.emitEvent({ ...toolCall('tu1', 'ls'), sessionId: s.id })
     a.last!.emitEvent({ ...toolResult('tu1', 'a.txt'), sessionId: s.id })
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory.push(
       { role: 'assistant', text: 'Let me look' },
       recorded(toolCall('tu1', 'ls')),
@@ -786,7 +794,7 @@ describe('catching up on a conversation continued outside', () => {
     })) as { id: string }
     a.last!.emitEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'Let me look' })
     for (const e of live) a.last!.emitEvent({ ...e, sessionId: s.id } as NormalizedEvent)
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory.push({ role: 'assistant', text: 'Let me look' }, ...outside)
     await m.processes.resumeSession(s.id)
     return ((await call('messages.load', { sessionId: s.id, limit: 200 })) as StoredMessage[]).map(label)
@@ -846,7 +854,7 @@ describe('catching up on a conversation continued outside', () => {
       toolCall('tc2', 'sleep 6'), toolResult('tc2', ''), toolCall('tc3', 'sleep 6'),
     ]
     for (const e of live) a.last!.emitEvent({ ...e, sessionId: s.id })
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory.push(
       recorded(toolCall('tc1', 'sleep 6')), recorded(toolResult('tc1', '')),
       { role: 'assistant', text: 'No response requested.' },
@@ -877,7 +885,7 @@ describe('catching up on a conversation continued outside', () => {
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1' })) as { id: string }
     a.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'info', from: 'Centralu', label: 'mail', text: 'Mail went in' })
     a.last!.emitEvent({ ...toolCall('tc1', 'ls'), sessionId: s.id })
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory = [{ role: 'user', text: '[Centralu] mail', sent: true }, recorded(toolCall('tc1', 'ls')), { role: 'user', text: 'typed in a terminal' }]
     await m.processes.resumeSession(s.id)
     const stored = ((await call('messages.load', { sessionId: s.id, limit: 200 })) as StoredMessage[]).map(label)
@@ -892,7 +900,7 @@ describe('catching up on a conversation continued outside', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory = [{ role: 'user', text: 'a completely different conversation' }]
     await m.processes.resumeSession(s.id)
 
@@ -911,7 +919,7 @@ describe('catches up a session even when its cwd differs from the project path',
     try {
       const p = (await trustedProject(call, projectDir)) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: appDir, tool: 'claude' })) as { id: string }
-      await m.tenure.disposeAll()
+      await m.processes.sleepSession(s.id)
 
       a.toolHistory = [
         { role: 'user', text: 'something said in the terminal' },
@@ -935,7 +943,7 @@ describe('catches up a session even when its cwd differs from the project path',
 describe('when resuming hangs', () => {
   it('a hung spawn fails with a named stage, and Retry starts fresh', async () => {
     const s = await rpc('agents.createSession', { projectId: (await addProject()).id, cwd: tmpdir(), tool: 'claude' }) as { id: string }
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(s.id)
 
     vi.useFakeTimers()
     try {
@@ -1008,7 +1016,7 @@ describe('when the resume identifier does not exist yet', () => {
     ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, false],
     ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, false],
     ['mail the agent sent', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail }, true],
-    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, false],
+    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, true],
     ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, false],
     ['a message', { role: 'user', kind: 'text' }, { text: 'hello' }, false],
     ['a reply', { role: 'assistant', kind: 'text' }, { text: 'hi' }, false],
@@ -1067,7 +1075,7 @@ describe('resumes from the original it was imported from when there is no identi
     expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.resumedWith = undefined
 
     const r = await m.processes.resumeSession(s.id)
@@ -1094,7 +1102,7 @@ describe('resuming happens once even with simultaneous messages', () => {
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.creations = 0
 
     await Promise.all([
@@ -1134,7 +1142,7 @@ describe('catches up even from history accumulated as deltas', () => {
     h.emitDelta('and second half of the answer')
     a.toolHistory.push({ role: 'assistant', text: 'the first half and second half of the answer' })
 
-    await m.tenure.disposeAll()
+    await m.processes.sleepSession(s.id)
     a.toolHistory.push({ role: 'user', text: 'something said in the terminal' }, { role: 'assistant', text: 'a terminal answer' })
 
     await m.processes.resumeSession(s.id)

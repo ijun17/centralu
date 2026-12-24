@@ -225,9 +225,7 @@ export class Mailbox {
   }
 
   pending(recipient: string): ReaderMail[] {
-    return this.records
-      .delivery.pendingFor(recipient, this.now())
-      .map(({ message }) => this.reads.item(message, recipient))
+    return this.records.delivery.nextFor(recipient, this.now()).map(({ message }) => this.reads.item(message, recipient))
   }
 
   input(recipient: string, items: readonly ReaderMail[]): { text: string; whole: string[] } {

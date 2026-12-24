@@ -175,9 +175,9 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it("moves a handed-off session's grid panel to its successor in the stored grid, on a linked machine as here", async () => {
-    const remote = await remoteHost(0)
+    const remote = await remoteHost(0, new Store(), { mail: true })
     const p = await trustedProject(remote.mgr, folder())
-    const hub = await hubHost(() => lineFor(remote.port))
+    const hub = await hubHost(() => lineFor(remote.port), new Store(), true, {}, { mail: true })
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
     const there = await u.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool: 'claude' })

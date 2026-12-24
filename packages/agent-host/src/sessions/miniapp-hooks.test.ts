@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HookPoint } from '@cc/protocol'
 import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { HookAnswer, HookGiven } from './hooks.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
-import { testHost } from '../test-host.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const root = tempRoot('cc-miniapp-hooks-')
@@ -16,6 +17,11 @@ const OFF = '[Centralu] Notice: Memory is off.'
 let w: ReturnType<typeof managerWorld>
 let project: { id: string }
 let off: string[]
+type HostMail = ReturnType<typeof wireHostMail>
+type Served = [HostMail, TestHost]
+let hostMail: HostMail
+let clock: number
+const now = () => clock
 let asked: { point: HookPoint; session: object; given: HookGiven[HookPoint] }[]
 let answer: (point: HookPoint, given: HookGiven[HookPoint]) => Promise<HookAnswer> | null
 
@@ -24,12 +30,15 @@ beforeEach(async () => {
   project = await trustedProject(w.rpc, root)
   asked = []
   off = []
+  clock = Date.now()
+  hostMail = wireHostMail(w.mgr, w.store, { now })
   answer = (point) => Promise.resolve(says(`note at ${point}`))
   w.mgr.late.hooks.set({
     fire: (point, session, given) => {
       asked.push({ point, session, given })
       return answer(point, given)
     },
+    askAgain: async () => null,
     isOn: (_point, miniapp, of) => of === project.id && !off.includes(miniapp),
   })
 })
@@ -37,10 +46,7 @@ beforeEach(async () => {
 const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
 const at = (point: HookPoint) => asked.filter((a) => a.point === point)
 const kept = (id: string) => w.store.settings.appSetting(`miniapp_start_text:${id}`)
-const sleep = async () => {
-  await w.mgr.tenure.disposeAll()
-  w.mgr.processes.running.clear()
-}
+const putToSleep = (id: string) => w.mgr.processes.sleepSession(id)
 const startText = () => w.adapter.lastOpts!.systemPromptAppend ?? ''
 
 describe('what a mini app adds at a start', () => {
@@ -50,7 +56,7 @@ describe('what a mini app adds at a start', () => {
       { point: 'session.start', session: { id, project: project.id, kind: 'worker', tool: 'claude' }, given: { by: 'person', askedBy: null, worktree: false, machine: null } },
     ])
     expect(startText().endsWith('note at session.start')).toBe(true)
-    await sleep()
+    await putToSleep(id)
     w.adapter.lastOpts = null
     await w.rpc('agents.send', { sessionId: id, text: 'wake up' })
     expect(startText().endsWith('note at session.start')).toBe(true)
@@ -100,7 +106,7 @@ describe('what a mini app adds at a start', () => {
     answer = async () => ({ ...says(''), parts: [{ miniapp: `${own.id}/memory`, name: 'Memory', text: 'note of own' }] })
     const { id } = await start()
     expect(startText()).toContain('note of own')
-    await sleep()
+    await putToSleep(id)
     return { id, trust: (trusted: boolean) => w.store.projects.setProjectTrusted(own.id, trusted) }
   }
   const nextHost = () => {
@@ -117,8 +123,7 @@ describe('what a mini app adds at a start', () => {
     const next = nextHost()
     await next.processes.resumeSession(id)
     expect(startText().includes('note of own')).toBe(trusted)
-    await next.tenure.disposeAll()
-    next.processes.running.clear()
+    await next.processes.sleepSession(id)
     trust(true)
     w.adapter.lastOpts = null
     await next.processes.resumeSession(id)
@@ -147,60 +152,95 @@ describe('what a mini app adds at a start', () => {
     const { id } = await start()
     const bare = startText()
     expect(kept(id)).toBeNull()
-    w.mgr.late.hooks.set({ fire: () => null, isOn: () => true })
+    w.mgr.late.hooks.set({ fire: () => null, askAgain: async () => null, isOn: () => true })
     await start()
     expect(startText()).toBe(bare)
   })
 })
 
 describe('the first message of a session that was handed off', () => {
-  const opening = 'Go on with "old". Its note follows.'
-  const heir = (more: object = {}) => start({ initialPrompt: opening, handoff: { from: 'old', note: 'the note', fromSessionId: null }, ...more })
+  const words = 'Go on with "old". Its note follows.'
+  const opening = `[Centralu] Notice: ${words}`
+  const heir = (more: object = {}) => start({ initialPrompt: words, handoff: { from: 'old', note: 'the note', fromSessionId: null }, ...more })
+  const sent = () => w.adapter.last!.sent
 
-  it('is asked about like any input, and the text goes with it', async () => {
+  it('is asked about like any mail, and the text goes with it', async () => {
     const { id } = await heir()
-    expect(at('turn.start')).toEqual([{ point: 'turn.start', session: { id, project: project.id, kind: 'worker', tool: 'claude' }, given: { source: 'centralu', text: opening } }])
-    expect(w.adapter.last!.sent).toEqual([`${opening}\n\nnote at turn.start`])
+    await vi.waitFor(() => expect(sent()).toEqual([`${opening}\n\nnote at turn.start`]))
+    expect(at('turn.start')).toEqual([{ point: 'turn.start', session: { id, project: project.id, kind: 'worker', tool: 'claude' }, given: { source: 'mail', text: opening } }])
   })
 
-  it('goes alone when nobody has anything to add', async () => {
-    answer = () => null
-    await heir()
-    expect(w.adapter.last!.sent).toEqual([opening])
-  })
+  describe('while it is asked about', () => {
+    let give: (a: HookAnswer) => void
+    let id: string
+    beforeEach(async () => {
+      answer = (point, given) => ('text' in given && given.text === opening ? new Promise((r) => (give = r)) : point === 'turn.start' ? Promise.resolve(says('b')) : null)
+      const create = w.adapter.createSession.bind(w.adapter)
+      vi.spyOn(w.adapter, 'createSession').mockImplementationOnce(async (...a) => Object.assign(await create(...a), { externalId: null }))
+      ;({ id } = await heir())
+      await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    })
 
-  it('stays ahead of a message the person sends while it is asked about', async () => {
-    let give: (a: HookAnswer) => void = () => {}
-    answer = (point, given) => ('text' in given && given.text === opening ? new Promise((r) => (give = r)) : point === 'turn.start' ? Promise.resolve(says('b')) : null)
-    const starting = heir()
-    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
-    const id = w.mgr.table.listSessions()[0]!.id
-    const next = w.rpc('agents.send', { sessionId: id, text: 'two' })
-    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
-    give(says('a'))
-    await Promise.all([starting, next])
-    expect(w.adapter.last!.sent).toEqual([`${opening}\n\na`, 'two\n\nb'])
-  })
+    it('it stays ahead of a message the person sends', async () => {
+      const next = w.rpc('agents.send', { sessionId: id, text: 'two' })
+      await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
+      give(says('a'))
+      await next
+      expect(sent()).toEqual([`${opening}\n\na`, 'two\n\nb'])
+    })
 
-  it('is not sent after a Stop while it is asked about: the session stays, and says so', async () => {
-    answer = (point) => (point === 'turn.start' ? new Promise(() => {}) : null)
-    const starting = heir()
-    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
-    const id = w.mgr.table.listSessions()[0]!.id
-    await w.rpc('agents.interrupt', { sessionId: id })
-    expect((await starting).id).toBe(id)
-    expect(w.adapter.last!.sent).toEqual([])
-    expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: id, text: expect.stringContaining('The first message was not sent') }))
+    it.each([
+      ['this host', (): Served => [hostMail, w.mgr]],
+      ['the next host', (): Served => {
+        const next = testHost(w.store, w.adapters, () => {})
+        return [wireHostMail(next, w.store, { now }), next]
+      }],
+    ])('a stop leaves it waiting, whatever time passes, and the next turn in %s gives it once', async (_which, served) => {
+      await w.rpc('agents.interrupt', { sessionId: id })
+      give(says('a'))
+      await w.rpc('sessions.list', {})
+      hostMail.mailbox.notice(addressOf(id), { body: 'a notice', facts: {} })
+      const [{ delivery }, host] = served()
+      const swept = () => ((clock += 600_000), delivery.sweep())
+      await swept()
+      expect([sent(), at('turn.start')]).toEqual([[], [expect.anything()]])
+      answer = () => null
+      await host.inputs.send(id, 'two')
+      for (const given of [['two', opening], ['two', opening, 'a notice']]) {
+        w.adapter.last!.finishTurn()
+        await vi.waitFor(() => expect(sent()).toEqual(given))
+      }
+      w.adapter.last!.finishTurn()
+      await swept()
+      expect(sent()).toHaveLength(3)
+    })
+
+    const ends = async () => {
+      const [process, ending] = [w.adapter.last!, w.mgr.tenure.disposeAll()]
+      give(says('a'))
+      await ending
+      expect(process.sent).toEqual([])
+    }
+    it.each([
+      ['dies', async () => {}],
+      ['ends', ends],
+    ])('and the host %s, the next host gives it, in a conversation of its own', async (_how, goes) => {
+      await goes()
+      const later = testHost(w.store, w.adapters, () => {})
+      wireHostMail(later, w.store)
+      await vi.waitFor(() => expect(sent()).toEqual([opening]))
+      expect(w.adapter.lastOpts!.resumeExternalId).toBeUndefined()
+    })
   })
 
   it('made by the Assistant is a start an agent asks for: it is named, and a no holds', async () => {
-    const handedOffBy = () => ({ by: 'Assistant', tool: 'claude' as const, successorId: 'x' })
-    await heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })
+    const handedOffBy = { sessionId: 'the-assistant', told: () => ({ by: 'Assistant', tool: 'claude' as const, successorId: 'x' }) }
+    await heir({ handedOffBy })
     expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: 'the-assistant' }])
     await heir()
     expect(at('session.start').map((a) => a.given)[1]).toMatchObject({ by: 'person', askedBy: null })
     answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [], late: [] })
-    await expect(heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })).rejects.toThrow('the mini app "Queue" said: full')
+    await expect(heir({ handedOffBy })).rejects.toThrow('the mini app "Queue" said: full')
   })
 })
 
@@ -245,7 +285,7 @@ describe('a mini app taken off a project', () => {
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     expect([kept(id), handle.nudges]).toEqual([null, [OFF]])
-    await sleep()
+    await putToSleep(id)
     answer = () => null
     await w.rpc('agents.send', { sessionId: id, text: 'wake up' })
     expect(startText()).not.toContain('note at')
@@ -254,7 +294,7 @@ describe('a mini app taken off a project', () => {
 
   it.each([['asleep', true], ['in a tool that takes no nudge', false]])('tells a session %s in front of its next input, once', async (_how, asleep) => {
     const { id } = await start()
-    if (asleep) await sleep()
+    if (asleep) await putToSleep(id)
     else w.adapter.last!.takesNudges = false
     answer = () => null
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
@@ -350,6 +390,43 @@ describe('what a mini app adds to a turn', () => {
     expect([taken.mock.calls, w.adapter.last!.sent]).toEqual([[], []])
   })
 
+  describe('for mail', () => {
+    let id: string
+    let gives: ((a: HookAnswer) => void)[]
+    let mail: (body: string) => void
+    beforeEach(async () => {
+      Object.assign(w.adapter.capabilities, { midTurnInput: true })
+      ;({ id } = await start())
+      gives = []
+      answer = () => new Promise((r) => void gives.push(r))
+      mail = (body) => void hostMail.mailbox.notice(addressOf(id), { body, facts: {} })
+    })
+    const askedFor = (n: number) => vi.waitFor(() => expect(at('turn.start')).toHaveLength(n))
+
+    it('is asked for once when the turn it was to join ends while it is asked for', async () => {
+      mail('one')
+      await askedFor(1)
+      mail('two')
+      gives[0]!(says('a'))
+      await askedFor(2)
+      w.adapter.last!.finishTurn()
+      gives[1]!(says('b'))
+      await vi.waitFor(() => expect(w.adapter.last!.sent).toEqual(['one\n\na', 'two\n\nb']))
+      expect(at('turn.start').map((a) => a.given)).toEqual([{ source: 'mail', text: 'one' }, { source: 'mail', text: 'two' }])
+    })
+
+    it('is asked for once when a message that was asked for first starts a turn it can join', async () => {
+      const typed = w.rpc('agents.send', { sessionId: id, text: 'hello' })
+      mail('one')
+      await askedFor(2)
+      gives[0]!(says('a'))
+      gives[1]!(says('b'))
+      await typed
+      await vi.waitFor(() => expect(w.adapter.last!.sent).toEqual(['hello\n\na', 'one\n\nb']))
+      expect(at('turn.start')).toHaveLength(2)
+    })
+  })
+
   it('keeps a session from counting as at rest while it is asked for', async () => {
     const { id } = await start()
     let give: (a: HookAnswer) => void = () => {}
@@ -360,11 +437,5 @@ describe('what a mini app adds to a turn', () => {
     give(says('a'))
     await sent
     expect(w.adapter.last!.sent).toEqual(['one\n\na'])
-  })
-
-  it("says who the input is from", async () => {
-    const { id } = await start()
-    await w.mgr.inputs.send(id, 'from a session', undefined, { sessionId: 'caller', name: 'Caller' })
-    expect(at('turn.start').map((a) => a.given)).toMatchObject([{ source: 'mail' }])
   })
 })

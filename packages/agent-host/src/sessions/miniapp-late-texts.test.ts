@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { testHost } from '../test-host.js'
-import type { HookAnswer, LateText } from './hooks.js'
+import type { HookAnswer, HookAsked, LateText, MiniappHookPort } from './hooks.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -11,7 +11,7 @@ afterAll(() => removeTree(root))
 
 const LATE = { text: 'Memory answered late: note', adds: true }
 const UNREACHED = { text: 'Memory could not be reached', adds: false }
-const unreachedText = (name: string) => `${name} could not be reached`
+const ASKED: HookAsked = { session: { id: null, project: 'p1', kind: 'worker', tool: 'claude' }, given: { by: 'person', askedBy: null, worktree: false, machine: null } }
 
 let w: ReturnType<typeof managerWorld>
 let project: { id: string }
@@ -29,7 +29,8 @@ beforeEach(async () => {
     await new Promise(setImmediate)
   }
   w.mgr.late.hooks.set({
-    fire: (point) => (point === 'session.start' ? Promise.resolve<HookAnswer>({ parts: [], refused: null, missed: [], late: [{ miniapp: 'p1/memory', name: 'Memory', answer: promise }] }) : null),
+    fire: (point) => (point === 'session.start' ? Promise.resolve<HookAnswer>({ parts: [], refused: null, missed: [], late: [{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED, answer: promise }] }) : null),
+    askAgain: async () => null,
     isOn: () => on,
   })
   wireHostMail(w.mgr, w.store)
@@ -39,12 +40,13 @@ const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: pro
 const send = (id: string) => w.rpc('agents.send', { sessionId: id, text: 'hello' })
 const mails = (id: string) => mailReader(w.store).to(addressOf(id)).map((m) => m.message.body)
 const waiting = () => w.store.settings.settingKeys('miniapp_late_text:')
-const restarted = async () => {
+const restarted = async (askAgain: MiniappHookPort['askAgain'] = async () => UNREACHED) => {
   await w.mgr.tenure.disposeAll()
   const next = testHost(w.store, new Map([['claude', w.adapter]]), () => {})
-  next.late.hooks.set({ fire: () => null, isOn: () => on })
+  next.late.hooks.set({ fire: () => null, askAgain, isOn: () => on })
   wireHostMail(next, w.store)
-  next.apps.lateTexts.goOnAfterRestart(unreachedText)
+  next.apps.lateTexts.goOnAfterRestart()
+  await new Promise(setImmediate)
   return next
 }
 
@@ -70,7 +72,7 @@ describe('a mini app that is late at a start', () => {
   it('is told of after the first message a start came with', async () => {
     const { id } = await start({ initialPrompt: 'go' })
     await come(LATE)
-    expect(mails(id)).toHaveLength(1)
+    expect(mails(id)).toHaveLength(2)
   })
 
   it('is not told of when it had nothing to add', async () => {
@@ -108,28 +110,56 @@ describe('a mini app that is late at a start', () => {
     const { id } = await start()
     await send(id)
     await come(LATE)
-    await w.mgr.tenure.disposeAll()
-    w.mgr.processes.running.clear()
+    w.adapter.last!.finishTurn()
+    await w.mgr.processes.sleepSession(id)
     await send(id)
     expect(w.adapter.lastOpts!.systemPromptAppend ?? '').not.toContain('note')
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], (name) => `${name} is off`)
     expect(w.adapter.last!.nudges).toEqual(['[Centralu] Notice: Memory is off'])
   })
 
-  it('is asked no more after a host restart: the session is told once that it could not be reached', async () => {
+  it.each([[LATE], [UNREACHED]])('is asked again once after a host restart, and the session is told of what becomes of it: %j', async (said) => {
     const { id } = await start()
     await send(id)
-    await restarted()
-    expect([mails(id), waiting()]).toEqual([[`[Centralu] Notice: ${UNREACHED.text}`], []])
-    await come(LATE)
-    await restarted()
+    const askAgain = vi.fn(async () => said)
+    await restarted(askAgain)
+    expect([mails(id), waiting()]).toEqual([[`[Centralu] Notice: ${said.text}`], []])
+    await restarted(askAgain)
     expect(mails(id)).toHaveLength(1)
+    expect(askAgain.mock.calls).toEqual([[{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED }]])
+  })
+
+  it('of a build that did not keep what it was asked with is still told of', async () => {
+    const { id } = await start()
+    await send(id)
+    const key = `miniapp_late_text:${id}`
+    w.store.settings.setAppSetting(key, JSON.stringify({ project: project.id, hadInput: true, miniapps: [{ miniapp: 'p1/memory', name: 'Memory' }, { miniapp: 'p1/other', name: 'Other', said: LATE }] }))
+    await restarted(async (late) => (late.asked ? null : UNREACHED))
+    expect(mails(id).sort()).toEqual([`[Centralu] Notice: ${LATE.text}`, `[Centralu] Notice: ${UNREACHED.text}`].sort())
+  })
+
+  it('is asked again at every restart until it is known what becomes of it', async () => {
+    const { id } = await start()
+    await send(id)
+    await restarted(() => new Promise(() => {}))
+    expect([mails(id), waiting().length]).toEqual([[], 1])
+    await restarted()
+    expect(mails(id)).toEqual([`[Centralu] Notice: ${UNREACHED.text}`])
+  })
+
+  it('is not asked again for a session that is not there', async () => {
+    const askAgain = vi.fn(async () => LATE)
+    w.mgr.apps.lateTexts.wait('never-started', [{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED, answer: new Promise(() => {}) }], { project: project.id, hadInput: false })
+    await restarted(askAgain)
+    expect([askAgain.mock.calls, waiting()]).toEqual([[], []])
   })
 
   it.each([['had come', LATE], ['had not come', null]])('waits for the first message also after a host restart, when its text %s', async (_what, came) => {
     const { id } = await start()
     if (came) await come(came)
-    const next = await restarted()
+    const askAgain = vi.fn(async () => UNREACHED)
+    const next = await restarted(askAgain)
+    expect(askAgain).toHaveBeenCalledTimes(came ? 0 : 1)
     expect([mails(id), waiting()]).toEqual([[], [`miniapp_late_text:${id}`]])
     next.apps.lateTexts.hadInput(id)
     expect(mails(id)).toEqual([`[Centralu] Notice: ${(came ?? UNREACHED).text}`])
@@ -161,7 +191,7 @@ describe('a mini app that is late at a start', () => {
 
   it('is told of to a session on a linked computer for as long as this one knows it', async () => {
     const known = vi.spyOn(w.mgr.mail.view, 'onLinkedMachine').mockImplementation((id) => (id === 'm1.here' ? { name: 'here' } : undefined))
-    const late = [{ miniapp: 'p1/memory', name: 'Memory', answer: Promise.resolve(LATE) }]
+    const late = [{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED, answer: Promise.resolve(LATE) }]
     for (const id of ['m1.here', 'm1.gone']) w.mgr.apps.lateTexts.wait(id, late, { project: project.id, hadInput: true })
     await come(null)
     expect(known).toHaveBeenCalled()

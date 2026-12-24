@@ -18,8 +18,7 @@ async function world() {
   const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
   const asleep = async () => {
     const { id } = await start()
-    await w.mgr.tenure.disposeAll()
-    w.mgr.processes.running.clear()
+    await w.mgr.processes.sleepSession(id)
     w.events.length = 0
     return id
   }
@@ -367,6 +366,21 @@ describe('a session comes up only while its project is trusted', () => {
     expect(await w.mgr.processes.restartSession(id)).toMatchObject({ resumed: false, reason: NOT_TRUSTED })
     expect(w.events.filter((e) => e.type === 'notice' && e.sessionId === id)).toMatchObject([{ text: STOPPED }])
     close()
+  })
+
+  it('one restarted says once what became of it when trust is given back while its old process closes (#3000)', async () => {
+    const w = await world()
+    const { id } = await w.start()
+    let close = () => {}
+    w.adapter.last!.dispose = () => new Promise<void>((r) => (close = r))
+    w.events.length = 0
+    w.trust(false)
+    await vi.waitFor(() => expect(w.mgr.processes.processesClosing.has(id)).toBe(true))
+    w.trust(true)
+    expect(said(w)).toEqual([])
+    close()
+    await vi.waitFor(() => expect(said(w)).toEqual([expect.stringMatching(/^Restarted the agent to apply this project's new trust/)]))
+    expect(w.live(id)).toEqual([true, true])
   })
 
   it('one that did not wake owes nothing for a trust that changed meanwhile', async () => {

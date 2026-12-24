@@ -26,6 +26,7 @@ const select = (id: string, category: string, currentValue: string, values: stri
 describe('a setting changed on a running session of an ACP tool', () => {
   let store: Store
   let host: TestHost
+  let nextHost: () => void
   let events: NormalizedEvent[]
   let peers: FakeAcpPeer[]
   let launched: PermissionPreset[]
@@ -87,7 +88,9 @@ describe('a setting changed on a running session of an ACP tool', () => {
         return peer
       },
     )
-    host = testHost(store, new Map<ToolName, AgentAdapter>([['opencode', adapter(Acp)], ['grok', adapter(OtherAcp)]]), (e) => events.push(e))
+    const adapters = new Map<ToolName, AgentAdapter>([['opencode', adapter(Acp)], ['grok', adapter(OtherAcp)]])
+    nextHost = () => void (host = testHost(store, adapters, (e) => events.push(e)))
+    nextHost()
     projectId = (await trustedProject(host, cwd)).id
     id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', model: 'old' })).id
   })
@@ -204,6 +207,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     standard = STANDARD
     await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })
     await host.tenure.disposeAll()
+    nextHost()
     await host.processes.resumeSession(id)
     expect(modelsSet(peers.at(-1)!)).toEqual([])
     expect(now('c2')).toEqual({ model: 'new', effort: 'high' })
@@ -217,6 +221,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     await change({ model: 'new', effort: 'high' })
     await eventually(() => now().effort === 'high')
     await host.tenure.disposeAll()
+    nextHost()
     await change({ model: null, effort: null })
     await host.processes.resumeSession(id)
     expect(now()).toEqual(STANDARD)
@@ -284,6 +289,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
 
   it('a session whose launch settings were never recorded starts once, and is not restarted for that', async () => {
     await host.tenure.disposeAll()
+    nextHost()
     store.settings.deleteAppSetting(host.launches.launchSettingsKey(id))
     await host.launches.refreshToolDefinitions()
     expect(launched).toEqual(['auto'])

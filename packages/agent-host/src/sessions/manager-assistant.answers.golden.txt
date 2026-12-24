@@ -99,8 +99,6 @@ Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions y
 
 ## an ordinary session's tools (#320) > stops and archives only the sessions it started, and has no Centralu commands
 
-## an ordinary session's tools (#320) > is still an ordinary worker to provenance: words it sources reach the Assistant as a notice, not as text
-
 ## an ordinary session's tools (#320) > cannot be turned off: an "off" stored before or sent by an older window changes nothing
 
 ## the Assistant > peek does not create — it is born on the first question, with the tool chosen on the intro screen (#63)
@@ -422,10 +420,6 @@ Next: centralu(action="set_project_trust", args={project: "…"}); its arguments
 ## after the control app was removed (#372) > its stored rows are left in place across a restart, for an older build that may still read them
 
 ## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > wakes with the session role, and no Centralu commands
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn
 
 ## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a message whose words reach the agent framed (a script’s) hands it none of its attachments
 
