@@ -130,7 +130,7 @@ describe('the rules for public text', () => {
     expect(counts('At 0c9043aff: 712 files passed (2 skipped), 10137 tests passed (148 skipped); related: 31 files (633 tests) passed')).toEqual([['0c9043aff']])
     expect(counts('At the head: 26 files, 300 tests passed.')).toEqual([[]])
     expect(counts('At 7b7eb91b5:\n\n10 files, 362 tests passed.')).toEqual([[]])
-    expect(counts('`pnpm pre-pr` passed at 7b7eb91b5c: lint on the changed files, tsc at 1 head(s), 3 files, 9 tests passed.')).toEqual([])
+    expect(counts('`pnpm pre-pr` passed at 7b7eb91b5c: lint on the changed files and their importers, tsc at 1 head(s), 3 files, 9 tests passed.')).toEqual([])
     expect(counts('At 7b7eb91b5: e2e 46 passed, 80 passed, 1 skipped\ncargo test result: ok. 153 passed\npre-pr revert: 6 tests of 3 changed files failing\nIt touches 2,704 files; guard/comments (60 passed).')).toEqual([])
     expect(vitestCounts('## Why\n\nAt 7b7eb91b5: 10 files, 362 tests passed.')).toEqual([])
   })

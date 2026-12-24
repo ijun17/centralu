@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
 import { realRunners } from '../scripts/pre-pr.mjs'
-import { depErrorsOf, failuresOf, filesRunMs, noReport, orphansOf, passingNewTests, vitestTests } from '../scripts/pre-pr-reports.mjs'
+import { depErrorsOf, failuresOf, filesRunMs, importersOf, noReport, orphansOf, passingNewTests, vitestTests } from '../scripts/pre-pr-reports.mjs'
 import { canonical, ENV, unlinkLinks } from '../scripts/pre-pr-worktrees.mjs'
 import { recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 
@@ -24,6 +24,20 @@ describe("what pre-pr reads in its tools' answers", () => {
   it('reads orphans at any severity, and nothing else', () => {
     expect(orphansOf({ summary: { violations: [{ rule: { name: 'no-orphans' }, from: 'b.ts' }, { rule: { name: 'no-orphans' }, from: 'a.ts' }, { rule: { name: 'x' }, from: 'c.ts' }] } })).toEqual(['a.ts', 'b.ts'])
     expect(orphansOf({})).toEqual([])
+  })
+
+  it('reads every file that imports a changed one, directly or through others, once each, without the changed ones', () => {
+    const modules = [
+      { source: 'a.ts', dependents: ['z.ts', 'b.ts', 'c.ts'] },
+      { source: 'b.ts', dependents: ['c.ts', 'a.ts'] },
+      { source: 'c.ts', dependents: ['far.ts'] },
+      { source: 'far.ts', dependents: ['c.ts', 'farther.ts'] },
+      { source: 'far.ts', dependents: ['last.ts'] },
+      { source: 'none.ts' },
+      { source: 'other.ts', dependents: ['other-importer.ts'] },
+    ]
+    expect(importersOf(modules, ['a.ts', 'b.ts', 'none.ts', 'scripts/not-cruised.mjs'])).toEqual(['c.ts', 'far.ts', 'farther.ts', 'last.ts', 'z.ts'])
+    expect(importersOf([], ['a.ts'])).toEqual([])
   })
 
   it('names a test by its describe blocks and reports only a new one that passes', () => {

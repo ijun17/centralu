@@ -5,7 +5,7 @@ import { join, posix, resolve } from 'node:path'
 import { endedByInterrupt, interruptsSoFar, runTool } from './interrupts.mjs'
 import { isMain } from './is-main.mjs'
 import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs, runGuards } from './pre-pr-open-prs.mjs'
-import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
+import { depErrorsOf, failureLabel, failuresOf, filesRunMs, importersOf, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
 import { qualityRunner, qualityStep } from './pre-pr-quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
@@ -143,14 +143,23 @@ function commitsStep(c) {
   }
 }
 
+function everyImport(c) {
+  const modules = c.cruise().modules ?? []
+  const cruised = new Set(modules.map((m) => m.source))
+  const others = git(c.top(), ['ls-files']).split('\n').filter((path) => isLintable(path) && !cruised.has(path))
+  return [...modules, ...others.flatMap((path) => importedPaths(path, textIn(c.top(), path)).map((source) => ({ source, dependents: [path] })))]
+}
+
 function lintStep(c) {
   const files = c.changed.filter((x) => x.status !== 'D' && isLintable(x.path)).map((x) => x.path)
   if (!files.length || c.outOfTime('lint', 'pnpm lint')) return
-  const some = files.join(' ').length > 20000 ? [] : files
-  c.log(`pnpm lint on ${some.length || 'all'} file(s)`)
+  const importers = importersOf(everyImport(c), files).filter(isLintable)
+  const read = [...files, ...importers]
+  const some = read.join(' ').length > 20000 ? [] : read
+  c.log(`pnpm lint on ${some.length || 'all'} file(s): ${files.length} changed, ${importers.length} importing one, directly or through others`)
   const r = c.runners.lint(c.top(), some, { timeoutMs: c.left() })
   if (r.timedOut) c.notRun('lint', 'pnpm lint', 'out of time (stopped at the limit)')
-  else if (!r.ok) c.findings.push({ check: 'lint', message: `pnpm lint fails on the changed files:\n${tail(r.out, 40)}` })
+  else if (!r.ok) c.findings.push({ check: 'lint', message: `pnpm lint fails on the changed files or the ones that import them, directly or through others:\n${tail(r.out, 40)}` })
 }
 
 function tscStep(c) {
@@ -233,8 +242,8 @@ function storeStepStep(c) {
 }
 
 function importedPaths(from, text) {
-  return [...String(text).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].flatMap((m) => {
-    const path = posix.join(posix.dirname(from), m[1])
+  return [...String(text).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]((?:\.{1,2}|@cc)\/[^'"]+)['"]/g)].flatMap((m) => {
+    const path = m[1].startsWith('.') ? posix.join(posix.dirname(from), m[1]) : m[1].replace(/^@cc\/([^/]+)/, 'packages/$1/src')
     const stem = path.replace(/\.[cm]?[jt]sx?$/, '')
     return [path, ...['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '/index.ts', '/index.js'].map((x) => stem + x)]
   })
@@ -462,7 +471,7 @@ function runSteps(c) {
 
 const PASSED = {
   ...(boardRules.unread ? {} : { commits: () => `the commit messages against ${CONVENTIONS_FILE}` }),
-  lint: () => 'lint on the changed files',
+  lint: () => 'lint on the changed files and their importers',
   tsc: (heads) => `tsc at ${heads} head(s)`,
   orphans: () => 'no orphans',
   deps: () => 'no dependency errors',

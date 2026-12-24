@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { isTestFile, isVitestFile, nodeBin, parseArgs, prePr, removedSentences, stackHeads } from '../scripts/pre-pr.mjs'
+import { isTestFile, isVitestFile, nodeBin, parseArgs, prePr, realRunners, removedSentences, stackHeads } from '../scripts/pre-pr.mjs'
 import { GUARD_REFS, removeRun, runDir, sweepStale } from '../scripts/pre-pr-worktrees.mjs'
 import { interruptsSoFar, runTool } from '../scripts/interrupts.mjs'
 import { fakeRunners, git, GIT_ENV, gitIn, type Pass, recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
@@ -205,7 +205,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(logged.filter((m) => /^lint: \d+ s$/.test(m))).toHaveLength(1)
     const ok = run({ log: (m: string) => logged.push(m), exempt: { revert: 'x' } })
     expect(ok.ok).toBe(true)
-    expect(ok.passed).toEqual(['the commit messages against docs/commit-conventions.md', 'lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
+    expect(ok.passed).toEqual(['the commit messages against docs/commit-conventions.md', 'lint on the changed files and their importers', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
     expect(logged.filter((m) => /^[\w-]+: \d+ s$/.test(m)).map((m) => m.split(':')[0])).toEqual(['commits', 'lint', 'commits', 'lint', 'tsc', 'dependency-cruiser', 'repo-guards', 'store-step', 'readers', 'quality', 'guards'])
   })
 
@@ -655,11 +655,48 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(ok.calls.lint).toEqual([['src/a.mjs', 'src/b.mjs', 'src/b.test.mjs']])
     const r = run({}, undefined, { lintFails: true })
     expect(r.findings.filter((f: { check: string }) => f.check === 'lint').map((f: { message: string }) => f.message)).toEqual([
-      'pnpm lint fails on the changed files:\nsrc/b.mjs\n  1:1  error  Unsafe type assertion  @typescript-eslint/no-unsafe-type-assertion',
+      'pnpm lint fails on the changed files or the ones that import them, directly or through others:\nsrc/b.mjs\n  1:1  error  Unsafe type assertion  @typescript-eslint/no-unsafe-type-assertion',
     ])
     const t = run({ exempt: { lint: 'lints in the next PR' } }, undefined, { lintFails: true })
     expect(t.calls.lint).toEqual([])
     expect(t.findings.some((f: { check: string }) => f.check === 'lint')).toBe(false)
+  })
+
+  it('refuses a changed method that an unchanged file, which knows it only through a port and an index, may no longer use as it does (#2917)', () => {
+    git(repo, 'checkout', '-q', '-b', 'sync', 'main')
+    write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, module: 'nodenext', target: 'es2022', types: [] }, include: ['packages', 'apps'] }))
+    write('eslint.config.mjs', "import { parser, plugin } from 'typescript-eslint'\nexport default [{ files: ['**/*.ts'], languageOptions: { parser, parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } }, plugins: { '@typescript-eslint': plugin }, rules: { '@typescript-eslint/no-misused-promises': 'error' } }]\n")
+    write('tooling/dependency-cruiser.cjs', "module.exports = { options: { tsPreCompilationDeps: true, exclude: { path: '[.]test[.]ts$' } } }\n")
+    write('package.json', '{ "type": "module" }\n')
+    write('apps/main.ts', "import { wire } from '../packages/host/src/wire.js'\nwire({ migrate() {} }, (done) => done())\n")
+    write('packages/host/src/assistant/proposals.ts', 'export class Proposals {\n  migrate = (): void => {}\n}\n')
+    write('packages/host/src/assistant/port.ts', "import type { Proposals } from './proposals.js'\nexport type AssistantPort = Pick<Proposals, 'migrate'>\n")
+    write('packages/host/src/assistant/index.ts', "export type { AssistantPort } from './port.js'\n")
+    write('packages/host/src/wire.ts', "import type { AssistantPort } from './assistant/index.js'\nexport function wire(assistant: AssistantPort, onReady: (done: () => void) => void): void {\n  onReady(assistant.migrate)\n}\n")
+    write('packages/host/src/index.ts', "export { wire } from './wire.js'\n")
+    for (const [test, from] of [['packages/host/src/wire.test.ts', './wire.js'], ['packages/ui/src/app.test.ts', '@cc/host']]) write(test!, `import { wire } from '${from}'\nwire({ migrate() {} }, (done) => done())\n`)
+    write('packages/host/src/apart.ts', 'export const apart = 1\n')
+    commit('a method another file hands to a void slot')
+    git(repo, 'checkout', '-q', '-b', 'async')
+    write('packages/host/src/assistant/proposals.ts', 'export class Proposals {\n  migrate = async (): Promise<void> => {}\n}\n')
+    commit('the method is async')
+    const linted: string[][] = []
+    const prepare = (dir: string) => symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'junction')
+    const lint = (dir: string, files: string[]) => {
+      linted.push(files)
+      return nodeBin(dir, 'eslint/bin/eslint.js', files)
+    }
+    const runners = { ...fakeRunners().runners, prepare, lint, depcruise: realRunners.depcruise }
+    const r = prePr({ cwd: repo, head: 'async', base: 'sync', main: 'main', fetch: false, runners, only: ['lint'] })
+    expect(linted).toEqual([['packages/host/src/assistant/proposals.ts', 'apps/main.ts', 'packages/host/src/assistant/index.ts', 'packages/host/src/assistant/port.ts', 'packages/host/src/index.ts', 'packages/host/src/wire.test.ts', 'packages/host/src/wire.ts', 'packages/ui/src/app.test.ts']])
+    expect(r.findings).toEqual([{ check: 'lint', message: expect.stringMatching(/wire\.ts\n\s+3:11\s+error\s+Promise returned in function argument where a void return was expected\s+@typescript-eslint\/no-misused-promises/) }])
+  }, 60_000 * SLOW)
+
+  it('lints everything when the changed files and their importers are more than one command holds', () => {
+    const fake = fakeRunners()
+    const importing = (n: number) => () => ({ modules: [{ source: 'src/b.mjs', dependents: Array.from({ length: n }, (_, i) => `packages/host/src/importer-${i}.ts`) }], summary: { violations: [] } })
+    for (const n of [2, 600]) prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, depcruise: importing(n) }, only: ['lint'] })
+    expect(fake.calls.lint.map((files) => files.slice(-2))).toEqual([['packages/host/src/importer-0.ts', 'packages/host/src/importer-1.ts'], []])
   })
 
   it('warns, without refusing, when the head does not contain main, naming the files a merge would conflict on', () => {
