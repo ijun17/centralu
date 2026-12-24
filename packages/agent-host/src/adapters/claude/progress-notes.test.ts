@@ -48,8 +48,8 @@ describe("Claude's progress notes, each a thinking block right after another in 
   })
 
   it('the pieces of a response that opens with thinking are a thought, right after a response that ended with one', () => {
-    const last = wholes.find((m) => m.type === 'assistant' && m.message.id === thoughts[0]!.id)!
-    const earlier = sdk({ ...last, message: { id: 'earlier', content: [{ type: 'thinking', thinking: 'Before.' }] } })
+    const opening = wholes.find((m) => m.type === 'assistant' && m.message.id === thoughts[0]!.id)!
+    const earlier = sdk({ ...opening, message: { id: 'earlier', content: [{ type: 'thinking', thinking: 'Before.' }] } })
     const events = read([earlier, ...recordedMessages('thinking')])
     expect(words(events, 'reasoning_delta').join('')).toBe(['Before.', ...texts(recordedThinking('thinking').thoughts)].join(''))
   })

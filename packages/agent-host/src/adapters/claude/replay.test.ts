@@ -395,9 +395,9 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
       events.flatMap((e, at) => (e.type === type && e.messageId === id && e.text ? [{ at, text: e.text }] : []))
     for (const { id, text } of notes) {
       const note = said('message_delta', id)
-      expect(note.map((p) => p.text).join('')).toContain(text)
-      expect(said('reasoning_delta', id).map((p) => p.text).join('')).not.toContain(text)
-      expect(events.slice(note.at(-1)!.at).some((e) => e.type === 'tool_call')).toBe(true)
+      const next = events.slice(note.at(-1)!.at + 1).find((e) => e.type === 'tool_call' || e.type === 'message_delta' || (e.type === 'reasoning_delta' && !!e.text))
+      expect(note.map((p) => p.text).join('')).toBe(text)
+      expect(next?.type).toBe('tool_call')
       expect(events.slice(said('reasoning_delta', id)[0]!.at, note[0]!.at).some((e) => e.type === 'tool_call')).toBe(false)
     }
     expect(of(events, 'reasoning_delta').map((e) => e.text ?? '').join('')).toBe(thoughts.map((t) => t.text).join(''))
