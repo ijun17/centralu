@@ -1,6 +1,6 @@
 import type { SessionArchive } from '../sub-modules.js'
 import type { SessionAccess } from '../session-access.js'
-import { branchWasThereKey } from '../session-facts.js'
+import { branchWasThereKey, startingWorktreeKey } from '../session-facts.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { ForkNote, SessionTexts } from '../session-texts.js'
@@ -12,8 +12,8 @@ import {
   errorMessage,
   GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
-import { asObj } from '../../kernel/json-value.js'
-import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
+import { asObj, jsonObject } from '../../kernel/json-value.js'
+import { gitIgnoredEntries, gitStatusFiles, gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
 import {
   gitBranchDelete,
   gitWorktreeAdd,
@@ -76,6 +76,16 @@ function worktreeFolderState(path: string): 'present' | 'gone' | { unreachable: 
   }
 }
 
+type StartingWorktree = { projectId: string; branch: string; base: string; branchWasThere: boolean; removing?: true }
+
+function startingWorktree(text: string | null): StartingWorktree | null {
+  const { projectId, branch, base, branchWasThere, removing } = jsonObject(text)
+  if (typeof projectId !== 'string' || typeof branch !== 'string' || typeof base !== 'string') return null
+  return { projectId, branch, base, branchWasThere: branchWasThere !== false, ...(removing === true ? { removing } : {}) }
+}
+
+const ownBranch = (sessionId: string) => `${APP_SLUG}/${sessionId.slice(0, 8)}`
+
 function childFolders(dir: string): string[] {
   try {
     return realOs().files.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
@@ -118,7 +128,7 @@ export class WorktreeSessions {
     if (requested && !(await gitValidBranchName(requested))) {
       throw rpcError(`Not a valid branch name: ${requested}`)
     }
-    const branch = requested || `${APP_SLUG}/${id.slice(0, 8)}`
+    const branch = requested || ownBranch(id)
     const asked = params.worktreeBase?.trim()
     const askedSha = asked ? await gitRevParse(params.cwd, asked) : null
     if (asked && !askedSha) {
@@ -135,6 +145,8 @@ export class WorktreeSessions {
       const forkBase: ForkBase = { ...where, note: this.host.sessionTexts.forkNote(fact) }
       if (!asked && forkBase.ref === 'HEAD') console.error(`[worktree] forking from HEAD: ${forkBase.note}`)
       const from = taken && !taken.existing ? taken.ref : forkBase.sha ?? undefined
+      const starting: StartingWorktree = { projectId: params.projectId, branch, base: forkBase.sha ?? '', branchWasThere: taken?.existing === true }
+      this.host.store.settings.setAppSetting(startingWorktreeKey(id), JSON.stringify(starting))
       worktree = await gitWorktreeAdd(repo, path, branch, from, taken?.existing)
       if (forkBase.sha) worktree = { ...worktree, base: forkBase.sha }
       if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
@@ -220,7 +232,7 @@ export class WorktreeSessions {
       .map((projectId) => ({ projectId, folders: childFolders(join(root, projectId)).filter(isUuid).map((name) => join(root, projectId, name)) }))
     return (async () => {
       for (const { projectId, folders } of projects) {
-        const orphans = folders.filter((path) => !this.ownedFolder(path))
+        const orphans = folders.filter((path) => !this.ownedFolder(path) && this.host.store.settings.appSetting(startingWorktreeKey(basename(path))) === null)
         if (!orphans.length) continue
         let repo: string
         try {
@@ -240,6 +252,45 @@ export class WorktreeSessions {
     })()
   }
 
+  unstarted(): string[] {
+    return this.host.store.settings.settingKeys(startingWorktreeKey('')).map((key) => key.slice(startingWorktreeKey('').length))
+  }
+
+  async removeUnstarted(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      await this.removeOneUnstarted(id).catch((e: unknown) => console.error(`[worktree] kept the worktree of ${id}, whose session never started: ${errorMessage(e).trim()}`))
+    }
+  }
+
+  private async removeOneUnstarted(id: string): Promise<void> {
+    const { settings, projects } = this.host.store
+    const start = startingWorktree(settings.appSetting(startingWorktreeKey(id)))
+    const path = start && this.worktreePathFor(start.projectId, id)
+    if (!start || !path || this.ownedFolder(path)) return settings.deleteAppSetting(startingWorktreeKey(id))
+    const { projectId, branch, base } = start
+    const cwd = this.modules().projects.registry.cwdOf(projectId)
+    const folder = worktreeFolderState(path)
+    if (typeof folder === 'object') throw new Error(`${path} cannot be read (${folder.unreachable})`)
+    const entry = (await gitWorktreeList(cwd)).find((w) => canonicalKey(w.path) === canonicalKey(path))
+    if (!start.removing && folder === 'gone' && !entry && branch !== ownBranch(id)) return settings.deleteAppSetting(startingWorktreeKey(id))
+    const tip = await gitRevParse(cwd, `refs/heads/${branch}`)
+    let ignored: string[] = []
+    const partWay = start.removing === true
+    if (folder === 'present' && !(partWay && !realOs().files.existsSync(join(path, '.git')))) {
+      if (entry?.branch !== branch) throw new Error(`${path} is not on ${branch}`)
+      if (tip !== base || (await gitRevParse(path, 'HEAD')) !== base) throw new Error(`${path} may hold commits of its own on ${branch}`)
+      const { git } = this.modules().projects.files.workspace(projectId, path)
+      const uncommitted = partWay
+        ? (await gitStatusFiles(git)).some((f) => f.status !== 'D') && 'holds files that changed after its removal began'
+        : uncommittedWork(await gitWorktreeDirty(git))
+      if (uncommitted) throw new Error(`${path} ${uncommitted}`)
+      const copied = projects.worktreeSetup(projectId)?.copyFiles ?? []
+      ignored = (await gitIgnoredEntries(git)).map((e) => e.path.replace(/\/$/, '')).filter((f) => !copied.includes(f) && basename(f) !== 'node_modules')
+    }
+    const left = await this.discardNewWorktree(cwd, { path, branch }, projectId, start.branchWasThere || tip !== base)
+    if (!left.length) console.error(`[worktree] removed ${path}: its session never started, and it held no work${ignored.length ? ` (ignored files that went with it: ${ignored.join(', ')})` : ''}`)
+  }
+
   private ownedFolder(path: string): boolean {
     const id = basename(path)
     if (this.host.meta.has(id) || this.host.store.trash.isTrashed(id)) return true
@@ -254,11 +305,16 @@ export class WorktreeSessions {
   }
 
   async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+    const { settings } = this.host.store
+    const starting = startingWorktreeKey(basename(worktree.path))
+    const start = startingWorktree(settings.appSetting(starting))
+    if (start) settings.setAppSetting(starting, JSON.stringify({ ...start, removing: true }))
     const left: LeftBehind[] = []
     await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
-    if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
+    if (keepBranch) settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
     else await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
     if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
+    else settings.deleteAppSetting(starting)
     return left
   }
 

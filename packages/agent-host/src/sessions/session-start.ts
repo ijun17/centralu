@@ -22,7 +22,7 @@ import type { SessionHandoff } from './handoff/port.js'
 import type { LaunchRecords } from './launch-records.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
-import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat } from './session-facts.js'
+import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat, startingWorktreeKey } from './session-facts.js'
 import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
@@ -241,6 +241,7 @@ export class SessionStarts {
     }
 
     this.host.starting.delete(id)
+    this.host.store.settings.deleteAppSetting(startingWorktreeKey(id))
     this.host.emit({ type: 'session_created', sessionId: id, session: info })
     if (params.projectId && params.personsPick) {
       const owner = this.modules().projects.registry.projectRow(params.projectId)
