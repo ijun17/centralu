@@ -189,11 +189,22 @@ export function popoverDismissTests(): void {
         const asked = window.matchMedia.bind(window)
         window.matchMedia = (query) => asked(query === '(pointer: coarse)' ? 'all' : query)
       })
-      await page.getByTestId('search-button').click()
-      await expect(page.getByTestId('palette-input')).toBeFocused()
-      await page.mouse.click(690, 300)
-      await expect(page.getByTestId('command-palette')).toBeHidden()
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+      const searchClosesOnNothing = async () => {
+        await page.getByTestId('search-button').click()
+        await expect(page.getByTestId('palette-input')).toBeFocused()
+        await page.mouse.click(690, 300)
+        await expect(page.getByTestId('command-palette')).toBeHidden()
+        expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+      }
+      await searchClosesOnNothing()
+
+      await page.getByTestId('prompt-input').focus()
+      await page.evaluate(() => {
+        const pressed = document.body.appendChild(document.createElement('button'))
+        pressed.focus()
+        pressed.remove()
+      })
+      await searchClosesOnNothing()
     })
 
     test('the session settings menu closes when the window loses focus, and Escape gives focus back to its button', async ({ page }) => {
