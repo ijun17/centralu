@@ -178,7 +178,8 @@ An icon beside words or inside an `IconButton`: `ReportIcon`, `SidebarIcon`, `Gr
 | `size` | 15, 20 |  |  |
 
 Do:
-- The size every icon of the top bar shares (design-system.md §5)
+- The size the icons of the top bar share (design-system.md §5)
+- The gear alone is larger: its outer edge matches the usage rings beside it (design-system.md §5)
 
 Don’t:
 - A font glyph standing in for an icon (design-system.md §5)

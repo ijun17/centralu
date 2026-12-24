@@ -1,5 +1,5 @@
 import { entry } from '../../../../apps/web/src/design/entry.js'
-import { GridIcon, KeyIcon, ReportIcon, SidebarIcon, TOP_BAR_ICON } from './icons.js'
+import { GearIcon, GridIcon, KeyIcon, ReportIcon, SidebarIcon, TOP_BAR_GEAR, TOP_BAR_ICON } from './icons.js'
 
 const DRAWN = { ReportIcon, SidebarIcon, GridIcon, KeyIcon }
 
@@ -14,6 +14,9 @@ export default entry({
     return <Icon size={column} />
   },
   rules: ['design-system.md §5'],
-  do: [{ draw: () => <SidebarIcon size={TOP_BAR_ICON} />, why: 'The size every icon of the top bar shares (design-system.md §5)' }],
+  do: [
+    { draw: () => <SidebarIcon size={TOP_BAR_ICON} />, why: 'The size the icons of the top bar share (design-system.md §5)' },
+    { draw: () => <GearIcon size={TOP_BAR_GEAR} />, why: 'The gear alone is larger: its outer edge matches the usage rings beside it (design-system.md §5)' },
+  ],
   dont: [{ draw: () => <span className="text-2xs">▤</span>, why: 'A font glyph standing in for an icon (design-system.md §5)' }],
 })
