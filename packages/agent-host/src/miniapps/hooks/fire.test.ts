@@ -15,7 +15,7 @@ const ok = (structuredContent: unknown): Said => ({ status: 'ok', result: { stru
 function world(answers: Record<string, () => Said | Promise<Said>>, usedIn: (id: string) => boolean = () => true) {
   const asked: Asked[] = []
   const hooks = Object.keys(answers).map((id) => ({ miniapp: { projectId: 'p1', appId: id, root: true }, name: id[0]!.toUpperCase() + id.slice(1), tool: 'on_hook' }))
-  const asking = fireWith({
+  const fire = fireWith({
     miniapps: {
       hooksAt: () => hooks,
       call: (async (miniapp: MiniappIdent, tool: string, args: Record<string, unknown>, caller: unknown, opts?: { signal?: AbortSignal }) => {
@@ -25,7 +25,7 @@ function world(answers: Record<string, () => Said | Promise<Said>>, usedIn: (id:
     },
     usedIn: { isOnFor: (miniapp) => usedIn(miniapp.appId) },
   })
-  return { ...asking, asked }
+  return { fire, asked }
 }
 
 beforeEach(() => {
@@ -129,25 +129,6 @@ describe('asking the mini apps at a hook point', () => {
     if (comes) give(comes())
     else await vi.advanceTimersByTimeAsync(55_000)
     expect(await lateOf(await answer)).toEqual(said)
-  })
-
-  it('asks again for a late text after a restart with what the start was asked with, and gives up as at the start', async () => {
-    vi.useFakeTimers()
-    const w = world({ memory: () => new Promise(() => {}) })
-    const answer = w.fire('session.start', session, started)
-    await vi.advanceTimersByTimeAsync(3_000)
-    const { answer: _first, ...late } = (await answer)!.late[0]!
-    expect(JSON.parse(JSON.stringify(late))).toEqual(late)
-
-    const next = world({ memory: () => ok({ text: 'x' }) })
-    expect(await next.askAgain(late)).toMatchObject({ text: expect.stringContaining('answered late'), adds: true })
-    expect(next.asked.map(({ args, caller }) => ({ args, caller }))).toEqual(w.asked.map(({ args, caller }) => ({ args, caller })))
-    const again = w.askAgain(late)
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(await again).toEqual(UNREACHED)
-    const off = world({ memory: () => ok({ text: 'x' }) }, () => false)
-    expect(await off.askAgain({ miniapp: late.miniapp, name: late.name })).toEqual(UNREACHED)
-    expect([await off.askAgain(late), off.asked]).toEqual([null, []])
   })
 
   it('waits for nobody who answered in time, and for no late answer at a turn', async () => {

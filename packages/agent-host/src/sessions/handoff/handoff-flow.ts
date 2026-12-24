@@ -140,8 +140,9 @@ export class HandoffFlow {
       cwd: this.modules().projects.registry.cwdOf(projectId),
       ...heirSettings(target, tool, await this.remembered(projectId, tool)),
       initialPrompt: handoffOpening(target.name, note.text, note.path, instructions ? { from: this.host.sessionTexts.assistantFrom(callerName), text: instructions } : undefined),
+      initialFrom: { sessionId: callerId, name: callerName },
       handoff: { from: target.name, note: note.text, fromSessionId: target.id },
-      handedOffBy: { sessionId: callerId, told: (successorId) => ({ by: callerName, tool, successorId }) },
+      handedOffBy: (successorId) => ({ by: callerName, tool, successorId }),
     })
     this.own().sessionSettings.rename(info.id, target.name)
     console.error(`[agent-host] assistant ${callerId.slice(0, 8)} handed off ${target.id.slice(0, 8)} -> ${info.id.slice(0, 8)} (${tool})`)

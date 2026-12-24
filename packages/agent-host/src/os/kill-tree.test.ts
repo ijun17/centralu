@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS } from './stop-bounds.js'
-import { CLOCK_TICK_MS, taskkillTree, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
+import { CLOCK_TICK_MS, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -698,49 +698,6 @@ describe('leftovers of an ended process on Windows', () => {
       expect(run).not.toHaveBeenCalled()
       expect(logged.mock.calls.map((x) => String(x[0]))).toEqual([expect.stringMatching(/process 200, left running by 100, could not be ended/), expect.stringMatching(/process 300, left running by 100, could not be ended/)])
       logged.mockRestore()
-    })
-  })
-
-  describe('a tree only taskkill can list (#3048)', () => {
-    const KOREAN = '오류: PID 14812인 프로세스(PID 16952인 자식 프로세스)를 종료할 수 없습니다.\r\n원인: 이 프로세스는 /F 옵션을 사용하여 강제로 종료해야 합니다.\r\n오류: PID 15876인 프로세스(PID 30300인 자식 프로세스)를 종료할 수 없습니다.\r\n원인: 이 프로세스는 /F 옵션을 사용하여 강제로 종료해야 합니다.\r\n오류: PID 16952인 프로세스(PID 30300인 자식 프로세스)를 종료할 수 없습니다.\r\n원인: 이 프로세스의 자식 프로세스가 하나 이상 실행되고 있습니다.\r\n오류: PID 30300인 프로세스(PID 28516인 자식 프로세스)를 종료할 수 없습니다.\r\n원인: 이 프로세스의 자식 프로세스가 하나 이상 실행되고 있습니다.\r\n'
-    const ENGLISH = [[14812, 16952], [15876, 30300], [16952, 30300], [30300, 28516]].map(([pid, ppid]) => `ERROR: The process with PID ${pid} (child process of PID ${ppid}) could not be terminated.\r\nReason: This process can only be terminated forcefully (with /F option).\r\n`).join('')
-    const stopped = async (listing: { stdout?: string; stderr?: string }, o: { startedHidden?: boolean; ends?: boolean; alive?: boolean } = {}) => {
-      const calls: unknown[] = []
-      const run = (async (_exe: string, args: readonly string[]) => {
-        calls.push(args.join(' '))
-        if (args.includes('/F')) return { stdout: '', stderr: '' }
-        throw Object.assign(new Error('Command failed'), { code: 128, stdout: '', stderr: '', ...listing })
-      }) as unknown as Parameters<typeof leftoverOs>[0]
-      const end = (pids: readonly number[]) => (calls.push(pids), o.ends ?? true)
-      const alive = () => (o.alive ?? true) || calls.length === 0
-      const os = { ...leftoverOs(run, undefined, alive, end), listProcesses: () => Promise.reject(new Error('powershell missing')) }
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-      await stopTreeWindows({ pid: 30300, spawnedAt: 1_000, startedHidden: o.startedHidden ?? true }, () => void calls.push('root'), os)
-      logged.mockRestore()
-      return calls
-    }
-    const listing = '/PID 30300 /T'
-    const forced = '/PID 30300 /T /F'
-    const parentsFirst = [listing, [30300], [15876, 16952, 14812]]
-
-    it.each([['Korean', KOREAN], ['English', ENGLISH]])('reads the tree parents first, without the process that started the root: %s', (_language, listed) => {
-      expect(taskkillTree(listed, 30300)).toEqual([30300, 15876, 16952, 14812])
-    })
-
-    it('ends the root before what it started, so a git never sees its hook end; a tree that may own a window is not listed, which would ask it to close', async () => {
-      expect(await stopped({ stderr: KOREAN })).toEqual(parentsFirst)
-      expect(await stopped({ stderr: KOREAN }, { startedHidden: false })).toEqual([forced])
-    })
-
-    it('still ends what a root started that left by itself during the listing', async () => {
-      expect(await stopped({ stderr: KOREAN }, { ends: false, alive: false })).toEqual(parentsFirst)
-    })
-
-    it('leaves the tree to taskkill /F when none is listed, a window was asked to close, or the root cannot be ended here', async () => {
-      expect(await stopped({})).toEqual([listing, forced])
-      expect(await stopped({ stderr: KOREAN.slice(0, KOREAN.lastIndexOf('30300')) })).toEqual([listing, forced])
-      expect(await stopped({ stdout: 'SUCCESS: Sent termination signal to the process with PID 14812.', stderr: KOREAN })).toEqual([listing, forced])
-      expect(await stopped({ stderr: KOREAN }, { ends: false })).toEqual([...parentsFirst, forced])
     })
   })
 

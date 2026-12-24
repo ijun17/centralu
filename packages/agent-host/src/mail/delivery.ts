@@ -23,7 +23,7 @@ export type MailInput = {
   quiet: boolean
   line: string
   listed?: ListedMail[]
-  stillGoes?: () => boolean
+  joins?: boolean
   id?: string
   by?: TurnBy
   taken?: () => void
@@ -171,8 +171,8 @@ export class MailDelivery {
     if (state.kind !== 'ready') return
     const items = this.mailbox.pending(recipient)
     if (items.length === 0) return
-    const goes = (s: ReceiverState) => s.kind === 'ready' && (s.stoppedAt === undefined || this.records.delivery.hasMessageAfter(recipient, this.now(), s.stoppedAt))
-    if (!goes(state)) return
+    const since = state.stoppedAt
+    if (since !== undefined && !items.some((i) => i.message.kind === 'message' && i.message.createdAt > since)) return
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
     const listed: ListedMail[] = items.map((i) => ({ messageId: i.message.id, relation: relationOf(i.message.sender) }))
@@ -187,7 +187,7 @@ export class MailDelivery {
     try {
       await this.sessions.deliver(
         sessionId,
-        { text, quiet: false, line: mailLine(listed).line, listed, stillGoes: () => goes(this.sessions.receiver(sessionId)), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken },
+        { text, quiet: false, line: mailLine(listed).line, listed, ...(state.joins ? { joins: true } : {}), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken },
         (e) => console.error(`[mail] ${recipient}: the tool failed an input after it was counted as taken (${errorMessage(e)}); not given again`),
       )
     } catch (e) {

@@ -137,15 +137,7 @@ function walkPathSync(root: string, rel: string, mode: WalkMode): WalkResult {
 
 export function pathParts(root: string, rel: string, p: PlatformPath = nativePath): readonly string[] {
   const rootResolved = p.resolve(root)
-  const full = p.resolve(rootResolved, rel || '.')
-  const parts = partsBelow(rootResolved, full, p)
-  if (!windows || parts[0] !== '..' || !p.isAbsolute(rel)) return parts
-  const fromLongName = partsBelow(canonicalPath(rootResolved), full, p)
-  return fromLongName[0] === '..' ? parts : fromLongName
-}
-
-function partsBelow(root: string, full: string, p: PlatformPath): readonly string[] {
-  const path = p.relative(root, full)
+  const path = p.relative(rootResolved, p.resolve(rootResolved, rel || '.'))
   if (p.isAbsolute(path)) throw new UnsafePathError('Path is outside the project')
   const separator = p.sep === '\\' ? /[/\\]+/ : '/'
   return path.split(separator).filter((part) => part.length > 0 && part !== '.')

@@ -11,5 +11,5 @@ export type SessionsModules = {
   readonly preferences: Pick<HostPreferences, 'store' | 'adoptOpenedSettings' | 'flow'>
   readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists' | 'updateNote'>
   readonly apps: Pick<HostMiniapps, 'sessions' | 'MINIAPP_NAMES_PREFIX' | 'MiniappAccess' | 'LINKED_FRESH_MS' | 'SessionMiniappsHub' | 'proposedMcpServerNameError'>
-  readonly mail: Pick<SessionMail, 'view' | 'MailNotAtRest' | 'bodyRefusal' | 'takeInput' | 'mailLine'>
+  readonly mail: Pick<SessionMail, 'view' | 'MailNotAtRest' | 'bodyRefusal' | 'isHubSender' | 'takeInput' | 'mailLine'>
 }

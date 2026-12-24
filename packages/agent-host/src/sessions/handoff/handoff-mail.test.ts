@@ -76,7 +76,6 @@ async function handOff(h: Host, project: string, from: string, deleteOld = true,
   return heir
 }
 
-const OPENING = '[Centralu] Notice: You are taking over. Read the note.'
 const at = addressOf
 const ask = (h: Host, from: string, to: string[], text: string) => h.m.mailbox.send(at(from), { to: at(to[0]!), text, needsReply: true })
 const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.reply(at(from), { mailId: to, kind: 'answer', text }).message
@@ -156,55 +155,13 @@ describe("a handoff moves the original's mail to the session that took over (#15
 
     const heir = await handOff(h, project, parent)
     expect(read.row(note.id, at(heir))).toMatchObject({ deliveredAt: null })
-    expect(h.claude.handles.get(heir)!.sent).toEqual([OPENING])
+    expect(h.claude.handles.get(heir)!.sent).toEqual(['You are taking over. Read the note.'])
     expect(pendingFor(heir, note.id)).toBe(true)
     h.claude.handles.get(heir)!.answer('read the note')
     await eventually(async () => {
       await h.m.delivery.process(at(heir))
       return h.claude.handles.get(heir)!.sent.some((s) => s.includes(note.id))
     }, 10_000)
-  })
-})
-
-describe("a successor's opening (#3023)", () => {
-  const heirOf = (h: Host, parent: string) => h.mgr.table.listSessions().find((s) => s.name !== 'Planner' && s.id !== parent && h.claude.handles.has(s.id))!.id
-  const withMail = async (h: Host) => {
-    const { project, parent } = await parentOf(h)
-    const sender = await session(h, project)
-    h.mgr.sessionSettings.rename(sender, 'Planner')
-    await h.mgr.inputs.send(parent, 'work on it')
-    const notes = ['one', 'two', 'three'].map((text) => h.m.mailbox.send(at(sender), { to: at(parent), text, needsReply: true }).id)
-    return { project, parent, notes }
-  }
-
-  it('comes alone and before all the mail it takes over at once', async () => {
-    const h = host()
-    const { project, parent, notes } = await withMail(h)
-    const heir = await handOff(h, project, parent)
-    const sent = h.claude.handles.get(heir)!.sent
-    await eventually(() => sent.length > 0)
-    expect(sent).toEqual([OPENING])
-    h.claude.handles.get(heir)!.answer('read the note')
-    await eventually(async () => {
-      await h.m.delivery.process(at(heir))
-      return notes.every((id) => sent.slice(1).join().includes(id))
-    }, 10_000)
-  })
-
-  it('is given by the next host when the host dies before the mail of the original moved', async () => {
-    const h = host()
-    const { project, parent, notes } = await withMail(h)
-    vi.spyOn(h.m.delivery, 'process').mockResolvedValue()
-    vi.spyOn(h.mgr.handoffs.handoffChildren, 'moveChildren').mockImplementation(() => {
-      throw new Error('killed here')
-    })
-    await expect(handOff(h, project, parent)).rejects.toThrow('killed here')
-    const heir = heirOf(h, parent)
-    h.m.delivery.stop()
-    const next = host()
-    await eventually(() => next.claude.handles.get(heir)?.sent.length === 1)
-    expect(next.claude.handles.get(heir)!.sent).toEqual([OPENING])
-    expect(notes.map((id) => read.row(id, at(parent)))).not.toContain(undefined)
   })
 })
 
@@ -328,7 +285,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     expect(asks.asks).toContain('It holds a message waiting for it ("X asks A"); it goes to "Successor", which took over from it.')
     expect(asks.asks.some((l) => l.includes('A gives B work'))).toBe(false)
     await h.mgr.archive.trash.trashSession(parent)
-    const notice = events.find((e) => e.type === 'notice' && e.sessionId === heir && e.label === 'handoff')
+    const notice = events.find((e) => e.type === 'notice' && e.sessionId === heir)
     const text = notice && 'text' in notice ? notice.text : ''
     expect(text).toContain('mail message "X asks A" (waiting for an answer)')
     expect(text).not.toContain('A gives B work')

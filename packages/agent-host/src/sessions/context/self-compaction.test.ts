@@ -1871,7 +1871,7 @@ describe('on the sessions module (#1451)', () => {
     const { id, h } = await inCompactTurn()
     let queued = 0
     h.queuedInputs = () => queued
-    await world.mgr.inputs.send(id, 'wait, use the other branch', undefined, { fromPerson: true })
+    await world.mgr.inputs.send(id, 'wait, use the other branch', undefined, undefined, true)
     queued = 1
     h.finishTurn()
     await vi.advanceTimersByTimeAsync(THEN_SETTLE_MS + 500)

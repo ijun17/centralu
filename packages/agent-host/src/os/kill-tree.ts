@@ -3,10 +3,9 @@ import { readFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { powershell, systemTool, traitsFor } from '../os.js'
 import { errnoCode } from './errors.js'
-import { execFailure } from '../dev-services/exec-error.js'
 import { POWERSHELL_ARGS, READ_ONCE, tableReader, type TableReader } from './process-table.js'
 import { descendants } from '../dev-services/proc-table.js'
-import { STOP_LIST_MS, STOPS_SETTLE_MS, TASKKILL_LIST_MS, TASKKILL_MS } from './stop-bounds.js'
+import { STOP_LIST_MS, STOPS_SETTLE_MS, TASKKILL_MS } from './stop-bounds.js'
 
 export const KILL_GRACE_MS = 3000
 
@@ -253,21 +252,10 @@ export function orphansOf(rows: readonly WinProcRow[], root: EndedRoot): WinProc
 export type LeftoverOs = {
   listProcesses: (timeoutMs?: number) => Promise<WinProcRow[]>
   taskkill: (pid: number, alone?: boolean, created?: number) => void | Promise<void>
-  endParentsFirst?: (root: number) => Promise<boolean>
-}
-
-type StopRoot = { pid: number; spawnedAt?: number; startedHidden?: boolean }
-
-export function taskkillTree(listed: string, root: number): number[] {
-  const rows = listed.split(/\r?\n/).flatMap((line) => {
-    const [pid, ppid] = (line.match(/\d+/g) ?? []).slice(-2).map(Number)
-    return pid === undefined || ppid === undefined ? [] : [{ pid, ppid }]
-  })
-  return rows.at(-1)?.pid === root ? [...descendants(rows, [root])] : []
 }
 
 const runFile = promisify(execFile)
-export const leftoverOs = (run: typeof runFile, table: () => TableReader | undefined = () => undefined, alive: (pid: number) => boolean = pidAlive, end = firePids): LeftoverOs => {
+export const leftoverOs = (run: typeof runFile, table: () => TableReader | undefined = () => undefined, alive: (pid: number) => boolean = pidAlive): LeftoverOs => {
   const listProcesses = async (timeoutMs = 60_000): Promise<WinProcRow[]> => {
     const warm = table()
     if (warm) {
@@ -282,14 +270,6 @@ export const leftoverOs = (run: typeof runFile, table: () => TableReader | undef
   }
   return {
     listProcesses,
-    endParentsFirst: async (root) => {
-      const { stdout, stderr = '' } = await run(systemTool(['taskkill.exe']), ['/PID', String(root), '/T'], { timeout: TASKKILL_LIST_MS, windowsHide: true }).catch(execFailure)
-      const [listed, ...below] = stdout ? [] : taskkillTree(stderr, root)
-      if (listed === undefined) return false
-      const rootEnded = end([listed], 'SIGKILL')
-      end(below, 'SIGKILL')
-      return rootEnded || !alive(root)
-    },
     taskkill: async (pid, alone = false, created) => {
       if (!alive(pid)) throw gone(pid)
       if (created !== undefined && !(await listProcesses(TASKKILL_MS)).some((r) => r.pid === pid && r.created === created)) throw gone(pid)
@@ -374,22 +354,21 @@ export async function collectAllOrphansWindows(roots: readonly EndedRoot[], os: 
   return ended
 }
 
-export async function stopTreeWindows(root: StopRoot, endRoot: () => void | Promise<void>, os: LeftoverOs = REAL_LEFTOVER_OS): Promise<number[]> {
+export async function stopTreeWindows(root: { pid: number; spawnedAt?: number }, endRoot: () => void | Promise<void>, os: LeftoverOs = REAL_LEFTOVER_OS): Promise<number[]> {
   return stopTreesWindows([{ ...root, endRoot }], os)
 }
 
-export async function stopTreesWindows(roots: readonly (StopRoot & { endRoot: () => void | Promise<void> })[], os: LeftoverOs = REAL_LEFTOVER_OS): Promise<number[]> {
+export async function stopTreesWindows(roots: readonly { pid: number; spawnedAt?: number; endRoot: () => void | Promise<void> }[], os: LeftoverOs = REAL_LEFTOVER_OS): Promise<number[]> {
   if (roots.length === 0) return []
   let rows: WinProcRow[]
   try {
     rows = await within(os.listProcesses(STOP_LIST_MS), STOP_LIST_MS)
   } catch (e) {
     const pids = roots.map((r) => r.pid).join(', ')
-    console.error(`[agent-host] the process table could not be read (${unread(e)}); process ${pids} and what it started are ended as taskkill /T finds them`)
+    console.error(`[agent-host] the process table could not be read (${unread(e)}); process ${pids} and what it started are ended with taskkill /T, in no order`)
     await Promise.all(
       roots.map(async (root) => {
         try {
-          if (root.startedHidden && (await os.endParentsFirst?.(root.pid))) return
           await os.taskkill(root.pid)
         } catch {
           await root.endRoot()

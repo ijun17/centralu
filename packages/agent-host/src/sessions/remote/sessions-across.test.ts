@@ -68,7 +68,7 @@ describe('a start through the sessions port', () => {
     })
 
     it.each(Object.entries(PLACES))('waits for a late one %s once the session is there, which has its task by then', async (_where, opts) => {
-      const late = [{ miniapp: 'p1/memory', name: 'Memory', asked: { session: { id: null, project: 'p1', kind: 'worker' as const, tool: null }, given: { by: 'agent' as const, askedBy: 's', worktree: false, machine: null } }, answer: Promise.resolve(null) }]
+      const late = [{ miniapp: 'p1/memory', name: 'Memory', answer: Promise.resolve(null) }]
       const { port, wait } = world(1, { hook: async () => ({ parts: [], refused: null, missed: [], late }) })
       const said = await port.start('s', opts)
       expect(wait.mock.calls).toEqual([[said.state === 'started' && said.session.id, late, { project: 'project' in opts ? 'm1.p' : 'p1', hadInput: true }]])

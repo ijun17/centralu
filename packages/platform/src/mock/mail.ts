@@ -6,7 +6,6 @@ import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-export const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
 const FEED_PAGE = 50
 
 export function mockSessionParty(sessionId: string, name: string, state = 'idle'): MailParty {

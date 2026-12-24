@@ -142,12 +142,6 @@ describe('a host leaving (#839)', () => {
     expect(store.sessions.listSessions().map((s) => s.id)).toEqual([live])
   })
 
-  it('a host that has ended starts nothing more, also before its server closes (#3000)', async () => {
-    await mgr.tenure.disposeAll()
-    await expect(session()).rejects.toMatchObject({ data: { reason: 'quitting' } })
-    expect(claude.created).toEqual([])
-  })
-
   it('a turn that ends during a quit does not apply a deferred restart', async () => {
     const id = await session()
     const live = claude.last

@@ -1,7 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { HistoryMessage } from '../adapters/contract.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -13,7 +12,6 @@ const STORED_IN_ANY_ORDER = new Set(['ui_preferences', 'background_tasks'])
 
 async function world() {
   const w = managerWorld()
-  wireHostMail(w.mgr, w.store)
   const project = await trustedProject(w.rpc, root)
   const log: string[] = []
   const { sessions, settings, projects, messages } = w.store
@@ -53,7 +51,7 @@ async function world() {
     w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
   const asleep = async (more: object = {}) => {
     const s = await start(more)
-    await w.mgr.processes.sleepSession(s.id)
+    await w.mgr.tenure.disposeAll()
     log.length = 0
     noted.mockClear()
     return s.id
@@ -74,18 +72,16 @@ describe('what a session that comes up stores and says, in order', () => {
   it('a new one is stored before a window hears of it, and its first message goes last', async () => {
     const w = await world()
     const s = await w.start({ initialPrompt: 'hello' })
-    await vi.waitFor(() => expect(w.log).toContain('notice'))
     expect(w.log).toEqual([
       ...NEW_SESSION,
       'write session externalId=ext-1',
+      'write user text',
+      'write session externalId=ext-1',
+      'user_message',
       'write session externalId=ext-1',
       'state_change working',
       'write session externalId=ext-1',
       'message_delta',
-      'write assistant text',
-      'write system marker',
-      'write session externalId=ext-1',
-      'notice',
     ])
     expect(w.causes()).toEqual(['cold_start'])
     expect(w.store.settings.appSetting(`background_tasks:${s.id}`)).toBe('[]')
@@ -180,8 +176,8 @@ describe('what a session that comes up stores and says, in order', () => {
       'session_live',
       'write session externalId=ext-1',
       'state_change idle resumed',
-      'session_title',
       'write user text',
+      'session_title',
       'write session externalId=ext-1',
       'user_message',
       'write session externalId=ext-1',

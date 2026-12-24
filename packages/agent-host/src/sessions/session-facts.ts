@@ -56,6 +56,4 @@ export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
 
 export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${sessionId}`
 
-export const startingWorktreeKey = (sessionId: string) => `starting_worktree:${sessionId}`
-
 export const branchWasThereKey = (sessionId: string) => `worktree_branch_was_there:${sessionId}`

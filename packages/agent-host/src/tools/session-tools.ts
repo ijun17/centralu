@@ -44,6 +44,10 @@ export class SessionTools implements AgentTools {
     return roleOf(isAssistantKind(m.kind))
   }
 
+  directs(sessionId: string): boolean {
+    return this.roleOf(sessionId) === 'assistant'
+  }
+
   calls(m: ToolsRow): SessionToolCalls {
     const role = this.roleOfRow(m)
     const standing = this.standingOf(m)

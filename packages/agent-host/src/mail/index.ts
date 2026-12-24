@@ -1,5 +1,6 @@
 import { MailNotAtRest } from './delivery.js'
 import { mailLine } from './frame.js'
+import { isHubSender } from './hub-sender.js'
 import { takeInput } from './mail-accept.js'
 import { MailSessionsView } from './mail-sessions.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
@@ -19,6 +20,7 @@ export function wire(deps: MailDeps): SessionMail {
     MailNotAtRest,
     takeInput,
     mailLine,
+    isHubSender,
     bodyRefusal,
     rollbackCrossesMailSwitch,
     mailSwitchRollbackText,

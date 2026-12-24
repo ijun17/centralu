@@ -345,7 +345,7 @@ describe("the Assistant's handoff and reset", () => {
 })
 
 describe('the first screen of a session born from a handoff (#172)', () => {
-  it('the line of the mail that opens it stands alone, and reading back through history leaves it as is', async () => {
+  it('one opening prompt and no handoff line stand, and reading back through history leaves them as is', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho172')
     await useStore.getState().attach(mock)
@@ -362,10 +362,13 @@ describe('the first screen of a session born from a handoff (#172)', () => {
       handoff: { from: 'Old', note: 'note', fromSessionId: 'old-172' },
     })
     const now = () => useStore.getState().chat[info.id] ?? []
-    expect(now().map(line)).toEqual(['1 message from Centralu'])
+    expect(now().map(line)).toEqual(['OPENING'])
+    expect(now().find((i) => i.kind === 'user' && i.pending)).toBeUndefined()
 
     release()
-    expect(await readAll(info.id)).toEqual(['1 message from Centralu'])
+    expect(await readAll(info.id)).toEqual(['OPENING', ...now().slice(1).map(line)])
+    expect(now().filter((i) => i.kind === 'user' && i.text === 'OPENING')).toHaveLength(1)
+    expect(now().filter((i) => i.kind === 'mark')).toHaveLength(0)
   })
 })
 

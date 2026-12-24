@@ -4,6 +4,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import type { MailAcross } from './across.js'
 import type { MailNotAtRest } from './delivery.js'
 import type { mailLine } from './frame.js'
+import type { isHubSender } from './hub-sender.js'
 import type { takeInput } from './mail-accept.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
 import type { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
@@ -99,6 +100,7 @@ export type SessionMail = {
   readonly MailNotAtRest: typeof MailNotAtRest
   readonly takeInput: typeof takeInput
   readonly mailLine: typeof mailLine
+  readonly isHubSender: typeof isHubSender
   readonly bodyRefusal: typeof bodyRefusal
   readonly rollbackCrossesMailSwitch: typeof rollbackCrossesMailSwitch
   readonly mailSwitchRollbackText: typeof mailSwitchRollbackText

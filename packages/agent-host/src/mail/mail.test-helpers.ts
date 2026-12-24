@@ -1,5 +1,6 @@
 import { MailNotAtRest } from './delivery.js'
 import { mailLine } from './frame.js'
+import { isHubSender } from './hub-sender.js'
 import { takeInput } from './mail-accept.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
 import type { SessionMail } from './port.js'
@@ -17,6 +18,6 @@ export { mailInput } from './mail-tool.test-helpers.js'
 export { world } from './messages.test-helpers.js'
 export { oldWake, type OldWakeItem } from './old-wake.test-helpers.js'
 
-export const DELIVERY_STEPS: Pick<SessionMail, 'takeInput' | 'mailLine' | 'MailNotAtRest'> = { takeInput, mailLine, MailNotAtRest }
+export const DELIVERY_STEPS: Pick<SessionMail, 'isHubSender' | 'takeInput' | 'mailLine' | 'MailNotAtRest'> = { isHubSender, takeInput, mailLine, MailNotAtRest }
 
 export const MAIL_SWITCH: Pick<SessionMail, 'rollbackCrossesMailSwitch' | 'mailSwitchRollbackText'> = { rollbackCrossesMailSwitch, mailSwitchRollbackText }

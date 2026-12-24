@@ -69,6 +69,7 @@ export type SessionTexts = {
   originalTold(fact: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string
   heirTold(fact: { original: { name: string; id: string }; moved: readonly MovedChild[] }): string
   resetTold(fact: { original: { name: string; id: string } }): string
+  sessionMessage(from: { sessionId: string; name: string }): string
   rootApps: string
   forkNote(fact: ForkNote): string
   staleId(fact: StaleId): string

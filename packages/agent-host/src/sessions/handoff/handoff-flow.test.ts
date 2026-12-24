@@ -118,10 +118,11 @@ describe('from the record', () => {
     expect(steps).toEqual(['toolProblem claude', 'card other', 'record t1 claude', 'create', 'rename heir Long run'])
     expect(created[0]).toMatchObject({
       projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto',
+      initialFrom: { sessionId: 'orch', name: 'Assistant' },
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1' },
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
-    expect(created[0]!.handedOffBy!.told('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir' })
+    expect(created[0]!.handedOffBy!('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir' })
   })
 
   it('to another tool, carries none of the tool-specific settings', async () => {
@@ -358,7 +359,7 @@ describe("the window's handoff", () => {
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1', removesOriginal: true },
       personsPick: true,
     })
-    expect(created[0]).not.toHaveProperty('handedOffBy')
+    expect(created[0]).not.toHaveProperty('initialFrom')
     expect(created[0]!.initialPrompt).toContain('/data/handoff/p1/t1.md')
   })
 

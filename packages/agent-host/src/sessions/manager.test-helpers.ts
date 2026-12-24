@@ -81,7 +81,7 @@ export class FakeAdapter implements AgentAdapter {
   tool: ToolName = 'claude'
   descriptor: AgentAdapter['descriptor'] = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image'], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image'], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   launchFingerprint = 'v1'
   contextAtRequest = false
@@ -143,7 +143,7 @@ export function managerWorld(opts: Parameters<typeof testHost>[4] = {}) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
-  return { store, adapter, codexAdapter, adapters, mgr, events, rpc }
+  return { store, adapter, codexAdapter, mgr, events, rpc }
 }
 
 export function projectDirs(): (prefix: string) => string {

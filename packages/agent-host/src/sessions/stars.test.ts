@@ -8,7 +8,6 @@ import { shortId } from '../kernel/session-ref.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { wireHostMail } from './host-mail.test-helpers.js'
 
 let root: string
 let store: Store
@@ -24,7 +23,6 @@ beforeEach(async () => {
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   events.length = 0
   mgr = testHost(store, agents, (e) => events.push(e))
-  wireHostMail(mgr, store)
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params, fromWindow = false) => handler(method, params, fromWindow ? { client: 1, rights: 'full' as const, window: true as const } : undefined)
   mgr.late.window.set((method, params) => handler(method, params))

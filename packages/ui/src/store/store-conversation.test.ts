@@ -44,6 +44,23 @@ describe('the instant a turn started (issue #23)', () => {
   })
 })
 
+describe('preventing the opening prompt from being drawn twice', () => {
+  it('the host\'s user_message confirmation settles the optimistic opening prompt — it is never drawn twice', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const p = await trustedProject(useStore,'/tmp/ip')
+    const info = await useStore.getState().createSession(p.id, { initialPrompt: 'first instruction' })
+
+    useStore
+      .getState()
+      .dispatchEvent({ type: 'user_message', sessionId: info.id, seq: 1, text: 'first instruction' } as NormalizedEvent)
+
+    const users = useStore.getState().chat[info.id]!.filter((i) => i.kind === 'user')
+    expect(users).toHaveLength(1)
+    expect((users[0] as { pending?: boolean }).pending).toBeFalsy()
+  })
+})
+
 describe('whether a conversation stood at the bottom (issue #31)', () => {
   it('a session nobody has scrolled is treated as being at the bottom — a conversation starts at its newest line', () => {
     expect(useStore.getState().stickToBottom['sb-s1']).toBeUndefined()

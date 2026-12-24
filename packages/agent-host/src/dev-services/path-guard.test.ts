@@ -34,11 +34,6 @@ describe('path segments under Windows rules', () => {
   })
 })
 
-const shortName = (path: string) =>
-  spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${path}") do @echo %~sI"`], {
-    windowsVerbatimArguments: true,
-  }).stdout.toString().trim()
-
 describe.skipIf(process.platform !== 'win32')('a project root spelled with a short name', () => {
   const dirs: string[] = []
   afterEach(() => {
@@ -51,31 +46,12 @@ describe.skipIf(process.platform !== 'win32')('a project root spelled with a sho
     mkdirSync(join(long, 'real'))
     writeFileSync(join(long, 'real', 'a.txt'), 'x')
     symlinkSync(join(long, 'real'), join(long, 'link'), 'junction')
-    const short = shortName(long)
+    const short = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${long}") do @echo %~sI"`], {
+      windowsVerbatimArguments: true,
+    }).stdout.toString().trim()
     expect(short, 'this volume makes short names').not.toBe(long)
     expect((await assertExistingPath(short, 'link/a.txt')).isFile()).toBe(true)
     expect(assertExistingPathSync(short, 'link/a.txt').isFile()).toBe(true)
-  })
-
-  it('takes the whole long path of what is inside it, and still refuses a junction out and a neighbor folder', async () => {
-    const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-guard-long-folder-name-')))
-    dirs.push(top)
-    const [long, neighbor] = [join(top, 'project-with-a-long-name'), join(top, 'project-with-a-long-name2')]
-    for (const d of [long, neighbor]) {
-      mkdirSync(d)
-      writeFileSync(join(d, 'a.txt'), 'x')
-    }
-    symlinkSync(neighbor, join(long, 'out'), 'junction')
-    const short = shortName(long)
-    expect(short, 'this volume makes short names').not.toBe(long)
-
-    expect((await assertExistingPath(short, join(long, 'a.txt'))).isFile()).toBe(true)
-    expect(assertExistingPathSync(short, join(long, 'a.txt')).isFile()).toBe(true)
-    expect(await assertCreatePath(short, join(long, 'new.txt'))).toEqual({ exists: false })
-    for (const outside of [join(long, 'out', 'a.txt'), join(neighbor, 'a.txt'), top]) {
-      await expect(assertExistingPath(short, outside), outside).rejects.toThrow(UnsafePathError)
-      expect(() => assertExistingPathSync(short, outside), outside).toThrow(UnsafePathError)
-    }
   })
 })
 
@@ -92,6 +68,10 @@ describe.skipIf(process.platform !== 'win32')('a junction to a volume path', () 
     expect(volume).toMatch(/^\\\\\?\\Volume\{[0-9a-f-]+\}\\$/i)
     return volume + path.slice(3)
   }
+  const shortName = (path: string) =>
+    spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${path}") do @echo %~sI"`], {
+      windowsVerbatimArguments: true,
+    }).stdout.toString().trim()
   const setup = () => {
     const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-guard-volume-')))
     dirs.push(top)

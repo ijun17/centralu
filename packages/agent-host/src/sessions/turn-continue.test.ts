@@ -271,7 +271,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     a.adapter.last.emit(overloaded(id))
     a.mgr.table.dropHandle(id)
     a.adapter.failCreate = true
-    await expect(a.mgr.inputs.send(id, 'hello')).rejects.toThrow()
+    await expect(a.mgr.inputs.send(id, 'hello', undefined, undefined)).rejects.toThrow()
     expect(errors(id)).toHaveLength(1)
     expect(errors(id)[0]!.error.message).toMatch(/message to the session came first and was not delivered/)
     await vi.advanceTimersByTimeAsync(DELAYS_MS[0] * 2)

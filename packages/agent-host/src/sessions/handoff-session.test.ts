@@ -1,4 +1,4 @@
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -355,12 +355,12 @@ describe('handoff_session (#694)', () => {
     expect((await next).text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
   })
 
-  it("the opening is mail from Centralu, never a message of the person's (#694 review)", async () => {
+  it("the opening is stored as the Assistant's message, never the person's (#694 review)", async () => {
     const { target, orch } = await world('auto')
     await handoff(orch, { sessionId: target, instructions: 'Finish it.' })
     const heir = named('Long run').find((s) => s.id !== target)!
-    expect(store.messages.loadMessages(heir.id, 20).filter((m) => m.role === 'user')).toEqual([])
-    expect(mailReader(store).to(addressOf(heir.id)).map((m) => m.message)).toMatchObject([{ sender: 'centralu', body: expect.stringContaining('Finish it.') }])
+    const opening = store.messages.loadMessages(heir.id, 20).find((m) => m.role === 'user')!
+    expect((opening.payload as { from?: { sessionId: string } }).from?.sessionId).toBe(orch)
   })
 
   it('a burst under auto logs one allowance, for the call that holds the session (#797)', async () => {

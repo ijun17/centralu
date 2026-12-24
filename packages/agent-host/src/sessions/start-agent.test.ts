@@ -641,7 +641,7 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
       expect(w.mgr.tools.roleOf(c.id)).toBe('session')
       expect(w.store.settings.appSetting(w.mgr.launches.toolPrefixKey(c.id))).toBe(w.mgr.launches.toolPrefixHash(c.id))
-      expect(w.mgr.tools.roleOf(c.id)).not.toBe('assistant')
+      expect(w.mgr.tools.directs(c.id)).toBe(false)
       expect(handleOf(c.id)!.opts.projectTrusted).toBeFalsy()
       const asked = { projectTrusted: !!handleOf(c.id)!.opts.projectTrusted }
       for (const p of [grokProfile(), openCodeProfile(), antigravityProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)

@@ -7,7 +7,6 @@ import { UsedIn } from '../miniapps/used-in/used-in.test-helpers.js'
 import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
-import { wireHostMail } from './host-mail.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_MINIAPP } from '../miniapps/reach/session-miniapps.test-helpers.js'
@@ -89,7 +88,6 @@ beforeEach(async () => {
   ])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  wireHostMail(mgr, store)
   const usedIn = new UsedIn(store.settings)
   rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], usedIn })
   mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })

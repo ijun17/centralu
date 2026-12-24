@@ -10,13 +10,12 @@ export type HookGiven = {
 
 export type HookPart = { miniapp: string; name: string; text: string }
 export type LateText = { text: string; adds: boolean }
-export type HookAsked = { session: HookSession; given: HookGiven['session.start'] }
-export type HookLate = { miniapp: string; name: string; asked: HookAsked; answer: Promise<LateText | null> }
+export type HookLate = { miniapp: string; name: string; answer: Promise<LateText | null> }
 export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: string[]; late: HookLate[] }
 
 export type HookPort = <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P]) => Promise<HookAnswer> | null
 
-export type MiniappHookPort = { readonly fire: HookPort; readonly askAgain: (late: Omit<HookLate, 'answer' | 'asked'> & Partial<Pick<HookLate, 'asked'>>) => HookLate['answer']; readonly isOn: (point: HookPoint, miniapp: string, project: string | null) => boolean }
+export type MiniappHookPort = { readonly fire: HookPort; readonly isOn: (point: HookPoint, miniapp: string, project: string | null) => boolean }
 
 export const hookSession = (m: Pick<SessionInfo, 'id' | 'projectId' | 'kind' | 'tool'>): HookSession => ({ id: m.id, project: m.projectId, kind: m.kind, tool: m.tool })
 

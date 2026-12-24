@@ -372,7 +372,7 @@ async function stop(child: OsChild, graceMs: number, o: { sweep?: boolean } = {}
   const groups = traits.hasProcessGroups
   if (node?.pid !== undefined && running()) {
     if (groups) stopTree(killHandle(node), graceMs, running)
-    else await stopTreeWindows({ pid: node.pid, spawnedAt: child.started?.spawnedAt ?? child.spawnedAt, startedHidden: true }, () => void (running() && node.kill()))
+    else await stopTreeWindows({ pid: node.pid, spawnedAt: child.started?.spawnedAt ?? child.spawnedAt }, () => void (running() && node.kill()))
   }
   const exit = await child.exited
   if (child.started && o.sweep !== false) await sweepLeftovers(child.started)
@@ -392,7 +392,7 @@ async function stopAll(children: readonly OsChild[], graceMs: number): Promise<v
   const roots = real.flatMap((c) => {
     const node = c.node
     if (node?.pid === undefined || !alive(node)) return []
-    return [{ pid: node.pid, spawnedAt: c.started?.spawnedAt ?? c.spawnedAt, startedHidden: true, endRoot: () => void (alive(node) && node.kill()) }]
+    return [{ pid: node.pid, spawnedAt: c.started?.spawnedAt ?? c.spawnedAt, endRoot: () => void (alive(node) && node.kill()) }]
   })
   await stopTreesWindows(roots)
   await Promise.all(real.map((c) => c.exited))

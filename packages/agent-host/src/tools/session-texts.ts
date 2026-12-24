@@ -1,4 +1,6 @@
 import { call, FILL } from '../kernel/call-shape.js'
+import { notice } from '../kernel/notice.js'
+import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { ForkNote, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/port.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
@@ -98,6 +100,11 @@ export const SESSION_TEXTS: SessionTexts = {
   originalTold,
   heirTold,
   resetTold,
+  sessionMessage: (from) =>
+    notice(
+      `${sessionLabel({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
+        `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
+    ),
   rootApps: `Centralu mini apps of a project are no longer attached by default: ${call('miniapp', 'find')} finds them, and calling one reaches it.`,
   forkNote,
   staleId,

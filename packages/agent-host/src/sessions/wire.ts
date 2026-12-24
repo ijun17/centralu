@@ -139,7 +139,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     endpoint: deps.endpoint,
     versions: deps.late.versions,
     hook: ((point, session, given) => deps.late.hooks.peek()?.fire(point, session, given) ?? null) satisfies HookPort,
-    askHookAgain: (async (late) => (await deps.late.hooks.peek()?.askAgain(late)) ?? null) satisfies MiniappHookPort['askAgain'],
     hookOn: ((point, miniapp, project) => deps.late.hooks.peek()?.isOn(point, miniapp, project) ?? false) satisfies MiniappHookPort['isOn'],
     linkedReader: () => deps.late.reader.peek() ?? null,
     machineList: () => deps.late.machineList.peek()?.() ?? [],

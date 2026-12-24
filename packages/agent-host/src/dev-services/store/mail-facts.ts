@@ -38,7 +38,6 @@ export const MailFacts = z.looseObject({
   asker: z.string().optional(),
   card: z.object({ session: z.string(), requestId: z.string(), handle: z.string(), kind: z.enum(['question', 'approval']) }).optional(),
   handedOver: z.boolean().optional(),
-  opening: z.literal(true).optional(),
   releasedTo: z.array(z.string()).optional(),
   closed: z.object({ outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), at: z.number() }).optional(),
   chain: z.array(z.object({ host: z.string(), address: z.string() })).optional(),

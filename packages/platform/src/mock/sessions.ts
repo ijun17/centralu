@@ -7,7 +7,6 @@ import type { SessionStore } from './session-store.js'
 import type { ProjectStore } from './project-store.js'
 import type { ExternalSessionsMock } from './external-sessions.js'
 import type { TrashMock } from './trash.js'
-import { CENTRALU, mockSessionParty, type MailMock } from './mail.js'
 import { putInOrder } from './projects.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
@@ -125,8 +124,8 @@ export class SessionsMock {
         this.emit({ type: 'handoff', sessionId: id, seq, from })
       }
       if (params.initialPrompt) {
-        const messageId = this.mailMock.seed({ from: CENTRALU, to: mockSessionParty(id, info.name), body: `[Centralu] Notice: ${params.initialPrompt}`, needsReply: false })
-        this.emit({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Centralu', mail: [{ messageId }] })
+        this.emit({ type: 'user_message', sessionId: id, seq: (this.store.messages.get(id)?.length ?? 0) + 1, text: params.initialPrompt })
+        info.lastReadSeq = info.lastSeq
         if (info.autoNamed && info.name === 'New session') {
           info.name = autoName(params.initialPrompt)
           this.emit({ type: 'session_title', sessionId: id, title: info.name, auto: true })
@@ -365,6 +364,5 @@ export class SessionsMock {
     private readonly projectStore: ProjectStore,
     private readonly externalSessionsMock: ExternalSessionsMock,
     private readonly trashMock: TrashMock,
-    private readonly mailMock: MailMock,
   ) {}
 }
