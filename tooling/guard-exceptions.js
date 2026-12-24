@@ -218,6 +218,12 @@ export const EXCEPTIONS = {
       reason: "the browser harness draws macOS's traffic lights as circles; not a screen of the app",
     },
   },
+  'name-and-note': {
+    'packages/ui/src/features/session/ConversationMail.tsx': {
+      count: 1,
+      reason: 'the folded line of a mail, being rewritten on another branch (#3043): it takes NameAndNote once that is on main',
+    },
+  },
   'hand-made-looks': {
     'packages/ui/src/app/WindowControls.tsx': {
       counts: { button: 3 },

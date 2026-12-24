@@ -11,8 +11,8 @@ const LEVELS: { id: AgentDifficulty; label: string }[] = [
   { id: 'heavy', label: 'Heavy' },
 ]
 
-const MODEL_WIDTH = 'w-40'
-const EFFORT_WIDTH = 'w-32'
+const MODEL_WIDTH = 'w-40 max-w-full'
+const EFFORT_WIDTH = 'w-32 max-w-full'
 
 export function AgentModelsSection() {
   const tools = useTools()
@@ -58,8 +58,8 @@ function ToolRows({
   const { models } = useModels(tool.name, false)
   return (
     <SettingsCard testId={`settings-agent-models-${tool.name}`}>
-      <div className="flex items-center gap-2 px-4 py-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{tool.label}</span>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+        <span className="flex-auto whitespace-nowrap text-sm font-medium text-ink">{tool.label}</span>
         <span className={`${MODEL_WIDTH} text-2xs text-ink-faint`}>Model</span>
         <span className={`${EFFORT_WIDTH} text-2xs text-ink-faint`}>Effort</span>
       </div>
@@ -104,8 +104,8 @@ function LevelRow({
     if (model !== value?.model) onPick({ model })
   }
   return (
-    <div className="flex items-center gap-2 px-4 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{label}</span>
+    <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+      <span className="flex-auto whitespace-nowrap text-sm text-ink-muted">{label}</span>
       <SettingsSelect
         tone="compact"
         className={MODEL_WIDTH}

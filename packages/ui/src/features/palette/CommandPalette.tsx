@@ -19,6 +19,7 @@ import { enterMayOpen, hitsAnswer, NO_HITS, type FoundHits } from './searchHits.
 import { ShortcutTable } from './ShortcutTable.jsx'
 import { SEARCH_ANCHOR } from './SearchField.jsx'
 import { OptionRow } from '../../components/OptionRow.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 type Item =
   | { kind: 'session'; id: string; label: string; sub: string }
@@ -310,8 +311,10 @@ export function CommandPalette() {
                                 ? 'Mini app'
                                 : 'Action'}
                       </Badge>
-                      <span className="truncate text-md text-ink">{item.label}</span>
-                      <span className="ml-auto shrink-0 truncate text-xs text-ink-faint">{item.sub}</span>
+                      <NameAndNote note="end">
+                        <span className="text-md text-ink">{item.label}</span>
+                        <span className="text-xs text-ink-faint">{item.sub}</span>
+                      </NameAndNote>
                     </OptionRow>
                   </li>
                 ))

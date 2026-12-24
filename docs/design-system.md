@@ -150,6 +150,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
 | A setting picked along a range | `SettingSlider` (`features/settings/`): one width, its value beside it |
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
+| A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. Two texts in one row that can both be cut fail `guard/name-and-note` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` (`readout` among figures) |

@@ -8,6 +8,7 @@ import { Button } from '../../components/Button.jsx'
 import { CrownIcon, RestartIcon, StepIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 import { RunMenu } from './RunMenu.jsx'
 import { BackgroundTasksBadge } from './BackgroundTasks.jsx'
 import { AgentVersionNotice } from './AgentVersionNotice.jsx'
@@ -133,14 +134,16 @@ export function CompactHeader({ session, onOpenSession, onBack }: { session: Ses
           <StepIcon dir={-1} />
         </IconButton>
       )}
-      <h2 className="min-w-0 truncate text-md font-medium text-ink" data-testid="pane-compact-name">
-        {session.name}
-      </h2>
-      {project && (
-        <span className="min-w-0 truncate text-xs text-ink-faint" data-testid="pane-compact-project">
-          {project}
-        </span>
-      )}
+      <NameAndNote>
+        <h2 className="text-md font-medium text-ink" data-testid="pane-compact-name">
+          {session.name}
+        </h2>
+        {project && (
+          <span className="text-xs text-ink-faint" data-testid="pane-compact-project">
+            {project}
+          </span>
+        )}
+      </NameAndNote>
       <Button size="sm" className="ml-auto shrink-0 whitespace-nowrap" onClick={onOpenSession} data-testid="pane-open-session">
         Open session
       </Button>

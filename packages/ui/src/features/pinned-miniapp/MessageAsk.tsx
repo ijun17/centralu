@@ -6,6 +6,7 @@ import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
 import { Button } from '../../components/Button.jsx'
 import { OptionRow } from '../../components/OptionRow.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
 
@@ -76,8 +77,10 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
       <span className="readout flex size-[14px] shrink-0 items-center justify-center rounded-sm border border-line-strong text-2xs text-ink">
         {meta.mark}
       </span>
-      <span className="truncate">{isAssistantKind(session.kind) ? 'Assistant' : session.name}</span>
-      {project && <span className="ml-auto shrink-0 truncate text-2xs text-ink-faint">{project}</span>}
+      <NameAndNote note="end">
+        <span>{isAssistantKind(session.kind) ? 'Assistant' : session.name}</span>
+        {project && <span className="text-2xs text-ink-faint">{project}</span>}
+      </NameAndNote>
     </OptionRow>
   )
 }
