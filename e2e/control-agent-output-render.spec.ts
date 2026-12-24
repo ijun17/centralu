@@ -386,7 +386,7 @@ test('An image the window cannot decode is a line saying so, not an empty framed
     { sid: id, data: NOT_A_PICTURE },
   )
   const note = page.getByTestId('msg-image-missing')
-  await expect(note).toHaveText('Viewed an image: Screenshot 1.png — could not be read (the window could not draw it)')
+  await expect(note).toHaveText('Viewed an image: Screenshot 1.png — could not be read (The window could not draw this image)')
   await expect(page.getByTestId('msg-image')).toHaveCount(0)
 })
 

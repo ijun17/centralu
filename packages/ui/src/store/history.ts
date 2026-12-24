@@ -7,7 +7,7 @@ import { joinedLoad, type Asking } from './single-flight.js'
 import { inlineViewsFromHistory, mergeInlineHistory, syncInlineViews } from './apps.js'
 import { omitKey } from './patch.js'
 import { rowsToChat } from './images.js'
-import { bumpChatKeysAbove } from './transcript.js'
+import { bumpChatKeysAbove, messagesToChat } from './transcript.js'
 import { formatCount } from '../app/format.js'
 
 type HistoryActions = Pick<
@@ -101,7 +101,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     set((s) => {
       if (s.askBefore[sessionId] !== asked) return {}
       if (!msgs) return { askBefore: omitKey(s.askBefore, sessionId) }
-      const row = rowsToChat(sessionId, msgs).find((i) => i.kind === 'user') ?? null
+      const row = messagesToChat(msgs).find((i) => i.kind === 'user') ?? null
       return { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq, row } } }
     })
   },

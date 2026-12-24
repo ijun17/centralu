@@ -1,4 +1,5 @@
-import { errorMessage, isRecord, type MessageImageRefusal, type StoredMessage } from '@cc/protocol/client'
+import { useCallback, useSyncExternalStore } from 'react'
+import { errorMessage, isRecord, type MessageImage, type MessageImageRefusal, type StoredMessage } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { messagesToChat, type ChatItem } from './transcript.js'
 
@@ -7,7 +8,7 @@ export const IMAGE_CACHE_BYTES = 32 * 1024 * 1024
 type Refused = MessageImageRefusal | 'gone' | 'failed' | 'undrawable'
 export type ImageMissing = { ok: false; reason: Refused; message: string; file?: string }
 export type ImageShown = { ok: true; url: string; file?: string } | ImageMissing | null
-export type ImageAnswer = { ok: true; mime: string; data: string; file?: string } | ImageMissing
+export type ImageAnswer = MessageImage | ImageMissing
 export type ImageSize = { width: number; height: number }
 
 export const UNDRAWABLE: ImageMissing = { ok: false, reason: 'undrawable', message: 'The window could not draw this image' }
@@ -16,6 +17,7 @@ const ASKED_AGAIN: ReadonlySet<Refused> = new Set(['not_found', 'failed'])
 type Entry = { shown: ImageShown; blob: Blob | null; file?: string; reading: Promise<ImageMissing | null> | null; holders: Set<() => void> }
 
 function blobOf(mime: string, base64: string): Blob | null {
+  if (!mime.startsWith('image/')) return null
   try {
     const text = atob(base64)
     const bytes = new Uint8Array(text.length)
@@ -123,6 +125,12 @@ export class ImageCache {
 
 export const images = new ImageCache()
 
+export function useHeldImage(key: string): ImageShown {
+  const hold = useCallback((changed: () => void) => images.hold(key, changed), [key])
+  const shown = () => images.shown(key)
+  return useSyncExternalStore(hold, shown, shown)
+}
+
 export const storedImageKey = (sessionId: string, seq: number) => `row\u0000${sessionId}\u0000${seq}`
 export const attachmentKey = (path: string) => `attachment\u0000${path}`
 
@@ -139,7 +147,10 @@ function rowImages(sessionId: string, { kind, seq, payload }: Row): RowImage[] {
 }
 
 export function keepRowImages(sessionId: string, rows: readonly Row[]): void {
-  for (const { key, mime, data } of rows.flatMap((row) => rowImages(sessionId, row))) images.put(key, { ok: true, mime, data })
+  const all = rows.flatMap((row) => rowImages(sessionId, row))
+  let room = IMAGE_CACHE_BYTES
+  const tooOld = all.findLastIndex(({ data }) => (room -= data.length * 0.75) < 0)
+  for (const { key, mime, data } of all.slice(tooOld + 1)) images.put(key, { ok: true, mime, data })
 }
 
 export function rowsToChat(sessionId: string, rows: StoredMessage[]): ChatItem[] {

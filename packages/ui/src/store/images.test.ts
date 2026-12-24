@@ -129,6 +129,13 @@ describe('the image cache', () => {
     expect(read).toHaveBeenCalledTimes(3)
   })
 
+  it('makes no link of bytes that claim to be anything but an image', () => {
+    const cache = new ImageCache()
+    cache.put('a', { ok: true, mime: 'text/html', data: 'aWJs' })
+    expect(cache.shown('a')).toMatchObject({ ok: false, reason: 'undrawable' })
+    expect(live.size).toBe(0)
+  })
+
   it('says so of bytes that are not base64, rather than fail the page they came with', () => {
     const cache = new ImageCache()
     cache.put('a', { ok: true, mime: 'image/png', data: 'not base64!' })
@@ -155,6 +162,27 @@ describe('the images of a conversation', () => {
     for (const key of [storedImageKey('page', 1), attachmentKey(shot.path), storedImageKey('event', row.storedSeq!)]) {
       expect(images.shown(key)).toMatchObject({ ok: true })
     }
+  })
+
+  it('of a page larger than the cache are decoded from the newest back, only as far as they fit', () => {
+    const decoded = vi.spyOn(globalThis, 'atob')
+    const large = 'A'.repeat(16 * 1024 * 1024)
+    const page = [1, 2, 3, 4].map((seq) => ({ ...image, sessionId: 'large', seq, payload: { mime: 'image/png', data: large } }))
+    rowsToChat('large', page)
+    expect(decoded).toHaveBeenCalledTimes(2)
+    expect(page.map(({ seq }) => images.shown(storedImageKey('large', seq))?.ok)).toEqual([undefined, undefined, true, true])
+    images.put('next', { ok: true, mime: 'image/png', data: large })
+    expect([3, 4].map((seq) => images.shown(storedImageKey('large', seq))?.ok)).toEqual([undefined, true])
+  })
+
+  it('of the question pinned above the held rows stay out of the cache: it shows their names', async () => {
+    const mock = new MockPlatform()
+    const path = '/data/attachments/pinned.png'
+    vi.spyOn(mock.messages, 'load').mockResolvedValue([{ ...said, payload: { text: '', attachments: [{ ...shot, path, data: bytes }] } }])
+    await useStore.getState().attach(mock)
+    await useStore.getState().loadAskBefore('pinned', 9)
+    expect(useStore.getState().askBefore['pinned']!.row).toMatchObject({ attachments: [{ name: 'shot.png' }] })
+    expect(images.shown(attachmentKey(path))).toBeNull()
   })
 
   it('of a message being sent stay with its row until the host has it', async () => {

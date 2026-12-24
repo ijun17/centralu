@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
 import { Surface } from '../../components/Surface.jsx'
-import { images, UNDRAWABLE, type ImageAnswer, type ImageMissing, type ImageShown, type ImageSize } from '../../store/images.js'
+import { images, UNDRAWABLE, useHeldImage, type ImageAnswer, type ImageMissing, type ImageSize } from '../../store/images.js'
 import { sessionReachable } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 import { ZoomableImage } from './ZoomableImage.jsx'
-
-export function useHeldImage(key: string): ImageShown {
-  const hold = useCallback((changed: () => void) => images.hold(key, changed), [key])
-  const shown = () => images.shown(key)
-  return useSyncExternalStore(hold, shown, shown)
-}
 
 function reserved({ width, height }: ImageSize, maxRem: number): CSSProperties {
   return { aspectRatio: `auto ${width} / ${height}`, width: `min(${width}px + 2px, (${maxRem}rem - 2px) * ${width / height} + 2px)`, objectFit: 'contain' }
@@ -43,6 +37,7 @@ export function HeldImage({
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
   const [broken, setBroken] = useState(false)
   const waiting = shown === null
+  const wanted = near || shown?.ok === false
   const box = useRef<HTMLSpanElement>(null)
   const latestRead = useRef(read)
   latestRead.current = read
@@ -58,8 +53,8 @@ export function HeldImage({
   }, [near, waiting])
 
   useEffect(() => {
-    if (platform && near) void images.want(imageKey, () => latestRead.current(platform))
-  }, [near, platform, reachable, imageKey])
+    if (platform && wanted) void images.want(imageKey, () => latestRead.current(platform))
+  }, [wanted, platform, reachable, imageKey])
 
   const size = maxRem === undefined ? undefined : images.sizeOf(imageKey)
   const style = size && maxRem !== undefined ? reserved(size, maxRem) : undefined

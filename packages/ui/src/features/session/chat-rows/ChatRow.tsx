@@ -129,7 +129,7 @@ export const ChatRow = memo(function ChatRow({
             {img}
           </div>
         )}
-        missing={(why) => missing(why.reason === 'undrawable' ? 'the window could not draw it' : why.message)}
+        missing={(why) => missing(why.message)}
       />
     )
   }

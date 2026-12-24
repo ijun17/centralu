@@ -12,7 +12,11 @@ export function inlineSelectedImages(): void {
   for (const img of document.images) {
     const url = img.src
     if (!url.startsWith('blob:') || img.naturalWidth === 0 || !selection.containsNode(img, true)) continue
-    img.src = bytesInline(img)
-    setTimeout(() => (img.src = url))
+    try {
+      img.src = bytesInline(img)
+      setTimeout(() => (img.src = url))
+    } catch {
+      continue
+    }
   }
 }

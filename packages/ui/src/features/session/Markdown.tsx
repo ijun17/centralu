@@ -11,8 +11,7 @@ import { isImageLinkPath, localLinkPath, parseFileRef, parseMarkdownFileRef, typ
 import { advanceSplit, piecesOf, type MarkdownSplit } from './markdownBlocks.js'
 import { useKnownFile } from './knownFiles.js'
 import { localImagePath, readReplyImage, replyImageKey } from './localImages.js'
-import { images } from '../../store/images.js'
-import { useHeldImage } from './HeldImage.jsx'
+import { images, useHeldImage } from '../../store/images.js'
 import { ReplyImage } from './ReplyImage.jsx'
 import { useWideBlocks } from './wideBlocks.js'
 

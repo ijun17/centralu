@@ -266,6 +266,19 @@ export function replyImageTests(): void {
       await expect(page.getByTestId('reply-image-refused')).toHaveCount(0)
     })
 
+    test('an image named before its file was there is asked for again by the next reply that names it', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const sid = await newSession(page, 'alpha')
+      await agentSays(page, sid, `I will write ![shot](${SHOT})`)
+      await expect(page.getByTestId('reply-image-refused')).toHaveAttribute('data-reason', 'not_found')
+      await answer(page, SHOT, { ok: true, mime: 'image/png', data: await pngOf(page, 24, 12) })
+      await page.evaluate((id) => (window as any).__mock.emit({ type: 'user_message', sessionId: id, seq: 9000, text: 'Go on' }), sid)
+      await agentSays(page, sid, `Here it is: ![shot](${SHOT})`)
+      const boxes = page.getByTestId('reply-image').locator('img')
+      await expect(boxes).toHaveCount(2)
+      await expect.poll(() => drawn(boxes.last())).toBe(24)
+    })
+
     test('a web image stays an ordinary img, as before', async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       const sid = await newSession(page, 'alpha')

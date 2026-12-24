@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { isRecord, REPORT_POST, reportKey, type ReportEntry, type ReportPost } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
-import { images } from '../../store/images.js'
-import { useHeldImage } from '../session/HeldImage.jsx'
+import { images, useHeldImage } from '../../store/images.js'
 
 type Shot = Pick<ReportEntry, 'id' | 'modifiedAt' | 'machine'>
 
