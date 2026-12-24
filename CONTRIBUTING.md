@@ -397,14 +397,20 @@ process tree or a handle Windows holds.
 
 **Linux's `sh` is dash:** a fixture that needs job control runs `bash` (#301).
 
-If you touched Rust:
+If you touched Rust: the first line for a change inside `apps/desktop/src-tauri/keeper/` that changes nothing public (functions, types, fields,
+constants: the window crate uses them all); it compiles no Tauri. Else the second:
 
 ```bash
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 ```
 
+A debug build keeps file and line for our crates and no debug information for dependencies. A debugger that has to show
+variables needs `CARGO_PROFILE_DEV_DEBUG=full` for the window crate and the keeper, and
+`--config 'profile.dev.package.<crate>.debug="full"'` for each other crate.
+
 The macOS shell that holds permissions (`apps/desktop/src-tauri/shell`)
-is not a default member of that workspace, so the line above skips it. If you touched it, or the
+is not a default member of that workspace, so the lines above skip it. If you touched it, or the
 verifier or the keeper start it uses:
 
 ```bash

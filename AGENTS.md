@@ -25,7 +25,8 @@ costs the most when missed, and says which document holds the rules for what you
 | UI scenarios the branch changed | `CI=1 pnpm e2e --affected` (Chromium, then WebKit, under one lock; Chromium alone on Windows); `pnpm ux --affected`: its one engine |
 | Tests while other agents run tests | `pnpm exec vitest run --maxWorkers=4 <files>` |
 | A worktree to review or test in | `pnpm worktree add <folder> [<commit>]`, then `pnpm worktree remove <folder>` (`--leftover` for a folder git no longer lists): never a recursive delete, which follows a link into your checkout |
-| Rust shell and keeper | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib` (run `pnpm bundle:host` first if `resources/host` is missing) |
+| Rust inside `apps/desktop/src-tauri/keeper/`, nothing public changed | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib`: compiles no Tauri |
+| Any other Rust in the window crate or the keeper | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib` (run `pnpm bundle:host` first if `resources/host` is missing) |
 | The UI without a host | `pnpm dev`, then `?mock=1` (empty) or `?demo` / `?demo=grid` (a seeded scene) |
 
 Inside Codex's macOS sandbox, run local `pnpm e2e`, `pnpm ux` and `pnpm perf` with
