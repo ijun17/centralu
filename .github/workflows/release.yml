@@ -34,11 +34,13 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       dry_run: ${{ steps.plan.outputs.dry_run }}
       also_latest: ${{ steps.plan.outputs.also_latest }}
       scheme: ${{ steps.plan.outputs.scheme }}
+      rehearsal: ${{ steps.plan.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,9 +130,10 @@ jobs:
           CC_TEST_FILES: ${{ runner.temp }}/verify-tests.txt
         run: pnpm exec vitest run --maxWorkers=3
 
-  platform:
-    name: ${{ matrix.target }}
+  build:
+    name: build ${{ matrix.target }}
     needs: guard
+    if: needs.guard.outputs.dry_run != 'false'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -144,7 +147,6 @@ jobs:
             runner: ubuntu-22.04-arm
           - target: win32-x64
             runner: windows-2022
-    environment: ${{ needs.guard.outputs.dry_run == 'false' && 'npm-publish' || '' }}
     env:
       CENTRALU_VERSION: ${{ needs.guard.outputs.version }}
 
@@ -177,33 +179,119 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
 
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
 
       - uses: swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           workspaces: apps/desktop/src-tauri -> target
-          key: ${{ matrix.target }}-${{ matrix.runner }}
+          shared-key: ${{ matrix.target }}-${{ matrix.runner }}
 
       - run: pnpm install --frozen-lockfile
 
       - if: runner.os == 'Linux'
         uses: ./.github/actions/tauri-tools
 
-      - name: Build, verify and publish the platform package
+      - name: Build the app and keep it
+        id: build
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'darwin-arm64' && '11.0' || '' }}
+        run: pnpm release:npm --platform-only --build-only --skip-verify
+
+      - name: Upload the build
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-${{ matrix.target }}-${{ github.run_attempt }}
+          path: apps/desktop/src-tauri/target/release/kept-build.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Say which build this job made
+        env:
+          ARTIFACT: ${{ steps.upload.outputs.artifact-id }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        shell: bash
+        run: 'echo "::notice::kept build: artifact $ARTIFACT, sha256 $SHA256"'
+
+  platform:
+    name: ${{ matrix.target }}
+    needs: [guard, build]
+    if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.guard.outputs.dry_run == 'false')) }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: darwin-arm64
+            runner: macos-15
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+          - target: win32-x64
+            runner: windows-2022
+    environment: ${{ needs.guard.outputs.dry_run == 'false' && 'npm-publish' || '' }}
+    env:
+      CENTRALU_VERSION: ${{ needs.guard.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        if: matrix.target == 'darwin-arm64'
+
+      - uses: swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        if: matrix.target == 'darwin-arm64' && needs.guard.outputs.dry_run != 'false'
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          shared-key: ${{ matrix.target }}-${{ matrix.runner }}
+          save-if: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Find the build
+        id: kept
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.guard.outputs.rehearsal || github.run_id }}
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: node scripts/release-github.mjs "$RUN" "$TARGET"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.kept.outputs.artifact }}
+          run-id: ${{ needs.guard.outputs.rehearsal || github.run_id }}
+          github-token: ${{ github.token }}
+          path: apps/desktop/src-tauri/target/release
+
+      - name: Pack, check and publish the platform package
+        env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ needs.guard.outputs.dry_run }}
           ALSO_LATEST: ${{ needs.guard.outputs.also_latest }}
           TARGET: ${{ matrix.target }}
+          KEPT_SHA256: ${{ steps.kept.outputs.sha256 }}
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'darwin-arm64' && '11.0' || '' }}
           CONTENT_SIGNING_KEY: ${{ matrix.target == 'darwin-arm64' && secrets.CONTENT_SIGNING_KEY || '' }}
         shell: bash
         run: |
           set -euo pipefail
-          args="--platform-only"
+          args="--platform-only --kept-build=$KEPT_SHA256"
           if [ "$DRY_RUN" = "false" ]; then args="$args --publish"; fi
           if [ "$ALSO_LATEST" = "true" ]; then args="$args --also-latest"; fi
           if [ "$DRY_RUN" = "false" ] && [ "$TARGET" = "darwin-arm64" ]; then args="$args --require-content-key"; fi

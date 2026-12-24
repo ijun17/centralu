@@ -9,8 +9,8 @@ App Control blocks them. Once it is, signed files carry: *Free code signing prov
 
 - **Only Windows binaries built from this repository's source by the `release` workflow**
   ([`.github/workflows/release.yml`](../.github/workflows/release.yml)), on GitHub-hosted runners (`windows-2022`, the
-  `win32-x64` job). This covers every PE file of the Windows npm packages: the desktop executable, the host's files,
-  and the native modules beside them.
+  `build win32-x64` job of the release's rehearsal). This covers every PE file of the Windows npm packages: the desktop
+  executable, the host's files, and the native modules beside them.
 - **Nothing built anywhere else**: not on a maintainer's computer, a fork or a self-hosted runner.
 - **Not other projects' files without their consent.** Some files arrive prebuilt from the projects Centralu depends
   on (node-pty's ConPTY files, better-sqlite3's native module). Whether SignPath's terms let them be signed with

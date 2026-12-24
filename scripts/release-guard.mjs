@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { isMain } from './is-main.mjs'
+import { askGitHub, keptTargets } from './release-github.mjs'
 import { compareVersions, nextVersion, parseVersion, sourceScheme } from '../.centralu/apps/project-board/versions.mjs'
 
 const SOURCE = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8')).release.source
@@ -33,7 +34,8 @@ export async function decide(facts) {
   const notes = []
   const push = event === 'push'
   const want = String(inputs.version ?? '').trim().replace(/^v/, '')
-  const answer = (scheme, version, dryRun, alsoLatest) => ({ ok: errors.length === 0, scheme, version, dryRun, alsoLatest, errors, notes })
+  let rehearsal = ''
+  const answer = (scheme, version, dryRun, alsoLatest) => ({ ok: errors.length === 0, scheme, version, dryRun, alsoLatest, rehearsal, errors, notes })
 
   if (source.scheme !== 'tag') {
     errors.push(`${BRAND} ${source.problem ?? `still declares APP_VERSION as "${source.version}" (the brand scheme).`} Nothing is built until it reads as the tag scheme.`)
@@ -55,7 +57,7 @@ export async function decide(facts) {
       errors.push(`${previous.name}, the release before ${ref}, is not an ancestor of ${short(facts.head)}: this tag is on a commit without the previous release, which would ship without its changes. Delete the tag and put it on a commit of main after ${previous.name}.`)
     if (!(await facts.onMain())) errors.push(`${short(facts.head)} is not on the default branch; a release is cut from main.`)
     await registryChecks({ facts, version, previous, errors })
-    await rehearsalCheck({ facts, ref, version, errors, notes })
+    rehearsal = await rehearsalCheck({ facts, ref, version, errors, notes })
     return answer('tag', version, 'false', 'true')
   }
 
@@ -103,10 +105,19 @@ async function rehearsalCheck({ facts, ref, version, errors, notes }) {
     const run = (await facts.rehearsals()).find(
       (r) => r.event === 'workflow_dispatch' && r.conclusion === 'success' && r.head_sha === facts.head && r.display_title === `rehearse ${version}`,
     )
-    if (run) notes.push(`Rehearsal run ${run.id} (${run.html_url}) passed for ${version} on ${short(facts.head)}: verify is not run again.`)
-    else errors.push(`No successful rehearsal of ${version} on ${short(facts.head)}: nothing has verified this commit. Delete the tag, rehearse ${version} on this commit, then tag it again.`)
+    const again = `Delete the tag, rehearse ${version} on this commit, then tag it again.`
+    if (!run) {
+      errors.push(`No successful rehearsal of ${version} on ${short(facts.head)}: nothing has verified this commit. ${again}`)
+      return ''
+    }
+    const kept = await facts.kept(run.id, facts.targets)
+    const gone = facts.targets.filter((t) => !kept.includes(t))
+    if (gone.length) errors.push(`Rehearsal run ${run.id} (${run.html_url}) no longer has its build of ${gone.join(', ')}, which this tag would publish. ${again}`)
+    notes.push(`Rehearsal run ${run.id} (${run.html_url}) passed for ${version} on ${short(facts.head)}: its builds are published, and verify is not run again.`)
+    return String(run.id)
   } catch (e) {
     errors.push(`GitHub did not answer whether ${ref} was rehearsed (${e?.message ?? e}); nothing is published without knowing. Re-run the job.`)
+    return ''
   }
 }
 
@@ -130,14 +141,10 @@ async function registry(name, version) {
 }
 
 async function rehearsals(head) {
-  const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
-  const r = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&head_sha=${head}&per_page=100`, {
-    headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${GITHUB_TOKEN}`, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(20_000),
-  })
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return (await r.json()).workflow_runs
+  return (await askGitHub(`actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&head_sha=${head}&per_page=100`)).workflow_runs
 }
+
+const publishedTargets = () => Object.keys(JSON.parse(readFileSync(new URL('../packaging/npm/centralu/package.json', import.meta.url), 'utf8')).optionalDependencies).map((name) => name.split('/')[1])
 
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -169,10 +176,12 @@ async function main() {
     registry,
     published,
     rehearsals: () => rehearsals(head),
+    kept: keptTargets,
+    targets: publishedTargets(),
   })
   for (const n of result.notes) console.log(`::notice::${n}`)
   for (const e of result.errors) console.log(`::error::${e}`)
-  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `version=${result.version}\ndry_run=${result.dryRun}\nalso_latest=${result.alsoLatest}\nscheme=${result.scheme ?? ''}\n`)
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `version=${result.version}\ndry_run=${result.dryRun}\nalso_latest=${result.alsoLatest}\nscheme=${result.scheme ?? ''}\nrehearsal=${result.rehearsal}\n`)
   if (env.GITHUB_STEP_SUMMARY) {
     const lines = [`## centralu ${result.version || '(no version)'}`, '']
     if (!result.ok) lines.push('**Refused.** Nothing was built or published:', '', ...result.errors.map((e) => `- ${e}`), '')
