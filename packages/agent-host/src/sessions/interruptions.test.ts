@@ -984,6 +984,14 @@ describe('a turn a usage limit stopped (#1415)', () => {
     expect(interruptionAfter(limit, 1_000, false)).toBeUndefined()
   })
 
+  it('an error at rest raises the stop that stands again, unseen and at its own time, unless it is the error of that limit', () => {
+    const stop: Interruption = { reason: 'limit', at: 1, autoContinue: { tries: 0 } }
+    const interruption = { ...stop, seen: true }
+    expect(interruptionAfter(limitError('app-server exited (code 0)'), 1_000, false, { interruption })).toEqual({ ...stop, at: 1_000 })
+    expect(interruptionAfter(limitError("You've hit your limit"), 1_000, false, { interruption })).toBeUndefined()
+    expect(interruptionAfter(limitError('app-server exited (code 0)'), 1_000, false, {})).toBeUndefined()
+  })
+
   it("says the limit's reset: the tool's data first, else the time its words name, else none", () => {
     const now = new Date(2026, 10, 20, 12, 0).getTime()
     const data = new Date(2026, 10, 20, 17, 0)

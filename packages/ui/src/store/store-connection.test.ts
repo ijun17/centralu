@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAway } from '@cc/core'
 import { pausedOnBackground, SessionState, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
+import { answerGuard } from '../features/approval/answerGuard.js'
 import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store.js'
+import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
+import { sessionFromInfo } from './sessionList.js'
 import { delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -67,8 +70,8 @@ describe('handling resync_required (U3)', () => {
       Array.from({ length: to - from + 1 }, (_, i) => ({
         sessionId: id, seq: from + i, role: 'user' as const, kind: 'text' as const, payload: { text: `L${from + i}` }, ts: from + i,
       }))
-    mock.heldSessions.set('u3-f', sessionInfo('u3-f', { lastSeq: 5, lastReadSeq: 5 }))
-    mock.heldSessions.set('u3-g', sessionInfo('u3-g', { lastSeq: 5, lastReadSeq: 5 }))
+    mock.heldSessions.set('u3-f', sessionInfo('u3-f', { lastSeq: 5 }))
+    mock.heldSessions.set('u3-g', sessionInfo('u3-g', { lastSeq: 5 }))
     mock.heldMessages.set('u3-f', rows('u3-f', 1, 5))
     mock.heldMessages.set('u3-g', rows('u3-g', 1, 5))
     await useStore.getState().attach(mock)
@@ -222,21 +225,19 @@ describe('reconnect recovery against live events', () => {
     expect(Object.keys(useStore.getState().sessions).sort()).toEqual(['rl-a', 'rl-b'])
   })
 
-  it('an approval, a state and a read position that changed while the list is out are not overwritten by its older row', async () => {
+  it('an approval and a state that changed while the list is out are not overwritten by its older row', async () => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'before the gap', lastSeq: 4, lastReadSeq: 2 }))
+    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'before the gap', lastSeq: 4 }))
     await useStore.getState().attach(mock)
-    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'renamed in the gap', lastSeq: 4, lastReadSeq: 2 }))
+    mock.heldSessions.set('rl-c', sessionInfo('rl-c', { name: 'renamed in the gap', lastSeq: 4 }))
     const list = holdList(mock)
     mock.setConnectionState('resync_required')
     await list.asked
 
     mock.emit({ type: 'approval_request', sessionId: 'rl-c', requestId: 'rq-1', detail: { kind: 'command', command: 'make' } } as never)
-    await useStore.getState().markRead('rl-c')
     const live = useStore.getState().sessions['rl-c']!
     expect(live.pendingApproval).not.toBeNull()
     expect(live.state).toBe('waiting_approval')
-    expect(live.lastReadSeq).toBe(4)
     list.release()
     await settle()
 
@@ -244,7 +245,6 @@ describe('reconnect recovery against live events', () => {
     expect(after.name).toBe('renamed in the gap')
     expect(after.pendingApproval).toEqual(live.pendingApproval)
     expect(after.state).toBe('waiting_approval')
-    expect(after.lastReadSeq).toBe(4)
   })
 
   it('a session deleted by a live event while the list is out is not brought back by its older row', async () => {
@@ -295,7 +295,7 @@ describe('reconnect recovery against live events', () => {
 
   it('a conversation page a resync fails to read is read again, so its gap is filled', async () => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('rl-j', sessionInfo('rl-j', { lastSeq: 3, lastReadSeq: 3 }))
+    mock.heldSessions.set('rl-j', sessionInfo('rl-j', { lastSeq: 3 }))
     mock.heldMessages.set('rl-j', rows('rl-j', 1, 3))
     await useStore.getState().attach(mock)
     await useStore.getState().loadHistory('rl-j')
@@ -987,7 +987,7 @@ describe('the pen for events before registration is bounded (#392)', () => {
 
 describe('Done on an error that nothing cleared says so (#1549)', () => {
   const failed = (platform: MockPlatform) => {
-    useStore.setState({ platform, sessions: { e: sessionInfo('e', { state: 'error', lastSeq: 4, lastReadSeq: 1 }) as never } })
+    useStore.setState({ platform, sessions: { e: sessionInfo('e', { state: 'error', lastSeq: 4 }) as never } })
   }
 
   it('when a newer error exists the mark stays and the toast says so', async () => {
@@ -1003,13 +1003,13 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
   it('a Done that could not be sent does not count as one from here (#3094)', async () => {
     const platform = new MockPlatform()
     let fail = (_: Error) => {}
-    vi.spyOn(platform.sessions, 'markRead').mockReturnValue(new Promise((_, reject) => void (fail = reject)))
-    useStore.setState({ platform, sessions: { e: sessionInfo('e', { state: 'idle', lastSeq: 4, lastReadSeq: 1 }) as never } })
+    vi.spyOn(platform.sessions, 'clearError').mockReturnValue(new Promise((_, reject) => void (fail = reject)))
+    failed(platform)
     const done = useStore.getState().markDone('e')
     expect(useStore.getState().settledHere).toEqual({ id: 'e' })
     fail(new Error('Connection lost'))
     await done
-    expect(useStore.getState().toast).toBe('Could not mark as read: Connection lost')
+    expect(useStore.getState().toast).toBe('Could not mark it done: Connection lost')
     expect(useStore.getState().settledHere).toBeNull()
   })
 
@@ -1023,27 +1023,67 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
   })
 })
 
-describe('markRead offline (#842 item 14)', () => {
-  it('a mark the host refuses resolves, says so, and the session stays unread', async () => {
+describe('a stop the person opened (#3098)', () => {
+  const stopped = () => {
     const platform = new MockPlatform()
-    vi.spyOn(platform.sessions, 'markRead').mockRejectedValue(new Error('offline'))
-    useStore.setState({ platform, sessions: { m: sessionInfo('m', { lastSeq: 4, lastReadSeq: 1 }) as never } })
+    useStore.setState({ platform, toast: null, sessions: { m: { ...sessionInfo('m', { lastSeq: 4 }), interruption: { reason: 'quit', at: 1 } } as never } })
+    return platform
+  }
+  const listed = () => computeInbox(useStore.getState()).map((it) => it.id)
 
-    await expect(useStore.getState().markRead('m')).resolves.toBeUndefined()
-    expect(useStore.getState().sessions.m!.lastReadSeq).toBe(1)
-    expect(useStore.getState().toast).toContain('offline')
-  })
-
-  it('a mark shows at once, before the host answers (#2815): Done never waits on a machine that is away', async () => {
-    const platform = new MockPlatform()
+  it('leaves at once, before the host answers (#2815): opening never waits on a machine that is away', async () => {
+    const platform = stopped()
     let answer!: () => void
     vi.spyOn(platform.sessions, 'markRead').mockReturnValue(new Promise<void>((r) => (answer = r)))
-    useStore.setState({ platform, sessions: { m: sessionInfo('m', { lastSeq: 4, lastReadSeq: 1 }) as never } })
-
-    const marking = useStore.getState().markRead('m')
-    expect(useStore.getState().sessions.m!.lastReadSeq).toBe(4)
+    expect(listed()).toEqual(['m'])
+    const marking = useStore.getState().markSeen('m')
+    expect(listed()).toEqual([])
     answer()
     await marking
-    expect(useStore.getState().sessions.m!.lastReadSeq).toBe(4)
+    expect(listed()).toEqual([])
+  })
+
+  it('was not settled by the person when it is seen: a key for its line does not act on the next one', () => {
+    stopped()
+    const guard = answerGuard()
+    const shows = (lines: string[]) => guard.shows('open', lines[0]!, useStore.getState().settledHere, lines)
+    shows(['m', 'next'])
+    void useStore.getState().markSeen('m')
+    expect(listed()).toEqual([])
+    shows(['next'])
+    expect(guard.waits()).toBe(true)
+  })
+
+  it('that the host could not note says so, and does not ask again by itself', async () => {
+    const platform = stopped()
+    const asked = vi.spyOn(platform.sessions, 'markRead').mockRejectedValue(new Error('offline'))
+    await expect(useStore.getState().markSeen('m')).resolves.toBeUndefined()
+    expect(useStore.getState().toast).toBe('Could not save that you saw it, so it may come back to the Inbox: offline')
+    expect(listed()).toEqual([])
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['markSeen', 'markDone'] as const)('%s names the stop itself', async (by) => {
+    const platform = stopped()
+    const asked = by === 'markSeen' ? vi.spyOn(platform.sessions, 'markRead') : vi.spyOn(platform.sessions, 'clearError').mockResolvedValue({ ok: true, cleared: false, newer: false })
+    await useStore.getState()[by]('m')
+    expect(asked).toHaveBeenCalledWith({ sessionId: 'm', seq: 4, at: 1 })
+    expect(listed()).toEqual([])
+  })
+
+  it('stays listed in this window when a newer stop came while Done was on its way', async () => {
+    const platform = stopped()
+    vi.spyOn(platform.sessions, 'clearError').mockImplementation(async () => {
+      useStore.getState().dispatchEvent({ type: 'interruption', sessionId: 'm', interruption: { reason: 'quit', at: 2 } })
+      return { ok: true, cleared: false, newer: false }
+    })
+    await useStore.getState().markDone('m')
+    expect(listed()).toEqual(['m'])
+  })
+
+  it('listed by a host of an older build is seen once its read number reached the last row', () => {
+    const interruption = { reason: 'quit' as const, at: 1 }
+    const seen = (lastReadSeq: number) => sessionFromInfo(sessionInfo('m', { lastSeq: 4, lastReadSeq, interruption })).interruption?.seen
+    expect([3, 4].map(seen)).toEqual([undefined, true])
   })
 })

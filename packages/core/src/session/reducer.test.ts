@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NormalizedEvent } from '@cc/protocol'
-import { applyEvent, initialSession, markRead, rename } from './reducer.js'
+import { applyEvent, initialSession, rename } from './reducer.js'
 
 const NOW = 1_000_000
 const s0 = () => initialSession({ tool: 'claude', id: 's1', projectId: 'p1', name: 'new session' })
@@ -328,13 +328,6 @@ describe('limits, context and errors', () => {
     expect(s.pendingApproval).toBeNull()
     expect(s.pendingQuestions).toEqual([])
   })
-})
-
-describe('read position', () => {
-  it('the read position never moves backwards', () => {
-    expect(markRead(markRead(s0(), 5), 2).lastReadSeq).toBe(5)
-  })
-
 })
 
 describe('thinking', () => {

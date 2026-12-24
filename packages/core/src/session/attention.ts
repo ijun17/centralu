@@ -1,24 +1,19 @@
-import { agentLook, inboxListing, needsAnswer, type AgentLook } from '@cc/protocol/client'
-import { isUnread, type ReadTracked } from '../unread/unread.js'
+import { agentLook, inInbox, needsAnswer, unseenStop, type AgentLook } from '@cc/protocol/client'
 import type { SessionSummary } from './reducer.js'
 
 type Standing = { state: unknown } & Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'backgroundTasks'>>
 
-export function waitsFor(s: Standing & ReadTracked): 'answer' | 'look' | null {
+export function waitsFor(s: Standing): 'answer' | 'look' | null {
   if (needsAnswer(s)) return 'answer'
-  const listing = inboxListing(s)
-  return listing === 'always' || (listing === 'unread' && isUnread(s)) ? 'look' : null
+  return inInbox(s) ? 'look' : null
 }
 
-export function sessionLook(s: Standing & ReadTracked): AgentLook {
+export function sessionLook(s: Standing): AgentLook {
   const look = agentLook(s)
   return look === 'stopped' && waitsFor(s) === null ? 'finished' : look
 }
 
-export function doneMeans(s: Standing & { arrival?: unknown }): 'clearError' | 'markRead' | null {
-  if (s.state === 'error') return 'clearError'
-  return s.arrival !== undefined || inboxListing(s) === 'unread' ? 'markRead' : null
-}
+export const takesDone = (s: Standing & { arrival?: unknown }): boolean => s.state === 'error' || s.arrival !== undefined || unseenStop(s)
 
 export function toolStuck(s: Pick<SessionSummary, 'state' | 'limit' | 'interruption'>): boolean {
   return s.state === 'error' || !!s.limit || s.interruption?.reason === 'limit'

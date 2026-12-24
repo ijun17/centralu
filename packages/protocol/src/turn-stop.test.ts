@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
 import { failureExcerpt } from './session-state.js'
-import { inboxListing, turnStop } from './turn-stop.js'
+import { inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, type StopMark } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -43,30 +43,58 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
 
 describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
   const at = 1
-  it('is every stop until it is read, an error and a card always, and a session at rest never', () => {
-    const cases: [SessionState, Interruption['reason'] | null, ReturnType<typeof inboxListing>][] = [
-      ['waiting_approval', null, 'always'],
-      ['error', null, 'always'],
-      ['working', 'reconnecting', 'always'],
-      ['error', 'network', 'unread'],
-      ['limited', 'limit', 'unread'],
-      ['idle', 'quit', 'unread'],
-      ['waiting_input', 'interrupted', 'unread'],
-      ['working', 'network', 'never'],
-      ['waiting_input', null, 'never'],
-      ['limited', null, 'never'],
-      ['idle', null, 'never'],
+  it('is every stop until it is seen, an error and a card always, and a session at rest never', () => {
+    const cases: [SessionState, Interruption['reason'] | null, unseen: boolean, seen: boolean][] = [
+      ['waiting_approval', null, true, true],
+      ['error', null, true, true],
+      ['working', 'reconnecting', true, true],
+      ['error', 'network', true, false],
+      ['limited', 'limit', true, false],
+      ['idle', 'quit', true, false],
+      ['waiting_input', 'interrupted', true, false],
+      ['working', 'network', false, false],
+      ['waiting_input', null, false, false],
+      ['limited', null, false, false],
+      ['idle', null, false, false],
     ]
-    expect(cases.map(([state, reason]) => [state, reason, inboxListing({ state, interruption: reason && { reason, at } })])).toEqual(cases)
+    const listed = (state: SessionState, reason: Interruption['reason'] | null, seen: boolean) => inInbox({ state, interruption: reason && { reason, at, seen } })
+    expect(cases.map(([state, reason]) => [state, reason, listed(state, reason, false), listed(state, reason, true)])).toEqual(cases)
   })
 
   it('is always a session with an open card, whatever state and stop it rests in', () => {
-    expect(inboxListing({ state: 'idle', pendingQuestions: [{}], interruption: { reason: 'quit', at } })).toBe('always')
-    expect(inboxListing({ state: 'working', pendingApproval: {} })).toBe('always')
+    expect(inInbox({ state: 'idle', pendingQuestions: [{}], interruption: { reason: 'quit', at, seen: true } })).toBe(true)
+    expect(inInbox({ state: 'working', pendingApproval: {} })).toBe(true)
   })
 
   it('the text of an error is one bounded line without the stderr of the tool', () => {
     expect(failureExcerpt('it broke. stderr: noise')).toBe('it broke.')
     expect(failureExcerpt('x'.repeat(5000))).toHaveLength(600)
+  })
+})
+
+describe('a stop the person has seen (#3098)', () => {
+  const quit: Interruption = { reason: 'quit', at: 3 }
+
+  it('is seen by a mark that names it, or by one from an older window that read the last row, and only once', () => {
+    const by = (mark: StopMark, interruption: Interruption = quit) => stopSeen({ state: 'idle', lastSeq: 5, interruption }, mark)
+    expect([4, 5, 6].map((seq) => by({ seq })?.seen ?? false)).toEqual([false, true, true])
+    expect([2, 3, 4].map((at) => by({ seq: 9, at })?.seen ?? false)).toEqual([false, true, false])
+    expect(by({ seq: 0, at: 3 })).toEqual({ ...quit, seen: true })
+    expect(by({ seq: 9 }, { ...quit, seen: true })).toBeNull()
+    expect(stopSeen({ state: 'working', lastSeq: 5, interruption: quit }, { seq: 9 })).toBeNull()
+    expect(stopSeen({ state: 'error', lastSeq: 5 }, { seq: 9 })).toBeNull()
+  })
+
+  it('of a build that kept a read number is seen when that number reached the last row', () => {
+    const seen = (lastReadSeq: number | undefined) => stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq, interruption: quit })?.seen ?? false
+    expect([undefined, 0, 4, 5, 6].map(seen)).toEqual([false, false, false, true, true])
+    expect(stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq: 5 })).toBeNull()
+  })
+
+  it('is told to an older window as the one unread session', () => {
+    const unread = (s: Parameters<typeof readNumberOf>[0]) => s.lastSeq > readNumberOf(s)
+    expect(unread({ state: 'idle', lastSeq: 5, interruption: quit })).toBe(true)
+    expect(unread({ state: 'idle', lastSeq: 5, interruption: { ...quit, seen: true } })).toBe(false)
+    expect(unread({ state: 'waiting_input', lastSeq: 5 })).toBe(false)
   })
 })

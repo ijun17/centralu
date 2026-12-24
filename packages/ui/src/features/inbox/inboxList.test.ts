@@ -6,7 +6,7 @@ import { answersRow, arrangeInbox, CURSOR_START, doneByKey, keyMailOf, lineKey, 
 
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-const session = (id: string, waitingSince: number): InboxItem => ({ id, projectId: 'p', name: id, state: 'error', waitingSince, lastSeq: 1, lastReadSeq: 0, unread: true })
+const session = (id: string, waitingSince: number): InboxItem => ({ id, projectId: 'p', name: id, state: 'error', waitingSince })
 const ids = (rows: readonly InboxRow[]) => rows.map((r) => r.mail.id)
 const mail = (id: string): MailItem =>
   ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })

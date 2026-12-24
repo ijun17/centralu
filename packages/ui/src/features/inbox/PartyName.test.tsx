@@ -20,7 +20,7 @@ const { PartyName } = await import('./PartyName.jsx')
 
 const party = (state: string | null): MailParty => ({ address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state })
 const mark = (state: string | null, held?: object) => {
-  sessions = held ? { s1: { id: 's1', pendingQuestions: [], lastSeq: 2, lastReadSeq: 1, ...held } as unknown as SessionSummary } : {}
+  sessions = held ? { s1: { id: 's1', pendingQuestions: [], ...held } as unknown as SessionSummary } : {}
   selected = []
   return renderToStaticMarkup(<PartyName party={party(state)} />)
 }
@@ -32,13 +32,13 @@ describe('the dot beside a party (#2953)', () => {
     expect(dot('working')).toBeNull()
   })
 
-  it('is the look of the session as this window holds it, a stop until it is read, else that of the state the mail was listed with', () => {
+  it('is the look of the session as this window holds it, a stop until it is seen, else that of the state the mail was listed with', () => {
     expect(dot('waiting_approval', { state: 'idle' })).toBeNull()
     expect(dot('idle', { state: 'idle', pendingQuestions: [{ requestId: 'q', questions: [] }] })).toBe('waiting_approval')
     expect(dot('idle', { state: 'error' })).toBe('error')
     expect(dot('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toBe('error')
     expect(dot('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toBe('error')
-    expect(dot('error', { state: 'error', interruption: { reason: 'network', at: 1 }, lastReadSeq: 2 })).toBeNull()
+    expect(dot('error', { state: 'error', interruption: { reason: 'network', at: 1, seen: true } })).toBeNull()
     for (const state of ['error', 'waiting_approval']) expect(dot(state)).toBe(state)
     for (const state of ['idle', 'waiting_input', 'limited', 'sleeping', null]) expect(dot(state)).toBeNull()
   })

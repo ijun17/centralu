@@ -120,14 +120,14 @@ describe('the mail tool of an ordinary session', () => {
 })
 
 describe('the line of a mail a session sent (#2985)', () => {
-  it('is for the person only: it reaches no agent, as input or a read, and moves no state, wait, read mark or mail news', async () => {
+  it('is for the person only: it reaches no agent, as input or a read, and moves no state, wait or mail news', async () => {
     const giver = await create()
     const worker = await create()
     handleOf(giver.id).send('working')
     const sentBefore = handleOf(giver.id).sent.length
     const marks = () => {
       const s = w.mgr.table.sessionInfo(giver.id)!
-      return { state: s.state, waitingSince: s.waitingSince, lastReadSeq: s.lastReadSeq }
+      return { state: s.state, waitingSince: s.waitingSince }
     }
     const before = marks()
     const eventsBefore = w.events.length

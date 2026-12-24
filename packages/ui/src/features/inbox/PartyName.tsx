@@ -7,7 +7,7 @@ const DOT: Partial<Record<AgentLook, SessionState>> = { waiting: 'waiting_approv
 
 export function PartyName({ party, className = '', testId }: { party: MailParty; className?: string; testId?: string }) {
   const own = (s: AppState) => (party.sessionId === null ? undefined : s.sessions[party.sessionId])
-  const look = useStore((s) => sessionLook(own(s) ?? { state: party.state, lastSeq: 0, lastReadSeq: 0 }))
+  const look = useStore((s) => sessionLook(own(s) ?? { state: party.state }))
   const stopped = useStore((s) => {
     const session = own(s)
     const stop = session && turnStop(session)

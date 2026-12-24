@@ -1,9 +1,8 @@
 import { turnStop } from '@cc/protocol/client'
 import { waitsFor } from '../session/attention.js'
 import type { SessionSummary } from '../session/reducer.js'
-import { isUnread } from '../unread/unread.js'
 
-export type InboxCandidate = Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'state' | 'waitingSince' | 'lastSeq' | 'lastReadSeq'> &
+export type InboxCandidate = Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'state' | 'waitingSince'> &
   Partial<Pick<SessionSummary, 'pendingApproval' | 'pendingQuestions' | 'interruption' | 'lastError'>> & {
     proposal?: PendingProposal
     arrival?: AppArrival
@@ -22,8 +21,6 @@ export function appArrivalCandidates(arrivals: readonly AppArrival[]): InboxCand
     name: a.title,
     state: 'waiting_input' as const,
     waitingSince: a.at,
-    lastSeq: 1,
-    lastReadSeq: 0,
     arrival: a,
   }))
 }
@@ -69,20 +66,18 @@ export function proposalCandidates(pending: readonly PendingProposal[]): InboxCa
     name: p.name,
     state: 'waiting_approval' as const,
     waitingSince: p.at ?? null,
-    lastSeq: 0,
-    lastReadSeq: 0,
     proposal: p,
   }))
 }
 
-export type InboxItem = InboxCandidate & { waitingSince: number; unread: boolean }
+export type InboxItem = InboxCandidate & { waitingSince: number }
 
 const isListed = (c: InboxCandidate): boolean => c.arrival !== undefined || waitsFor(c) !== null
 
 export function buildInbox(candidates: readonly InboxCandidate[], now: number): InboxItem[] {
   return candidates
     .filter(isListed)
-    .map((c) => ({ ...c, waitingSince: c.waitingSince ?? c.interruption?.at ?? now, unread: isUnread(c) }))
+    .map((c) => ({ ...c, waitingSince: c.waitingSince ?? c.interruption?.at ?? now }))
     .sort((a, b) => b.waitingSince - a.waitingSince || a.id.localeCompare(b.id))
 }
 

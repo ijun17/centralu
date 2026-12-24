@@ -14,9 +14,9 @@ async function session(world: BrokerWorld, tool: 'claude' | 'codex' = 'claude'):
   return (await world.rpc('agents.createSession', { projectId: world.projectId, cwd: world.repo, tool })) as SessionInfo
 }
 
-function markRead(world: BrokerWorld, sessionId: string, outcomes: string[]): void {
+function writeRow(world: BrokerWorld, sessionId: string, outcomes: string[]): void {
   try {
-    world.store.sessions.markRead(sessionId, 0)
+    world.store.sessions.setTouchedPaths(sessionId, [])
     outcomes.push('written')
   } catch (e) {
     outcomes.push(`failed: ${errorMessage(e)}`)
@@ -29,7 +29,7 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
     world.claude.answerDelayMs = 300
     const s = await session(world)
     const outcomes: string[] = []
-    world.claude.onSend = (h) => markRead(world, h.sessionId, outcomes)
+    world.claude.onSend = (h) => writeRow(world, h.sessionId, outcomes)
     await world.rpc('agents.send', { sessionId: s.id, text: 'hello' })
     expect(world.claude.handles.get(s.id)!.sent).toEqual(['hello'])
 
@@ -46,7 +46,7 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
     const first = await session(world, 'claude')
     const second = await session(world, 'codex')
     const outcomes: string[] = []
-    world.codex.onSend = (h) => markRead(world, h.sessionId, outcomes)
+    world.codex.onSend = (h) => writeRow(world, h.sessionId, outcomes)
     world.claude.onSend = () => world.codex.handles.get(second.id)!.send('relayed')
     await world.rpc('agents.send', { sessionId: first.id, text: 'hello' })
 

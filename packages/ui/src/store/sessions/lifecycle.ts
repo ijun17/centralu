@@ -1,6 +1,6 @@
-import { APP_ARRIVAL_ID_PREFIX, doneMeans, isAppArrivalId } from '@cc/core'
-import { NEW_SESSION_PRESET, errorMessage, usableDefaults } from '@cc/protocol/client'
-import { markRead as markReadPure, rename as renamePure, type SessionSummary } from '@cc/core'
+import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
+import { NEW_SESSION_PRESET, errorMessage, stopSeen, usableDefaults, type StopMark } from '@cc/protocol/client'
+import { rename as renamePure, type SessionSummary } from '@cc/core'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
@@ -23,6 +23,14 @@ function sessionField<V>(set: StoreSet, get: StoreGet, sessionId: string, name: 
   }
 }
 
+const markOf = (s: SessionSummary): StopMark => ({ seq: s.lastSeq, at: s.interruption?.at })
+
+const showSeen = (sessionId: string, mark: StopMark) =>
+  ifSessionStill(sessionId, (st, cur) => {
+    const interruption = stopSeen(cur, mark)
+    return interruption ? { sessions: { ...st.sessions, [sessionId]: { ...cur, interruption } } } : {}
+  })
+
 type LifecycleActions = Pick<
   AppState,
   | 'openNewSession'
@@ -32,10 +40,9 @@ type LifecycleActions = Pick<
   | 'archiveSession'
   | 'rename'
   | 'setStarred'
-  | 'markRead'
+  | 'markSeen'
   | 'markDone'
   | 'stopContinue'
-  | 'markOpened'
   | 'reorderSessions'
 >
 
@@ -184,15 +191,13 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     )
   },
 
-  async markRead(sessionId) {
-    if (isAppArrivalId(sessionId)) return get().dismissAppArrival(sessionId.slice(APP_ARRIVAL_ID_PREFIX.length))
+  async markSeen(sessionId) {
     const s = get().sessions[sessionId]
     const platform = get().platform
-    if (!s || !platform || s.lastReadSeq >= s.lastSeq) return
-    const field = sessionField(set, get, sessionId, 'lastReadSeq', (x) => x.lastReadSeq, (x, v) => ({ ...x, lastReadSeq: v }), 0)
-    await shownFirst(field, s.lastSeq, () => platform.sessions.markRead({ sessionId, seq: s.lastSeq })).catch((e: unknown) =>
-      set((st) => ({ ...unsettled(st, sessionId), toast: `Could not mark as read: ${errorMessage(e)}` })),
-    )
+    if (!s || !platform) return
+    const mark = markOf(s)
+    set(showSeen(sessionId, mark))
+    await platform.sessions.markRead({ sessionId, ...mark }).catch((e: unknown) => set({ toast: `Could not save that you saw it, so it may come back to the Inbox: ${errorMessage(e)}` }))
   },
 
   async stopContinue(sessionId) {
@@ -202,27 +207,21 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
   },
 
   async markDone(sessionId) {
+    set({ settledHere: { id: sessionId } })
+    if (isAppArrivalId(sessionId)) return get().dismissAppArrival(sessionId.slice(APP_ARRIVAL_ID_PREFIX.length))
     const s = get().sessions[sessionId]
     const platform = get().platform
-    set({ settledHere: { id: sessionId } })
-    if (!s || !platform || doneMeans(s) !== 'clearError') return get().markRead(sessionId)
+    if (!s || !platform) return
+    const mark = markOf(s)
     let result: { cleared: boolean; newer: boolean }
     try {
-      result = await platform.sessions.clearError({ sessionId, seq: s.lastSeq })
+      result = await platform.sessions.clearError({ sessionId, ...mark })
     } catch (e) {
-      set((st) => ({ ...unsettled(st, sessionId), toast: `Could not clear the error: ${errorMessage(e)}` }))
+      set((st) => ({ ...unsettled(st, sessionId), toast: `Could not mark it done: ${errorMessage(e)}` }))
       return
     }
-    set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: markReadPure(cur, s.lastSeq) } })))
+    set(showSeen(sessionId, mark))
     if (result.newer) set((st) => ({ ...unsettled(st, sessionId), toast: 'A newer error arrived. It stays marked' }))
-  },
-
-  async markOpened(sessionId) {
-    const s = get().sessions[sessionId]
-    if (!s?.appId) return
-    try {
-      await get().platform!.sessions.markRead({ sessionId, seq: s.lastReadSeq })
-    } catch {}
   },
 
   async reorderSessions(projectId, orderedIds) {

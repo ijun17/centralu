@@ -97,7 +97,7 @@ export function Sidebar() {
       </div>
       <div className="mt-4 flex shrink-0 items-center gap-0.5 pb-1 pl-4 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
-        <span ref={addAnchor} className="flex">
+        <span ref={addAnchor} className="-my-0.5 flex">
           <IconButton
             label="Add a folder as a project"
             onClick={() => {
@@ -109,7 +109,7 @@ export function Sidebar() {
             testId="add-project"
             align="right"
           >
-            <FolderPlusIcon size={14} />
+            <FolderPlusIcon size={18} />
           </IconButton>
         </span>
       </div>

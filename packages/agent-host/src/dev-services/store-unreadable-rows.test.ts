@@ -8,7 +8,7 @@ const dbOf = (s: Store) => (s as unknown as { db: Database.Database }).db
 function session(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
-    lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+    lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
     verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
   }
@@ -154,6 +154,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     dbOf(s).prepare(`UPDATE sessions SET interruption = ? WHERE id = 's1'`).run(JSON.stringify({ reason: 'power-cut', at: 5, laterField: 1 }))
     dbOf(s).prepare(`UPDATE sessions SET interruption = '{"reason":"net' WHERE id = 's2'`).run()
     const byId = Object.fromEntries(s.sessions.listSessions().map((x) => [x.id, x.interruption]))
-    expect(byId).toEqual({ s1: { reason: 'interrupted', at: 5 }, s2: null })
+    expect(byId).toEqual({ s1: { reason: 'interrupted', at: 5, seen: true }, s2: null })
   })
 })

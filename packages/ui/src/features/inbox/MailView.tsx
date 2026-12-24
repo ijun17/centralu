@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
-import { doneMeans, needsAnswer, partyName, type SessionSummary } from '@cc/core'
+import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import { usePresence } from '../../components/presence.js'
@@ -28,7 +28,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
   const line = about && !needsCard(session) ? about : undefined
-  const done = usePresence(about ? !!line && doneMeans(line) !== null : waits)
+  const done = usePresence(about ? !!line && takesDone(line) : waits)
   const opens = about?.id ?? session?.id
   const scroller = useRef<HTMLDivElement>(null)
   const chain = thread.length > 1
