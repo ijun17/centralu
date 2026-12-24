@@ -3,6 +3,10 @@ import { z } from 'zod'
 export const ATTACHMENT_MAX_BYTES = 32 * 1048576
 export const ATTACHMENT_MAX_BASE64 = Math.ceil(ATTACHMENT_MAX_BYTES / 3) * 4
 
+export const MAIL_SECRET_MAX_CHARS = 64 * 1024
+export const MAIL_SECRET_NAME_MAX = 60
+export const MAIL_SECRET_FILE = /^[0-9a-f]{32}$/
+
 export const FS_EXISTS_MAX_PATHS = 200
 
 export const MessageImageRefusal = z.enum([

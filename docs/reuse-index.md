@@ -40,7 +40,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `centraluToolOfName` | `(name: string): string \| null` | centralu-calls.ts |
 | `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
-| `closingAttachmentPaths` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): { text: string; attachments: Pick<Attachment, 'path'>[] }` | entities/mail.ts |
+| `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `displayName` | `(value: unknown, max = Infinity): string` | plain-line.ts |
@@ -153,6 +153,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `toolCallLine` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>): string` | centralu-calls.ts |
 | `transition` | `(from: SessionState, event: NormalizedEvent): TransitionResult` | session-state.ts |
 | `trimmed` | `(v: unknown): string \| undefined` | tolerant.ts |
+| `tryParseJson` | `(text: string): unknown` | tolerant.ts |
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | session-state.ts |
@@ -164,6 +165,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `wireParent` | `(path: string): string` | paths.ts |
 | `wireSegments` | `(path: string): string[]` | paths.ts |
 | `withAttachmentPaths` | `(text: string, attachments: readonly Pick<Attachment, 'path'>[] \| undefined): string` | entities/mail.ts |
+| `withMailFiles` | `(text: string, { attachments, secrets }: MailFiles): string` | entities/mail.ts |
 | `withoutToolRecord` | `(e: NormalizedEvent): NormalizedEvent` | events.ts |
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `writtenReports` | `(text: string): string[]` | entities/reports.ts |

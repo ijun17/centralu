@@ -25,6 +25,8 @@ function validBranchName(name: string): boolean {
 export class SessionsMock {
   readonly unresumable = new Set<string>()
   readonly savedAttachments: Attachment[] = []
+  readonly savedSecrets: { sessionId: string; file: string; value: string }[] = []
+  secretRefusal: string | null = null
   readonly sentAttachments: Attachment[] = []
   readonly attachmentData = new Map<string, string>()
   restarted: string[] = []
@@ -264,6 +266,14 @@ export class SessionsMock {
       this.savedAttachments.push(att)
       this.attachmentData.set(att.path, dataBase64)
       return att
+    },
+  }
+
+  readonly secrets: HostCalls['secrets'] = {
+    save: async ({ sessionId, file, value }) => {
+      if (this.secretRefusal) throw mockError(this.secretRefusal, 'refused')
+      this.savedSecrets.push({ sessionId, file, value })
+      return { path: `/tmp/secrets/${file}` }
     },
   }
 

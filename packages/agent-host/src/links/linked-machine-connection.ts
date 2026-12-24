@@ -1,5 +1,5 @@
 import { isObj } from '../kernel/json-value.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { HostHandover, type HostLogon, type MachineInfo, type MachineSide, type MachineStatus, type NormalizedEvent } from '@cc/protocol'
 import { CallReach } from './call-reach.js'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
@@ -70,6 +70,7 @@ export class LinkedMachineConnection {
   private logon: HostLogon | null = null
   private handover: HostHandover | null = null
   private updateContinued: ReadonlyMap<string, number> | null = null
+  private takesSecrets = false
   private parked = false
   private readsOnly = false
   private quietRetry = false
@@ -198,6 +199,9 @@ export class LinkedMachineConnection {
       return Promise.reject(
         rpcError(`This question from ${this.name} could not be read in full here, so it cannot be allowed always. Allow it once or deny it.`, 'internal', { retryable: false }),
       )
+    }
+    if (method === 'secrets.save' && !this.takesSecrets) {
+      return Promise.reject(refusedWith(`${this.name} runs an older Centralu that cannot take a secret. Update it, then send again. Nothing was sent.`, { reason: 'older_computer' }))
     }
     return this.socket.call(method, params, timeoutMs, signal)
   }
@@ -497,6 +501,7 @@ export class LinkedMachineConnection {
     this.logon = logon
     this.handover = h.handover ?? null
     this.updateContinued = h.updateContinued ? new Map(h.updateContinued.map((c) => [c.sessionId, c.at])) : null
+    this.takesSecrets = h.takesSecrets === true
     this.steps.hello()
     this.seen()
     this.setStatus('connected', null)

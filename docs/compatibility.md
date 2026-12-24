@@ -30,6 +30,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   mini app one when its hello `shows` says it knows it. A window, and a hub on its link to a machine, use the mini app
   names only on a host whose `hello_ok` has `miniappNames`. Guard: `protocol.test.ts`, `transport/server.test.ts`,
   `rpc-client.test.ts`, `links/remote-client.test.ts`.
+- **A secret is sent only to a host whose `hello_ok` has `takesSecrets`**, from the window and from a hub on its link to
+  a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
+  `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

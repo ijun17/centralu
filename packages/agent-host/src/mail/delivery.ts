@@ -42,6 +42,7 @@ export type MailDeliveryOptions = {
   sweepEveryMs?: number
   across?: (address: string) => boolean
   reminders?: { sweep(): void }
+  secrets?: { sweep(): Promise<void> }
   warnPairTurns?: number
   warnHostTurns?: number
 }
@@ -124,6 +125,7 @@ export class MailDelivery {
         console.error(`[mail] ${what} failed; it runs again at the next sweep: ${errorMessage(e)}`)
       }
     }
+    void this.opts.secrets?.sweep().catch((e: unknown) => console.error(`[mail] ${errorMessage(e)}; tried again at the next sweep`))
     await Promise.all(this.records.delivery.dueRecipients().map((r) => this.process(r)))
   }
 

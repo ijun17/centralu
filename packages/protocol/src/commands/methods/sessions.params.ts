@@ -9,6 +9,7 @@ import {
   SessionId,
   ToolName,
 } from '../../entities.js'
+import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'
 import { StoredMessage, SUBAGENT_STEPS_PAGE } from '../sessions.js'
@@ -95,6 +96,7 @@ export const sessionsParams = {
   'sessions.markRead': z.object({ sessionId: SessionId, seq: z.number() }),
   'sessions.clearError': z.object({ sessionId: SessionId, seq: z.number() }),
   'sessions.stopContinue': z.object({ sessionId: SessionId }),
+  'secrets.save': z.object({ sessionId: SessionId, file: z.string().regex(MAIL_SECRET_FILE), value: z.string().min(1).max(MAIL_SECRET_MAX_CHARS, 'This secret is too long') }),
   'messages.load': z.object({
     sessionId: SessionId,
     limit: z.number().default(200),

@@ -51,6 +51,9 @@ an item is added only with the owner's decision.
 6. **Any program of the user can run `centralu serve --window` for a full credential.** The window runs it on Windows,
    where the owner accepted it (2026-10-21, #1405); the launcher checks neither the OS nor its parent, so macOS and
    Linux have the same exposure, not accepted (#1417, open).
+7. **A secret given in a mail reply can be read while its file exists.** The agent can open it against the
+   instruction, and so can any program of the same user; the file is deleted as any file is, so a backup or a snapshot
+   can keep it, and a host rolled back to a build without secrets leaves it until a newer one starts. On Windows only the user profile protects it, as for the store. 2026-12-24, #3014.
 
 ## 4. Development and releases
 

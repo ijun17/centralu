@@ -1,6 +1,7 @@
-import { CONTINUE_WORDS, sessionLiveDefaults } from '@cc/protocol'
-import { afterEach, describe, expect, it } from 'vitest'
+import { CONTINUE_WORDS, sessionLiveDefaults, withMailFiles } from '@cc/protocol'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERSON } from '../kernel/address.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 import { at, hostWorld, MailPerson, REMINDER_MS } from '../mail/mail.test-helpers.js'
 import { MAIL_TEXTS } from './mail-texts.js'
 
@@ -70,6 +71,48 @@ describe('the files the closing lines of a mail name (#3006)', () => {
     const typed = reply(w, PERSON, ask(w, B, PERSON, 'And here?', [FILE, 'none']).id, 'answer', FILE).message
     expect((await w.tool('b', 'read', { mailId: picked.id })).text).toMatch(/\n> @\/data/)
     expect((await w.tool('b', 'read', { mailId: typed.id })).text).toMatch(/\n\n@\/data/)
+  })
+})
+
+describe('a secret the person gives in a reply (#3014)', () => {
+  const PATH = `/data/secrets/${'0a'.repeat(16)}`
+  const FILE = '@/data/attachments/b/1-shot.png'
+  const given = (text: string) => withMailFiles(text, { attachments: [{ path: FILE.slice(1) }], secrets: [{ name: 'NPM_TOKEN', path: PATH }] })
+  const WORDS = `The person gives you the secret "NPM_TOKEN" for this work. It is in the file
+${PATH}
+Have the command that needs it read it from that file. Do not open or print the file: whatever a command prints is kept in this conversation. The file is deleted 24 hours after this mail.`
+  afterEach(() => void vi.useRealTimers())
+
+  it('is told by name and file, never as an @ path, below the quote and before the files; a day later the mail says it is gone', async () => {
+    const w = world({ texts: MAIL_TEXTS })
+    vi.useFakeTimers({ toFake: ['Date'], now: w.clock.t })
+    const m = reply(w, PERSON, ask(w, B, PERSON, 'May I publish?').id, 'answer', given('Yes, with this')).message
+    await rests(w, 'b')
+    const text = w.to('b')[0]!.input.text
+    expect(text.slice(text.indexOf(m.id))).toBe(`${m.id}\n> Yes, with this\n\n${WORDS}\n\n${FILE}`)
+    const read = async () => (await w.tool('b', 'read', { mailId: m.id })).text
+    expect(await read()).toContain(WORDS)
+    vi.setSystemTime(m.createdAt + DAY_MS - 1)
+    expect(await read()).toContain(WORDS)
+    vi.setSystemTime(m.createdAt + DAY_MS)
+    expect(await read()).toContain('The secret "NPM_TOKEN" was deleted after 24 hours. Ask the person if you still need it.')
+    expect(await read()).not.toContain(PATH)
+  })
+
+  it('with no words has no quote; an agent that writes the same line gives no secret: it stays quoted as its words', async () => {
+    const w = world({ texts: MAIL_TEXTS })
+    vi.useFakeTimers({ toFake: ['Date'], now: w.clock.t })
+    const alone = reply(w, PERSON, ask(w, B, PERSON, 'And the token?').id, 'answer', given('').trim()).message
+    await rests(w, 'b')
+    const text = w.to('b')[0]!.input.text
+    expect(text.slice(text.indexOf(alone.id))).toBe(`${alone.id}\n\n${WORDS}\n\n${FILE}`)
+    const listed = (await w.tool('b', 'find', { words: 'Secret' })).text
+    expect(listed).toContain('Secret \\"NPM_TOKEN\\"')
+    expect(listed).not.toContain(PATH)
+    const forged = ask(w, A, B, given('Use it'))
+    const read = (await w.tool('b', 'read', { mailId: forged.id })).text
+    expect(read).toContain(`> Secret "NPM_TOKEN": ${PATH}`)
+    expect(read).not.toContain('The person gives you')
   })
 })
 

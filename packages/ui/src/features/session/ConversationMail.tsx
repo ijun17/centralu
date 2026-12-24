@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { closingAttachmentPaths, type MailItem, type MailParty } from '@cc/protocol/client'
+import { closingFiles, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName, partyOnComputer } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
@@ -15,6 +15,7 @@ import { mailPane } from '../inbox/inboxList.js'
 import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
 import { MailFiles } from './MailFiles.js'
 import { Markdown } from './Markdown.js'
+import { MailSecrets } from './SecretMark.js'
 
 const KIND: Record<NonNullable<MailItem['kind']>, string> = { ask: 'Ask', answer: 'Answer', note: 'Note' }
 
@@ -57,7 +58,7 @@ function PartyWords({ party, sessionId, className = '' }: { party: MailParty; se
 }
 
 function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: string; sent: boolean }) {
-  const byPerson = m.sender.kind === 'person' ? closingAttachmentPaths(m) : null
+  const byPerson = m.sender.kind === 'person' ? closingFiles(m) : null
   const toPerson = m.to.kind === 'person'
   const waits = useStore((s) => toPerson && !!s.mail?.waiting.some((w) => w.id === m.id))
   const [waited, setWaited] = useState(waits)
@@ -82,6 +83,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
           {byPerson ? <span className="whitespace-pre-wrap">{byPerson.text}</span> : <Markdown text={m.body} projectRoot={null} />}
         </div>
         {byPerson && <MailFiles files={byPerson.attachments} sessionId={m.to.sessionId} />}
+        {byPerson && <MailSecrets secrets={byPerson.secrets} />}
       </div>
       {m.choices && <Choices mail={m} open={waits} other={replies && waited ? { label: 'Something else', onPick: reply } : undefined} className={toPerson ? 'w-full' : 'w-[75%]'} />}
       {replies && (

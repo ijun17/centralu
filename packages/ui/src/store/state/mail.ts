@@ -1,13 +1,18 @@
-import type { MailItem, MailOpened } from '@cc/protocol/client'
-import type { Draft } from './conversation.js'
+import type { MailItem, MailOpened, MailSecret } from '@cc/protocol/client'
+import { EMPTY_DRAFT, type Draft } from './conversation.js'
+
+export type SecretEntry = { name: string; value: string }
+export type DraftSecret = SecretEntry & { file: string }
+export type ReplyDraft = Draft & { secrets: DraftSecret[]; entry: SecretEntry | null }
+export const EMPTY_REPLY: ReplyDraft = { ...EMPTY_DRAFT, secrets: [], entry: null }
 
 export type MailPeek = { state: 'reading' } | { state: 'read'; mail: MailItem } | { state: 'gone' } | { state: 'failed'; reason: string }
 
 export type MailSlice = {
   mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
   mailOpen: MailOpened | null
-  replyDrafts: Record<string, Draft>
-  setReplyDraft: (mailId: string, draft: Draft) => void
+  replyDrafts: Record<string, ReplyDraft>
+  setReplyDraft: (mailId: string, draft: ReplyDraft) => void
   replyingTo: Record<string, MailItem>
   replyTo: (sessionId: string, mail: MailItem) => void
   endReply: (sessionId: string) => void
@@ -19,5 +24,6 @@ export type MailSlice = {
   peekMail: (ids: readonly string[], failedToo?: boolean) => Promise<void>
   peekFailedMail: () => void
   answerMail: (id: string, text: string, choice?: number) => Promise<boolean>
+  saveSecrets: (sessionId: string, secrets: readonly DraftSecret[]) => Promise<MailSecret[] | null>
   doneMail: (id: string) => Promise<boolean>
 }

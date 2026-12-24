@@ -121,6 +121,8 @@ export class MockPlatform implements Platform {
   readonly machines = this.machinesMock.machines
   readonly mail = this.mailMock.mail
   readonly mockMail = this.mailMock
+  readonly secrets = this.sessionsMock.secrets
+  readonly mockSecrets = this.sessionsMock
   readonly trash = this.trashMock.trash
   readonly subagents = this.trashMock.subagents
   readonly fs = this.filesMock.fs

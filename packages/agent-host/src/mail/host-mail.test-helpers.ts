@@ -1,3 +1,4 @@
+import { sweepSecrets } from '../dev-services/secret-files.js'
 import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
@@ -56,7 +57,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     hostId: HOST,
     texts: opts.texts ?? FAKE_MAIL_TEXTS,
     now: () => clock.t,
-    delivery: { schedule },
+    delivery: { schedule, secrets: { sweep: sweepSecrets } },
   })
   const row = (id: string, recipient: string) => store.mailbox.messages.recipient(id, recipient)
   const tool = mailToolOver(

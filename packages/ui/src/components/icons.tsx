@@ -142,6 +142,15 @@ export function MailIcon({ size = 15 }: { size?: number }) {
   )
 }
 
+export function KeyIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+      <circle cx="4.9" cy="8" r="3.2" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M8.1 8h6.5v2.6M11.6 8v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function SearchIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">

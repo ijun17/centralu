@@ -47,6 +47,15 @@ describe('a mail’s pane', () => {
     expect(html).not.toContain('role="switch"')
   })
 
+  it('shows a secret the person gave by its name and when it goes, never its file; an agent’s same words are words (#3014)', () => {
+    const path = `/data/secrets/${'0a'.repeat(16)}`
+    const body = `This one\n\nSecret "NPM_TOKEN": ${path}`
+    const mine = view(mail('m1', { sender: PERSON, to: PARSER, body }))
+    expect(mine).toMatch(/data-testid="secret-mark"[^]*NPM_TOKEN[^]*Deleted after 24 hours/)
+    expect(mine).not.toContain(path)
+    expect(view(mail('m1', { body }))).not.toContain('data-testid="secret-mark"')
+  })
+
   it('shows the files the person’s mail names below its words, a picture drawn and another file by name; an agent’s mail keeps its lines (#3006)', () => {
     const [shot, notes] = ['/data/attachments/s1/1-a.png', '/data/attachments/s1/2-b.pdf']
     const body = `This one\n\n@${shot}\n@${notes}`

@@ -1,13 +1,13 @@
 import { entry } from '../../../../apps/web/src/design/entry.js'
-import { GridIcon, ReportIcon, SidebarIcon, TOP_BAR_ICON } from './icons.js'
+import { GridIcon, KeyIcon, ReportIcon, SidebarIcon, TOP_BAR_ICON } from './icons.js'
 
-const DRAWN = { ReportIcon, SidebarIcon, GridIcon }
+const DRAWN = { ReportIcon, SidebarIcon, GridIcon, KeyIcon }
 
 export default entry({
   name: 'ReportIcon',
-  also: ['SidebarIcon', 'GridIcon'],
+  also: ['SidebarIcon', 'GridIcon', 'KeyIcon'],
   file: 'packages/ui/src/components/icons.tsx',
-  rows: { prop: 'icon', values: ['ReportIcon', 'SidebarIcon', 'GridIcon'] as const },
+  rows: { prop: 'icon', values: ['ReportIcon', 'SidebarIcon', 'GridIcon', 'KeyIcon'] as const },
   columns: { prop: 'size', values: [15, TOP_BAR_ICON] },
   render: ({ row = 'ReportIcon', column }) => {
     const Icon = DRAWN[row]

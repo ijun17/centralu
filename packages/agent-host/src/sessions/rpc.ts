@@ -34,7 +34,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
-  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
+  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
   readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
   readonly starts: Pick<SessionStarts, 'createSession'>
   readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
@@ -157,9 +157,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
       const { file: _file, ...rest } = r
       return rest
     }),
-    handler: async ({ sessionId, path }, { record }) => {
-      return record.messageImage(sessionId, path)
-    },
+    handler: async ({ sessionId, path }, { record }) => record.messageImage(sessionId, path),
   }),
   declare('messages.resolveFile', {
     rights: 'everyday',
@@ -172,16 +170,12 @@ const OWN: readonly Declaration<SessionsContext>[] = [
         message: 'This file is on another machine and cannot be revealed here',
       }),
     },
-    handler: async ({ sessionId, path }, { record }) => {
-      return record.messageFile(sessionId, path)
-    },
+    handler: async ({ sessionId, path }, { record }) => record.messageFile(sessionId, path),
   }),
   declare('messages.search', {
     rights: 'everyday',
     route: MERGE,
-    handler: async ({ query, limit }, { record }) => {
-      return record.searchMessages(query, limit)
-    },
+    handler: async ({ query, limit }, { record }) => record.searchMessages(query, limit),
   }),
   declare('messages.load', {
     rights: 'everyday',
@@ -191,9 +185,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('messages.subagent', {
     rights: 'everyday',
     route: session(messages),
-    handler: async ({ sessionId, parentCallId, afterSeq, limit }, { record }) => {
-      return record.loadSubagentMessages(sessionId, parentCallId, afterSeq, limit)
-    },
+    handler: async ({ sessionId, parentCallId, afterSeq, limit }, { record }) => record.loadSubagentMessages(sessionId, parentCallId, afterSeq, limit),
   }),
   declare('sessions.reorder', {
     rights: 'everyday',
@@ -239,9 +231,12 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('attachments.save', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, name, mime, dataBase64 }, { record }) => {
-      return record.saveAttachment(sessionId, name, mime, dataBase64)
-    },
+    handler: async ({ sessionId, name, mime, dataBase64 }, { record }) => record.saveAttachment(sessionId, name, mime, dataBase64),
+  }),
+  declare('secrets.save', {
+    rights: 'window',
+    route: session(),
+    handler: async ({ sessionId, file, value }, { record }) => record.saveSecret(sessionId, file, value),
   }),
 ]
 

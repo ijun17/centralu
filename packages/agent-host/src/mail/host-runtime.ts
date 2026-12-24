@@ -13,13 +13,14 @@ export type MailHostDeps = {
   hostId: string
   texts: MailTexts
   push: (e: NormalizedEvent) => void
+  sweepSecrets: () => Promise<void>
 }
 
 export type MailAcrossDeps = Omit<Parameters<typeof mailPeers>[0], 'hostId'> & { reverse: Pick<ReverseCallTable, 'onReverse'> }
 
 export function mailHost(deps: MailHostDeps) {
   const { store, sessions } = deps
-  const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts })
+  const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts, delivery: { secrets: { sweep: deps.sweepSecrets } } })
   sessions.mail.view.hooks.set(mail.hooks)
   const person = new MailPerson(mail.mailbox, store.mailbox, {
     session: personSessions((id) => {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tryParseJson } from '../tolerant.js'
 import type { Attachment } from './sessions.js'
 
 export const MailParty = z.object({
@@ -45,15 +46,38 @@ export type MailOpened = z.infer<typeof MailOpened>
 
 export const chainRoot = (m: Pick<MailItem, 'id' | 'rootId'>): string => m.rootId ?? m.id
 
+export type MailSecret = { name: string; path: string }
+export type MailFiles = { attachments: Pick<Attachment, 'path'>[]; secrets: MailSecret[] }
+
 const SAVED_FILE_LINE = /^@(?:[A-Za-z]:)?(?=[/\\]).*[/\\]attachments[/\\][^/\\]+[/\\][^/\\]+$/
+const SECRET_LINE = /^Secret ("(?:[^"\\]|\\.)+"): ((?:[A-Za-z]:)?(?=[/\\]).*[/\\]secrets[/\\][0-9a-f]{32})$/
+
+const withLinesBelow = (text: string, lines: readonly string[]): string => (lines.length > 0 ? `${text}\n\n${lines.join('\n')}` : text)
+
+const attachmentLines = (attachments: readonly Pick<Attachment, 'path'>[]): string[] => attachments.map((a) => `@${a.path}`)
 
 export function withAttachmentPaths(text: string, attachments: readonly Pick<Attachment, 'path'>[] | undefined): string {
-  return attachments?.length ? `${text}\n\n${attachments.map((a) => `@${a.path}`).join('\n')}` : text
+  return withLinesBelow(text, attachmentLines(attachments ?? []))
 }
 
-export function closingAttachmentPaths({ body, choice }: { body: string; choice?: MailItem['choice'] | undefined }): { text: string; attachments: Pick<Attachment, 'path'>[] } {
-  if (choice?.n) return { text: body, attachments: [] }
+export function withMailFiles(text: string, { attachments, secrets }: MailFiles): string {
+  return withLinesBelow(text, [...secrets.map((s) => `Secret ${JSON.stringify(s.name)}: ${s.path}`), ...attachmentLines(attachments)])
+}
+
+function secretIn(line: string): MailSecret | null {
+  const [, quoted, path] = SECRET_LINE.exec(line) ?? []
+  const name = quoted === undefined ? undefined : tryParseJson(quoted)
+  return typeof name === 'string' && path !== undefined ? { name, path } : null
+}
+
+export function closingFiles({ body, choice }: { body: string; choice?: MailItem['choice'] | undefined }): MailFiles & { text: string } {
+  if (choice?.n) return { text: body, attachments: [], secrets: [] }
   const lines = body.split('\n')
-  const from = lines.findLastIndex((l) => !SAVED_FILE_LINE.test(l)) + 1
-  return { text: lines.slice(0, from).join('\n').trimEnd(), attachments: lines.slice(from).map((l) => ({ path: l.slice(1) })) }
+  const from = lines.findLastIndex((l) => !SAVED_FILE_LINE.test(l) && !secretIn(l)) + 1
+  const closing = lines.slice(from)
+  return {
+    text: lines.slice(0, from).join('\n').trimEnd(),
+    attachments: closing.filter((l) => l.startsWith('@')).map((l) => ({ path: l.slice(1) })),
+    secrets: closing.flatMap((l) => secretIn(l) ?? []),
+  }
 }

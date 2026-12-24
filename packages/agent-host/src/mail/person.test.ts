@@ -179,6 +179,22 @@ describe("the person's reply", () => {
     const { id } = await w.person.answer(asked, 'dev', 2)
     expect(w.person.read(asked).replies).toMatchObject([{ id, choice: { n: 2, text: 'dev' } }])
   })
+
+  it('a choice picked in a second window after the mail was answered or closed says so to the person, in no word meant for agents (#3021)', async () => {
+    const w = ready()
+    const ask = (text: string) => w.send(A, PERSON, text, { choices: ['main', 'dev'] })
+    const answered = ask('Which?')
+    const { id } = await w.person.answer(answered, 'main', 1)
+    await expect(w.person.answer(answered, 'dev', 2)).rejects.toMatchObject({ message: 'This mail was already answered, so your choice was not sent.', code: 'refused' })
+    const withdrawn = ask('Still which?')
+    w.mail.handled(A, withdrawn)
+    const done = ask('And here?')
+    w.person.done(done)
+    for (const closed of [withdrawn, done]) await expect(w.person.answer(closed, 'dev', 2)).rejects.toThrow('This mail no longer needs an answer, so your choice was not sent.')
+    expect([answered, withdrawn, done].flatMap((m) => w.store.mailbox.messages.repliesTo(m).map((r) => r.id))).toEqual([id])
+    const words = await w.person.answer(answered, 'and tag it')
+    expect(w.store.mailbox.messages.message(words.id)).toMatchObject({ body: 'and tag it', replyTo: answered })
+  })
 })
 
 describe('Done on one mail', () => {

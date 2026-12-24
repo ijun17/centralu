@@ -1,5 +1,5 @@
 import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
-import type { MailItem, NormalizedEvent } from '@cc/protocol/client'
+import type { MailItem, MailSecret, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
@@ -10,7 +10,7 @@ import { omitKey, withDraft } from './patch.js'
 import { mailIdsIn } from './transcript.js'
 import { shownFirst, type Field } from './shownFirst.js'
 
-const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
+const hostAnswered = (e: unknown): e is Error & { code: unknown } => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
 
 const READING: MailPeek = { state: 'reading' }
 
@@ -45,7 +45,7 @@ function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> 
   }
 }
 
-type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
+type MailActions = Pick<AppState, 'saveSecrets' | 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
 
 async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
   const platform = get().platform
@@ -151,6 +151,19 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
 
     answerMail(id, text, choice) {
       return act('send that', (platform) => platform.mail.answer({ id, text, choice }))
+    },
+
+    async saveSecrets(sessionId, secrets) {
+      const platform = get().platform
+      if (!platform) return null
+      const saved: MailSecret[] = []
+      try {
+        for (const { name, file, value } of secrets) saved.push({ name, ...(await platform.secrets.save({ sessionId, file, value })) })
+        return saved
+      } catch (e) {
+        set({ toast: hostAnswered(e) && e.code !== 'internal' ? errorMessage(e) : 'The secret could not be handed over. Nothing was sent. Send again.' })
+        return null
+      }
     },
 
     async doneMail(id) {

@@ -1,5 +1,6 @@
 import { APP_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
+import { sweepSecrets } from './dev-services/secret-files.js'
 import type { Store } from './dev-services/store.js'
 import type { Drain } from './drain.js'
 import { activityCounts, activityOf } from './idle.js'
@@ -79,7 +80,7 @@ export function assemble(deps: AssembleDeps) {
     call: (method, params) => door.get().router.handle(method, params),
   })
   mgr.record.replies.set((sessionId, text) => reports.noteReply(sessionId, text))
-  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
+  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })
   const hostUpdates = mgr.updates.host({

@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { isPlainEscape } from '../../app/keys.js'
 import { IconButton } from '../../components/IconButton.jsx'
 import { PlusIcon } from '../../components/icons.jsx'
+import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { isOsFileDrag } from '../files/dragPath.js'
 import { pasteFiles, type FileAttach } from './FileAttach.jsx'
-import { AttachmentStrip } from './attachments.jsx'
+import { AttachmentStrip, type DraftSecrets } from './attachments.jsx'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
+import { SecretEntryRow, type SecretEntering } from './SecretEntryRow.jsx'
 import { SendOrStop, type ButtonShown } from './SendOrStop.jsx'
 import { fitComposerHeight } from './composerFit.js'
 import { useSendKey } from './useSendKey.js'
@@ -23,6 +25,8 @@ export type InConversation = {
   shown: ButtonShown
 }
 
+export type ReplySecrets = DraftSecrets & { entering: SecretEntering }
+
 export function TextComposer({
   text,
   setText,
@@ -34,6 +38,7 @@ export function TextComposer({
   testId,
   sendTestId,
   files,
+  secrets,
   inConversation: at,
 }: {
   text: string
@@ -46,15 +51,33 @@ export function TextComposer({
   testId: string
   sendTestId: string
   files?: FileAttach | undefined
+  secrets?: ReplySecrets | undefined
   inConversation?: InConversation
 }) {
   const sendKey = useSendKey()
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const inputRef = at?.inputRef ?? ownRef
   const { insertDropped } = useCaretInsert(inputRef, setText)
+  const [opened, setOpened] = useState(0)
+  const openSecret = () => {
+    secrets?.entering.open()
+    setOpened((n) => n + 1)
+  }
+  const pressedIn = useRef<EventTarget | null>(null)
+  const heldKeyStays = (e: KeyboardEvent) => {
+    if (!e.repeat) pressedIn.current = e.target
+    else if (e.target !== pressedIn.current && (e.key === 'Enter' || e.key === 'Escape')) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+  const thenWrite = <A extends unknown[]>(act: (...a: A) => void) => (...a: A) => {
+    act(...a)
+    inputRef.current?.focus()
+  }
   const words = text.trim()
   const uploading = (files?.uploading ?? 0) > 0
-  const empty = !words && !files?.attachments.length
+  const empty = !words && !files?.attachments.length && !secrets?.held.length
   const blocked = empty || sending || disabled || uploading
 
   useLayoutEffect(() => {
@@ -71,12 +94,14 @@ export function TextComposer({
   return (
     <form
       className={`px-conversation py-3 ${at?.framed === false ? '' : 'border-t border-line-chrome'}`}
+      onKeyDownCapture={heldKeyStays}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)
       }}
     >
-      {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={files.remove} />}
+      {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={thenWrite(files.remove)} secrets={secrets && { held: secrets.held, remove: thenWrite(secrets.remove) }} />}
+      {secrets && <SecretEntryRow {...secrets.entering} add={thenWrite(secrets.entering.add)} close={thenWrite(() => secrets.entering.change(null))} opened={opened} />}
       {at?.notice}
       <ComposerCard
         takes={(types) => (at ? composerTakes(types) : replyTakes(types, !!files))}
@@ -103,7 +128,7 @@ export function TextComposer({
           data-testid={testId}
           data-composer-session={at?.sessionId}
         />
-        {files && <AttachButton take={files.take} />}
+        {files && <AttachButton take={files.take} onSecret={secrets && openSecret} />}
         {at ? (
           <SendOrStop sessionId={at.sessionId} empty={empty && !uploading} blocked={blocked} testId={sendTestId} shown={at.shown} />
         ) : (
@@ -115,8 +140,13 @@ export function TextComposer({
   )
 }
 
-export function AttachButton({ take }: Pick<FileAttach, 'take'>) {
+export function AttachButton({ take, onSecret }: Pick<FileAttach, 'take'> & { onSecret?: (() => void) | undefined }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  const then = thenClose(close)
+  const pick = () => fileRef.current?.click()
   return (
     <>
       <input
@@ -131,9 +161,23 @@ export function AttachButton({ take }: Pick<FileAttach, 'take'>) {
           void take(files)
         }}
       />
-      <IconButton label="Attach file" onClick={() => fileRef.current?.click()} testId="attach-open" placement="top" className="shrink-0">
+      <IconButton
+        ref={trigger}
+        label={onSecret ? 'Attach' : 'Attach file'}
+        onClick={onSecret ? () => setOpen((v) => !v) : pick}
+        {...(onSecret ? { haspopup: 'menu', expanded: open } : {})}
+        testId="attach-open"
+        placement="top"
+        className="shrink-0"
+      >
         <PlusIcon size={15} />
       </IconButton>
+      {onSecret && (
+        <Menu open={open} onClose={close} anchor={trigger.current} trigger={trigger.current} side="above" testId="attach-menu" className="w-36">
+          <MenuItem label="Attach file" onClick={then(pick)} testId="attach-file" />
+          <MenuItem label="Secret" onClick={then(onSecret)} testId="attach-secret" />
+        </Menu>
+      )}
     </>
   )
 }

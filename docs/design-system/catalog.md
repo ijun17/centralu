@@ -164,7 +164,7 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §4.
 
-## ReportIcon, SidebarIcon, GridIcon
+## ReportIcon, SidebarIcon, GridIcon, KeyIcon
 
 `packages/ui/src/components/icons.tsx`
 
@@ -172,7 +172,7 @@ An icon beside words or inside an `IconButton`: `ReportIcon`, `SidebarIcon`, `Gr
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `icon` | ReportIcon, SidebarIcon, GridIcon |  |  |
+| `icon` | ReportIcon, SidebarIcon, GridIcon, KeyIcon |  |  |
 | `size` | 15, 20 |  |  |
 
 Do:

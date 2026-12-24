@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WebSocketServer } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
+import { realOs } from '../os/real.js'
 import { DirectTunnel, type Tunnel } from './tunnel.js'
 import { storeRegistry } from './stored.js'
 import { TOKEN, cleanups, folder, proofFrame, runCleanups } from './links-world.test-helpers.js'
@@ -457,5 +458,66 @@ describe('a link to a host that can prove it holds the token', () => {
     expect(got.join('\n')).not.toContain(`"${TOKEN}"`)
     expect(got.every((g) => JSON.parse(g).kind === 'prove')).toBe(true)
     expect(status(hub)).not.toBe('connected')
+  })
+})
+
+describe('a secret for a session of a linked computer (#3014)', () => {
+  const MARKER = 'marker-value-3014'
+
+  async function behindRelay(toHub: (frame: Record<string, unknown>) => Record<string, unknown>, cutAt?: string) {
+    vi.stubEnv('CC_DATA_DIR', folder())
+    const logged: string[] = []
+    for (const to of ['log', 'warn', 'error'] as const) vi.spyOn(console, to).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(' ')))
+    cleanups.push(async () => void vi.restoreAllMocks())
+    const remote = await remoteHost()
+    await trustedProject(remote.mgr, folder())
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+    await new Promise<void>((r) => wss.once('listening', () => r()))
+    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    const fromHub: string[] = []
+    wss.on('connection', (ws) => {
+      const host = new WebSocket(`ws://127.0.0.1:${remote.port}`)
+      const early: string[] = []
+      host.on('open', () => early.splice(0).forEach((d) => host.send(d)))
+      host.on('message', (d: Buffer) => ws.send(JSON.stringify(toHub(JSON.parse(d.toString()) as Record<string, unknown>))))
+      host.on('close', () => ws.close())
+      ws.on('close', () => host.close())
+      ws.on('message', (d: Buffer) => {
+        const text = d.toString()
+        fromHub.push(text)
+        if (cutAt && text.includes(cutAt)) return ws.terminate()
+        if (host.readyState === WebSocket.OPEN) host.send(text)
+        else early.push(text)
+      })
+    })
+    const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port))
+    await eventually(() => status(hub) === 'connected')
+    const u = await ui(hub.port)
+    const [project] = await u.call('projects.list')
+    const session = await u.call('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })
+    const save = () => u.call('secrets.save', { sessionId: session.id, file: 'ab'.repeat(16), value: `${MARKER}\r\n` })
+    return { save, logged, fromHub }
+  }
+
+  it('is written there, byte for byte, and the window gets its path there', async () => {
+    const { save, logged } = await behindRelay((f) => f)
+    const { path } = await save()
+    expect(await realOs().files.promises.readFile(path, 'utf8')).toBe(`${MARKER}\r\n`)
+    expect(logged.join('\n')).not.toContain(MARKER)
+  })
+
+  it('is not sent to an older one: the refusal names the computer and says what to do', async () => {
+    const { save, logged, fromHub } = await behindRelay(({ takesSecrets: _, ...f }) => f)
+    await expect(save()).rejects.toThrow('Remote box runs an older Centralu that cannot take a secret. Update it, then send again. Nothing was sent.')
+    expect(fromHub.join('\n')).not.toMatch(/secrets\.save|marker-value/)
+    expect(logged.join('\n')).not.toContain(MARKER)
+  })
+
+  it('whose link breaks while it is on its way fails without its value in the reason or the log', async () => {
+    const { save, logged, fromHub } = await behindRelay((f) => f, '"secrets.save"')
+    const why = await save().then(() => null, (e: unknown) => e)
+    expect(why).not.toBeNull()
+    expect(fromHub.join('\n')).toContain(MARKER)
+    expect(`${String(why)} ${JSON.stringify(why)} ${logged.join('\n')}`).not.toContain(MARKER)
   })
 })

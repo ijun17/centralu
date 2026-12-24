@@ -1,5 +1,6 @@
 import type { HandOverScope, MailFacts, MailKind, MailStore } from '../dev-services/store/mailbox.js'
 import { parseAddress } from '../kernel/address.js'
+import { shownWords } from './port.js'
 import type { MailReach } from './reach.js'
 import { hash16 } from './rules.js'
 import { firstLineOf } from '../kernel/quoting.js'
@@ -73,7 +74,7 @@ export class Handoffs {
   handOverPreview(from: string, to: string, scope: HandOverScope = 'all'): HandedOverMessage[] {
     return this.d.records.moves.movable(from, to, scope).flatMap((id) => {
       const m = this.d.records.messages.message(id)
-      return m ? [{ messageId: id, firstLine: firstLineOf(m.body, 160), unread: this.d.records.messages.recipient(id, from)?.readAt === null }] : []
+      return m ? [{ messageId: id, firstLine: firstLineOf(shownWords(m), 160), unread: this.d.records.messages.recipient(id, from)?.readAt === null }] : []
     })
   }
 
