@@ -1,6 +1,7 @@
 import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { rpcError } from '../../kernel/rpc-error.js'
+import { realOs } from '../../os/real.js'
 import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
@@ -52,6 +53,14 @@ export type AcpSessionDeps = {
   signInWanted?: SignInWanted
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
+}
+
+async function reportsAccess(init: InitializeResult, folder: string | undefined): Promise<{ additionalDirectories?: string[] }> {
+  if (!folder || !offers(init.agentCapabilities?.sessionCapabilities?.additionalDirectories)) return {}
+  return realOs().files.promises.mkdir(folder, { recursive: true }).then(
+    () => ({ additionalDirectories: [folder] }),
+    () => ({}),
+  )
 }
 
 function centraluBridgeOf(opts: CreateSessionOpts): CreateSessionOpts['centraluBridge'] | null {
@@ -371,7 +380,7 @@ class AcpWire implements ToolWire {
       this.canClose = offers(init.agentCapabilities?.sessionCapabilities?.close)
       this.imagesInPrompt = init.agentCapabilities?.promptCapabilities?.image === true
       const meta = this.deps.shape?.sessionMeta?.(this.opts)
-      const base = { cwd: this.opts.cwd, mcpServers: this.mcpServers(), ...(meta ? { _meta: meta } : {}) }
+      const base = { cwd: this.opts.cwd, mcpServers: this.mcpServers(), ...(meta ? { _meta: meta } : {}), ...(await reportsAccess(init, this.deps.shape?.reportsFolder)) }
       if (resume) {
         const caps = init.agentCapabilities
         const method = caps?.loadSession ? 'session/load' : offers(caps?.sessionCapabilities?.resume) ? 'session/resume' : null

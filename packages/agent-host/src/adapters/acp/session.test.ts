@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../contract/system-prompt.js'
+import { ASSISTANT_PROMPT, REPORTS_FOLDER, SHARED_PROMPT } from '../contract/system-prompt.js'
 import type { SessionApps } from '../contract/session-apps.js'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
@@ -738,6 +738,25 @@ describe('model and effort selection in ACP session', () => {
     expect(s.updateSettings).toBeUndefined()
     expect(s.takeOpenedSettings?.()).toBeNull()
     await s.dispose()
+  })
+
+  it('gives a resumed session the reports folder its shape names, none when the folder cannot be made, and no other tool one (#2954)', async () => {
+    const dir = tempRoot('cc-acp-reports-')
+    onTestFinished(() => removeTree(dir))
+    const file = join(dir, 'file')
+    writeFileSync(file, '')
+    const offering: PeerScript = (method) =>
+      method === 'initialize' ? { result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {}, additionalDirectories: {} } } } } : { result: {} }
+    const resumedWith = async (reportsFolder: string | undefined) => {
+      const w = world(offering, { resumeExternalId: SID }, { ...profile, shape: { reportsFolder } })
+      await (await w.start()).dispose()
+      return w.peers[0]!.received.find((m) => m.method === 'session/resume')?.params
+    }
+    const plain = { cwd: '/work', mcpServers: [], sessionId: SID }
+    expect(await resumedWith(join(dir, 'reports'))).toEqual({ ...plain, additionalDirectories: [join(dir, 'reports')] })
+    expect(await resumedWith(join(file, 'reports'))).toEqual(plain)
+    expect(await resumedWith(undefined)).toEqual(plain)
+    expect([antigravityProfile(), openCodeProfile(), grokProfile()].map((p) => p.shape?.reportsFolder)).toEqual([REPORTS_FOLDER, undefined, undefined])
   })
 
   it('ends a session only once what its shape keeps of the offered options is written', async () => {
