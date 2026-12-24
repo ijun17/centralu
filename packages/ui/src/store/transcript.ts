@@ -15,7 +15,7 @@ import {
   projectCreateQuestion,
 } from '@cc/core'
 
-export type ChatAttachment = Attachment & { data?: string }
+export type ChatAttachment = Attachment & { data?: string; readable?: true }
 
 export type ChatItem =
   (
@@ -31,7 +31,7 @@ export type ChatItem =
       }
     | { kind: 'assistant'; seq: number; text: string; messageId?: string }
     | { kind: 'reasoning'; seq: number; text: string }
-    | { kind: 'image'; seq: number; mime: string; data: string; path?: string; name?: string; note?: string }
+    | { kind: 'image'; seq: number; readable?: true; path?: string; name?: string; note?: string }
     | {
         kind: 'tool'
         seq: number
@@ -69,6 +69,9 @@ export const LIVE_OUTPUT_CHARS = 4000
 
 const stored = (seq: number | undefined): { storedSeq?: number } =>
   seq === undefined ? {} : { storedSeq: seq }
+
+const withAttachments = (all: ChatAttachment[] | undefined): { attachments?: ChatAttachment[] } =>
+  all?.length ? { attachments: all.map(({ data, ...a }) => (data ? { ...a, readable: true } : a)) } : {}
 
 function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)
@@ -145,8 +148,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
           kind: 'image',
           seq: ++chatSeq,
           ...stored(e.seq),
-          mime: e.mime,
-          data: e.data,
+          ...(e.data ? { readable: true } : {}),
           path: e.path,
           name: e.name,
           note: e.note,
@@ -220,11 +222,11 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
             storedSeq: e.seq,
             text: e.text,
             ...origin,
-            ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+            ...withAttachments(e.attachments),
           },
         ]
       return items.map((it, i) =>
-        i === idx ? { ...(it as Extract<ChatItem, { kind: 'user' }>), ...origin, pending: false, storedSeq: e.seq } : it,
+        i === idx && it.kind === 'user' ? { ...it, ...withAttachments(it.attachments), ...origin, pending: false, storedSeq: e.seq } : it,
       )
     }
     case 'history_synced':
@@ -403,7 +405,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         ...(p?.from ? { from: p.from } : {}),
         ...(p?.fromApp ? { fromApp: p.fromApp } : {}),
         ...(p?.fromScript ? { fromScript: p.fromScript } : {}),
-        ...(p?.attachments?.length ? { attachments: p.attachments } : {}),
+        ...withAttachments(p?.attachments),
       })
     } else if (m.kind === 'text' || m.kind === 'reasoning') {
       const e = m.payload as { text?: string; messageId?: string }
@@ -430,13 +432,12 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
       const it = items[i]
       if (it?.kind === 'tool') items[i] = { ...it, result: e.summary ?? '', ok: e.ok }
     } else if (m.kind === 'image') {
-      const e = m.payload as { mime?: string; data?: string; path?: string; name?: string; note?: string }
+      const e = m.payload as { data?: string; path?: string; name?: string; note?: string }
       items.push({
         kind: 'image',
         seq: m.seq,
         storedSeq: m.seq,
-        mime: e.mime ?? '',
-        data: e.data ?? '',
+        ...(e.data ? { readable: true } : {}),
         path: e.path,
         name: e.name,
         note: e.note,

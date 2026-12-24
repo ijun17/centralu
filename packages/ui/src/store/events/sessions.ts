@@ -8,7 +8,7 @@ const handOf = (bySession: string | undefined, get: StoreGet): string => (bySess
 
 export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet): boolean {
   if (e.type === 'history_synced') {
-    void get().loadHistory(sessionId)
+    void get().loadHistory(sessionId, { rowsChanged: true })
     return true
   }
 

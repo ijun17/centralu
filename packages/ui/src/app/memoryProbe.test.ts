@@ -3,6 +3,7 @@ import { RpcMethods } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { MEMORY_ASK_EVERY, MEMORY_REPORT_MS, memoryCounts, startMemoryProbe } from './memoryProbe.js'
 import { messagesToChat, useStore } from '../store/store.js'
+import { attachmentKey, images } from '../store/images.js'
 import { resetStore } from '../store/store.test-helpers.js'
 
 function stubPage(active: string | null = null, focused = true) {
@@ -60,6 +61,17 @@ describe("the probe's split of what the window holds (#2792)", () => {
       chat: { a: rows('a', 3), b: rows('b', 5), c: rows('c', 7) },
     })
     expect(memoryCounts(() => ({}))).toMatchObject({ 'store.chatItems': 15, 'store.chatItems.focused': 3, 'store.chatItems.onScreen': 5, 'store.chatItems.offScreen': 7 })
+  })
+
+  it('counts the bytes of the images it keeps, those on screen, and those a row still holds because it is being sent', () => {
+    resetStore()
+    const shot = { kind: 'image' as const, path: '/a.png', name: 'a.png', mime: 'image/png' }
+    const data = 'A'.repeat(4096)
+    for (const path of [shot.path, '/b.png']) images.put(attachmentKey(path), { ok: true, mime: 'image/png', data })
+    const leave = images.hold(attachmentKey(shot.path), () => {})
+    useStore.setState({ chat: { a: [{ kind: 'user', seq: 1, text: '', pending: true, attachments: [{ ...shot, data }] }] } })
+    expect(memoryCounts(() => ({}))).toMatchObject({ 'images.kb': 6, 'images.shownKb': 3, 'images.rowKb': 4 })
+    leave()
   })
 
   it('says whether a composer holds the keyboard, whose caret keeps the page repainting', () => {

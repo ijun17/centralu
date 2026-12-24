@@ -26,7 +26,6 @@ function settle(live: ChatItem, row: ChatItem): ChatItem {
 
 function sameLine(live: ChatItem, row: ChatItem): boolean {
   if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row)
-  if (live.kind === 'image' && row.kind === 'image') return !!live.data && live.mime === row.mime && live.data === row.data
   if (live.kind === 'mark' && row.kind === 'mark') return live.text === row.text
   return false
 }
@@ -99,6 +98,11 @@ export function readBack(have: ChatItem[], held: AppState['history'][string] | u
   if (!held || first === undefined || held.oldestSeq >= first) return []
   if (!have.some((it) => it.storedSeq !== undefined && it.storedSeq >= first)) return []
   return have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
+}
+
+export function startsAfter(held: AppState['history'][string] | undefined, rows: StoredMessage[]): boolean {
+  const last = rows.at(-1)
+  return !!held && !!last && held.oldestSeq > last.seq + 1
 }
 
 type HeldRows = { keep: number; cutAbove: number; counts?: (item: ChatItem, next: ChatItem | undefined) => boolean }

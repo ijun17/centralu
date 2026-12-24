@@ -10,7 +10,8 @@ import { requestViewerJump } from '../viewer/jump.js'
 import { isImageLinkPath, localLinkPath, parseFileRef, parseMarkdownFileRef, type FileRef } from './filePath.js'
 import { advanceSplit, piecesOf, type MarkdownSplit } from './markdownBlocks.js'
 import { useKnownFile } from './knownFiles.js'
-import { loadReplyImage, localImagePath } from './localImages.js'
+import { localImagePath, readReplyImage, replyImageKey } from './localImages.js'
+import { images, useHeldImage } from '../../store/images.js'
 import { ReplyImage } from './ReplyImage.jsx'
 import { useWideBlocks } from './wideBlocks.js'
 
@@ -222,7 +223,7 @@ function ExternalFileLink({
   const remote = useStore((s) => !!s.sessions[sessionId]?.machine)
   const fileManager = useCapability('fileManagerName')
   const isImage = isImageLinkPath(written)
-  const [preview, setPreview] = useState<{ src: string; file?: string } | null>(null)
+  const [previewed, setPreviewed] = useState(false)
   const [loading, setLoading] = useState(false)
   const busyRef = useRef(false)
   const revealBusyRef = useRef(false)
@@ -230,7 +231,7 @@ function ExternalFileLink({
 
   useEffect(() => {
     const id = ++reqIdRef.current
-    setPreview(null)
+    setPreviewed(false)
     setLoading(false)
     busyRef.current = false
     revealBusyRef.current = false
@@ -270,13 +271,12 @@ function ExternalFileLink({
     const id = reqIdRef.current
     busyRef.current = true
     setLoading(true)
-    void loadReplyImage((sid, p) => platform.messages.image({ sessionId: sid, path: p }), sessionId, written)
+    void images
+      .want(replyImageKey(sessionId, written), () => readReplyImage(platform, sessionId, written))
       .then((answer) => {
         if (reqIdRef.current !== id) return
-        if (answer.ok) {
-          setPreview({ src: `data:${answer.mime};base64,${answer.data}`, file: answer.file })
-          return
-        }
+        if (!answer) return setPreviewed(true)
+        if (answer.reason === 'failed') return toast(answer.message.includes(written) ? answer.message : `Could not open ${written}: ${answer.message}`)
         if (!remote && answer.file && (answer.reason === 'too_large' || answer.reason === 'not_an_image')) {
           void platform.desktopFiles.revealMessageImage(answer.file).then(
             () => {
@@ -289,11 +289,6 @@ function ExternalFileLink({
           return
         }
         toast(answer.message)
-      })
-      .catch((err: unknown) => {
-        if (reqIdRef.current !== id) return
-        const msg = errorMessage(err)
-        toast(msg.includes(written) ? msg : `Could not open ${written}: ${msg}`)
       })
       .finally(() => {
         if (reqIdRef.current === id) {
@@ -326,40 +321,67 @@ function ExternalFileLink({
       >
         {children}
       </button>
-      {preview && (
-        <Modal onClose={() => setPreview(null)} testId="image-lightbox">
-          <div className="flex flex-col items-center gap-2">
-            <h2 className="sr-only">Image preview: {written}</h2>
-            <img
-              src={preview.src}
-              alt={written}
-              className="max-h-[calc(86vh/var(--text-zoom))] max-w-[calc(92vw/var(--text-zoom))] rounded-lg border border-line"
-              onError={() => {
-                setPreview(null)
-                toast(`Could not decode image: ${written}`)
-              }}
-            />
-            {!remote && preview.file && platform && (
-              <button
-                type="button"
-                className="readout text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
-                onClick={() => {
-                  const target = preview.file
-                  if (!target) return
-                  void platform.desktopFiles.revealMessageImage(target).then(
-                    (res) => {
-                      if (!res.supported) toast(res.reason ?? 'Showing files is not available here')
-                    },
-                    (err: unknown) => toast(`Could not show ${target}: ${errorMessage(err)}`),
-                  )
-                }}
-              >
-                Reveal in {fileManager}
-              </button>
-            )}
-          </div>
-        </Modal>
+      {previewed && (
+        <LinkedImage
+          imageKey={replyImageKey(sessionId, written)}
+          written={written}
+          remote={remote}
+          onClose={() => setPreviewed(false)}
+          onUndrawable={() => {
+            setPreviewed(false)
+            toast(`Could not decode image: ${written}`)
+          }}
+        />
       )}
     </>
+  )
+}
+
+function LinkedImage({
+  imageKey,
+  written,
+  remote,
+  onClose,
+  onUndrawable,
+}: {
+  imageKey: string
+  written: string
+  remote: boolean
+  onClose: () => void
+  onUndrawable: () => void
+}) {
+  const platform = useStore((s) => s.platform)
+  const toast = useStore((s) => s.setToast)
+  const image = useHeldImage(imageKey)
+  if (!image?.ok) return null
+  const { url, file } = image
+  return (
+    <Modal onClose={onClose} testId="image-lightbox">
+      <div className="flex flex-col items-center gap-2">
+        <h2 className="sr-only">Image preview: {written}</h2>
+        <img
+          src={url}
+          alt={written}
+          className="max-h-[calc(86vh/var(--text-zoom))] max-w-[calc(92vw/var(--text-zoom))] rounded-lg border border-line"
+          onError={onUndrawable}
+        />
+        {!remote && file && platform && (
+          <button
+            type="button"
+            className="readout text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
+            onClick={() => {
+              void platform.desktopFiles.revealMessageImage(file).then(
+                (res) => {
+                  if (!res.supported) toast(res.reason ?? 'Showing files is not available here')
+                },
+                (err: unknown) => toast(`Could not show ${file}: ${errorMessage(err)}`),
+              )
+            }}
+          >
+            Reveal in {platform.capabilities.fileManagerName}
+          </button>
+        )}
+      </div>
+    </Modal>
   )
 }

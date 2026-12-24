@@ -34,7 +34,7 @@ export type ConversationSlice = {
   uploading: Record<string, number>
   settingsMenuRequest: { sessionId: string; at: number } | null
   composerFocusFor: string | null
-  loadHistory(sessionId: string): Promise<void>
+  loadHistory(sessionId: string, opts?: { rowsChanged?: boolean }): Promise<void>
   loadHistoryAt(sessionId: string, seq: number): Promise<void>
   loadOlder(sessionId: string): Promise<void>
   loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>

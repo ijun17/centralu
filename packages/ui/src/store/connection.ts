@@ -438,7 +438,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     if (resync) {
       const holding = new Set(Object.keys(get().chat))
       if (focused) holding.add(focused)
-      for (const id of holding) if (get().sessions[id]) void get().loadHistory(id)
+      for (const id of holding) if (get().sessions[id]) void get().loadHistory(id, { rowsChanged: true })
     }
   },
 })

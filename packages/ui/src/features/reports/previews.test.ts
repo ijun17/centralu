@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportEntry } from '@cc/protocol/client'
 import { createMockPlatform } from '@cc/platform/mock'
-import { ReportPreviews, reportPostOf } from './previews.js'
+import { images } from '../../store/images.js'
+import { ReportPreviews, reportPostOf, shotKey } from './previews.js'
 import { withLeaving } from './ReportView.jsx'
 
 const entry = (id: string, modifiedAt: number): ReportEntry => ({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null, machine: null })
+
+const shown = (r: ReportEntry) => images.shown(shotKey(r))
+const drawn = { ok: true, url: expect.stringMatching(/^blob:/) }
 
 describe('a post from a report frame', () => {
   it('is a link or a preview with a string, and anything else is nothing', () => {
@@ -28,13 +32,52 @@ describe('report previews', () => {
     previews.want(platform, kept)
     previews.want(platform, fresh)
     previews.want(platform, fresh)
-    await expect.poll(() => previews.urlOf(kept)).toBe('data:image/png;base64,S0VQVA==')
+    await expect.poll(() => shown(kept)).toMatchObject(drawn)
     await expect.poll(() => previews.next()).toEqual(fresh)
-    expect(previews.urlOf(fresh)).toBeNull()
+    expect(shown(fresh)).toBeNull()
     previews.put(fresh, 'RlJFU0g=')
-    expect(previews.urlOf(fresh)).toBe('data:image/png;base64,RlJFU0g=')
-    expect(previews.urlOf({ ...fresh, modifiedAt: 3 })).toBeNull()
+    expect(shown(fresh)).toMatchObject(drawn)
+    expect(shown({ ...fresh, modifiedAt: 3 })).toBeNull()
     expect(previews.next()).toBeNull()
+  })
+})
+
+describe('a report whose capture failed', () => {
+  it('is not captured again, and a preview let go to make room is asked for again', async () => {
+    const platform = createMockPlatform()
+    const previews = new ReportPreviews()
+    const failed = entry('2026-12-15-failed', 1)
+    const again = entry('2026-12-15-again', 1)
+    previews.want(platform, failed)
+    await expect.poll(() => previews.next()).toEqual(failed)
+    previews.done(failed)
+    previews.want(platform, failed)
+    previews.want(platform, again)
+    await expect.poll(() => previews.next()).toEqual(again)
+    previews.put(again, 'QUdBSU4=')
+    platform.mockReports.previews.set(again.id, 'QUdBSU4=')
+    images.put('something larger', { ok: true, mime: 'image/png', data: 'A'.repeat(48 * 1024 * 1024) })
+    expect(shown(again)).toBeNull()
+    previews.want(platform, again)
+    await expect.poll(() => shown(again)).toMatchObject(drawn)
+    expect(previews.next()).toBeNull()
+  })
+})
+
+describe('a preview that could not be asked for', () => {
+  it('is asked for again when its card comes back, though its capture failed too', async () => {
+    const platform = createMockPlatform()
+    const away = entry('2026-12-15-away', 1)
+    platform.mockReports.previews.set(away.id, 'S0VQVA==')
+    const ask = platform.reports.preview
+    platform.reports.preview = () => Promise.reject(new Error('Studio is not reachable right now'))
+    const previews = new ReportPreviews()
+    previews.want(platform, away)
+    await expect.poll(() => previews.next()).toEqual(away)
+    previews.done(away)
+    platform.reports.preview = ask
+    previews.want(platform, away)
+    await expect.poll(() => shown(away)).toMatchObject(drawn)
   })
 })
 
@@ -74,11 +117,12 @@ describe('the report grid', () => {
     const onBox = { ...here, machine: 'box' }
     previews.want(platform, onBox)
     previews.want(platform, here)
-    await expect.poll(() => previews.urlOf(onBox)).toBe('data:image/png;base64,Qk9Y')
+    await expect.poll(() => shown(onBox)).toMatchObject(drawn)
     await expect.poll(() => previews.next()).toEqual(here)
-    expect(previews.urlOf(here)).toBeNull()
+    expect(shown(here)).toBeNull()
     previews.put(here, 'SEVSRQ==')
-    expect([previews.urlOf(here), previews.urlOf(onBox)]).toEqual(['data:image/png;base64,SEVSRQ==', 'data:image/png;base64,Qk9Y'])
+    expect(shown(here)).toMatchObject(drawn)
+    expect(shown(here)).not.toEqual(shown(onBox))
     expect(withLeaving([here, onBox], [onBox]).map((r) => r.leaving)).toEqual([false, false])
     expect(withLeaving([here], [onBox]).map((r) => [r.report.machine, r.leaving])).toEqual([[null, false], ['box', true]])
   })

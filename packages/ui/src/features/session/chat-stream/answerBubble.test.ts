@@ -10,7 +10,7 @@ const user = (at?: number): ChatItem => ({ kind: 'user', seq: ++key, text: 'ask'
 const said = (at?: number): ChatItem => ({ kind: 'assistant', seq: ++key, text: 'answer', ...(at === undefined ? {} : { at }) })
 const thought = (): ChatItem => ({ kind: 'reasoning', seq: ++key, text: 'thinking' })
 const call = (at?: number): ChatItem => ({ kind: 'tool', seq: ++key, tool: 'Bash', title: 'ls', ...(at === undefined ? {} : { at }) })
-const image = (): ChatItem => ({ kind: 'image', seq: ++key, mime: 'image/png', data: 'AAAA' })
+const image = (): ChatItem => ({ kind: 'image', seq: ++key, readable: true })
 const mark = (): ChatItem => ({ kind: 'mark', seq: ++key, text: 'compacted', mark: 'compaction' })
 
 const line = (label: string, notice: Partial<NoticeLine> = {}): ChatItem => ({ kind: 'mark', seq: ++key, text: label, mark: 'notice', notice: { head: `Centralu · ${label}`, from: 'Centralu', body: label, ...notice } })

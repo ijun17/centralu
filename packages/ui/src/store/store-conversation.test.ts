@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
+import { attachmentKey, images } from './images.js'
 import { composerTarget, droppedQuestionsText, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
 import { delta, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
@@ -433,7 +434,7 @@ describe('messagesToChat — image rows (#40, second pass)', () => {
         payload: { type: 'message_image', sessionId: 's1', mime: 'image/png', data: 'aWJs', path: '/tmp/a.png' },
       },
     ])
-    expect(items).toEqual([{ kind: 'image', seq: 1, storedSeq: 1, at: 1, mime: 'image/png', data: 'aWJs', path: '/tmp/a.png', note: undefined }])
+    expect(items).toEqual([{ kind: 'image', seq: 1, storedSeq: 1, at: 1, readable: true, path: '/tmp/a.png', note: undefined }])
   })
 
   it('a cleaned-up image is restored with its reason — not a silent gap', () => {
@@ -443,7 +444,8 @@ describe('messagesToChat — image rows (#40, second pass)', () => {
         payload: { type: 'message_image', sessionId: 's1', mime: 'image/png', data: '', path: '/tmp/b.png', note: 'The image was cleared and no longer exists (total-size cap)' },
       },
     ])
-    expect(items[0]).toMatchObject({ kind: 'image', data: '', note: expect.stringContaining('cleared') })
+    expect(items[0]).not.toHaveProperty('readable')
+    expect(items[0]).toMatchObject({ kind: 'image', note: expect.stringContaining('cleared') })
   })
 })
 
@@ -893,7 +895,9 @@ describe('a failed send returns what was written (#180)', () => {
     const up = useStore.getState().attachFile('u180', file)
     await vi.waitFor(() => expect(useStore.getState().uploading['u180']).toBe(1))
     release()
-    expect(await up).toMatchObject({ name: 'shot.png' })
+    const saved = await up
+    expect(saved).toMatchObject({ name: 'shot.png' })
+    expect(images.shown(attachmentKey(saved!.path))).toMatchObject({ ok: true })
     expect(useStore.getState().uploading['u180']).toBeUndefined()
   })
 })

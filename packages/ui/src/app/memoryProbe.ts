@@ -1,16 +1,21 @@
 import type { Platform } from '@cc/platform/ports'
-import { useStore } from '../store/store.js'
+import { useStore, type ChatItem } from '../store/store.js'
 import { sessionOnScreen } from '../store/screens.js'
 import { viewFrameCounts } from '../store/apps.js'
 import { heldEventCounts } from '../store/sessionList.js'
 import { storeSubscriptionCount } from '../store/connection.js'
-import { localImageCounts } from '../features/session/localImages.js'
+import { images } from '../store/images.js'
 import { knownFileCounts } from '../features/session/knownFiles.js'
 
 export const MEMORY_REPORT_MS = 60_000
 export const MEMORY_ASK_EVERY = 5
 
 const prefixed = (prefix: string, o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [`${prefix}.${k}`, v]))
+
+const rowImageKb = (chats: ChatItem[][]) => {
+  const files = chats.flat().flatMap((item) => (item.kind === 'user' ? (item.attachments ?? []) : []))
+  return Math.round(files.reduce((n, a) => n + (a.data?.length ?? 0), 0) / 1024)
+}
 
 export function memoryCounts(listeners: () => Record<string, number>): Record<string, number> {
   const s = useStore.getState()
@@ -47,7 +52,7 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     composerFocused: document.activeElement?.hasAttribute('data-composer-session') ? 1 : 0,
     ...prefixed('frames', viewFrameCounts()),
     ...prefixed('heldEvents', heldEventCounts()),
-    ...prefixed('images', localImageCounts()),
+    ...prefixed('images', { ...images.counts(), rowKb: rowImageKb(chats) }),
     ...prefixed('knownFiles', knownFileCounts()),
     'listeners.store': storeSubscriptionCount(),
     ...prefixed('listeners', listeners()),

@@ -302,12 +302,13 @@ export class ViewHost {
   }
 
   private async readDocument(inst: Instance): Promise<ViewDocument> {
-    return viewDocumentFromResource(await this.source().readResource(inst.app, inst.uri), inst.uri)
+    const doc = viewDocumentFromResource(await this.source().readResource(inst.app, inst.uri), inst.uri)
+    const held = [...this.instances.values()].find((i) => i.doc?.html === doc.html)?.doc
+    return (inst.doc = held ? { ...doc, html: held.html } : doc)
   }
 
   private async localShown(inst: Instance, fresh: boolean): Promise<ShownView> {
     const doc = fresh || !inst.doc ? await this.readDocument(inst) : inst.doc
-    inst.doc = doc
     return { app: inst.app, uri: inst.uri, doc, mode: this.originMode(inst.app), key: originKey(inst.app), own: true }
   }
 

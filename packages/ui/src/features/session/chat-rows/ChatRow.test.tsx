@@ -15,6 +15,7 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 
 const { ChatRow } = await import('./ChatRow.jsx')
 const { AttachmentStrip } = await import('../attachments.jsx')
+const { attachmentKey, images, keepRowImages } = await import('../../../store/images.js')
 const { AskedByRow } = await import('./delegation.jsx')
 
 beforeEach(() => {
@@ -77,6 +78,7 @@ describe('ChatRow: what the person sent', () => {
   })
 
   it('draws an image with bytes as a thumbnail, a file and a byteless image as chips', () => {
+    images.put(attachmentKey('/tmp/shot.png'), { ok: true, mime: 'image/png', data: 'AAAA' })
     const { html, text } = row({
       kind: 'user',
       seq: 1,
@@ -88,8 +90,16 @@ describe('ChatRow: what the person sent', () => {
       ],
     })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-attachment', 'msg-user-attachment', 'msg-user-attachment'])
-    expect(html).toContain('src="data:image/png;base64,AAAA"')
+    expect(html).toMatch(/src="blob:[^"]+" alt="shot.png"/)
     expect(text).toBe('DOC notes.txt IMG gone.png See these')
+  })
+
+  it('says why a sent image could not be asked for', () => {
+    const letGo = images.hold(attachmentKey('/tmp/far.png'), () => {})
+    images.put(attachmentKey('/tmp/far.png'), { ok: false, reason: 'failed', message: 'Studio is not reachable right now' })
+    const { html } = row({ kind: 'user', seq: 1, storedSeq: 1, text: '', attachments: [{ kind: 'image', path: '/tmp/far.png', name: 'far.png', readable: true }] })
+    letGo()
+    expect(html).toContain('Could not ask for this image: Studio is not reachable right now')
   })
 
   it('draws no empty bubble for a message that only sent an image', () => {
@@ -117,23 +127,24 @@ describe('ChatRow: what the agent said', () => {
   })
 
   it('shows an image the agent produced, and says why when it cannot', () => {
-    const shown = row({ kind: 'image', seq: 3, mime: 'image/png', data: 'AAAA', path: '/tmp/out.png' })
+    keepRowImages('s1', [{ kind: 'image', seq: 3, payload: { mime: 'image/png', data: 'AAAA' } }])
+    const shown = row({ kind: 'image', seq: 3, storedSeq: 3, readable: true, path: '/tmp/out.png' })
     expect(testIds(shown.html)).toEqual(['msg-image'])
-    expect(shown.html).toContain('src="data:image/png;base64,AAAA"')
+    expect(shown.html).toMatch(/src="blob:/)
     expect(shown.html).toContain('alt="/tmp/out.png"')
 
-    const missing = row({ kind: 'image', seq: 3, mime: 'image/png', data: '', path: '/tmp/out.png', note: 'over the 500MB cap' })
+    const missing = row({ kind: 'image', seq: 3, path: '/tmp/out.png', note: 'over the 500MB cap' })
     expect(testIds(missing.html)).toEqual(['msg-image-missing'])
     expect(missing.text).toBe('Viewed an image: out.png — could not be read (over the 500MB cap)')
     expect(missing.html).toContain('title="/tmp/out.png"')
 
-    expect(row({ kind: 'image', seq: 3, mime: '', data: '', path: String.raw`C:\Users\a\shot.png`, note: 'the file is gone' }).text).toBe(
+    expect(row({ kind: 'image', seq: 3, path: String.raw`C:\Users\a\shot.png`, note: 'the file is gone' }).text).toBe(
       'Viewed an image: shot.png — could not be read (the file is gone)',
     )
-    const reloaded = row({ kind: 'image', seq: 3, mime: '', data: '', path: '/data/attachments/ab12.png', name: '/work/shots/out.png', note: 'the saved copy was cleared (total-size cap)' })
+    const reloaded = row({ kind: 'image', seq: 3, path: '/data/attachments/ab12.png', name: '/work/shots/out.png', note: 'the saved copy was cleared (total-size cap)' })
     expect(reloaded.text).toBe('Viewed an image: out.png — could not be read (the saved copy was cleared (total-size cap))')
     expect(reloaded.html).toContain('title="/work/shots/out.png"')
-    expect(row({ kind: 'image', seq: 3, mime: '', data: '', note: 'too large (12MB)' }).text).toBe('An image from the agent — could not be shown (too large (12MB))')
+    expect(row({ kind: 'image', seq: 3, note: 'too large (12MB)' }).text).toBe('An image from the agent — could not be shown (too large (12MB))')
   })
 
   it('draws the headings of a reasoning row stored run together as lines of their own', () => {
@@ -389,6 +400,7 @@ describe('AttachmentStrip', () => {
   })
 
   it('draws a file as a chip and an image as a thumbnail, each with its remove button', () => {
+    images.put(attachmentKey('/tmp/shot.png'), { ok: true, mime: 'image/png', data: 'AAAA' })
     const { html, text } = strip([
       { kind: 'file', path: 'notes.txt', name: 'notes.txt' },
       { kind: 'image', path: '/tmp/shot.png', name: 'shot.png', mime: 'image/png', data: 'AAAA' },
@@ -397,7 +409,7 @@ describe('AttachmentStrip', () => {
     expect(text).toBe('DOC notes.txt')
     expect(html).toContain('aria-label="Remove attachment notes.txt"')
     expect(html).toContain('aria-label="Remove attachment shot.png"')
-    expect(html).toContain('src="data:image/png;base64,AAAA"')
+    expect(html).toMatch(/src="blob:[^"]+" alt="shot.png"/)
   })
 })
 

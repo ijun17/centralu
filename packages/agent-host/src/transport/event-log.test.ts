@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { heapMB, MB } from '../heap.test-helpers.js'
 import { EventLog } from './event-log.js'
 
 const ev = (text: string): NormalizedEvent => ({ type: 'message_delta', sessionId: 's1', role: 'assistant', text })
@@ -10,6 +11,13 @@ describe('EventLog: reconnect restoration', () => {
     expect(log.append(ev('a')).seq).toBe(1)
     expect(log.append(ev('b')).seq).toBe(2)
     expect(log.currentSeq).toBe(2)
+  })
+
+  it('an event that cannot be kept takes no number, so the next one leaves no gap', () => {
+    const log = new EventLog()
+    log.append(ev('a'))
+    expect(() => log.append({ ...ev('b'), text: () => 'b' } as never)).toThrow()
+    expect(log.append(ev('c')).seq).toBe(2)
   })
 
   it('connect → N events → disconnect → reconnect at afterSeq → receives only what was missed', () => {
@@ -117,5 +125,22 @@ describe('EventLog: memory is bounded by size, not only by count (#392)', () => 
     const log = new EventLog(3)
     for (let i = 0; i < 5; i++) log.append(ev(String(i)))
     expect(log.oldestSeq).toBe(3)
+  })
+})
+
+describe('EventLog: what an event was cut from', () => {
+  const OUTPUTS = 40
+  const parsedOutput = (): string => JSON.parse(`"${'x'.repeat(MB)}"`) as string
+
+  it.each<[string, (output: string) => NormalizedEvent]>([
+    ['a result’s summary', (output) => ({ type: 'tool_result', sessionId: 's1', callId: 'c', ok: true, summary: output.slice(0, 2000) })],
+    ['the new end of a running output', (output) => ({ type: 'tool_output_delta', sessionId: 's1', callId: 'c', text: output.slice(-100) })],
+    ['a call’s title', (output) => ({ type: 'tool_call', sessionId: 's1', callId: 'c', summary: { tool: 'Bash', title: output.slice(0, 200), paths: [] } })],
+  ])('keeps %s, not the whole output with it', (_what, cut) => {
+    const log = new EventLog()
+    const before = heapMB()
+    for (let i = 0; i < OUTPUTS; i++) log.append(cut(parsedOutput()))
+    expect(heapMB() - before).toBeLessThan(OUTPUTS / 4)
+    expect(log.since(0, log.streamEpoch).events.map((e) => e.event)).toEqual(Array.from({ length: OUTPUTS }, () => cut('x'.repeat(MB))))
   })
 })

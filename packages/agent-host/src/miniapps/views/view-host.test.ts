@@ -7,6 +7,7 @@ import { PROXY_SCRIPT, PROXY_SCRIPT_HASH } from './proxy-page.js'
 import type { MiniappRef } from '../rules/ref.js'
 import { originKey, type OriginMode } from './origin-servers.js'
 import { LEASE_GRACE_MS, MAX_INSTANCES, ViewHost, type ViewFrame, type ViewSource } from './view-host.js'
+import { heapMB, MB } from '../../heap.test-helpers.js'
 import { VIEW_MIME_TYPE } from '../rules/view-html.js'
 import { createHash } from 'node:crypto'
 import { SLOW } from '../../../../../tooling/test-timing.js'
@@ -112,6 +113,23 @@ describe('ViewHost — opaque origin (default)', () => {
     expect(cfg.html).toContain(DRAG_RELAY_SCRIPT)
     expect(page.body.match(/<\/script>/g)).toHaveLength(2)
     expect(reads).toEqual(['p1/notes ui://notes/board'])
+  })
+
+  it('views of one page keep one copy of its text, each view the version it was opened on', async () => {
+    const docs = { 'notes ui://notes/board': { html: 'a'.repeat(MB) } }
+    const { source } = fakeSource(docs)
+    const reread: ViewSource = { ...source, readResource: async (app, uri) => JSON.parse(JSON.stringify(await source.readResource(app, uri))) as unknown }
+    const { views: v } = await start(reread)
+    const shown = async () => (await v.frame({ app: NOTES, instanceId: v.open(NOTES, 'ui://notes/board').instanceId, hostOrigin: HOST_ORIGIN })).url
+    const before = heapMB()
+    const [first = ''] = await Promise.all(Array.from({ length: 40 }, shown))
+    for (let i = 0; i < 40; i++) await shown()
+    expect(heapMB() - before).toBeLessThan(10)
+    docs['notes ui://notes/board'].html = 'b'
+    const newer = await shown()
+    const htmlAt = async (url: string) => pageConfig((await get(url)).body).html
+    expect(await htmlAt(first)).toBe(withDragRelay('a'.repeat(MB)))
+    expect(await htmlAt(newer)).toBe(withDragRelay('b'))
   })
 
   it('the restrictive default goes out in the header when nothing is declared', async () => {

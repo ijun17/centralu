@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
-import { useStore } from './store.js'
+import { useStore, type ChatItem } from './store.js'
 import { inboxCounts } from './inbox.js'
 import { resetStore } from './store.test-helpers.js'
 import { replyMode } from '../features/inbox/replyMode.js'
@@ -278,6 +278,21 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     const settled = asked.length
     await useStore.getState().loadMail()
     expect(asked).toHaveLength(settled)
+  })
+
+  it('lets a peek go once no conversation held here has its mail, keeps the one being answered, and reads it again when its row is back', async () => {
+    const platform = attached()
+    const [shown, answering, left, next] = ['A?', 'B?', 'C?', 'D?'].map((body) => platform.seedMail({ from: worker, body }))
+    const asked = peekWith(platform, () => null)
+    const rowOf = (messageId: string) => ({ kind: 'mark' as const, seq: 1, text: '', notice: { delivered: [{ messageId }] } }) as unknown as ChatItem
+    useStore.setState({ chat: { s1: [rowOf(shown!)], s2: [rowOf(left!)] }, replyingTo: { s1: item(answering!) } })
+    await useStore.getState().peekMail([shown!, answering!, left!])
+    useStore.setState((s) => ({ chat: { ...s.chat, s2: [] } }))
+    await useStore.getState().peekMail([next!])
+    expect(Object.keys(peeks()).sort()).toEqual([shown, answering, next].sort())
+    await useStore.getState().peekMail([left!])
+    expect(asked.filter((id) => id === left)).toHaveLength(2)
+    expect(peeks()[left!]).toMatchObject({ state: 'read', mail: { body: 'C?' } })
   })
 
   it("reads a mail again when the window's own connection is back", async () => {

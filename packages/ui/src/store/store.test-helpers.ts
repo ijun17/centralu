@@ -30,7 +30,7 @@ export const delta = (sessionId: string, text: string) =>
   ({ sessionId, type: 'message_delta', role: 'assistant', text }) as NormalizedEvent
 
 export const line = (i: ChatItem): string =>
-  i.kind === 'tool' ? i.title : i.kind === 'image' ? `image:${i.mime}` : i.kind === 'approval' ? i.summary : i.text
+  i.kind === 'tool' ? i.title : i.kind === 'image' ? (i.readable ? 'image' : 'no image') : i.kind === 'approval' ? i.summary : i.text
 
 export async function readAll(id: string): Promise<string[]> {
   await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())

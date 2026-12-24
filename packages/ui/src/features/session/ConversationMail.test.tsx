@@ -12,7 +12,7 @@ const shown = (sender: MailParty) => {
 }
 
 it('the person’s mail in a conversation shows the picture its closing line names; an agent’s keeps the line (#3006)', () => {
-  expect(shown(PERSON)).toContain(`data-testid="reply-image-waiting" data-path="${SHOT}"`)
+  expect(shown(PERSON)).toContain(`data-testid="reply-image" data-path="${SHOT}"`)
   expect(shown(PERSON)).not.toContain(`@${SHOT}`)
   expect(shown(PARSER)).not.toContain('data-testid="reply-image')
 })

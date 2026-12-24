@@ -5,6 +5,7 @@ import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
 import { ifSessionStill, omitKey, withDraft, withUnsent } from '../patch.js'
 import { trackWorkingSince } from '../sessionList.js'
+import { attachmentKey, images } from '../images.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
 import { STILL_SENDING_ANSWER } from './answers.js'
 
@@ -102,7 +103,7 @@ export async function settleUnsureSends(
 ): Promise<void> {
   const mine = [...unsureSends].filter(([, u]) => get().sessions[u.sessionId])
   for (const [seq] of [...unsureSends]) if (!mine.some(([s]) => s === seq)) unsureSends.delete(seq)
-  for (const id of new Set(mine.map(([, u]) => u.sessionId))) await get().loadHistory(id)
+  for (const id of new Set(mine.map(([, u]) => u.sessionId))) await get().loadHistory(id, { rowsChanged: true })
   for (const [seq, u] of mine) {
     unsureSends.delete(seq)
     const item = get().chat[u.sessionId]?.find((i) => i.seq === seq)
@@ -142,7 +143,9 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const buf = await file.arrayBuffer()
       const b64 = toBase64(new Uint8Array(buf))
       const saved = await platform.attachments.save({ sessionId, name: file.name, mime: file.type || 'application/octet-stream', dataBase64: b64 })
-      return saved.kind === 'image' ? { ...saved, data: b64 } : saved
+      if (saved.kind !== 'image') return saved
+      images.put(attachmentKey(saved.path), { ok: true, mime: saved.mime ?? '', data: b64 })
+      return { ...saved, data: b64 }
     } catch (e) {
       set({ toast: `Could not attach: ${errorMessage(e)}` })
       return null

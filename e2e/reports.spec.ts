@@ -4,6 +4,7 @@ import { opaquePage } from '../packages/agent-host/src/miniapps/views/opaque-pag
 import { LINK_RELAY_SCRIPT } from '../packages/agent-host/src/reports/report-scripts.js'
 import { openMock } from './fixtures/mock-page.js'
 import { screenshots } from './fixtures/screenshots.js'
+import { shownBytes } from './fixtures/shown-bytes.js'
 
 const HOUR = 60 * 60 * 1000
 
@@ -204,8 +205,8 @@ test("a linked machine's report names its machine, keeps apart from this one's o
   ])
   const cards = page.getByTestId('report-card')
   await expect(cards).toHaveCount(2)
-  await expect(cards.nth(0).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${onBox}`)
-  await expect(cards.nth(1).getByTestId('report-preview')).toHaveAttribute('src', `data:image/png;base64,${here}`)
+  expect(await shownBytes(cards.nth(0).getByTestId('report-preview'))).toBe(onBox)
+  expect(await shownBytes(cards.nth(1).getByTestId('report-preview'))).toBe(here)
   await expect(cards.nth(0).getByTestId('report-machine')).toHaveText('Box ·')
   await expect(cards.nth(1).getByTestId('report-machine')).toHaveCount(0)
   await screenshots(page, 'report-linked-machine')

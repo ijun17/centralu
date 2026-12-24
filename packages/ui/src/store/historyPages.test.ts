@@ -192,7 +192,7 @@ describe('trimWindow: a conversation nobody looks at, cut back to its window', (
 
   it('never starts the window on an unnumbered row, which has no number to read back from', () => {
     const items = numbered(60)
-    items[10] = live({ kind: 'image', mime: 'image/png', data: 'AA' })
+    items[10] = live({ kind: 'image', readable: true })
     const cut = trimWindow(items, LEFT_ROWS)!
     expect(cut.oldestSeq).toBe(12)
     expect(cut.items[0]!.storedSeq).toBe(12)
