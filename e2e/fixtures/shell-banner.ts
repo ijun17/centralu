@@ -120,7 +120,7 @@ export function shellBannerTests(): void {
         const calls = () => page.evaluate(() => (window as unknown as { __shellCalls: string[] }).__shellCalls)
         expect(await calls()).toEqual([])
         await page.getByTestId('confirm-restart-keeper-yes').click()
-        expect(await calls()).toEqual(['restart_keeper'])
+        await expect.poll(() => calls()).toEqual(['restart_keeper'])
         const banner = await expectBelowTopBar(page)
         await expect(page.getByTestId('host-restarting')).toHaveText('Restarting Centralu on this build…')
         await expect(page.getByTestId('host-restart-keeper')).toHaveCount(0)

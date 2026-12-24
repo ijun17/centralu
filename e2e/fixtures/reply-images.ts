@@ -82,7 +82,7 @@ export function replyImageTests(): void {
       await expect(page.getByTestId('msg-assistant').locator('img')).toHaveCount(0)
 
       await box.getByTestId('reply-image-reveal').click()
-      expect(await page.evaluate(() => (window as any).__mock.revealedImages)).toEqual([SHOT])
+      await expect.poll(() => page.evaluate(() => (window as any).__mock.revealedImages)).toEqual([SHOT])
     })
 
     test('a path no reply named, or one that is not there, has no reveal: there is no file to show', async ({ page }) => {

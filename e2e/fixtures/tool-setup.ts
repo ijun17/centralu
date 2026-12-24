@@ -81,7 +81,7 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
 
       await page.getByTestId('tool-blocked-install').click()
-      expect(await calls(page)).toEqual(['install:antigravity'])
+      await expect.poll(() => calls(page)).toEqual(['install:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'installing')
       await expect(page.getByTestId('tool-blocked-progress-text')).toContainText('Installing Antigravity… 0%')
 
@@ -91,13 +91,13 @@ export function toolSetupTests(): void {
 
       await expect(page.getByTestId('tool-blocked-stop-install')).toHaveText('Stop')
       await page.getByTestId('tool-blocked-stop-install').click()
-      expect(await calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity'])
+      await expect.poll(() => calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'install')
 
       await told(page, centralu('not_installed', { failure: { reason: 'network', message: 'The download stopped.' } }))
       await expect(line).toContainText('Could not install Antigravity: The download stopped.')
       await page.getByTestId('tool-blocked-retry-install').click()
-      expect(await calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity', 'install:antigravity'])
+      await expect.poll(() => calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity', 'install:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'installing')
 
       await told(page, centralu('signed_out'))
@@ -111,7 +111,7 @@ export function toolSetupTests(): void {
       await expect(line).toContainText("Antigravity is installed on this computer. Install Centralu's connection to it here.")
       await expect(line).toHaveAttribute('data-setup', 'install_app_found')
       await page.getByTestId('tool-blocked-install').click()
-      expect(await calls(page)).toEqual(['install:antigravity'])
+      await expect.poll(() => calls(page)).toEqual(['install:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'installing')
       expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.detected.find((t: any) => t.name === 'antigravity').setup.appFound)).toBeUndefined()
     })
@@ -138,7 +138,7 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
 
       await page.getByTestId('tool-blocked-sign-in').click()
-      expect(await calls(page)).toEqual(['signIn:antigravity'])
+      await expect.poll(() => calls(page)).toEqual(['signIn:antigravity'])
       await expect(line).toContainText('Waiting for the browser…')
       await expect(page.getByTestId('tool-blocked-stop-sign-in')).toHaveText('Stop')
       await page.getByTestId('tool-blocked-stop-sign-in').click()
@@ -296,7 +296,7 @@ export function toolSetupTests(): void {
       const line = page.getByTestId('tool-blocked')
       await expect(line).toContainText('Google needs to verify this account.')
       await page.getByTestId('tool-blocked-verify').click()
-      expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.openedUrls)).toEqual([uri])
+      await expect.poll(() => page.evaluate(() => (window as unknown as MockWindow).__mock.openedUrls)).toEqual([uri])
       await page.getByTestId('tool-blocked-sign-in').click()
       await expect(line).toContainText('Waiting for the browser…')
 
