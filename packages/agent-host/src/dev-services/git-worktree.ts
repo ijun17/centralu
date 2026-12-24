@@ -204,7 +204,7 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
 export async function gitWorktreeRemove(
   repoCwd: string,
   path: string,
-  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean } = {},
+  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false, recheck }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean; recheck?: () => Promise<unknown> } = {},
 ): Promise<void> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
   const real = canonicalPath(path)
@@ -221,28 +221,22 @@ export async function gitWorktreeRemove(
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.path, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
-  await (resumable ? removeWhileGitCanTell(path) : removeData(path)).catch((e: Error) => {
+  await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {
     throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
   })
   if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
 }
 
-async function removeWhileGitCanTell(path: string): Promise<void> {
-  const ignored = await gitIgnoredPaths(path).catch(() => [])
-  const names = existsSync(path) ? await realOs().files.promises.readdir(path) : []
-  for (const name of [...ignored, ...names.filter((n) => n !== '.git')]) {
-    const target = resolve(path, name)
-    if (realOs().paths.inside(canonicalPath(path), canonicalPath(dirname(target)))) await removeData(target)
+async function removeWhileGitCanTell(path: string, recheck?: () => Promise<unknown>): Promise<void> {
+  const removeInside = async (names: string[]) => {
+    for (const target of names.map((name) => resolve(path, name))) {
+      if (realOs().paths.inside(canonicalPath(path), canonicalPath(dirname(target)))) await removeData(target)
+    }
   }
+  await removeInside(await gitIgnoredPaths(path).catch(() => []))
+  await recheck?.()
+  await removeInside(existsSync(path) ? (await realOs().files.promises.readdir(path)).filter((n) => n !== '.git') : [])
   await removeData(path)
-}
-
-export async function gitWorkOutOfStatus(at: GitAt, base: string): Promise<string | null> {
-  const { cwd } = gitIn(at)
-  const unwatched = (await git(at, ['ls-files', '-v', '-z'])).split('\0').filter((line) => /^[a-zS] /.test(line) && existsSync(join(cwd, line.slice(2))))
-  if (unwatched.length) return `holds files git was told not to compare (${unwatched.map((line) => line.slice(2)).join(', ')})`
-  const heads = (await git(at, ['log', '--walk-reflogs', '--format=%H', 'HEAD'])).split('\n').filter(Boolean)
-  return heads.length > 0 && heads.every((sha) => sha === base) ? null : 'may hold commits of its own'
 }
 
 export async function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {

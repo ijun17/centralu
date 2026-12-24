@@ -1,6 +1,7 @@
 import { APP_SLUG, errorMessage } from '@cc/protocol'
 import { git, gitIgnoredPaths, gitRevParse } from '../../dev-services/git.js'
-import { gitWorkOutOfStatus, gitWorktreeDirty, gitWorktreeList, uncommittedWork, type Worktree } from '../../dev-services/git-worktree.js'
+import { gitWorkOutOfStatus } from '../../dev-services/git-hidden-work.js'
+import { gitWorktreeDirty, gitWorktreeList, uncommittedWork, type Worktree } from '../../dev-services/git-worktree.js'
 import { canonicalKey } from '../../dev-services/path-guard.js'
 import { jsonObject } from '../../kernel/json-value.js'
 import { realOs } from '../../os/real.js'
@@ -21,13 +22,14 @@ function startingWorktree(text: string | null): StartingWorktree | null {
 export const ownBranch = (sessionId: string) => `${APP_SLUG}/${sessionId.slice(0, 8)}`
 
 const IGNORED_NAMED = 50
+const CHANGED_MEANWHILE = 'holds files that changed after its removal began'
 
 type UnstartedDeps = {
   readonly host: Pick<SessionCore, 'store'>
   projects(): SessionsModules['projects']
   pathFor(projectId: string, id: string): string
   owned(path: string): boolean
-  discard(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean): Promise<LeftBehind[]>
+  discard(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]>
 }
 
 export class UnstartedWorktrees {
@@ -70,15 +72,23 @@ export class UnstartedWorktrees {
     if (!start || !path || this.d.owned(path)) return this.forget(id)
     const { projectId, branch, base } = start
     const cwd = this.d.projects().registry.cwdOf(projectId)
-    const entry = (await gitWorktreeList(cwd)).find((w) => canonicalKey(w.path) === canonicalKey(path))
+    const { entry, tip } = await this.inGit(cwd, path, branch)
     const neverMade = !entry && worktreeFolderState(realOs().paths.path.dirname(path)) === 'gone'
     const folder = neverMade ? 'gone' : worktreeFolderState(path)
     if (typeof folder === 'object') throw new Error(`${path} cannot be read (${folder.unreachable})`)
-    const tip = await gitRevParse(cwd, `refs/heads/${branch}`)
     if (folder === 'gone' && !entry && (tip === null || (!start.removing && branch !== ownBranch(id)))) return this.forget(id)
     const ignored = folder === 'present' ? await this.ignoredOnly(path, start, entry?.branch, tip) : []
-    const left = await this.d.discard(cwd, { path, branch }, projectId, start.branchWasThere || tip !== base)
-    if (!left.length) console.error(`[worktree] removed ${path}: its session never started, and it held no work${ignored.length ? ` (ignored files that went with it: ${ignored.slice(0, IGNORED_NAMED).join(', ')}${ignored.length > IGNORED_NAMED ? ` and ${ignored.length - IGNORED_NAMED} more` : ''})` : ''}`)
+    console.error(`[worktree] removing ${path}: its session never started, and it holds no work${ignored.length ? ` (ignored files that go with it: ${ignored.slice(0, IGNORED_NAMED).join(', ')}${ignored.length > IGNORED_NAMED ? ` and ${ignored.length - IGNORED_NAMED} more` : ''})` : ''}`)
+    const recheck = async () => {
+      const now = await this.inGit(cwd, path, branch)
+      await this.ignoredOnly(path, { ...start, removing: true }, now.entry?.branch, now.tip)
+    }
+    await this.d.discard(cwd, { path, branch }, projectId, start.branchWasThere || tip !== base, folder === 'present' ? recheck : undefined)
+  }
+
+  private async inGit(cwd: string, path: string, branch: string) {
+    const entry = (await gitWorktreeList(cwd)).find((w) => canonicalKey(w.path) === canonicalKey(path))
+    return { entry, tip: await gitRevParse(cwd, `refs/heads/${branch}`) }
   }
 
   private async ignoredOnly(path: string, { projectId, branch, base, removing }: StartingWorktree, on: string | null | undefined, tip: string | null): Promise<string[]> {
@@ -89,12 +99,15 @@ export class UnstartedWorktrees {
     if (on !== branch) throw new Error(`${path} is not on ${branch}`)
     if (tip !== base) throw new Error(`${path} may hold commits of its own on ${branch}`)
     const at = this.d.projects().files.workspace(projectId, path).git
+    const changes = removing ? (await git(at, ['status', '--porcelain', '-z', '--untracked-files=all'])).split('\0').filter(Boolean) : []
     const uncommitted = removing
-      ? (await git(at, ['status', '--porcelain', '-z', '--untracked-files=all'])).split('\0').some((line) => line !== '' && !line.startsWith(' D ')) && 'holds files that changed after its removal began'
+      ? changes.some((line) => !line.startsWith(' D ')) && CHANGED_MEANWHILE
       : uncommittedWork(await gitWorktreeDirty(at))
     const work = uncommitted || (await gitWorkOutOfStatus(at, base))
     if (work) throw new Error(`${path} ${work}`)
     const copied = this.d.host.store.projects.worktreeSetup(projectId)?.copyFiles ?? []
-    return (await gitIgnoredPaths(at)).map((p) => p.replace(/\/$/, '')).filter((f) => !copied.includes(f) && !['node_modules', '.DS_Store'].includes(realOs().paths.path.basename(f)))
+    const ignored = (await gitIgnoredPaths(at)).map((p) => p.replace(/\/$/, '')).filter((f) => !copied.includes(f) && !['node_modules', '.DS_Store'].includes(realOs().paths.path.basename(f)))
+    if (changes.length && ignored.length) throw new Error(`${path} ${CHANGED_MEANWHILE}`)
+    return ignored
   }
 }

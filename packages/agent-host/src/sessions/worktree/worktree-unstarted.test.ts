@@ -10,7 +10,7 @@ import { adapter, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtRoo
 
 useWorktreeWorld()
 
-const { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } = realOs().files
+const { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } = realOs().files
 const { basename, join } = realOs().paths.path
 const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 const folders = () => (existsSync(join(wtRoot, project.id)) ? readdirSync(join(wtRoot, project.id)).map((f) => join(wtRoot, project.id, f)) : [])
@@ -50,17 +50,18 @@ describe('the worktree of a start that its host did not live to finish', () => {
   useWorktreeRepo()
 
   it('goes at the next start with its branch, and says which ignored files went with it', async () => {
-    writeFileSync(join(repo, '.gitignore'), '.env\n*.local\nnode_modules/\n')
+    writeFileSync(join(repo, '.gitignore'), '.env\n*.local\nnode_modules/\nz-linked\n')
     git(repo, 'add', '.')
     git(repo, 'commit', '-qm', 'ignores')
     const path = await held()
     writeFileSync(join(path, '.env'), 'made by the setup command\n')
     for (let i = 0; i < 55; i++) writeFileSync(join(path, `${i}.local`), '')
+    symlinkSync(join(repo, '.git'), join(path, 'z-linked'), 'junction')
 
     const said = await removedAtNextStart()
 
     expect([existsSync(path), git(repo, 'branch', '--format=%(refname:short)'), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual([false, 'main', []])
-    expect(said).toMatch(/\(ignored files that went with it: \.env(, \d+\.local){49} and 6 more\)$/)
+    expect(said).toMatch(/\(ignored files that go with it: \.env(, \d+\.local){49} and 7 more\)$/)
   })
 
   it.each<[string, (path: string) => void]>([
@@ -71,6 +72,13 @@ describe('the worktree of a start that its host did not live to finish', () => {
     ['another branch', (path) => git(path, 'checkout', '-qb', 'other')],
     ['a commit it went back from', (path) => (git(path, 'checkout', '-q', '--detach'), git(path, 'commit', '-q', '--allow-empty', '-m', 'own'), git(path, 'checkout', '-q', `centralu/${basename(path).slice(0, 8)}`))],
     ['a change git was told not to look at', (path) => (git(path, 'update-index', '--skip-worktree', 'a.txt'), writeFileSync(join(path, 'a.txt'), 'changed\n'))],
+    ['a file at a path longer than git reads', (path) => {
+      const deep = join(path, ...['a', 'b', 'c'].map((c) => c.repeat(90)))
+      mkdirSync(deep, { recursive: true })
+      writeFileSync(join(deep, 'new.txt'), 'new\n')
+    }],
+    ['a repository made in one of its folders', (path) => (mkdirSync(join(path, 'src', '.git'), { recursive: true }), writeFileSync(join(path, 'src', '.git', 'packed'), 'commits\n'))],
+    ['a file in the folder of a submodule nobody filled', (path) => writeFileSync(join(path, 'sub', 'new.txt'), 'new\n')],
     ['what git cannot tell', (path) => (rmSync(join(path, '.git')), writeFileSync(join(path, '.git'), 'gitdir: elsewhere\n'))],
     ['files and no .git after its removal began', (path) => {
       beginRemoval(path)
@@ -80,7 +88,18 @@ describe('the worktree of a start that its host did not live to finish', () => {
       beginRemoval(path)
       writeFileSync(join(path, 'new.txt'), 'new\n')
     }],
+    ['a file added after its removal took the file that kept it from being ignored', (path) => {
+      beginRemoval(path)
+      rmSync(join(path, 'src', '.gitignore'))
+      writeFileSync(join(path, 'src', 'new.md'), 'new\n')
+    }],
   ])('stays, named in the log, with %s', async (_what, change) => {
+    mkdirSync(join(repo, 'src'))
+    writeFileSync(join(repo, '.gitignore'), '*.md\n')
+    writeFileSync(join(repo, 'src', '.gitignore'), '!*.md\n')
+    git(repo, 'add', '.')
+    git(repo, 'update-index', '--add', '--cacheinfo', `160000,${git(repo, 'rev-parse', 'HEAD')},sub`)
+    git(repo, 'commit', '-qm', 'a submodule')
     const path = await held()
     change(path)
 
@@ -104,36 +123,56 @@ describe('the worktree of a start that its host did not live to finish', () => {
     expect([existsSync(path), git(repo, 'worktree', 'list').split('\n').length, git(repo, 'branch', '--list', 'centralu/*')]).toEqual([false, 1, ''])
   })
 
-  it('goes on being removed wherever a file could not be taken away, a folder of ignored files too', async () => {
+  it.each([
+    ['its folder of ignored files', 0, true],
+    ['.gitignore', 1, true],
+    ['a.txt', 2, true],
+    ['src', 3, true],
+    ['what is left with .git', 4, true],
+    ['nothing more', 5, false],
+  ])('goes on being removed when %s could not be taken away', async (_what, nth, isRefused) => {
     writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
     mkdirSync(join(repo, 'src'))
     writeFileSync(join(repo, 'src', 'z.txt'), '')
     git(repo, 'add', '.')
     git(repo, 'commit', '-qm', 'ignores')
+    const path = await held()
+    mkdirSync(join(path, 'node_modules'))
+    for (const f of ['a.js', 'b.js']) writeFileSync(join(path, 'node_modules', f), '')
     const rm = realOs().files.promises.rm
-    const refusedAt = async (nth: number) => {
-      const path = await held()
-      mkdirSync(join(path, 'node_modules'))
-      for (const f of ['a.js', 'b.js']) writeFileSync(join(path, 'node_modules', f), '')
-      let n = 0
-      const spy = vi.spyOn(realOs().files.promises, 'rm').mockImplementation(async (target, o) => {
-        if (n++ !== nth) return rm(target, o)
-        const inside = join(String(target), existsSync(join(String(target), '.git')) ? '.git' : 'a.js')
-        if (existsSync(inside)) rmSync(inside)
-        throw new Error('EBUSY')
-      })
-      const said = await removedAtNextStart()
-      spy.mockRestore()
-      return { path, refused: said.includes('EBUSY') }
-    }
-    let refusals = 0
-    for (let last = false; !last; refusals++) {
-      const { path, refused } = await refusedAt(refusals)
-      if (refused) await removedAtNextStart()
-      expect([refusals, existsSync(path), git(repo, 'branch', '--list', 'centralu/*')]).toEqual([refusals, false, ''])
-      last = !refused
-    }
-    expect(refusals).toBeGreaterThan(4)
+    let n = 0
+    const spy = vi.spyOn(realOs().files.promises, 'rm').mockImplementation(async (target, o) => {
+      if (n++ !== nth) return rm(target, o)
+      const inside = join(String(target), existsSync(join(String(target), '.git')) ? '.git' : 'a.js')
+      if (existsSync(inside)) rmSync(inside)
+      throw new Error('EBUSY')
+    })
+    const said = await removedAtNextStart()
+    spy.mockRestore()
+
+    if (isRefused) await removedAtNextStart()
+
+    expect([said.includes('EBUSY'), existsSync(path), git(repo, 'branch', '--list', 'centralu/*')]).toEqual([isRefused, false, ''])
+  })
+
+  it.each<[string, (path: string) => void]>([
+    ['a file', (path) => writeFileSync(join(path, 'new.txt'), 'new\n')],
+    ['a commit', (path) => git(path, 'commit', '-q', '--allow-empty', '-m', 'own')],
+    ['a commit, and another branch,', (path) => (git(path, 'commit', '-q', '--allow-empty', '-m', 'own'), git(path, 'checkout', '-qb', 'other', 'main'))],
+  ])('stays with %s added while its ignored files went, which the log named before', async (_what, add) => {
+    writeFileSync(join(repo, '.gitignore'), '*.local\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'ignores')
+    const path = await held()
+    writeFileSync(join(path, 'x.local'), '')
+    const rm = realOs().files.promises.rm
+    const spy = vi.spyOn(realOs().files.promises, 'rm').mockImplementationOnce((target, o) => (add(path), rm(target, o)))
+
+    const said = await removedAtNextStart()
+    spy.mockRestore()
+
+    expect([existsSync(join(path, 'a.txt')), git(repo, 'branch', '--list', 'centralu/*') !== '']).toEqual([true, true])
+    expect(said).toMatch(/ignored files that go with it: x\.local[^]*was not removed/)
   })
 
   it('leaves the branch that was there before it, and one made by somebody else meanwhile', async () => {

@@ -87,7 +87,7 @@ export class WorktreeSessions {
       projects: () => modules().projects,
       pathFor: (projectId, id) => this.worktreePathFor(projectId, id),
       owned: (path) => this.ownedFolder(path),
-      discard: (cwd, worktree, projectId, keepBranch) => this.discardNewWorktree(cwd, worktree, projectId, keepBranch),
+      discard: (...asked) => this.discardNewWorktree(...asked),
     })
   }
 
@@ -247,12 +247,12 @@ export class WorktreeSessions {
     })
   }
 
-  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
     this.unstarted.removing(basename(worktree.path))
     const left: LeftBehind[] = []
-    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot, resumable: true }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
+    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot, resumable: true, recheck }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
-    else await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    else if (!recheck || !left.length) await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
     if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
     else this.unstarted.forget(basename(worktree.path))
     return left
