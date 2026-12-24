@@ -30,6 +30,7 @@ beforeEach(async () => {
       asked.push({ point, session, given })
       return answer(point, given)
     },
+    askAgain: async () => null,
     isOn: (_point, miniapp, of) => of === project.id && !off.includes(miniapp),
   })
 })
@@ -143,7 +144,7 @@ describe('what a mini app adds at a start', () => {
     const { id } = await start()
     const bare = startText()
     expect(kept(id)).toBeNull()
-    w.mgr.late.hooks.set({ fire: () => null, isOn: () => true })
+    w.mgr.late.hooks.set({ fire: () => null, askAgain: async () => null, isOn: () => true })
     await start()
     expect(startText()).toBe(bare)
   })
