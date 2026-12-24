@@ -316,6 +316,18 @@ describe('when a shell ends or fails to launch', () => {
     expect(seen.some((e) => e.data?.includes('posix_spawnp failed'))).toBe(true)
   })
 
+  it.runIf(process.platform === 'win32')("says why it does not open in a folder whose name Windows shortens to its neighbour's", () => {
+    const seen: { terminalId: string; data?: string; exitCode?: number | null }[] = []
+    const svc = new TerminalService((e) => seen.push(e))
+    const { mod, spawned } = fakePty()
+    stubPty(svc, mod)
+    const h = svc.create(join(tmp(), 'sub.'), 80, 24)
+    expect(h.alive).toBe(false)
+    expect(h.history()).toContain('Windows ignores the dot or space at the end of "sub."')
+    expect(seen.at(-1)).toEqual({ terminalId: h.id, exitCode: null })
+    expect(spawned).toEqual([])
+  })
+
   it('says so on screen and ends the stream when node-pty itself does not load', () => {
     const seen: { terminalId: string; data?: string; exitCode?: number | null }[] = []
     const svc = new TerminalService((e) => seen.push(e))

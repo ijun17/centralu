@@ -2,6 +2,7 @@ import { errnoCode } from '../os/errors.js'
 import { lstatSync, readdirSync, readlinkSync, type Dirent } from 'node:fs'
 import { lstat, readdir, readlink } from 'node:fs/promises'
 import { win32 } from 'node:path'
+import { windowsShortens } from '@cc/protocol'
 
 export type LinkWalk = { ok: true } | { ok: false; reason: 'elsewhere' | 'unchecked'; why: string }
 
@@ -67,9 +68,9 @@ function* walkSteps(abs: string, home: string | undefined): Generator<Ask, LinkW
         return { ok: false, reason: 'unchecked', why: `${current} cannot be listed (${code})` }
       }
       let entry = listed.find((e) => e.name === part) ?? listed.find((e) => e.name.toLowerCase() === part.toLowerCase())
-      if (!entry && part.includes('~') && !/[:]|[. ]$/.test(part)) entry = (yield* shortNameEntry(current, part, listed)) ?? undefined
+      if (!entry && part.includes('~') && !part.includes(':') && !windowsShortens(part)) entry = (yield* shortNameEntry(current, part, listed)) ?? undefined
       if (!entry) {
-        if (/[~:]|[. ]$/.test(part)) return { ok: false, reason: 'unchecked', why: `${win32.join(current, part)} is not a name in its folder` }
+        if (/[~:]/.test(part) || windowsShortens(part)) return { ok: false, reason: 'unchecked', why: `${win32.join(current, part)} is not a name in its folder` }
         return { ok: true }
       }
       const candidate = win32.join(current, entry.name)

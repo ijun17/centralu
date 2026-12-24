@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32, type PlatformPath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_NAME, APP_SLUG, type HostLogon } from '@cc/protocol'
-import { commandInterpreter as rulesCommandInterpreter, pathRules, systemTool as rulesSystemTool, traitsOf, type OsFamily, type OsTraits } from './os/rules.js'
+import { commandInterpreter as rulesCommandInterpreter, pathRules, startFolderRefusal, systemTool as rulesSystemTool, traitsOf, type OsFamily, type OsTraits } from './os/rules.js'
 import type { TrashKind } from './os/trash.js'
 
 export type Platform = NodeJS.Platform
@@ -16,6 +16,12 @@ export function familyOf(platform: Platform = HOST_PLATFORM): OsFamily {
 
 export function traitsFor(platform: Platform = HOST_PLATFORM): OsTraits {
   return { ...traitsOf(familyOf(platform)), clonesFiles: clonesFiles(platform) }
+}
+
+export function startFolder<T extends string | URL | undefined>(cwd: T, platform: Platform = HOST_PLATFORM): T {
+  const refusal = typeof cwd === 'string' ? startFolderRefusal(cwd, familyOf(platform), realpathSync.native) : null
+  if (refusal !== null) throw new Error(refusal)
+  return cwd
 }
 
 export function hasPs(platform: Platform = HOST_PLATFORM): boolean {

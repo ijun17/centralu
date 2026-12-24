@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { APP_NAME } from '../brand.js'
+import { windowsShortens } from '../paths.js'
 
 export const REPORTS_HOME_PARTS = [APP_NAME, 'reports'] as const
 
@@ -8,7 +9,7 @@ export const REPORT_FILE = 'index.html'
 const REPORT_NAME = /^\d{4}-\d{2}-\d{2}-[^\\/:*?"<>|]{1,120}$/
 
 export function isReportName(name: string): boolean {
-  return REPORT_NAME.test(name) && !/[. ]$/.test(name) && [...name].every((c) => c.charCodeAt(0) >= 0x20)
+  return REPORT_NAME.test(name) && !windowsShortens(name) && [...name].every((c) => c.charCodeAt(0) >= 0x20)
 }
 
 export const ReportId = z.string().refine(isReportName, 'not a report folder name')
