@@ -72,7 +72,7 @@ describe('a mini app that is late at a start', () => {
   it('is told of after the first message a start came with', async () => {
     const { id } = await start({ initialPrompt: 'go' })
     await come(LATE)
-    expect(mails(id)).toHaveLength(1)
+    expect(mails(id)).toHaveLength(2)
   })
 
   it('is not told of when it had nothing to add', async () => {

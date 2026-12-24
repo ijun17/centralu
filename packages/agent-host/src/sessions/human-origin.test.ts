@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent } from '@cc/protocol'
+import type { Store } from '../dev-services/store.js'
 import type { TestHost } from '../test-host.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import type { createRpcHandler } from '../rpc.js'
 
 let adapter: FakeAdapter
 let mgr: TestHost
+let store: Store
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[]
 
 beforeEach(() => {
-  ;({ adapter, mgr, rpc, events } = managerWorld())
+  ;({ adapter, mgr, rpc, events, store } = managerWorld())
 })
 
 async function session() {
@@ -45,9 +48,10 @@ describe('the person\'s input is stamped human', () => {
 describe('nothing else is stamped', () => {
   it("the first message of a new session: the UI's handoff opening quotes a note an agent wrote", async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
+    wireHostMail(mgr, store)
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', initialPrompt: 'start here, from the note' })
-    expect(adapter.last!.sent).toEqual(['start here, from the note'])
-    expect(adapter.last!.origins).toEqual([undefined])
+    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: start here, from the note'])
+    expect(adapter.last!.origins).toEqual([{ kind: 'channel', server: 'centralu' }])
   })
 
   it("a person's message with a line of Centralu's in front of it (the Assistant's one-time root apps notice)", async () => {

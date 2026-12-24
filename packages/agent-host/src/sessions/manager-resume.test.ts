@@ -8,6 +8,7 @@ import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from '../adapters/input-receipts.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryMessage } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { freshStartKey } from './session-facts.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
@@ -130,6 +131,7 @@ describe('loading past sessions', () => {
       const codex = new NewTool()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a], ['codex', codex]])
       const m = testHost(store, adapters, (e) => events.push(e))
+      wireHostMail(m, store)
       const call = createRpcHandler(m, adapters)
       const read = a.readExternalHistory.bind(a)
       a.readExternalHistory = async (externalId, cwd) => {
@@ -159,9 +161,9 @@ describe('loading past sessions', () => {
     })
 
     it('gives its first message to the new tool', async () => {
-      const { a, codex, id } = await switchedWhileLoading(undefined, { initialPrompt: 'go on' })
-      expect([a.last!.sent, codex.last!.sent]).toEqual([[], ['go on']])
-      expect(store.messages.loadMessages(id, 10).filter((r) => r.role === 'user').at(-1)!.payload).toEqual({ text: 'go on' })
+      const { a, codex } = await switchedWhileLoading(undefined, { initialPrompt: 'go on' })
+      await vi.waitFor(() => expect(codex.last?.sent).toEqual(['[Centralu] Notice: go on']))
+      expect(a.last!.sent).toEqual([])
     })
 
     it('leaves the conversation the new tool already began', async () => {

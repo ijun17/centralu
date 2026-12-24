@@ -32,6 +32,7 @@ export type MailHooks = {
   asksPerson?(): ReadonlySet<string>
   sessionChanged(sessionId: string): void
   notice?(sessionId: string, text: string, dedupeKey?: string): void
+  opening?(sessionId: string, body: string): void
   turnEnded?(sessionId: string): void
   mail?: MailPort
   task?(fromSessionId: string, toSessionId: string, text: string): string
@@ -120,6 +121,12 @@ export class MailSessionsView {
       console.error(`[mail] ${sessionId.slice(0, 8)}: a notice from Centralu could not be written (${errorMessage(e)})`)
       return false
     }
+  }
+
+  opening(sessionId: string, body: string): void {
+    const hooks = this.hooks.get()
+    if (!hooks.opening) throw new Error('this Centralu has no mail')
+    hooks.opening(sessionId, body)
   }
 
   mailPoke(sessionId: string): void {

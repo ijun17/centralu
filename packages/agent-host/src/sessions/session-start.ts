@@ -25,6 +25,7 @@ import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat, startingWorktreeKey } from './session-facts.js'
 import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
+import { notice } from '../kernel/notice.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -43,7 +44,7 @@ export type SessionStartsOwn = {
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
-  readonly events: Pick<SessionEvents, 'onEvent' | 'sendFirst' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
@@ -61,8 +62,7 @@ type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   projectId: string | null
   tool: ToolName | null
   kind?: Exclude<SessionInfo['kind'], 'coordinator'>
-  initialFrom?: { sessionId: string; name: string }
-  handedOffBy?: (successorId: string) => HandedOffBy
+  handedOffBy?: { sessionId: string; told: (successorId: string) => HandedOffBy }
   fromScript?: { credential: string }
   personsPick?: true
   appId?: string | null
@@ -101,7 +101,7 @@ export class SessionStarts {
   constructor(
     private readonly host: SessionStartsHost,
     private readonly own: () => SessionStartsOwn,
-    private readonly modules: () => Pick<SessionsModules, 'preferences' | 'projects' | 'usage'>,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects' | 'usage'>,
   ) {}
 
   untrusted(projectId: string | null): string | null {
@@ -280,12 +280,16 @@ export class SessionStarts {
 
     void this.own().toolQueries.listCommands(id).catch(() => {})
 
+    if (params.initialPrompt) {
+      this.modules().mail.view.opening(id, params.fromScript ? this.host.sessionTexts.scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : notice(params.initialPrompt))
+    }
+
     if (params.handoff) {
       const { from, fromSessionId } = params.handoff
       let { note } = params.handoff
       const moved = fromSessionId
         ? [
-            ...this.own().handoffs.handoffChildren.moveChildren(fromSessionId, id, params.handoff.removesOriginal ? 'goes' : 'kept', params.handedOffBy?.(id)),
+            ...this.own().handoffs.handoffChildren.moveChildren(fromSessionId, id, params.handoff.removesOriginal ? 'goes' : 'kept', params.handedOffBy?.told(id)),
             ...this.own().handoffs.handoffChildren.carriedApps(id),
           ]
         : []
@@ -312,15 +316,6 @@ export class SessionStarts {
       this.host.writeSession(info, { lastSeq: seq })
       this.host.emit({ type: 'handoff', sessionId: id, seq, from })
     }
-    if (params.initialPrompt) {
-      const { initialPrompt: text, initialFrom: from, fromScript } = params
-      await this.own().events.sendFirst(
-        id,
-        fromScript ? 'script' : params.handoff ? 'centralu' : from ? 'mail' : 'person',
-        { text, ...(from ? { from } : {}), ...(fromScript ? { fromScript } : {}) },
-        fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text) : text,
-      )
-    }
     return info
   }
 
@@ -331,7 +326,7 @@ export class SessionStarts {
   }
 
   private async askedAtStart(info: SessionInfo, params: NewSession): Promise<Pick<HookAnswer, 'parts' | 'late'>> {
-    const assistant = params.handedOffBy ? (params.initialFrom?.sessionId ?? null) : null
+    const assistant = params.handedOffBy?.sessionId ?? null
     const by = params.appId ? 'miniapp' : params.fromHub || assistant ? 'agent' : 'person'
     const said = await this.host.hook('session.start', hookSession(info), { by, askedBy: assistant ?? info.askedBy ?? null, worktree: info.worktree != null, machine: null })
     if (said?.refused) throw new Error(said.refused)
@@ -464,7 +459,7 @@ export class SessionStarts {
     this.forgotten.set(m, Symbol())
   }
 
-  startsFresh(sessionId: string): void {
+  private startsFresh(sessionId: string): void {
     const { settings, messages } = this.host.store
     settings.setAppSetting(freshStartKey(sessionId), String(messages.loadMessages(sessionId, 1)[0]?.seq ?? 0))
   }

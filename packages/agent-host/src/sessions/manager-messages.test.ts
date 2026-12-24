@@ -162,29 +162,6 @@ describe('approvals, read state, and messages', () => {
   })
 })
 
-describe('the initial prompt is recorded too', () => {
-  it('is stored as a user row, and the user_message event carries a seq', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: p.path, tool: 'claude', initialPrompt: 'do this from the start',
-    })) as { id: string }
-
-    expect(adapter.last!.sent).toEqual(['do this from the start'])
-    const msgs = (await rpc('messages.load', { sessionId: s.id, limit: 10 })) as {
-      role: string
-      seq: number
-      payload: { text?: string }
-    }[]
-    const first = msgs.find((m) => m.role === 'user')!
-    expect(first.payload.text).toBe('do this from the start')
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: 'user_message', sessionId: s.id, seq: first.seq, text: 'do this from the start' }),
-    )
-    const after = mgr.table.listSessions().find((x) => x.id === s.id)!
-    expect(after.lastReadSeq).toBeGreaterThanOrEqual(first.seq)
-  })
-})
-
 describe('the path of a touched file (#185)', () => {
   it('converts paths inside the project to relative, and drops the ones outside', async () => {
     const p = await addProject()
