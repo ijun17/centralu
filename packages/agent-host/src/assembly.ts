@@ -8,6 +8,7 @@ import { PERSON } from './kernel/address.js'
 import { later } from './kernel/later.js'
 import type { LaunchEnv } from './lifecycle/launch-env.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
+import { signInsRunning } from './tool-sign-ins.js'
 import { hubSelfId } from './links/self-id.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import type { HostTerminal } from './terminal/index.js'
@@ -82,7 +83,7 @@ export function assemble(deps: AssembleDeps) {
   mgr.record.replies.set((sessionId, text) => reports.noteReply(sessionId, text))
   const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
-  const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })
+  const activity = activityOf({ sessions: mgr.table, terminals, commandRuns, signIns: { liveCount: () => signInsRunning(adapters) } })
   const hostUpdates = mgr.updates.host({
     store,
     adapters,

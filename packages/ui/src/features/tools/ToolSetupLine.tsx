@@ -41,7 +41,7 @@ export function ToolSetupLine({
   shown: boolean
   refusal?: string | null
   terminal?: TerminalHints
-  redetect?: () => void
+  redetect?: () => void | Promise<void>
   more?: boolean
   testId: string
   className: string

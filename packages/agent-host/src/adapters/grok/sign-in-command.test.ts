@@ -88,14 +88,14 @@ describe('signing in to Grok Build with its own command', () => {
     expect((await adapter.detect()).setup?.state).toBe('ready')
   })
 
-  it('shows no page of another host', async () => {
-    const { setup, told, ended, started, end } = await grok(deviceText('https://accounts.x.ai.example.com/oauth2/device'))
+  it('shows no page of another host, only its own printed after it', async () => {
+    const { setup, told, ended, started, end } = await grok(deviceText('https://accounts.x.ai.example.com/oauth2/device') + DEVICE)
     setup.signIn('xai-code')
     await started()
+    await eventually(() => setup.current().waiting !== undefined)
     end(1)
     await ended
     expect(JSON.stringify(told)).not.toContain('example.com')
-    expect(told.some((s) => s.waiting)).toBe(false)
   })
 
   it('stays signed out after one that did not finish, though the command left its empty file', async () => {

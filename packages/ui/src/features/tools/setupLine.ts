@@ -61,6 +61,7 @@ export function setupView(setup: ToolSetup, linked: boolean, more = false): Setu
     case 'installing':
       return { kind: 'installing', received: setup.progress?.received ?? 0, total: setup.progress?.total ?? null }
     case 'signing_in':
+      if (linked && setup.signIn === 'terminal' && waysHere(setup, linked).length === 0) return { kind: 'terminal_login' }
       if (setup.waiting) return { kind: 'enter_code', url: httpsOnly(setup.waiting.url), code: setup.waiting.code }
       return linked && setup.signIn === 'centralu' ? { kind: 'sign_in_elsewhere' } : { kind: 'signing_in' }
     case 'signed_out': {

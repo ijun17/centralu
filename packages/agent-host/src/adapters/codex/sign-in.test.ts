@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 30_000 * SLOW })
 
 const { env } = realOs()
 
-type Fake = { answer?: unknown; error?: unknown; completes?: unknown; exits?: boolean; staysOpen?: boolean; answersNothing?: boolean }
+type Fake = { answer?: unknown; error?: unknown; completes?: unknown; exits?: boolean; staysOpen?: boolean; answersNothing?: boolean; answersOnceClosed?: boolean }
 
 const PAGE = 'https://auth.openai.com/oauth/authorize?state=marker-state'
 const DEVICE = { type: 'chatgptDeviceCode', loginId: 'l1', verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'ABCD-EFGHI' }
@@ -35,6 +35,10 @@ const onLine = (line) => {
   process.stderr.write('stderr ' + JSON.stringify(m.params) + ' ' + JSON.stringify(o.answer) + '\\n')
   process.stdout.write('stdout ' + JSON.stringify(m.params) + ' ' + JSON.stringify(o.answer) + '\\n')
   if (o.exits) return process.exit(1)
+  if (o.answersOnceClosed) {
+    process.stdin.on('end', () => say({ id: m.id, result: o.answer }))
+    return require('node:fs').writeFileSync(${JSON.stringify(`${pidFile}-asked`)}, '1')
+  }
   say(o.error ? { id: m.id, error: o.error } : { id: m.id, result: o.answer })
   if (o.completes) completed(o.completes)
 }
@@ -133,6 +137,15 @@ describe('signing in to Codex with ChatGPT', () => {
     finish({ loginId: 'l1', success: true, error: null })
     expect((await ended).failure).toBeUndefined()
     expect(JSON.stringify([told, logged])).not.toContain('marker-state')
+  })
+
+  it('opens no page once it was stopped, though Codex still answers', async () => {
+    const { setup, opened, started } = codex({ answer: { type: 'chatgpt', loginId: 'l1', authUrl: PAGE }, answersOnceClosed: true, staysOpen: true })
+    setup.signIn('chatgpt')
+    await started()
+    await eventually(() => realOs().files.existsSync(`${dir}/pid-asked`))
+    expect((await setup.cancelSignIn()).failure?.reason).toBe('cancelled')
+    expect(opened).toEqual([])
   })
 
   it('shows the page and the code, and opens nothing by itself', async () => {

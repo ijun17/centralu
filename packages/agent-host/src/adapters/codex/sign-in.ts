@@ -8,6 +8,8 @@ import { SetupFailure } from '../core/setup-failure.js'
 import { httpsPage, type SignInRunner } from '../core/sign-in.js'
 import { withCodexClient } from './short-lived.js'
 
+export const CODEX_PAGE_HOST = 'auth.openai.com'
+
 export const CODEX_SIGN_IN_WAYS = [
   { id: 'chatgpt', label: 'ChatGPT', needs: 'browser' },
   { id: 'chatgpt-code', label: 'ChatGPT with a code', needs: 'code' },
@@ -34,10 +36,13 @@ export function codexSignIn(deps: { openUrl: (url: string) => void; spawn?: (spe
         ...(deps.spawn ? { spawn: deps.spawn } : {}),
       },
       async (client) => {
-        const start = (params: { type: string; apiKey?: string }) =>
-          client.request('account/login/start', params).catch((err: unknown) => {
+        const start = async (params: { type: string; apiKey?: string }) => {
+          const started = await client.request('account/login/start', params).catch((err: unknown) => {
             throw new Error(refusalOf(errorMessage(err)))
           })
+          signal.throwIfAborted()
+          return started
+        }
         if (way === 'chatgpt') deps.openUrl(ownPage(Browser.parse(await start({ type: 'chatgpt' })).authUrl))
         else if (way === 'chatgpt-code') {
           const device = Device.parse(await start({ type: 'chatgptDeviceCode' }))
@@ -51,7 +56,7 @@ export function codexSignIn(deps: { openUrl: (url: string) => void; spawn?: (spe
 }
 
 function ownPage(raw: string): string {
-  const page = httpsPage(raw, (host) => host === 'auth.openai.com')
+  const page = httpsPage(raw, (host) => host === CODEX_PAGE_HOST)
   if (!page) throw new SetupFailure('failed', 'Codex gave no page to sign in on')
   return page.toString()
 }

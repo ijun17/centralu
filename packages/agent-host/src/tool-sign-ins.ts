@@ -17,6 +17,7 @@ export class ToolSignIns {
   private readonly refused = new Map<ToolName, { stamp: string | undefined }>()
   private readonly checking = new Map<ToolName, number>()
   private readonly noticed = new Map<ToolName, string | undefined>()
+  private closed = false
 
   constructor(
     private readonly emit: (e: NormalizedEvent) => void,
@@ -25,6 +26,14 @@ export class ToolSignIns {
     private readonly lost: SignInLost = () => {},
     private readonly now: () => number = Date.now,
   ) {}
+
+  close(): void {
+    this.closed = true
+  }
+
+  private async read(tool: ToolName): ReturnType<Redetect> {
+    return this.closed ? null : this.redetect(tool).catch(() => null)
+  }
 
   readonly observe = (e: NormalizedEvent): void => {
     if (e.type === 'turn_complete') {
@@ -67,14 +76,14 @@ export class ToolSignIns {
   }
 
   async settled(tool: ToolName): Promise<ToolSetup | null> {
-    const now = await this.redetect(tool).catch(() => null)
+    const now = await this.read(tool)
     return now && this.detected(tool, now.setup, now.signInStamp)
   }
 
   async signedOut(sessionId: string): Promise<string | null> {
     const tool = this.toolOf(sessionId)
     if (!tool || !this.out.has(tool)) return null
-    const now = await this.redetect(tool).catch(() => null)
+    const now = await this.read(tool)
     if (!now) return null
     const setup = this.detected(tool, now.setup, now.signInStamp)
     return setup.state === 'signed_out' ? now.label : null
@@ -108,7 +117,7 @@ export class ToolSignIns {
 
   private async confirmLost(tool: ToolName, by: RefusedBy, since: number): Promise<void> {
     this.checking.set(tool, since)
-    const now = await this.redetect(tool).catch(() => null)
+    const now = await this.read(tool)
     if (this.checking.get(tool) !== since) return
     this.checking.delete(tool)
     if (!now) return
@@ -133,6 +142,9 @@ export class ToolSignIns {
     this.emit({ type: 'tool_setup', tool, setup })
   }
 }
+
+export const signInsRunning = (adapters: ReadonlyMap<ToolName, Pick<AgentAdapter, 'setup'>>): number =>
+  [...adapters.values()].filter((a) => a.setup?.current().state === 'signing_in').length
 
 export async function stopSignIns(adapters: ReadonlyMap<ToolName, Pick<AgentAdapter, 'setup'>>): Promise<void> {
   await Promise.all([...adapters.values()].map(async (a) => a.setup?.cancelSignIn()))

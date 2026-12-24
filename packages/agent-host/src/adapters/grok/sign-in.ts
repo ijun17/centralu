@@ -4,6 +4,8 @@ import { runSignInCommand } from '../core/sign-in-command.js'
 import { httpsPage, type SignInHow, type SignInRunner } from '../core/sign-in.js'
 import { findGrok } from './install.js'
 
+export const GROK_PAGE_HOST = 'accounts.x.ai'
+
 export const GROK_SIGN_IN_WAYS = [
   { id: 'xai', label: 'xAI account', needs: 'browser' },
   { id: 'xai-code', label: 'xAI account with a code', needs: 'code' },
@@ -21,7 +23,7 @@ export function grokSignIn(label: string, os: Pick<Os, 'env' | 'paths' | 'files'
 
 function showDeviceCode(show: SignInHow['show']): (line: string) => void {
   return (line) => {
-    const page = httpsPage(line, (host) => host === 'accounts.x.ai')
+    const page = httpsPage(line, (host) => host === GROK_PAGE_HOST)
     const code = page?.searchParams.get('user_code')
     if (page && code) show({ url: page.toString(), code })
   }

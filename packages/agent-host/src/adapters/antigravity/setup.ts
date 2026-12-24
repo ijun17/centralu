@@ -155,6 +155,7 @@ export class AgySetup implements ToolSetupControl {
     const archive = this.currentArchive
     const version = this.currentVersion
     if (this.installing.on || !archive || this.installed()) return this.current()
+    this.signingIn.failure = undefined
     this.progress = { received: 0, total: null }
     const run =
       this.deps.runInstall ??

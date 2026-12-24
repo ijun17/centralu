@@ -104,6 +104,14 @@ describe('setupView: a tool with ways to sign in from Centralu (#3104)', () => {
   })
 })
 
+describe('a linked tool that can only be signed in to on its own computer (#3104)', () => {
+  it('keeps the terminal hint there, also while someone signs in on it', () => {
+    const claude: ToolSetup = { state: 'signing_in', install: 'terminal', signIn: 'terminal', ways: [{ id: 'claudeai', label: 'Claude subscription', needs: 'browser' }] }
+    expect(setupView(claude, true)).toEqual({ kind: 'terminal_login' })
+    expect(setupView(claude, false)).toEqual({ kind: 'signing_in' })
+  })
+})
+
 describe('a tool that works without a sign-in, and has ways to add one (#3104)', () => {
   const device = { id: 'openai', label: 'ChatGPT', needs: 'code' as const }
   const free = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'terminal', signIn: 'none', ways: [device], ...over })

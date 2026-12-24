@@ -214,6 +214,18 @@ describe('a sign-in Centralu runs for a tool that keeps its own (#3104)', () => 
     expect(told.at(-1)).toEqual(shown({ state: 'signed_out' }))
   })
 
+  it('a sign-in the closing host ends starts no detect, which would start the tool again', async () => {
+    let detects = 0
+    const told: ToolSetup[] = []
+    const s = new ToolSignIns((e) => void (e.type === 'tool_setup' && told.push(e.setup)), () => 'codex', async () => (detects++, null))
+    s.changed('codex', shown({ state: 'signing_in' }))
+    s.close()
+    s.changed('codex', shown({}))
+    await settle()
+    expect(detects).toBe(0)
+    expect(told.at(-1)).toEqual(shown({}))
+  })
+
   it('a key saved while no window was told anything is told as signed in', async () => {
     const { s, told } = running({ setup: shown({ state: 'ready' }), signInStamp: 'new' })
     s.detected('codex', shown({}))

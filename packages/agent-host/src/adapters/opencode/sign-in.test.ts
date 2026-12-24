@@ -129,9 +129,13 @@ describe('signing in to a provider of OpenCode over its own server', () => {
     ])
   })
 
-  it('never starts the browser way of ChatGPT, also when a version offers no other', async () => {
-    const { setup, ended, started, read } = openCode({ openai: [OFFERED.openai[0]] })
-    setup.signIn('openai')
+  it.each([
+    ['openai', 'ChatGPT Pro/Plus (browser)'],
+    ['github-copilot', 'GitHub Copilot (browser)'],
+    ['xai', 'SuperGrok Subscription (browser)'],
+  ])('%s: starts no way it does not know to give a code, also when a version offers no other', async (way, label) => {
+    const { setup, ended, started, read } = openCode({ [way]: [{ type: 'oauth', label }] })
+    setup.signIn(way)
     await started()
     expect((await ended).failure).toEqual({ reason: 'failed', message: 'this version of OpenCode does not offer it with a code' })
     expect(read('asked')).toEqual([['GET', '/provider/auth', null]])

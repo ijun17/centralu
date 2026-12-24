@@ -17,13 +17,15 @@ export const OPENCODE_SIGN_IN_WAYS = [
   { id: 'xai', label: 'SuperGrok', needs: 'code' },
 ] as const satisfies readonly ToolSignInWay[]
 
-type Provider = { method: RegExp; host: string; inputs?: Record<string, string> }
+type Provider = { method: string; host: string; inputs?: Record<string, string> }
 
 const PROVIDERS: Partial<Record<string, Provider>> = {
-  openai: { method: /headless/i, host: 'auth.openai.com' },
-  'github-copilot': { method: /copilot/i, host: 'github.com', inputs: { deploymentType: 'github.com' } },
-  xai: { method: /grok/i, host: 'accounts.x.ai' },
+  openai: { method: 'ChatGPT Pro/Plus (headless)', host: 'auth.openai.com' },
+  'github-copilot': { method: 'Login with GitHub Copilot', host: 'github.com', inputs: { deploymentType: 'github.com' } },
+  xai: { method: 'SuperGrok Subscription', host: 'accounts.x.ai' },
 }
+
+export const OPENCODE_PAGE_HOSTS = Object.values(PROVIDERS).flatMap((provider) => (provider ? [provider.host] : []))
 
 const START_MS = 30_000
 
@@ -39,7 +41,7 @@ export function openCodeSignIn(label: string, launch: () => ToolLaunch | null, {
     if (!found || !provider) throw new Error(`${label} could not be found`)
     await withOpenCodeServer(label, serverStart(found, env), signal, async (ask) => {
       const offered = Methods.parse(asObj(await ask('GET', '/provider/auth'))[id])
-      const method = offered.findIndex((m) => m.type === 'oauth' && provider.method.test(m.label))
+      const method = offered.findIndex((m) => m.type === 'oauth' && m.label === provider.method)
       if (method < 0) throw new Error(`this version of ${label} does not offer it with a code`)
       const started = Started.parse(await ask('POST', `/provider/${id}/oauth/authorize`, { method, ...(provider.inputs ? { inputs: provider.inputs } : {}) }))
       const page = httpsPage(started.url, (host) => host === provider.host)

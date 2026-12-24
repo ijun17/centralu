@@ -53,7 +53,7 @@ export function Intro() {
                 shown={shown}
                 more={more}
                 terminal={{ login: (label, command) => `${label}: run ${command} in a terminal`, missing: (label) => `${label} is not installed` }}
-                redetect={() => void detect()}
+                redetect={detect}
                 testId={`intro-card-${t.name}-setup`}
                 className={`${className} text-xs leading-body text-ink-muted`}
               />

@@ -2,10 +2,12 @@ import { declare, type Declaration } from './declare.js'
 import type { ToolName, ToolSetup } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
 import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
-import { session } from '../links/routes.js'
+import { each, session, type ResultFix } from '../links/routes.js'
+import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
 import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
+import { namesOwnPage } from '../adapters/sign-in-pages.js'
 
 type ToolsContext = Pick<RpcServices, 'signIns'> & {
   adapters: ReadonlyMap<ToolName, AgentAdapter>
@@ -27,6 +29,12 @@ const terminalOnly = (tool: ToolName, what: string): never => {
 const settled = async (signIns: ToolsContext['signIns'], tool: ToolName, setup: ToolSetup): Promise<ToolSetup> =>
   setup.signIn === 'terminal' ? ((await signIns?.settled(tool)) ?? setup) : setup
 
+const ownPageOnly: ResultFix = (tool) => {
+  if (!isObj(tool) || !isObj(tool.setup) || !isObj(tool.setup.waiting) || namesOwnPage(tool.name, tool.setup.waiting)) return tool
+  const { waiting: _waiting, ...setup } = tool.setup
+  return { ...tool, setup }
+}
+
 export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.capabilities', {
     rights: 'everyday',
@@ -39,7 +47,7 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   }),
   declare('agents.detect', {
     rights: 'everyday',
-    route: { kind: 'machine' },
+    route: { kind: 'machine', result: each(ownPageOnly) },
     raw: true,
     handler: async (_p: unknown, { adapters, signIns, toolRegistry }) => Promise.all(
         [...adapters.values()].map(async (a) => {

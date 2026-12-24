@@ -295,7 +295,12 @@ const shutdown = new Shutdown({
       links,
       apps: apps.externalApps,
       sessions: mgr.tenure,
-      signIns: { stop: () => stopSignIns(adapters) },
+      signIns: {
+        stop: () => {
+          mgr.signIns.close()
+          return stopSignIns(adapters)
+        },
+      },
       appChanges: apps.appChanges,
       themes,
       reports,
