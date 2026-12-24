@@ -23,7 +23,7 @@ export function inboxKeyAction(
   if (e.shiftKey) return null
   if (letter === 'j') return 'down'
   if (letter === 'k') return 'up'
-  if (letter === 'd') return 'done'
+  if (letter === 'd') return e.repeat ? null : 'done'
   return null
 }
 
