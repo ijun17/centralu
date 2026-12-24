@@ -106,6 +106,10 @@ pub fn home() -> Option<std::ffi::OsString> {
     std::env::var_os("HOME")
 }
 
+pub fn shell_shortens(_name: &std::ffi::OsStr) -> bool {
+    false
+}
+
 pub fn pid_alive(pid: u32) -> bool {
     let Some(target) = i32::try_from(pid).ok().filter(|&p| p > 0) else { return false };
     if super::this_unix::is_zombie(pid) {

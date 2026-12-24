@@ -1,7 +1,7 @@
 {
   "name": "centralu",
   "version": "0.0.0-dev",
-  "description": "Run, watch and steer Claude Code, Codex and other coding agents from one window",
+  "description": "The agent workspace layer: your history, mail, mini apps and reports stay when you change agents. Works with Claude Code, Codex, Antigravity, OpenCode and Grok Build on macOS and Windows.",
   "license": "MIT",
   "author": "ijun17",
   "homepage": "https://github.com/ijun17/centralu",

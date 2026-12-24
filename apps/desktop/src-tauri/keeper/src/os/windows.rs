@@ -14,6 +14,10 @@ pub fn home() -> Option<std::ffi::OsString> {
     std::env::var_os("USERPROFILE").filter(|h| !h.is_empty())
 }
 
+pub fn shell_shortens(name: &std::ffi::OsStr) -> bool {
+    name.to_string_lossy().ends_with(['.', ' '])
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;

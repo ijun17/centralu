@@ -16,6 +16,14 @@ export function depErrorsOf(cruise) {
   return [...new Set(lines)].sort()
 }
 
+export function importersOf(modules, files) {
+  const dependents = new Map()
+  for (const m of modules) dependents.set(m.source, [...(dependents.get(m.source) ?? []), ...(m.dependents ?? [])])
+  const reached = new Set(files)
+  for (const file of reached) for (const importer of dependents.get(file) ?? []) reached.add(importer)
+  return [...reached].slice(new Set(files).size).sort()
+}
+
 export function vitestTests(report, root) {
   return (report?.testResults ?? []).flatMap((f) =>
     (f.assertionResults ?? []).map((t) => ({

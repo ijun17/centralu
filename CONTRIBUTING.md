@@ -442,8 +442,9 @@ not run; it prints each step's time as it goes. In that order:
   with the board's `commit_check` rules (`rules.mjs` of the board mini app, the one definition, #2906): a subject over 72 characters
   fails here, before the pull request (the queue judges only its title, the squash subject). Body lines past the wrap are warnings. The private word list is the
   board's own data, so only `commit_check` holds a message to it;
-- `lint`: `pnpm lint` on the files your branch changed, with the type-aware rules, allowlists and per-package type-assertion
-  ceilings CI uses (the ceilings count the whole repository, a few seconds more). A finding in a file you did not touch is left to CI;
+- `lint`: `pnpm lint` on the files your branch changed and every file that imports one of them, directly or
+  through others (dependency-cruiser's list, plus the tests and tools it leaves out), with the type-aware rules, allowlists and per-package type-assertion ceilings CI uses (the ceilings
+  count the whole repository, a few seconds more); more files than one command holds: the whole repository. A finding in any other file is left to CI;
 - `tsc` at every pull request head of a stack, oldest first: a lower pull request lands on its own,
   so it must build on its own;
 - dependency-cruiser's orphans as errors (`orphans`; `pnpm verify` fails on them too), and every other rule it fails `pnpm depcruise` on (`deps`: a
