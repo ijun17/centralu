@@ -8,6 +8,7 @@ import { CONPTY_FILES } from '../../../scripts/conpty-files.mjs'
 import { buildId } from './build-id.mjs'
 import { bundleOutFolder } from './bundle-out.mjs'
 import { bundleHostScript, bundleInfoText } from './bundle-host.mjs'
+import { lockedConpty } from './locked-conpty.mjs'
 
 const require = createRequire(import.meta.url)
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -92,6 +93,8 @@ for (const file of ['pty.node', 'spawn-helper', 'conpty.node', 'conpty_console_l
   const from = join(ptySrc, ptyNativeDir, file)
   if (existsSync(from)) cpSync(from, join(ptyDest, ptyNativeDir, file), { recursive: true })
 }
+const locked = lockedConpty()
+if (locked) cpSync(locked, join(ptyDest, ptyNativeDir, 'conpty.node'))
 if (process.platform === 'win32') {
   const missing = CONPTY_FILES.filter((f) => !existsSync(join(ptyDest, ptyNativeDir, f)))
   if (missing.length > 0) throw new Error(`node-pty's ${missing.join(', ')} missing from ${join(ptySrc, ptyNativeDir)}: the packaged terminals would not start`)

@@ -21,6 +21,7 @@ import { holdStamp } from './stamp-version.mjs'
 import { verifyThenStamp } from './release-verify.mjs'
 import { minosProblems, SUPPORTED_MACOS } from './macos-minos.mjs'
 import { CONPTY_FILES as CONPTY_FILES_JS } from './conpty-files.mjs'
+import { lockedConpty } from '../packages/agent-host/scripts/locked-conpty.mjs'
 import { checkStaged, shellToCarry, stageBundle, stageContent, type CarriedShell } from './bundle-stage.mjs'
 import { resolveSigningKey, trustedKeys, verifyContent, type SigningKey } from './content-manifest.mjs'
 import { floorDiffers, hostPackageDir, hostPackageProblems, remotePlatforms, stageHostPackage } from './host-package.mjs'
@@ -242,6 +243,10 @@ const TARGETS: Record<string, Target | undefined> = {
       if (subsystem !== 2) fail(`centralu.exe is not a GUI program (subsystem ${subsystem}) — it would open a console window`)
       for (const rel of ['resources/host/main.mjs', ...CONPTY_FILES.map((f) => `resources/host/node_modules/node-pty/prebuilds/win32-x64/${f}`)]) {
         if (!existsSync(join(dest, rel))) fail(`${rel} is missing from the package — the app would not start its host or its terminal`)
+      }
+      const locked = lockedConpty('win32-x64')
+      if (!locked || !readFileSync(join(dest, 'resources/host/node_modules/node-pty/prebuilds/win32-x64/conpty.node')).equals(readFileSync(locked))) {
+        fail('conpty.node is not the one of node-pty-locked — terminals that end together could end the host (#3036)')
       }
       console.log('  GUI subsystem, host and conpty present')
       checkRemoteRuntime(join(dest, 'resources/host'))

@@ -11,6 +11,7 @@ not wired into CI, and are run by hand when the related area changes.
 | Script | When it runs |
 |---|---|
 | `fix-pty-permissions.mjs` | `postinstall` — sets the execute permission on node-pty's spawn-helper |
+| `locked-conpty.mjs` | `postinstall`, on Windows x64 — puts the `conpty.node` of `node-pty-locked` in place of node-pty's |
 | `bundle.mjs` | `pnpm bundle:host` — builds the host bundle for distribution (esbuild, target node22); `CC_BUNDLE_OUT` names another (absolute) output folder |
 | `codex-bindings.mjs` | `pnpm codex:bindings` — verifies the dependent contract against the installed codex, and writes the protocol types the adapter reads into `adapters/codex/generated/` (committed); `--check` compares them instead |
 
