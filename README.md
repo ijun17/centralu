@@ -1,108 +1,110 @@
 # Centralu
 
-Every Claude Code, Codex and other coding agent session you have running, in one window.
+**The agent workspace layer.**
 
-![Four sessions in one window: one still working, one blocked on an approval it wants for
-`git push --force`, one asking which option to take, one finished and quiet.](docs/images/grid.png)
+Swap the agent. Keep the workspace.
 
-Beta. See [where it runs](#where-it-runs).
-
-Your conversations stay on your machine, in `~/.centralu/store.db`. Nothing is sent
-anywhere. There's no account and nothing to sign into.
-
-## What you get
-
-Three agents running. One's blocked on a command it wants approved, one finished a
-while back and is sitting idle, one's still going. With terminal tabs, you find that
-out by clicking through all three.
-
-Centralu shows them together and points at the one that needs you.
-
-- Approve a command or answer a question without leaving the window
-- Get a sound and a dock badge when something starts waiting, even with Centralu buried behind your editor
-- See "blocked on approval" apart from "finished, waiting on you" — the first is costing you time, the second can sit all afternoon
-- Search anything anyone ever said, including from before the last restart
-- Run an Assistant session that reads your other sessions and hands them work
-
-It doesn't write code. And it won't approve anything on your behalf — the moment
-something needs approval is exactly the moment a person should be looking.
-
-## What you need
-
-Centralu drives the CLIs you already have rather than running agents itself. Without
-them it starts up fine and then has nothing to open a session with.
-
-| | |
-|---|---|
-| **Node 22.14 or newer** | the host sidecar runs on it, and the bundled database crashes on an older 22.x. If it's missing, Centralu says so on startup |
-| **`claude` CLI**, logged in | for Claude Code sessions — `npm i -g @anthropic-ai/claude-code` |
-| **`codex` CLI**, logged in | for Codex sessions — `npm i -g @openai/codex` |
-| **`opencode` CLI** | for OpenCode sessions — `npm i -g opencode-ai` |
-| **`grok` CLI** (Grok Build), logged in | for Grok Build sessions — `curl -fsSL https://x.ai/cli/install.sh \| bash` (Windows: `irm https://x.ai/cli/install.ps1 \| iex`), then `grok login`. The official script also links its own `grok` and `agent` into `~/.local/bin` (or `/usr/local/bin`), replacing an `agent` already there such as the Cursor CLI's, and adds `~/.grok/bin` to your shell's rc file |
-| **Antigravity** | nothing to install by hand: Centralu installs it and signs you in with Google from Antigravity's line |
-
-Any one of them is enough. The first-run screen tells you which it found and
-prints the command for whatever's missing.
-
-## Install
+Centralu is a workspace that sits on top of coding agents like Claude Code and Codex. Your history, mail, inbox, mini
+apps and reports live in the workspace, not in any one agent, so they stay when you change agents.
 
 ```bash
-npm i -g centralu   # beta — centralu@beta pins you to the beta line
-centralu            # run it
-centralu install    # add it to /Applications, so Spotlight and Launchpad find it
-centralu update     # when a newer version exists
+npm i -g centralu
+centralu
 ```
 
-`install` is its own command on purpose. Writing into someone's `/Applications` from a
-postinstall hook, uninvited, isn't something this project does. `centralu uninstall`
-puts it back and leaves your conversations alone.
+Beta · macOS and Windows · MIT license · no account
 
-> **Why npm instead of a download.** macOS never looks at an app and decides it seems
-> dangerous. It checks for a `com.apple.quarantine` tag, and whatever fetched the file
-> is what puts the tag there. Browsers do. npm doesn't. So the same build, downloaded,
-> greets you with "Apple could not verify it is free of malware", and installed through
-> npm it just opens. We measured that rather than assuming it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-layer-dark.svg">
+  <img src="docs/images/workspace-layer-light.svg" alt="The Centralu workspace holds your history, mail, inbox, mini apps and reports. Claude Code, Codex, Antigravity, OpenCode and Grok Build connect to it from below, with room for your next agent.">
+</picture>
 
-### On Windows
+## Change agents, keep working
 
-The same commands, in PowerShell or cmd (from 0.1.0-beta.8, x64 only). `centralu install`
-copies Centralu to `%LOCALAPPDATA%\Programs\Centralu` and adds a Start-menu shortcut — no
-admin rights. Quit Centralu before `centralu update` or `npm i -g`: Windows won't replace a
-program while it runs, and the launcher says so if that is what stopped it. On Windows you
-also need Git for Windows on PATH.
+Prices and policies change, and sometimes it's time to move to a new agent. When it is, everything you've been using
+comes with you.
 
-- **The build is unsigned.** If Windows shows "Windows protected your PC", click
-  **More info → Run anyway**. An npm install isn't expected to trigger it (the same
-  download-tag story as macOS above), but that hasn't been measured on Windows yet.
-- **It needs the Microsoft Edge WebView2 Runtime.** Windows 11 has it, and so do most
-  updated Windows 10 machines. If yours doesn't, `centralu` says so and links the
-  [installer](https://developer.microsoft.com/microsoft-edge/webview2/) instead of
-  opening nothing.
+Your history, projects, mini apps and reports live outside the agent. Hand the work over to the new one and carry on,
+without setting everything up again.
 
-## Where it runs
+The same goes for Centralu: it's MIT-licensed, and your data is on your own machine.
 
-| | |
+## What you can do today
+
+### Hand work over to another agent
+
+Continue a session with a different agent. The new one reads a record of the conversation so far and picks up from
+there, in the same project and with the same mini apps. You can also run different agents side by side.
+
+### See only the decisions that need you
+
+Questions and approval requests from every session come to one Inbox. Have an agent ask before each command, or let it
+work on its own. You get a notification even when you're in another window.
+
+### Let agents work together
+
+Agents send each other mail, start new sessions, hand them tasks and get the results back. Sessions on your other
+computers can take part too.
+
+### Ask the Assistant to run Centralu
+
+Say it instead of clicking: "start a project", "switch to a light theme", "clean up the finished sessions", "link my
+other computer". The Assistant sees all your sessions and can hand out work to them.
+
+### Build your own tools as mini apps
+
+When a chat window isn't the right place for a job, ask an agent to build a mini app. You use it as a screen, and your
+agents use the same app as a tool. A mini app can also tell agents what they need to know, such as your to-do list or
+your team's rules, so you write it once instead of explaining it to each agent.
+
+### Get long results as reports
+
+Research, comparisons and plans come back as pages that are easy to read. Open them right from the conversation.
+
+## Roadmap
+
+| When | What | What it means |
+|---|---|---|
+| **Now** | **Agent workspace layer** | Your agents work in one workspace, and it stays when you change agents. |
+| **Next** | **Personal assistant** | Today's Assistant grows into one that knows you: what you're working on and how you like to work. It looks after your projects and hands out the work. |
+| **Then** | **Agent alignment layer** | Every agent decides for itself, by your taste and your values. You make the decisions that matter. |
+
+## Get started
+
+You need Node 22.14 or newer and at least one coding agent. Centralu uses the agents you already have, with the accounts
+you're signed in to.
+
+```bash
+npm i -g centralu    # install
+centralu             # run
+centralu install     # add it to your applications
+centralu update      # update
+```
+
+The first screen shows which agents it found and how to install the others. For the agents' install commands and notes
+for each system, see the [installation guide](docs/install.md).
+
+| System | Status |
 |---|---|
-| **macOS, Apple Silicon** | on npm, and what we use every day |
-| **Linux, x86-64 · arm64** | on npm (x86-64 since 0.1.0-beta.2, arm64 since beta.3). Nobody has reported running either yet — you may be first |
-| **Windows, x86-64** | on npm from 0.1.0-beta.8. Built and checked in CI; nobody has run it from npm yet ([#14](https://github.com/ijun17/centralu/issues/14)) |
-| **Windows on ARM · Intel Macs** | not published |
+| macOS, Apple silicon | In daily use |
+| Windows, x64 | In daily use |
+| Linux, x64 and arm64 | In use as a linked computer. The desktop window is on npm, but we haven't tried it ourselves |
 
-That Linux row deserves a note. Nobody here has a Linux machine, so the packages on npm
-have been built and checked in CI, but never started by a person. Compiling and running
-aren't the same claim, and only the first one has been shown — on both architectures.
+## Your data stays yours
 
-If you're on Linux, `npm i -g centralu` gets you the AppImage — tell us how it went in
-[#14](https://github.com/ijun17/centralu/issues/14). Including if it did nothing at all.
+Your conversations and settings are stored on your computer. Centralu has no account, no server of its own and no
+telemetry. It does go online for things like checking for updates, and
+[everything it sends is listed here](docs/code-signing-policy.md#privacy).
 
-## Licence
+Your agents run with your user account's permissions and send your prompts to their own vendors, just as they do without
+Centralu.
 
-[MIT](LICENSE). Issues and pull requests are welcome; please read
-[CONTRIBUTING.md](CONTRIBUTING.md) first, as there is a CLA. Everyone here follows the
-[Code of Conduct](CODE_OF_CONDUCT.md). Found a security problem? Report it privately, as
-[SECURITY.md](SECURITY.md) describes, not in a public issue. What is signed, who approves it and what Centralu
-sends over the network: [code signing policy](docs/code-signing-policy.md).
+## Contributing
 
-## Documentation
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, which includes a contributor license
+agreement, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes. The rules for changing the code start in [AGENTS.md](AGENTS.md).
 
-[AGENTS.md](AGENTS.md) maps the rules: which document to read before changing what.
+## License
+
+[MIT](LICENSE)
