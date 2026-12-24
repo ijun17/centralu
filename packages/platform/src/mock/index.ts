@@ -1,5 +1,5 @@
 import { defaultCapabilities } from '../capabilities.js'
-import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type RpcParams } from '@cc/protocol/client'
+import { changedFileCount, gridWithSuccessor, type NormalizedEvent, type RpcParams } from '@cc/protocol/client'
 import type { DesktopFilesPort, EventsPort, HostCalls, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
 import { AppReachMock } from './app-reach.js'
@@ -53,7 +53,7 @@ export class MockPlatform implements Platform {
   private readonly gitMock = new GitMock()
   private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files))
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
-  private readonly gridMock = new GridMock(this.store, this.projectStore)
+  private readonly gridMock = new GridMock(this.store, this.projectStore, this.forward)
   private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.gridMock)
   private readonly mailMock = new MailMock(this.clock, this.forward)
   private readonly sessionsMock = new SessionsMock(this.clock, this.forward, this.store, this.projectStore, this.externalSessionsMock, this.trashMock, this.mailMock)
@@ -137,7 +137,6 @@ export class MockPlatform implements Platform {
   readonly reports = this.mockReports.reports
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
-  readonly host = this.hostRequestsMock.host
   readonly crashReports: RpcParams<'ui.reportCrash'>[] = []
   readonly memoryReports: Record<string, number>[] = []
   memoryProbeOn = false
@@ -151,6 +150,8 @@ export class MockPlatform implements Platform {
       return { on: this.memoryProbeOn }
     },
   }
+  devServer: string | null = null
+  readonly host: HostCalls['host'] = { devServer: async () => ({ url: this.devServer }) }
   readonly relaunch = this.keeperMock.relaunch
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes
@@ -444,7 +445,6 @@ export class MockPlatform implements Platform {
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }
   withdrawHostRequest(requestId: string): void { this.hostRequestsMock.withdrawHostRequest(requestId) }
   get hostRequestAnswers(): HostRequestsMock['hostRequestAnswers'] { return this.hostRequestsMock.hostRequestAnswers }
-  seedDevTab(tab: DevTab): void { this.hostRequestsMock.devTabs.push(tab) }
   replaceApprovalUnseen(...args: Parameters<ApprovalsMock['replaceApprovalUnseen']>): ReturnType<ApprovalsMock['replaceApprovalUnseen']> { return this.approvalsMock.replaceApprovalUnseen(...args) }
   saveProposal(...args: Parameters<ProposalsMock['saveProposal']>): ReturnType<ProposalsMock['saveProposal']> { return this.proposalsMock.saveProposal(...args) }
   setInstalledVersions(...args: Parameters<AgentVersionsMock['setInstalledVersions']>): ReturnType<AgentVersionsMock['setInstalledVersions']> { return this.agentVersionsMock.setInstalledVersions(...args) }

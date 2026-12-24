@@ -7,7 +7,6 @@ import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'
 import { rpcError } from './kernel/rpc-error.js'
 import { asObj, str } from './kernel/json-value.js'
 import { asItRuns, effectOf, namedTargets } from './host-request-targets.js'
-import { isDevTabOrigin, type DevTabs } from './transport/dev-tabs.js'
 import type { RequestFrom } from './transport/server.js'
 
 export const HOST_REQUEST_LIMITS = { maxOpen: 8, lifetimeMs: 15 * 60_000, windowGoneMs: 30_000 }
@@ -29,7 +28,6 @@ export type HostRequestsDeps = {
   trashFlow: SessionArchive['asking']
   canShow: () => boolean
   sessionName?: (sessionId: string) => string | null
-  devTabs?: DevTabs
   now?: () => number
   limits?: Partial<typeof HOST_REQUEST_LIMITS>
 }
@@ -56,8 +54,6 @@ export class HostRequests {
     if (early) throw unanswered(method, early)
     const p = asObj(params)
     switch (method) {
-      case 'host.trustDevTab':
-        return this.trustDevTab(params, from, signal)
       case 'trash.purge':
         return this.viaTrash(method, from, signal, { action: 'delete', sessionId: str(p.sessionId), what: 'session' }, () => ({ ok: true }))
       case 'trash.purgeSubagentSteps':
@@ -67,27 +63,6 @@ export class HostRequests {
       default:
         return this.generic(method, params, from, signal)
     }
-  }
-
-  private async trustDevTab(params: unknown, from: RequestFrom, signal: AbortSignal): Promise<{ ok: true; key: string; expiresAt: number }> {
-    const notDone = (why: string) => refused('not_done', `host.trustDevTab was not done: ${why}.`)
-    const devTabs = this.deps.devTabs
-    if (!devTabs) throw notDone('only a desktop host trusts a dev browser tab, not a centralu serve host')
-    if (from.session !== undefined || from.socket === undefined) throw notDone('only a dev browser tab holding the limited credential asks to be trusted')
-    if (!isDevTabOrigin(from.origin)) throw notDone('it did not come from a local dev browser origin (127.0.0.1 or localhost on port 5173 or 5174)')
-    const runs = asItRuns('host.trustDevTab', params)
-    if (!runs.ok) throw notDone(runs.why)
-    const code = str(asObj(runs.params).code)
-    if (!devTabs.takeCode(from.socket, code)) throw notDone('the code is not the one this host gave this tab; ask again from the tab')
-    const question =
-      `Let the dev browser tab at ${plainQuoted(from.origin, 120)} send messages as you? It shows the code ${code}. ` +
-      'Its messages, also to linked computers, then read as typed by you rather than by a script, until the tab is closed, for at most 24 hours. ' +
-      'It keeps the rights of a program on this computer: approvals, deletions, mail and settings stay with this window. ' +
-      'Allow only if you clicked "Trust this tab" and the tab shows the same code. Settings → Permissions takes it back.'
-    const answer = await this.card('host.trustDevTab', question, from, signal)
-    if (answer.decision !== 'allow') throw unanswered('host.trustDevTab', answer.outcome)
-    const { key, expiresAt } = devTabs.grant(from.origin, from.socket)
-    return { ok: true, key, expiresAt }
   }
 
   private async generic(method: string, params: unknown, from: RequestFrom, signal: AbortSignal): Promise<unknown> {
@@ -109,8 +84,7 @@ export class HostRequests {
     if (!now.ok || now.text !== targets.text) {
       throw refused('not_done', `${method} was not done: what its card named changed while it stood (${now.ok ? `now ${now.text}` : now.why}).`)
     }
-    const trusted = from.socket !== undefined && this.deps.devTabs?.trusts(from.socket) === true
-    return this.deps.rpc(method, runs.params, { client: -1, rights: 'limited', label: from.client, ...(trusted ? { trustedDev: true as const } : {}) })
+    return this.deps.rpc(method, runs.params, { client: -1, rights: 'limited', label: from.client })
   }
 
   list(): HostRequest[] {

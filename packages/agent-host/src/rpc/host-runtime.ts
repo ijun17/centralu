@@ -12,14 +12,13 @@ import { Router, type RoutedMachine } from '../links/router.js'
 import { storeProjectOrder } from '../links/stored.js'
 import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
-import { DevTabs } from '../transport/dev-tabs.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
 import type { HostMembers, RpcServices } from './whole-host.js'
 
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTabs'>
+  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
   store: Store
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
@@ -36,7 +35,6 @@ export function windowHost(deps: WindowHostDeps) {
   const { launch, members } = deps
   const os = realOs()
   const readText = (f: string): string => os.files.readFileSync(f, 'utf8')
-  const devTabs = launch.startedByServe || launch.serveState ? undefined : new DevTabs()
   const memoryProbe = createMemoryProbe()
   memoryProbe.start()
   startStallWatch({ calls: deps.drain })
@@ -46,7 +44,6 @@ export function windowHost(deps: WindowHostDeps) {
     rpc: (method, params, ctx) => deps.drain.track(`request ${method}`, () => router.handle(method, params, ctx)),
     canShow: (): boolean => server.showsHostRequests(),
     sessionName: (sessionId) => members.table.sessionInfo(sessionId)?.name ?? null,
-    ...(devTabs ? { devTabs } : {}),
   })
   const usedCredentials = new UsedCredentials()
   const usedCredentialsFile = launch.serveState ? new UsedCredentialsFile(usedCredentialsPath(launch.serveState, os), usedCredentials, os) : null
@@ -62,11 +59,11 @@ export function windowHost(deps: WindowHostDeps) {
         const settle = (listed: readonly { id: string; verifier?: string; publicKey?: string }[]) => (usedCredentialsFile ? usedCredentialsFile.settle(listed) : usedCredentials.settle(listed, Date.now()))
         return credentialsReport(launch.serveState, readText, usedCredentials, nonce, settle)
       },
-      ...(devTabs ? { devTabs } : {}),
       handover: (h) => {
         handover = h
         server.broadcast({ type: 'host_handover', handover: h })
       },
+      devTab: (client) => server.openTab(client),
       requests,
       memoryProbe,
     }),
@@ -100,7 +97,6 @@ export function windowHost(deps: WindowHostDeps) {
       : {}),
     onRpc: router.handle,
     onAsk: (method, params, from, signal): Promise<unknown> => requests.ask(method, params, from, signal),
-    ...(devTabs ? { devTabs } : {}),
     rights: METHOD_RIGHTS,
     rightsHost: {
       followsHub: (machineId) => deps.links.followsHub(machineId),

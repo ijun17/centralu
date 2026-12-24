@@ -16,17 +16,6 @@ export class LiveError extends Error {}
 
 type Env = Record<string, string | undefined>
 
-export type SessionHost = { url: string; credential: string }
-
-export function hostOfThisSession(env: Env = process.env): SessionHost {
-  const url = env.CC_HOST_URL
-  const credential = env.CC_HOST_CREDENTIAL
-  if (!url || !credential) {
-    throw new LiveError('This has to run inside a Centralu session: CC_HOST_URL and CC_HOST_CREDENTIAL are not set. Ask a session to run it, or start your own host with `pnpm host` (see CONTRIBUTING).')
-  }
-  return { url, credential }
-}
-
 export function servePort(env: Env = process.env): number {
   const raw = env.PORT
   if (raw === undefined || raw.trim() === '') return DEFAULT_PORT
@@ -88,17 +77,15 @@ export async function run(env: Env = process.env, deps: Deps = {}): Promise<numb
   const err = deps.err ?? ((line: string) => console.error(line))
   try {
     const port = servePort(env)
-    const host = hostOfThisSession(env)
     if (!(await portIsFree(port))) {
       throw new LiveError(`Port ${port} on 127.0.0.1 is already in use. The host accepts only 5173 and 5174: free it, or use PORT=${port === 5173 ? 5174 : 5173}.`)
     }
-    log(`Open http://127.0.0.1:${port}/  (127.0.0.1, not localhost)`)
-    log('Warning: the page carries a credential to this app\'s host (it reads every conversation), and any user of this machine can read it from there. Use this on a single-user machine only.')
-    log('The address and the credential end with this run of Centralu: after it restarts, run this again from a session.')
+    log('Open it from Centralu: search for "Open the dev tab". The tab can do everything the app can, so use this on a single-user machine only.')
+    log('After Centralu restarts, open the tab again the same way. This server keeps running.')
     return await (deps.startVite ?? startVite)({
       args: ['--config', 'vite.config.ts', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
       cwd: WEB,
-      env: { ...env, VITE_HOST_URL: host.url, VITE_HOST_TOKEN: host.credential },
+      env: { ...env, CC_DEV_LIVE: '1' },
     })
   } catch (e) {
     if (e instanceof LiveError) {

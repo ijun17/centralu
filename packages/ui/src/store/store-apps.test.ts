@@ -136,6 +136,80 @@ describe('apps on the grid (#288)', () => {
     expect(await mock.grid.get({ tagged: true })).toEqual(list)
   })
 
+  it('panels changed in one window and then in the other lose nothing (#2469)', async () => {
+    const { mock, pid, other } = await live()
+    await useStore.getState().setGridPanels([sessionGridPanel('ga-s1')])
+    await mock.grid.set({ panels: [sessionGridPanel('ga-s1'), app(pid, 'slider')] })
+    await vi.waitFor(() => expect(useStore.getState().gridPanels).toHaveLength(2))
+
+    await useStore.getState().setGridPanels([...useStore.getState().gridPanels, app(other, 'notes')])
+
+    expect(await mock.grid.get({ tagged: true })).toEqual([sessionGridPanel('ga-s1'), app(pid, 'slider'), app(other, 'notes')])
+  })
+
+  it('panels changed in the other window while a change here is being saved show here too', async () => {
+    const { mock, pid } = await live()
+    const { get, set } = mock.grid
+    let answered: () => void = () => {}
+    let read: () => void = () => {}
+    mock.grid.set = async (p) => {
+      const kept = await set(p)
+      await new Promise<void>((r) => (answered = r))
+      return kept
+    }
+    const saving = useStore.getState().setGridPanels([sessionGridPanel('ga-s1')])
+    await vi.waitFor(async () => expect(await get({ tagged: true })).toHaveLength(1))
+    mock.grid.get = async (p) => {
+      const now = await get(p)
+      await new Promise<void>((r) => (read = r))
+      return now
+    }
+    await set({ panels: [sessionGridPanel('ga-s1'), app(pid, 'slider')] })
+    answered()
+    await saving
+    mock.grid.get = get
+    read()
+    await vi.waitFor(() => expect(useStore.getState().gridPanels).toEqual([sessionGridPanel('ga-s1'), app(pid, 'slider')]))
+  })
+
+  it('a change that could not be saved leaves the panels the host has, also those of the other window', async () => {
+    const { mock, pid } = await live()
+    const { set } = mock.grid
+    mock.grid.set = async () => {
+      await set({ panels: [sessionGridPanel('ga-s1')] })
+      throw new Error('refused')
+    }
+    await useStore.getState().setGridPanels([app(pid, 'slider')])
+    expect(useStore.getState().gridPanels).toEqual([sessionGridPanel('ga-s1')])
+  })
+
+  it('an app panel taken off in the other window closes its view here', async () => {
+    const { mock, pid } = await live()
+    await useStore.getState().setGridPanels([app(pid, 'slider'), sessionGridPanel('ga-s1')])
+    useStore.getState().ensureGridAppView(pid, 'slider')
+    expect(keys()).toEqual([gridAppViewKey(pid, 'slider')])
+    await mock.grid.set({ panels: [sessionGridPanel('ga-s1')] })
+    await vi.waitFor(() => expect(keys()).toEqual([]))
+  })
+
+  it('a re-read that answers after a newer change here does not put the older panels back', async () => {
+    const { mock, pid } = await live()
+    const get = mock.grid.get
+    let answer: (() => void) | undefined
+    mock.grid.get = async (p) => {
+      const old = await get(p)
+      await new Promise<void>((r) => (answer = r))
+      return old
+    }
+    const read = useStore.getState().refreshGrid()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    mock.grid.get = get
+    await useStore.getState().setGridPanels([app(pid, 'slider')])
+    answer!()
+    await read
+    expect(useStore.getState().gridPanels).toEqual([app(pid, 'slider')])
+  })
+
   it('an app on the grid gets a view of its own, apart from its pinned view, and each opens its own instance', async () => {
     const { mock, pid } = await live()
     useStore.getState().ensureGridAppView(pid, 'slider')

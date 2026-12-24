@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DevTab, HostRequest, UpdateStatus } from '../../entities.js'
+import { HostRequest, UpdateStatus } from '../../entities.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from '../../linked-apps.js'
 import {
   HostActivity,
@@ -63,10 +63,7 @@ export const hostResults = {
   ]),
   'host.handover': z.object({ ok: z.literal(true) }),
   'host.systemEnding': z.object({ ok: z.literal(true) }),
-  'host.devTabCode': z.object({ code: z.string() }),
-  'host.trustDevTab': z.object({ ok: z.literal(true), key: z.string().optional(), expiresAt: z.number().optional() }),
-  'host.devTabs': z.array(DevTab),
-  'host.revokeDevTab': z.object({ ok: z.literal(true) }),
+  'host.devServer': z.object({ url: z.string().max(200).nullable() }),
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),

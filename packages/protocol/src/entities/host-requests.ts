@@ -15,11 +15,3 @@ export const HostRequestOutcome = z.enum(['allowed', 'denied', 'withdrawn', 'exp
 export type HostRequestOutcome = z.infer<typeof HostRequestOutcome>
 
 export const SHOWS_HOST_REQUESTS = 'host_requests'
-
-export const DevTab = z.object({
-  id: z.string(),
-  origin: z.string(),
-  grantedAt: z.number(),
-  expiresAt: z.number(),
-})
-export type DevTab = z.infer<typeof DevTab>

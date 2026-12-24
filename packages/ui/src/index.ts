@@ -1,6 +1,7 @@
 export { App } from './app/App.js'
 export { PlatformProvider, usePlatform, useCapability } from './app/PlatformProvider.js'
 export { useStore } from './store/store.js'
+export { keepDraftsIn } from './store/tabDrafts.js'
 export * from './store/selectors.js'
 export { MiniappFrame, CHANGED_NOTIFICATION, TEARDOWN_WAIT_MS } from './features/miniapp-frame/MiniappFrame.js'
 export type { MiniappFrameHandle, MiniappFrameMessage, MiniappFrameProps, MiniappFrameTeardown } from './features/miniapp-frame/MiniappFrame.js'

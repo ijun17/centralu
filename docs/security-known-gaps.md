@@ -54,9 +54,14 @@ an item is added only with the owner's decision.
 
 ## 4. Development and releases
 
-1. **`pnpm dev:live` puts its session's credential in a page any local account can fetch.** It is for single-user
-   machines, and says so. 2026-10-21, #1405 (the script: #739).
-2. **A dev tab the person trusted sends as the person for up to 24 hours.** Any local program can raise the same card;
-   only the person comparing its code with the tab's stops it. 2026-11-29, #2469.
-3. **Local content signing has no second reviewer.** The owner dispatches and approves the signing job, and the
+1. **The dev tab runs the code of its checkout with the window's rights.** An agent that edits that code while the tab
+   is open can approve, delete and send in the person's name. The tab has the app's content policy, except that it
+   allows inline scripts, which Vite needs. 2026-12-24, #2469.
+2. **The dev tab trusts its port.** Centralu offers any program that answers as `pnpm dev:live` on 5173 or 5174, and a
+   program that takes the port later can read the tab's key from the same browser while that host runs. It is for
+   single-user machines, and `dev:live` says so. 2026-12-24, #2469.
+3. **The dev tab's code stands in a process's arguments while the browser starts.** A local program that uses it before
+   the page has the window's rights until the page arrives, which ends both. When no page arrives within five minutes,
+   it keeps them until Centralu restarts. What it did or started by then stays. 2026-12-24, #2469.
+4. **Local content signing has no second reviewer.** The owner dispatches and approves the signing job, and the
    signature gives a locally built tree release trust on any machine that trusts the key. 2026-10-13, #610.

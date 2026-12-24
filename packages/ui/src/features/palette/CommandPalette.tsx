@@ -1,3 +1,5 @@
+import type { Platform } from '@cc/platform/ports'
+import { errorMessage } from '@cc/protocol/client'
 import { usePresence } from '../../components/presence.js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
@@ -43,6 +45,16 @@ function anchorOf(within: HTMLElement | null): { left: number; bottom: number } 
   return { left, bottom: top + field.offsetHeight }
 }
 
+async function openDevTab(platform: Platform): Promise<void> {
+  try {
+    const { url } = await platform.host.devServer({ open: true })
+    if (!url) throw new Error('its server stopped')
+    await platform.system.openUrl(url)
+  } catch (e) {
+    useStore.setState({ toast: `Could not open the dev tab: ${errorMessage(e)}` })
+  }
+}
+
 export function CommandPalette() {
   const open = useStore((s) => s.paletteOpen)
   const toggle = useStore((s) => s.togglePalette)
@@ -81,6 +93,8 @@ export function CommandPalette() {
   const hits = found.list
   const hitsFresh = hitsAnswer(found, query)
 
+  const devServer = useLoad(() => (open ? platform.host.devServer() : null), [open, platform]).data?.url ?? null
+
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 0)
@@ -116,6 +130,7 @@ export function CommandPalette() {
         sub: `${sc('mod', '⇧A')} · newest first`,
         run: () => useStore.getState().openNextWaiting(),
       },
+      ...(devServer ? [{ kind: 'action' as const, id: 'dev-tab', label: 'Open the dev tab', sub: `${devServer} · in your browser`, run: () => void openDevTab(platform) }] : []),
     ]
 
     return [
@@ -160,6 +175,8 @@ export function CommandPalette() {
     togglePanel,
     toggleSettings,
     toggleInbox,
+    devServer,
+    platform,
     sc,
     nav,
   ])

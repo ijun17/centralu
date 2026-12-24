@@ -109,30 +109,25 @@ explicit URL to the UI with `VITE_HOST_URL=ws://127.0.0.1:<port>`.
 
 ### The browser UI against the Centralu app already running
 
-To work on the UI while looking at real sessions, run the browser UI against the host of the
-app that is open on this machine, with one command and no host of your own. Run it from a session of
-that app, or ask one to:
+To work on the UI while looking at real sessions, serve the browser UI and open it from the app
+that is open on this machine:
 
 ```bash
 pnpm dev:live             # http://127.0.0.1:5173/
 PORT=5174 pnpm dev:live   # the other origin the host accepts
 ```
 
-It takes the host's address and the credential of the session it runs in (`CC_HOST_URL`,
-`CC_HOST_CREDENTIAL`) and starts Vite for `apps/web` with them set for that Vite only
-(`VITE_HOST_URL`, `VITE_HOST_TOKEN`). It never prints the credential. Open the address it prints
-with `127.0.0.1`, not `localhost`: the host accepts browser connections only from
-`http://127.0.0.1:5173` and `:5174`, so the port is strict and a taken port is an error, not a
-move to another one. Every host start makes its own token, so run it again after a host restart, an
-update, or when Centralu was fully quit and opened again.
-It says in one line when it does not run inside a Centralu session and when the port is taken.
-Outside a session, use the shell recipe above.
+Then search for "Open the dev tab" in Centralu (`Mod+K`); it is there while this server answers. The
+tab works as a window of the app: what you send, approve or delete there is real, and a reload keeps
+it. After Centralu restarts, open the tab again the same way; the server keeps running. The address
+without the app's code opens nothing, so bookmarking it does not help.
 
-The credential has the limited one's rights (#1405): the page reads everything and does the everyday
-things, but deleting for good, trusting, installing and answering Centralu's own cards are for
-its own window. Such a click raises a card in that window, or is refused. A loopback port is
-not per user: on a machine with other users, any of them can read the credential from the page
-and every conversation with it, so use this on a single-user machine only. See
+The host accepts browser connections only from ports 5173 and 5174, so a taken port is an error, not a
+move to another one. In the tab, picking a folder is typing its path, and opening an IDE, showing a
+file in its folder, the trash and app updates are done in the app.
+
+The tab runs the code of your checkout with the app's rights: an agent that edits it while the tab is
+open can approve and delete in your name. Use it on a single-user machine only. See
 [security rules](docs/security.md#local-transport).
 
 For the real app rather than the browser:

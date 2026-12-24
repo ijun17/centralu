@@ -121,7 +121,7 @@ export class Router {
   }
 
   private async forward(m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> {
-    if (ctx?.rights === 'limited' && !ctx.trustedDev && SCRIPT_TEXT.has(method)) {
+    if (ctx?.rights === 'limited' && SCRIPT_TEXT.has(method)) {
       throw rpcError(`A script's message is not sent to ${m.name}: Centralu there would store it as the person's. Run the script on ${m.name} instead.`)
     }
     if (!m.reachable && ctx === undefined) await m.reachForCall?.()
