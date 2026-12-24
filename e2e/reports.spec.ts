@@ -59,6 +59,55 @@ test('a card per report, newest first, opens full size and comes back to all rep
   await expect(page.getByTestId('report-title')).toHaveText('Sales by region')
 })
 
+test('a search narrows the cards by report and project name, outlives an opened report, and Escape clears it', async ({ page }) => {
+  await start(page, [
+    { id: '2026-12-15-gpu', title: 'GPU memory by panel count', ago: HOUR, projectId: 'atlas' },
+    { id: '2026-12-15-sales', title: 'Sales by region', ago: 2 * HOUR, projectId: 'shop', machine: 'box' },
+    { id: '2026-12-14-korean', title: '하늘 보고서'.normalize('NFD'), ago: 30 * HOUR },
+  ])
+  await page.evaluate(() =>
+    (window as any).__store.setState((s: any) => ({ projects: { ...s.projects, atlas: { id: 'atlas', name: 'Atlas' }, shop: { id: 'shop', name: 'Corner Shop' } } })),
+  )
+  const cards = page.getByTestId('report-card')
+  const field = page.getByTestId('report-search')
+  await expect(cards).toHaveCount(3)
+  await screenshots(page, 'report-search-idle')
+
+  await field.fill('shop  SALES')
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toHaveAttribute('data-report', '2026-12-15-sales')
+  await screenshots(page, 'report-search-found')
+  await cards.getByRole('button', { name: /Sales by region/ }).click()
+  await page.getByTestId('report-back').click()
+  await expect(field).toHaveValue('shop  SALES')
+  await expect(cards).toHaveCount(1)
+
+  await field.fill('nothing like it')
+  await expect(page.getByTestId('report-no-results')).toBeVisible()
+  await expect(page.getByTestId('report-empty')).toHaveCount(0)
+  await screenshots(page, 'report-search-none')
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  await expect(cards).toHaveCount(3)
+
+  for (const forming of ['ㅎ', '하', '한', '하느', '하늘']) {
+    await field.evaluate((el: HTMLInputElement, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: value.slice(-1) }))
+    }, forming)
+    await expect(field).toHaveValue(forming)
+    await expect(cards).toHaveAttribute('data-report', '2026-12-14-korean')
+  }
+  await field.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
+  await expect(field).toHaveValue('하늘')
+
+  await page.getByTestId('assistant-button').click()
+  await expect(page.getByTestId('report-view')).toHaveCount(0)
+  await page.getByTestId('report-button').click()
+  await expect(field).toHaveValue('')
+  await expect(cards).toHaveCount(3)
+})
+
 const page_ = (title: string, accent: string, bars: number[]) =>
   `<!doctype html><title>${title}</title><body style="margin:0;font:15px system-ui;background:#fbfaf7;color:#1d1d1f"><main style="padding:40px 56px"><h1 style="margin:0">${title}</h1><div style="display:flex;gap:14px;align-items:flex-end;height:240px;margin-top:32px">${bars.map((h) => `<div style="flex:1;height:${h}%;background:${accent};border-radius:6px 6px 0 0"></div>`).join('')}</div></main></body>`
 

@@ -3,7 +3,7 @@ import type { ReportEntry } from '@cc/protocol/client'
 import { createMockPlatform } from '@cc/platform/mock'
 import { images } from '../../store/images.js'
 import { ReportPreviews, reportPostOf, shotKey } from './previews.js'
-import { withLeaving } from './ReportView.jsx'
+import { matchesSearch, withLeaving } from './ReportView.jsx'
 
 const entry = (id: string, modifiedAt: number): ReportEntry => ({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null, machine: null })
 
@@ -105,6 +105,22 @@ describe('the report grid', () => {
       ['2026-12-15-c', false],
     ])
     expect(withLeaving([a], [a]).map((x) => x.leaving)).toEqual([false])
+  })
+
+  it('finds a report whose title and project hold every typed word, however they are written', () => {
+    const found = (typed: string, project: string | null = 'Atlas') => matchesSearch('GPU memory, 한글 보고서', project, typed)
+    for (const typed of ['', '  ', 'memory', 'atlas', 'ATLAS  gpu ', '한글', '한글'.normalize('NFD'), 'ㅎ', '하']) expect(found(typed), typed).toBe(true)
+    for (const typed of ['disk', 'gpu disk', 'memoryatlas', '한국']) expect(found(typed), typed).toBe(false)
+    expect(matchesSearch('Plan', '한글'.normalize('NFD'), '한글')).toBe(true)
+    expect([found('gpu', null), found('atlas', null), found('null', null)]).toEqual([true, false, false])
+  })
+
+  it('keeps a Korean name found through every step of typing it', () => {
+    for (const steps of ['ㅎ 하 한 하느 하늘', 'ㅎ 호 회 횡 회으 회의', 'ㄷ 다 달 닭 달갸 달걀', 'ㅇ 우 워 원 원이 원인']) {
+      const typed = steps.split(' ')
+      for (const step of typed) expect(matchesSearch(typed.at(-1)!, null, step), step).toBe(true)
+    }
+    expect(matchesSearch('하늘', null, '학')).toBe(false)
   })
 
   it("keeps a linked machine's report's preview apart from this one's of the same name, asks that machine for it, and keeps both cards through a re-list (#2919)", async () => {

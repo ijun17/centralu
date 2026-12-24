@@ -6,7 +6,7 @@ import { ReportIcon } from '../../components/icons.jsx'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { useMachineName } from '../../store/selectors.js'
-import { useStore } from '../../store/store.js'
+import { useStore, type AppState } from '../../store/store.js'
 import { useReportPreview } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
 
@@ -23,8 +23,11 @@ function Preview({ src }: { src: string }) {
   )
 }
 
+export const projectNameOf = ({ projects }: Pick<AppState, 'projects'>, { projectId }: ReportEntry): string | null =>
+  projectId ? (projects[projectId]?.name ?? null) : null
+
 function Origin({ report }: { report: ReportEntry }) {
-  const project = useStore((s) => (report.projectId ? (s.projects[report.projectId]?.name ?? null) : null))
+  const project = useStore((s) => projectNameOf(s, report))
   const machine = useMachineName(report.machine)
   return (
     <>
