@@ -379,7 +379,9 @@ test('Handoff from a dead session: the other tool is preselected, nothing is ask
   await expect
     .poll(() => page.evaluate(() => (window as any).__mock.heldSessions.size), { timeout: 15_000 })
     .toBe(2)
-  await expect(page.getByTestId('chat-stream')).toContainText('You are taking over from a session named')
+  const firstMessage = page.getByTestId('chat-stream').locator('[data-mail]')
+  await unfold(firstMessage)
+  await expect(firstMessage.getByTestId('mail-line-body')).toContainText('You are taking over from a session named')
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).not.toContain(id)
 })
