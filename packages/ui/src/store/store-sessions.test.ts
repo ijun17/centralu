@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { sessionGridPanel } from '@cc/core'
+import { isUnread, sessionGridPanel } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { newSessionProjectOf, useStore } from './store.js'
 import { delta, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
@@ -360,6 +360,19 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     useStore.getState().dispatchEvent({ type: 'session_deleted', sessionId: s } as NormalizedEvent)
 
     expect(useStore.getState().keptDrafts.map((d) => d.text)).toEqual(['a sentence that must not be lost'])
+  })
+})
+
+describe('a read in another window (#2990)', () => {
+  it('takes the unread mark away here, and leaves it when something newer came', async () => {
+    const mock = new MockPlatform()
+    for (const id of ['read-2990', 'newer-2990']) mock.heldSessions.set(id, sessionInfo(id, { state: 'waiting_input', lastSeq: 4, lastReadSeq: 1 }))
+    await useStore.getState().attach(mock)
+    useStore.getState().dispatchEvent({ ...delta('newer-2990', 'one more'), seq: 5 } as NormalizedEvent)
+    await mock.sessions.markRead({ sessionId: 'read-2990', seq: 4 })
+    await mock.sessions.markRead({ sessionId: 'newer-2990', seq: 4 })
+    await vi.waitFor(() => expect(useStore.getState().sessions['read-2990']!.lastReadSeq).toBe(4))
+    expect(['read-2990', 'newer-2990'].map((id) => isUnread(useStore.getState().sessions[id]!))).toEqual([false, true])
   })
 })
 

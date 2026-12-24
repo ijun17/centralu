@@ -214,7 +214,7 @@ export async function hubHost(
               ? { onOfferAnswered: () => across.changed() }
               : {}),
         }
-  const { links, router, stop } = await link(
+  const { links, router, port, stop } = await link(
     { tunnelFor: (record) => new DirectTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)), ...reverse, ...o.deps },
     { services: mail ? { mailPerson: personOf(mgr, mail) } : {} },
   )
@@ -236,7 +236,7 @@ export async function hubHost(
   const finish = (sessionId: string, text: string) => {
     for (const a of adapters.values()) if (a instanceof ScriptedAdapter && a.tool === mgr.table.listSessions().find((s) => s.id === sessionId)?.tool) a.finish(sessionId, text)
   }
-  return { store, mgr, links, router, server, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
+  return { store, mgr, links, router, server, port, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
 export async function rig(o: { sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {

@@ -24,17 +24,19 @@ function world() {
 }
 
 describe('Done kept for a machine that is away (#2815)', () => {
-  it('shows the read mark at once, keeps one mark per session at the highest seq, and clears only an error the row showed', () => {
-    const { sessions, list, heard, marks } = world()
+  it('says the read at once, keeps one mark per session at the highest seq, and clears only an error the row showed', () => {
+    const { list, heard, marks } = world()
     expect(marks.keep('s1', 5, false)).toEqual({ cleared: false, newer: false })
     expect(marks.keep('s1', 3, true)).toEqual({ cleared: false, newer: false })
-    expect(sessions[0]).toMatchObject({ lastReadSeq: 5, state: 'waiting_input' })
     expect(list.read()).toEqual([{ machine: 'm1', sessionId: 's1', seq: 5, clear: true }])
-    expect(heard).toEqual([])
+    expect(heard).toEqual([{ type: 'session_read', sessionId: 's1', lastReadSeq: 5 }])
 
+    heard.length = 0
     expect(marks.keep('s2', 4, true)).toEqual({ cleared: true, newer: false })
-    expect(heard).toEqual([{ type: 'state_change', sessionId: 's2', state: 'idle', reason: 'error_cleared' }])
-    expect(sessions[1]).toMatchObject({ lastReadSeq: 4 })
+    expect(heard).toEqual([
+      { type: 'session_read', sessionId: 's2', lastReadSeq: 4 },
+      { type: 'state_change', sessionId: 's2', state: 'idle', reason: 'error_cleared' },
+    ])
   })
 
   it('gives each mark at the hello by the call Done would have made, lets go of a refused one, and keeps them all when the link goes', async () => {

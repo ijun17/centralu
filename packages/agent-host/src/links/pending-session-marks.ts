@@ -6,7 +6,7 @@ type Host = {
   readonly machine: { readonly id: string; readonly name: string }
   readonly list: PendingSessionMarkList
   readonly mirror: HeadersMirror
-  heard(event: { type: 'state_change'; sessionId: string; state: 'idle'; reason: 'error_cleared' }): void
+  heard(event: { type: 'state_change'; sessionId: string; state: 'idle'; reason: 'error_cleared' } | { type: 'session_read'; sessionId: string; lastReadSeq: number }): void
   log(line: string): void
 }
 
@@ -24,8 +24,7 @@ export class PendingSessionMarks {
     const mark = { machine: machine.id, sessionId, seq: Math.max(seq, before?.seq ?? 0), clear: clear || (before?.clear ?? false) }
     list.write([...all.filter((d) => d !== before), mark])
     const shown = (mirror.read(machine.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sessionId)
-    const lastRead = isObj(shown) && typeof shown.lastReadSeq === 'number' ? shown.lastReadSeq : 0
-    mirror.patchSession(machine.id, sessionId, { lastReadSeq: Math.max(lastRead, mark.seq) })
+    if (mark.seq !== before?.seq) this.host.heard({ type: 'session_read', sessionId, lastReadSeq: mark.seq })
     const cleared = clear && isObj(shown) && shown.state === 'error'
     if (cleared) this.host.heard({ type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
     return { cleared, newer: false }

@@ -148,8 +148,9 @@ export class SessionSettings {
 
   markRead(sessionId: string, seq: number): void {
     const m = this.host.meta.get(sessionId)
-    if (!m) return
-    this.host.writeSession(m, { lastReadSeq: Math.max(m.lastReadSeq, seq) })
+    if (!m || seq <= m.lastReadSeq) return
+    this.host.writeSession(m, { lastReadSeq: seq })
     this.host.store.sessions.markRead(sessionId, seq)
+    this.host.emit({ type: 'session_read', sessionId, lastReadSeq: seq })
   }
 }

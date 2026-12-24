@@ -272,6 +272,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'session_title', sessionId: 's1', title: 'auth refactor' },
   { type: 'session_title', sessionId: 's1', title: 'Guard MCP', auto: false },
   { type: 'session_starred', sessionId: 's1', starred: true },
+  { type: 'session_read', sessionId: 's1', lastReadSeq: 12 },
   { type: 'files_touched', sessionId: 's1', paths: ['src/a.ts'] },
   { type: 'user_message', sessionId: 's1', seq: 12, text: 'text the Assistant inserted' },
   {

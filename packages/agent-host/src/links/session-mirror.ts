@@ -58,17 +58,30 @@ export class SessionMirror {
       this.mirror.patchSession(this.id, sid, { name: raw.title })
     } else if (raw.type === 'session_owner') {
       this.mirror.patchSession(this.id, sid, { askedBy: raw.askedBy ?? null, parentSessionId: raw.parentSessionId ?? null })
+    } else if (raw.type === 'session_starred' && typeof raw.starred === 'boolean') {
+      this.mirror.patchSession(this.id, sid, { starred: raw.starred })
+    } else if (raw.type === 'session_read') {
+      this.followRead(sid, raw.lastReadSeq)
+    } else if (raw.type === 'user_message') {
+      this.followRead(sid, raw.seq)
     } else {
       this.followState(sid, raw)
     }
     return true
   }
 
+  private row(sid: string): Record<string, unknown> | undefined {
+    return (this.mirror.read(this.id, 'sessions') ?? []).filter(isObj).find((s) => s.id === sid)
+  }
+
+  private followRead(sid: string, seq: unknown): void {
+    if (typeof seq === 'number' && seq > Number(this.row(sid)?.lastReadSeq)) this.mirror.patchSession(this.id, sid, { lastReadSeq: seq })
+  }
+
   private followState(sid: string, raw: Record<string, unknown>): void {
     const e = NormalizedEvent.safeParse(raw)
     if (!e.success || (nextStateFor(e.data) === null && e.data.type !== 'activity')) return
-    const row = (this.mirror.read(this.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sid)
-    const live = LiveStateFields.safeParse(row)
+    const live = LiveStateFields.safeParse(this.row(sid))
     if (!live.success) return
     const now = Date.now()
     applySessionState(live.data, e.data, now)

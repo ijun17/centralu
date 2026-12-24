@@ -320,6 +320,18 @@ describe.each([
     expect(found?.lastReadSeq).toBe(10)
   })
 
+  it('tells every window of a read, by reading or by Done, only when it goes further', async () => {
+    const p = await aProject()
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    await h.platform.sessions.markRead({ sessionId: s.id, seq: 10 })
+    await h.platform.sessions.markRead({ sessionId: s.id, seq: 10 })
+    await h.platform.sessions.markRead({ sessionId: s.id, seq: 3 })
+    await h.platform.sessions.clearError({ sessionId: s.id, seq: 12 })
+    const read = (lastReadSeq: number) => ({ type: 'session_read', sessionId: s.id, lastReadSeq })
+    await waitFor(() => events.filter((e) => e.type === 'session_read').length === 2)
+    expect(events.filter((e) => e.type === 'session_read')).toEqual([read(10), read(12)])
+  })
+
   it('saves a message and reads it back', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })

@@ -215,6 +215,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     credits: z.boolean().optional(),
   }),
   z.object({ ...base, type: z.literal('session_title'), title: z.string(), auto: z.boolean().default(true) }),
+  z.object({ ...base, type: z.literal('session_read'), lastReadSeq: z.number() }),
   z.object({ ...base, type: z.literal('session_starred'), starred: z.boolean() }),
   z.object({ ...base, type: z.literal('files_touched'), paths: z.array(z.string()) }),
   z.object({ ...base, type: z.literal('activity'), activity: SessionActivity.nullable() }),

@@ -12,6 +12,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **Additions only.** A new event type, method or optional field keeps `PROTOCOL_VERSION`. A receiver ignores an event
   type or a field it does not know. Guard: the golden fixtures in `packages/protocol/src/protocol.test.ts` (every event
   type has one, and every past fixture still parses).
+- **A new event that changes a session's row says whether the hub's copy follows it** (`SessionMirror.follow`): a window
+  lists that copy once the link drops. A number that only grows takes the larger value. Guard: partly,
+  `links/linked-session-read.test.ts` and `links/linked-mirror-state.test.ts`.
 - **An enum on an event takes `eventEnum`, with its fallback word, before anyone widens it.** An event is parsed whole,
   so one word this build cannot read drops the whole event. The fallback is the nearest honest word, a word that changes
   nothing, or absent for an optional field. Guard: `event-enums.test.ts`, whose list of enums without one only shrinks.

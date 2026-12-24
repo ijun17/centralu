@@ -143,6 +143,8 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
       return { ...next, interruption: event.interruption }
     case 'session_live':
       return { ...next, live: event.live }
+    case 'session_read':
+      return markRead(next, event.lastReadSeq)
     case 'session_title':
       if (event.auto !== false) return s.autoNamed ? { ...next, name: event.title } : next
       return { ...next, name: event.title, autoNamed: false }

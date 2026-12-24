@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NormalizedEvent } from '@cc/protocol'
-import { applyEvent, initialSession, markRead, rename } from './reducer.js'
+import { applyEvent, bumpSeq, initialSession, markRead, rename } from './reducer.js'
 
 const NOW = 1_000_000
 const s0 = () => initialSession({ tool: 'claude', id: 's1', projectId: 'p1', name: 'new session' })
@@ -335,6 +335,12 @@ describe('read position', () => {
     expect(markRead(markRead(s0(), 5), 2).lastReadSeq).toBe(5)
   })
 
+  it('a read in another window moves it up to there and no further, whichever way a new message crosses it', () => {
+    const read = ev({ type: 'session_read', lastReadSeq: 7 })
+    const at7 = bumpSeq(s0(), 7)
+    for (const s of [applyEvent(bumpSeq(at7, 8), read, NOW), bumpSeq(applyEvent(at7, read, NOW), 8)]) expect(s).toMatchObject({ lastSeq: 8, lastReadSeq: 7 })
+    expect(applyEvent(markRead(at7, 9), read, NOW).lastReadSeq).toBe(9)
+  })
 })
 
 describe('thinking', () => {

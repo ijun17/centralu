@@ -295,7 +295,9 @@ export class SessionsMock {
     },
     markRead: async ({ sessionId, seq }) => {
       const s = this.store.sessions.get(sessionId)
-      if (s) s.lastReadSeq = Math.max(s.lastReadSeq, seq)
+      if (!s || seq <= s.lastReadSeq) return
+      s.lastReadSeq = seq
+      this.emit({ type: 'session_read', sessionId, lastReadSeq: seq })
     },
     stopContinue: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
@@ -310,12 +312,14 @@ export class SessionsMock {
     clearError: async ({ sessionId, seq }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw new Error(`No session ${sessionId}`)
-      s.lastReadSeq = Math.max(s.lastReadSeq, seq)
       const newer = s.state === 'error' && s.lastSeq > seq
-      if (s.state !== 'error' || newer) return { ok: true, cleared: false, newer }
-      s.state = 'idle'
-      this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
-      return { ok: true, cleared: true, newer: false }
+      const cleared = s.state === 'error' && !newer
+      if (cleared) {
+        s.state = 'idle'
+        this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
+      }
+      await this.sessions.markRead({ sessionId, seq })
+      return { ok: true, cleared, newer }
     },
     list: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
   }
