@@ -8,6 +8,7 @@ import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
+import { settlingHeight } from './settlingHeight.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
@@ -205,9 +206,10 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         }
         return {}
       }
+      const settle = settlingHeight()
       bridge.onsizechange = ({ height: h }) => {
         if (fillRef.current) return
-        if (typeof h === 'number' && Number.isFinite(h)) setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))))
+        if (typeof h === 'number' && Number.isFinite(h)) setHeight(settle(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))), iframe.clientWidth))
       }
       bridge.onmessage = async (params) => {
         const deliver = onMessageRef.current

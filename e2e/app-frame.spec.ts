@@ -14,6 +14,8 @@ test.beforeAll(async () => {
     'other-port ui://other-port/main': { html: fixtureViewHtml() },
     'plain ui://plain/main': { html: fixtureViewHtml({ ignoreNotifications: true }) },
     'full-height ui://full-height/main': { html: fixtureViewHtml({ bodyStyle: 'box-sizing:border-box;height:100vh' }) },
+    'reflowing ui://reflowing/main': { html: fixtureViewHtml({ bodyStyle: 'box-sizing:border-box;height:calc(900px - 50vw)' }) },
+    'restless ui://restless/main': { html: fixtureViewHtml({ bodyStyle: 'box-sizing:border-box;height:clamp(300px, 300400px - 100000vh, 400px)' }) },
   })
 })
 
@@ -205,6 +207,69 @@ test('a view gets the whole height its content asked for, and a view as tall as 
   const content = await innerFrame(page, 'fixture')
   await expect.poll(() => content.evaluate(() => document.documentElement.getBoundingClientRect().height - window.innerHeight)).toBeLessThanOrEqual(0)
   expect(await fullHeights()).toEqual([160])
+})
+
+for (const roundMs of [0, 1100]) {
+  test(`a view that answers every height with another one comes to rest at its tallest (${roundMs} ms a round)`, async ({ page }) => {
+    await page.evaluate((ms) => {
+      const reports: number[] = ((window as any).__restlessReports = [])
+      window.addEventListener('message', (e) => {
+        const view = document.querySelector<HTMLIFrameElement>('[data-testid="frame-restless"] iframe')?.contentWindow
+        if (!view || e.source !== view || e.data.method !== 'ui/notifications/size-changed') return
+        reports.push(e.data.params.height)
+        const until = performance.now() + ms
+        while (performance.now() < until);
+      })
+    }, roundMs)
+    await mount(page, 'restless', { appId: 'restless', projectId: null, instanceId: fx.open({ projectId: null, appId: 'restless' }, 'ui://restless/main') })
+    const reports = await page.evaluate(
+      () =>
+        new Promise<number[]>((resolve) => {
+          const seen = (window as any).__restlessReports as number[]
+          let count = 0
+          let still = 0
+          const look = () => {
+            still = seen.length === count ? still + 1 : 0
+            count = seen.length
+            if (count >= 10 || (count > 0 && still >= 90)) resolve(seen)
+            else requestAnimationFrame(look)
+          }
+          look()
+        }),
+    )
+    expect(reports.slice(0, 3)).toEqual([400, 300, 400])
+    expect(reports.length).toBeLessThan(10)
+    await expect(page.getByTestId('frame-restless').getByTestId('app-frame-iframe')).toHaveCSS('height', '400px')
+  })
+}
+
+test('a view that opens and closes a section once shrinks with it at once', async ({ page }) => {
+  await mount(page, 'fixture', { appId: 'fixture', projectId: null, instanceId: fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main') })
+  const content = await innerFrame(page, 'fixture')
+  const heightWithSection = (px: number) =>
+    content.evaluate((h) => {
+      document.getElementById('spacer')!.style.height = `${h}px`
+      return Math.ceil(document.body.getBoundingClientRect().height)
+    }, px)
+  const frame = page.getByTestId('frame-fixture').getByTestId('app-frame-iframe')
+  for (const px of [0, 600, 0]) await expect(frame).toHaveCSS('height', `${await heightWithSection(px)}px`)
+})
+
+test('a panel dragged narrower and wider twice in one go leaves the view at the height of its last width', async ({ page }) => {
+  await mount(page, 'reflowing', { appId: 'reflowing', projectId: null, instanceId: fx.open({ projectId: null, appId: 'reflowing' }, 'ui://reflowing/main') })
+  await innerFrame(page, 'reflowing')
+  const heights = await page.evaluate(async () => {
+    const panel = document.querySelector<HTMLElement>('[data-testid="frame-reflowing"]')!
+    const frame = panel.querySelector('iframe')!
+    const seen: number[] = []
+    for (const [width, height] of [[600, 601], [1000, 401], [600, 601], [1000, 401]] as const) {
+      panel.style.width = `${width}px`
+      for (let i = 0; i < 50 && frame.clientHeight !== height; i++) await new Promise(requestAnimationFrame)
+      seen.push(frame.clientHeight)
+    }
+    return seen
+  })
+  expect(heights).toEqual([601, 401, 601, 401])
 })
 
 test('teardown is sent before taking a view down, and its answer is awaited — a view that does not answer is waited on only briefly', async ({ page }) => {
