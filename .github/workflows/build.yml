@@ -990,7 +990,7 @@ jobs:
 
       - name: window crate unit tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu --lib
 
       - name: keeper (start, attach, background, relaunch, stop for an update, host crash, stop, the front door across a restart)
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' && steps.build.outcome == 'success' }}
@@ -1062,4 +1062,4 @@ jobs:
 
       - name: window crate unit tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu --lib

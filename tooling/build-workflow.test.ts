@@ -1406,7 +1406,7 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
   })
 
   it("runs both crates' unit tests on macOS and on Linux, where the kernels differ and the window's unix code compiles (#2961), whatever the steps before did", () => {
-    const crates = ['cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib', 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib']
+    const crates = ['cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib', 'cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu --lib']
     expect(job('keeper')['runs-on']).toMatch(/^macos-/)
     expect(job('keeper-linux')['runs-on']).toMatch(/^ubuntu-/)
     for (const id of ['keeper', 'keeper-linux']) {
