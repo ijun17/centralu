@@ -175,7 +175,7 @@ export function SessionPane({
       }
       onDragOver={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
-        if (takesItself(composerRef.current, e.target)) {
+        if (takesItself(e.target)) {
           setDragOver(false)
           return
         }
@@ -188,7 +188,7 @@ export function SessionPane({
       onDrop={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
         setDragOver(false)
-        if (takesItself(composerRef.current, e.target)) return
+        if (takesItself(e.target)) return
         e.preventDefault()
         void composerDrop.current?.accept(e.dataTransfer).then((landed) => {
           if (landed) setDroppedIn(true)
@@ -230,26 +230,28 @@ export function SessionPane({
         working={session.state === 'working'}
       />
 
-      <div ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
-          {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}
-          <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
-        </div>
-        <div
-          className={`${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
-            composerUp ? 'translate-y-0 [--card-shadow:var(--shadow-dock-raised)]' : 'translate-y-full [--card-shadow:none]'
-          }`}
-          ref={composerRef}
-          data-testid="composer-shell"
-          data-up={fold ? composerUp || undefined : undefined}
-          onMouseEnter={() => setOverComposer(true)}
-          onMouseLeave={() => setOverComposer(false)}
-          onFocusCapture={() => setComposerFocused(true)}
-          onBlurCapture={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
-          }}
-        >
-          <MessageBox sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 top-10 z-20 flex flex-col">
+        <div ref={dockRef} className="mt-auto">
+          <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
+            {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}
+            <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
+          </div>
+          <div
+            className={`${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
+              composerUp ? 'translate-y-0 [--card-shadow:var(--shadow-dock-raised)]' : 'translate-y-full [--card-shadow:none]'
+            }`}
+            ref={composerRef}
+            data-testid="composer-shell"
+            data-up={fold ? composerUp || undefined : undefined}
+            onMouseEnter={() => setOverComposer(true)}
+            onMouseLeave={() => setOverComposer(false)}
+            onFocusCapture={() => setComposerFocused(true)}
+            onBlurCapture={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
+            }}
+          >
+            <MessageBox sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+          </div>
         </div>
       </div>
 
@@ -265,8 +267,7 @@ export function SessionPane({
   )
 }
 
-const takesItself = (composer: HTMLElement | null, at: EventTarget): boolean =>
-  at instanceof Element && (!!composer?.contains(at) || at.closest('[data-composer-card]') !== null)
+const takesItself = (at: EventTarget): boolean => at instanceof Element && at.closest('[data-composer-card]') !== null
 
 function useDockHeight(
   drawn: boolean,

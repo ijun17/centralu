@@ -14,7 +14,7 @@ export function ComposerCard({
   children,
 }: {
   takes: (types: readonly string[]) => boolean
-  onDrop: (dt: DataTransfer) => void
+  onDrop: (dt: DataTransfer, on: EventTarget) => void
   onKeyDown?: KeyboardEventHandler
   strip?: ReactNode
   actions: ReactNode
@@ -37,7 +37,7 @@ export function ComposerCard({
       onDropCapture={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault()
-        onDrop(e.dataTransfer)
+        onDrop(e.dataTransfer, e.target)
       }}
       onKeyDown={onKeyDown}
       data-testid="input-dropzone"

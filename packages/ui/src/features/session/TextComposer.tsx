@@ -101,7 +101,9 @@ export function TextComposer({
     >
       <ComposerCard
         takes={(types) => (at ? composerTakes(types) : replyTakes(types, !!files))}
-        onDrop={at?.onDrop ?? acceptDrop}
+        onDrop={(dt, on) => {
+          if (!secrets?.entering.entry || on === inputRef.current || !isTextDrag(dt.types)) (at?.onDrop ?? acceptDrop)(dt)
+        }}
         onKeyDown={(e) => {
           if (!at || !isPlainEscape(e.nativeEvent)) return
           e.preventDefault()

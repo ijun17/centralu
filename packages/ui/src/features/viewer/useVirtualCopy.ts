@@ -29,6 +29,7 @@ export function useVirtualCopy({
   useEffect(() => {
     whole.current = false
     anchor.current = null
+    releasedAt.current = null
   }, [resetKey, contentKey])
 
   useEffect(() => {
@@ -77,10 +78,11 @@ export function useVirtualCopy({
     }
     const onMouseDown = (e: MouseEvent) => {
       whole.current = false
+      if (e.button === 0) releasedAt.current = null
       if (!e.shiftKey && e.target instanceof Node && rowsRef.current?.contains(e.target)) anchor.current = null
     }
     const onMouseUp = (e: MouseEvent) => {
-      releasedAt.current = e.clientY
+      if (e.button === 0) releasedAt.current = e.clientY
     }
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!e.shiftKey || !/^(Arrow|Home$|End$|Page)/.test(e.key)) return

@@ -24,7 +24,7 @@ async function longChat(page: Page) {
 
 test('at the end, the last row stays above the message box while the box grows and shrinks (#3086)', async ({ page }) => {
   await longChat(page)
-  expect(await lastRowAboveCard(page)).toBe(true)
+  await expect.poll(() => lastRowAboveCard(page)).toBe(true)
   const low = (await card(page).boundingBox())!.height
 
   await page.getByTestId('prompt-input').fill(LINES)
@@ -108,4 +108,24 @@ test('in the narrowest grid panel every control stays whole in the one row, and 
     left = r.right
   }
   expect(left).toBeLessThanOrEqual(outer.right)
+})
+
+test('a tall message box in a short grid panel stays under the panel’s header, whose buttons take the press (#3086)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const a = await newSession(page, 'alpha')
+  const b = await newSession(page, 'alpha')
+  await openGrid(page, [a, b])
+  await page.setViewportSize({ width: 1280, height: 320 })
+  const panel = page.getByTestId(`grid-panel-${a}`)
+  await panel.getByTestId('prompt-input').fill(`${LINES}\n${LINES}`)
+  await page.evaluate((id) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    m.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: true } })
+  }, a)
+  await expect(panel.getByTestId('stop-note')).toBeVisible()
+  await nextFrames(page, 30)
+  const header = (await panel.getByTestId('pane-header').boundingBox())!
+  expect((await panel.getByTestId('stop-note').boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+  await panel.getByTestId('restart-session').click({ trial: true, timeout: 2000 })
 })

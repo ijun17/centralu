@@ -281,7 +281,11 @@ test('A key held down in the row adds the secret or closes the row, and does no 
 test('A value let go beside its field stays out of the reply’s words (#3086)', async ({ page }) => {
   await replying(page)
   await openRow(page)
-  for (const spot of ['secret-name', 'secret-add', 'secret-row']) {
+  await page.keyboard.type('FIRST')
+  await value(page).fill('one')
+  await value(page).press('Enter')
+  await openRow(page)
+  for (const spot of ['secret-name', 'secret-add', 'secret-row', 'secret-mark', 'attach-open']) {
     await page.getByTestId(spot).evaluate((el, text) => {
       const dataTransfer = new DataTransfer()
       dataTransfer.setData('text/plain', text)

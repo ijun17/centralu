@@ -166,7 +166,7 @@ describe('guard/ui-radius-scale', () => {
     expect(found).toEqual({ 'packages/ui/src/components/Button.tsx': [], 'packages/ui/src/styles/x.ts': [], 'packages/ui/src/features/x.tsx': [1], 'apps/web/src/x.tsx': [1] })
   })
   it('lets a listed file hold its count: more than the list fails with every one, fewer says the line is stale', async () => {
-    const listed = 'packages/ui/src/features/session/SessionView.tsx'
+    const listed = 'packages/ui/src/features/pinned-miniapp/PinnedMiniapps.tsx'
     expect(await lines(listed, "const c = 'rounded-[14px]'", 'ui-radius-scale')).toEqual([])
     expect(await lines(listed, "const c = 'rounded-[14px] rounded-[3px]'", 'ui-radius-scale')).toEqual([1, 1])
     expect(await lines(listed, 'const c = 1', 'ui-radius-scale')).toEqual([1])

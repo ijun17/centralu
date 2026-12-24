@@ -47,10 +47,8 @@ function SecretFields({ entry, nameRef, change, add, close }: RowActs & { entry:
     e.preventDefault()
     change({ name, value: next })
   }
-  const staysHere = (e: DragEvent) => {
-    if (!isTextDrag(e.dataTransfer.types)) return
-    e.stopPropagation()
-    if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+  const intoField = (e: DragEvent) => {
+    if (isTextDrag(e.dataTransfer.types) && e.target instanceof HTMLInputElement) e.stopPropagation()
   }
   const keys = (e: KeyboardEvent) => {
     if (isPlainEscape(e.nativeEvent)) close()
@@ -62,7 +60,7 @@ function SecretFields({ entry, nameRef, change, add, close }: RowActs & { entry:
   }
 
   return (
-    <div className="px-3 pt-2.5" role="group" aria-label="Secret" onKeyDown={keys} onDrop={staysHere} data-testid="secret-row">
+    <div className="px-3 pt-2.5" role="group" aria-label="Secret" onKeyDown={keys} onDrop={intoField} data-testid="secret-row">
       <div className="flex flex-wrap items-center gap-1.5">
         <TextInput
           ref={nameRef}
