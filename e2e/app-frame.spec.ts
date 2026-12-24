@@ -191,23 +191,27 @@ test('theme and font size go out in the host context, and changing font size sen
   expect(changed.centralu.variables).toEqual(connected.hostContext.centralu.variables)
 })
 
-test('a view gets the whole height its content asked for, and a view as tall as its window keeps its first height', async ({ page }) => {
-  await page.evaluate(() => {
-    const heights: number[] = ((window as any).__fullHeights = [])
-    window.addEventListener('message', (e) => {
-      const view = document.querySelector<HTMLIFrameElement>('[data-testid="frame-full-height"] iframe')?.contentWindow
-      if (view && e.source === view && e.data.method === 'ui/notifications/size-changed') heights.push(e.data.params.height)
-    })
+for (const textSize of [0.925, 1, 1.25]) {
+  test(`at text size ${textSize} a view gets the height its content asked for, to the pixel, and a view as tall as its window keeps its first height`, async ({ page }) => {
+    await page.evaluate((size) => {
+      ;(window as any).__typography({ textSize: size })
+      const heights: number[] = ((window as any).__fullHeights = [])
+      window.addEventListener('message', (e) => {
+        const view = document.querySelector<HTMLIFrameElement>('[data-testid="frame-full-height"] iframe')?.contentWindow
+        if (view && e.source === view && e.data.method === 'ui/notifications/size-changed') heights.push(e.data.params.height)
+      })
+    }, textSize)
+    const fullHeights = () => page.evaluate(() => (window as any).__fullHeights as number[])
+    for (const appId of ['full-height', 'fixture']) {
+      await mount(page, appId, { appId, projectId: null, instanceId: fx.open({ projectId: null, appId }, `ui://${appId}/main`) })
+    }
+    await expect.poll(async () => (await fullHeights()).length).toBeGreaterThan(0)
+    const content = await innerFrame(page, 'fixture')
+    await expect.poll(() => content.evaluate(() => Math.abs(window.innerHeight - Math.ceil(document.documentElement.getBoundingClientRect().height)))).toBeLessThanOrEqual(1)
+    expect(await content.evaluate(() => window.innerWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await fullHeights()).toEqual([160])
   })
-  const fullHeights = () => page.evaluate(() => (window as any).__fullHeights as number[])
-  for (const appId of ['full-height', 'fixture']) {
-    await mount(page, appId, { appId, projectId: null, instanceId: fx.open({ projectId: null, appId }, `ui://${appId}/main`) })
-  }
-  await expect.poll(async () => (await fullHeights()).length).toBeGreaterThan(0)
-  const content = await innerFrame(page, 'fixture')
-  await expect.poll(() => content.evaluate(() => document.documentElement.getBoundingClientRect().height - window.innerHeight)).toBeLessThanOrEqual(0)
-  expect(await fullHeights()).toEqual([160])
-})
+}
 
 for (const roundMs of [0, 1100]) {
   test(`a view that answers every height with another one comes to rest at its tallest (${roundMs} ms a round)`, async ({ page }) => {
