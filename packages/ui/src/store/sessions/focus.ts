@@ -101,7 +101,6 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     }
 
     if (!id) return
-    void get().markRead(id)
-    if (!get().history[id]) void get().loadHistory(id)
+      if (!get().history[id]) void get().loadHistory(id)
   },
 })

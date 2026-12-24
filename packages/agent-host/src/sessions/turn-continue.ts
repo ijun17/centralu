@@ -8,7 +8,7 @@ import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionsModules } from './other-modules.js'
-import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
+import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE, unseenFrom } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 
@@ -285,13 +285,19 @@ export class TurnContinue {
     return w.phase
   }
 
-  private dropStop(sessionId: string): boolean {
+  private giveUp(sessionId: string, text: string): void {
+    this.stopTries.delete(sessionId)
+    this.dropStop(sessionId, true)
+    this.own().events.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', label: 'continue', text })
+  }
+
+  private dropStop(sessionId: string, gaveUp = false): boolean {
     const had = this.stops.delete(sessionId)
     const m = this.host.meta.get(sessionId)
     const i = m?.interruption
-    if (m && i?.autoContinue) {
+    if (m && i && (i.autoContinue || gaveUp)) {
       const { autoContinue: _, ...stop } = i
-      this.host.writeSession(m, { interruption: stop })
+      this.host.writeSession(m, { interruption: gaveUp ? unseenFrom(Date.now(), stop) : stop })
       this.host.store.sessions.upsertSession(m)
       this.host.emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
     }
@@ -346,8 +352,7 @@ export class TurnContinue {
     this.probes.delete(tool)
     for (const [id, w] of [...this.stops]) {
       if (w.tool !== tool || w.cause !== 'network' || w.phase !== 'waiting') continue
-      this.stopContinue(id)
-      this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: UNREACHABLE_WORDS })
+      this.giveUp(id, UNREACHABLE_WORDS)
     }
   }
 
@@ -384,15 +389,7 @@ export class TurnContinue {
         },
       })
     } catch (err) {
-      const words = `Centralu could not continue this turn: ${errorMessage(err)}`
-      if (handed) {
-        this.stopTries.delete(id)
-        this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
-        return
-      }
-      if (!standing()) return
-      this.stopContinue(id)
-      this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
+      if (handed ? !this.stops.has(id) : standing()) this.giveUp(id, `Centralu could not continue this turn: ${errorMessage(err)}`)
       return
     }
     if (standing()) this.stopContinue(id)

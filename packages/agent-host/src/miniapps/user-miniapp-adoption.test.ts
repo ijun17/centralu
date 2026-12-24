@@ -41,7 +41,7 @@ function plantUserMiniapp(id: string, over: Record<string, unknown> = {}): strin
 function session(id: string, over: Record<string, unknown> = {}): void {
   store.sessions.upsertSession({
     id, projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
-    lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+    lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
     verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
   } as never)

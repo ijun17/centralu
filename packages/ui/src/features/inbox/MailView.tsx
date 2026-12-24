@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
-import { doneMeans, needsAnswer, partyName, type SessionSummary } from '@cc/core'
+import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OwnRow } from '../../components/ChoiceList.js'
@@ -34,7 +34,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   if (own.mailId !== m.id) setOwn(ownWordsOf(m.id))
   const choosing = m.needsReply && !!m.choices
   const line = about && !needsCard(session) ? about : undefined
-  const done = usePresence(about ? !!line && doneMeans(line) !== null : waits)
+  const done = usePresence(about ? !!line && takesDone(line) : waits)
   const opens = about?.id ?? session?.id
   const scroller = useRef<HTMLDivElement>(null)
   const chain = thread.length > 1

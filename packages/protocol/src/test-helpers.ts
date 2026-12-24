@@ -123,7 +123,6 @@ export function currentSession(id: string): SessionInfo {
     name: id,
     autoNamed: false,
     state: 'working',
-    lastReadSeq: 0,
     lastSeq: 3,
     createdAt: 1,
     waitingSince: null,

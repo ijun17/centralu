@@ -1,4 +1,4 @@
-import { doneMeans, type InboxItem } from '@cc/core'
+import { takesDone, type InboxItem } from '@cc/core'
 import { CONTINUE_WORDS, turnStop } from '@cc/protocol/client'
 import { Button, type ButtonProps } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
@@ -29,7 +29,7 @@ export function RowActions({ it, onOpen, className }: { it: InboxItem; onOpen: (
       <Button shape="pill" onClick={onOpen} aria-label={`${open}: ${it.name}`} data-testid={`inbox-open-${it.id}`}>
         {open}
       </Button>
-      {doneMeans(it) && (
+      {takesDone(it) && (
         <Button shape="pill" onClick={() => void useStore.getState().markDone(it.id)} aria-label={`Done: ${it.name}`} data-testid={`inbox-done-${it.id}`}>
           Done
         </Button>

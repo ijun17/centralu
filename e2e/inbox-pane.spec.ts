@@ -472,7 +472,7 @@ test('a mail runs under the floating reply box, and its last bubble and its choi
   const toEnd = () => thread.evaluate((el) => el.scrollTo(0, el.scrollHeight))
   await toEnd()
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
-  expect((await gap()).threadBelowCard).toBeGreaterThan(0)
+  await expect.poll(async () => (await gap()).threadBelowCard).toBeGreaterThan(0)
   await right(page).getByTestId('mail-reply').fill(Array.from({ length: 5 }, (_, i) => `word ${i}`).join('\n'))
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
   await thread.evaluate((el) => el.scrollTo(0, 100))
@@ -504,7 +504,10 @@ test('a stopped session’s pane has each action once, in its header, and the na
       const r = b.getBoundingClientRect()
       const covered = r.left < free
       free = r.right
-      return covered || (b.matches('button') && (r.height > 30 || b.scrollWidth > b.clientWidth))
+      const content = document.createRange()
+      content.selectNodeContents(b)
+      const c = content.getBoundingClientRect()
+      return covered || (b.matches('button') && (r.height > 30 || c.left < r.left || c.right > r.right))
     })
     return wrong.length + (free > el.getBoundingClientRect().right ? 1 : 0)
   })

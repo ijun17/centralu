@@ -466,10 +466,10 @@ test('An ask to the person that is not in this Inbox shows as not answered, with
   await expect(bubble(page, ask).getByTestId('mail-line-reply')).toHaveCount(0)
 })
 
-test('A mail answered in the Inbox holds the words the message box has for it, and one answered elsewhere holds the Inbox’s (#3084)', async ({ page }) => {
+test('A mail answered in the Inbox holds the words the message box has for it, and the Inbox’s words for one answered elsewhere go as a note that leaves the pick as it was (#3084)', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
   const { sid, ask } = await asked(page)
-  const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?' })
+  const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?', choices: ['8080', '9090'] })
   await mailLine(page, sid, [second], true)
   const pane = page.getByTestId('inbox-right')
   const inbox = async (mailId: string) => {
@@ -496,10 +496,14 @@ test('A mail answered in the Inbox holds the words the message box has for it, a
   expect(await repliesTo(page, ask)).toEqual(['release'])
 
   await inbox(second)
-  await pane.getByTestId('mail-reply').fill('8080')
-  await answeredElsewhere(page, second)
+  await pane.getByTestId(`mail-ask-choices-${second}-own`).click()
+  await pane.getByTestId('mail-reply').fill('7070 from May on')
+  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: '9090', choice: 2 }), second)
   await expect(pane.getByTestId('reply-strip')).toContainText('Already answered')
   await pane.getByTestId('mail-reply').press('Enter')
-  await expect(pane.getByTestId('mail-reply')).toHaveValue('8080')
-  expect(await repliesTo(page, second)).toEqual(['main'])
+  await expect.poll(() => repliesTo(page, second)).toEqual(['7070 from May on', '9090'])
+  await page.getByTestId('inbox-everything-toggle').click()
+  await page.getByTestId(`mail-row-${second}`).click()
+  await expect(pane.getByTestId(`mail-ask-choices-${second}-2`)).toHaveAttribute('aria-pressed', 'true')
+  await expect(pane.getByTestId(`mail-ask-choices-${second}`)).not.toContainText('7070 from May on')
 })

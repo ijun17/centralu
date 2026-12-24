@@ -1,5 +1,5 @@
 import { Fragment, memo, type Dispatch, type SetStateAction } from 'react'
-import { isUnread, type SessionSummary } from '@cc/core'
+import type { SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
@@ -86,7 +86,6 @@ function SessionListRowView({
   const focusSession = useStore((s) => s.focusSession)
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
-  const unread = isUnread(s)
   const focused = focusedSessionId === s.id
   const groupKey = childrenGroupKey(s.id)
   const blockMachine = useProjectMachine(projectId)
@@ -127,10 +126,9 @@ function SessionListRowView({
             onDoubleClick={() => setRenaming(s.id)}
             data-testid={`${inApp ? 'app-session-row' : 'session-row'}-${s.id}`}
             aria-current={focused ? 'page' : undefined}
-            data-unread={(unread && !focused) || undefined}
             className={rowButton(focused, ROW_MENU_PAD)}
           >
-            <SessionMarkName s={s} focused={focused} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
+            <SessionMarkName s={s} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             <ReplacingMark sessionId={s.id} />

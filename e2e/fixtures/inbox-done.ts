@@ -6,7 +6,7 @@ import { screenshots } from './screenshots.js'
 type Mock = {
   emit(e: Record<string, unknown>): void
   requestApproval(id: string, d: Record<string, unknown>): Promise<unknown>
-  heldSessions: Map<string, { lastSeq: number; lastReadSeq: number }>
+  heldSessions: Map<string, { interruption?: { seen?: boolean } | null }>
 }
 
 async function twoSessions(page: Page): Promise<{ target: string; shown: string }> {
@@ -29,11 +29,7 @@ async function cutShort(page: Page, id: string, text: string) {
   )
 }
 
-const hostRead = (page: Page, id: string) =>
-  page.evaluate((sid) => {
-    const s = ((window as any).__mock as Mock).heldSessions.get(sid)!
-    return { lastSeq: s.lastSeq, lastReadSeq: s.lastReadSeq }
-  }, id)
+const hostSeen = (page: Page, id: string) => page.evaluate((sid) => ((window as any).__mock as Mock).heldSessions.get(sid)!.interruption?.seen === true, id)
 
 const item = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
 const waitingCount = (page: Page) => page.getByTestId('count-waiting')
@@ -45,7 +41,7 @@ async function openInbox(page: Page) {
 }
 
 export function inboxDoneTests() {
-  test('an unread turn its tool cut short is listed and counted; read beside the list it stays, and opening and reading it takes it off', async ({ page }) => {
+  test('a turn its tool cut short is listed and counted; read beside the list it stays, and opening its session takes it off', async ({ page }) => {
     const { target } = await twoSessions(page)
     await cutShort(page, target, 'halfway when you were elsewhere')
     await expect(waitingCount(page)).toContainText('1')
@@ -59,18 +55,18 @@ export function inboxDoneTests() {
     await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('session-view')).toContainText('halfway when you were elsewhere')
 
-    await expect.poll(async () => (await hostRead(page, target)).lastReadSeq).toBe((await hostRead(page, target)).lastSeq)
+    await expect.poll(() => hostSeen(page, target)).toBe(true)
     await expect(waitingCount(page)).toContainText('0')
     await openInbox(page)
     await expect(item(page, target)).toHaveCount(0)
     await expect(page.getByTestId('inbox-empty')).toBeVisible()
   })
 
-  test('Done by mouse takes the row off without opening the session, and the host keeps the read mark', async ({ page }) => {
+  test('Done by mouse takes the row off without opening the session, and the host keeps it as seen', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
     await cutShort(page, target, 'half an answer')
     await openInbox(page)
-    expect((await hostRead(page, target)).lastReadSeq).toBeLessThan((await hostRead(page, target)).lastSeq)
+    expect(await hostSeen(page, target)).toBe(false)
 
     await page.getByTestId(`inbox-done-${target}`).click()
 
@@ -78,15 +74,7 @@ export function inboxDoneTests() {
     await expect(waitingCount(page)).toContainText('0')
     expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(shown)
     await expect(page.getByTestId('inbox')).toBeVisible()
-    const after = await hostRead(page, target)
-    expect(after.lastReadSeq).toBe(after.lastSeq)
-    await page.evaluate(async () => {
-      const st = (window as any).__store.getState()
-      const list = await st.platform.sessions.list()
-      ;(window as any).__listed = list
-    })
-    const listed = await page.evaluate((sid) => (window as any).__listed.find((s: any) => s.id === sid), target)
-    expect(listed.lastReadSeq).toBe(listed.lastSeq)
+    expect(await hostSeen(page, target)).toBe(true)
   })
 
   test('Done by keyboard: d on the row under the cursor, without opening it; with no row left, the header no longer offers D (#2887)', async ({ page }) => {
@@ -100,7 +88,7 @@ export function inboxDoneTests() {
 
     await expect(item(page, target)).toHaveCount(0)
     expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(shown)
-    expect((await hostRead(page, target)).lastReadSeq).toBe((await hostRead(page, target)).lastSeq)
+    expect(await hostSeen(page, target)).toBe(true)
     await expect(page.getByTestId('inbox-empty')).toBeVisible()
     await expect(doneHint(page)).toHaveCount(0)
   })
@@ -151,7 +139,7 @@ export function inboxDoneTests() {
     await expect(waitingCount(page)).toContainText('1')
   })
 
-  test('approvals and errors are listed whether read or not, and only an error has Done, in its row and in the header (#2887)', async ({ page }) => {
+  test('approvals and errors stay listed once their session was seen, and only an error has Done, in its row and in the header (#2887)', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const approval = await newSession(page, 'alpha')
     const error = await newSession(page, 'alpha')
@@ -168,10 +156,9 @@ export function inboxDoneTests() {
     )
     await page.evaluate(async ({ a, e }) => {
       const st = (window as any).__store.getState()
-      await st.markRead(a)
-      await st.markRead(e)
+      await st.markSeen(a)
+      await st.markSeen(e)
     }, { a: approval, e: error })
-    expect((await hostRead(page, error)).lastReadSeq).toBe((await hostRead(page, error)).lastSeq)
 
     await expect(waitingCount(page)).toContainText('2')
     await openInbox(page)

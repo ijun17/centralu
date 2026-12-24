@@ -1,4 +1,4 @@
-import { errorMessage, notifyPolicyOf, type NormalizedEvent } from '@cc/protocol/client'
+import { errorMessage, notifyPolicyOf, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
 import { arrivalOf, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
 import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
@@ -45,6 +45,7 @@ const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: strin
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
   const arrival = arrivalOf(now)
   if (!arrival || (waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what)) return
+  if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
 

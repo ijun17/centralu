@@ -76,9 +76,6 @@ test('Picking and loading a past conversation from the create-session modal', as
   const params = await page.evaluate(() => (window as any).__mock.lastCreateParams)
   expect(params.resumeExternalId).toBe('ext-1')
   expect(params.importHistory).toBe(true)
-
-  const sessionId = await page.evaluate(() => [...(window as any).__mock.heldSessions.keys()].at(-1))
-  await expect(page.getByTestId(`session-row-${sessionId}`)).not.toHaveAttribute('data-unread', 'true')
 })
 
 test('An older tool version that cannot list past sessions does not block creating a new one', async ({

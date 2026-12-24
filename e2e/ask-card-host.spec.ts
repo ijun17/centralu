@@ -47,6 +47,7 @@ test('a written answer in the reply box reaches the session as the answer to tha
     await page.goto('/')
     await page.getByTestId('counter').click()
     await expect(page.getByTestId('inbox-right').getByTestId(`mail-bubble-${QUESTION}`)).toBeVisible()
+    await page.getByTestId(`mail-ask-choices-${QUESTION}-own`).click()
     const box = page.getByTestId('inbox-right').getByLabel('Your reply')
     await box.fill('Both, in one line each')
     await box.press('Enter')

@@ -235,7 +235,7 @@ export class ExternalConversations {
     this.host.store.messages.appendMessages(rows)
 
     const last = rows[rows.length - 1]!.seq
-    this.host.writeSession(info, { lastSeq: last, lastReadSeq: last })
+    this.host.writeSession(info, { lastSeq: last })
     if (info.autoNamed && info.name === 'New session') {
       const firstUser = history.find((h) => h.role === 'user')
       if (firstUser && firstUser.role === 'user') this.host.writeSession(info, { name: truncate(firstUser.text) })

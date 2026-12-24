@@ -23,11 +23,12 @@ export async function giveReply(mail: MailItem, { text, attachments, secrets }: 
   return saved !== null && answerMail(mail.id, withMailFiles(text, { attachments, secrets: saved }).trim(), mail.choices ? 0 : undefined)
 }
 
-function heldBack(entry: SecretEntry | null, answered: boolean): boolean {
-  const why = answered ? 'This mail is already answered. Close the reply, then send' : entry?.value ? 'Press Add for the secret or close its row, then send' : null
+function heldBack(why: string | false): boolean {
   if (why) useStore.getState().setToast(why)
-  return why !== null
+  return why !== false
 }
+
+const secretNotAdded = (entry: SecretEntry | null) => !!entry?.value && 'Press Add for the secret or close its row, then send'
 
 function useReplySecrets(mail: MailItem | null): ReplySecrets {
   const { secrets: held, entry } = useStore((s) => (mail ? s.replyDrafts[mail.id] : undefined) ?? EMPTY_REPLY)
@@ -61,7 +62,7 @@ export function useReply(mail: MailItem) {
   const [sending, setSending] = useState(false)
   const answered = draft.waited && mail.answered
   const onSend = (text: string) => {
-    if (heldBack(draft.entry, answered)) return
+    if (heldBack(secretNotAdded(draft.entry))) return
     const sent = { ...draft, text }
     setSending(true)
     patchReply(mail, () => EMPTY_REPLY)
@@ -95,7 +96,7 @@ export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaE
   }
   const send = (to: MailItem, text: string, attachments: ChatAttachment[]): boolean => {
     const { held, entering } = secrets
-    if (heldBack(entering.entry, answered)) return false
+    if (heldBack(answered ? 'This mail is already answered. Close the reply, then send' : secretNotAdded(entering.entry))) return false
     setSendingTo(to.id)
     inputRef.current?.focus({ preventScroll: true })
     useStore.getState().setDraft(sessionId, EMPTY_DRAFT)

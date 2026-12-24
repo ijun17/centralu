@@ -6,7 +6,7 @@ const NOW = 1_000_000
 
 const s = (id: string, state: SessionState, opts: Partial<InboxCandidate> = {}): InboxCandidate => ({
   id, projectId: 'p1', name: id, state,
-  waitingSince: NOW - 60_000, lastSeq: 2, lastReadSeq: 1, ...opts,
+  waitingSince: NOW - 60_000, ...opts,
 })
 
 describe('inbox order', () => {
@@ -28,14 +28,6 @@ describe('inbox order', () => {
       NOW,
     )
     expect(inbox.map((i) => i.id)).toEqual(['proposal', 'new', 'old'])
-  })
-
-  it('approvals and errors stay listed even when read (#669)', () => {
-    const inbox = buildInbox(
-      [s('ap', 'waiting_approval', { lastSeq: 5, lastReadSeq: 5 }), s('er', 'error', { lastSeq: 5, lastReadSeq: 5 })],
-      NOW,
-    )
-    expect(inbox.map((i) => i.id)).toEqual(['ap', 'er'])
   })
 
   it('working, idle and finished sessions are not in the inbox', () => {
@@ -65,11 +57,6 @@ describe('the count at the top (owner, 2026-12-22)', () => {
     ])
     expect(c).toEqual({ total: 4, answers: 2, stops: 1 })
   })
-
-  it('an approval and an error are rows whether read or not (#669)', () => {
-    const read = { lastSeq: 4, lastReadSeq: 4 }
-    expect(countWaiting([s('3', 'waiting_approval', read), s('4', 'error', read)])).toEqual({ total: 2, answers: 1, stops: 1 })
-  })
 })
 
 describe('go to the next waiting item', () => {
@@ -96,11 +83,11 @@ describe('go to the next waiting item', () => {
 describe('stopped turns in the inbox (#698)', () => {
   const quit = { reason: 'quit' as const, at: NOW - 30_000 }
 
-  it('an idle session a quit stopped is listed while its line is unread, as urgent as an error, and waits since it stopped', () => {
+  it('an idle session a quit stopped is listed until it is seen, as urgent as an error, and waits since it stopped', () => {
     const inbox = buildInbox([s('failed', 'error', { waitingSince: NOW - 90_000 }), s('quit', 'idle', { waitingSince: null, interruption: quit })], NOW)
     expect(inbox.map((i) => i.id)).toEqual(['quit', 'failed'])
     expect(inbox[0]).toMatchObject({ waitingSince: quit.at })
-    expect(buildInbox([s('quit', 'idle', { waitingSince: null, interruption: quit, lastSeq: 4, lastReadSeq: 4 })], NOW)).toEqual([])
+    expect(buildInbox([s('quit', 'idle', { waitingSince: null, interruption: { ...quit, seen: true } })], NOW)).toEqual([])
     expect(buildInbox([s('idle', 'idle', { waitingSince: null })], NOW)).toEqual([])
   })
 
@@ -108,18 +95,17 @@ describe('stopped turns in the inbox (#698)', () => {
     const limit = { reason: 'limit' as const, at: NOW - 30_000 }
     expect(buildInbox([s('l', 'limited', { waitingSince: null, interruption: limit })], NOW).map((i) => i.id)).toEqual(['l'])
     expect(countWaiting([s('l', 'limited', { waitingSince: null, interruption: limit })])).toEqual({ total: 1, answers: 0, stops: 1 })
-    expect(buildInbox([s('l', 'limited', { waitingSince: null, interruption: limit, lastSeq: 4, lastReadSeq: 4 })], NOW)).toEqual([])
+    expect(buildInbox([s('l', 'limited', { waitingSince: null, interruption: { ...limit, seen: true } })], NOW)).toEqual([])
   })
 
-  it('a tool reconnecting for too long is listed though it works, read or not', () => {
+  it('a tool reconnecting for too long is listed though it works', () => {
     const r = { reason: 'reconnecting' as const, at: NOW - 6 * 60_000 }
-    expect(buildInbox([s('r', 'working', { waitingSince: null, interruption: r, lastSeq: 3, lastReadSeq: 3 })], NOW).map((i) => i.id)).toEqual(['r'])
+    expect(buildInbox([s('r', 'working', { waitingSince: null, interruption: r })], NOW).map((i) => i.id)).toEqual(['r'])
   })
 
-  it('a stop leaves once read though its turn failed; an error without a known cause stays until Done (owner, 2026-12-22)', () => {
-    const read = { lastSeq: 4, lastReadSeq: 4 }
-    expect(buildInbox([s('net', 'error', { ...read, interruption: { reason: 'network', at: NOW } })], NOW)).toEqual([])
-    expect(buildInbox([s('failed', 'error', read)], NOW)).toHaveLength(1)
+  it('a stop leaves once seen though its turn failed; an error without a known cause stays until Done (owner, 2026-12-22)', () => {
+    expect(buildInbox([s('net', 'error', { interruption: { reason: 'network', at: NOW, seen: true } })], NOW)).toEqual([])
+    expect(buildInbox([s('failed', 'error')], NOW)).toHaveLength(1)
   })
 
   it('counts them with the errors, as the list orders them, a turn its tool interrupted included', () => {
@@ -183,9 +169,9 @@ describe('apps a trusted project gains (#1141)', () => {
     expect(noteAppArrivals([app('p1', 'notes'), app('p1', 'board')], new Set(['p1']), untrusted.seen, NOW).arrived).toEqual([])
   })
 
-  it('stands in the inbox as unread and waiting, under its own id', () => {
+  it('stands in the inbox under its own id', () => {
     const [row] = buildInbox(appArrivalCandidates([{ key: 'p1/board', projectId: 'p1', appId: 'board', title: 'Board', asks: [], at: 0 }]), 0)
-    expect(row).toMatchObject({ id: 'app-arrival:p1/board', name: 'Board', unread: true })
+    expect(row).toMatchObject({ id: 'app-arrival:p1/board', name: 'Board' })
     expect(isAppArrivalId(row!.id)).toBe(true)
   })
 })

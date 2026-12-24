@@ -311,15 +311,6 @@ describe.each([
     expect((await h.platform.agents.archiveLosses({ sessionId: s.id })).asks).toEqual([])
   })
 
-  it('markRead does not move backward', async () => {
-    const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    await h.platform.sessions.markRead({ sessionId: s.id, seq: 10 })
-    await h.platform.sessions.markRead({ sessionId: s.id, seq: 3 })
-    const found = (await h.platform.sessions.list()).find((x) => x.id === s.id)
-    expect(found?.lastReadSeq).toBe(10)
-  })
-
   it('saves a message and reads it back', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })

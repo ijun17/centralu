@@ -355,7 +355,7 @@ export class SessionEvents {
       const said = { text, ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) }
       const seq = this.host.store.messages.nextSeq(sessionId)
       this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { ...said, ...(fromPerson ? { byPerson: true } : {}), inputId }, ts: Date.now() }])
-      this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
+      this.host.writeSession(m, { lastSeq: seq })
       this.host.store.sessions.upsertSession(m)
       this.host.emit({ type: 'user_message', sessionId, seq, ...said })
       const adapterText =

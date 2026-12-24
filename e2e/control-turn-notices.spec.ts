@@ -7,38 +7,42 @@ async function sessionIds(page: Page): Promise<string[]> {
 
 const finished = (page: Page, id: string) => expect.poll(() => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].state, id)).toBe('waiting_input')
 
-test('Unread indicator and marking as read', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
-  await newSession(page, 'alpha', 'A task')
-  await newSession(page, 'beta', 'B task')
+const stopTurn = (page: Page, sessionIdx: number, at: number) =>
+  page.evaluate(
+    ({ idx, when }) => {
+      const m = (window as any).__mock
+      const sessionId = [...m.heldSessions.keys()][idx]
+      m.emit({ type: 'message_delta', sessionId, role: 'assistant', text: `stopped at ${when}` })
+      m.emit({ type: 'interruption', sessionId, interruption: { reason: 'network', at: when } })
+      m.emit({ type: 'state_change', sessionId, state: 'waiting_input' })
+    },
+    { idx: sessionIdx, when: at },
+  )
 
-  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'Here are the results' })
-  const sessionId = await page.evaluate(() => {
-    const m = (window as any).__mock
-    return [...(m as any).heldSessions.values()][0].id
+const alertInFront = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as any).__store.getState()
+    s.setNotifyPolicy({ ...s.prefs.notifyPolicy, whenFocused: true, sound: true })
   })
-  const row = page.getByTestId(`session-row-${sessionId}`)
-  await expect(row).toHaveAttribute('data-unread', 'true')
+const alerts = (page: Page) => page.evaluate(() => (window as any).__mock.alerts as { kind: string; sound: boolean }[])
 
-  await row.click()
-  await expect(row).not.toHaveAttribute('data-unread', 'true', { timeout: 8000 })
+test('A stop of the session on screen is seen as it comes and is never told of; one that comes while the app is in the background waits in the Inbox until it is back (#3098)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  await alertInFront(page)
 
-  const seqOf = () => page.evaluate((id) => (window as any).__store.getState().sessions[id] as { lastSeq: number }, sessionId)
-  const before = await seqOf()
-  await row.evaluate((el) => {
-    const w = window as any
-    w.__unreadSeen = el.getAttribute('data-unread') === 'true'
-    new MutationObserver(() => {
-      if (el.getAttribute('data-unread') === 'true') w.__unreadSeen = true
-    }).observe(el, { attributes: true, attributeFilter: ['data-unread'] })
-  })
-  await emitEvent(page, 0, { type: 'tool_call', callId: 'watch-1', summary: { tool: 'Read', title: 'Read: b.ts', paths: [] } })
-  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'more came in while watching' })
-  await expect(page.getByText('more came in while watching')).toBeVisible()
-  expect((await seqOf()).lastSeq).toBeGreaterThan(before.lastSeq)
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  expect(await page.evaluate(() => (window as any).__unreadSeen)).toBe(false)
-  expect(await row.evaluate((el) => el.isConnected)).toBe(true)
+  await stopTurn(page, 0, 1)
+  await expect(page.getByTestId('stop-note')).toBeVisible()
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
+  expect(await alerts(page)).toEqual([])
+
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await stopTurn(page, 0, 2)
+  await expect(page.getByTestId('count-waiting')).toHaveText('1')
+  await expect.poll(() => alerts(page)).toHaveLength(1)
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
 })
 
 const watchGust = (page: Page) => watchAppearance(page, 'gust')
@@ -54,7 +58,7 @@ test('A gust blows once and disappears when the session being watched finishes',
   await expect(page.getByTestId('gust')).toHaveCount(0, { timeout: 3000 })
 })
 
-test("A gust does not blow when an off-screen session finishes, and nothing else tells of it: only its unread row", async ({
+test("A gust does not blow when an off-screen session finishes, and nothing else tells of it", async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -66,7 +70,6 @@ test("A gust does not blow when an off-screen session finishes, and nothing else
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'all done' })
   await emitEvent(page, 0, { type: 'turn_complete' })
   await finished(page, first)
-  await expect(page.getByTestId(`session-row-${first}`)).toHaveAttribute('data-unread', 'true')
   await expect(page.getByTestId('inbox-peek')).not.toHaveAttribute('data-open')
   await expect(page.getByTestId('count-waiting')).toHaveText('0')
   expect(await blew()).toBe(false)
@@ -94,21 +97,11 @@ test('A pending approval also calls out with sound and the dock badge', async ({
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
 
-  await page.evaluate(() => {
-    const st = (window as never as { __store: { getState(): Record<string, never> } }).__store.getState()
-    const s = st as unknown as { prefs: { notifyPolicy?: Record<string, boolean> }; setNotifyPolicy(p: unknown): void }
-    s.setNotifyPolicy({ ...s.prefs.notifyPolicy, whenFocused: true, sound: true })
-  })
+  await alertInFront(page)
 
   await injectApproval(page, 0, { tool: 'Bash', command: 'rm -rf /tmp/x' })
 
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as never as { __mock: { alerts: { kind: string; sound: boolean }[] } }).__mock.alerts,
-      ),
-    )
-    .toEqual([{ kind: 'approval', sound: true }])
+  await expect.poll(() => alerts(page)).toEqual([{ kind: 'approval', sound: true }])
 })
 
 test('Moving to an already-finished session does not trigger a gust', async ({ page }) => {
