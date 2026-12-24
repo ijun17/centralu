@@ -8,7 +8,7 @@ export function prepareFirstPaint(doc: Pick<Document, 'fonts'> = document, waitM
   applyCachedTypography()
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
-    Promise.all([doc.fonts?.load('13px Pretendard'), doc.fonts?.load('12px D2Coding')]).then(
+    Promise.all([...(doc.fonts ?? [])].map((face) => face.load())).then(
       () => {},
       () => {},
     ),

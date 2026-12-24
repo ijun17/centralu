@@ -1,17 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prepareFirstPaint } from './firstPaint.js'
 
-const fontsOf = (load: (font: string) => Promise<unknown>) => ({ fonts: { load } }) as unknown as Pick<Document, 'fonts'>
+const fontsOf = (...loads: (() => Promise<unknown>)[]) => ({ fonts: new Set(loads.map((load) => ({ load }))) }) as unknown as Pick<Document, 'fonts'>
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describe('prepareFirstPaint (#850 item 16)', () => {
-  it('asks for both bundled fonts and settles once they are in', async () => {
-    const asked: string[] = []
-    await prepareFirstPaint(fontsOf(async (font) => asked.push(font)), 60_000)
-    expect(asked).toEqual(['13px Pretendard', '12px D2Coding'])
+  it('settles only once every font the page declares is in', async () => {
+    vi.useFakeTimers()
+    const arrive: (() => void)[] = []
+    const late = () => new Promise<void>((resolve) => arrive.push(resolve))
+    let settled = false
+    void prepareFirstPaint(fontsOf(late, late, late), 60_000).then(() => (settled = true))
+    for (const next of arrive) {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled).toBe(false)
+      next()
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    expect(arrive).toHaveLength(3)
   })
 
   it('settles after the wait when a font never arrives, so the window is not left blank', async () => {
