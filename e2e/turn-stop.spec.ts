@@ -198,6 +198,29 @@ test('Stop is busy until the turn ends, and one the tool did not confirm is read
   expect(await line.evaluate((el) => el.isConnected)).toBe(true)
 })
 
+test('The line of the working run stays under the pointer as it opens and folds, with the plan above it (#3033)', async ({ page }) => {
+  await idleSession(page)
+  await working(page)
+  for (let i = 0; i < 12; i++) await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: `Paragraph ${i}.\n\n` })
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'a', summary: { tool: 'Read', title: 'parser.ts', paths: [] } })
+  await emitEvent(page, 0, { type: 'plan_update', steps: ['Read the parser', 'Split it', 'Run the tests'].map((text) => ({ text, status: 'pending' })) })
+  const line = page.getByTestId('fold-line').last()
+  await expect(page.getByTestId('turn-plan')).toBeVisible()
+  await nextFrames(page, 20)
+  const before = (await line.boundingBox())!
+  await pointAt(page, 'fold-line')
+  await press(page)
+  await expect(line).toHaveAttribute('data-fold-open', 'true')
+  await expect(page.getByTestId('tool-card')).toBeVisible()
+  await nextFrames(page, 20)
+  expect((await line.boundingBox())!.y).toBeCloseTo(before.y, 0)
+  await expect(page.getByTestId('turn-plan')).toHaveCount(1)
+  await press(page)
+  await expect(line).toHaveAttribute('data-fold-open', 'false')
+  await expect(page.getByTestId('tool-card')).toHaveCount(0)
+  expect((await line.boundingBox())!.y).toBeCloseTo(before.y, 0)
+})
+
 test('A reader further up keeps their place while text arrives above the state and a plan (#3033)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 600 })
   await setup(page, { projects: ['/tmp/alpha'] })

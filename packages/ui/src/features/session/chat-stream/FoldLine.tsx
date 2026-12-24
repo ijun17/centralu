@@ -6,18 +6,20 @@ export function FoldLine({
   fold,
   open,
   live,
+  plannedIn,
   turn,
   onToggle,
 }: {
   fold: Fold
   open: boolean
   live: boolean
+  plannedIn: string | null
   turn: Turn | null
   onToggle: () => void
 }) {
   return (
     <>
-      {turn && <TurnPlan sessionId={turn.sessionId} />}
+      {plannedIn && <TurnPlan sessionId={plannedIn} />}
       <div className="flex flex-wrap items-center gap-x-2">
         <div className={turn ? 'max-w-full' : 'w-full'}>
           <Disclosure

@@ -13,11 +13,11 @@ const ACTIVITY: Record<NonNullable<SessionSummary['activity']>, string> = {
   retrying: 'Retrying',
 }
 
-export function TurnLine({ sessionId, call }: Turn) {
+export function TurnLine({ sessionId, call, planned }: Turn & { planned: boolean }) {
   const follows = useStore((s) => s.stickToBottom[sessionId] ?? true)
   return (
     <div className={follows ? undefined : '[overflow-anchor:none]'}>
-      <TurnPlan sessionId={sessionId} />
+      {planned && <TurnPlan sessionId={sessionId} />}
       <div className="cc-fade flex py-1">
         <TurnState sessionId={sessionId} call={call} />
       </div>

@@ -256,6 +256,7 @@ export function ChatStream({
                   fold={head.fold}
                   open={head.open && !head.closing}
                   live={head.fold === live}
+                  plannedIn={head.fold === live ? sessionId : null}
                   turn={head.fold === stated ? turn : null}
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
@@ -294,7 +295,7 @@ export function ChatStream({
           />
         ))}
 
-        {working && !stated && <TurnLine {...turn} />}
+        {working && !stated && <TurnLine {...turn} planned={!live} />}
       </div>
       <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-top" />
       <div ref={fade.bottom} className="cc-edge-fade-bottom" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-bottom" />
