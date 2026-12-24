@@ -18,6 +18,15 @@ export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | nu
   }, [open, before, layer])
 }
 
+let givingBack = false
+export const focusIsGivenBack = (): boolean => givingBack
+
+export function giveFocusBack(el: HTMLElement | null | undefined, opts?: FocusOptions): void {
+  givingBack = true
+  el?.focus(opts)
+  givingBack = false
+}
+
 const RECENT = 16
 let recent: Element[] = []
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -48,7 +57,7 @@ function returnFocus(before: readonly Element[], layer: Element | null = null): 
     const el = before[i]
     if (!(el instanceof HTMLElement) || el === document.body || !el.isConnected || el.closest('[inert]')) continue
     if (layer?.contains(el)) continue
-    el.focus({ preventScroll: true })
+    giveFocusBack(el, { preventScroll: true })
     if (document.activeElement === el) return true
   }
   return false

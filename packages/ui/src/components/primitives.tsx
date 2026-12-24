@@ -4,6 +4,7 @@ import { SHUTDOWN_WORDS, type Interruption, type SessionState, type TurnStop } f
 import { useCapability } from '../app/PlatformProvider.jsx'
 import { formatWhen } from '../app/format.js'
 import { useAnchoredPlacement } from './anchored.js'
+import { focusIsGivenBack } from './focusReturn.js'
 
 const SIGNAL: Record<SessionState, { glyph: string; tone: string; label: string }> = {
   waiting_approval: { glyph: '●', tone: 'signal', label: 'Awaiting approval' },
@@ -146,7 +147,7 @@ export function Tooltip({
       }}
       onClickCapture={() => setOpen(false)}
       onFocusCapture={() => {
-        if (!pressed.current) setOpen(true)
+        if (!pressed.current && !focusIsGivenBack()) setOpen(true)
       }}
       onBlurCapture={() => setOpen(false)}
     >
