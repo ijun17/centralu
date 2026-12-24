@@ -1,3 +1,4 @@
+import { STOPS_SETTLE_MS } from '../os/stop-bounds.js'
 import { both, runSteps, type Step } from './steps.js'
 
 export type HostParts = {
@@ -11,7 +12,7 @@ export type HostParts = {
   compaction: { stop(): void }
   mailDelivery: { stop(): void }
   stopActivity: () => void
-  stops: { settled(): Promise<void> }
+  stops: { settled(boundMs: number): Promise<void> }
   git: { stopAll(): Promise<void> }
   links: { stop(): Promise<void> }
   apps: { dispose(): Promise<void> }
@@ -26,6 +27,7 @@ export type HostParts = {
 }
 
 export function stopPlan(p: HostParts): Step[] {
+  const began = Date.now()
   const steps: Step[] = []
   steps.push({ name: 'handing the open mini app views over', run: p.handOverViews })
   steps.push({ name: 'listing the terminals and commands an update ends', run: p.recordEnded })
@@ -53,7 +55,7 @@ export function stopPlan(p: HostParts): Step[] {
     { name: 'the reports watcher', run: () => p.reports.close() },
     { name: 'mini app views in conversations', run: () => p.inlineViews.dispose() },
     { name: 'mini app views', run: () => p.views.dispose() },
-    { name: 'the process stops still running', run: () => p.stops.settled() },
+    { name: 'the process stops still running', run: () => p.stops.settled(Math.max(0, began + STOPS_SETTLE_MS - Date.now())) },
     { name: 'the server', run: () => p.server.close() },
     { name: 'the store', run: () => p.store.close() },
   )

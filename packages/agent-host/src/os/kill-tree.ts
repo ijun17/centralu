@@ -6,7 +6,7 @@ import { errnoCode } from './errors.js'
 import { execFailure } from '../dev-services/exec-error.js'
 import { POWERSHELL_ARGS, READ_ONCE, tableReader, type TableReader } from './process-table.js'
 import { descendants } from '../dev-services/proc-table.js'
-import { STOP_LIST_MS, STOPS_SETTLE_MS, TASKKILL_LIST_MS, TASKKILL_MS } from './stop-bounds.js'
+import { STOP_LIST_MS, STOP_READS_MS, TASKKILL_LIST_MS, TASKKILL_MS } from './stop-bounds.js'
 
 export const KILL_GRACE_MS = 3000
 
@@ -115,35 +115,36 @@ async function shootWindows(stops: readonly { handle: KillablePty; pid: number }
   await stopTreesWindows(roots, os)
 }
 
-const stopping = new Set<Promise<void>>()
+const stopping = new Map<Promise<void>, readonly { pid: number }[]>()
 
 const queued = new Map<KillOs, { handle: KillablePty; pid: number }[]>()
 
 function enqueue(handle: KillablePty, pid: number, os: KillOs): void {
   const batch = queued.get(os)
   if (batch) return void (batch.some((b) => b.pid === pid) || batch.push({ handle, pid }))
-  queued.set(os, [{ handle, pid }])
+  const started = [{ handle, pid }]
+  queued.set(os, started)
   const stop = new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
-    const batch = queued.get(os) ?? []
     queued.delete(os)
-    return shootWindows(batch, os)
+    return shootWindows(started, os)
   })
-  stopping.add(stop)
+  stopping.set(stop, started)
   const done = () => void stopping.delete(stop)
   stop.then(done, done)
 }
 
-export async function stopsSettled(boundMs = STOPS_SETTLE_MS): Promise<void> {
+export async function stopsSettled(boundMs: number): Promise<void> {
   if (stopping.size === 0) return
   let timer: NodeJS.Timeout | undefined
   const late = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
-      console.error(`[agent-host] ${stopping.size} process stop(s) had not ended after ${boundMs} ms; the host leaves without them`)
+      const pids = [...stopping.values()].flat().map((s) => s.pid).join(', ')
+      console.error(`[agent-host] stopping process ${pids} and what it started had not ended after ${boundMs} ms; the host leaves without it`)
       resolve()
     }, boundMs)
   })
   try {
-    await Promise.race([Promise.allSettled([...stopping]).then(() => undefined), late])
+    await Promise.race([Promise.allSettled(stopping.keys()).then(() => undefined), late])
   } finally {
     clearTimeout(timer)
   }
@@ -252,7 +253,7 @@ export function orphansOf(rows: readonly WinProcRow[], root: EndedRoot): WinProc
 
 export type LeftoverOs = {
   listProcesses: (timeoutMs?: number) => Promise<WinProcRow[]>
-  taskkill: (pid: number, alone?: boolean, created?: number) => void | Promise<void>
+  taskkill: (pid: number, alone?: boolean, created?: number, readUntil?: number) => void | Promise<void>
   endParentsFirst?: (root: number) => Promise<boolean>
 }
 
@@ -265,6 +266,8 @@ export function taskkillTree(listed: string, root: number): number[] {
   })
   return rows.at(-1)?.pid === root ? [...descendants(rows, [root])] : []
 }
+
+const REREAD_PAUSE_MS = 200
 
 const runFile = promisify(execFile)
 export const leftoverOs = (run: typeof runFile, table: () => TableReader | undefined = () => undefined, alive: (pid: number) => boolean = pidAlive, end = firePids): LeftoverOs => {
@@ -280,6 +283,20 @@ export const leftoverOs = (run: typeof runFile, table: () => TableReader | undef
     const { stdout } = await run(powershell(), [...POWERSHELL_ARGS, READ_ONCE], { timeout: timeoutMs, windowsHide: true })
     return parseWinProcs(stdout)
   }
+  const stillListed = async (pid: number, created: number, until: number): Promise<boolean> => {
+    let read = listProcesses(until - Date.now() > TASKKILL_MS ? STOP_LIST_MS : TASKKILL_MS)
+    for (let pause = REREAD_PAUSE_MS; ; pause *= 2) {
+      try {
+        return (await read).some((r) => r.pid === pid && r.created === created)
+      } catch (e) {
+        if (!alive(pid)) return false
+        if (Date.now() + pause >= until) throw e
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause))
+      const left = Math.max(1, until - Date.now())
+      read = within(listProcesses(left), left)
+    }
+  }
   return {
     listProcesses,
     endParentsFirst: async (root) => {
@@ -290,9 +307,9 @@ export const leftoverOs = (run: typeof runFile, table: () => TableReader | undef
       end(below, 'SIGKILL')
       return rootEnded || !alive(root)
     },
-    taskkill: async (pid, alone = false, created) => {
+    taskkill: async (pid, alone = false, created, readUntil = 0) => {
       if (!alive(pid)) throw gone(pid)
-      if (created !== undefined && !(await listProcesses(TASKKILL_MS)).some((r) => r.pid === pid && r.created === created)) throw gone(pid)
+      if (created !== undefined && !(await stillListed(pid, created, readUntil))) throw gone(pid)
       try {
         await run(systemTool(['taskkill.exe']), ['/PID', String(pid), ...(alone ? [] : ['/T']), '/F'], { timeout: TASKKILL_MS, windowsHide: true })
       } catch (e) {
@@ -361,6 +378,7 @@ export async function collectAllOrphansWindows(roots: readonly EndedRoot[], os: 
     console.error(`[agent-host] the process table could not be read (${unread(e)}); what process ${pids} left running may still run`)
     return []
   }
+  const readUntil = Date.now() + STOP_READS_MS
   const ended: number[] = []
   for (const root of roots) {
     const found = orphansOf(rows, root)
@@ -369,7 +387,7 @@ export async function collectAllOrphansWindows(roots: readonly EndedRoot[], os: 
       const list = turnedAway.map((r) => `${r.pid} (created ${r.created})`).join(', ')
       console.error(`[agent-host] process ${root.pid} ran from ${root.spawnedAt} to ${root.exitedAt}; its children created outside that were left alone: ${list}`)
     }
-    ended.push(...(await endInOrder(found, root.pid, os)))
+    ended.push(...(await endInOrder(found, root.pid, os, readUntil)))
   }
   return ended
 }
@@ -380,6 +398,7 @@ export async function stopTreeWindows(root: StopRoot, endRoot: () => void | Prom
 
 export async function stopTreesWindows(roots: readonly (StopRoot & { endRoot: () => void | Promise<void> })[], os: LeftoverOs = REAL_LEFTOVER_OS): Promise<number[]> {
   if (roots.length === 0) return []
+  const readUntil = Date.now() + STOP_READS_MS
   let rows: WinProcRow[]
   try {
     rows = await within(os.listProcesses(STOP_LIST_MS), STOP_LIST_MS)
@@ -404,7 +423,7 @@ export async function stopTreesWindows(roots: readonly (StopRoot & { endRoot: ()
     return { root, tree: spawnedAt === undefined ? [] : orphansOf(rows, { pid: root.pid, spawnedAt, exitedAt: now }) }
   })
   await Promise.all(trees.map(async ({ root }) => root.endRoot()))
-  return (await Promise.all(trees.map(({ root, tree }) => endInOrder(tree, root.pid, os)))).flat()
+  return (await Promise.all(trees.map(({ root, tree }) => endInOrder(tree, root.pid, os, readUntil)))).flat()
 }
 
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -423,13 +442,13 @@ function unread(e: unknown): string {
   return timedOut(e) ? 'timed out' : e instanceof Error ? e.message : 'unknown error'
 }
 
-async function endInOrder(found: readonly WinProcRow[], by: number, os: LeftoverOs): Promise<number[]> {
+async function endInOrder(found: readonly WinProcRow[], by: number, os: LeftoverOs, readUntil: number): Promise<number[]> {
   const ended: number[] = []
   const parents = new Set(found.map((r) => r.ppid))
   for (const r of found) {
     if (r.pid === process.pid) continue
     try {
-      await os.taskkill(r.pid, parents.has(r.pid), r.created)
+      await os.taskkill(r.pid, parents.has(r.pid), r.created, readUntil)
       ended.push(r.pid)
     } catch (e) {
       if (e instanceof ProcessGone) continue
