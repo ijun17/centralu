@@ -178,18 +178,12 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     intact()
   })
 
-  it.each([
-    ['of the model', async () => (await host.sessionSettings.updateSettings(id, { model: 'new' })).applied],
-    ['of the launch settings', () => {
-      store.settings.setAppSetting(host.launches.launchSettingsKey(id), 'as it was before')
-      return host.launches.refreshLaunchSettings()
-    }],
-  ])('a change %s made at rest waits for a compaction that is asked for, and is applied when it comes to nothing', async (_what, change) => {
+  it('a model change made at rest waits for a compaction that is asked for, and is applied when it comes to nothing', async () => {
     await compactionWaitsForASize()
     ends()
     await eventually(() => session().state === 'waiting_input')
     const before = cli.runs.length
-    expect(await change()).not.toBe('restarted')
+    expect((await host.sessionSettings.updateSettings(id, { model: 'new' })).applied).not.toBe('restarted')
     expect(cli.runs).toHaveLength(before)
     host.events.onEvent({ type: 'context_update', sessionId: id, used: 50_000, window: 200_000, exactness: 'exact' })
     await eventually(() => cli.runs.length === before + 1)

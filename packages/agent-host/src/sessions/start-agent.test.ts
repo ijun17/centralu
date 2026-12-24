@@ -640,7 +640,6 @@ describe('starting another agent in the same project', () => {
       expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset, tool: orch.tool })
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
       expect(w.mgr.tools.roleOf(c.id)).toBe('session')
-      expect(w.store.settings.appSetting(w.mgr.launches.toolPrefixKey(c.id))).toBe(w.mgr.launches.toolPrefixHash(c.id))
       expect(w.mgr.tools.roleOf(c.id)).not.toBe('assistant')
       expect(handleOf(c.id)!.opts.projectTrusted).toBeFalsy()
       const asked = { projectTrusted: !!handleOf(c.id)!.opts.projectTrusted }

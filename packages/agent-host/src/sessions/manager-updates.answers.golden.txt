@@ -1,18 +1,12 @@
-## tool definitions after a host switch (#581) > restarts a live idle session when its served prefix hash changed
+## the launch settings a session runs with, when its project is given trust (#589, #663) > restart an idle session when they changed, and are kept as they are now
 
-## tool definitions after a host switch (#581) > keeps a process whose served prefix is unchanged
+## the launch settings a session runs with, when its project is given trust (#589, #663) > restart a session whose own were never recorded once, and report their own cause (idle)
 
-## tool definitions after a host switch (#581) > lets a working turn and its approval finish before refreshing the definitions
+## the launch settings a session runs with, when its project is given trust (#589, #663) > restart a session whose own were never recorded once, and report their own cause (working)
 
-## adapter launch settings after a host switch (#589) > restarts a kept idle process when its adapter launch fingerprint changed
+## the launch settings a session runs with, when its project is given trust (#589, #663) > leave the session running when they are the same
 
-## adapter launch settings after a host switch (#589) > restarts a kept idle process with unrecorded launch settings once and reports its own cause
-
-## adapter launch settings after a host switch (#589) > restarts a kept working process with unrecorded launch settings once and reports its own cause
-
-## adapter launch settings after a host switch (#589) > keeps a retained process when its adapter launch fingerprint is unchanged
-
-## adapter launch settings after a host switch (#589) > waits for a working retained process before applying changed adapter launch settings
+## the launch settings a session runs with, when its project is given trust (#589, #663) > wait for a working turn and its approval before they restart it, and the conversation goes on
 
 ## update_centralu: check and install (#581) > reach the update service for the Assistant without a card or changing update preferences; an ordinary session is not shown the command
 > centralu {"action":"update_centralu","args":{"action":"check"}}

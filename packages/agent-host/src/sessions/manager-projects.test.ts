@@ -292,14 +292,14 @@ describe('project trust changes restart live sessions (#663)', () => {
     expect(trustNotices()).toHaveLength(1)
   })
 
-  it('stops a live process of an untrusted project whose launch settings did not change (one kept from an earlier build)', async () => {
+  it('stops a live process of an untrusted project whose launch settings did not change', async () => {
     const project = await addProject()
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     store.projects.setProjectTrusted(project.id, false)
     mgr.launches.rememberLaunchSettings(mgr.table.listSessions().find((s) => s.id === session.id)!, project.path)
 
-    await mgr.launches.refreshLaunchSettings()
+    await mgr.launches.refreshLaunchSettings(project.id)
 
     expect(old.disposed).toBe(true)
     expect(adapter.handleOf(session.id)).toBe(old)

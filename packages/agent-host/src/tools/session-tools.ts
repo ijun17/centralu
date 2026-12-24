@@ -8,7 +8,6 @@ import type { GuideSeats } from './app-guide.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
 import { changeRefusalIn, roleOf } from './roles.js'
-import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
@@ -59,11 +58,6 @@ export class SessionTools implements AgentTools {
 
   roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string }): string | undefined {
     return sessionRole(m, parts)
-  }
-
-  prefixHash(sessionId: string): string | null {
-    const role = this.roleOf(sessionId)
-    return role ? residentCost(role).prefixHash : null
   }
 
   standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {

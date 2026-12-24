@@ -83,34 +83,24 @@ async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
   const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   if (withShell) a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
-  return { id: s.id, old: a.claude.last }
+  const trustGiven = () => {
+    a.claude.fingerprint = 'v2'
+    return a.mgr.projects.registry.setProjectTrusted(p.id, true)
+  }
+  return { id: s.id, old: a.claude.last, trustGiven }
 }
 
 describe('a restart held back by background work (#648)', () => {
-  it('a deleted session takes its record with it', async () => {
-    const a = host()
-    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
-    a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
-    expect(store.settings.appSetting(`background_tasks:${s.id}`)).not.toBeNull()
-    await a.mgr.archive.trash.trashSession(s.id)
-    expect(store.settings.appSetting(`background_tasks:${s.id}`)).toBeNull()
-  })
-
-  it.each([
-    ['tool definitions', 'instructions', (id: string) => store.settings.setAppSetting(`tool_prefix:${id}`, 'old-prefix')],
-    ['launch settings', 'launch_settings', (_id: string, b: ReturnType<typeof host>) => void (b.claude.fingerprint = 'v2')],
-  ] as const)('a %s refresh is a safety change: an idle session restarts at once, shell or not, and says what stopped', async (_what, cause, change) => {
+  it('trust given to a project is a safety change: an idle session restarts at once, shell or not, and says what stopped', async () => {
     const b = host()
-    const { id, old } = await sessionWithShell(b)
-    change(id, b)
+    const { id, old, trustGiven } = await sessionWithShell(b)
     const restart = vi.spyOn(b.mgr.processes, 'restartSession')
 
-    await b.mgr.launches.refreshToolDefinitions()
+    await trustGiven()
     expect(old.disposed).toBe(true)
-    expect(restart).toHaveBeenCalledWith(id, cause)
+    expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     expect(b.session(id).live).toBe(true)
-    expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
+    expect(notices(id)).toEqual([expect.stringContaining('npm run dev'), expect.stringContaining('new trust')])
   })
 
   it("leaves out a task's own stopped line when the restart's line named it, and keeps one it did not name (#2360)", async () => {
@@ -118,9 +108,8 @@ describe('a restart held back by background work (#648)', () => {
     const { id, old } = await sessionWithShell(b)
     const watcher: BackgroundTask = { ...shell, id: 'watch', description: 'vitest --watch', parentCallId: 'toolu_2' }
     old.lastWords = new BackgroundEvents(id).event([], [shell, watcher].map((t) => ({ ...t, status: 'stopped' as const, summary: 'Ended with the session process' })))
-    store.settings.setAppSetting(`tool_prefix:${id}`, 'old-prefix')
 
-    await b.mgr.launches.refreshToolDefinitions()
+    await b.mgr.processes.restartSession(id, 'instructions')
     expect(old.disposed).toBe(true)
     expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
     const endings = events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.label === 'background task' ? [e.text] : []))
@@ -130,28 +119,24 @@ describe('a restart held back by background work (#648)', () => {
 
   it.each([
     ['a permission change', { permissionPreset: 'auto' as const }],
-    ['a definitions change', 'definitions' as const],
-    ['a launch-settings change', 'launch' as const],
+    ['trust given to its project', 'trust' as const],
   ])('%s made mid-turn applies at the end of the turn, while a shell runs', async (_what, settings) => {
     const b = host()
-    const { id, old } = await sessionWithShell(b)
+    const { id, old, trustGiven } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
     const restart = vi.spyOn(b.mgr.processes, 'restartSession')
     if (typeof settings === 'object') expect((await b.mgr.sessionSettings.updateSettings(id, settings)).applied).toBe('after_turn')
-    else {
-      if (settings === 'definitions') store.settings.setAppSetting(`tool_prefix:${id}`, 'old-prefix')
-      else b.claude.fingerprint = 'v2'
-      await b.mgr.launches.refreshToolDefinitions()
-    }
+    else await trustGiven()
     expect(old.disposed).toBe(false)
-    if (settings === 'launch') expect(restart).not.toHaveBeenCalled()
+    if (settings === 'trust') expect(restart).not.toHaveBeenCalled()
 
     old.emit({ type: 'turn_complete', sessionId: id })
     await vi.waitFor(() => expect(old.disposed).toBe(true))
     expect(b.claude.last).not.toBe(old)
     if (typeof settings === 'object') expect(b.claude.last.opts.permissionPreset).toBe('auto')
-    if (settings === 'launch') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
-    expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
+    if (settings === 'trust') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
+    const said = settings === 'trust' ? ['npm run dev', 'new trust'] : ['npm run dev']
+    await vi.waitFor(() => expect(notices(id)).toEqual(said.map((text) => expect.stringContaining(text))))
   })
 
   it('a change that is not about safety (a model) waits for the shell, at most an hour', async () => {
@@ -175,6 +160,26 @@ describe('a restart held back by background work (#648)', () => {
     log.mockRestore()
     expect(b.claude.last.opts.model).toBe('opus')
     expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
+  })
+
+  it('a deleted session leaves no wait behind: nothing is said when the hour is over', async () => {
+    const b = host()
+    const { id, old } = await sessionWithShell(b)
+    old.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    await b.mgr.sessionSettings.updateSettings(id, { model: 'opus' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      old.emit({ type: 'turn_complete', sessionId: id })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(old.disposed).toBe(false)
+      await b.mgr.archive.trash.trashSession(id)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining('a restart waited'))
+    } finally {
+      vi.useRealTimers()
+      log.mockRestore()
+    }
   })
 
   it('the hour counts from when the wait began: a bound that runs out mid-turn applies at that turn\'s end', async () => {

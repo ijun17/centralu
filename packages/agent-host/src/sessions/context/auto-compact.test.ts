@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AUTO_COMPACT, autoCompactOf, nudgeShares, readAutoCompact } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import { FakeHandle, managerWorld } from '../manager.test-helpers.js'
@@ -46,7 +46,7 @@ describe('the setting as stored', () => {
 describe('ModelWindows', () => {
   const settings = () => {
     const values = new Map<string, string>()
-    return { appSetting: (k: string) => values.get(k) ?? null, setAppSetting: (k: string, v: string) => void values.set(k, v), deleteAppSetting: (k: string) => void values.delete(k) }
+    return { appSetting: (k: string) => values.get(k) ?? null, setAppSetting: (k: string, v: string) => void values.set(k, v) }
   }
   const m = (id: string, model: string | null, tool: 'claude' | 'codex' = 'codex', projectId: string | null = 'p1') => ({ id, tool, model, projectId })
 
@@ -100,53 +100,12 @@ describe('ModelWindows', () => {
     expect(w.of(m('a', 'gpt-5.6'))).toBe(272_000)
   })
 
-  it('an adopted process keeps the ceiling it was started with, not the one the setting gives now (host swap)', () => {
-    const store = settings()
-    const before = new ModelWindows(store)
-    before.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    before.started('a', 153_000)
-    const after = new ModelWindows(store)
-    after.started('a', 155_400, true)
-    after.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
-    expect(after.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-  })
-
-  it('an adopted process whose ceiling was not kept (a host from before) can only say "at least": it drops a record, never lowers it', () => {
-    const store = settings()
-    const w = new ModelWindows(store)
-    w.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    w.started('a', 155_400, true)
-    w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-    w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-5-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBeNull()
-  })
-
-  it('an adopted process started without the setting reports the real window, and the next start forgets the old ceiling', () => {
-    const store = settings()
-    const w = new ModelWindows(store)
-    w.started('a', null)
-    const after = new ModelWindows(store)
-    after.started('a', 153_000, true)
-    after.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    expect(after.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-    after.started('a', 153_000)
-    after.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
-    expect(after.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-  })
-
-  it('forgets the ceiling of a session with no process any more, in memory and in the store', () => {
-    const store = settings()
-    const w = new ModelWindows(store)
+  it('forgets the ceiling of a session with no process any more: its next reading is the real window', () => {
+    const w = new ModelWindows(settings())
     w.started('a', 153_000)
-    expect(w.ceilingOf('a')).toBe(153_000)
-    expect(store.appSetting('auto_compact_ceiling:a')).toBe('153000')
+    expect(w.shareWindow(m('a', 'haiku', 'claude'), 153_000)).toEqual({ window: 153_000, capped: true })
     w.forget('a')
-    expect(w.ceilingOf('a')).toBeNull()
-    expect(store.appSetting('auto_compact_ceiling:a')).toBeNull()
-    const after = new ModelWindows(store)
-    after.started('a', 155_400, true)
-    expect(after.ceilingOf('a')).toBeNull()
+    expect(w.shareWindow(m('a', 'haiku', 'claude'), 153_000)).toEqual({ window: 153_000, capped: false })
   })
 
   describe('the window a share is read against (#1553)', () => {
@@ -182,7 +141,7 @@ describe('ModelWindows', () => {
 
     it("is only the tool's reading, said to be capped, when the reading is at the ceiling and the model's window is not known", () => {
       const w = new ModelWindows(settings())
-      w.started('a', 155_400, true)
+      w.started('a', 153_000)
       w.note(claude('a'), 153_000, 'claude-haiku-5-5')
       expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
       const b = new ModelWindows(settings())
@@ -204,7 +163,7 @@ describe('ModelWindows', () => {
       expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
       expect(w.of(claude('a'))).toBeNull()
       const after = new ModelWindows(store)
-      after.started('a', 153_000, true)
+      after.started('a', 153_000)
       expect(after.of(claude('a'))).toBeNull()
       after.started('a', null)
       after.note(claude('a'), 1_000_000, 'claude-haiku-5-5')
@@ -289,31 +248,30 @@ describe('what a session is launched with', () => {
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toMatchObject({ controlled: false, tokens: null })
   })
 
-  it('the ceiling row goes with the process: slept, deleted, or never started', async () => {
+  it('the ceiling goes with the process: slept, deleted, or never started', async () => {
     Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
-    const rowOf = (id: string) => world.store.settings.appSetting(`auto_compact_ceiling:${id}`)
+    const windows = world.mgr.context.modelWindows
+    const read = (id: string) => windows.shareWindow({ id, tool: 'codex', model: 'gpt-5.6', projectId: null }, 153_000).window
     const s = await create()
     handle(s.id).emitContext(10_000, 200_000)
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
-    expect(rowOf(s.id)).toBe('153000')
+    expect(read(s.id)).toBe(200_000)
 
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-    expect(rowOf(s.id)).toBeNull()
+    expect(read(s.id)).toBe(153_000)
 
     await world.mgr.processes.resumeSession(s.id)
-    expect(rowOf(s.id)).toBe('153000')
+    expect(read(s.id)).toBe(200_000)
     await world.rpc('agents.deleteSession', { sessionId: s.id })
-    expect(rowOf(s.id)).toBeNull()
+    expect(read(s.id)).toBe(153_000)
 
-    const sets: string[] = []
-    const set = world.store.settings.setAppSetting.bind(world.store.settings)
-    world.store.settings.setAppSetting = (k, v) => (k.startsWith('auto_compact_ceiling:') && sets.push(k), set(k, v))
+    const started = vi.spyOn(windows, 'started')
     world.codexAdapter.failCreate = 'no tool'
     const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
     await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex', model: 'gpt-5.6' })).rejects.toThrow('no tool')
-    expect(sets).toHaveLength(1)
-    expect(world.store.settings.appSetting(sets[0]!)).toBeNull()
+    expect(started).toHaveBeenCalledExactlyOnceWith(expect.any(String), 153_000)
+    expect(read(started.mock.calls[0]![0])).toBe(153_000)
   })
 
   describe('the context a session shows is against the full window of its model (#1553)', () => {

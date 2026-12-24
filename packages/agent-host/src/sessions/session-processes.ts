@@ -24,7 +24,7 @@ export type SessionProcessesOwn = {
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
   readonly record: Pick<SessionRecord, 'closeStream'>
-  readonly restartPolicy: Pick<RestartPolicy, 'backgroundKnown' | 'clearBackgroundHold' | 'deferredRestarts' | 'definitionsRestartAfterTurn' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
+  readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
   readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolRegistry: Pick<ToolRegistry, 'refusal' | 'usable'>
@@ -152,7 +152,7 @@ export class SessionProcesses {
     const m = this.host.sessionOf(sessionId)
     return sessionIdle(m, {
       running: this.host.handles.has(sessionId),
-      reportsBackground: !!this.host.adapters.get(m.tool)?.capabilities.backgroundTasks && this.own().restartPolicy.backgroundKnown(sessionId),
+      reportsBackground: !!this.host.adapters.get(m.tool)?.capabilities.backgroundTasks,
     })
   }
 
@@ -195,7 +195,6 @@ export class SessionProcesses {
     this.own().restartPolicy.restartReasons.set(sessionId, cause ?? 'new_process')
     if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
     this.own().restartPolicy.restartAfterTurn.delete(sessionId)
-    this.own().restartPolicy.definitionsRestartAfterTurn.delete(sessionId)
     this.own().restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
     this.own().restartPolicy.clearBackgroundHold(sessionId)
   }

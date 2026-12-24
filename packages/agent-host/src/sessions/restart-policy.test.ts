@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, PermissionPreset, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
-import { Store } from '../dev-services/store.js'
 import { RestartPolicy, type RestartOwn } from './restart-policy.js'
 
-let store: Store
 let meta: Map<string, SessionInfo>
 let running: RestartOwn['processes']['running']
 let restarts: { id: string; cause?: RebuildCause }[]
@@ -16,14 +14,12 @@ const shell: BackgroundTask = { id: 't1', kind: 'shell', description: 'dev serve
 
 beforeEach(() => {
   vi.useFakeTimers()
-  store = new Store()
   meta = new Map([['s', { id: 's', state: 'idle', backgroundTasks: [], ...settings } as unknown as SessionInfo]])
   running = new Map([['s', { ...settings }]])
   restarts = []
   queued = false
   const own: RestartOwn = {
     events: { onEvent: () => {} },
-    launches: { backgroundTasksKey: (id) => `background_tasks:${id}`, rememberBackgroundTasks: () => {} },
     processes: {
       running,
       inputQueued: () => queued,
@@ -34,11 +30,10 @@ beforeEach(() => {
     },
     tenure: { lettingGo: () => false },
   }
-  policy = new RestartPolicy({ store, meta, handles: new Map([['s', {} as SessionHandle]]) }, () => own)
+  policy = new RestartPolicy({ meta, handles: new Map([['s', {} as SessionHandle]]) }, () => own)
 })
 afterEach(() => {
   policy.clearBackgroundHold('s')
-  store.close()
   vi.useRealTimers()
 })
 
@@ -122,28 +117,5 @@ describe('background work (#648)', () => {
     policy.applyDeferredRestart('s')
     await settle()
     expect(restarts).toEqual([{ id: 's' }])
-  })
-
-  it('an adopted session with unknown work is taken as holding none after two hours', () => {
-    policy.backgroundUnknown.set('s', Date.now())
-    expect(policy.backgroundKnown('s')).toBe(false)
-    vi.advanceTimersByTime(2 * 60 * 60 * 1000)
-    expect(policy.backgroundKnown('s')).toBe(true)
-    expect(policy.backgroundUnknown.has('s')).toBe(false)
-  })
-
-  it('forgetting a session drops its unknown mark, its hold and its stored list', async () => {
-    store.settings.setAppSetting('background_tasks:s', '[]')
-    meta.get('s')!.model = 'm2'
-    meta.get('s')!.backgroundTasks = [shell]
-    policy.restartAfterTurn.add('s')
-    policy.applyDeferredRestart('s')
-    policy.backgroundUnknown.set('s', Date.now())
-    policy.forgetBackground('s')
-    expect(holds().has('s')).toBe(false)
-    expect(policy.backgroundUnknown.has('s')).toBe(false)
-    expect(store.settings.appSetting('background_tasks:s')).toBeNull()
-    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
-    expect(restarts).toEqual([])
   })
 })

@@ -2,8 +2,6 @@ import type { AutoCompact, SessionInfo } from '@cc/protocol'
 import type { SettingAccess } from '../../dev-services/store/settings.js'
 import { tryParseJson } from '../../kernel/json-value.js'
 
-export type WindowSettings = SettingAccess & { deleteAppSetting(key: string): void }
-
 export function autoCompactTokens(setting: AutoCompact, window: number | null): number | null {
   if (!setting.controlled || window === null || !Number.isFinite(window) || window <= 0) return null
   return Math.max(1, Math.round(window * setting.share))
@@ -17,37 +15,21 @@ type Known = { window: number; model: string | null }
 
 export class ModelWindows {
   private readonly known = new Map<string, Known | null>()
-  private readonly ceilings = new Map<string, number | 'unknown'>()
+  private readonly ceilings = new Map<string, number>()
 
-  constructor(private readonly settings: WindowSettings) {}
+  constructor(private readonly settings: SettingAccess) {}
 
   private key(m: Pick<SessionInfo, 'tool' | 'model' | 'projectId'>): string {
     return `model_window:${m.tool}:${m.model ?? `default@${m.projectId ?? ''}`}`
   }
 
-  started(sessionId: string, ceiling: number | null, adopted = false): void {
-    const key = `auto_compact_ceiling:${sessionId}`
-    if (adopted) {
-      const raw = this.settings.appSetting(key)
-      const kept = raw === null || raw === '' ? Number.NaN : Number(raw)
-      if (Number.isNaN(kept)) this.ceilings.set(sessionId, 'unknown')
-      else if (kept > 0) this.ceilings.set(sessionId, kept)
-      else this.ceilings.delete(sessionId)
-      return
-    }
-    this.settings.setAppSetting(key, String(ceiling ?? 0))
+  started(sessionId: string, ceiling: number | null): void {
     if (ceiling === null) this.ceilings.delete(sessionId)
     else this.ceilings.set(sessionId, ceiling)
   }
 
-  ceilingOf(sessionId: string): number | null {
-    const c = this.ceilings.get(sessionId)
-    return typeof c === 'number' ? c : null
-  }
-
   forget(sessionId: string): void {
     this.ceilings.delete(sessionId)
-    this.settings.deleteAppSetting(`auto_compact_ceiling:${sessionId}`)
   }
 
   note(m: Pick<SessionInfo, 'id' | 'tool' | 'model' | 'projectId'>, window: number, resolved?: string): void {
@@ -55,7 +37,7 @@ export class ModelWindows {
     const key = this.key(m)
     const known = this.read(key)
     const ceiling = this.ceilings.get(m.id)
-    if (ceiling === 'unknown' || (ceiling !== undefined && window >= ceiling)) {
+    if (ceiling !== undefined && window >= ceiling) {
       if (known && resolved !== undefined && known.model === resolved) return
       this.write(key, null)
       return
@@ -66,9 +48,8 @@ export class ModelWindows {
 
   shareWindow(m: Pick<SessionInfo, 'id' | 'tool' | 'model' | 'projectId'>, reported: number): { window: number; capped: boolean } {
     const ceiling = this.ceilings.get(m.id)
-    const atCeiling = ceiling === 'unknown' || (ceiling !== undefined && reported >= ceiling)
-    const known = atCeiling ? this.of(m) : null
-    if (!atCeiling) return { window: reported, capped: false }
+    if (ceiling === undefined || reported < ceiling) return { window: reported, capped: false }
+    const known = this.of(m)
     return known === null ? { window: reported, capped: true } : { window: Math.max(known, reported), capped: false }
   }
 
