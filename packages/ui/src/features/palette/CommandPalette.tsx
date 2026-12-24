@@ -264,7 +264,7 @@ export function CommandPalette() {
       data-leaving={leaving || undefined}
       inert={leaving}
     >
-      <div style={{ top: anchor.bottom }} className={`absolute inset-x-0 bottom-0 bg-scrim backdrop-blur-[2px] ${leaving ? 'cc-fade-out' : 'cc-fade'}`} />
+      <div className={`absolute inset-0 bg-scrim backdrop-blur-[2px] ${leaving ? 'cc-fade-out' : 'cc-fade'}`} />
       <div
         ref={panelRef}
         {...dialog}
