@@ -29,4 +29,25 @@ describe('the reuse index', () => {
       '| `twice` | `(n: number)` | a.ts |',
     ])
   })
+
+  it("names what agent-host's OS layer offers, one row for a file and one for a part of the port, without its tests (#2972)", () => {
+    const files: Record<string, string> = {
+      'packages/agent-host/src/os.ts': "export { pidAlive } from './os/kill-tree.js'\nexport function hasPs(): boolean {\n  return true\n}\n",
+      'packages/agent-host/src/os/kill-tree.ts': 'export function pidAlive(pid: number): boolean {\n  return pid > 0\n}\nexport const killTree = () => {}\nfunction own() {}\n',
+      'packages/agent-host/src/os/port.ts': 'export interface OsProcesses {\n  run(a: string): void\n  run(a: number): void\n  alive(pid: number): boolean\n  readonly pid: number\n}\nexport interface Os {\n  readonly processes: OsProcesses\n  readonly traits: OsTraits\n}\n',
+      'packages/agent-host/src/os/rules.ts': 'export type OsTraits = {\n  readonly hasPs: boolean\n}\n',
+      'packages/agent-host/src/env-path.ts': 'export function whichTool() {}\n',
+      'packages/agent-host/src/os/stop-bounds.ts': 'export const STOP_MS = 5\n',
+      'packages/agent-host/src/os/kill-tree.test-helpers.ts': 'export function useWarmTable() {}\n',
+      'packages/agent-host/src/sessions/wire.ts': 'export function wire() {}\n',
+    }
+    const text: string = reuseIndex(ts, Object.keys(files), (p: string) => files[p] ?? null)
+    expect(text.slice(text.indexOf("## agent-host's OS layer")).split('\n').filter((l) => l.includes('| `'))).toEqual([
+      '| env-path.ts | `whichTool` |',
+      '| os.ts | `hasPs`, `pidAlive` |',
+      '| os/kill-tree.ts | `killTree`, `pidAlive` |',
+      '| `Os.processes` | `alive`, `pid`, `run` |',
+      '| `Os.traits` | `hasPs` |',
+    ])
+  })
 })

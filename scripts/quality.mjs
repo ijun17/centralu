@@ -6,7 +6,6 @@ import { isMain } from './is-main.mjs'
 import { depcruise, git } from './pre-pr-worktrees.mjs'
 import { codeUnits, comparable, helperName, jaccard, sameNameHelpers, similarClusters, similarLiterals } from './quality-code.mjs'
 import { FTA, JSCPD, ftaScores, jscpdReport } from './quality-tools.mjs'
-import { reuseIndex } from './quality-reuse.mjs'
 
 export const FTA_LIMIT = 60
 export const FTA_RISE = 2
@@ -388,7 +387,8 @@ const MODES = {
     const { measured, rows } = measureCheckout(dir)
     return tightenBaseline(dir, measured, rows)
   },
-  '--reuse-index': (dir) => {
+  '--reuse-index': async (dir) => {
+    const { reuseIndex } = await import('./quality-reuse.mjs')
     writeFileSync(join(dir, REUSE_INDEX), reuseIndex(typescriptOf(dir), checkoutFiles(dir), readText(dir)))
     console.log(`Wrote ${REUSE_INDEX}`)
     return 0
@@ -409,4 +409,4 @@ function main(argv) {
   return MODES[mode](git(process.cwd(), ['rev-parse', '--show-toplevel']).trim())
 }
 
-if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2))
+if (isMain(import.meta.url)) process.exitCode = await main(process.argv.slice(2))
