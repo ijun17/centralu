@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { textRows } from './fixtures/text-rows.js'
 
 const WORD_COUNTS = Array.from({ length: 71 }, (_, i) => 20 + i)
 
@@ -13,15 +14,7 @@ test('ArrowUp moves the caret on every wrapped line before it recalls history, a
     await expect(input).toHaveValue('')
   }
 
-  const state = () =>
-    input.evaluate((el: HTMLTextAreaElement) => {
-      const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(el)
-      return {
-        value: el.value,
-        caret: el.selectionStart,
-        rows: Math.round((el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)),
-      }
-    })
+  const state = () => input.evaluate((el: HTMLTextAreaElement) => ({ value: el.value, caret: el.selectionStart }))
 
   const wrong: string[] = []
   const rowsSeen = new Set<number>()
@@ -29,7 +22,7 @@ test('ArrowUp moves the caret on every wrapped line before it recalls history, a
     await send()
     const long = Array.from({ length: count }, (_, i) => `word${i}`).join(' ')
     await input.fill(long)
-    const { rows } = await state()
+    const rows = await textRows(input)
     rowsSeen.add(rows)
     let moved = 0
     for (let i = 1; i < rows; i++) {
