@@ -28,7 +28,7 @@ rust-version = "1.85"
 
 [lib]
 name = "centralu_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "centralu"
