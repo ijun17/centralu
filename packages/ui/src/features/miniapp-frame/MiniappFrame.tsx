@@ -7,7 +7,9 @@ import { usePlatform } from '../../app/PlatformProvider.js'
 import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'
+import { framesFollowZoom } from './frameZoom.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
+import { settlingHeight } from './settlingHeight.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
@@ -106,6 +108,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
   const [phase, setPhase] = useState<Phase>('loading')
   const [error, setError] = useState<string | null>(null)
   const [height, setHeight] = useState(INITIAL_HEIGHT)
+  const [followsZoom] = useState(framesFollowZoom)
   const [linkAsk, setLinkAsk] = useState<LinkAsk | null>(null)
   const [theme, setTheme] = useState<McpUiTheme>(activeTheme)
   const [themeRevision, setThemeRevision] = useState(0)
@@ -205,9 +208,10 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         }
         return {}
       }
+      const settle = settlingHeight()
       bridge.onsizechange = ({ height: h }) => {
         if (fillRef.current) return
-        if (typeof h === 'number' && Number.isFinite(h)) setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))))
+        if (typeof h === 'number' && Number.isFinite(h)) setHeight(settle(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))), iframe.clientWidth))
       }
       bridge.onmessage = async (params) => {
         const deliver = onMessageRef.current
@@ -395,7 +399,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         data-testid="app-frame-iframe"
         className={`block rounded-md border border-line ${fill ? 'min-h-0 w-full flex-1' : 'box-content w-[calc(100%-2px)]'}`}
         style={{
-          ...(fill ? {} : { height }),
+          ...(fill ? {} : { height: followsZoom ? height : `calc(${height}px / var(--text-zoom))` }),
           display: phase === 'ready' || phase === 'loading' || phase === 'reconnecting' ? 'block' : 'none',
           colorScheme: theme,
         }}
