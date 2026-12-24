@@ -5,6 +5,7 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SettingsCard, SettingsEmpty } from './SettingsLayout.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export const stepsCount = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
 
@@ -58,8 +59,10 @@ export function SubagentStepsHeldList({
               return (
                 <li key={s.sessionId} className="px-4 py-2.5" data-testid={`subagent-steps-held-${s.sessionId}`}>
                   <div className="flex items-center gap-2">
-                    <span className="min-w-0 truncate text-sm text-ink">{s.name}</span>
-                    <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{s.project ? s.project.name : 'No project'}</span>
+                    <NameAndNote>
+                      <span className="text-sm text-ink">{s.name}</span>
+                      <span className="text-2xs text-ink-muted">{s.project ? s.project.name : 'No project'}</span>
+                    </NameAndNote>
                     <Button
                       size="sm"
                       className="ml-auto shrink-0"
@@ -114,8 +117,10 @@ export function TrashedSubagentStepsRow({
   return (
     <li className="px-4 py-3" data-testid={`trash-steps-row-${s.sessionId}`}>
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 truncate text-sm text-ink">Subagent steps of {s.name}</span>
-        <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{s.project ? s.project.name : 'No project'}</span>
+        <NameAndNote>
+          <span className="text-sm text-ink">Subagent steps of {s.name}</span>
+          <span className="text-2xs text-ink-muted">{s.project ? s.project.name : 'No project'}</span>
+        </NameAndNote>
         <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">{formatDay(s.deletedAt)}</span>
       </div>
       <div className="mt-0.5 text-2xs text-ink-faint" data-testid={`trash-steps-holds-${s.sessionId}`}>

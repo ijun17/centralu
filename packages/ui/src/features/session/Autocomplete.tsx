@@ -6,6 +6,7 @@ import { useStore } from '../../store/store.js'
 import { filesView, skillsView, type FileAnswer, type Skills } from './autocompleteState.js'
 import { GUI_COMMANDS } from './guiCommands.js'
 import { OptionRow } from '../../components/OptionRow.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export type Suggestion = { value: string; label: string; hint: string }
 
@@ -248,10 +249,10 @@ export function AutocompleteMenu({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onPick(item)}
               >
-                <span className="shrink-0 truncate text-sm">{item.label}</span>
-                {item.hint && (
-                  <span className="readout ml-auto truncate text-2xs text-ink-faint">{item.hint}</span>
-                )}
+                <NameAndNote note="end">
+                  <span className="text-sm">{item.label}</span>
+                  {item.hint && <span className="readout text-2xs text-ink-faint">{item.hint}</span>}
+                </NameAndNote>
               </OptionRow>
             </li>
           ))}

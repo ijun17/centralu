@@ -26,12 +26,12 @@ export function ShortcutTable() {
     <ul className="divide-y divide-line" data-testid="shortcut-list">
       {SHORTCUTS.map(([keys, label]) => (
         <li key={label} className="flex items-center gap-4 px-4 py-2">
-          <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{label}</span>
+          <span className="min-w-0 flex-1 text-sm text-ink-muted">{label}</span>
           <Kbd>{sc(...keys)}</Kbd>
         </li>
       ))}
       <li className="flex items-center gap-4 px-4 py-2">
-        <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">Back · forward between screens</span>
+        <span className="min-w-0 flex-1 text-sm text-ink-muted">Back · forward between screens</span>
         <span className="flex shrink-0 items-center gap-1 text-2xs text-ink-faint">
           <Kbd>{nav(-1)}</Kbd>
           <span aria-hidden>/</span>

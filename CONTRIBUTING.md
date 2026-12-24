@@ -319,8 +319,8 @@ says why, or a line of `tooling/guard-exceptions.js`. The guard pass (below) cou
 (`as T`, safe ones too) in each package's shipped code, and `pnpm lint` fails over `ASSERTIONS` in `tooling/lint-allowlist.ts`: what the package holds, with no room, so one
 more fails. A change that removes some runs `pnpm lint:tighten`, which lowers the numbers; one that needs another removes one
 or checks the value instead. `tooling/type-aware-lint.test.ts` refuses a number above main's. `eslint` run by itself, and an editor, do not read the lists and show the old findings too. The
-lint runs on two threads and without `--cache`: each thread builds the whole program (six took 13.6 GB),
-and ESLint's cache keys a file on its own content while a type-aware finding can come from a type
+lint runs on two threads (`pnpm lint` on one under 12 GB of memory, which two programs crowd) and without `--cache`: each
+thread builds the whole program (six took 13.6 GB), and ESLint's cache keys a file on its own content while a type-aware finding can come from a type
 another file changed.
 
 **A guard over the source is a lint rule in a pass of its own** (#1602, #1606). What used to be a unit test

@@ -35,7 +35,7 @@ export function isCentraluNote(text: string): boolean {
 }
 
 export class InputReceipts {
-  private pending = new Map<string, { receipt: InputReceipt; resolve(): void; reject(e: Error): void; turn?: string; observer?: InputObserver; accepted?: true }>()
+  private pending = new Map<string, { receipt: InputReceipt; resolve(): void; reject(e: Error): void; turn?: string; observer?: InputObserver; accepted?: true; read?: true }>()
 
   create(observer?: InputObserver, named?: ReturnType<typeof randomUUID>): InputReceipt {
     const id = named ?? centraluInputId()
@@ -61,6 +61,13 @@ export class InputReceipts {
     if (!p || p.accepted) return
     p.accepted = true
     p.observer?.accepted?.()
+  }
+
+  read(id: string): void {
+    const p = this.pending.get(id)
+    if (!p || p.read) return
+    p.read = true
+    p.observer?.read?.()
   }
 
   bind(receipt: InputReceipt, turn: string): void {
@@ -89,7 +96,8 @@ export class InputReceipts {
     }
   }
 
-  failAll(error: Error): string[] {
+  failAll(error: Error, processEnded = false): string[] {
+    if (!processEnded) for (const [id, p] of this.pending) if (p.read) this.accept(id)
     const turns = [...new Set([...this.pending.values()].flatMap((p) => p.turn ? [p.turn] : []))]
     const pending = [...this.pending.values()]
     this.pending.clear()

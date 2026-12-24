@@ -9,6 +9,7 @@ import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { SettingsCard } from './SettingsLayout.jsx'
 import { Button } from '../../components/Button.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 type RunGroup = { key: string; name: string; projectName: string | null; runs: TrashedRun[] }
 
@@ -55,8 +56,10 @@ export function ArchiveRuns({
       {groupRuns(runs).map((g) => (
         <SettingsCard key={g.key} testId={`trash-runs-app-${g.key}`}>
           <div className="flex items-baseline gap-2 px-4 py-2.5">
-            <span className="min-w-0 truncate text-sm text-ink">{g.name}</span>
-            <span className="min-w-0 shrink truncate text-2xs text-ink-muted">{g.projectName ?? 'Your mini apps'}</span>
+            <NameAndNote>
+              <span className="text-sm text-ink">{g.name}</span>
+              <span className="text-2xs text-ink-muted">{g.projectName ?? 'Your mini apps'}</span>
+            </NameAndNote>
             <span className="readout text-2xs text-ink-faint">
               {g.runs.length} {g.runs.length === 1 ? 'run' : 'runs'}
             </span>

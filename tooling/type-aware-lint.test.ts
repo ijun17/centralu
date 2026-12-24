@@ -6,6 +6,7 @@ import {
   ALLOWLIST_DIR,
   ASSERTIONS,
   lintHeapMb,
+  ONE_THREAD_HEAP_MB,
   addedSince,
   compareWithBase,
   eslintOptions,
@@ -105,8 +106,13 @@ describe('type-aware lint (#1339)', () => {
     expect(readFileSync(join(ROOT, '.github/scripts/bundle-base.mjs'), 'utf8')).toMatch(/--is-shallow-repository/)
   })
 
-  it('runs ESLint on at most two threads', () => {
-    expect(eslintOptions(ROOT).concurrency).toBeLessThanOrEqual(2)
+  it('runs ESLint on two threads, and on one where two programs crowd the memory and the heap was raised at the start', () => {
+    const GB = 1024 ** 3
+    expect(eslintOptions(ROOT, 16 * GB, ONE_THREAD_HEAP_MB).concurrency).toBe(2)
+    expect(eslintOptions(ROOT, 7 * GB, ONE_THREAD_HEAP_MB).concurrency).toBe('off')
+    expect(eslintOptions(ROOT, 7 * GB, ONE_THREAD_HEAP_MB - 1).concurrency).toBe(2)
+    const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    for (const name of ['lint', 'lint:tighten']) expect(scripts[name], name).toContain(`tsx --max-old-space-size=${ONE_THREAD_HEAP_MB} tooling/lint.ts`)
     expect(readFileSync(join(ROOT, 'tooling/lint.ts'), 'utf8')).toMatch(/new ESLint\(eslintOptions\(ROOT\)\)/)
   })
 

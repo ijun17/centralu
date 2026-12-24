@@ -332,7 +332,7 @@ function TokenRow({
   const hex = /^#[0-9a-f]{6}$/i.test(draft.trim()) ? draft.trim() : null
   return (
     <>
-      <span className="truncate text-xs text-ink-muted" title={tokenKey}>
+      <span className="text-xs text-ink-muted" title={tokenKey}>
         {label}
       </span>
       {kind === 'color' ? (

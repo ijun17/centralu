@@ -137,6 +137,33 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'steered',
+    tools: CLI_TOOLS,
+    preset: 'auto',
+    async run(d) {
+      d.session().send('Run these shell commands one after the other, each in a call of its own: `sleep 8 && echo first`, then `echo last`. Then say done.')
+      await d.waitFor('the first command', (e) => e.type === 'tool_call')
+      void d.session().sendTracked!('Before you go on, write the word understood, then run the shell command `echo second`, then go on.').catch(() => {})
+      await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
+    name: 'steered-stopped',
+    tools: CLI_TOOLS,
+    preset: 'auto',
+    async run(d) {
+      d.session().send('Run these shell commands one after the other, each in a call of its own: `sleep 8 && echo first`, then `echo last`. Then say done.')
+      await d.waitFor('the first command', (e) => e.type === 'tool_call')
+      await new Promise<void>((read) => {
+        const observer = { read, accepted: read, complete() {}, fail() {} }
+        d.session().sendTracked!('The code word is pelican. Before you go on, write a poem of twenty lines, then go on.', observer).catch(() => {})
+      })
+      d.session().interrupt()
+      await d.waitFor('the stop', (e) => e.type === 'state_change' && e.state === 'waiting_input')
+      await turn(d, 'What is the code word? Answer with the word only, or with none if you were told none.')
+    },
+  },
+  {
     name: 'big-output',
     tools: CLI_TOOLS,
     async run(d) {
