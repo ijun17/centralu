@@ -119,6 +119,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/keeper-executable.test.ts',
     'tooling/keeper-shutdown-bound.test.ts',
     'tooling/keeper-test-processes.test.ts',
+    'tooling/kept-build.test.ts',
     'tooling/key-pairing-vector.test.ts',
     'tooling/launcher-autostart.test.ts',
     'tooling/launcher-cmd.test.ts',

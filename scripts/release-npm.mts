@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  appendFileSync,
   chmodSync,
   closeSync,
   cpSync,
@@ -26,12 +27,13 @@ import { checkStaged, shellToCarry, stageBundle, stageContent, type CarriedShell
 import { resolveSigningKey, trustedKeys, verifyContent, type SigningKey } from './content-manifest.mjs'
 import { floorDiffers, hostPackageDir, hostPackageProblems, remotePlatforms, stageHostPackage } from './host-package.mjs'
 import { missingIcoImages } from './icon-check.mjs'
+import { keepBuild, takeBuild, KEPT_BUILD, type BuildOrigin } from './kept-build.mjs'
 const CONPTY_FILES = CONPTY_FILES_JS as readonly string[]
 import { publishStep, stillMissing, viewPublished, VISIBLE_DELAY_MS, VISIBLE_TRIES } from './release-registry.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ICON_ICO = join(ROOT, 'apps/desktop/src-tauri/icons/icon.ico')
-const BUNDLE_ROOT = join(ROOT, 'apps/desktop/src-tauri/target/release/bundle')
+const BUNDLES = 'apps/desktop/src-tauri/target/release/bundle'
 const MAIN_PKG = join(ROOT, 'packaging/npm/centralu')
 
 const publish = process.argv.includes('--publish')
@@ -39,7 +41,10 @@ const skipBuild = process.argv.includes('--skip-build')
 const skipVerify = process.argv.includes('--skip-verify')
 const platformOnly = process.argv.includes('--platform-only')
 const shimOnly = process.argv.includes('--shim-only')
+const buildOnly = process.argv.includes('--build-only')
+const keptBuild = process.argv.find((a) => a.startsWith('--kept-build='))?.slice('--kept-build='.length)
 if (platformOnly && shimOnly) fail('--platform-only and --shim-only are opposites — pass one or neither.')
+if (buildOnly && (publish || shimOnly || skipBuild || keptBuild !== undefined)) fail('--build-only builds and keeps the app; it goes with none of --publish, --shim-only, --skip-build and --kept-build.')
 const otp = process.argv.find((a) => a.startsWith('--otp='))?.slice('--otp='.length)
 const alsoLatest = process.argv.includes('--also-latest')
 const contentSigningPem = process.env.CONTENT_SIGNING_KEY
@@ -140,6 +145,7 @@ type Target = {
   verify?: string[]
   stagesShell?: true
   artifact: string
+  output: string
   locate: () => string
   install: (src: string, dest: string) => void
   check: (dest: string) => void
@@ -150,7 +156,8 @@ const linuxAppImage = (id: string, machine: string): Target => {
     id,
     bundles: 'appimage',
     artifact: `${APP_NAME}.AppImage`,
-    locate: () => soleFile(join(BUNDLE_ROOT, 'appimage'), (n) => n.endsWith('.AppImage')),
+    output: `${BUNDLES}/appimage`,
+    locate: () => soleFile(join(ROOT, BUNDLES, 'appimage'), (n) => n.endsWith('.AppImage')),
     install: (src, dest) => {
       rmSync(dest, { force: true })
       cpSync(src, dest)
@@ -184,7 +191,8 @@ const TARGETS: Record<string, Target | undefined> = {
     bundles: 'app',
     stagesShell: true,
     artifact: `${APP_NAME}.app`,
-    locate: () => join(BUNDLE_ROOT, 'macos', `${APP_NAME}.app`),
+    output: `${BUNDLES}/macos/${APP_NAME}.app`,
+    locate: () => join(ROOT, `${BUNDLES}/macos/${APP_NAME}.app`),
     install: (src, dest) => {
       rmSync(dest, { recursive: true, force: true })
       sh('/usr/bin/ditto', [src, dest])
@@ -217,6 +225,7 @@ const TARGETS: Record<string, Target | undefined> = {
     noBundle: true,
     artifact: APP_NAME,
     verify: ['lint', 'depcruise', 'typecheck'],
+    output: 'apps/desktop/src-tauri/target/release/centralu.exe',
     locate: () => join(ROOT, 'apps/desktop/src-tauri/target/release/centralu.exe'),
     install: (exe, dest) => {
       rmSync(dest, { recursive: true, force: true })
@@ -308,7 +317,12 @@ console.log(
 )
 
 if (target && ARCH_PKG) {
-  if (skipBuild) {
+  const origin: BuildOrigin = { commit: out('git', ['rev-parse', 'HEAD']), version: VERSION, target: target.id }
+  if (keptBuild !== undefined) {
+    step('Taking the build the rehearsal kept')
+    takeBuild(ROOT, target.output, keptBuild, origin)
+    console.log(`  built from ${origin.commit.slice(0, 12)} at ${VERSION} for ${target.id}, sha256 ${keptBuild}`)
+  } else if (skipBuild) {
     console.log('\n  --skip-build: using the bundle that is already built')
   } else {
     step('Building the release app')
@@ -324,6 +338,13 @@ if (target && ARCH_PKG) {
   }
   const built = target.locate()
   if (!existsSync(built)) fail(`no bundle found: ${built}`)
+  if (buildOnly) {
+    step('Keeping the build')
+    const sha256 = keepBuild(ROOT, built, origin)
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha256=${sha256}\n`)
+    console.log(`  ${KEPT_BUILD}, sha256 ${sha256}`)
+    process.exit(0)
+  }
 
   step('Copying the bundle')
   const dest = join(ARCH_PKG, target.artifact)
