@@ -69,7 +69,7 @@ export function WaitingMailRow({ row: { mail: m, about }, active, leaving, settl
       Answer
     </Button>
   ) : (
-    <RowActions it={about} at="inbox" onOpen={onOpen} className="pb-2 pl-3 pr-3" />
+    <RowActions it={about} onOpen={onOpen} className="pb-2 pl-3 pr-3" />
   )
   return (
     <ListRow active={active} leaving={leaving} onClick={onShow} testId={`mail-waiting-${m.id}`} below={buttons}>

@@ -45,12 +45,12 @@ export function ComposerCard({
     >
       {strip}
       {children}
-      <div className="@container flex items-center justify-end gap-1.5 px-2 pb-1.5">{actions}</div>
+      <div className="@container flex items-center justify-end gap-1.5 pb-2.5 pl-3.5 pr-2.5">{actions}</div>
     </div>
   )
 }
 
-export const BOX_TEXT = 'block max-h-40 min-h-[38px] w-full resize-none bg-transparent px-3 pb-1.5 pt-2.5 text-md leading-body text-ink placeholder:text-ink-faint focus:outline-none'
+export const BOX_TEXT = 'block max-h-40 min-h-[38px] w-full resize-none bg-transparent px-3.5 pb-1.5 pt-2.5 text-md leading-body text-ink placeholder:text-ink-faint focus:outline-none'
 
 export function SendButton({ disabled, testId }: { disabled: boolean; testId: string }) {
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
@@ -65,7 +65,7 @@ export function SendButton({ disabled, testId }: { disabled: boolean; testId: st
       align="right"
       className="shrink-0"
     >
-      <SendIcon />
+      <SendIcon size={18} />
     </IconButton>
   )
 }

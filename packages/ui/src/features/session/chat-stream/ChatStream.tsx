@@ -18,7 +18,8 @@ import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
-import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
+import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
+import { EDGE_FADE_PX, useEdgeFade } from '../useEdgeFade.js'
 import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, reportLinks, type BubblePart } from './answerBubble.js'
 import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
@@ -170,7 +171,7 @@ export function ChatStream({
     return () => cancelAnimationFrame(f)
   }, [sessionId, fadeIn])
 
-  const fade = useEdgeFade(scrollRef, stickToBottom, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, working])
+  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, working], stickToBottom)
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
@@ -209,7 +210,7 @@ export function ChatStream({
           const fold = mailFold(e.target)
           if (fold) (fold.ariaExpanded === 'true' ? followOnceFolded : letGo)()
         }}
-        className={`cc-scroll-overlay min-h-0 flex-1 scroll-pb-(--dock-room) overflow-y-auto px-conversation pb-(--dock-room) pt-4 text-md leading-body [--dock-room:calc(var(--dock-height,0px)+1rem)] ${
+        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${DOCK_ROOM} ${
           settling ? 'invisible' : ''
         }`}
         data-testid="chat-stream"
@@ -301,7 +302,7 @@ export function ChatStream({
       <div
         ref={fade.bottom}
         className="cc-edge-fade-bottom transition-[height] duration-300 ease-out motion-reduce:transition-none"
-        style={{ height: dockUp ? `calc(var(--dock-height, 0px) + ${EDGE_FADE_PX}px)` : EDGE_FADE_PX }}
+        style={{ height: dockUp ? DOCK_FADE : EDGE_FADE_PX }}
         aria-hidden data-testid="chat-fade-bottom"
       />
       {((reading && !gaveUp) || settling) && (

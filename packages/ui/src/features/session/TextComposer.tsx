@@ -175,7 +175,7 @@ export function AttachButton({ take, onSecret }: Pick<FileAttach, 'take'> & { on
         placement="top"
         className="shrink-0"
       >
-        <PlusIcon size={15} />
+        <PlusIcon size={18} />
       </IconButton>
       {onSecret && (
         <Menu open={open} onClose={close} anchor={trigger.current} trigger={trigger.current} side="above" testId="attach-menu" className="w-36">

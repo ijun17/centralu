@@ -85,7 +85,7 @@ export function useComposerDrop({
     clearNotice,
     requestSelection,
     notice: notice && (
-      <div className="flex items-start gap-2 px-3 pt-2.5 text-sm text-ink-muted" role="status" data-testid="composer-app-notice" data-reason={notice.reason}>
+      <div className="flex items-start gap-2 px-3.5 pt-2.5 text-sm text-ink-muted" role="status" data-testid="composer-app-notice" data-reason={notice.reason}>
         <span className="min-w-0 flex-1">{notice.text}</span>
         <IconButton label="Dismiss" onClick={() => setNotice(null)} testId="composer-app-notice-dismiss" align="right" placement="top">
           <CloseIcon />

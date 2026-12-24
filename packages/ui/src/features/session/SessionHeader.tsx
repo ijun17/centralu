@@ -4,7 +4,6 @@ import type { SessionSummary } from '@cc/core'
 import { formatWhen } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
-import { Button } from '../../components/Button.jsx'
 import { CrownIcon, RestartIcon, StepIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
@@ -125,8 +124,8 @@ export function SessionHeader({
   )
 }
 
-export function CompactHeader({ session, onOpenSession, onBack }: { session: SessionSummary; onOpenSession: () => void; onBack?: () => void }) {
-  const project = useStore((s) => projectLabelOf(s.projects, session.projectId))
+export function CompactHeader({ name, projectId = null, onBack, actions }: { name: string; projectId?: string | null; onBack?: () => void; actions: ReactNode }) {
+  const project = useStore((s) => projectLabelOf(s.projects, projectId))
   return (
     <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-line-chrome px-4" data-testid="pane-header-compact">
       {onBack && (
@@ -135,8 +134,8 @@ export function CompactHeader({ session, onOpenSession, onBack }: { session: Ses
         </IconButton>
       )}
       <NameAndNote>
-        <h2 className="text-md font-medium text-ink" data-testid="pane-compact-name">
-          {session.name}
+        <h2 className="text-md font-medium text-ink" title={name} data-testid="pane-compact-name">
+          {name}
         </h2>
         {project && (
           <span className="text-xs text-ink-faint" data-testid="pane-compact-project">
@@ -144,9 +143,7 @@ export function CompactHeader({ session, onOpenSession, onBack }: { session: Ses
           </span>
         )}
       </NameAndNote>
-      <Button size="sm" className="ml-auto shrink-0 whitespace-nowrap" onClick={onOpenSession} data-testid="pane-open-session">
-        Open session
-      </Button>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap">{actions}</span>
     </div>
   )
 }

@@ -43,7 +43,7 @@ export const ComposerFooter = memo(function ComposerFooter({
         </span>
       )}
       <span
-        className={`ml-auto flex shrink-0 flex-col items-stretch gap-[1.5px] text-xs tabular-nums ${
+        className={`ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums ${
           ctxPct === null ? 'text-ink-faint/50' : warn ? 'text-ink' : 'text-ink-faint'
         }`}
         data-testid="context-gauge"
@@ -63,20 +63,18 @@ export const ComposerFooter = memo(function ComposerFooter({
             : 'Context unknown — this session has never reported one'
         }
       >
-        <span className="leading-none">
-          <span className="@max-[15rem]:hidden">Context </span>
+        <span>
+          <span className="@max-[18rem]:hidden">Context </span>
           {ctxPct === null ? '—' : `${share?.capped ? '≤' : ''}${ctxPct}%`}
         </span>
-        <span className="block h-1" aria-hidden>
-          <span className="block h-full overflow-hidden rounded-full bg-line">
-            {ctxPct !== null && (
-              <span
-                className={`block h-full rounded-full ${warn ? 'bg-ink' : 'bg-ink-faint'}`}
-                style={{ width: `${Math.min(100, Math.max(0, ctxPct))}%` }}
-                data-testid="context-gauge-fill"
-              />
-            )}
-          </span>
+        <span className="h-1 w-8 overflow-hidden rounded-full bg-line @max-[15rem]:hidden" aria-hidden>
+          {ctxPct !== null && (
+            <span
+              className={`block h-full rounded-full ${warn ? 'bg-ink' : 'bg-ink-faint'}`}
+              style={{ width: `${Math.min(100, Math.max(0, ctxPct))}%` }}
+              data-testid="context-gauge-fill"
+            />
+          )}
         </span>
       </span>
     </div>

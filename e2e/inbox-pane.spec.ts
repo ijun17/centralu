@@ -455,3 +455,52 @@ test('a failed turn’s history read that never answers is given up on after 10s
   await expect(right(page).getByTestId('last-answer-failed')).toContainText('Could not load the answer')
   await expect(right(page).getByTestId('last-answer-loading')).toHaveCount(0)
 })
+
+test('a mail runs under the floating reply box, and its last bubble and its choices stop above it (#3086)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const id = await seed(page, { from: party(sid, 'Lexer'), body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n\n'), choices: ['main', 'release'] })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId(`mail-ask-choices-${id}-2`)).toBeAttached()
+  const thread = right(page).getByTestId('mail-message')
+  const gap = () =>
+    right(page).evaluate((pane, choice) => {
+      const at = (testId: string) => pane.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect()
+      return { aboveCard: at('input-dropzone').top - at(choice).bottom, threadBelowCard: at('mail-message').bottom - at('input-dropzone').bottom }
+    }, `mail-ask-choices-${id}-2`)
+  const toEnd = () => thread.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await toEnd()
+  await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
+  expect((await gap()).threadBelowCard).toBeGreaterThan(0)
+  await right(page).getByTestId('mail-reply').fill(Array.from({ length: 5 }, (_, i) => `word ${i}`).join('\n'))
+  await toEnd()
+  await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
+})
+
+test('a stopped session’s pane has each action once, in its header, and the name gives way to them in a narrow window (#3086)', async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 800 })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'session_title', sessionId: s, title: 'Checkout flow: payment retries and the declined-card message', auto: false })
+    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), gaveUpAfter: 5 } })
+    m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'Half of it is done.' })
+  }, sid)
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${sid}`).click({ position: { x: 40, y: 12 } })
+  const header = right(page).getByTestId('pane-header-compact')
+  await expect(header.getByRole('button')).toHaveText(['', 'Continue', 'Done', 'Open session'])
+  await expect(right(page).getByRole('button', { name: /Open session|Continue|Done/ })).toHaveCount(3)
+  const cut = await header.evaluate((el) => {
+    const edge = el.getBoundingClientRect()
+    return [...el.querySelectorAll('button')].filter((b) => {
+      const r = b.getBoundingClientRect()
+      return r.left < edge.left || r.right > edge.right || r.height > 30 || b.scrollWidth > b.clientWidth
+    }).length
+  })
+  expect(cut).toBe(0)
+  await header.getByTestId(`pane-continue-${sid}`).click()
+  await expect.poll(() => page.evaluate((s) => (window as any).__store.getState().chat[s]?.some((i: { kind: string }) => i.kind === 'user') ?? false, sid)).toBe(true)
+})

@@ -60,7 +60,7 @@ function SecretFields({ entry, nameRef, change, add, close }: RowActs & { entry:
   }
 
   return (
-    <div className="px-3 pt-2.5" role="group" aria-label="Secret" onKeyDown={keys} onDrop={intoField} data-testid="secret-row">
+    <div className="px-3.5 pt-2.5" role="group" aria-label="Secret" onKeyDown={keys} onDrop={intoField} data-testid="secret-row">
       <div className="flex flex-wrap items-center gap-1.5">
         <TextInput
           ref={nameRef}
