@@ -174,7 +174,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 1 |
 | sessions/archive | miniapps/main | 1 |
-| sessions/archive | sessions | 20 |
+| sessions/archive | sessions | 19 |
 | sessions/archive | window | 4 |
 | sessions/assistant | base/agents | 1 |
 | sessions/assistant | base/kernel | 3 |
@@ -379,7 +379,7 @@ other's port is no cycle.
 | sessions | preferences port | 1 |
 | sessions | projects port | 4 |
 | sessions | projects/workspace port | 1 |
-| sessions | sessions port | 23 |
+| sessions | sessions port | 22 |
 | sessions | sessions/archive port | 6 |
 | sessions | sessions/assistant port | 7 |
 | sessions | sessions/cards port | 10 |

@@ -2,7 +2,6 @@ import type { HostTenure, RestartPolicy, SessionAppWiring, SessionProcesses, Tur
 import { withHookText } from './hooks.js'
 import { TurnHooks, type TurnHooksHost } from './turn-hooks.js'
 import type { SessionAccess } from './session-access.js'
-import type { LaunchRecords } from './launch-records.js'
 import type { ToolQueries } from './tool-queries.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
@@ -41,10 +40,9 @@ export type SessionEventsOwn = {
   readonly context: Pick<SessionContext, 'contextMeter' | 'modelWindows' | 'observe' | 'selfCompaction'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'trackInterruption'>
-  readonly launches: Pick<LaunchRecords, 'rememberBackgroundTasks'>
   readonly processes: Pick<SessionProcesses, 'processesClosing' | 'resumeSession' | 'resuming' | 'running'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings'>
-  readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundUnknown' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
+  readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
   readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
@@ -163,7 +161,6 @@ export class SessionEvents {
     const interruptionBefore = m.interruption ?? null
     this.own().interruptions.trackInterruption(e, m, turnEnds())
     this.own().turnContinue.armAfter(e, m, turnEnds())
-    if (this.own().restartPolicy.backgroundUnknown.has(m.id)) this.own().restartPolicy.backgroundUnknown.set(m.id, Date.now())
     if (!wasBusy && inTurn(m.state)) {
       this.own().context.selfCompaction.stepOpens(m.id)
       this.modules().mail.view.mailRuns(m.id)
@@ -301,8 +298,6 @@ export class SessionEvents {
         break
       case 'background_tasks':
         this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
-        if (e.snapshot) this.own().restartPolicy.backgroundUnknown.delete(m.id)
-        if (!this.own().restartPolicy.backgroundUnknown.has(m.id)) this.own().launches.rememberBackgroundTasks(m)
         break
       case 'agent_version':
         this.host.writeSession(m, { agentVersion: e.version })

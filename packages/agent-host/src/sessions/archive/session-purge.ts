@@ -6,7 +6,6 @@ import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../../data-dir.js'
 import { branchWasThereKey, codeIntelligenceKey, holdsConversation, noteSeat } from '../session-facts.js'
-import type { RestartPolicy } from '../port.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -19,7 +18,6 @@ export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'meta' | 'starting
 
 export type SessionPurgeOwn = {
   readonly handoffs: Pick<SessionHandoff, 'handoffNotes'>
-  readonly restartPolicy: Pick<RestartPolicy, 'forgetBackground'>
   readonly worktree: Pick<SessionWorktree, 'repaired' | 'root' | 'stageWorktreeRecoveryRemoval'>
 }
 
@@ -68,7 +66,6 @@ export class SessionPurge {
         await this.host.store.trash.purgeSession(sessionId)
         this.modules().usage.recorder.forget(sessionId)
         this.modules().usage.ledger.forget(sessionId)
-        this.own().restartPolicy.forgetBackground(sessionId)
         this.host.store.settings.deleteAppSetting(codeIntelligenceKey(sessionId))
         this.host.store.settings.deleteAppSetting(branchWasThereKey(sessionId))
       } catch (e) {

@@ -37,7 +37,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly merges: Pick<MergeChecks, 'prCheckedAt'>
   readonly processes: Pick<SessionProcesses, 'resuming' | 'running' | 'untilWakeWithdrawn'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'loadMessages'>
-  readonly restartPolicy: Pick<RestartPolicy, 'deferredRestarts' | 'forgetBackground' | 'restartAfterTurn' | 'trustRestartNotice'>
+  readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'restartAfterTurn' | 'trustRestartNotice'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly worktree: Pick<SessionWorktree, 'worktreeRecoveryBytes' | 'worktrees'>
 }
@@ -172,7 +172,7 @@ export class SessionTrash {
       await handle.dispose().catch(() => {})
       this.host.dropHandle(sessionId)
     }
-    this.own().restartPolicy.forgetBackground(sessionId)
+    this.own().restartPolicy.clearBackgroundHold(sessionId)
     this.own().record.closeStream(sessionId)
     let project: { name: string; path: string } | undefined
     if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)

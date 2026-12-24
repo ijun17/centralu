@@ -18,7 +18,7 @@ export type ProjectRegistryHost = {
   writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
   readonly store: Store
 } & {
-  refreshLaunchSettings: (projectId?: string, trustChange?: boolean) => Promise<void>
+  refreshLaunchSettings: (projectId: string) => Promise<void>
   appSessionMoved: (sessionId: string, projectId: string) => void
   appNamesMoved: () => void
   firstTool: (preferred?: ToolName | null) => ToolName | null
@@ -149,7 +149,7 @@ export class ProjectRegistry {
       throw rpcError(`Project not found: ${projectId}`)
     }
     if (was !== trusted) this.host.emit({ type: 'projects_changed' })
-    return this.host.refreshLaunchSettings(projectId, true)
+    return this.host.refreshLaunchSettings(projectId)
   }
 
   sessionsMovedToProject(sessionIds: readonly string[], projectId: string): void {
@@ -161,6 +161,6 @@ export class ProjectRegistry {
       this.host.emit({ type: 'session_created', sessionId: id, session: m })
     }
     this.host.appNamesMoved()
-    if (!this.projectTrusted(projectId)) void this.host.refreshLaunchSettings(projectId, true)
+    if (!this.projectTrusted(projectId)) void this.host.refreshLaunchSettings(projectId)
   }
 }

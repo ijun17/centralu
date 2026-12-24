@@ -62,10 +62,8 @@ async function world() {
 }
 
 const NEW_SESSION = [
-  'write auto_compact_ceiling',
   'write session externalId=null',
   'write folder',
-  'write tool_prefix',
   'write launch_settings',
   'session_created',
 ]
@@ -73,7 +71,7 @@ const NEW_SESSION = [
 describe('what a session that comes up stores and says, in order', () => {
   it('a new one is stored before a window hears of it, and its first message goes last', async () => {
     const w = await world()
-    const s = await w.start({ initialPrompt: 'hello' })
+    await w.start({ initialPrompt: 'hello' })
     await vi.waitFor(() => expect(w.log).toContain('notice'))
     expect(w.log).toEqual([
       ...NEW_SESSION,
@@ -88,7 +86,6 @@ describe('what a session that comes up stores and says, in order', () => {
       'notice',
     ])
     expect(w.causes()).toEqual(['cold_start'])
-    expect(w.store.settings.appSetting(`background_tasks:${s.id}`)).toBe('[]')
   })
 
   it('a new one with a tool the person picked makes that tool the default of the project', async () => {
@@ -156,10 +153,8 @@ describe('what a session that comes up stores and says, in order', () => {
       Object.assign(await create(opts, emit), { takeOpenedSettings: () => ({ model: 'opened', effort: null }) })
     expect(await w.mgr.processes.resumeSession(id)).toMatchObject({ resumed: true, session: { model: 'opened' } })
     expect(w.log).toEqual([
-      'write auto_compact_ceiling',
       'write session externalId=ext-1',
       'settings_changed',
-      'write tool_prefix',
       'write launch_settings',
       'session_live',
       'write session externalId=ext-1',
@@ -174,8 +169,6 @@ describe('what a session that comes up stores and says, in order', () => {
     const id = await w.asleep()
     await w.rpc('agents.send', { sessionId: id, text: 'again' })
     expect(w.log).toEqual([
-      'write auto_compact_ceiling',
-      'write tool_prefix',
       'write launch_settings',
       'session_live',
       'write session externalId=ext-1',

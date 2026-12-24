@@ -197,10 +197,9 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     const observer = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<an observer reads ${e.type}>`) }
     w.mgr.inputs.turnObservers.set(id, new Set([observer as never]))
     h.externalId = 'ext-2'
-    w.mgr.restartPolicy.backgroundUnknown.set(id, 0)
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } }, h)
-    w.mark('a stop while a call waits that nobody reads now, the tool’s conversation id moved, background state unknown')
+    w.mark('a stop while a call waits that nobody reads now, the tool’s conversation id moved')
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'again', retryable: false } }, h)
     w.mark('a stop while the call is read')

@@ -141,14 +141,13 @@ describe('purging a session for good', () => {
         worktrees: { worktreeCleanup: new Map() },
         stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       },
-      restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },
       handoffs: { handoffNotes: { sweepOrphanHandoffNotes: async () => {} } },
     }
     const usage = { recorder: { forget: () => {} }, ledger: { forget: () => {} } }
     return { trash: trashWith(host as unknown as Partial<SessionTrashHost>, () => own as unknown as SessionTrashOwn, modulesOver({ usage })), calls, deleteExternalConversation }
   }
 
-  it('lets go of its attachments, its settings key and its background state, and asks nothing of the tool by default', async () => {
+  it('lets go of its attachments and its settings keys, and asks nothing of the tool by default', async () => {
     const id = randomUUID()
     const dir = join(data, 'attachments', id)
     mkdirSync(dir, { recursive: true })
@@ -156,7 +155,7 @@ describe('purging a session for good', () => {
     const { trash, calls, deleteExternalConversation } = setup(id)
     await trash.purgeSession(id)
     expect(existsSync(dir)).toBe(false)
-    expect(calls).toEqual(['rows', `forgetBackground:${id}`, `setting:${codeIntelligenceKey(id)}`, `setting:${branchWasThereKey(id)}`])
+    expect(calls).toEqual(['rows', `setting:${codeIntelligenceKey(id)}`, `setting:${branchWasThereKey(id)}`])
     expect(deleteExternalConversation).not.toHaveBeenCalled()
   })
 

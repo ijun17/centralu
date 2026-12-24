@@ -35,7 +35,7 @@ describe('the Claude background events, by the rule both adapters share (#843)',
     expect(renamed[0]!.type === 'background_tasks' && renamed[0].live.map((x) => x.description)).toEqual(['npm run dev -- --port 3001'])
   })
 
-  it("the CLI's whole list goes out even when it repeats, since it settles what an adopted process holds", () => {
+  it("the CLI's whole list goes out even when it repeats, marked as the whole list", () => {
     const t = new ClaudeBackgroundTracker('s1')
     t.push(level('npm run dev'))
     const again = t.push(level('npm run dev'))

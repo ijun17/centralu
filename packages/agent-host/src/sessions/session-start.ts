@@ -48,9 +48,9 @@ export type SessionStartsOwn = {
   readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
-  readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberBackgroundTasks' | 'rememberLaunchSettings' | 'rememberToolPrefix' | 'runningCostFor'>
+  readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberLaunchSettings' | 'runningCostFor'>
   readonly processes: Pick<SessionProcesses, 'handleSink' | 'leaving' | 'noticeTrustRestart' | 'running'>
-  readonly restartPolicy: Pick<RestartPolicy, 'backgroundUnknown' | 'continuingTurns' | 'restartReasons' | 'trustRestartNotice'>
+  readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns' | 'restartReasons' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'listCommands'>
   readonly toolRegistry: Pick<ToolRegistry, 'readyToStart' | 'toolLabel' | 'versionHint'>
@@ -359,10 +359,7 @@ export class SessionStarts {
       this.refuseUntrusted(m)
       how.record(this.modules().preferences.adoptOpenedSettings(handle, m, launched, how.imported))
       this.host.putHandle(id, handle)
-      this.own().launches.rememberToolPrefix(id)
       this.own().launches.rememberLaunchSettings(m, cwd)
-      this.own().restartPolicy.backgroundUnknown.delete(id)
-      this.own().launches.rememberBackgroundTasks(m)
       this.own().processes.running.set(id, launched)
       handle.applyRules?.(this.own().cards.approvalRules.rulesFor(id, m.projectId))
       this.modules().usage.ledger.note(id, this.own().restartPolicy.restartReasons.get(id) ?? how.cause)
@@ -413,7 +410,7 @@ export class SessionStarts {
 
   private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
     const tokens = this.own().context.ceilingOf(m)
-    this.own().context.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
+    this.own().context.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null))
     if (m.context?.compactAt !== undefined) {
       const { compactAt: _before, ...rest } = m.context
       this.host.writeSession(m, { context: rest })

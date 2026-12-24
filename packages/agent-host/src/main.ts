@@ -343,8 +343,6 @@ agentVersions.start()
 sleeper.start()
 mgr.context.start()
 
-void mgr.launches.refreshToolDefinitions()
-
 if (launch.underKeeper) {
   stopActivity = hostUpdates.activityReport(activity, hostStdout.line)
 }

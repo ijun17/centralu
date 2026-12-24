@@ -22,117 +22,78 @@ beforeEach(() => {
 
 const addProject = () => trustedProject(rpc, tmpdir())
 
-describe('tool definitions after a host switch (#581)', () => {
-  it('restarts a live idle session when its served prefix hash changed', async () => {
+describe('the launch settings a session runs with, when its project is given trust (#589, #663)', () => {
+  const started = async () => {
     const project = await addProject()
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
-    store.settings.setAppSetting(`tool_prefix:${session.id}`, 'old-prefix')
-    await mgr.launches.refreshToolDefinitions()
-    expect(old.disposed).toBe(true)
-    expect(adapter.handleOf(session.id)).not.toBe(old)
-  })
+    return { id: session.id, old: adapter.handleOf(session.id)!, giveTrust: () => mgr.projects.registry.setProjectTrusted(project.id, true) }
+  }
 
-  it('keeps a process whose served prefix is unchanged', async () => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
-    await mgr.launches.refreshToolDefinitions()
-    expect(old.disposed).toBe(false)
-    expect(adapter.handleOf(session.id)).toBe(old)
-  })
-
-  it('lets a working turn and its approval finish before refreshing the definitions', async () => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
-    await rpc('agents.send', { sessionId: session.id, text: 'work' })
-    const restart = vi.spyOn(mgr.processes, 'restartSession')
-    old.emitApproval('held-card')
-    store.settings.setAppSetting(`tool_prefix:${session.id}`, 'old-prefix')
-    await mgr.launches.refreshToolDefinitions()
-    expect(old.disposed).toBe(false)
-    await rpc('agents.respondApproval', { sessionId: session.id, requestId: 'held-card', decision: 'allow' })
-    expect(old.disposed).toBe(false)
-    old.finishTurn()
-    await vi.waitFor(() => expect(adapter.handleOf(session.id)).not.toBe(old))
-    expect(old.disposed).toBe(true)
-    expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
-    expect(restart).toHaveBeenCalledWith(session.id, 'instructions')
-  })
-})
-
-describe('adapter launch settings after a host switch (#589)', () => {
-  it('restarts a kept idle process when its adapter launch fingerprint changed', async () => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
+  it('restart an idle session when they changed, and are kept as they are now', async () => {
+    const { id, old, giveTrust } = await started()
     adapter.launchFingerprint = 'v2'
 
-    await mgr.launches.refreshToolDefinitions()
+    await giveTrust()
 
     expect(old.disposed).toBe(true)
-    expect(adapter.handleOf(session.id)).not.toBe(old)
-    expect(store.settings.appSetting(`launch_settings:${session.id}`)).toContain('v2')
+    expect(adapter.handleOf(id)).not.toBe(old)
+    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('v2')
   })
 
-  it.each(['idle', 'working'] as const)('restarts a kept %s process with unrecorded launch settings once and reports its own cause', async (state) => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
-    old.emitEvent({ type: 'usage_update', sessionId: session.id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, request: { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 } })
-    store.settings.deleteAppSetting(`launch_settings:${session.id}`)
-    store.settings.deleteAppSetting(`tool_prefix:${session.id}`)
-    if (state === 'working') await rpc('agents.send', { sessionId: session.id, text: 'work' })
+  it.each(['idle', 'working'] as const)('restart a session whose own were never recorded once, and report their own cause (%s)', async (state) => {
+    const { id, old, giveTrust } = await started()
+    old.emitEvent({ type: 'usage_update', sessionId: id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, request: { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 } })
+    store.settings.deleteAppSetting(`launch_settings:${id}`)
+    if (state === 'working') await rpc('agents.send', { sessionId: id, text: 'work' })
     const restart = vi.spyOn(mgr.processes, 'restartSession')
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await mgr.launches.refreshToolDefinitions()
+    await giveTrust()
     if (state === 'working') {
       expect(old.disposed).toBe(false)
       old.finishTurn()
-      await vi.waitFor(() => expect(adapter.handleOf(session.id)).not.toBe(old))
+      await vi.waitFor(() => expect(adapter.handleOf(id)).not.toBe(old))
     }
     expect(old.disposed).toBe(true)
-    expect(restart).toHaveBeenCalledWith(session.id, 'launch_settings')
+    expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     expect(log).toHaveBeenCalledWith(expect.stringContaining('launch settings changed or previously unrecorded'))
-    expect(store.settings.appSetting(`launch_settings:${session.id}`)).toContain('v1')
-    const current = adapter.handleOf(session.id)!
-    current.emitEvent({ type: 'usage_update', sessionId: session.id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 30_000 }, request: { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000 } })
+    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('v1')
+    const current = adapter.handleOf(id)!
+    current.emitEvent({ type: 'usage_update', sessionId: id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 30_000 }, request: { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000 } })
     const usage = await rpc('agents.usage', { tool: 'claude' }) as { cache: { windows: { rebuildCauses: Record<string, number> }[] } }
     expect(usage.cache.windows[0]!.rebuildCauses).toEqual({ launch_settings: 1 })
 
-    await mgr.launches.refreshToolDefinitions()
-    expect(adapter.handleOf(session.id)).toBe(current)
+    await giveTrust()
+    expect(adapter.handleOf(id)).toBe(current)
     expect(restart).toHaveBeenCalledTimes(1)
     restart.mockRestore()
     log.mockRestore()
   })
 
-  it('keeps a retained process when its adapter launch fingerprint is unchanged', async () => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
+  it('leave the session running when they are the same', async () => {
+    const { id, old, giveTrust } = await started()
 
-    await mgr.launches.refreshToolDefinitions()
+    await giveTrust()
 
     expect(old.disposed).toBe(false)
-    expect(adapter.handleOf(session.id)).toBe(old)
+    expect(adapter.handleOf(id)).toBe(old)
   })
 
-  it('waits for a working retained process before applying changed adapter launch settings', async () => {
-    const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-    const old = adapter.handleOf(session.id)!
-    await rpc('agents.send', { sessionId: session.id, text: 'work' })
+  it('wait for a working turn and its approval before they restart it, and the conversation goes on', async () => {
+    const { id, old, giveTrust } = await started()
+    await rpc('agents.send', { sessionId: id, text: 'work' })
+    old.emitApproval('held-card')
     adapter.launchFingerprint = 'v2'
 
-    await mgr.launches.refreshToolDefinitions()
+    await giveTrust()
+    expect(old.disposed).toBe(false)
+    await rpc('agents.respondApproval', { sessionId: id, requestId: 'held-card', decision: 'allow' })
     expect(old.disposed).toBe(false)
 
     old.finishTurn()
-    await vi.waitFor(() => expect(adapter.handleOf(session.id)).not.toBe(old))
+    await vi.waitFor(() => expect(adapter.handleOf(id)).not.toBe(old))
     expect(old.disposed).toBe(true)
+    expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
   })
 })
 
