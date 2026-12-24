@@ -157,6 +157,7 @@ export async function readSwitchStatus(c: Pick<HostControl, 'exec' | 'spec'>, se
 
 const POLL_MS = 2_000
 const FOLLOW_MS = 15 * 60_000
+const HAND_OVER_TRIES = 5
 
 const rowStep = (s: string): UpdateStep => (s === 'restart' ? 'roll_back' : (s as UpdateStep))
 
@@ -212,6 +213,18 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
   }
 }
 
+type SwitchAnswer = { ok?: unknown; reason?: unknown; by?: unknown; startedAt?: unknown; message?: unknown }
+
+async function handSwitch(c: HostControl, command: RemoteCommand, ended: SwitchState | null | undefined): Promise<{ r: RemoteRun; answer: SwitchAnswer | undefined }> {
+  for (let tries = 1; ; tries++) {
+    const r = await c.exec(command)
+    const answer = lineOf(r.stdout, 'switch') as SwitchAnswer | undefined
+    const endedHoldsLock = answer?.reason === 'busy' && !!ended && answer.startedAt === ended.startedAt
+    if (!endedHoldsLock || tries === HAND_OVER_TRIES) return { r, answer }
+    await sleep(c.pollMs ?? POLL_MS)
+  }
+}
+
 export async function handOver(c: HostControl, runners: InstalledVersion[], p: Omit<SwitchParams, 'id' | 'by'>): Promise<InstallResult> {
   const machine = c.machine ?? c.target
   const busy = (by: unknown, at: unknown) =>
@@ -222,9 +235,8 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   await c.hold()
   c.step('stop')
   const params: SwitchParams = { id: randomUUID(), by: c.by ?? thisHubName(), ...p }
-  const r = await c.exec(switchCommand(c.spec, runners, params))
+  const { r, answer } = await handSwitch(c, switchCommand(c.spec, runners, params), there)
   if (r.stdout.includes(NO_SWITCH)) throw new Error(`Update ${machine} first: both versions there predate updates the machine runs itself`)
-  const answer = lineOf(r.stdout, 'switch') as { ok?: unknown; reason?: unknown; by?: unknown; startedAt?: unknown; message?: unknown } | undefined
   if (answer?.ok === false && answer.reason === 'busy') throw busy(answer.by, answer.startedAt)
   if (answer?.ok === false) throw new Error(`${machine} did not take the update: ${typeof answer.message === 'string' ? answer.message : 'no reason given'}`)
   if (answer === undefined) {

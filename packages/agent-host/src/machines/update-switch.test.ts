@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hungHolderAlive, hungListening } from '../links/fake-registry.test-helpers.js'
 import { parseStopLine, readSwitchStatus, stopRemoteHost, type HostControl } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
@@ -143,4 +143,50 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     await readSwitchStatus(next, first!.id)
     expect(await readSwitchStatus(next)).toMatchObject({ outcome: 'done', seen: true })
   }, 90_000 * SLOW)
+
+  describe('an update handed over once the last one said its end and still holds its lock (#3112)', () => {
+    const STILL_RUNNING = /^An update of box started from \S+ at \d\d:\d\d is still running; try again when it ends$/
+
+    async function nextUpdate(atRefusal: () => void = () => {}, beforeHandOver: () => void = () => {}) {
+      await installedAndRunning()
+      await update('9.9.2').done
+      const letGo = () => rmSync(remote('switch.lock'), { force: true })
+      writeFileSync(remote('switch.lock'), JSON.stringify({ id: switchNow().id, pid: process.pid, at: Date.now() }))
+      let refused = 0
+      const { send } = control()
+      const exec: HostControl['exec'] = async (cmd) => {
+        const r = await send(cmd)
+        if (r.stdout.includes('"switchStatus":{')) beforeHandOver()
+        if (r.stdout.includes('"reason":"busy"')) {
+          refused++
+          atRefusal()
+        }
+        return r
+      }
+      return { done: update('9.9.3', {}, { exec }).done.finally(letGo), letGo, refused: () => refused }
+    }
+
+    it('goes through once the lock is let go', async () => {
+      const next: Awaited<ReturnType<typeof nextUpdate>> = await nextUpdate(() => next.letGo())
+      expect(await next.done).toMatchObject({ current: { version: '9.9.3' }, previous: { version: '9.9.2' } })
+      expect(next.refused()).toBe(1)
+      expect(running()).toBe('9.9.3')
+    }, 90_000 * SLOW)
+
+    it('is refused after a few tries when the lock is never let go, with nothing switched', async () => {
+      const next = await nextUpdate()
+      await expect(next.done).rejects.toThrow(STILL_RUNNING)
+      expect(next.refused()).toBe(5)
+      expect(running()).toBe('9.9.2')
+    }, 90_000 * SLOW)
+
+    it('is refused at once when another computer began its update in between', async () => {
+      const next = await nextUpdate(undefined, () =>
+        writeFileSync(remote('switch.json'), JSON.stringify({ ...switchNow(), id: 'switch-test-0002', by: 'other-hub', step: 'stop', startedAt: 1, outcome: undefined })),
+      )
+      await expect(next.done).rejects.toThrow(/^An update of box started from other-hub at /)
+      expect(next.refused()).toBe(1)
+      expect(running()).toBe('9.9.2')
+    }, 90_000 * SLOW)
+  })
 })
