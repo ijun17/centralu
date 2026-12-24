@@ -21,7 +21,7 @@ export const CAPTURE_SCRIPT = `(function () {
   'use strict'
   ${POST}
   var W = 1280, H = 800, OUT_W = ${REPORT_PREVIEW.width}, OUT_H = ${REPORT_PREVIEW.height}
-  var IMAGES_MS = 1000
+  var IMAGES_MS = 3000
   function background() {
     var none = 'rgba(0, 0, 0, 0)'
     var b = getComputedStyle(document.body).backgroundColor
