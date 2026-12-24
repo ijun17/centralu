@@ -1,10 +1,10 @@
 import { existsSync, lstatSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { rpcError } from '../kernel/rpc-error.js'
 import { execFailure } from './exec-error.js'
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { cloneEnv, gitIn, type GitIn } from './git-exec.js'
-import { git, gitHeadSha, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
+import { git, gitHeadSha, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
 import { canonicalKey, canonicalPath } from './path-guard.js'
 import { realOs } from '../os/real.js'
@@ -204,7 +204,7 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
 export async function gitWorktreeRemove(
   repoCwd: string,
   path: string,
-  { unlocked = false, worktreeRoot, leftoverOnly = false }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean } = {},
+  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean } = {},
 ): Promise<void> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
   const real = canonicalPath(path)
@@ -221,15 +221,19 @@ export async function gitWorktreeRemove(
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.path, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
-  await removeWithGitFileLast(path).catch((e: Error) => {
+  await (resumable ? removeWhileGitCanTell(path) : removeData(path)).catch((e: Error) => {
     throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
   })
   if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
 }
 
-async function removeWithGitFileLast(path: string): Promise<void> {
+async function removeWhileGitCanTell(path: string): Promise<void> {
+  const ignored = await gitIgnoredPaths(path).catch(() => [])
   const names = existsSync(path) ? await realOs().files.promises.readdir(path) : []
-  for (const name of names) if (name !== '.git') await removeData(join(path, name))
+  for (const name of [...ignored, ...names.filter((n) => n !== '.git')]) {
+    const target = resolve(path, name)
+    if (realOs().paths.inside(canonicalPath(path), canonicalPath(dirname(target)))) await removeData(target)
+  }
   await removeData(path)
 }
 

@@ -95,6 +95,6 @@ export class UnstartedWorktrees {
     const work = uncommitted || (await gitWorkOutOfStatus(at, base))
     if (work) throw new Error(`${path} ${work}`)
     const copied = this.d.host.store.projects.worktreeSetup(projectId)?.copyFiles ?? []
-    return (await gitIgnoredPaths(at)).map((p) => p.replace(/\/$/, '')).filter((f) => !copied.includes(f) && realOs().paths.path.basename(f) !== 'node_modules')
+    return (await gitIgnoredPaths(at)).map((p) => p.replace(/\/$/, '')).filter((f) => !copied.includes(f) && !['node_modules', '.DS_Store'].includes(realOs().paths.path.basename(f)))
   }
 }

@@ -10,7 +10,7 @@ import { adapter, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtRoo
 
 useWorktreeWorld()
 
-const { existsSync, readdirSync, rmSync, writeFileSync } = realOs().files
+const { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } = realOs().files
 const { basename, join } = realOs().paths.path
 const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 const folders = () => (existsSync(join(wtRoot, project.id)) ? readdirSync(join(wtRoot, project.id)).map((f) => join(wtRoot, project.id, f)) : [])
@@ -60,7 +60,7 @@ describe('the worktree of a start that its host did not live to finish', () => {
     const said = await removedAtNextStart()
 
     expect([existsSync(path), git(repo, 'branch', '--format=%(refname:short)'), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual([false, 'main', []])
-    expect(said).toMatch(/\(ignored files that went with it: \.env, .* and 6 more\)$/)
+    expect(said).toMatch(/\(ignored files that went with it: \.env(, \d+\.local){49} and 6 more\)$/)
   })
 
   it.each<[string, (path: string) => void]>([
@@ -102,6 +102,38 @@ describe('the worktree of a start that its host did not live to finish', () => {
     await removedAtNextStart()
 
     expect([existsSync(path), git(repo, 'worktree', 'list').split('\n').length, git(repo, 'branch', '--list', 'centralu/*')]).toEqual([false, 1, ''])
+  })
+
+  it('goes on being removed wherever a file could not be taken away, a folder of ignored files too', async () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
+    mkdirSync(join(repo, 'src'))
+    writeFileSync(join(repo, 'src', 'z.txt'), '')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'ignores')
+    const rm = realOs().files.promises.rm
+    const refusedAt = async (nth: number) => {
+      const path = await held()
+      mkdirSync(join(path, 'node_modules'))
+      for (const f of ['a.js', 'b.js']) writeFileSync(join(path, 'node_modules', f), '')
+      let n = 0
+      const spy = vi.spyOn(realOs().files.promises, 'rm').mockImplementation(async (target, o) => {
+        if (n++ !== nth) return rm(target, o)
+        const inside = join(String(target), existsSync(join(String(target), '.git')) ? '.git' : 'a.js')
+        if (existsSync(inside)) rmSync(inside)
+        throw new Error('EBUSY')
+      })
+      const said = await removedAtNextStart()
+      spy.mockRestore()
+      return { path, refused: said.includes('EBUSY') }
+    }
+    let refusals = 0
+    for (let last = false; !last; refusals++) {
+      const { path, refused } = await refusedAt(refusals)
+      if (refused) await removedAtNextStart()
+      expect([refusals, existsSync(path), git(repo, 'branch', '--list', 'centralu/*')]).toEqual([refusals, false, ''])
+      last = !refused
+    }
+    expect(refusals).toBeGreaterThan(4)
   })
 
   it('leaves the branch that was there before it, and one made by somebody else meanwhile', async () => {
