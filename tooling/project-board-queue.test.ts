@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
@@ -760,6 +760,24 @@ describe('what the merge queue decides with two tiers of CI', () => {
     expect(alone).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
     expect(alone.reason.text).toContain('its batch of one ended without landing it: Batch queue/batch-4: required check "verify" failed twice.')
     expect(ci({ item: fresh({ alone: { head: SHA2, text: 'x' } }) })).toMatchObject({ state: 'ci', quick: true })
+  })
+
+  it('says a batch of one ended without landing a pull request green on its own full run behind main, instead of batching it for ever (#3063)', () => {
+    const behind = (item: Record<string, unknown>) => decideBehind({ item: fresh(item), pr: openPr(), defaultBranch: 'main', canBatch: true, ref })
+    const alone = behind({ alone: { head: SHA, text: 'it conflicts with main.' } })
+    expect(alone).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
+    expect(alone.reason.text).toContain('which does not contain the newest main, so it lands only through a batch, but its batch of one ended without landing it: it conflicts with main.')
+    expect(behind({ alone: { head: SHA2, text: 'x' } })).toEqual({ state: 'ci', quick: true })
+  })
+
+  it('keeps an attention decided from what GitHub says of the merge while GitHub works that out again, so it is not told twice (#3063)', () => {
+    const during = (kind: string, head = SHA) => {
+      const reason = { kind, text: 'told once' }
+      const told = fresh({ reason, noticeKey: noticeKey(reason, SHA) })
+      return decideCi({ item: { ...told, ...resetFor(told, head) }, pr: openPr({ headRefOid: head, mergeStateStatus: 'UNKNOWN', mergeable: 'UNKNOWN' }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref }).state
+    }
+    expect(['behind', 'blocked', 'full-tier', 'refused'].map((kind) => during(kind))).toEqual(['attention', 'attention', 'attention', 'waiting'])
+    expect(during('behind', SHA2)).toBe('waiting')
   })
 
   describe('a squash subject over 72 characters (#1593)', () => {
