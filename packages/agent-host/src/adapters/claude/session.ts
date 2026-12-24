@@ -39,7 +39,7 @@ const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'h
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
-type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null }
+type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null; command_uuid?: unknown; state?: unknown }
 
 export type ClaudeLaunch = {
   windows: boolean
@@ -61,6 +61,8 @@ export class ClaudeSession implements SessionHandle {
   private readonly ledger: MidTurnLedger
   private personInputs = new Map<string, ClaudeInput>()
   private turnInput: string | null = null
+  private readonly readInputs: string[] = []
+  private toldReads = false
   private namesInputs = false
   private readonly quiet = new QuietInputs()
   private tracks: boolean | undefined
@@ -262,6 +264,11 @@ export class ClaudeSession implements SessionHandle {
         this.startInputs = null
       }
     }
+    if (m.type === 'command_lifecycle' && m.state === 'started' && typeof m.command_uuid === 'string') {
+      this.toldReads = true
+      this.readInputs.push(this.raceRetry.ownId(m.command_uuid))
+    }
+    if (this.ledger.turnRunning) this.ledger.read(this.readInputs.splice(0))
     if (m.user_message_uuid) {
       this.ledger.accept(m.user_message_uuid)
       if (!this.quiet.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
@@ -369,6 +376,14 @@ export class ClaudeSession implements SessionHandle {
 
   queuedInputs(): number {
     return this.untrackedInputs() + this.gated.filter(ofPerson).length + this.ledger.untaken
+  }
+
+  tellsReads(): boolean {
+    return this.toldReads
+  }
+
+  stopping(): boolean {
+    return this.ledger.stopping
   }
 
   private answered(id: string): void {
@@ -585,8 +600,7 @@ export class ClaudeSession implements SessionHandle {
 
   async dispose(): Promise<void> {
     this.turnStart.stop()
-    this.ledger.failTracked(new Error('The session closed before the parent note finished'))
-    this.ledger.close()
+    this.ledger.close(new Error('The session closed before the parent note finished'))
     this.stopMidTurnRead()
     this.notify?.()
     this.settleGoalKnown()

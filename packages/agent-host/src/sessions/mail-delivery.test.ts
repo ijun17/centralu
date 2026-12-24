@@ -4,7 +4,7 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { InputObserver } from '../adapters/contract.js'
 import { PERSON } from '../kernel/address.js'
 import type { HostMail } from '../mail/port.js'
-import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
+import { MAIL_ACCEPT_MS, MAIL_KEPT_MS } from '../mail/mail.test-helpers.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
@@ -209,6 +209,162 @@ describe('what a session is to the delivery', () => {
     }
   })
 
+})
+
+describe('a mail given to a turn that runs, to a tool that tells when it read it (#3044)', () => {
+  const inTurn = async () => {
+    const { id } = await create()
+    const inputs: { text: string; o: InputObserver }[] = []
+    handleOf(id).send('a long command')
+    w.adapter.capabilities.midTurnInput = true
+    Object.assign(handleOf(id), {
+      tellsReads: () => true,
+      sendTracked: (text: string, o: InputObserver) => {
+        inputs.push({ text, o })
+        return new Promise<void>(() => {})
+      },
+    })
+    const deliveredAt = (messageId: string) => read.row(messageId, addressOf(id))?.deliveredAt
+    return { id, inputs, deliveredAt }
+  }
+  const handOver = async (id: string) => {
+    clock.t += 3_000
+    void m.delivery.process(addressOf(id))
+    await settle()
+  }
+  const later = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+  afterEach(() => vi.useRealTimers())
+
+  it('is not counted as given while a command runs on, and is given once, with one line and no failure, when the tool reads it after', async () => {
+    const { id, inputs, deliveredAt } = await inTurn()
+    const m1 = personTask(id, 'also the docs')
+    await handOver(id)
+    await later(10 * MAIL_ACCEPT_MS)
+    expect(inputs).toHaveLength(1)
+    expect(deliveredAt(m1.id)).toBeNull()
+    expect(mailLines(id)).toEqual([])
+    inputs[0]!.o.read?.()
+    expect(mailLines(id)).toHaveLength(1)
+    inputs[0]!.o.accepted?.()
+    await settle()
+    expect(read.row(m1.id, addressOf(id))).toMatchObject({ deliveredAt: expect.any(Number), lastError: null, attempts: 1 })
+    expect(mailLines(id)).toHaveLength(1)
+    await handOver(id)
+    expect(inputs).toHaveLength(1)
+  })
+
+  it('is given again, with one line, when a long command was stopped before the tool read it', async () => {
+    const { id, inputs, deliveredAt } = await inTurn()
+    const m1 = personTask(id, 'also the docs')
+    await handOver(id)
+    await later(MAIL_ACCEPT_MS + 1_000)
+    inputs[0]!.o.fail(new Error('stopped'))
+    await settle()
+    expect(deliveredAt(m1.id)).toBeNull()
+    await handOver(id)
+    expect(inputs).toHaveLength(2)
+    inputs[1]!.o.read?.()
+    inputs[1]!.o.accepted?.()
+    await settle()
+    expect(deliveredAt(m1.id)).toEqual(expect.any(Number))
+    expect(mailLines(id)).toHaveLength(1)
+  })
+
+  it('is given again, still with one line, when the process crashed after the tool read it', async () => {
+    const { id, inputs, deliveredAt } = await inTurn()
+    const m1 = send(PERSON, id, 'also the docs')
+    await handOver(id)
+    inputs[0]!.o.read?.()
+    const m2 = send(PERSON, id, 'and the tests')
+    inputs[0]!.o.fail(new Error('the process ended'))
+    handleOf(id).emitEvent({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'the process ended', retryable: true } })
+    expect(deliveredAt(m1.id)).toBeNull()
+    await handOver(id)
+    expect(inputs).toHaveLength(1)
+    for (const mail of [m1, m2]) expect(handleOf(id).sent.join('\n')).toContain(mail.id)
+    expect(mailLines(id).map((l) => (l.payload as { mail: unknown }).mail)).toEqual([[{ messageId: m1.id }], [{ messageId: m2.id }]])
+  })
+
+  it('counts as given a moment after it was read, while the turn runs on', async () => {
+    const { id, inputs, deliveredAt } = await inTurn()
+    const m1 = personTask(id, 'also the docs')
+    await handOver(id)
+    inputs[0]!.o.read?.()
+    expect(deliveredAt(m1.id)).toBeNull()
+    await later(MAIL_KEPT_MS)
+    expect(deliveredAt(m1.id)).toEqual(expect.any(Number))
+  })
+
+  it('makes way for the next mail while it waits behind a long command; a stop then gives only the unread one again', async () => {
+    const { id, inputs, deliveredAt } = await inTurn()
+    const m1 = personTask(id, 'also the docs')
+    await handOver(id)
+    const m2 = personTask(id, 'and the tests')
+    await handOver(id)
+    expect(inputs).toHaveLength(1)
+    await later(MAIL_ACCEPT_MS)
+    await settle()
+    expect(inputs).toHaveLength(2)
+    expect(inputs[1]!.text).toContain(m2.id)
+    expect(inputs[1]!.text).not.toContain(m1.id)
+    expect(deliveredAt(m1.id)).toBeNull()
+    await handOver(id)
+    expect(inputs).toHaveLength(2)
+    inputs[0]!.o.read?.()
+    inputs[0]!.o.accepted?.()
+    for (const { o } of inputs) o.fail(new Error('stopped'))
+    await settle()
+    expect([deliveredAt(m1.id), deliveredAt(m2.id)]).toEqual([expect.any(Number), null])
+    await handOver(id)
+    expect(inputs).toHaveLength(3)
+    expect(inputs[2]!.text).not.toContain(m1.id)
+    expect(inputs[2]!.text).toContain(m2.id)
+  })
+
+  it.each([
+    ['the mail before it was not read', (o: InputObserver) => o.fail(new Error('stopped'))],
+    ['the mail before it was just read', (o: InputObserver) => (o.read?.(), o.accepted?.(), o.fail(new Error('stopped')))],
+  ])('does not go into a turn that a stop is ending: %s', async (_, stop) => {
+    const { id, inputs } = await inTurn()
+    personTask(id, 'also the docs')
+    await handOver(id)
+    personTask(id, 'and the tests')
+    await handOver(id)
+    Object.assign(handleOf(id), { stopping: () => true })
+    stop(inputs[0]!.o)
+    await settle()
+    await handOver(id)
+    handleOf(id).emitEvent({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
+    await settle()
+    expect(inputs).toHaveLength(1)
+  })
+
+  it('has its line beside the line of having sent it, in a session that wrote to itself under another name', async () => {
+    const { id, inputs } = await inTurn()
+    const m1 = send(PERSON, id, 'also the docs')
+    w.mgr.mail.view.mailSessions().note(id, { text: 'Sent a mail', sent: true, mail: [{ messageId: m1.id }] })
+    await handOver(id)
+    inputs[0]!.o.read?.()
+    expect(mailLines(id)).toHaveLength(2)
+  })
+
+  it('of Centralu, whose line names no mail, has its line only once it was taken: one line, also when it is given again', async () => {
+    const { id, inputs } = await inTurn()
+    const note = () => w.mgr.events.deliverMail(id, { text: 'go on', quiet: false, line: 'Going on' })
+    const first = expect(note()).rejects.toThrow('the process ended')
+    await settle()
+    inputs[0]!.o.read?.()
+    inputs[0]!.o.fail(new Error('the process ended'))
+    await first
+    void note()
+    await settle()
+    inputs[1]!.o.read?.()
+    expect(mailLines(id)).toEqual([])
+    await later(MAIL_KEPT_MS)
+    expect(mailLines(id)).toHaveLength(1)
+  })
 })
 
 describe('mail to a session at its usage limit or signed out', () => {

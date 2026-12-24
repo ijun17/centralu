@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STOPS_SETTLE_MS } from '../os/stop-bounds.js'
+import { GIT_CHILDREN_END_MS, STOPS_SETTLE_MS } from '../os/stop-bounds.js'
 import { both, runSteps, type Step } from './steps.js'
 import { SHUTDOWN_BOUND_MS, Shutdown, stopPlan, type HostParts } from './shutdown.js'
 
@@ -284,5 +284,9 @@ describe('leaving, once', () => {
 describe('the bounds of a shutdown, one number each', () => {
   it("the wait for the process stops fits inside the host's own bound", () => {
     expect(STOPS_SETTLE_MS).toBeLessThan(SHUTDOWN_BOUND_MS)
+  })
+
+  it("the wait for the git calls leaves half of the host's own bound to the steps after it (#3060)", () => {
+    expect(GIT_CHILDREN_END_MS).toBeLessThanOrEqual(SHUTDOWN_BOUND_MS / 2)
   })
 })

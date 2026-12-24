@@ -83,7 +83,7 @@ jobs:
             shards: 3
           - target: darwin-arm64
             runner: macos-15
-            shards: 2
+            shards: 3
           - target: linux-arm64
             runner: ubuntu-22.04-arm
             shards: 3
@@ -93,8 +93,6 @@ jobs:
             runner: ubuntu-22.04
             shards: 3
         exclude:
-          - target: darwin-arm64
-            part: 3
           - target: win32-x64
             part: 1
           - target: win32-x64
@@ -134,7 +132,7 @@ jobs:
         if: matrix.part != 'checks'
         env:
           CC_TEST_FILES: ${{ runner.temp }}/verify-tests.txt
-        run: pnpm exec vitest run
+        run: pnpm exec vitest run --maxWorkers=3
 
   platform:
     name: ${{ matrix.target }}

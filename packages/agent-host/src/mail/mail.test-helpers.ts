@@ -7,7 +7,7 @@ import type { SessionMail } from './port.js'
 export { MailAcross } from './across.js'
 export { MailNotAtRest }
 export { hostMail, mailReverse, mailSessionsOf } from './host-mail.js'
-export { MAIL_ACCEPT_MS } from './mail-accept.js'
+export { MAIL_ACCEPT_MS, MAIL_KEPT_MS } from './mail-accept.js'
 export { mailPeers } from './mail-peers.js'
 export { MailPerson, personSessions } from './person.js'
 export { REMINDER_MS } from './reminders.js'

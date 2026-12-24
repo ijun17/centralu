@@ -412,13 +412,18 @@ export class SessionEvents {
 
   async deliverMail(
     sessionId: string,
-    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; by?: MailInput['by'] },
+    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; unread?: MailInput['unread']; by?: MailInput['by'] },
     gate: { leaving(): boolean; atRest(): boolean } = { leaving: () => false, atRest: () => true },
     late?: (e: Error) => void,
   ): Promise<void> {
     const clear = () => {
       if (gate.leaving()) throw rpcError('Centralu is restarting: the mail waits for the next host')
       if (!gate.atRest()) throw new (this.modules().mail.MailNotAtRest)()
+    }
+    const writeLine = () => {
+      if (input.skipLine?.()) return
+      const { line, mail } = input.listed ? this.modules().mail.mailLine(this.notShown(sessionId, input.listed)) : { line: input.line, mail: [] }
+      if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
     }
     if (input.quiet) {
       await this.onceReplaced(sessionId, () => {
@@ -427,6 +432,7 @@ export class SessionEvents {
         if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')
         clear()
         handle.send(input.text, QUIET)
+        writeLine()
       })
     } else {
       const stopped = () => {
@@ -440,14 +446,16 @@ export class SessionEvents {
         this.own().cards.cardRests.turnAsked(sessionId)
         const id = input.id ?? centraluInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
-        const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
+        const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.listed ? { read: writeLine } : {}), ...(input.unread ? { unread: input.unread } : {}), taken: () => (input.taken?.(), writeLine()) })
         this.own().apps.lateTexts.hadInput(sessionId)
         return taken
       })
     }
-    if (input.skipLine?.()) return
-    const { line, mail } = input.listed ? this.modules().mail.mailLine(input.listed) : { line: input.line, mail: [] }
-    if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
+  }
+
+  private notShown(sessionId: string, listed: NonNullable<MailInput['listed']>): NonNullable<MailInput['listed']> {
+    const shown = new Set(this.host.store.messages.shownMail(sessionId, listed.map((l) => l.messageId)))
+    return listed.filter((l) => !shown.has(l.messageId))
   }
 
   private withNotices(sessionId: string, text: string): { input: string; told: boolean } {

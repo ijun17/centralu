@@ -5,7 +5,7 @@ import { parseDocument } from 'yaml'
 const WORKFLOW = '.github/workflows/release.yml'
 const lines = readFileSync(new URL(`../${WORKFLOW}`, import.meta.url), 'utf8').split('\n')
 type Step = { name?: string; uses?: string; run?: string; shell?: string; with?: Record<string, unknown> }
-type Job = { steps: Step[]; permissions?: Record<string, string>; strategy?: { 'fail-fast'?: boolean } }
+type Job = { steps: Step[]; permissions?: Record<string, string>; strategy?: { 'fail-fast'?: boolean; matrix?: { exclude?: unknown } } }
 const parsed = parseDocument(lines.join('\n')).toJS() as { concurrency: { 'cancel-in-progress': boolean }; permissions: Record<string, string>; jobs: Record<string, Job> }
 
 function job(name: string): string[] {
@@ -205,9 +205,9 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     expect(verify).toContain('part: [checks, 1, 2, 3]')
     expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/${{ matrix.shards }} --out "$RUNNER_TEMP/verify-tests.txt"')
     const shardsOf = (target: string) => Number(new RegExp(`- target: ${target}\\n\\s+runner: \\S+\\n\\s+shards: (\\d+)`).exec(verify)?.[1])
-    expect(['linux-x64', 'linux-arm64', 'shim'].map(shardsOf)).toEqual([3, 3, 3])
-    expect(shardsOf('darwin-arm64')).toBe(2)
-    expect(verify).toMatch(/exclude:\n\s+- target: darwin-arm64\n\s+part: 3\n/)
+    expect(['linux-x64', 'darwin-arm64', 'linux-arm64', 'shim'].map(shardsOf)).toEqual([3, 3, 3, 3])
+    expect(parsed.jobs.verify!.strategy!.matrix!.exclude).toEqual([1, 2, 3].map((part) => ({ target: 'win32-x64', part })))
+    expect(verify).toContain('run: pnpm exec vitest run --maxWorkers=3')
     expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
     expect(verify).not.toContain('CENTRALU_VERSION')
     const win32 = /verify: \[([^\]]*)\]/.exec(readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8'))?.[1] ?? ''
