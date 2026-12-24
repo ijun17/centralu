@@ -175,6 +175,37 @@ describe('guard/hand-made-looks', () => {
   })
 })
 
+describe('guard/name-and-note', () => {
+  const file = 'packages/ui/src/features/x.tsx'
+  const found = async (code: string, at = file) => (await lines(at, code, 'name-and-note')).length
+  const two = '<b className="truncate">a</b><i className="ml-auto min-w-0 truncate">b</i>'
+
+  it('two texts in one row that both can be cut, and says what to write instead', async () => {
+    expect(await messages(file, `const a = <div className="flex gap-2">${two}</div>`, 'name-and-note')).toEqual([expect.stringContaining('write <NameAndNote>')])
+    expect(await found(`const a = <span className="inline-flex">${two}</span>`)).toBe(1)
+    expect(await found(`const a = <OptionRow>${two}</OptionRow>`)).toBe(1)
+  })
+  it('finds the second text behind a condition, a fragment or a class name of the same file', async () => {
+    expect(await found('const a = <div className="flex"><b className="truncate">a</b>{hint && <i className="truncate">b</i>}</div>')).toBe(1)
+    expect(await found('const a = <div className="flex"><b className="truncate">a</b>{hint ? <i className="truncate">b</i> : null}</div>')).toBe(1)
+    expect(await found(`const a = <div className="flex"><>${two}</></div>`)).toBe(1)
+    expect(await found(`const row = 'flex gap-2'` + NL + `const a = <div className={row}>${two}</div>`)).toBe(1)
+  })
+  it('leaves alone one text that can be cut, two that take turns, and texts that do not share a line', async () => {
+    expect(await found('const a = <div className="flex"><b className="truncate">a</b><i className="shrink-0">b</i></div>')).toBe(0)
+    expect(await found('const a = <div className="flex">{on ? <b className="truncate">a</b> : <i className="truncate">b</i>}</div>')).toBe(0)
+    for (const [row, refused] of [['flex', 1], ['', 0], ['flex flex-col', 0], ['flex flex-wrap', 0]] as const)
+      expect(await found(`const a = <div className="${row}">${two}</div>`), row).toBe(refused)
+    expect(await found('const a = <div className="flex"><NameAndNote><b>a</b><i>b</i></NameAndNote></div>')).toBe(0)
+  })
+  it('reads the screens, not the shared components or tests', async () => {
+    const code = `const a = <div className="flex">${two}</div>`
+    expect(await found(code, 'packages/ui/src/features/x.tsx')).toBe(1)
+    expect(await found(code, 'packages/ui/src/components/NameAndNote.tsx')).toBe(0)
+    expect(await found(code, 'packages/ui/src/features/x.test.tsx')).toBe(0)
+  })
+})
+
 describe('guard/type-assertions', () => {
   const count = async (file: string, code: string) => (await lines(file, code, 'type-assertions')).length
   it('counts what it says it counts', async () => {

@@ -17,6 +17,7 @@ import { VersionsPanel } from '../miniapp-share/VersionsPanel.jsx'
 import { registerSlottedView } from './slots.js'
 import { registerShieldHost } from './dragShield.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 type Mode = 'full' | 'slot' | 'hidden'
 
@@ -162,10 +163,12 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           <span className="text-ink-muted">
             <MiniappIcon miniapp={app?.info} />
           </span>
-          <span className="truncate text-md font-medium tracking-tight text-ink" data-testid="pinned-title">
-            {app?.title ?? pv.appId}
-          </span>
-          <span className="truncate text-xs text-ink-faint">{scope}</span>
+          <NameAndNote>
+            <span className="text-md font-medium tracking-tight text-ink" data-testid="pinned-title">
+              {app?.title ?? pv.appId}
+            </span>
+            <span className="text-xs text-ink-faint">{scope}</span>
+          </NameAndNote>
           {app && (
             <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="pinned-status">
               {app.status.label}

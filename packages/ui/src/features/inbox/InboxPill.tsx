@@ -12,16 +12,16 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
   const peek = useRaisedPeek()
   const { total } = counts
   const answers = counts.answers > 0
-  const tone = answers || counts.stops > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
+  const tone = answers ? 'text-ink-signal' : counts.stops > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
   const edge = counts.stops > 0 ? 'border-dashed border-ink-signal' : answers ? 'border-solid border-ink-signal' : 'border-solid border-line'
-  const fill = answers ? 'bg-ink-signal/12' : 'bg-surface-hover/30 group-hover:bg-surface-hover/60'
+  const fill = answers ? 'bg-mark-waiting' : 'bg-surface-hover/30 group-hover:bg-surface-hover/60'
   const hops = answers && !peek
   const [hopping, setHopping] = useState(hops)
   if (hops && !hopping) setHopping(true)
   return (
     <button
       type="button"
-      className="group flex h-7 min-w-0 items-center justify-center rounded-full"
+      className="group flex h-7 min-w-min items-center justify-center rounded-full"
       onClick={onOpen}
       data-testid="counter"
       title={title}
@@ -31,7 +31,7 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
     >
       <span
         data-testid="counter-capsule"
-        className={`flex h-7 min-w-0 items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
+        className={`grid h-7 min-w-min grid-cols-[auto_auto_minmax(0,auto)] items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
         onAnimationIteration={(e) => {
           if (e.target === e.currentTarget && !hops) setHopping(false)
         }}
@@ -70,7 +70,7 @@ function PeekLine({ text }: { text: string | null }) {
   }, [text, shown])
   return (
     <span
-      className="translate-y-px overflow-hidden whitespace-nowrap text-xs text-ink [text-shadow:none]"
+      className="max-w-full translate-y-px overflow-hidden whitespace-nowrap text-xs text-ink [text-shadow:none]"
       style={{
         width: open ? width : 0,
         marginLeft: open ? 8 : 0,

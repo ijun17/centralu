@@ -147,6 +147,30 @@ test('A mail with a session on a linked computer tells the computer apart from t
   await expect(bubble(page, here).getByTestId('mail-line-computer')).toHaveCount(0)
 })
 
+test('The computer beside a session name takes its own width, and stays whole beside a name that is cut (#3046)', async ({ page }) => {
+  const { sid } = await twoSessions(page)
+  const studio = await link(page, 'Studio')
+  const long = 'Find out why the nightly import stops halfway and says nothing about it '.repeat(4).trim()
+  const ids: string[] = []
+  for (const name of ['Parser', long]) ids.push(await seed(page, { from: party(sid, 'this'), to: party(`${studio}.w${ids.length}`, `${name} on Studio`), body: 'Go on.', needsReply: false }))
+  await mailLine(page, sid, ids, true)
+  for (const id of ids) await unfold(bubble(page, id))
+  const shown = (id: string, at: string) =>
+    bubble(page, id).getByTestId(at).evaluate((line) => {
+      const [name, computer] = ['mail-line-party', 'mail-line-computer'].map((part) => line.querySelector<HTMLElement>(`[data-testid="${part}"]`)!)
+      const words = document.createRange()
+      words.selectNodeContents(computer!)
+      return { nameCut: name!.scrollWidth > name!.clientWidth, blankAfterComputer: Math.round(computer!.closest('[data-name-and-note]')!.getBoundingClientRect().right - words.getBoundingClientRect().right) }
+    })
+  for (const width of [1300, 380]) {
+    await page.setViewportSize({ width, height: 720 })
+    for (const at of ['mail-line-summary', 'mail-line-head']) {
+      await expect.poll(() => shown(ids[0]!, at), `${at} at ${width} px`).toEqual({ nameCut: false, blankAfterComputer: 0 })
+      await expect.poll(() => shown(ids[1]!, at), `${at} at ${width} px`).toEqual({ nameCut: true, blankAfterComputer: 0 })
+    }
+  }
+})
+
 test('In a narrow window a mail bubble writes its sender in full before the kind and the age, which take a second line (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   await page.setViewportSize({ width: 380, height: 720 })
@@ -158,7 +182,7 @@ test('In a narrow window a mail bubble writes its sender in full before the kind
   })
   await mailLine(page, sid, [id])
   await unfold(bubble(page, id))
-  const name = bubble(page, id).getByTestId('mail-line-session').locator('span').first()
+  const name = bubble(page, id).getByTestId('mail-line-session').getByTestId('mail-line-party')
   await expect(name).toHaveText('checkout retries')
   expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   await expect(bubble(page, id).getByTestId('mail-line-head')).toContainText('Answer')

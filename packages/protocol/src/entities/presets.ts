@@ -30,7 +30,7 @@ export function presetFromHub(
 }
 
 export const PRESET_WORDS: Readonly<Record<PermissionPreset, { label: string; hint: string }>> = {
-  ask: { label: 'Ask', hint: "Your agent's own permission settings" },
+  ask: { label: 'Ask', hint: "Agent's own settings" },
   auto: { label: 'Auto', hint: 'Rarely asks' },
 }
 

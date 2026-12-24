@@ -25,16 +25,14 @@ import { ProjectView } from '../features/project/ProjectView.jsx'
 import { Inbox } from '../features/inbox/Inbox.jsx'
 import { Intro } from '../features/onboarding/Intro.jsx'
 import { CommandPalette } from '../features/palette/CommandPalette.jsx'
-import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
 import { HostRequestCards } from '../features/host-requests/HostRequestCards.jsx'
-import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { DragRegion } from '../components/DragRegion.jsx'
 import { IconButton } from '../components/IconButton.jsx'
 import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
-import { WindowControls } from './WindowControls.jsx'
-import { CloseIcon, GearIcon, SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
+import { TopBarEnd } from './TopBarEnd.jsx'
+import { CloseIcon, SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
 import { overToggles, useNarrow } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
@@ -215,11 +213,10 @@ function TopBar() {
   const toggleInbox = useStore((s) => s.toggleInbox)
 
   const controlsInset = useCapability('windowControlsInset')
-  const windowControls = useCapability('windowControls')
   const sc = useShortcut()
   return (
     <DragRegion
-      className="box-content flex h-9 shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 relative"
+      className="box-content flex h-8.5 shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative has-data-[away=3]:gap-1"
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
@@ -228,24 +225,12 @@ function TopBar() {
         <NavButtons />
       </span>
 
-      <span className="relative ml-1 flex min-w-0">
+      <span className="relative ml-1 flex min-w-min shrink-[9999]">
         <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
 
-      <span className="ml-auto flex shrink-0 items-center gap-3 self-stretch" data-tauri-drag-region>
-        <UpdateLine waiting={autoApplyWaiting} />
-        <UsageDonuts />
-        <IconButton
-          label="Settings"
-          onClick={() => useStore.getState().toggleSettings(true)}
-          testId="open-settings"
-          align="right"
-        >
-          <GearIcon size={TOP_BAR_ICON} />
-        </IconButton>
-        {windowControls && <WindowControls />}
-      </span>
+      <TopBarEnd autoApplyWaiting={autoApplyWaiting} />
     </DragRegion>
   )
 }

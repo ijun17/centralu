@@ -7,7 +7,7 @@ import { useInbox } from '../../store/selectors.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
 import { arrangeInbox, CURSOR_START, doneByKey, keyMailOf, openedLeft, paneShows, rowOfMail, settleCursor, type InboxCursor, type InboxRow } from './inboxList.js'
-import { INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
+import { besideOrAcross, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { InboxRows } from './InboxRows.jsx'
 import { useInboxKeys } from './useInboxKeys.js'
 
@@ -32,7 +32,7 @@ export function Inbox() {
   const panelRef = useRef<HTMLDivElement>(null)
   const { shown, leaving } = usePresence(open)
   const room = useRoomRight(panelRef, shown)
-  const wide = room !== null && room >= INBOX_WIDE && (list.length > 0 || mailOpen !== null)
+  const wide = room !== null && room.right >= INBOX_WIDE && (list.length > 0 || mailOpen !== null)
   const covered = !wide && (mailOpen !== null || covering !== undefined)
   const cursor = mailOpen ? rowOfMail(list, mailOpen.mail.id) : placed.row
   const onRow = list[cursor]
@@ -127,7 +127,7 @@ export function Inbox() {
         aria-label="Inbox"
         inert={leaving}
         className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 ${wide || covered ? 'h-[min(47.5rem,80vh/var(--text-zoom),100vh/var(--text-zoom)-3.5rem)]' : 'max-h-[min(37.5rem,calc(100vh/var(--text-zoom)-3.5rem))]'} focus:outline-none`}
-        style={room === null ? undefined : { maxWidth: room }}
+        style={room === null ? undefined : wide ? { maxWidth: room.right } : besideOrAcross(room)}
         data-testid="inbox"
         header={<InboxHeader count={list.length} choices={choices} done={doneByKey(onRow) !== undefined} />}
         list={<InboxRows list={list} cursor={cursor} settled={settled} show={show} openSession={openSession} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}

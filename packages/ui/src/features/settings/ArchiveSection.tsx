@@ -14,6 +14,7 @@ import { ArchiveRunReader, ArchiveRuns, runsHaveRow } from './ArchiveRuns.jsx'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './SubagentStepsArchive.jsx'
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 import { Button } from '../../components/Button.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export function ArchiveSection() {
   const platform = usePlatform()
@@ -176,11 +177,13 @@ export function ArchiveSection() {
             {sessions.map((s) => (
               <li key={s.id} className="px-4 py-3" data-testid={`trash-row-${s.id}`}>
                 <div className="flex items-baseline gap-2">
-                  <span className="min-w-0 truncate text-sm text-ink">{s.name}</span>
-                  <span className="min-w-0 shrink truncate text-2xs text-ink-muted" data-testid={`trash-project-${s.id}`}>
-                    {s.project ? s.project.name : 'No project'}
-                    {s.project && !s.project.exists && ' (project deleted)'}
-                  </span>
+                  <NameAndNote>
+                    <span className="text-sm text-ink">{s.name}</span>
+                    <span className="text-2xs text-ink-muted" data-testid={`trash-project-${s.id}`}>
+                      {s.project ? s.project.name : 'No project'}
+                      {s.project && !s.project.exists && ' (project deleted)'}
+                    </span>
+                  </NameAndNote>
                   <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">
                     {formatDay(s.deletedAt)}
                   </span>

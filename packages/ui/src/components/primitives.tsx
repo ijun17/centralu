@@ -104,7 +104,7 @@ export function Tooltip({
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLSpanElement>(null)
   const tipRef = useRef<HTMLSpanElement>(null)
-  const pressed = useRef(false)
+  const pressed = useRef<Element | null>(null)
   const pos = useAnchoredPlacement(anchorRef, tipRef, open, {
     align,
     side: placement === 'top' ? 'above' : 'below',
@@ -130,12 +130,18 @@ export function Tooltip({
       ref={anchorRef}
       className={`relative inline-flex min-w-0 ${className}`}
       onMouseEnter={() => setOpen(true)}
+      onMouseOver={() => {
+        const replacedUnderPointer = pressed.current?.isConnected === false
+        if (!replacedUnderPointer) return
+        pressed.current = null
+        setOpen(true)
+      }}
       onMouseLeave={() => {
-        pressed.current = false
+        pressed.current = null
         setOpen(false)
       }}
       onMouseDownCapture={() => {
-        pressed.current = true
+        pressed.current = anchorRef.current?.firstElementChild ?? null
         setOpen(false)
       }}
       onClickCapture={() => setOpen(false)}

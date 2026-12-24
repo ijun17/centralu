@@ -53,6 +53,8 @@ async function signedOutDonuts(page: Page): Promise<void> {
   await declareTools(page)
   await expect(page.getByTestId('connection')).toBeVisible()
   await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
+  await expect(page.getByTestId('usage-donut-antigravity')).toBeVisible()
+  await expect(page.getByTestId('usage-donut-codex')).toHaveCount(0)
 }
 
 async function told(page: Page, setup: Setup, tool = 'antigravity'): Promise<void> {

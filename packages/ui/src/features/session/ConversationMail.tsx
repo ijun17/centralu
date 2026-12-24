@@ -7,6 +7,7 @@ import type { OtherChoice } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
 import { MailIcon } from '../../components/icons.js'
 import { MarkLine } from '../../components/MarkLine.js'
+import { NameAndNote } from '../../components/NameAndNote.js'
 import { Pill } from '../../components/Pill.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
@@ -48,10 +49,10 @@ function PartyWords({ party, sessionId, className = '' }: { party: MailParty; se
   const ownName = useStore((s) => (s.sessions[sessionId]?.machine && party.sessionId ? (s.sessions[party.sessionId]?.name ?? null) : null))
   const { name, computer } = partyOnComputer(party, machines, ownName)
   return (
-    <>
-      <span className={`min-w-0 truncate ${className}`} data-testid="mail-line-party">{name}</span>
-      {computer && <>{' '}<span className="max-w-36 shrink-0 truncate text-ink-faint" data-testid="mail-line-computer">on {computer}</span></>}
-    </>
+    <NameAndNote anyLength>
+      <span className={className} data-testid="mail-line-party">{name}</span>
+      {computer && <span className="text-ink-faint" data-testid="mail-line-computer">{' '}on {computer}</span>}
+    </NameAndNote>
   )
 }
 
