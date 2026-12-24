@@ -9,7 +9,6 @@ import {
   anchorAt,
   decideFollow,
   isAtBottom,
-  isAtEnd,
   isScrollUpKey,
   laidOutAsMeasured,
   MOVED_UP_SLACK,
@@ -62,9 +61,17 @@ export function useChatScroll({
 
   const lastInputAt = useRef(-Infinity)
   const held = useRef(false)
-  const noteInput = () => {
+  const writtenSinceFold = useRef<number | null>(null)
+  const letGoAt = useRef<number | null>(null)
+  const setAnchoring = useCallback(
+    (on: boolean) => scrollRef.current?.style.setProperty('overflow-anchor', on ? '' : 'none'),
+    [scrollRef],
+  )
+  const noteInput = useCallback(() => {
     lastInputAt.current = performance.now()
-  }
+    writtenSinceFold.current = null
+    setAnchoring(true)
+  }, [setAnchoring])
   useEffect(() => {
     const release = () => {
       if (!held.current) return
@@ -90,7 +97,7 @@ export function useChatScroll({
       window.removeEventListener('touchcancel', release)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [scrollRef])
+  }, [scrollRef, noteInput])
 
   const anchor = useRef<{ seq: number; offset: number } | null>(null)
   const wasAtBottom = useRef(true)
@@ -99,7 +106,11 @@ export function useChatScroll({
   const onScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    const next = stickAfterScroll({ sticking: stickToBottom.current, lastTop: lastTop.current, pos: el })
+    if (el.scrollTop !== letGoAt.current) letGoAt.current = null
+    const next =
+      letGoAt.current === null
+        ? stickAfterScroll({ sticking: stickToBottom.current, lastTop: lastTop.current, pos: el })
+        : { sticking: stickToBottom.current, lastTop: el.scrollTop }
     stickToBottom.current = next.sticking
     wasAtBottom.current = stickToBottom.current
     lastHeight.current = el.scrollHeight
@@ -133,20 +144,27 @@ export function useChatScroll({
     if (!on) syncStickyRef.current()
     setSettlingState(on)
   }, [])
-  const foldingBack = useRef(false)
-  const followOnceFolded = () => {
-    foldingBack.current = true
-  }
-  const letGo = () => {
-    foldingBack.current = false
-    stickToBottom.current = false
-    setStickToBottom(sessionId, false)
-  }
-
   const endLanding = () => {
     cancelAnimationFrame(landing.current)
     stillLanding.current = false
     setSettling(false)
+  }
+
+  const followOnceFolded = () => {
+    writtenSinceFold.current = 0
+    setAnchoring(false)
+  }
+  const letGo = () => {
+    endLanding()
+    writtenSinceFold.current = null
+    setAnchoring(false)
+    lastTop.current = scrollRef.current?.scrollTop ?? 0
+    stickToBottom.current = false
+    setStickToBottom(sessionId, false)
+  }
+  const letGoOnPress = () => {
+    letGo()
+    letGoAt.current = lastTop.current
   }
 
   useLayoutEffect(() => {
@@ -158,6 +176,9 @@ export function useChatScroll({
     landed.current = false
     landedSearchAt.current = null
     anchor.current = null
+    writtenSinceFold.current = null
+    letGoAt.current = null
+    setAnchoring(true)
     return () => {
       cancelAnimationFrame(landing.current)
       if (el && !stillLanding.current) {
@@ -166,7 +187,7 @@ export function useChatScroll({
       if (el && !stillLanding.current) setStickToBottom(sessionId, wasAtBottom.current)
       stillLanding.current = false
     }
-  }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, stickToBottom])
+  }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, stickToBottom, setAnchoring])
 
   useEffect(() => {
     if (searchTarget && landedSearchAt.current !== searchTarget.at) {
@@ -273,11 +294,17 @@ export function useChatScroll({
     if (stillLanding.current) return
 
     const cut = lastHeight.current - el.scrollHeight
-    if (cut > 0) {
-      lastTop.current = Math.max(0, lastTop.current - cut)
-      if (foldingBack.current && isAtEnd(el)) stickToBottom.current = true
-    }
+    if (cut > 0) lastTop.current = Math.max(0, lastTop.current - cut)
     lastHeight.current = el.scrollHeight
+    if (writtenSinceFold.current !== null) {
+      const written = writtenSinceFold.current + Math.max(0, -cut)
+      writtenSinceFold.current = written
+      stickToBottom.current = isAtBottom({ scrollTop: el.scrollTop, scrollHeight: el.scrollHeight - written, clientHeight: el.clientHeight })
+      setStickToBottom(sessionId, stickToBottom.current)
+      lastTop.current = el.scrollTop
+      if (written === 0 || !stickToBottom.current) return
+      writtenSinceFold.current = null
+    }
     const decision = decideFollow({
       sticking: stickToBottom.current,
       scrollTop: el.scrollTop,
@@ -290,6 +317,7 @@ export function useChatScroll({
       return
     }
 
+    setAnchoring(true)
     el.scrollTop = el.scrollHeight
     lastTop.current = el.scrollTop
     const id = requestAnimationFrame(() => {
@@ -299,7 +327,7 @@ export function useChatScroll({
       lastTop.current = later.scrollTop
     })
     return () => cancelAnimationFrame(id)
-  }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom])
+  }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring])
 
-  return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
+  return { onScroll, endLanding, noteInput, held, settling, letGo: letGoOnPress, followOnceFolded }
 }

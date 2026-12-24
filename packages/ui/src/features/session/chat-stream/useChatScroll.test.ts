@@ -8,6 +8,7 @@ import { useChatScroll } from './useChatScroll.js'
 class Scroller {
   clientHeight = 500
   scrollHeight = 0
+  style = { setProperty: () => {} }
   private top = 0
   get scrollTop() {
     return this.top
@@ -189,6 +190,34 @@ describe('following the bottom', () => {
     runFrames()
     wheelTo(300)
     wheelTo(scroller.bottom)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('after a press that opens or closes something', () => {
+  it('a late scroll event of the place let go of does not follow again', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    act(() => {
+      view.letGo()
+      view.onScroll()
+    })
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(20 * ROW - scroller.clientHeight)
+  })
+
+  it('a tool run closed at the end follows again', () => {
+    const chat = rows(1, 20)
+    show('s1', chat, 600)
+    runFrames()
+    act(() => view.letGo())
+    scroller.scrollHeight -= 600
+    scroller.scrollTop = scroller.bottom
+    show('s1', chat)
+    act(() => view.onScroll())
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
