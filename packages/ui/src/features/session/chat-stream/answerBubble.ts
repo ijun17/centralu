@@ -63,13 +63,11 @@ function answersOf(chat: readonly ChatItem[]): Answer[] {
 }
 
 function answersShown(whole: readonly ChatItem[], shown: readonly ChatItem[]): Answer[] {
-  const answers = answersOf(whole)
-  if (shown === whole) return answers
   const at = new Map<ChatItem | undefined, number>(shown.map((item, i) => [item, i]))
-  return answers.map(({ words, ended }) => ({ ended, words: words.flatMap((i) => at.get(whole[i]) ?? []) }))
+  return answersOf(whole).map(({ words, ended }) => ({ ended, words: words.flatMap((i) => at.get(whole[i]) ?? []) }))
 }
 
-export function answerEnds(whole: readonly ChatItem[], shown = whole): Set<number> {
+export function answerEnds(whole: readonly ChatItem[], shown: readonly ChatItem[]): Set<number> {
   return new Set(answersShown(whole, shown).flatMap((a) => a.words.slice(-1)))
 }
 
@@ -84,23 +82,29 @@ export function reportsNamed(written: readonly string[]): string[] {
   return [...new Set(written.map(nameOf))]
 }
 
-export function reportLinks(whole: readonly ChatItem[], workingSince: number | null, shown = whole): Map<number, string[]> {
+function bubbleEnd(chat: readonly ChatItem[], i: number): number {
+  let end = i
+  while (inBubble(chat[end + 1])) end++
+  return end
+}
+
+export function reportLinks(whole: readonly ChatItem[], workingSince: number | null, shown: readonly ChatItem[]): Map<number, string[]> {
   const under = new Map<number, string[]>()
   for (const { words, ended } of answersShown(whole, shown)) {
     if (!ended && workingSince !== null && !saidBefore(whole, workingSince)) continue
-    const standsUnder = new Map<string, number>()
-    let bubble = -1
-    for (const i of words.toReversed()) {
-      if (!inBubble(shown[i + 1])) bubble = i
+    const reports = new Map<string, { last: number; written: Set<string> }>()
+    for (const i of words) {
       const item = shown[i]
-      const written = item?.kind === 'assistant' && item.text.includes(REPORT_FILE) ? writtenReports(item.text) : []
-      const fresh = written.filter((w) => !standsUnder.has(nameOf(w)))
-      for (const w of fresh) standsUnder.set(nameOf(w), bubble)
-      if (fresh.length > 0) under.set(bubble, [...fresh, ...(under.get(bubble) ?? [])])
-      for (const w of written) {
-        const there = under.get(standsUnder.get(nameOf(w)) ?? bubble)
-        if (there && !there.includes(w)) there.push(w)
+      if (item?.kind !== 'assistant' || !item.text.includes(REPORT_FILE)) continue
+      for (const w of writtenReports(item.text)) {
+        const written = reports.get(nameOf(w))?.written ?? new Set()
+        reports.delete(nameOf(w))
+        reports.set(nameOf(w), { last: i, written: written.add(w) })
       }
+    }
+    for (const { last, written } of reports.values()) {
+      const bubble = bubbleEnd(shown, last)
+      under.set(bubble, [...(under.get(bubble) ?? []), ...written])
     }
   }
   return under

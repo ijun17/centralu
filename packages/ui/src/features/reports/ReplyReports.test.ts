@@ -29,4 +29,13 @@ describe('the reports under a reply', () => {
     expect(knownLinks('s-cache', ['/r/a/index.html'])?.map((r) => r.id)).toEqual(['a'])
     expect(knownLinks('another', ['/r/a/index.html'])).toBeNull()
   })
+
+  it('are known once one way to write each of them opened, though the host refused another', async () => {
+    const platform = new MockPlatform()
+    vi.spyOn(platform.reports, 'resolve').mockImplementation(async ({ path }) => (path === '/r/reports/2026-12-24-a/index.html' ? entry('a') : null))
+    const [opens, dead, other] = ['/r/reports/2026-12-24-a/index.html', 'reports/2026-12-24-a/index.html', '/r/reports/2026-12-24-b/index.html']
+    await resolveLinks(platform, 's-dead', [opens, dead, other])
+    expect(knownLinks('s-dead', [opens, dead])?.map((r) => r.id)).toEqual(['a'])
+    expect(knownLinks('s-dead', [opens, dead, other])).toBeNull()
+  })
 })

@@ -22,8 +22,9 @@ const resolved = new Map<string, ReportEntry>()
 const linkKey = (sessionId: string, written: string) => `${sessionId}\n${written}`
 
 export function knownLinks(sessionId: string, written: readonly string[]): ReportEntry[] | null {
-  const known = written.map((w) => resolved.get(linkKey(sessionId, w)) ?? null)
-  return known.every((r) => r !== null) ? linkedOnce(known) : null
+  const cached = written.filter((w) => resolved.has(linkKey(sessionId, w)))
+  if (reportsNamed(cached).length < reportsNamed(written).length) return null
+  return linkedOnce(cached.map((w) => resolved.get(linkKey(sessionId, w)) ?? null))
 }
 
 export async function resolveLinks(platform: Platform, sessionId: string, written: readonly string[]): Promise<ReportEntry[]> {

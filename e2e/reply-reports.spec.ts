@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
+import { mailLine } from './fixtures/mail-lines.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const ROOT = '/Users/you/Centralu/reports'
@@ -152,6 +153,24 @@ test('a report linked by a path that opens and then by one that does not keeps i
   await page.evaluate(() => (window as any).__letReportsLoad())
   await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
   await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('It is in')
+})
+
+test('mail read right after a mail the agent sent leaves one card and one time in the answer', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await say(page, `Written: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'm1', summary: { tool: 'mcp__centralu__mail', title: 'It is written.', paths: [], centralu: { tool: 'mail', label: 'Sent mail' } } })
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'm1', ok: true, summary: 'Sent to Parser (s1) as hub.m_1, a note. It needs no answer.' })
+  await mailLine(page, sid, ['hub.m_1'], true)
+  await mailLine(page, sid, ['hub.m_2'])
+  await say(page, `Parser has it: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  const chat = page.getByTestId('chat-stream')
+  await expect(chat.locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('Parser has it')
+  await expect(chat.getByTestId('report-card')).toHaveCount(1)
+  await expect(chat.getByTestId('msg-assistant')).toHaveCount(2)
+  await expect(chat.getByTestId('said-at')).toHaveCount(2)
 })
 
 test('a reply naming a report its session did not write gets no card', async ({ page }) => {

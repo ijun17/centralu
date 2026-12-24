@@ -21,7 +21,7 @@ export function LastAnswer({ sessionId }: { sessionId: string }) {
   }, [sessionId, loaded])
   const gaveUp = useReadGiveUp(!loaded, sessionId)
   const { rows: answer, from } = lastAnswer(chat)
-  const links = reportLinks(chat, workingSince)
+  const links = reportLinks(chat, workingSince, chat)
   if (answer.length === 0) {
     if (loaded) return <EmptyState form="pane" className="flex-1" testId="last-answer-none" title="No answer in words" hint="Open the session to see what it did" />
     if (gaveUp) return <EmptyState form="pane" className="flex-1" testId="last-answer-failed" title="Could not load the answer" hint="Open the session to see it" />

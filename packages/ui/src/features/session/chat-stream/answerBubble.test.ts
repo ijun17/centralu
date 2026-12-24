@@ -19,7 +19,9 @@ const step = (): ChatItem => line('next step after compaction')
 const report = (id: string) => `/x/reports/2026-12-24-${id}/index.html`
 const linking = (id: string, at?: number, ...more: string[]): ChatItem => ({ ...said(at), text: [id, ...more].map(report).join(' ') }) as ChatItem
 const under = (chat: ChatItem[], workingSince: number | null = null) =>
-  Object.fromEntries([...reportLinks(chat, workingSince)].map(([i, written]) => [i, written.map((w) => linkedReportName(w)?.slice(11))]))
+  Object.fromEntries([...reportLinks(chat, workingSince, chat)].map(([i, written]) => [i, written.map((w) => linkedReportName(w)?.slice(11))]))
+
+const ends = (chat: ChatItem[]) => [...answerEnds(chat, chat)]
 
 const parts = (chat: ChatItem[]) => chat.map((_, i) => bubbleOf(chat, i))
 
@@ -74,7 +76,12 @@ describe('reportLinks', () => {
   it('take in every way one answer wrote a report, so that one which leads nowhere hides none', () => {
     const short = 'reports/2026-12-24-a/index.html'
     const chat = [user(), linking('a'), call(), { ...said(), text: short } as ChatItem]
-    expect([...reportLinks(chat, null)]).toEqual([[3, [short, report('a')]]])
+    expect([...reportLinks(chat, null, chat)]).toEqual([[3, [report('a'), short]]])
+  })
+
+  it('stand in the order the last bubble names them, also when it names one of them in another way', () => {
+    const chat = [user(), linking('a'), call(), { ...said(), text: `reports/2026-12-24-a/index.html ${report('b')}` } as ChatItem]
+    expect(under(chat)).toEqual({ 3: ['a', 'a', 'b'] })
   })
 
   it('count a line in the middle of a turn into the answer: after a call, inside a message, a sent mail or a line of the tool', () => {
@@ -83,7 +90,7 @@ describe('reportLinks', () => {
       const answer = [user(), ...middle, half('a')]
       expect(under(answer, 1)).toEqual({})
       expect(under(answer)).toEqual({ [answer.length - 1]: ['a'] })
-      expect([...answerEnds(answer)]).toEqual([answer.length - 1])
+      expect(ends(answer)).toEqual([answer.length - 1])
     }
   })
 })
@@ -100,11 +107,11 @@ describe('the end of an answer, live and read again from the store (#3065)', () 
   it('is at a mail line after a whole message, and not at one that came inside a message', () => {
     for (const chat of both([words(1, 'm1', report('a')), mailLine(2), words(3, 'm2', 'on it')])) {
       expect(under(chat, 0)).toEqual({ 0: ['a'] })
-      expect([...answerEnds(chat)]).toEqual([0, 2])
+      expect(ends(chat)).toEqual([0, 2])
     }
     for (const chat of both([words(1, 'm1', report('a')), mailLine(2), words(3, 'm1', 'and more')])) {
       expect(under(chat, 0)).toEqual({})
-      expect([...answerEnds(chat)]).toEqual([2])
+      expect(ends(chat)).toEqual([2])
     }
   })
 })
@@ -117,7 +124,7 @@ describe('mail read after a mail the agent sent, whose call the conversation doe
     const whole = [user(), linking('a', 1), sending(), sent(), mail(), linking('a', 2)]
     const shown = withoutSentCalls(whole)
     expect(shown).toHaveLength(whole.length - 1)
-    expect([...answerEnds(whole)]).toEqual([5])
+    expect(ends(whole)).toEqual([5])
     expect([...answerEnds(whole, shown)]).toEqual([4])
     expect([...reportLinks(whole, null, shown).keys()]).toEqual([4])
     expect(reportLinks(whole.slice(0, -1), 0, shown.slice(0, -1)).size).toBe(0)
@@ -127,12 +134,12 @@ describe('mail read after a mail the agent sent, whose call the conversation doe
 describe('answerEnds', () => {
   it('marks the last answer bubble before the person speaks again, once per answer', () => {
     const chat = [user(), said(), call(), said(), call(), said(), user(), said(), said()]
-    expect([...answerEnds(chat)].sort((a, b) => a - b)).toEqual([5, 8])
+    expect(ends(chat).sort((a, b) => a - b)).toEqual([5, 8])
   })
 
   it('marks no row in an answer that said nothing in words, and the last bubble when tool calls follow it', () => {
-    expect([...answerEnds([user(), call(), call()])]).toEqual([])
-    expect([...answerEnds([user(), said(), call(), thought()])]).toEqual([1])
+    expect(ends([user(), call(), call()])).toEqual([])
+    expect(ends([user(), said(), call(), thought()])).toEqual([1])
   })
 })
 
@@ -140,8 +147,8 @@ describe('answerEnds after a line that starts a turn (#3065)', () => {
   it('keeps the time under the finished reply and gives the next answer its own', () => {
     for (const start of [[mail()], [mark(), step()]]) {
       const chat = [user(), said(), ...start, call(), said()]
-      expect([...answerEnds(chat.slice(0, -1))]).toEqual([1])
-      expect([...answerEnds(chat)]).toEqual([1, chat.length - 1])
+      expect(ends(chat.slice(0, -1))).toEqual([1])
+      expect(ends(chat)).toEqual([1, chat.length - 1])
     }
   })
 })
