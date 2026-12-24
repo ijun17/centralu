@@ -23,7 +23,7 @@ export type ConversationSlice = {
   scrollAnchor: Record<string, { seq: number; offset: number }>
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
-  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; gap?: HistoryGap | undefined }>
+  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; failed?: boolean; gap?: HistoryGap | undefined }>
   askBefore: Record<string, { beforeSeq: number; row: ChatItem | null }>
   subagentSteps: Record<string, Record<string, SubagentSteps>>
   foldOpen: Record<string, Record<string, true>>

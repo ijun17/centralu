@@ -213,6 +213,42 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     expect(cursor()).toMatchObject({ more: false })
   })
 
+  it.each([
+    ['to the same row', 500, [...seqs(401, 600), ...seqs(901, 1000)], { after: 600, before: 901 }],
+    ['to a row further back', 50, [...seqs(1, 150), ...seqs(901, 1000)], { after: 150, before: 901 }],
+  ])('a second jump %s before the first one has loaded still ends with the newest rows and the line above them', async (_where, second, rows, gap) => {
+    await far(seqs(1, 1000))
+    s().goToRow(ID, 500)
+    s().goToRow(ID, second)
+    await vi.waitFor(() => expect(held()).toEqual(rows))
+    expect(cursor()).toMatchObject({ loading: false, gap })
+  })
+
+  it('a second jump that fails before anything has loaded leaves the conversation to be opened as if there had been none', async () => {
+    const mock = await far(seqs(1, 1000))
+    const load = vi.spyOn(mock.messages, 'load').mockRejectedValue(new Error('link down'))
+    s().goToRow(ID, 500)
+    s().goToRow(ID, 50)
+    await vi.waitFor(() => expect(s().toast).toBe('Could not load past conversation: link down'))
+    expect(s().history).not.toHaveProperty(ID)
+    load.mockRestore()
+    await s().loadHistory(ID)
+    expect(held()).toEqual(seqs(901, 1000))
+  })
+
+  it.each(['before', 'after'] as const)('a page from the %s edge that reaches past the rows above the gap leaves those to the top line, so none is out of order', async (edge) => {
+    await far([...seqs(1, 600), ...seqs(641, 1000)])
+    await jump(500)
+    useStore.setState((st) => ({
+      chat: { ...st.chat, [ID]: st.chat[ID]!.filter((row) => row.storedSeq! > 580) },
+      history: { ...st.history, [ID]: { ...cursor(), oldestSeq: 581 } },
+    }))
+    for (let i = 0; i < 4 && cursor().gap; i++) await s().loadOlder(ID, edge)
+    expect(held()).toEqual([...seqs(581, 600), ...seqs(641, 1000)])
+    await s().loadOlder(ID)
+    expect(held()).toEqual([...seqs(481, 600), ...seqs(641, 1000)])
+  })
+
   it('a second jump keeps only the newest stretch, and going back to the first target loads it again', async () => {
     await far(seqs(1, 1000))
     await jump(500)
@@ -231,10 +267,10 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     const load = vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(new Error('link down'))
     await s().loadOlder(ID, 'before')
     expect(s().toast).toBe('Could not load past conversation: link down')
-    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual(before)
+    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual({ ...before, cursor: { ...before.cursor, failed: true } })
     load.mockRestore()
     await s().loadOlder(ID, 'before')
-    expect(cursor().gap).toEqual({ after: 600, before: 801 })
+    expect(cursor()).toMatchObject({ failed: false, gap: { after: 600, before: 801 } })
   })
 
   it('are still missing after the newest rows are read again, less what that brought', async () => {
@@ -246,6 +282,9 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     await s().loadHistory(ID, { rowsChanged: true })
     expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
     expect(cursor().gap).toEqual({ after: 600, before: 901 })
+    useStore.setState((st) => ({ history: { ...st.history, [ID]: { ...cursor(), failed: true } } }))
+    await s().loadHistory(ID, { rowsChanged: true })
+    expect(cursor().failed).toBe(false)
   })
 
   it('leave with the rows above them when the person leaves, and no question from up there is pinned', async () => {
