@@ -18,6 +18,7 @@ export function OlderSentinel({
 }) {
   const more = useStore((s) => inGap || (s.history[sessionId]?.more ?? false))
   const loading = useStore((s) => s.history[sessionId]?.loading ?? false)
+  const failed = useStore((s) => s.history[sessionId]?.failed ?? false)
   const ref = useRef<HTMLDivElement>(null)
   const loadNow = useRef(load)
   loadNow.current = load
@@ -32,13 +33,13 @@ export function OlderSentinel({
       if (line.bottom > view.top - NEAR_PX && line.top < view.bottom + NEAR_PX) void loadNow.current(inGap)
     }
     const io = new IntersectionObserver(loadNear, { root: scroller, rootMargin: `${NEAR_PX}px 0px` })
-    io.observe(el)
+    if (!failed) io.observe(el)
     scroller.addEventListener('scroll', loadNear, { passive: true })
     return () => {
       io.disconnect()
       scroller.removeEventListener('scroll', loadNear)
     }
-  }, [sessionId, more, loading, inGap, scrollRef])
+  }, [sessionId, more, loading, failed, inGap, scrollRef])
 
   if (!more) return null
   return (

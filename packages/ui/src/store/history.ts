@@ -37,23 +37,23 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const platform = get().platform
     if (!platform) return
     const held = get().history[sessionId]
-    const asked = { ...(held ?? { oldestSeq: seq, more: false }), loading: true }
+    const asked = { ...(held ?? { oldestSeq: seq, more: false, opening: true }), loading: true }
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const giveUp = (s: AppState) => {
       if (s.history[sessionId] !== asked) return {}
-      return { history: held ? { ...s.history, [sessionId]: { ...asked, loading: false } } : omitKey(s.history, sessionId) }
+      return { history: asked.opening ? omitKey(s.history, sessionId) : { ...s.history, [sessionId]: { ...asked, loading: false } } }
     }
     try {
       const [before, after, newest] = await Promise.all([
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + 1 }),
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + HISTORY_PAGE + 1 }),
-        held ? null : newestWithMail(sessionId, platform, get),
+        asked.opening ? newestWithMail(sessionId, platform, get) : null,
       ])
       const msgs = mergeBySeq(before, after)
       const items = rowsToChat(sessionId, msgs)
       const mails = await mailOfPage(platform, items, get().mailPeeks)
       if (get().searchTargets[sessionId]?.seq !== seq) return set(giveUp)
-      if (newest && get().history[sessionId] === asked) {
+      if (newest && get().history[sessionId]?.opening) {
         bumpChatKeysAbove(newest.items)
         set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], newest.items, newest.msgs), newest, pageCursor(newest.msgs)))
       }
@@ -78,23 +78,24 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const missing = gapEdge ? cur.gap : cur.more ? gapBetween(0, cur.oldestSeq) : undefined
     if (!missing) return
     const beforeSeq = gapEdge === 'after' ? missing.after + HISTORY_PAGE + 1 : missing.before
-    const asked = { ...cur, loading: true }
+    const asked = { ...cur, loading: true, failed: false }
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const stale = () => get().history[sessionId] !== asked
     try {
-      const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq })
+      const read = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq })
+      const msgs = read.filter((m) => m.seq > missing.after)
       const older = rowsToChat(sessionId, msgs)
       const mails = await mailOfPage(platform, older, get().mailPeeks)
       if (stale()) return
       bumpChatKeysAbove(older)
-      const page = pageCursor(msgs, missing.before)
+      const page = pageCursor(read, missing.before)
       const gapLeft = gapEdge === 'after' ? gapBetween(beforeSeq - 1, missing.before) : page.more ? gapBetween(missing.after, page.oldestSeq) : undefined
-      const cursor = gapEdge ? { ...cur, gap: gapLeft } : { ...page, gap: cur.gap }
+      const cursor = gapEdge ? { ...asked, loading: false, gap: gapLeft } : { ...page, gap: cur.gap }
       set((s) => withPage(s, sessionId, prependPage(s.chat[sessionId] ?? [], older, gapEdge && missing), { msgs, mails }, cursor))
     } catch (e) {
       if (stale()) return
       set((s) => ({
-        history: { ...s.history, [sessionId]: { ...cur, loading: false } },
+        history: { ...s.history, [sessionId]: { ...cur, loading: false, failed: true } },
         toast: notLoaded(e),
       }))
     }
@@ -238,7 +239,7 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
       const read = readBack(have, held, msgs)
       const merged = mergePage(have, items, msgs)
       const gap = held?.gap && gapBetween(held.gap.after, Math.min(held.gap.before, msgs[0]?.seq ?? 0))
-      const cursor = read.length && held ? { ...held, loading: false, gap } : pageCursor(msgs)
+      const cursor = read.length && held ? { ...held, loading: false, failed: false, gap } : pageCursor(msgs)
       return withPage(s, sessionId, read.length ? prependPage(merged, read) : merged, { msgs, mails }, cursor)
     })
   } catch {
