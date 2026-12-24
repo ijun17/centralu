@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AcpNormalizer } from './normalize.js'
-import type { SessionUpdate } from './wire.js'
+import { AcpNormalizer, pathsOf } from './normalize.js'
+import { ToolCallFields, type SessionUpdate } from './wire.js'
 
 const frame = (u: Record<string, unknown>) => u as unknown as SessionUpdate
 
@@ -11,6 +11,25 @@ describe('a call’s result', () => {
     n.update(frame({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'in_progress', rawOutput: { exitCode: 1, stdout: '', stderr: 'no' } }))
     const end = n.update(frame({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed' }))
     expect(end).toEqual([expect.objectContaining({ type: 'tool_result', callId: 'c', ok: false })])
+  })
+})
+
+describe('a call that ended', () => {
+  it('still names the files an edit gave only in its diff, and lets the diff go', () => {
+    const n = new AcpNormalizer('s')
+    n.update(frame({ sessionUpdate: 'tool_call', toolCallId: 'e', kind: 'edit', status: 'completed', content: [{ type: 'diff', path: '/p/a.ts', oldText: 'a', newText: 'b' }] }))
+    const kept = n.call(ToolCallFields.parse({ toolCallId: 'e' }))
+    expect(pathsOf(kept)).toEqual(['/p/a.ts'])
+    expect(kept.content).toBeUndefined()
+  })
+
+  it('keeps what it was asked to do until the turn ends, not what it gave back', () => {
+    const n = new AcpNormalizer('s')
+    n.update(frame({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'Run', kind: 'execute', status: 'pending', rawInput: { command: 'ls' } }))
+    n.update(frame({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'a.ts' } }], rawOutput: { output: 'a.ts' } }))
+    expect(n.call(ToolCallFields.parse({ toolCallId: 'c' }))).toEqual({ toolCallId: 'c', title: 'Run', kind: 'execute', status: 'completed', rawInput: { command: 'ls' }, locations: [] })
+    n.endTurn()
+    expect(n.call(ToolCallFields.parse({ toolCallId: 'c' }))).toEqual({ toolCallId: 'c' })
   })
 })
 

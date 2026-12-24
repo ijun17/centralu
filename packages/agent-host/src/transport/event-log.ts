@@ -24,7 +24,8 @@ export class EventLog {
   }
 
   append(event: NormalizedEvent, chars = JSON.stringify(event).length): LoggedEvent {
-    const entry = { seq: ++this.seq, event }
+    const kept = structuredClone(event)
+    const entry = { seq: ++this.seq, event: kept }
     this.buf.push(entry)
     this.sizes.push(chars)
     this.chars += chars

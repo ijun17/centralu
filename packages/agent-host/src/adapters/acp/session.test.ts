@@ -328,6 +328,20 @@ describe('the ACP session against a scripted agent', () => {
     s.interrupt()
   })
 
+  it('a permission asked by id alone for a call that already ended still says the command it is for', async () => {
+    const w = world()
+    const s = await w.start()
+    s.send('go')
+    const peer = w.peers[0]!
+    await peer.next(isPrompt)
+    peer.update(SID, { sessionUpdate: 'tool_call', toolCallId: 'c1', kind: 'execute', title: 'Run', status: 'pending', rawInput: { command: 'rm notes.txt' } })
+    peer.update(SID, { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'done' } }] })
+    await w.event((e) => e.type === 'tool_result')
+    void peer.ask('session/request_permission', { sessionId: SID, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }], toolCall: { toolCallId: 'c1' } })
+    expect(await w.event((e) => e.type === 'approval_request')).toMatchObject({ detail: { kind: 'command', command: 'rm notes.txt' } })
+    s.interrupt()
+  })
+
   it("answers a call the tool's profile reads as Centralu's own with no card only while Centralu's bridge is the session's server", async () => {
     const own: AcpProfile = { ...profile, centraluToolOf: () => 'mail' }
     const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }

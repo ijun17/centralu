@@ -101,6 +101,11 @@ export function readBack(have: ChatItem[], held: AppState['history'][string] | u
   return have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
 }
 
+export function startsAfter(held: AppState['history'][string] | undefined, rows: StoredMessage[]): boolean {
+  const last = rows.at(-1)
+  return !!held && !!last && held.oldestSeq > last.seq + 1
+}
+
 type HeldRows = { keep: number; cutAbove: number; counts?: (item: ChatItem, next: ChatItem | undefined) => boolean }
 
 export const LEFT_ROWS: HeldRows = { keep: 50, cutAbove: 50 }

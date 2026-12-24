@@ -102,7 +102,7 @@ export async function settleUnsureSends(
 ): Promise<void> {
   const mine = [...unsureSends].filter(([, u]) => get().sessions[u.sessionId])
   for (const [seq] of [...unsureSends]) if (!mine.some(([s]) => s === seq)) unsureSends.delete(seq)
-  for (const id of new Set(mine.map(([, u]) => u.sessionId))) await get().loadHistory(id)
+  for (const id of new Set(mine.map(([, u]) => u.sessionId))) await get().loadHistory(id, { rowsChanged: true })
   for (const [seq, u] of mine) {
     unsureSends.delete(seq)
     const item = get().chat[u.sessionId]?.find((i) => i.seq === seq)

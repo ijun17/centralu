@@ -58,7 +58,7 @@ describe('handling resync_required (U3)', () => {
 
     const spy = vi.spyOn(useStore.getState(), 'loadHistory')
     mock.setConnectionState('resync_required')
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith('u3-s3'))
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith('u3-s3', { rowsChanged: true }))
   })
 
   it('a resync also fills the gap from the store for other sessions holding a conversation', async () => {
@@ -445,6 +445,19 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     expect(st.toast ?? '').not.toContain('Could not send')
   })
 
+  it('a message the host received stays sent when a page asked for before it is still on its way', async () => {
+    const mock = await sendingWhenTheLineDrops(true)
+    const stored = mock.heldMessages.get('cl-1')!
+    let answer!: () => void
+    vi.spyOn(mock.messages, 'load').mockImplementationOnce(() => new Promise((r) => (answer = () => r([]))))
+    void useStore.getState().loadHistory('cl-1')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(mock.messages.load).toHaveBeenCalledTimes(2))
+    answer()
+    await vi.waitFor(() => expect(useStore.getState().chat['cl-1']![0]).toMatchObject({ storedSeq: stored[0]!.seq }))
+    expect(useStore.getState().drafts['cl-1']?.text ?? '').toBe('')
+  })
+
   it('a message the host never received is put back into the composer after reconnecting, and the failure is reported', async () => {
     const mock = await sendingWhenTheLineDrops(false)
     mock.setConnectionState('connected')
@@ -659,6 +672,11 @@ describe('linked machines (#82)', () => {
 
     await vi.waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'box.mh-1' })))
     expect(load.mock.calls.map(([{ sessionId }]) => sessionId)).not.toContain('mh-local')
+
+    load.mockClear().mockImplementation(() => new Promise(() => {}))
+    void useStore.getState().loadHistory('box.mh-1')
+    mock.emit({ type: 'machine_resync', machineId: 'box' })
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 
   it('a session of a machine that is away is never woken, not by focus and not by the reconnect recovery', async () => {

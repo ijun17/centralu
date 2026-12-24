@@ -247,7 +247,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     if (focused) holding.add(focused)
     for (const id of holding) {
       const cur = get().sessions[id]
-      if (cur && ofMachine(cur)) void get().loadHistory(id)
+      if (cur && ofMachine(cur)) void get().loadHistory(id, { rowsChanged: true })
     }
   },
 })

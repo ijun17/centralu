@@ -35,3 +35,29 @@ export function coalescedRead<T>(
   })()
   return mine.done
 }
+
+export type Asking = <T>(answer: Promise<T>) => Promise<T | null>
+type Load = { platform: Platform; answer: Promise<unknown> | null; done: Promise<void> }
+const loads = new Map<string, Load>()
+
+export function joinedLoad(key: string, platform: Platform, ownRead: boolean, load: (asking: Asking) => Promise<void>): Promise<void> {
+  const running = loads.get(key)
+  if (!ownRead && running?.answer && running.platform === platform) {
+    return running.answer.then(
+      () => running.done,
+      () => joinedLoad(key, platform, ownRead, load),
+    )
+  }
+  const mine: Load = { platform, answer: null, done: Promise.resolve() }
+  loads.set(key, mine)
+  const superseded = () => loads.get(key) !== mine
+  mine.done = load((answer) => {
+    const asked = answer.finally(() => (mine.answer = null))
+    mine.answer = asked
+    return asked.then((value) => (superseded() ? null : value))
+  }).finally(() => {
+    if (superseded()) return loads.get(key)?.done
+    loads.delete(key)
+  })
+  return mine.done
+}

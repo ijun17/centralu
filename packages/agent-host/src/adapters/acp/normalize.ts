@@ -162,6 +162,7 @@ export class AcpNormalizer {
     if (u.status === 'completed' || u.status === 'failed') {
       this.open.delete(id)
       this.ended.add(id)
+      this.known.set(id, { ...seen, content: undefined, rawOutput: undefined, locations: pathsOf(seen).map((path) => ({ path })) })
       const refused = this.refused.delete(id)
       const ok = u.status === 'completed' && !refused && rawOutputOk(seen.rawOutput)
       const text = output ?? rawOutputText(seen.rawOutput) ?? call.output

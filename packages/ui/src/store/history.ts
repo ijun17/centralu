@@ -1,7 +1,9 @@
 import { errorMessage, SUBAGENT_STEPS_PAGE } from '@cc/protocol/client'
+import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { HISTORY_PAGE, SUBAGENT_STEPS_UNREAD, mergeBySeq, mergePage, prependPage, putSubagentSteps, readBack } from './historyPages.js'
+import { HISTORY_PAGE, SUBAGENT_STEPS_UNREAD, mergeBySeq, mergePage, prependPage, putSubagentSteps, readBack, startsAfter } from './historyPages.js'
 import { retryLadder } from './retry.js'
+import { joinedLoad, type Asking } from './single-flight.js'
 import { inlineViewsFromHistory, mergeInlineHistory, syncInlineViews } from './apps.js'
 import { omitKey } from './patch.js'
 import { bumpChatKeysAbove, messagesToChat } from './transcript.js'
@@ -21,48 +23,10 @@ type HistoryActions = Pick<
 >
 
 export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => ({
-  async loadHistory(sessionId) {
+  loadHistory(sessionId, { rowsChanged = false } = {}) {
     const platform = get().platform
-    if (!platform) return
-    let held: AppState['history'][string] | undefined
-    const msgs = await retryLadder(
-      () => {
-        held = get().history[sessionId]
-        return platform.messages.load({ sessionId, limit: HISTORY_PAGE })
-      },
-      () => get().platform === platform && !!get().sessions[sessionId],
-      () =>
-        set((s) => {
-          if (!held || s.history[sessionId] !== held) return {}
-          const { [sessionId]: _dropped, ...history } = s.history
-          return { history }
-        }),
-    )
-    if (!msgs) return
-    try {
-      const items = messagesToChat(msgs)
-      bumpChatKeysAbove(items)
-      set((s) => {
-        const have = s.chat[sessionId] ?? []
-        const held = s.history[sessionId]
-        const read = readBack(have, held, msgs)
-        const merged = mergePage(have, items, msgs)
-        return {
-          chat: { ...s.chat, [sessionId]: read.length ? prependPage(merged, read) : merged },
-          inlineViews: mergeInlineHistory(s.inlineViews, sessionId, inlineViewsFromHistory(msgs)),
-          history: {
-            ...s.history,
-            [sessionId]:
-              read.length && held
-                ? { oldestSeq: held.oldestSeq, more: held.more, loading: false }
-                : { oldestSeq: msgs[0]?.seq ?? 0, more: msgs.length >= HISTORY_PAGE, loading: false },
-          },
-        }
-      })
-    } catch {
-      return
-    }
-    await syncInlineViews(get, set, sessionId)
+    if (!platform) return Promise.resolve()
+    return joinedLoad(sessionId, platform, rowsChanged, (asking) => loadNewest(sessionId, platform, asking, set, get))
   },
 
   async loadHistoryAt(sessionId, seq) {
@@ -232,6 +196,49 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     }
   },
 })
+
+async function loadNewest(sessionId: string, platform: Platform, asking: Asking, set: StoreSet, get: StoreGet): Promise<void> {
+  let before: AppState['history'][string] | undefined
+  const msgs = await retryLadder(
+    () => {
+      before = get().history[sessionId]
+      return asking(platform.messages.load({ sessionId, limit: HISTORY_PAGE }))
+    },
+    () => get().platform === platform && !!get().sessions[sessionId],
+    () =>
+      set((s) => {
+        if (!before || s.history[sessionId] !== before) return {}
+        const { [sessionId]: _dropped, ...history } = s.history
+        return { history }
+      }),
+  )
+  if (!msgs) return
+  try {
+    const items = messagesToChat(msgs)
+    bumpChatKeysAbove(items)
+    set((s) => {
+      const have = s.chat[sessionId] ?? []
+      const held = s.history[sessionId]
+      if (held !== before && startsAfter(held, msgs)) return {}
+      const read = readBack(have, held, msgs)
+      const merged = mergePage(have, items, msgs)
+      return {
+        chat: { ...s.chat, [sessionId]: read.length ? prependPage(merged, read) : merged },
+        inlineViews: mergeInlineHistory(s.inlineViews, sessionId, inlineViewsFromHistory(msgs)),
+        history: {
+          ...s.history,
+          [sessionId]:
+            read.length && held
+              ? { oldestSeq: held.oldestSeq, more: held.more, loading: false }
+              : { oldestSeq: msgs[0]?.seq ?? 0, more: msgs.length >= HISTORY_PAGE, loading: false },
+        },
+      }
+    })
+  } catch {
+    return
+  }
+  await syncInlineViews(get, set, sessionId)
+}
 
 function rereadSubagentSteps(sessionId: string, set: StoreSet, get: StoreGet): void {
   const cards = get().subagentSteps[sessionId]

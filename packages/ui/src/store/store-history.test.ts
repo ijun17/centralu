@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { inlineViewsFromHistory, messagesToChat, useStore } from './store.js'
+import { RETRY_MS } from './retry.js'
 import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -574,6 +575,115 @@ describe('the cursor for a session where an event arrives before history (#79)',
       expect(useStore.getState().chat['off-kept']).toHaveLength(100)
     },
   )
+})
+
+describe('the newest page of a session has one load in flight', () => {
+  const rows = (id: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ sessionId: id, seq: i + 1, role: 'user' as const, kind: 'text' as const, payload: { text: `L${i + 1}` }, ts: i + 1 }))
+  const texts = (id: string) => (useStore.getState().chat[id] ?? []).map(line)
+
+  async function gated(id: string, n: number) {
+    const mock = new MockPlatform()
+    mock.heldSessions.set(id, sessionInfo(id))
+    mock.heldSessions.set('elsewhere', sessionInfo('elsewhere'))
+    mock.heldMessages.set(id, rows(id, n))
+    await useStore.getState().attach(mock)
+    const real = mock.messages.load.bind(mock.messages)
+    const asked: { answer: () => void; fail: () => void }[] = []
+    vi.spyOn(mock.messages, 'load').mockImplementation((p) => {
+      if (p.sessionId !== id) return real(p)
+      const page = real(p)
+      return new Promise((resolve, reject) => asked.push({ answer: () => resolve(page), fail: () => reject(new Error('Connection lost')) }))
+    })
+    return { mock, asked }
+  }
+
+  it('a second caller waits for the request already out, and both have the history', async () => {
+    const { asked } = await gated('one', 3)
+    useStore.getState().focusSession('one')
+    const second = useStore.getState().loadHistory('one')
+    expect(asked).toHaveLength(1)
+    asked[0]!.answer()
+    await second
+    expect(texts('one')).toEqual(['L1', 'L2', 'L3'])
+    void useStore.getState().loadHistory('one')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('a caller that joined a request which then failed asks for itself, even when that was the last try', async () => {
+    const { asked } = await gated('fails', 3)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const first = useStore.getState().loadHistory('fails')
+      for (const wait of RETRY_MS) {
+        asked.at(-1)!.fail()
+        await vi.advanceTimersByTimeAsync(wait)
+      }
+      expect(asked).toHaveLength(RETRY_MS.length + 1)
+      const second = useStore.getState().loadHistory('fails')
+      const third = useStore.getState().loadHistory('fails')
+      expect(asked).toHaveLength(RETRY_MS.length + 1)
+      asked.at(-1)!.fail()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked).toHaveLength(RETRY_MS.length + 2)
+      asked.at(-1)!.answer()
+      await Promise.all([first, second, third])
+      expect(texts('fails')).toEqual(['L1', 'L2', 'L3'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a caller during the wait before a retry does not wait for it', async () => {
+    const { asked } = await gated('waits', 3)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      void useStore.getState().loadHistory('waits')
+      asked[0]!.fail()
+      await vi.advanceTimersByTimeAsync(0)
+      void useStore.getState().loadHistory('waits')
+      expect(asked).toHaveLength(2)
+      asked[1]!.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(texts('waits')).toEqual(['L1', 'L2', 'L3'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a session left and trimmed while it loads, then opened again, has every row once', async () => {
+    const { mock, asked } = await gated('left', 120)
+    useStore.getState().focusSession('left')
+    for (let i = 121; i <= 180; i++) mock.emit({ type: 'user_message', sessionId: 'left', seq: i, text: `L${i}` })
+    useStore.getState().focusSession('elsewhere')
+    expect(texts('left')).toHaveLength(50)
+    useStore.getState().focusSession('left')
+    mock.heldMessages.set('left', rows('left', 180))
+    const joined = useStore.getState().loadHistory('left')
+    asked[0]!.answer()
+    expect(asked).toHaveLength(1)
+    await joined
+    vi.mocked(mock.messages.load).mockRestore()
+    expect(await readAll('left')).toEqual(rows('left', 180).map((r) => r.payload.text))
+  })
+
+  it.each([
+    ['a resync', (mock: MockPlatform) => mock.setConnectionState('resync_required')],
+    ['a synced history', (mock: MockPlatform) => mock.emit({ type: 'history_synced', sessionId: 'again', added: 1 })],
+  ])('%s during a load asks again, and the older answer coming last changes nothing', async (_what, happens) => {
+    const { mock, asked } = await gated('again', 3)
+    useStore.getState().focusSession('again')
+    const now = rows('again', 4).map((r) => ({ ...r, payload: { text: `now ${r.payload.text}` } }))
+    mock.heldMessages.set('again', now)
+    happens(mock)
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    const joined = useStore.getState().loadHistory('again')
+    asked[1]!.answer()
+    await joined
+    asked[0]!.answer()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(texts('again')).toEqual(now.map((r) => r.payload.text))
+  })
 })
 
 describe('where the view of a conversation stands', () => {
