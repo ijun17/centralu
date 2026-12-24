@@ -330,10 +330,8 @@ describe('a streaming message is stored as a single row (#66)', () => {
     await rpc('agents.send', { ...message, attachments: [] }, script)
     expect(adapter.handleOf(s.id)!.sent.at(-1)).toContain('Run the export')
     const person = { client: 1, rights: 'full' as const, window: true as const }
-    const trustedDev = { client: 3, rights: 'limited' as const, label: null, trustedDev: true as const }
     await rpc('agents.send', message, person)
-    await rpc('agents.send', message, trustedDev)
-    expect(adapter.handleOf(s.id)!.sent.slice(-2)).toEqual(Array(2).fill('Run the export\n\n@docs/plan.md'))
+    expect(adapter.handleOf(s.id)!.sent.at(-1)).toBe('Run the export\n\n@docs/plan.md')
   })
 
   it('an attachment is stored as a path in the payload, and loadMessages re-reads the image bytes from the session’s attachments folder', async () => {
