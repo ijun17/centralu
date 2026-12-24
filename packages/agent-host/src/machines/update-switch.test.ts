@@ -147,7 +147,7 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   describe('an update handed over once the last one said its end and still holds its lock (#3112)', () => {
     const STILL_RUNNING = /^An update of box started from \S+ at \d\d:\d\d is still running; try again when it ends$/
 
-    async function nextUpdate(atRefusal: () => void = () => {}, beforeHandOver: () => void = () => {}) {
+    async function nextUpdate({ atRefusal = () => {}, beforeHandOver = () => {}, followMs }: { atRefusal?: () => void; beforeHandOver?: () => void; followMs?: number }) {
       await installedAndRunning()
       await update('9.9.2').done
       const letGo = () => rmSync(remote('switch.lock'), { force: true })
@@ -163,27 +163,28 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
         }
         return r
       }
-      return { done: update('9.9.3', {}, { exec }).done.finally(letGo), letGo, refused: () => refused }
+      return { done: update('9.9.3', {}, { exec, followMs }).done.finally(letGo), letGo, refused: () => refused }
     }
 
     it('goes through once the lock is let go', async () => {
-      const next: Awaited<ReturnType<typeof nextUpdate>> = await nextUpdate(() => next.letGo())
+      const next: Awaited<ReturnType<typeof nextUpdate>> = await nextUpdate({ atRefusal: () => next.refused() === 3 && next.letGo() })
       expect(await next.done).toMatchObject({ current: { version: '9.9.3' }, previous: { version: '9.9.2' } })
-      expect(next.refused()).toBe(1)
+      expect(next.refused()).toBe(3)
       expect(running()).toBe('9.9.3')
     }, 90_000 * SLOW)
 
-    it('is refused after a few tries when the lock is never let go, with nothing switched', async () => {
-      const next = await nextUpdate()
+    it('is refused in the end when the lock is never let go, with nothing switched', async () => {
+      const next = await nextUpdate({ followMs: 2_000 * SLOW })
       await expect(next.done).rejects.toThrow(STILL_RUNNING)
-      expect(next.refused()).toBe(5)
+      expect(next.refused()).toBeGreaterThan(1)
       expect(running()).toBe('9.9.2')
     }, 90_000 * SLOW)
 
     it('is refused at once when another computer began its update in between', async () => {
-      const next = await nextUpdate(undefined, () =>
-        writeFileSync(remote('switch.json'), JSON.stringify({ ...switchNow(), id: 'switch-test-0002', by: 'other-hub', step: 'stop', startedAt: 1, outcome: undefined })),
-      )
+      const next = await nextUpdate({
+        beforeHandOver: () =>
+          writeFileSync(remote('switch.json'), JSON.stringify({ ...switchNow(), id: 'switch-test-0002', by: 'other-hub', step: 'stop', startedAt: 1, outcome: undefined })),
+      })
       await expect(next.done).rejects.toThrow(/^An update of box started from other-hub at /)
       expect(next.refused()).toBe(1)
       expect(running()).toBe('9.9.2')

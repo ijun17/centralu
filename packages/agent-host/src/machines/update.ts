@@ -157,7 +157,7 @@ export async function readSwitchStatus(c: Pick<HostControl, 'exec' | 'spec'>, se
 
 const POLL_MS = 2_000
 const FOLLOW_MS = 15 * 60_000
-const HAND_OVER_TRIES = 5
+const LET_GO_MS = 10_000
 
 const rowStep = (s: string): UpdateStep => (s === 'restart' ? 'roll_back' : (s as UpdateStep))
 
@@ -216,11 +216,12 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
 type SwitchAnswer = { ok?: unknown; reason?: unknown; by?: unknown; startedAt?: unknown; message?: unknown }
 
 async function handSwitch(c: HostControl, command: RemoteCommand, ended: SwitchState | null | undefined): Promise<{ r: RemoteRun; answer: SwitchAnswer | undefined }> {
-  for (let tries = 1; ; tries++) {
+  const until = Date.now() + Math.min(LET_GO_MS, c.followMs ?? LET_GO_MS)
+  for (;;) {
     const r = await c.exec(command)
     const answer = lineOf(r.stdout, 'switch') as SwitchAnswer | undefined
     const endedHoldsLock = answer?.reason === 'busy' && !!ended && answer.startedAt === ended.startedAt
-    if (!endedHoldsLock || tries === HAND_OVER_TRIES) return { r, answer }
+    if (!endedHoldsLock || Date.now() >= until) return { r, answer }
     await sleep(c.pollMs ?? POLL_MS)
   }
 }
