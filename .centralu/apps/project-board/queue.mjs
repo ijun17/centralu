@@ -317,6 +317,8 @@ function runFailure(run, failures, failedJobs) {
   return { real: true, cause: 'test', job: job(failed ?? failedJobs[0]) }
 }
 
+const DECIDED_ONCE_MERGEABLE = new Set(['behind', 'blocked', 'full-tier'])
+
 export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBranch, lowerBranches = [], supersededOnly = false, now, ref, fullTier = null, canBatch = false, landTier = 'full' }) {
   const n = ref(item.repo, item.pr)
   const head = pr.headRefOid
@@ -331,14 +333,10 @@ export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBr
     return { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
   }
   if (quickGreen(checks, runs, fullTier)) {
-    const alone = item.alone?.head === head ? item.alone : null
-    if (alone)
-      return attention(
-        'full-tier',
-        `${n} passed the quick tier of CI, and ${landsFrom(landTier)}, but its batch of one ${ranBatch(alone)}ended without landing it: ${alone.text} Fix it and push (the queue takes the new head), or queue it again to try once more.`,
-      )
+    const alone = endedAlone(item, head, `${n} passed the quick tier of CI, and ${landsFrom(landTier)}`)
+    if (alone) return alone
     if (!canBatch) {
-      const why = pr.isCrossRepository ? "a fork's pull request" : 'batches are off'
+      const why = noBatchWhy(pr)
       if (!pr.isCrossRepository) {
         const sent = item.fullDispatch?.head === head ? item.fullDispatch : null
         if (!sent)
@@ -352,7 +350,7 @@ export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBr
         if (now - Date.parse(sent.at) <= FULL_START_MS) return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
         return attention('full-tier', `${quickTierReason(n, pr.headRefName)} The queue started the full tier on ${pr.headRefName} at ${sent.at.slice(11, 16)} UTC, and no full run has reported on ${short(head)} in ${Math.round(FULL_START_MS / 60_000)} minutes (a run queued behind others may still be coming: look at the runs of the build workflow on the branch before starting another).`)
       }
-      return attention('full-tier', `${quickTierReason(n, pr.headRefName)} The queue cannot batch it (${why}), and lands it once its own full run is green.`)
+      return attention('full-tier', `${quickTierReason(n, pr.headRefName)} The queue cannot batch it (${why}), and lands it once its own full run is green on a head that contains the newest ${defaultBranch}.`)
     }
     return { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
   }
@@ -377,9 +375,23 @@ export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBr
         'not-clean',
         `${n} is green, but GitHub has said ${pr.mergeStateStatus ?? 'nothing'} (not CLEAN) for ${Math.round(UNCLEAN_MS / 60_000)} minutes, and the queue merges only CLEAN (or UNSTABLE from a cancelled duplicate or an older run of CI on this head, which this is not). UNSTABLE: a check that did not pass, outside the required set or from another run; rerun or fix it.`,
       )
+    if (pr.mergeStateStatus === 'UNKNOWN' && DECIDED_ONCE_MERGEABLE.has(item.reason?.kind) && item.noticeKey === noticeKey(item.reason, head)) return { state: 'attention', reason: item.reason, patch: { uncleanSince: since } }
     return { state: 'waiting', patch: { uncleanSince: since } }
   }
   return { state: 'ci', action: { type: 'merge' }, patch: { uncleanSince: null, missingSince: null } }
+}
+
+const noBatchWhy = (pr) => (pr.isCrossRepository ? "a fork's pull request" : 'batches are off')
+
+function endedAlone(item, head, passed) {
+  const alone = item.alone?.head === head ? item.alone : null
+  return alone && attention('full-tier', `${passed}, but its batch of one ${ranBatch(alone)}ended without landing it: ${alone.text} Fix it and push (the queue takes the new head), or queue it again to try once more.`)
+}
+
+export function decideBehind({ item, pr, defaultBranch, canBatch, ref }) {
+  const passed = `${ref(item.repo, item.pr)} passed its own full run at ${short(pr.headRefOid)}, which does not contain the newest ${defaultBranch}`
+  if (canBatch) return endedAlone(item, pr.headRefOid, `${passed}, so it lands only through a batch`) ?? { state: 'ci', quick: true }
+  return attention('behind', `${passed}, so nothing has tested the two together, and the queue cannot batch it (${noBatchWhy(pr)}). Rebase it onto ${defaultBranch} and push; the queue lands it once its full run is green on that head.`)
 }
 
 export const landsFrom = (landTier) => (landTier === 'quick' ? "lands from its batch's run (the fast tier: the checks the batch's files can affect)" : 'lands only from a full run')
@@ -487,7 +499,7 @@ export function itemLine(item, ref = refIn(item.repo)) {
       : item.state === 'ci' && item.batch != null
         ? `CI in batch ${item.batch}${item.head ? ` at ${short(item.head)}` : ''}`
         : item.state === 'ci' && item.ci?.verdict === 'quick' && item.ci.head === item.head
-          ? `quick tier passed at ${short(item.head)}; waiting for a batch to test it and land it`
+          ? `its own CI passed at ${short(item.head)}; waiting for a batch to test it on the newest main and land it`
         : item.state === 'ci'
           ? `CI${item.head ? ` at ${short(item.head)}` : ''}${item.lastError ? `; last poll failed: ${item.lastError}` : ''}`
         : item.state === 'waiting'

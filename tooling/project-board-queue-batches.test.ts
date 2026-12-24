@@ -721,6 +721,64 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     expect(batchesOnDisk()).toHaveLength(1)
   })
 
+  describe('a pull request green on its own full run (#3063)', () => {
+    const onMain = (status: string) => ({ compare: { [`main...${SHA}`]: status } })
+    const THROUGH_A_BATCH = ['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', `status ${SHA}`, 'merge 77']
+
+    it.each([
+      ['ahead', 'behind'],
+      ['identical', 'diverged'],
+    ])('lands directly when its head contains the newest main (GitHub says %s), and through a batch when not (%s)', async (contains, lacks) => {
+      const compare = { [`main...${SHA}`]: lacks, [`main...${SHA2}`]: contains }
+      runtime(
+        tieredState({ prs: { '77': ghPr(77), '78': ghPr(78, { headRefOid: SHA2 }) }, runs: { [SHA]: [ghRun('success')], [SHA2]: [ghRun('success', 1, SHA2, { id: 990, head_branch: 'feat/b78' })] }, checks: { [SHA]: fullChecks(5000), [SHA2]: fullChecks(5000) }, compare }),
+        TIERS,
+      )
+      await call('queue_merge', { pr: 77, owner: 'tester' })
+      await call('queue_merge', { pr: 78, owner: 'tester' })
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both merges')
+      const written = writes().map(short2)
+      expect(written).not.toContain(`merge-into ${SHA2}`)
+      expect(written).toEqual(expect.arrayContaining(['merge 78', ...THROUGH_A_BATCH]))
+      expect(written.indexOf('merge 77')).toBeGreaterThan(written.indexOf(`status ${SHA}`))
+      expect(notices().map((e) => e.kind)).toEqual(['merged', 'merged'])
+    })
+
+    it("goes through a batch as a stack's top too, once its base is moved, and closes the lower", async () => {
+      runtime(
+        tieredState({
+          prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77, { baseRefName: 'feat/low' }) },
+          checks: { [SHA]: fullChecks(5000) },
+          ...onMain('diverged'),
+        }),
+        TIERS,
+      )
+      await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
+      await until((x) => stateOf(x) === 'merged', 'the merge')
+      expect(writes().map(short2)).toEqual(expect.arrayContaining(['base 77', ...THROUGH_A_BATCH, 'close 76']))
+    })
+
+    it.each([
+      ['batches are off', {}, NO_BATCH],
+      ["a fork's pull request", { isCrossRepository: true }, TIERS],
+    ])('asks for a rebase when the queue cannot batch it (%s), and lands it once its head contains the newest main', async (why, extra, env) => {
+      runtime(tieredState({ prs: { '77': ghPr(77, extra) }, checks: { [SHA]: fullChecks(5000) }, ...onMain('diverged') }), env)
+      await call('queue_merge', { pr: 77, owner: 'tester' })
+      const q = await until((x) => stateOf(x) === 'attention', 'attention')
+      expect(q.queue[0].reason.kind).toBe('behind')
+      expect(q.queue[0].reason.text).toContain(`the queue cannot batch it (${why}). Rebase it onto main and push`)
+      for (const mergeStateStatus of ['UNKNOWN', 'CLEAN', 'UNKNOWN', 'CLEAN']) {
+        patchGh((st) => Object.assign(st.prs['77'], { mergeStateStatus }))
+        await morePolls(2)
+      }
+      expect(writes()).toEqual([])
+      expect(notices()).toHaveLength(1)
+      patchGh((st) => Object.assign(st, onMain('ahead')))
+      await until((x) => stateOf(x) === 'merged', 'the merge')
+      expect(batchesOnDisk()).toEqual([])
+    })
+  })
+
   it.each([
     ['before', '2026-10-17T07:00:00Z', 'merged'],
     ['after', '2026-10-17T09:00:00Z', 'attention'],

@@ -289,7 +289,7 @@ const shutdown = new Shutdown({
       compaction: { stop: () => mgr.context.stop() },
       mailDelivery: hostMailbox.delivery,
       stopActivity: () => stopActivity(),
-      stops: { settled: () => stopsSettled() },
+      stops: { settled: stopsSettled },
       git: { stopAll: () => stopGitChildren() },
       links,
       apps: apps.externalApps,
