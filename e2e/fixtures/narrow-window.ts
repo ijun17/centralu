@@ -38,6 +38,13 @@ export function narrowWindowTests() {
     const box = (await inbox.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(420)
+    expect(Math.abs(420 - box.x - box.width - box.x)).toBeLessThan(1)
+    expect(box.width).toBeGreaterThan(400)
+    await page.evaluate(() => (window as any).__store.setState({ update: { current: '0.0.1', latest: '99.9.9', newer: true, phase: 'idle', error: null } }))
+    for (const width of [395, 420]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect.poll(async () => { const at = (await inbox.boundingBox())!; return Math.abs(width - at.width - 2 * at.x) }, `${width} px`).toBeLessThan(1)
+    }
     for (const id of [`inbox-continue-${s}`, `inbox-done-${s}`]) await expectWhole(page, page.getByTestId(id), inbox)
     const row = page.getByTestId(`mail-waiting-${s}`)
     const text = page.getByTestId(`mail-waiting-text-${s}`)
@@ -77,4 +84,53 @@ export function narrowWindowTests() {
     boxes.forEach((box, i) => expect(box.x, parts[i]).toBeGreaterThanOrEqual(i ? boxes[i - 1]!.x + boxes[i - 1]!.width : 0))
     expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(380)
   })
+
+  for (const [system, capability] of [
+    ['macOS', { windowControlsInset: 78 }],
+    ['Windows', { windowControls: true }],
+  ] as const)
+    test(`the Inbox and Settings stay whole beside ${system}'s window buttons, donuts leave first, then the update's words (#3053)`, async ({ page }) => {
+      await page.addInitScript((extra) => {
+        let mock: { capabilities: object }
+        Object.defineProperty(window, '__mock', {
+          get: () => mock,
+          set: (made) => {
+            Object.assign(made.capabilities, extra)
+            mock = made
+          },
+        })
+      }, capability)
+      await page.setViewportSize({ width: 1000, height: 700 })
+      await setup(page, ['/tmp/alpha'])
+      await page.evaluate(() => (window as any).__store.setState({ update: { current: '0.0.1', latest: '99.9.9', newer: true, phase: 'idle', error: null } }))
+      const donuts = page.getByTestId('usage-donuts')
+      const update = page.getByRole('button', { name: 'Update', exact: true })
+      const parts = ['sidebar-toggle', 'nav-back', 'nav-forward', 'counter', 'update-line', 'open-settings']
+      if (system === 'Windows') parts.push('window-controls')
+
+      const barAt = async (textSize: number, width: number) => {
+        await page.evaluate((size) => (window as any).__store.getState().setPrefs({ textSize: size }), textSize)
+        await page.setViewportSize({ width, height: 700 })
+        await expect
+          .poll(async () => {
+            const boxes = await Promise.all(parts.map(async (id) => (await page.getByTestId(id).boundingBox())!))
+            const cut = parts.filter((_, i) => boxes[i]!.x < (i ? boxes[i - 1]!.x + boxes[i - 1]!.width : 0) - 0.5)
+            return boxes.at(-1)!.x + boxes.at(-1)!.width > width + 0.5 ? [...cut, 'past the window'] : cut
+          }, `text ${textSize}, ${width} px`)
+          .toEqual([])
+        await expect(update).toBeVisible()
+        await expect.poll(() => page.getByTestId('usage-slot').evaluate((el) => el.getAnimations().length)).toBe(0)
+        return { donuts: await donuts.isVisible(), words: (await update.boundingBox())!.width > 45 * textSize }
+      }
+
+      for (const textSize of [0.85, 1, 1.25]) {
+        const steps = []
+        for (const width of [1000, 640, 560, 480, 480, 560, 640, 1000]) steps.push(await barAt(textSize, width))
+        expect(steps.filter((s) => s.donuts && !s.words)).toEqual([])
+        for (const wide of [steps.at(0), steps.at(-1)]) expect(wide).toEqual({ donuts: true, words: true })
+      }
+      await barAt(1, 380)
+      await expect(donuts).toBeHidden()
+      expect(await donuts.locator('button').first().evaluate((el) => (el.focus(), document.activeElement === el))).toBe(false)
+    })
 }

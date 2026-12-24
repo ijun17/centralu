@@ -8,9 +8,9 @@ export function WindowControls() {
     const platform = useStore.getState().platform
     void platform?.system.windowAction(action).catch((e: unknown) => useStore.getState().setToast(errorMessage(e)))
   }
-  const base = 'flex h-full w-[46px] items-center justify-center text-ink-muted transition-colors'
+  const base = 'flex w-[46px] items-center justify-center pt-px text-ink-muted transition-colors'
   return (
-    <span className="-mr-4 flex h-full self-stretch" data-testid="window-controls">
+    <span className="-mr-4 -mt-px flex self-stretch" data-testid="window-controls">
       <button type="button" className={`${base} hover:bg-surface-hover/70 hover:text-ink`} onClick={() => act('minimize')} aria-label="Minimize" title="Minimize" data-testid="window-minimize">
         <WindowMinIcon />
       </button>

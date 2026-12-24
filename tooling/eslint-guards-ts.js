@@ -65,30 +65,38 @@ const USE = {
 const RAW_CONTROLS = new Set(['button', 'input', 'textarea', 'select'])
 const POPOVER_SHADOWS = new Set(['shadow-(--shadow-popover)', 'shadow-(--shadow-popover-up)'])
 
+const literals = (source, node, seen = new Set()) => {
+  const out = []
+  const visit = (n) => {
+    if (n.type === 'Literal' && typeof n.value === 'string') out.push(n.value)
+    else if (n.type === 'TemplateLiteral') {
+      n.quasis.forEach((q, i) => {
+        out.push(q.value.cooked ?? '')
+        if (n.expressions[i]) visit(n.expressions[i])
+      })
+      return
+    } else if (n.type === 'Identifier' && !seen.has(n.name)) {
+      const found = constInit(source, n, { anyKind: true })
+      if (found && !found.pattern) {
+        seen.add(n.name)
+        out.push(...literals(source, found.init, seen))
+      }
+    }
+    for (const child of childrenOf(source, n)) visit(child)
+  }
+  visit(node)
+  return out
+}
+const classTokens = (source, element) =>
+  new Set(
+    element.attributes
+      .filter((a) => a.type === 'JSXAttribute' && source.getText(a.name) === 'className' && a.value)
+      .flatMap((a) => literals(source, a.value).join(' ').split(/\s+/))
+      .filter((t) => t && !behindVariant(t)),
+  )
+
 const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look}} look by hand: use {{use}}' }, (context, add) => {
   const source = context.sourceCode
-  const literals = (node, seen = new Set()) => {
-    const out = []
-    const visit = (n) => {
-      if (n.type === 'Literal' && typeof n.value === 'string') out.push(n.value)
-      else if (n.type === 'TemplateLiteral') {
-        n.quasis.forEach((q, i) => {
-          out.push(q.value.cooked ?? '')
-          if (n.expressions[i]) visit(n.expressions[i])
-        })
-        return
-      } else if (n.type === 'Identifier' && !seen.has(n.name)) {
-        const found = constInit(source, n, { anyKind: true })
-        if (found && !found.pattern) {
-          seen.add(n.name)
-          out.push(...literals(found.init, seen))
-        }
-      }
-      for (const child of childrenOf(source, n)) visit(child)
-    }
-    visit(node)
-    return out
-  }
   return {
     JSXOpeningElement(node) {
       const tag = source.getText(node.name)
@@ -97,22 +105,33 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
       const role = roleAttr?.value?.type === 'Literal' ? roleAttr.value.value : null
       if (role === 'menu') add(node, 'look', { tag: `<${tag}>`, look: 'menu', use: USE.menu }, 'menu')
       if ((role === 'dialog' || role === 'alertdialog') && /^[a-z]/.test(tag)) add(node, 'look', { tag: `<${tag}>`, look: 'dialog', use: USE.dialog }, 'dialog')
-      for (const attr of node.attributes) {
-        if (attr.type !== 'JSXAttribute' || source.getText(attr.name) !== 'className' || !attr.value) continue
-        const tokens = new Set(
-          literals(attr.value)
-            .join(' ')
-            .split(/\s+/)
-            .filter(Boolean)
-            .filter((t) => !behindVariant(t)),
-        )
-        const looks = []
-        if (tokens.has('uppercase') && tokens.has('text-2xs')) looks.push('badge')
-        if (tokens.has('rounded-full') && tokens.has('border')) looks.push('capsule')
-        if ([...tokens].some((t) => POPOVER_SHADOWS.has(t))) looks.push('popover')
-        if (tokens.has('rounded-lg') && tokens.has('border') && tokens.has('border-line') && tokens.has('bg-surface-raised')) looks.push('surface')
-        for (const look of looks) add(node, 'look', { tag: `<${tag}>`, look, use: USE[look] }, look)
-      }
+      const tokens = classTokens(source, node)
+      const looks = []
+      if (tokens.has('uppercase') && tokens.has('text-2xs')) looks.push('badge')
+      if (tokens.has('rounded-full') && tokens.has('border')) looks.push('capsule')
+      if ([...tokens].some((t) => POPOVER_SHADOWS.has(t))) looks.push('popover')
+      if (tokens.has('rounded-lg') && tokens.has('border') && tokens.has('border-line') && tokens.has('bg-surface-raised')) looks.push('surface')
+      for (const look of looks) add(node, 'look', { tag: `<${tag}>`, look, use: USE[look] }, look)
+    },
+  }
+})
+
+const FLEX_ROWS = new Set(['OptionRow'])
+const nameAndNote = guard('name-and-note', { row: 'two texts side by side that both can be cut, so a name loses letters while its note still has room: write <NameAndNote><span>name</span><span>note</span></NameAndNote> (components/NameAndNote.tsx)' }, (context, add) => {
+  const source = context.sourceCode
+  const cutTexts = (node) => {
+    if (node.type === 'JSXElement') return classTokens(source, node.openingElement).has('truncate') ? 1 : 0
+    if (node.type === 'JSXFragment') return node.children.reduce((sum, child) => sum + cutTexts(child), 0)
+    if (node.type === 'JSXExpressionContainer') return cutTexts(node.expression)
+    if (node.type === 'LogicalExpression') return cutTexts(node.right)
+    if (node.type === 'ConditionalExpression') return Math.max(cutTexts(node.consequent), cutTexts(node.alternate))
+    return 0
+  }
+  return {
+    JSXElement(node) {
+      const tokens = classTokens(source, node.openingElement)
+      const row = FLEX_ROWS.has(source.getText(node.openingElement.name)) || ((tokens.has('flex') || tokens.has('inline-flex')) && !tokens.has('flex-col') && !tokens.has('flex-wrap'))
+      if (row && node.children.reduce((sum, child) => sum + cutTexts(child), 0) > 1) add(node, 'row')
     },
   }
 })
@@ -145,13 +164,13 @@ const protocolTypeCopies = guard('protocol-type-copies', { copy: "`{{name}}` is 
   return { TSTypeAliasDeclaration: check, TSInterfaceDeclaration: check }
 })
 
-export const tsRules = { 'archive-wording': archiveWording, 'archive-allowed-used': archiveAllowedUsed, 'hand-made-looks': handMadeLooks, 'type-assertions': typeAssertions, 'protocol-type-copies': protocolTypeCopies }
+export const tsRules = { 'archive-wording': archiveWording, 'archive-allowed-used': archiveAllowedUsed, 'hand-made-looks': handMadeLooks, 'name-and-note': nameAndNote, 'type-assertions': typeAssertions, 'protocol-type-copies': protocolTypeCopies }
 
 const TESTS = ['**/*.test.{ts,tsx,mts}', '**/*test-helpers.ts']
 
 export const tsConfigs = [
   { files: ['packages/{ui,platform,protocol,agent-host}/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*test-helpers.{ts,tsx}'], rules: { 'guard/archive-wording': 'error', 'guard/archive-allowed-used': 'warn' } },
-  { files: ['packages/ui/src/**/*.tsx'], ignores: ['**/*.test.tsx', 'packages/ui/src/components/**'], rules: { 'guard/hand-made-looks': 'error' } },
+  { files: ['packages/ui/src/**/*.tsx'], ignores: ['**/*.test.tsx', 'packages/ui/src/components/**'], rules: { 'guard/hand-made-looks': 'error', 'guard/name-and-note': 'error' } },
   { files: ['packages/{agent-host,platform}/src/**/*.{ts,tsx}'], ignores: TESTS, rules: { 'guard/protocol-type-copies': 'error' } },
   { files: ['packages/*/src/**/*.{ts,tsx,mts}', 'apps/*/src/**/*.{ts,tsx,mts}'], ignores: [...TESTS, '**/*.d.ts'], rules: { 'guard/type-assertions': 'warn' } },
 ]

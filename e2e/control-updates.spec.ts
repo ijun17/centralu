@@ -55,6 +55,25 @@ test('Once installed, the update line offers "Apply now" where the window can re
   await expect.poll(() => page.evaluate(() => (window as any).__mock.relaunches)).toBe(1)
 })
 
+test('A pressed line that stays keeps its tooltip closed until the pointer comes back (#3053)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    ;(window as any).__mock.offerUpdate('9.9.9')
+    const store = (window as any).__store
+    store.setState({ update: { ...store.getState().update, phase: 'waiting_for_npm', error: 'Waiting for npm to serve 9.9.9' } })
+  })
+  const line = page.getByTestId('update-line')
+  await expect(await tipOf(page, line)).toHaveText('Waiting for npm to serve 9.9.9')
+  await line.locator('svg').click()
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await line.getByText('Update').hover()
+  await nextFrames(page)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await page.getByTestId('open-settings').hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Settings')
+  await expect(await tipOf(page, line)).toHaveText('Waiting for npm to serve 9.9.9')
+})
+
 test('A relaunch the keeper cannot hold is refused out loud (#352)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {

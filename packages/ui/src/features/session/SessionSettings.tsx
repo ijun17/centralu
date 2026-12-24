@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { Menu } from '../../components/Menu.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 import {
   autoCompactOf,
   listedModel,
@@ -78,8 +79,10 @@ function MenuRow({
       <span className="w-2 shrink-0 text-2xs leading-none text-ink-muted" aria-hidden>
         {selected ? '✓' : ''}
       </span>
-      <span className="min-w-0 shrink-[0.2] truncate text-sm">{label}</span>
-      {hint && <span className="ml-auto min-w-0 truncate text-2xs text-ink-faint">{hint}</span>}
+      <NameAndNote note="end">
+        <span className="text-sm">{label}</span>
+        {hint && <span className="text-2xs text-ink-faint">{hint}</span>}
+      </NameAndNote>
     </button>
   )
 }

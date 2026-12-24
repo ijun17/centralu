@@ -8,6 +8,7 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { CommandLogView } from '../../components/CommandLogView.jsx'
 import { mountXterm } from '../../components/xterm.js'
+import { NameAndNote } from '../../components/NameAndNote.jsx'
 import { useStore } from '../../store/store.js'
 import { resyncsOf } from '../../store/machines.js'
 import { TabActions } from './tabActions.jsx'
@@ -142,10 +143,12 @@ function CommandTerminal({ projectId, run }: { projectId: string; run: CommandRu
     >
       <div className="flex items-center gap-1.5 px-3 py-1">
         <span className="breathe size-1.5 shrink-0 rounded-full bg-ink" role="img" aria-label="A command is running" />
-        {label && <span className="truncate text-2xs text-ink-muted">{label}</span>}
-        <span className="readout truncate text-2xs text-ink-faint" title={run.command}>
-          {run.command}
-        </span>
+        <NameAndNote>
+          {label && <span className="text-2xs text-ink-muted">{label}</span>}
+          <span className="readout text-2xs text-ink-faint" title={run.command}>
+            {run.command}
+          </span>
+        </NameAndNote>
         <span className="ml-auto">
           <IconButton
             label="Stop command (the log stays in the run window)"
