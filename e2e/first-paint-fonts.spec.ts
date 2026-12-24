@@ -1,43 +1,83 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function holdFonts(page: Page): Promise<() => void> {
-  let release!: () => void
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route(/\.woff2(\?|$)/, async (route) => {
-    await held
-    await route.continue()
-  })
-  return release
+const FONT_WAIT_MS = 3000
+
+const FACES = {
+  'Pretendard-Regular': '400 Pretendard',
+  D2Coding: '400 D2Coding',
+  'Pretendard-Medium': '500 Pretendard',
+  'Pretendard-SemiBold': '600 Pretendard',
 }
 
-const frames = (page: Page) =>
-  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+const ENTRIES = {
+  desktop: {
+    url: '/relaunch.html',
+    before: 'starting',
+    waitsForFontsOnly: () => (window as unknown as { __relaunch?: { asked: string[] } }).__relaunch?.asked.includes('host_build') === true,
+  },
+  browser: { url: '/?mock=1', before: null, waitsForFontsOnly: () => '__mock' in window },
+}
 
-test('the desktop entry draws the app once the bundled fonts are in, not with the fallback', async ({ page }) => {
-  const release = await holdFonts(page)
-  await page.goto('/relaunch.html', { waitUntil: 'domcontentloaded' })
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as { __relaunch: { asked: string[] } }).__relaunch.asked.filter((c) => c === 'host_build').length),
-    )
-    .toBeGreaterThanOrEqual(1)
-  await frames(page)
-  await expect(page.getByTestId('starting')).toBeVisible()
-  await expect(page.getByTestId('open-settings')).toHaveCount(0)
+async function holdFonts(page: Page) {
+  const releases = new Map<string, () => void>()
+  for (const file of Object.keys(FACES)) {
+    const held = new Promise<void>((resolve) => releases.set(file, resolve))
+    await page.route(new RegExp(`/${file}[^/]*\\.woff2(\\?|$)`), async (route) => {
+      await held
+      await route.continue()
+    })
+  }
+  return (file: string) => releases.get(file)!()
+}
 
-  release()
-  await expect(page.getByTestId('open-settings')).toBeVisible()
-  expect(await page.evaluate(() => document.fonts.check('13px Pretendard'))).toBe(true)
-})
+const drawnFrames = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await document.documentElement.animate([], 1).finished
+  })
 
-test('the browser entry draws the app once the bundled fonts are in, not with the fallback', async ({ page }) => {
-  const release = await holdFonts(page)
-  await page.goto('/?mock=1', { waitUntil: 'domcontentloaded' })
-  await expect.poll(() => page.evaluate(() => '__mock' in window)).toBe(true)
-  await frames(page)
-  await expect(page.getByTestId('open-settings')).toHaveCount(0)
+const faces = (page: Page, are: 'in' | 'missing') =>
+  page.evaluate(
+    (loaded) => [...document.fonts].filter((f) => (f.status === 'loaded') === loaded).map((f) => `${f.weight} ${f.family.replace(/["']/g, '')}`),
+    are === 'in',
+  )
 
-  release()
-  await expect(page.getByTestId('open-settings')).toBeVisible()
-  expect(await page.evaluate(() => document.fonts.check('13px Pretendard'))).toBe(true)
-})
+for (const [name, entry] of Object.entries(ENTRIES)) {
+  test.describe(`the ${name} entry, with its clock stopped`, () => {
+    const app = (page: Page) => page.getByTestId('open-settings')
+
+    async function openWithFontsHeld(page: Page) {
+      await page.clock.install({ time: 0 })
+      await page.clock.pauseAt(60_000)
+      const release = await holdFonts(page)
+      await page.goto(entry.url, { waitUntil: 'domcontentloaded' })
+      await expect.poll(() => page.evaluate(entry.waitsForFontsOnly)).toBe(true)
+      return release
+    }
+
+    async function expectNotDrawn(page: Page) {
+      await drawnFrames(page)
+      if (entry.before) await expect(page.getByTestId(entry.before)).toBeVisible()
+      await expect(app(page)).toHaveCount(0)
+    }
+
+    test('draws the app once every bundled font is in, not with a fallback or without its labels', async ({ page }) => {
+      const release = await openWithFontsHeld(page)
+      for (const [file, face] of Object.entries(FACES)) {
+        await expectNotDrawn(page)
+        release(file)
+        await expect.poll(() => faces(page, 'in')).toContain(face)
+      }
+      await expect(app(page)).toBeVisible()
+      expect(await faces(page, 'missing')).toEqual([])
+    })
+
+    test('draws the app without its fonts once the wait for them is over', async ({ page }) => {
+      await openWithFontsHeld(page)
+      await page.clock.runFor(FONT_WAIT_MS - 1)
+      await expectNotDrawn(page)
+      await page.clock.runFor(1)
+      await expect(app(page)).toBeVisible()
+      expect(await faces(page, 'in')).toEqual([])
+    })
+  })
+}
