@@ -328,5 +328,5 @@ export function useChatScroll({
     return () => cancelAnimationFrame(id)
   }, [totalSize, pending, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEnd])
 
-  return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
+  return { onScroll, stillLanding, endLanding, noteInput, held, settling, letGo, followOnceFolded }
 }

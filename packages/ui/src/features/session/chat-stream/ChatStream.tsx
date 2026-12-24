@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
-import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
+import { GAP_ROW, inFlightKey, inlineFrameShown, mailIdsIn, useStore, withGapRow, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
@@ -18,6 +18,7 @@ import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
+import { useMissingRows } from './useMissingRows.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
 import { EDGE_FADE_PX, useEdgeFade } from '../useEdgeFade.js'
@@ -28,7 +29,7 @@ import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
 
 export function ChatStream({
   scrollRef,
-  chat: whole,
+  chat: loaded,
   pending,
   questions,
   sessionId,
@@ -49,6 +50,8 @@ export function ChatStream({
   dockUp?: boolean
   yieldSpace?: boolean
 }) {
+  const gap = useStore((s) => s.history[sessionId]?.gap)
+  const whole = useMemo(() => withGapRow(loaded, gap), [loaded, gap])
   const peeks = useStore((s) => s.mailPeeks)
   const unread = useMemo(() => new Set(whole.filter((item) => mailUnread(item, peeks))), [whole, peeks])
   const wasUnread = useRef(unread)
@@ -147,7 +150,7 @@ export function ChatStream({
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded })
   const { stickyIndex } = sticky
-  const { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
+  const { onScroll, stillLanding, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
     scrollRef,
     chat,
@@ -159,6 +162,8 @@ export function ChatStream({
     pending,
     working,
   })
+
+  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, stickToBottom, stillLanding })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
@@ -200,7 +205,10 @@ export function ChatStream({
     >
       <div
         ref={scrollRef}
-        onScroll={onScroll}
+        onScroll={() => {
+          onScroll()
+          missing.onScroll()
+        }}
         onWheel={(e) => {
           endLanding()
           if (e.deltaY !== 0) noteInput()
@@ -222,9 +230,10 @@ export function ChatStream({
       >
         <StickyUser sticky={sticky} />
 
-        <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} />
+        <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} />
 
         <div
+          ref={missing.listRef}
           className="relative w-full [overflow-anchor:none]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
           data-sized-rows={virtualizer.itemSizeCache.size}
@@ -267,7 +276,8 @@ export function ChatStream({
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
               )}
-              {(!head || head.open) && (
+              {item === GAP_ROW && <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} inGap />}
+              {item !== GAP_ROW && (!head || head.open) && (
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
                   at={answerEnds.has(v.index) ? item.at : undefined}

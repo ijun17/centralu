@@ -1,7 +1,7 @@
 import { errorMessage, SUBAGENT_STEPS_PAGE } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { HISTORY_PAGE, SUBAGENT_STEPS_UNREAD, mergeBySeq, mergePage, pageCursor, prependPage, putSubagentSteps, readBack, startsAfter, withPage } from './historyPages.js'
+import { HISTORY_PAGE, SUBAGENT_STEPS_UNREAD, mergeBySeq, gapBetween, mergePage, newestStretch, pageCursor, prependPage, putSubagentSteps, readBack, startsAfter, withPage } from './historyPages.js'
 import { retryLadder } from './retry.js'
 import { joinedLoad, type Asking } from './single-flight.js'
 import { syncInlineViews } from './apps.js'
@@ -44,16 +44,26 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       return { history: held ? { ...s.history, [sessionId]: { ...asked, loading: false } } : omitKey(s.history, sessionId) }
     }
     try {
-      const [before, after] = await Promise.all([
+      const [before, after, newest] = await Promise.all([
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + 1 }),
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + HISTORY_PAGE + 1 }),
+        held ? null : newestWithMail(sessionId, platform, get),
       ])
       const msgs = mergeBySeq(before, after)
       const items = rowsToChat(sessionId, msgs)
       const mails = await mailOfPage(platform, items, get().mailPeeks)
       if (get().searchTargets[sessionId]?.seq !== seq) return set(giveUp)
+      if (newest && get().history[sessionId] === asked) {
+        bumpChatKeysAbove(newest.items)
+        set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], newest.items, newest.msgs), newest, pageCursor(newest.msgs)))
+      }
       bumpChatKeysAbove(items)
-      set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], items, msgs), { msgs, mails }, pageCursor(msgs)))
+      set((s) => {
+        const cur = s.history[sessionId]
+        const gap = gapBetween(seq + HISTORY_PAGE, cur?.gap?.before ?? cur?.oldestSeq ?? 0)
+        const chat = mergePage(newestStretch(s.chat[sessionId] ?? [], cur?.gap), items, msgs)
+        return withPage(s, sessionId, chat, { msgs, mails }, { ...pageCursor(before, msgs[0]?.seq), gap })
+      })
       await syncInlineViews(get, set, sessionId)
     } catch (e) {
       set(giveUp)
@@ -61,20 +71,26 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     }
   },
 
-  async loadOlder(sessionId) {
+  async loadOlder(sessionId, gapEdge) {
     const platform = get().platform
     const cur = get().history[sessionId]
-    if (!platform || !cur?.more || cur.loading || cur.oldestSeq <= 1) return
+    if (!platform || !cur || cur.loading) return
+    const missing = gapEdge ? cur.gap : cur.more ? gapBetween(0, cur.oldestSeq) : undefined
+    if (!missing) return
+    const beforeSeq = gapEdge === 'after' ? missing.after + HISTORY_PAGE + 1 : missing.before
     const asked = { ...cur, loading: true }
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const stale = () => get().history[sessionId] !== asked
     try {
-      const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: cur.oldestSeq })
+      const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq })
       const older = rowsToChat(sessionId, msgs)
       const mails = await mailOfPage(platform, older, get().mailPeeks)
       if (stale()) return
       bumpChatKeysAbove(older)
-      set((s) => withPage(s, sessionId, prependPage(s.chat[sessionId] ?? [], older), { msgs, mails }, pageCursor(msgs, cur.oldestSeq)))
+      const page = pageCursor(msgs, missing.before)
+      const gapLeft = gapEdge === 'after' ? gapBetween(beforeSeq - 1, missing.before) : page.more ? gapBetween(missing.after, page.oldestSeq) : undefined
+      const cursor = gapEdge ? { ...cur, gap: gapLeft } : { ...page, gap: cur.gap }
+      set((s) => withPage(s, sessionId, prependPage(s.chat[sessionId] ?? [], older, gapEdge && missing), { msgs, mails }, cursor))
     } catch (e) {
       if (stale()) return
       set((s) => ({
@@ -221,7 +237,8 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
       if (held !== before && startsAfter(held, msgs)) return {}
       const read = readBack(have, held, msgs)
       const merged = mergePage(have, items, msgs)
-      const cursor = read.length && held ? { ...held, loading: false } : pageCursor(msgs)
+      const gap = held?.gap && gapBetween(held.gap.after, Math.min(held.gap.before, msgs[0]?.seq ?? 0))
+      const cursor = read.length && held ? { ...held, loading: false, gap } : pageCursor(msgs)
       return withPage(s, sessionId, read.length ? prependPage(merged, read) : merged, { msgs, mails }, cursor)
     })
   } catch {
