@@ -325,11 +325,11 @@ Don’t:
 
 Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A copy of its look fails guard/hand-made-looks (capsule).
 
-## Popover, PopoverSurface
+## Popover, PopoverSurface, OuterLayer
 
 `packages/ui/src/components/Popover.tsx`
 
-A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
+A layer hung off a button or a right-click: `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. One opened from inside another layer or a dialog stands above it, and Escape closes it first. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -342,6 +342,7 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
 | `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes |
 | `className` |  |  | Its width only |
+| `OuterLayer` |  |  | What a popover and a `Modal` give their content, so a layer opened inside stands above and closes first; nothing else sets it |
 
 Do:
 - Above its button when there is no room below: it rises from the button and its shadow falls upward (design-system.md §9)
@@ -377,11 +378,11 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §10.
 
-## Surface
+## Surface, SurfaceButton
 
 `packages/ui/src/components/Surface.tsx`
 
-A card that rests on the floor (a form, a settings card, a note in the conversation): `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one
+A card that rests on the floor (a form, a settings card, a note in the conversation): `Surface`, `dim` while it is not available; its pressed part is a `SurfaceButton` when it holds another button. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -392,6 +393,7 @@ A card that rests on the floor (a form, a settings card, a note in the conversat
 
 Do:
 - One card for a list, its rows split by hairlines, as a settings card is (design-system.md §11)
+- A card pressed for one thing that holds a button for another: `SurfaceButton` is its pressed part, so no button sits inside a button
 
 Don’t:
 - A card inside a card reads as a box in a box (design-system.md §7)

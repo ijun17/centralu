@@ -38,7 +38,7 @@ export function codexSignIn(deps: { openUrl: (url: string) => void; spawn?: (spe
       async (client) => {
         const start = async (params: { type: string; apiKey?: string }) => {
           const started = await client.request('account/login/start', params).catch((err: unknown) => {
-            throw new Error(refusalOf(errorMessage(err)))
+            throw new Error(reasonCodexGave(errorMessage(err)))
           })
           signal.throwIfAborted()
           return started
@@ -61,4 +61,4 @@ function ownPage(raw: string): string {
   return page.toString()
 }
 
-const refusalOf = (said: string): string => str(jsonObject(said).message) || said
+const reasonCodexGave = (said: string): string => str(jsonObject(said).message) || said

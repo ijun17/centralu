@@ -27,7 +27,7 @@ export const verifyUriOf = (setup: ToolSetup): string | null => httpsOnly(setup.
 
 export const signInFailureText = (f: SignInFailure): string => (f.reason === 'timed_out' ? 'Sign-in timed out.' : `Sign-in did not finish: ${f.message}`)
 
-function signInFailure({ failure }: ToolSetup): SignInFailure | null {
+function unfinishedSignIn({ failure }: ToolSetup): SignInFailure | null {
   return failure?.reason === 'timed_out' || failure?.reason === 'failed' ? { reason: failure.reason, message: failure.message } : null
 }
 
@@ -52,7 +52,7 @@ export function setupView(setup: ToolSetup, linked: boolean, more = false): Setu
   switch (setup.state) {
     case 'ready':
     case 'unknown':
-      return more && offersMore(setup, linked) ? { kind: 'choose_way', ways: waysHere(setup, linked), failed: signInFailure(setup), optional: true } : { kind: 'ready' }
+      return more && offersMore(setup, linked) ? { kind: 'choose_way', ways: waysHere(setup, linked), failed: unfinishedSignIn(setup), optional: true } : { kind: 'ready' }
     case 'not_installed':
       if (setup.install === 'terminal') return { kind: 'terminal_install' }
       if (setup.failure?.reason === 'unsupported_platform') return { kind: 'unsupported', message: setup.failure.message }
@@ -65,7 +65,7 @@ export function setupView(setup: ToolSetup, linked: boolean, more = false): Setu
       if (setup.waiting) return { kind: 'enter_code', url: httpsOnly(setup.waiting.url), code: setup.waiting.code }
       return linked && setup.signIn === 'centralu' ? { kind: 'sign_in_elsewhere' } : { kind: 'signing_in' }
     case 'signed_out': {
-      const failed = signInFailure(setup)
+      const failed = unfinishedSignIn(setup)
       const ways = waysHere(setup, linked)
       if (setup.signIn === 'none') return { kind: 'ready' }
       if (ways.length > 0) return { kind: 'choose_way', ways, failed }

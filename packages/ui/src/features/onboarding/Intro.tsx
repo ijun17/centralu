@@ -4,7 +4,7 @@ import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
-import { Surface } from '../../components/Surface.jsx'
+import { Surface, SurfaceButton } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { offersMore, setsUpHere, setupStates } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
@@ -61,10 +61,10 @@ export function Intro() {
             if (ok && offersMore(t.setup, false)) {
               return (
                 <Surface key={t.name} data-testid={`intro-card-${t.name}`} className="transition-colors hover:border-line-strong">
-                  <button type="button" className="block w-full px-4 pt-4 text-left" onClick={pick} data-testid={`intro-card-${t.name}-run`}>
+                  <SurfaceButton className="px-4 pt-4" onClick={pick} data-testid={`intro-card-${t.name}-run`}>
                     <span className="block text-md font-medium text-ink">{t.label}</span>
                     <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>
-                  </button>
+                  </SurfaceButton>
                   {setupLine(true, 'px-4 pt-1.5 pb-4', true)}
                 </Surface>
               )

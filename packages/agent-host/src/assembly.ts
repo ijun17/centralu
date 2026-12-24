@@ -8,7 +8,7 @@ import { PERSON } from './kernel/address.js'
 import { later } from './kernel/later.js'
 import type { LaunchEnv } from './lifecycle/launch-env.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
-import { signInsRunning } from './tool-sign-ins.js'
+import { signInsRunning, stopSignIns } from './tool-sign-ins.js'
 import { hubSelfId } from './links/self-id.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import type { HostTerminal } from './terminal/index.js'
@@ -86,7 +86,14 @@ export function assemble(deps: AssembleDeps) {
   mgr.record.replies.set(noteLinks)
   hostMailbox.sent.hear(noteLinks)
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
-  const activity = activityOf({ sessions: mgr.table, terminals, commandRuns, signIns: { liveCount: () => signInsRunning(adapters) } })
+  const signIns = {
+    liveCount: () => signInsRunning(adapters),
+    stop: () => {
+      mgr.signIns.close()
+      return stopSignIns(adapters)
+    },
+  }
+  const activity = activityOf({ sessions: mgr.table, terminals, commandRuns, signIns })
   const hostUpdates = mgr.updates.host({
     store,
     adapters,
@@ -107,7 +114,7 @@ export function assemble(deps: AssembleDeps) {
   })
   late.versions.set(hostUpdates.agentVersions)
   const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity, allowedOrigins, late: { ...late, door } }
+  return { mgr, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, signIns, activity, allowedOrigins, late: { ...late, door } }
 }
 
 export type LinkDeps = {
