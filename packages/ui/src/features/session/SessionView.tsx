@@ -235,7 +235,6 @@ export function SessionPane({
         sessionId={session.id}
         projectRoot={projectRoot}
         working={session.state === 'working'}
-        activity={session.activity}
       />
 
       {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}

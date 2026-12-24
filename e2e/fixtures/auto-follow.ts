@@ -70,9 +70,9 @@ export function autoFollowTests(): void {
       await newSession(page, 'alpha')
       const input = page.getByTestId('prompt-input')
       await input.fill('first question\n' + 'content\n'.repeat(40))
-      await page.getByTestId('send').click()
+      await page.getByTestId('send').press('Enter')
       await input.fill('second question\n' + 'content\n'.repeat(40))
-      await page.getByTestId('send').click()
+      await page.getByTestId('send').press('Enter')
       await burst(page, 60)
       await page.evaluate(() => {
         const s = (window as any).__store.getState()

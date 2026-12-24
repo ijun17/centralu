@@ -46,7 +46,7 @@ export type SessionSummary = {
   goal: SessionGoal | null
   backgroundTasks: BackgroundTask[]
   agentVersion: string | null
-  thinkingTokens: number | null
+  thinking: boolean
   plan: { text: string; status: 'pending' | 'inProgress' | 'completed' }[] | null
   startedFromHub?: boolean
   appId: string | null
@@ -63,7 +63,7 @@ export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | '
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0, lastReadSeq: 0,
     live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
     limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
-    permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinkingTokens: null, plan: null, kind: 'worker' as const,
+    permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
     appId: null,
     ...init,
   }
@@ -77,10 +77,10 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
 
   const activity = event.type === 'activity' ? event.activity : state === 'working' ? s.activity : null
 
-  const thinkingTokens =
-    event.type === 'reasoning_delta' && event.estTokens ? (s.thinkingTokens ?? 0) + event.estTokens
-    : state === 'working' ? s.thinkingTokens
-    : null
+  const thinking =
+    state === 'working' &&
+    (event.type === 'reasoning_delta' ||
+      (s.thinking && event.type !== 'message_delta' && event.type !== 'tool_call' && event.type !== 'tool_result'))
 
   const plan =
     event.type === 'plan_update' ? event.steps
@@ -90,7 +90,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
   const next: SessionSummary = illegal
     ? { ...s }
     : {
-        ...s, state, waitingSince, activity, thinkingTokens, plan,
+        ...s, state, waitingSince, activity, thinking, plan,
         ...(recovered ? { limit: null, lastError: null } : {}),
         ...(stateChanged && state === 'working' ? { interruption: null } : {}),
         ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),

@@ -6,6 +6,7 @@ import { isOsFileDrag } from '../files/dragPath.js'
 import { pasteFiles, type FileAttach } from './FileAttach.jsx'
 import { AttachmentStrip } from './attachments.jsx'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
+import { SendOrStop, type ButtonShown } from './SendOrStop.jsx'
 import { fitComposerHeight } from './composerFit.js'
 import { useSendKey } from './useSendKey.js'
 import { composerTakes, droppedText, isTextDrag, replyTakes } from './dragLink.js'
@@ -19,6 +20,7 @@ export type InConversation = {
   footer: ReactNode
   onDrop: (dt: DataTransfer) => void
   onEscape: () => void
+  shown: ButtonShown
 }
 
 export function TextComposer({
@@ -51,7 +53,9 @@ export function TextComposer({
   const inputRef = at?.inputRef ?? ownRef
   const { insertDropped } = useCaretInsert(inputRef, setText)
   const words = text.trim()
-  const blocked = (!words && !files?.attachments.length) || sending || disabled || (files?.uploading ?? 0) > 0
+  const uploading = (files?.uploading ?? 0) > 0
+  const empty = !words && !files?.attachments.length
+  const blocked = empty || sending || disabled || uploading
 
   useLayoutEffect(() => {
     if (inputRef.current) fitComposerHeight(inputRef.current)
@@ -100,7 +104,11 @@ export function TextComposer({
           data-composer-session={at?.sessionId}
         />
         {files && <AttachButton take={files.take} />}
-        <SendButton disabled={blocked} testId={sendTestId} />
+        {at ? (
+          <SendOrStop sessionId={at.sessionId} empty={empty && !uploading} blocked={blocked} testId={sendTestId} shown={at.shown} />
+        ) : (
+          <SendButton disabled={blocked} testId={sendTestId} />
+        )}
       </ComposerCard>
       {at?.footer}
     </form>

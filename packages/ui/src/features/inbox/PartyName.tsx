@@ -3,7 +3,7 @@ import { partyName, sessionLook } from '@cc/core'
 import { StateDot, turnStopLabel } from '../../components/primitives.jsx'
 import { useStore, type AppState } from '../../store/store.js'
 
-const DOT: Partial<Record<AgentLook, SessionState>> = { waiting: 'waiting_approval', working: 'working', stopped: 'error' }
+const DOT: Partial<Record<AgentLook, SessionState>> = { waiting: 'waiting_approval', stopped: 'error' }
 
 export function PartyName({ party, className = '' }: { party: MailParty; className?: string }) {
   const own = (s: AppState) => (party.sessionId === null ? undefined : s.sessions[party.sessionId])

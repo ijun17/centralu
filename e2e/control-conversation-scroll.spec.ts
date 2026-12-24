@@ -181,9 +181,9 @@ test("Scrolling pins the current turn's own message to the top", async ({ page }
 
   const input = page.getByTestId('prompt-input')
   await input.fill('first question\n' + 'content\n'.repeat(40))
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
   await input.fill('second question\n' + 'content\n'.repeat(40))
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
   await page.evaluate(() => {
     const m = (window as any).__mock
     const id = [...m.heldSessions.keys()][0]

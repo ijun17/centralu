@@ -85,7 +85,6 @@ packages/ui/src/features/session/chat-rows/CentraluCallBody.tsx @typescript-esli
 packages/ui/src/features/session/chat-rows/CentraluCallBody.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/session/chat-rows/ChatRow.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/chat-rows/delegation.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/session/chat-stream/ActivityRow.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/chat-stream/ChatStream.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/session/chat-stream/OlderSentinel.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/chat-stream/answerBubble.ts @typescript-eslint/no-non-null-assertion 1

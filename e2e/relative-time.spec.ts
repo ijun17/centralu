@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 test('a visible unfocused response label advances at its own boundary and catches up when shown (#615)', async ({ page }) => {
   await page.clock.install()
   await page.goto('/?demo')
-  const label = page.getByTestId('activity-elapsed')
-  await expect(page.getByTestId('activity-row')).toBeVisible()
+  const label = page.getByTestId('turn-elapsed')
+  await expect(page.getByTestId('turn-state')).toBeVisible()
   const nextMinute = await page.evaluate(() => (Math.floor(Date.now() / 60_000) + 1) * 60_000)
   await page.clock.pauseAt(nextMinute)
   await page.evaluate(() => {

@@ -31,6 +31,11 @@ export function useToolMeta(tool: ToolName): ToolDescriptor {
   return useMemo(() => toolMeta(tools, tool), [tools, tool])
 }
 
+export function currentStop(s: Pick<AppState, 'stopping' | 'workingSince'>, sessionId: string): AppState['stopping'][string] | undefined {
+  const stop = s.stopping[sessionId]
+  return stop?.turn === s.workingSince[sessionId] ? stop : undefined
+}
+
 export function useInbox(now: number): InboxItem[] {
   const sessions = useStore((s) => s.sessions)
   const mcpProposals = useStore((s) => s.mcpProposals)

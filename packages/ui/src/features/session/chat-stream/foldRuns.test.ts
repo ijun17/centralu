@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../../../store/store.js'
-import { dayBreaksOnPage, foldIsOpen, foldKeys, foldRuns, foldSummary, liveRun, liveStep, rowsBeyond } from './foldRuns.js'
+import { dayBreaksOnPage, foldIsOpen, foldKeys, foldRuns, foldSummary, liveRun, rowsBeyond, runningCall } from './foldRuns.js'
 
 let n = 0
 type Draft = ChatItem extends infer T ? (T extends unknown ? Omit<T, 'seq'> & { seq?: number } : never) : never
@@ -107,30 +107,43 @@ describe('foldRuns: how a run is remembered and drawn', () => {
   })
 })
 
-describe('liveStep and liveRun', () => {
-  it('is the last row of the run: the call by its name, Thinking for a thought', () => {
+describe('runningCall and liveRun', () => {
+  it('is the last call by its name while it runs, and none once it is done', () => {
     const chat = [tool({ title: 'first' }), tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', result: undefined, ok: undefined })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!, [])).toBe('Read')
-    const ending = [tool(), thought()]
-    expect(liveStep(ending, foldRuns(ending, none).runs[0]!, [])).toBe('Thinking')
+    expect(runningCall(chat, [], [], 0)).toBe('Read')
+    expect(runningCall([tool()], [], [], 0)).toBeNull()
+    expect(runningCall([tool(), thought()], [], [], 0)).toBeNull()
   })
 
-  it('does not stay on an earlier call still without an answer (a background agent) once the turn went on', () => {
-    const chat = [tool({ tool: 'Agent', title: 'Research', result: undefined, ok: undefined }), tool({ title: 'git status' })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!, [])).toBe('Bash')
+  it('names the call that still runs when one sent beside it is done', () => {
+    const chat = [tool({ callId: 'b1', result: undefined, ok: undefined }), tool({ tool: 'Read', callId: 'r1' })]
+    expect(runningCall(chat, [], [], 0)).toBe('Bash')
+    expect(runningCall([...chat, said()], [], [], 0)).toBeNull()
+  })
+
+  it('names a call the person wrote after while its turn goes on, and none a process left open in an earlier turn', () => {
+    const chat = [tool({ callId: 'b1', at: 2_000, result: undefined, ok: undefined }), row({ kind: 'user', text: 'also the lexer', at: 3_000 })]
+    expect(runningCall(chat, [], [], 1_000)).toBe('Bash')
+    expect(runningCall(chat, [], [], 3_000)).toBeNull()
+    expect(runningCall([...chat, tool({ tool: 'Read', at: 4_000 })], [], [], 3_000)).toBeNull()
+  })
+
+  it('does not name a call that goes on in the background', () => {
+    const chat = [tool({ tool: 'Agent', title: 'Research', callId: 'a1', result: undefined, ok: undefined }), tool({ title: 'git status' })]
+    expect(runningCall(chat, [], [{ parentCallId: 'a1' }], 0)).toBeNull()
   })
 
   it('names a Centralu call by its own label, and shows neither its words nor a command', () => {
     const call = tool({ title: 'write the parser', centralu: { tool: 'start_agent', label: 'Started an agent' }, result: undefined, ok: undefined })
-    expect(liveStep([call], foldRuns([call], none).runs[0]!, [])).toBe('Started an agent')
+    expect(runningCall([call], [], [], 0)).toBe('Started an agent')
     const chat = [tool({ title: 'cd app\nnpm test', result: undefined, ok: undefined })]
-    expect(liveStep(chat, foldRuns(chat, none).runs[0]!, [])).toBe('Bash')
+    expect(runningCall(chat, [], [], 0)).toBe('Bash')
   })
 
   it("names a mini app's call by the mini app's name, as its card does", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
-      return liveStep(chat, foldRuns(chat, none).runs[0]!, [{ appId: 'board', name: 'Project board' }])
+      return runningCall(chat, [{ appId: 'board', name: 'Project board' }], [], 0)
     }
     expect(step({ tool: 'mcp__centralu__app', centralu: { tool: 'list_items', app: 'board' } })).toBe('Project board: list items')
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('Project board: list items')
@@ -139,15 +152,16 @@ describe('liveStep and liveRun', () => {
   it("names a call of a mini app this window does not know by the mini app's id when it is marked, and by the tool's own name when it is not", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
-      return liveStep(chat, foldRuns(chat, none).runs[0]!, [])
+      return runningCall(chat, [], [], 0)
     }
     expect(step({ tool: 'mcp__centralu__app', centralu: { tool: 'list_items', app: 'board' } })).toBe('board: list items')
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('mcp__app-board__list_items')
   })
 
   it('is live only while working, for the last run, and through decided approvals after it', () => {
-    const chat = [tool(), row({ kind: 'approval', requestId: 'r', summary: 'x', decision: 'allow' })]
+    const chat = [tool({ result: undefined, ok: undefined }), row({ kind: 'approval', requestId: 'r', summary: 'x', decision: 'allow' })]
     const { runs } = foldRuns(chat, none)
+    expect(runningCall(chat, [], [], 0)).toBe('Bash')
     expect(liveRun(chat, runs, true)).toBe(runs[0])
     expect(liveRun(chat, runs, false)).toBeNull()
     const answered = [tool(), said()]

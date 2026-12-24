@@ -534,18 +534,18 @@ test('Inbox: the cursor takes the top row on open, follows it as rows arrive, an
   await expect(right(page).getByTestId('mail-message')).toContainText('main or release?')
 })
 
-test('Mail: a row of All mail and of Waiting show the dot of a session that is working, has an error or waits on an approval, and none for one that is idle', async ({ page }) => {
+test('Mail: a row of All mail and of Waiting show the dot of a session that has an error or waits on an approval, and none for one that is idle or working', async ({ page }) => {
   await setup(page)
   const working = await seed(page, { from: YOU, to: { ...PARSER, state: 'working' }, body: 'Translate the guide' })
   const idle = await seed(page, { from: YOU, to: { ...PARSER, sessionId: 's2', name: 'Styles', state: 'idle' }, body: 'Rename the tokens' })
   const asked = await seed(page, { from: { ...PARSER, sessionId: 's3', name: 'Tests', state: 'error' }, body: 'main or release?' })
   await page.getByTestId('counter').click()
   await page.getByTestId('inbox-everything-toggle').click()
-  await expect(page.getByTestId(`mail-people-${working}`).getByTestId('dot-working')).toBeVisible()
+  await expect(page.getByTestId(`mail-people-${working}`)).toContainText('Parser')
   await expect(page.getByTestId(`mail-people-${idle}`)).toContainText('Styles')
   await expect(page.getByTestId(`mail-people-${idle}`).locator('[data-testid^="dot-"]')).toHaveCount(0)
   await expect(page.getByTestId(`mail-waiting-${asked}`).getByTestId('dot-error')).toBeVisible()
-  await expect(page.getByTestId(`mail-people-${working}`).locator('[data-testid^="dot-"]')).toHaveCount(1)
+  await expect(page.getByTestId(`mail-people-${working}`).locator('[data-testid^="dot-"]')).toHaveCount(0)
 })
 
 test('Mail: a crowded row cuts the mail’s line, not the names', async ({ page }) => {
