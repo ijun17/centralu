@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../dev-services/store.js'
+import { realOs } from '../os/real.js'
 import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { sessionAddress } from '../kernel/address.js'
 import { hubSelfId } from '../links/self-id.js'
@@ -12,7 +12,7 @@ import { endHosts, exitsSoon, setup, startHost } from './host-process.test-helpe
 afterEach(endHosts)
 
 const waiting = (path: string) => {
-  const db = new Database(path, { readonly: true })
+  const db = realOs().sqlite.open(path, { readonly: true })
   try {
     return db.prepare("SELECT key FROM app_settings WHERE key LIKE 'miniapp_late_text:%'").all()
   } finally {
@@ -27,7 +27,7 @@ describe('the host process, started for real: a mini app that had not answered w
   ])('is asked again for a child on a linked computer, which is told by mail that waits for that computer: %s', async (_what, server, told) => {
     const s = setup()
     const path = `${s.dir}/project`
-    plantMiniapp([path, ...PROJECT_MINIAPPS].join('/'), 'memory', { name: 'Memory', server: { command: process.execPath, args: [server, '--mode', 'hooks', '--hook', 'answers'] }, uses: { hooks: { 'session.start': 'on_hook' } } })
+    plantMiniapp([path, ...PROJECT_MINIAPPS].join('/'), 'memory', { name: 'Memory', server: { command: realOs().env.execPath, args: [server, '--mode', 'hooks', '--hook', 'answers'] }, uses: { hooks: { 'session.start': 'on_hook' } } })
     const child = 'm1.far'
     const asked = { session: { id: null, project: 'p1', kind: 'worker', tool: 'claude' }, given: { by: 'agent', askedBy: 's1', worktree: false, machine: 'Far' } }
     const before = new Store(s.db)

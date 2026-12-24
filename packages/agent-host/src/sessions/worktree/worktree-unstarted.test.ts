@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
+import { realOs } from '../../os/real.js'
+import { fixtureGit } from '../../temp-dir.test-helpers.js'
 import { testHost } from '../../test-host.js'
+import { SLOW } from '../../../../../tooling/test-timing.js'
 import { startingWorktreeKey } from '../session-facts.js'
 import { adapter, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim()
+const { existsSync, readdirSync, rmSync, writeFileSync } = realOs().files
+const { basename, join } = realOs().paths.path
+const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 const folders = () => (existsSync(join(wtRoot, project.id)) ? readdirSync(join(wtRoot, project.id)).map((f) => join(wtRoot, project.id, f)) : [])
 const start = (worktreeBranch?: string) => wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, ...(worktreeBranch ? { worktreeBranch } : {}) })
 
@@ -18,7 +20,7 @@ async function held(worktreeBranch?: string): Promise<string> {
   adapter.hangCreate = true
   const before = folders()
   start(worktreeBranch).catch(() => {})
-  await vi.waitFor(() => expect(adapter.resolveLate).not.toBeNull(), 20_000)
+  await vi.waitFor(() => expect(adapter.resolveLate).not.toBeNull(), 20_000 * SLOW)
   adapter.resolveLate = null
   return folders().find((f) => !before.includes(f))!
 }
