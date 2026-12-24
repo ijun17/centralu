@@ -113,6 +113,22 @@ describe('history cursor', () => {
     await useStore.getState().loadOlder('h3084')
     expect(useStore.getState().chat.h3084?.[0]?.storedSeq).toBe(61)
   })
+
+  it('a jump whose rows cannot be read says so and leaves the conversation as it was (#3084)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('h3084', sessionInfo('h3084', { live: false }))
+    mock.heldMessages.set('h3084', many('h3084', 260))
+    await useStore.getState().attach(mock)
+    await useStore.getState().loadHistory('h3084')
+    const { history, chat } = useStore.getState()
+    vi.spyOn(mock.messages, 'load').mockRejectedValue(new Error('link down'))
+
+    useStore.getState().goToRow('h3084', 40)
+    await vi.waitFor(() => expect(useStore.getState().toast).toBe('Could not load past conversation: link down'))
+    expect(useStore.getState().history.h3084).toEqual(history.h3084)
+    expect(useStore.getState().chat.h3084).toBe(chat.h3084)
+    expect(useStore.getState().searchTargets).not.toHaveProperty('h3084')
+  })
 })
 
 describe('a page of history that holds mail (#3099)', () => {

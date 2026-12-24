@@ -100,7 +100,7 @@ export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaE
     patchReply(to, () => ({ secrets: [], entry: null }))
     void giveReply(to, { text, attachments, secrets: held }).then((ok) => {
       setSendingTo(null)
-      const { sessions, drafts, uploading, replyingTo, replyDrafts, setDraft, setToast, replyTo, endReply } = useStore.getState()
+      const { sessions, drafts, uploading, replyingTo, replyDrafts, toast, setDraft, setToast, replyTo, endReply } = useStore.getState()
       const here = replyingTo[sessionId]?.id === to.id
       const free = here || (!replyingTo[sessionId] && !drafts[sessionId] && !uploading[sessionId])
       if (!ok && sessions[sessionId] && free) {
@@ -108,8 +108,8 @@ export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaE
         patchReply(to, (since) => ({ secrets: withUnsentSecrets(since.secrets, held) }))
         if (!here) replyTo(sessionId, to)
       } else if (!ok) {
-        patchReply(to, (since) => withUnsentReply(since, { text, attachments, secrets: [...held] }))
-        setToast('Your reply was not sent. Its words are under the mail in the Inbox')
+        patchReply(to, (since) => ({ ...withUnsentReply(since, { text, attachments, secrets: [...held] }), unsent: true }))
+        setToast(`${(toast ?? 'Your reply was not sent').replace(/\.$/, '')}. Reply to that mail again for its words`)
       } else if (here) {
         const since = replyDrafts[to.id]
         if (drafts[sessionId] || uploading[sessionId] || since?.secrets.length || since?.entry) replyTo(sessionId, { ...to, needsReply: false })

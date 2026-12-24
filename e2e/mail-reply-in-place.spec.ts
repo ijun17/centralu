@@ -242,7 +242,7 @@ for (const where of ['in', 'older than'] as const) {
   })
 }
 
-test('A reply that fails once the box answers another mail leaves that mail and its words alone, and waits in the Inbox (#3084)', async ({ page }) => {
+test('A reply that fails once the box answers another mail leaves that mail and its words alone, and waits with its own mail (#3084)', async ({ page }) => {
   const { sid, ask } = await asked(page)
   const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?' })
   await mailLine(page, sid, [second], true)
@@ -253,7 +253,7 @@ test('A reply that fails once the box answers another mail leaves that mail and 
   await replyTo(page, second)
   await page.keyboard.type('8080')
   await settleAnswer(page, true)
-  await expect(page.getByTestId('toast')).toContainText('Its words are under the mail in the Inbox')
+  await expect(page.getByTestId('toast')).toContainText('The link dropped. Reply to that mail again for its words')
   await expect(strip(page)).toContainText('Which port?')
   await expect(replyBox(page)).toHaveValue('8080')
   await page.keyboard.press('Enter')
@@ -262,6 +262,9 @@ test('A reply that fails once the box answers another mail leaves that mail and 
   await page.getByTestId(`mail-waiting-${ask}`).click()
   await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('main')
   expect(await repliesTo(page, ask)).toEqual([])
+  await page.keyboard.press('Escape')
+  await replyTo(page, ask)
+  await expect(replyBox(page)).toHaveValue('main')
 })
 
 test('Words for a mail of a linked computer’s session are held too when it is answered elsewhere (#3084)', async ({ page }) => {

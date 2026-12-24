@@ -13,13 +13,13 @@ export function withDraft<D extends Draft & Partial<ReplyDraft>>(drafts: Record<
 }
 
 export const withUnsent = (cur: Draft, text: string, attachments: readonly ChatAttachment[] = []): Draft => ({
-  text: cur.text ? `${text}\n${cur.text}` : text,
+  text: [text, cur.text].filter(Boolean).join('\n'),
   attachments: [...attachments, ...cur.attachments],
 })
 
 export const withUnsentSecrets = (cur: readonly DraftSecret[], unsent: readonly DraftSecret[]): DraftSecret[] => [...unsent.filter((s) => cur.every((c) => c.name !== s.name)), ...cur]
 
-export const withUnsentReply = (cur: ReplyDraft, { text, attachments, secrets }: Omit<ReplyDraft, 'entry' | 'waited'>): ReplyDraft => ({
+export const withUnsentReply = (cur: ReplyDraft, { text, attachments, secrets }: Pick<ReplyDraft, 'text' | 'attachments' | 'secrets'>): ReplyDraft => ({
   ...withUnsent(cur, text, attachments),
   entry: cur.entry,
   waited: cur.waited,

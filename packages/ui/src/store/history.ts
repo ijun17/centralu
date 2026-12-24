@@ -24,6 +24,8 @@ type HistoryActions = Pick<
   | 'restoreSubagentSteps'
 >
 
+const notLoaded = (e: unknown) => `Could not load past conversation: ${errorMessage(e)}`
+
 export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => ({
   loadHistory(sessionId, { rowsChanged = false } = {}) {
     const platform = get().platform
@@ -53,8 +55,9 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       bumpChatKeysAbove(items)
       set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], items, msgs), { msgs, mails }, pageCursor(msgs)))
       await syncInlineViews(get, set, sessionId)
-    } catch {
-      set((s) => ({ history: omitKey(s.history, sessionId) }))
+    } catch (e) {
+      set(giveUp)
+      if (get().searchTargets[sessionId]?.seq === seq) set((s) => ({ searchTargets: omitKey(s.searchTargets, sessionId), toast: notLoaded(e) }))
     }
   },
 
@@ -76,7 +79,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       if (stale()) return
       set((s) => ({
         history: { ...s.history, [sessionId]: { ...cur, loading: false } },
-        toast: `Could not load past conversation: ${errorMessage(e)}`,
+        toast: notLoaded(e),
       }))
     }
   },

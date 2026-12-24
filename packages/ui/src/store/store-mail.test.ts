@@ -390,6 +390,20 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     expect(st().replyDrafts).toEqual({})
   })
 
+  it('that was not sent and waits with its mail begins the next reply to it in front of the box’s words; one written in the Inbox stays there (#3084)', () => {
+    const st = () => useStore.getState()
+    const secrets = [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }]
+    const written = { text: 'main', attachments: [], secrets, entry: null, waited: true }
+    st().setDraft('s1', { text: 'and more', attachments: [] })
+    st().setReplyDraft('m1', written)
+    st().replyTo('s1', item('m1'))
+    expect(st()).toMatchObject({ drafts: { s1: { text: 'and more' } }, replyDrafts: { m1: written } })
+    st().setReplyDraft('m1', { ...written, unsent: true })
+    for (let i = 0; i < 2; i++) st().replyTo('s1', item('m1'))
+    expect(st().drafts).toEqual({ s1: { text: 'main\nand more', attachments: [] } })
+    expect(st().replyDrafts.m1).toMatchObject({ text: '', secrets })
+  })
+
   it('is never written into the workspace snapshot', async () => {
     const platform = new MockPlatform()
     await useStore.getState().attach(platform)

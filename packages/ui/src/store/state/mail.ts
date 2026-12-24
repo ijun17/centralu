@@ -4,7 +4,7 @@ import { EMPTY_DRAFT, type Draft } from './conversation.js'
 
 export type SecretEntry = { name: string; value: string }
 export type DraftSecret = SecretEntry & { file: string }
-export type ReplyDraft = Draft & { secrets: DraftSecret[]; entry: SecretEntry | null; waited: boolean }
+export type ReplyDraft = Draft & { secrets: DraftSecret[]; entry: SecretEntry | null; waited: boolean; unsent?: boolean }
 export const EMPTY_REPLY: ReplyDraft = { ...EMPTY_DRAFT, secrets: [], entry: null, waited: false }
 
 export type MailPeek = { state: 'reading' } | { state: 'read'; mail: MailItem } | { state: 'gone' } | { state: 'failed'; reason: string }
