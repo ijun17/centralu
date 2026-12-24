@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rowsFromMetrics } from './caret.js'
+import { rowsFromMetrics, steppedTop } from './caret.js'
 
 describe('rowsFromMetrics', () => {
   const LH = 20
@@ -24,5 +24,18 @@ describe('rowsFromMetrics', () => {
   it('returns null when it cannot be measured — the caller falls back to the old judgment (counting newlines)', () => {
     expect(rowsFromMetrics(0, 0, 0)).toBeNull()
     expect(rowsFromMetrics(0, 20, Number.NaN)).toBeNull()
+  })
+})
+
+describe('steppedTop', () => {
+  it('puts a caret that stepped to the end of a wrapped row on that row, though its offset is the start of the next', () => {
+    expect(steppedTop(20, 20, { top: 20, dir: -1 })).toBe(0)
+    expect(steppedTop(40, 20, { top: 0, dir: 1 })).toBe(20)
+  })
+
+  it('leaves the caret where it is measured otherwise', () => {
+    expect(steppedTop(20, 20, null)).toBe(20)
+    expect(steppedTop(20, 20, { top: 40, dir: -1 })).toBe(20)
+    expect(steppedTop(0, 20, { top: 60, dir: -1 })).toBe(0)
   })
 })

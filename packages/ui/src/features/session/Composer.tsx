@@ -14,7 +14,7 @@ import { AttachButton } from './TextComposer.jsx'
 import { AutocompleteMenu, suggestionId, useAutocomplete, type Suggestion } from './Autocomplete.jsx'
 import { guiCommandFor } from './guiCommands.js'
 import { onFirstLine, onLastLine, sentMessages, stepHistory } from './history.js'
-import { onFirstVisualLine, onLastVisualLine } from './caret.js'
+import { visualLine, type CaretStep } from './caret.js'
 import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { useComposerFocus } from './composerFocus.js'
@@ -94,6 +94,7 @@ export const Composer = memo(function Composer({
   const { accept: acceptDrop, notice: appNotice, clearNotice, requestSelection } = useComposerDrop({ sessionId, inputRef, setText, takeFiles: alive ? takeFiles : undefined, onCaret: setCaret, dropRef })
   useComposerFocus(sessionId, inputRef)
   const pressed = useRef(false)
+  const stepped = useRef<CaretStep | null>(null)
   useLayoutEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -128,14 +129,18 @@ export const Composer = memo(function Composer({
     setText(next.text)
   }
 
-  const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1): boolean => {
+  const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1, before: CaretStep | null): boolean => {
     if (el.selectionStart !== el.selectionEnd) return false
     const caret = el.selectionStart
+    const line = visualLine(el, before)
     const onEdge =
       dir === -1
-        ? onFirstLine(text, caret) && onFirstVisualLine(el)
-        : onLastLine(text, caret) && onLastVisualLine(el)
-    if (!onEdge) return false
+        ? onFirstLine(text, caret) && (line?.first ?? true)
+        : onLastLine(text, caret) && (line?.last ?? true)
+    if (!onEdge) {
+      stepped.current = line && { top: line.top, dir }
+      return false
+    }
 
     const step = stepHistory({
       history: sentMessages(useStore.getState().chat[sessionId] ?? EMPTY_CHAT),
@@ -205,6 +210,7 @@ export const Composer = memo(function Composer({
           value={text}
           onPointerDown={() => {
             pressed.current = true
+            stepped.current = null
           }}
           onFocus={() => {
             if (pressed.current || tabbedRecently()) void wake(sessionId)
@@ -221,6 +227,8 @@ export const Composer = memo(function Composer({
           }}
           onKeyDown={(e) => {
             const composing = composingKey(e.nativeEvent)
+            const before = stepped.current
+            stepped.current = null
             if (ac.open && !composing) {
               const action = autocompleteKeyAction(e)
               if (action === 'down') return (e.preventDefault(), ac.move(1))
@@ -237,7 +245,7 @@ export const Composer = memo(function Composer({
               }
             }
             if (!composing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              if (recallHistory(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1)) {
+              if (recallHistory(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1, before)) {
                 e.preventDefault()
                 return
               }

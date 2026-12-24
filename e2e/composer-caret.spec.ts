@@ -49,3 +49,19 @@ test('ArrowUp moves the caret on every wrapped line before it recalls history, a
   expect(rowsSeen.size).toBeGreaterThan(4)
   expect(wrong).toEqual([])
 })
+
+test('ArrowUp recalls history from the end of a first row shorter than the one below it (#3086)', async ({ page }) => {
+  const input = page.getByTestId('prompt-input')
+  await page.goto('/?demo')
+  await input.fill('sent message')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  const height = () => input.evaluate((el: HTMLTextAreaElement) => el.offsetHeight)
+  const one = await height()
+  let text = 'a b '
+  while ((await height()) === one) await input.fill((text += 'x'))
+  await input.press('ArrowUp')
+  expect(await input.evaluate((el: HTMLTextAreaElement) => [el.value, el.selectionStart])).toEqual([text, 4])
+  await input.press('ArrowUp')
+  await expect(input).toHaveValue('sent message')
+})
