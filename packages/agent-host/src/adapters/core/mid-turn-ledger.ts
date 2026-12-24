@@ -70,6 +70,7 @@ export class MidTurnLedger {
     return this.receipts.create(observer, id !== undefined && isUuid(id) ? id : undefined)
   }
   accept(id: string): void { this.receipts.accept(id) }
+  read(ids: readonly string[]): void { for (const id of ids) this.receipts.read(id) }
   get tracking(): number { return this.receipts.size }
   get untaken(): number { return this.receipts.untaken(this.ending ?? []) }
 
@@ -90,6 +91,8 @@ export class MidTurnLedger {
   get waiting(): number { return this.queue.length + this.unanswered }
 
   get turnRunning(): boolean { return this.running !== null }
+
+  get stopping(): boolean { return this.stopWait !== null }
 
   private enqueue(input: MidTurnInput): void {
     this.queue.push(input)
@@ -281,7 +284,7 @@ export class MidTurnLedger {
   exited(expected: boolean, crash: string): void {
     const held = !expected && !!this.wire.inFlight?.()
     this.endStopWait()
-    this.receipts.failAll(new Error(this.wire.exitWords ?? PROCESS_ENDED))
+    this.receipts.failAll(new Error(this.wire.exitWords ?? PROCESS_ENDED), true)
     this.wire.connectionEnded()
     if (expected) return
     const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered > 0 || this.queue.length > 0 || this.blocking
@@ -305,7 +308,7 @@ export class MidTurnLedger {
 
   close(why?: Error): void {
     this.phase = 'closed'
-    if (why) this.receipts.failAll(why)
+    if (why) this.receipts.failAll(why, true)
   }
 
   async dispose(): Promise<void> {

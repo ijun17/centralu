@@ -75,8 +75,12 @@ describe('codex stop — must point at the running turn to work', () => {
     await tick()
     state.handlers!.onNotification({ method: 'turn/started', params: { threadId: 't1', turn: { id: 'turn-7' } } })
 
+    expect(h.stopping!()).toBe(false)
     h.interrupt()
     expect(interrupts()[0]?.params).toEqual({ threadId: 't1', turnId: 'turn-7' })
+    expect(h.stopping!()).toBe(true)
+    state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'turn-7', status: 'interrupted' } } })
+    expect(h.stopping!()).toBe(false)
   })
 
   it('stops even when the response arrives before the notification — the case of pressing it very quickly', async () => {

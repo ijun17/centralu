@@ -1,7 +1,7 @@
 import { errorMessage, type TurnBy } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
-import { mailLine, type ListedMail, type SentLine } from './frame.js'
+import { PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
+import { mailLine, relationOf, type ListedMail, type SentLine } from './frame.js'
 import type { Mailbox } from './mailbox.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey } from './rules.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
@@ -27,6 +27,7 @@ export type MailInput = {
   id?: string
   by?: TurnBy
   taken?: () => void
+  unread?: () => void
 }
 
 export type MailSessions = {
@@ -47,12 +48,6 @@ export type MailDeliveryOptions = {
 
 const DEFAULTS = { sweepEveryMs: 60_000, warnPairTurns: WARN_PAIR_TURNS_PER_HOUR, warnHostTurns: WARN_HOST_TURNS_PER_HOUR }
 
-function relationOf(sender: string): string {
-  if (sender === CENTRALU) return 'Centralu'
-  if (isPerson(sender)) return 'the person'
-  return senderKind(sender) === 'app' ? 'a mini app' : 'a session'
-}
-
 export class MailDelivery {
   private readonly o: typeof DEFAULTS
   readonly sweepEveryMs: number
@@ -63,6 +58,7 @@ export class MailDelivery {
   private stopListening: (() => void) | undefined
   private readonly inFlight = new Set<string>()
   private readonly again = new Set<string>()
+  private readonly unread = new Set<string>()
   private wakes: { at: number; recipient: string; senders: string[] }[] = []
 
   constructor(
@@ -97,9 +93,9 @@ export class MailDelivery {
     })
     const loop = (): void => {
       this.stopSweep = this.schedule(this.o.sweepEveryMs, () => {
-        void this.sweep().finally(() => {
-          if (this.running) loop()
-        })
+        if (!this.running) return
+        loop()
+        void this.sweep()
       })
     }
     loop()
@@ -143,33 +139,44 @@ export class MailDelivery {
     }
   }
 
+  private sessionHere(recipient: string): string | null {
+    const party = parseAddress(recipient)
+    return party?.kind !== 'session' || isPerson(recipient) || this.opts.across?.(recipient) ? null : party.sessionId
+  }
+
   private look(recipient: string): void {
-    if (!this.running || parseAddress(recipient)?.kind !== 'session' || isPerson(recipient) || this.opts.across?.(recipient)) return
+    if (!this.running || this.sessionHere(recipient) === null) return
     queueMicrotask(() => void this.process(recipient))
   }
 
   async process(recipient: string): Promise<void> {
-    const party = parseAddress(recipient)
-    if (party?.kind !== 'session' || isPerson(recipient) || this.opts.across?.(recipient)) return
+    const sessionId = this.sessionHere(recipient)
+    if (sessionId === null) return
     if (this.inFlight.has(recipient)) {
       this.again.add(recipient)
       return
     }
     this.inFlight.add(recipient)
-    try {
-      await this.deliverOnce(recipient, party.sessionId)
-    } catch (e) {
-      console.error(`[mail] ${recipient}: delivery failed (${errorMessage(e)})`)
-    } finally {
+    let ended = false
+    const end = () => {
+      if (ended) return
+      ended = true
       this.inFlight.delete(recipient)
       if (this.again.delete(recipient)) this.look(recipient)
     }
+    try {
+      await this.deliverOnce(recipient, sessionId, end)
+    } catch (e) {
+      console.error(`[mail] ${recipient}: delivery failed (${errorMessage(e)})`)
+    } finally {
+      end()
+    }
   }
 
-  private async deliverOnce(recipient: string, sessionId: string): Promise<void> {
+  private async deliverOnce(recipient: string, sessionId: string, end: () => void): Promise<void> {
     const state = this.sessions.receiver(sessionId)
     if (state.kind !== 'ready') return
-    const items = this.mailbox.pending(recipient)
+    const items = this.mailbox.pending(recipient).filter((i) => !this.unread.has(`${recipient} ${i.message.id}`))
     if (items.length === 0) return
     const goes = (s: ReceiverState) => s.kind === 'ready' && (s.stoppedAt === undefined || this.records.delivery.hasMessageAfter(recipient, this.now(), s.stoppedAt))
     if (!goes(state)) return
@@ -184,20 +191,24 @@ export class MailDelivery {
       this.mailbox.delivered(recipient, ids, whole, at)
       if (!state.joins) this.counted(recipient, items.map((i) => i.message.sender), at)
     }
+    const waiting = ids.map((id) => `${recipient} ${id}`)
+    const unread = () => {
+      for (const w of waiting) this.unread.add(w)
+      end()
+    }
     try {
       await this.sessions.deliver(
         sessionId,
-        { text, quiet: false, line: mailLine(listed).line, listed, stillGoes: () => goes(this.sessions.receiver(sessionId)), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken },
+        { text, quiet: false, line: mailLine(listed).line, listed, stillGoes: () => goes(this.sessions.receiver(sessionId)), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken, unread },
         (e) => console.error(`[mail] ${recipient}: the tool failed an input after it was counted as taken (${errorMessage(e)}); not given again`),
       )
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
-      if (e instanceof MailNotAtRest) {
-        this.records.delivery.takeBack(recipient, ids)
-        return
-      }
+      if (e instanceof MailNotAtRest) return this.records.delivery.takeBack(recipient, ids)
       this.records.delivery.failedTry(recipient, ids, errorMessage(e), this.now())
       return
+    } finally {
+      for (const w of waiting) this.unread.delete(w)
     }
     taken()
   }

@@ -221,6 +221,16 @@ export class MessageRecords {
     )
   }
 
+  shownMail(sessionId: string, mailIds: readonly string[]): string[] {
+    return this.db
+      .prepare<unknown[], { id: string }>(
+        `SELECT DISTINCT l.value AS id FROM json_each(?) l JOIN messages m ON instr(m.payload, '"messageId":' || json_quote(l.value)) > 0
+         WHERE m.session_id = ? AND m.kind = 'marker' AND instr(m.payload, '"sent":true') = 0`,
+      )
+      .all(JSON.stringify(mailIds), sessionId)
+      .map((r) => r.id)
+  }
+
   nextSeq(sessionId: string): number {
     const row = oneRow(this.db.prepare<unknown[], { m: number }>(`SELECT COALESCE(MAX(seq), 0) as m FROM messages WHERE session_id = ?`).get(sessionId))
     return row.m + 1
