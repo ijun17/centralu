@@ -14,6 +14,13 @@ const pressesFocusNoButton = (page: Page) =>
     })
   })
 
+const windowLeavesAndReturns = (page: Page) =>
+  page.evaluate(() => {
+    const holder = document.activeElement!
+    holder.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    holder.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+  })
+
 async function withBackgroundTask(page: Page) {
   await setup(page, ['/tmp/alpha'])
   const id = await newSession(page, 'alpha')
@@ -152,7 +159,7 @@ export function popoverDismissTests(): void {
       await expect(page.getByTestId('palette-input')).toBeFocused()
       await page.mouse.click(...beside)
       await expect(page.getByTestId('command-palette')).toBeHidden()
-      await expect(ring).toBeFocused()
+      await expect(page.getByTestId('prompt-input')).toBeFocused()
       await expect(page.getByRole('tooltip')).toHaveCount(0)
 
       await ring.click()
@@ -167,6 +174,10 @@ export function popoverDismissTests(): void {
       await page.keyboard.press('Shift+Tab')
       await expect(ring).toBeFocused()
       await expect(page.getByTestId('usage-donut-tip-claude')).toBeVisible()
+
+      await windowLeavesAndReturns(page)
+      await expect(ring).toBeFocused()
+      await expect(page.getByRole('tooltip')).toHaveCount(0)
     })
 
     test('the session settings menu closes when the window loses focus, and Escape gives focus back to its button', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isTextEntry } from '../app/keys.js'
 
 export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | null>, opener: Element | null = null): void {
   const lastOpener = useRef(opener)
@@ -19,22 +20,33 @@ export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | nu
 }
 
 let givingBack = false
-export const focusIsGivenBack = (): boolean => givingBack
+let heldAsWindowLeft: EventTarget | null = null
+let cameWithWindow = false
+export const focusIsGivenBack = (): boolean => givingBack || cameWithWindow
 
 export function giveFocusBack(el: HTMLElement | null | undefined, opts?: FocusOptions): void {
   givingBack = true
   el?.focus(opts)
   givingBack = false
+  if (el && !document.hasFocus()) heldAsWindowLeft = el
 }
 
 const RECENT = 16
 let recent: Element[] = []
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener(
+    'focusout',
+    (e) => {
+      heldAsWindowLeft = e.target === document.activeElement ? e.target : null
+    },
+    true,
+  )
+  document.addEventListener(
     'focusin',
-    () => {
+    (e) => {
+      cameWithWindow = e.target === heldAsWindowLeft
       const now = document.activeElement
-      recent = recent.filter((el) => el.isConnected && el !== now)
+      recent = (e.relatedTarget || cameWithWindow ? recent : withoutLeftButtons()).filter((el) => el.isConnected && el !== now)
       if (now) recent.push(now)
       if (recent.length > RECENT) recent.shift()
     },
@@ -45,7 +57,13 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 function focusedSoFar(): Element[] {
   if (typeof document === 'undefined') return []
   const now = document.activeElement
-  return now && now !== recent.at(-1) ? [...recent, now] : [...recent]
+  if (!now || now === document.body) return withoutLeftButtons()
+  return now !== recent.at(-1) ? [...recent, now] : [...recent]
+}
+
+function withoutLeftButtons(): Element[] {
+  const lastWentWithItsLayer = recent.at(-1)?.isConnected === false
+  return lastWentWithItsLayer ? [...recent] : recent.filter(isTextEntry)
 }
 
 function returnFocus(before: readonly Element[], layer: Element | null = null): boolean {
