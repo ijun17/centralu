@@ -11,6 +11,8 @@ import {
   markBatchless,
   needsFull,
   NOT_STARTED,
+  passedPhrase,
+  ranNoJob,
   rebatchAfterMove,
   releaseMembers,
   splitBatch,
@@ -39,10 +41,11 @@ import {
   rerunRun,
   setPrBase,
 } from './github.mjs'
-import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, ERROR_LIMIT, findItem, longSubject, noticeKey, OUTAGE_LIMIT, pushEvent, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
+import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, ERROR_LIMIT, findItem, longSubject, noticeKey, OUTAGE_LIMIT, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
 import { afterMerge, batchable, failingLine, land, latestRuns, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
+import { standIn } from './stand-in.mjs'
 import { short } from './util.mjs'
 import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
@@ -119,10 +122,13 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
   return { did: 'batch', batch: b.id, state: r?.state ?? b.state }
 }
 
-async function drop(b, { save, at, renew }, text, { batchless = true, state = 'dropped', then, made = true, why = null } = {}) {
+const LOOK_AT_CHANGES = 'Nothing lands from it. Look at the changes job of its run (.github/scripts/ci-changes.mjs).'
+
+async function drop(b, { save, at, renew }, text, { ran = true, batchless = true, state = 'dropped', then, made = true, why = null } = {}) {
   if (!renew()) return { yielded: true }
   if (made) await deleteBranch(b.repo, b.branch)
   save((q, fb) => {
+    if (!ran) delete fb.tier
     batchEvent(q, fb, `Batch ${fb.branch}: ${text}`, at)
     endBatch(q, fb, state, { at, batchless, why: why ?? `batch ${fb.branch}: ${text}` })
     then?.(q, fb)
@@ -308,8 +314,14 @@ async function runCi(b, ctx) {
   const n = `Batch ${b.branch}`
   const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
   const needFull = needsFull({ tiers: TIERS, landTier: CI.landTier, b })
+  const noJob = TIERS && ranNoJob(checks, runs)
   const quickLanding = TIERS && !needFull && quickLanded(checks, runs, CI.fullTier, CI.quickChecks)
-  const d = quickLanding ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
+  const own = noJob ? await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, { at: b.head }) : null
+  const stands = own && (await standIn({ repo, tree: b.tree, reported: scoped.reported, required: own.names, alsoReported: own.unresolved.length > 0, passed: (seen) => quickChecksPassed(seen, CI.quickChecks ?? []) }))
+  if (stands?.refused)
+    return drop(b, ctx, `its run ran no job because of run ${stands.id}, and that run does not stand for the batch's tree: ${stands.refused}. ${LOOK_AT_CHANGES}`, { ran: false })
+  const nameless = noJob && !stands ? `its run ran no job, and its changes job names no run it stands on. ${LOOK_AT_CHANGES}` : null
+  const d = quickLanding || stands ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
   if (d.action?.type === 'rerun') {
     if (!renew()) return { yielded: true }
     save((fq, fb) => Object.assign(fb, { required, failures, reruns: d.patch.reruns }))
@@ -338,18 +350,21 @@ async function runCi(b, ctx) {
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
-  const gate = d.state === 'green' ? gateGreen({ full: needFull, checks, runs, fullTier: CI.fullTier }) : { lands: true }
+  const gate = d.state === 'green' ? gateGreen({ full: !stands && (needFull || !!nameless), checks, runs, fullTier: CI.fullTier }) : { lands: true }
   if (gate.wait) {
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
   if (gate.drop === 'tier')
-    return drop(b, ctx, `its run passed without running the full tier (the "${CI.fullTier}" check did not pass), and nothing lands from less. Look at the changes job of its run (.github/scripts/ci-changes.mjs).`)
+    return drop(b, ctx, nameless ?? `its run passed without running the full tier (the "${CI.fullTier}" check did not pass). ${LOOK_AT_CHANGES}`, { ran: !nameless })
   if (d.state === 'green') {
-    const run = runs[0] ?? null
+    const run = stands ?? runs[0] ?? null
     save((fq, fb) => {
-      Object.assign(fb, { state: 'landing', required, run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
-      batchEvent(fq, fb, `Batch ${fb.branch} passed CI${run ? ` (run ${run.id}${tierPhrase(fb) ? `, ${tierPhrase(fb)}` : ''})` : tierPhrase(fb) ? ` (${tierPhrase(fb)})` : ''}; landing ${list(fb, fb.steps.map((s) => s.pr), ref)} in that order, each as its own squash.`, at)
+      Object.assign(fb, { state: 'landing', required, ...(stands ? { tier: 'full', standsOn: stands.id } : {}), run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
+      const passed = stands
+        ? `ran no job: run ${stands.id} on ${stands.branch} passed the full tier on the same tree`
+        : `passed CI${run ? ` (run ${run.id}${tierPhrase(fb) ? `, ${tierPhrase(fb)}` : ''})` : tierPhrase(fb) ? ` (${tierPhrase(fb)})` : ''}`
+      batchEvent(fq, fb, `Batch ${fb.branch} ${passed}; landing ${list(fb, fb.steps.map((s) => s.pr), ref)} in that order, each as its own squash.`, at)
     })
     return { state: 'landing' }
   }
@@ -384,6 +399,7 @@ async function runCi(b, ctx) {
     })
     return { state: 'failed' }
   }
+  if (nameless) return drop(b, ctx, nameless, { ran: false })
   return drop(b, ctx, `${d.reason.text} Its pull requests go back to their own CI.`, { why: d.reason.text })
 }
 
@@ -474,7 +490,7 @@ async function landNext(b, ctx) {
       postStatus(repo, step.head, {
         state: 'success',
         context: STATUS_CONTEXT,
-        description: `Passed ${tierPhrase(b) ? `${tierPhrase(b)} of CI` : 'CI'} in ${b.branch}${prs.length > 1 ? ` with ${list(b, prs.filter((p) => p !== step.pr), ref)}` : ''}`,
+        description: `Passed ${passedPhrase(b)}${prs.length > 1 ? ` with ${list(b, prs.filter((p) => p !== step.pr), ref)}` : ''}`,
         targetUrl: b.run?.url ?? null,
       }).catch((e) => {
         if (e instanceof GitHubError && FATAL.has(e.kind)) throw e

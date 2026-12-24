@@ -10,7 +10,7 @@ export const NOT_STARTED = new Set(['queued', 'waiting', 'requested', 'pending']
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
 export const MOVED_CAP = 3
 export const tierToRun = ({ tiers, landTier }) => (!tiers ? null : landTier !== 'quick' ? 'full' : 'quick')
-export const dispatchInputs = ({ tiers, landTier }) => (tiers && landTier === 'quick' ? { tier: 'quick' } : undefined)
+export const dispatchInputs = ({ tiers, landTier }) => (tiers && landTier === 'quick' ? { tier: 'quick', skip_passed: 'true' } : undefined)
 export const needsFull = ({ tiers, landTier, b }) => !!tiers && (landTier !== 'quick' || b.tier !== 'quick')
 export function gateGreen({ full, checks, runs, fullTier }) {
   if (!full) return { lands: true }
@@ -19,7 +19,18 @@ export function gateGreen({ full, checks, runs, fullTier }) {
   return ran === null && runs.some((r) => r.status !== 'completed') ? { wait: true } : { drop: 'tier' }
 }
 const TIER_NAME = { quick: 'fast tier', full: 'full tier' }
-export const tierPhrase = (b) => (TIER_NAME[b?.tier] ? `the ${TIER_NAME[b.tier]}` : '')
+export const tierPhrase = (b) => (TIER_NAME[b?.tier] ? `the ${TIER_NAME[b.tier]}${b.standsOn ? `, in run ${b.standsOn} on the same tree` : ''}` : '')
+export const passedPhrase = (b) => (b.standsOn ? `${tierPhrase(b)} as ${b.branch}` : `${tierPhrase(b) ? `${tierPhrase(b)} of CI` : 'CI'} in ${b.branch}`)
+export function ranNoJob(checks, runs) {
+  const reported = [...checks.rows, ...checks.others].filter((r) => r.check)
+  const changes = reported.filter((r) => r.name === 'changes')
+  return (
+    changes.length > 0 &&
+    runs.length > 0 &&
+    runs.every((r) => r.status === 'completed' && r.conclusion === 'success') &&
+    reported.every((r) => r.check.status === 'completed' && r.check.conclusion === (changes.includes(r) ? 'success' : 'skipped'))
+  )
+}
 const LANDING_WAIT_MS = 30 * 60_000
 
 export const activeBatch = (q) => (q.batches ?? []).find((b) => BATCH_ACTIVE.has(b.state)) ?? null

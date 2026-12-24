@@ -1010,7 +1010,7 @@ describe('which tier a batch must run before it lands, and what lands from a run
     expect(tierToRun({ tiers: true, landTier: 'quick' })).toBe('quick')
     expect(tierToRun({ tiers: true, landTier: 'full' })).toBe('full')
     expect(tierToRun({ tiers: false, landTier: 'quick' })).toBeNull()
-    expect(dispatchInputs({ tiers: true, landTier: 'quick' })).toEqual({ tier: 'quick' })
+    expect(dispatchInputs({ tiers: true, landTier: 'quick' })).toEqual({ tier: 'quick', skip_passed: 'true' })
     expect(dispatchInputs({ tiers: true, landTier: 'full' })).toBeUndefined()
     expect(dispatchInputs({ tiers: false, landTier: 'quick' })).toBeUndefined()
     expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: 'quick' } })).toBe(false)

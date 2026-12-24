@@ -53,6 +53,7 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   their whole lists, never narrowed to the tests a change reaches (a test reaches code by path as well as by import); the
   UI scenarios and ux tasks for every spec when the files reach the screen (`screenFiles`, held by
   `tooling/build-workflow.test.ts`), else the specs that import a changed file. Main's push run then runs the full tier.
+  A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
 - **The main guard** is the net for what a batch left out: when main's full run fails, the board finds the culprit among
   the commits since the last fully green one, reverts it at the front of the queue and files an issue. A run that failed
   only in a setup step is rerun once and never reverted.
@@ -62,7 +63,7 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
 - **`changes`** (`.github/scripts/ci-changes.mjs`) decides the tier and, inside the full tier, leaves out what a run
   cannot affect, judged by the files the run adds to main (from its merge-base, so a stacked pull request is judged
   whole). A build or CI config runs everything; a commit already on main runs everything, except a tree a full run
-  already passed ([below](#mains-run-on-a-tree-a-batch-passed)). On a full run a left-out check still reports under its
+  already passed ([below](#a-tree-a-full-run-already-passed)). On a full run a left-out check still reports under its
   name, so a required set sees it. A required set, if branch protection ever names one, must include `changes` and
   `full tier`. A draft pull request runs `changes` alone. A manual run runs everything unless `everything` is unticked.
 - **Check names stay** when a job is split into shards (`macos tests`, `windows tests`), because `ci.quickChecks` and any
@@ -87,20 +88,32 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
 
 A push to a branch or a merge publishes nothing. A `v*` tag does.
 
-### Main's run on a tree a batch passed
+### A tree a full run already passed
 
-A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full
-tier runs `changes` alone (`passedOnTree` in `ci-changes.mjs`). Both must hold:
+A push to main, or a merge queue batch, whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml`
+already passed in the full tier runs `changes` alone (`passedOnTree` in `ci-changes.mjs` decides for both). Both must
+hold:
 
 - **The run that stands for it** concluded `success`, is a manual run of `build.yml` in this repository on a commit with
   that very tree, and its `full tier` job passed in its latest attempt. A merge queue batch never qualifies: it never
   passes `full tier`.
-- **Main's previous commit** has a push run that concluded `success`, so every skip stands on a green main.
+- **The commit of main it is built on** (for a push, main's previous commit; for a batch, its merge-base with main) has a
+  push run that concluded `success`, so every skip stands on a green main.
 
-Anything else runs the full tier. The skipped run's `changes` check names the run that stands for it. The main guard
-reads the skipped run as green. The release reads the named run in place of the push run, after checking that it stands
-for the commit's tree (`standsForTree`, held together by `tooling/ci-same-tree.test.ts`); a red, cancelled or unfinished
-push run is never replaced.
+Anything else, GitHub not answering included, runs as it would without this. The skipped run's `changes` check names the
+run that stands for it.
+
+**A manual run skips only when it asks to** (`skip_passed`, off by default). It means one thing: the caller reads the
+note on `changes` and checks the named run itself. A skipped run passes no check but `changes`, so a caller that does
+not would wait for checks that never come. A manual run without it always runs its jobs.
+
+**The merge queue** sets it, and lands a batch that ran no job only when the run the note names stands for the tree the
+queue recorded when it built the batch (`standIn` in the board's `stand-in.mjs`, the release's check too). The queue, the
+`merge-queue` status and the batch's message name that run. When it does not stand, nothing lands.
+
+**The main guard** reads the skipped run as green. **The release** reads the named run in place of the push run, after
+checking that it stands for the commit's tree (`standsForTree`, held together by `tooling/ci-same-tree.test.ts`); a red,
+cancelled or unfinished push run is never replaced.
 
 ### The release commit
 
@@ -115,7 +128,7 @@ tree is refused, not moved.
 ### Release CI evidence
 
 - Release CI reads only check suites of the configured CI workflow files, for the run's commit and the push event on
-  main (or the same-tree run [above](#mains-run-on-a-tree-a-batch-passed)). Release or rehearsal checks with the same job
+  main (or the same-tree run [above](#a-tree-a-full-run-already-passed)). Release or rehearsal checks with the same job
   names never stand for build checks. A failing check on the commit blocks, and every call reads CI again.
 - Tagging does not authorize publication. Before every `npm-publish` approval, `approve` requires the tagged commit's
   **own** CI green, the full tier included. Later commits on main do not gate approval. Pending, absent or failed CI

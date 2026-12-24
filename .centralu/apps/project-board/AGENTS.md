@@ -793,6 +793,18 @@ the required set: it judges main's runs and its probes by their conclusion, and 
   older board, a watch command that ran for days) lands only from a run whose full tier passed (`needsFull`, `gateGreen`).
   The run never passes `full tier`, so main's push run after the landing runs every job (#2625), and the main guard is the
   net for what the batch left out.
+- **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
+  tree a full run already passed"), only because `dispatchInputs` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
+  `changes` passed and every other check is skipped. Such a batch never lands by its own checks, only through `standIn`
+  (stand-in.mjs, shared with the release): the run the note on `changes` names must be a successful manual run of the CI
+  workflow in this repository, on the tree the batch recorded (`b.tree`, never one read from the note), with its full tier
+  passed, every check of that tree's own workflow included (a job the pull request removes is not waited for), and each
+  check `ci.quickChecks` names, as for a quick run (`quickChecksPassed`): removing one of those never lands this way. Then
+  `b.standsOn` and `b.run` are that run and `b.tier` is `full`; a lower that failed after that run, not after the batch's,
+  stops the landing (`lowerFailureCounts`), since nothing has tested it later. A named run that does not stand, or a note
+  that names none for as long as a missing check is waited for, drops the batch: a batch of one tells its session, a larger
+  one's pull requests go on alone. A read that fails is tried again. Main moving is caught where it always is
+  (`decideLanding`).
 - **Which tier a batch ran is said**: its line (`CI at <sha>, the full tier`, `green (the fast tier); landed 1 of 2`), its start
   event, its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
   the message a member's session gets when it lands ("Tested in batch …, in the fast tier."), and the attention for a
@@ -1345,6 +1357,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `rules.mjs` — the rules for public text, commit messages and the pull request template (pure).
 - `plan-items.mjs`, `close-tools.mjs` — the items an issue's body plans (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
 - `answers.mjs` — the owner's saved answers: save, delete, mark recorded (pure; decision-tools.mjs keeps them in the data folder).
+- `stand-in.mjs` — whether the full run a skipped run names stands for a tree (`standIn`), for the queue and the release (#3034).
 - `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`), and the runs that came of it on another commit (`strayRuns`, `cancelStray`) (#2201).
 - `read-back.mjs` — `readBack`: what GitHub shows after a write whose answer was lost.
 - `stack.mjs`, `git.mjs` — rebase_stack's procedure (the queue runs it too, for a stack top), and local git through `runProgram`.

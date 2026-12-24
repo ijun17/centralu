@@ -95,7 +95,7 @@ describe('the integrator lands an auto-tier branch without a pull request from i
     expect(itemsOnDisk()).toMatchObject([{ pr: 600, owner: 'writer', author: 'writer', auto: { branch: 'docs/guide', head: repo.heads['docs/guide'], main: repo.main } }])
     expect(gh().prs['600']).toMatchObject({ isDraft: true, mergeStateStatus: 'DRAFT' })
     await until((x) => stateOf(x, 600) === 'merged', 'the record to land')
-    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick' } }])
+    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
     expect(writes().map(short2)).toEqual(expect.arrayContaining(['merge 600', 'delete docs/guide']))
     const merge = writes().find((w) => w[0] === 'merge')!
     expect(merge[2]).toEqual(expect.arrayContaining(['--squash', '--match-head-commit', repo.heads['docs/guide']]))
@@ -470,7 +470,7 @@ describe('the queue judges an integrated change again on each new head and befor
     pushTo(repo, 'main', { '.centralu/tiers.json': `${JSON.stringify(rules, null, 2)}\n` })
     patchGh((s) => passes(s, head))
     await until((x) => stateOf(x, 600) === 'attention', 'attention')
-    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick' } }])
+    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
     expect(writes().map(short2)).not.toContain('merge 600')
     expect(writes().filter((w) => w[0] === 'status')).toEqual([])
     expect(tierNotices().map((e) => e.text)).toEqual([expect.stringContaining(`but at ${head.slice(0, 7)} its tier is now deep, from docs/guide.md (docs)`)])

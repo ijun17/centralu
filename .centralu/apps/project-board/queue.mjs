@@ -396,7 +396,10 @@ export function lowerFailureCounts(run, provedAt) {
 export function quickLanded(checks, runs, fullTier, quickChecks = []) {
   if (!quickChecks?.length) return false
   if (!quickGreen(checks, runs, fullTier) || ranTier(checks, fullTier) !== 'quick') return false
-  if (!runs.every((r) => OK_CONCLUSIONS.has(r.conclusion))) return false
+  return runs.every((r) => OK_CONCLUSIONS.has(r.conclusion)) && quickChecksPassed(checks, quickChecks)
+}
+
+export function quickChecksPassed(checks, quickChecks) {
   const all = [...checks.rows, ...(checks.others ?? [])]
   const succeeded = (r) => !!r.check && (r.check.kind === 'status' ? r.check.state === 'success' : r.check.status === 'completed' && r.check.conclusion === 'success')
   return quickChecks.every((pattern) => {
