@@ -13,15 +13,31 @@ vi.mock('./antigravity/index.js', async (original) => {
   }
 })
 
+const codexDeps = vi.hoisted(() => [] as { openUrl?: unknown }[])
+vi.mock('./codex/index.js', async (original) => {
+  const real = await original<typeof import('./codex/index.js')>()
+  return {
+    ...real,
+    CodexAdapter: class extends real.CodexAdapter {
+      constructor(deps: ConstructorParameters<typeof real.CodexAdapter>[0]) {
+        super(deps)
+        codexDeps.push(deps)
+      }
+    },
+  }
+})
+
 const { createAdapters } = await import('./registry.js')
 
-describe("the registry's Antigravity", () => {
-  it("hands the host's opener to the sign-in, and none when the host has none", () => {
+describe('a sign-in in the browser', () => {
+  it("of Antigravity and Codex gets the host's opener, and none when the host has none", () => {
     const openUrl = (_url: string) => {}
     createAdapters({ openUrl, git: NO_GIT })
     expect(profiles.at(-1)).toEqual({ signIn: { openUrl } })
+    expect(codexDeps.at(-1)?.openUrl).toBe(openUrl)
     createAdapters({ git: NO_GIT })
     expect(profiles.at(-1)).toEqual({})
+    expect(codexDeps.at(-1)?.openUrl).toBeUndefined()
   })
 })
 
