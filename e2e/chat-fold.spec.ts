@@ -132,17 +132,20 @@ test("a live run's line names the tool it is on, never its command or path, and 
 
   const line = page.getByTestId('fold-line')
   await expect(line).toHaveCount(1)
-  await expect(page.getByTestId('fold-step')).toHaveText('Bash')
+  await expect(page.getByTestId('turn-label')).toHaveText('Bash')
   await expect(page.getByTestId('fold-failed')).toHaveCount(0)
 
   await emitEvent(page, 0, { type: 'tool_result', callId: 'b1', ok: false, summary: 'exit 1' })
   await emitEvent(page, 0, { type: 'tool_call', callId: 'b2', summary: { tool: 'Read', title: 'Read: a.ts', paths: [] } })
-  await expect(page.getByTestId('fold-step')).toHaveText('Read')
+  await expect(page.getByTestId('turn-label')).toHaveText('Read')
   await expect(page.getByTestId('fold-failed')).toHaveText('1 failed')
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
 
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'b2', ok: true, summary: '' })
+  await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
+
   await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect(page.getByTestId('fold-step')).toHaveCount(0)
+  await expect(page.getByTestId('turn-label')).toHaveCount(0)
   await expect(page.getByTestId('fold-failed')).toHaveText('1 failed')
 })
 

@@ -3,6 +3,7 @@ import { useStore } from '../../store/store.js'
 import { Composer } from './Composer.jsx'
 import { ReplyComposer } from './ReplyComposer.jsx'
 import { ReplyStrip } from './ReplyStrip.jsx'
+import type { ButtonShown } from './SendOrStop.jsx'
 import type { ComposerDrop } from './useComposerDrop.jsx'
 
 export const MessageBox = memo(function MessageBox({
@@ -23,6 +24,7 @@ export const MessageBox = memo(function MessageBox({
   })
   const box = useRef<HTMLDivElement>(null)
   const caretGoesOn = useRef(false)
+  const shown: ButtonShown = useRef(null)
   const last = useRef({ sessionId, mail })
   const before = last.current.sessionId === sessionId ? last.current.mail : mail
   useEffect(() => {
@@ -42,7 +44,7 @@ export const MessageBox = memo(function MessageBox({
     caretGoesOn.current = false
   }, [mail])
   const strip = <ReplyStrip mail={mail} before={before} answered={answered} onClose={closeByHand} />
-  const shared = { sessionId, framed, strip, onMenuOpenChange, dropRef }
+  const shared = { sessionId, framed, strip, onMenuOpenChange, dropRef, shown }
   return (
     <div ref={box}>
       {mail ? <ReplyComposer key={mail.id} {...shared} mail={mail} answered={answered} close={close} closeByHand={closeByHand} /> : <Composer {...shared} />}

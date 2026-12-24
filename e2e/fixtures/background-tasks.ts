@@ -126,9 +126,10 @@ export function backgroundTasksTests(): void {
     test('Stop on the turn says which tasks it stops and which keep running, and the stopped agent stays listed with its steps', async ({ page }) => {
       const id = await start(page)
       await expect.poll(() => page.evaluate((sid) => (window as any).__store.getState().sessions[sid]?.state, id)).toBe('working')
-      await expect(page.getByTestId('interrupt-background-note')).toHaveText('Also stops 1 background task · 1 background task keeps running')
+      await page.getByTestId('turn-stop').hover()
+      await expect(page.getByRole('tooltip')).toHaveText('Stop the turn — also stops 1 background task · 1 background task keeps running')
 
-      await page.getByTestId('activity-interrupt').click()
+      await page.getByTestId('turn-stop').press('Enter')
       await expect.poll(() => page.evaluate(() => (window as any).__mock.interrupts.length)).toBe(1)
       await expect(page.getByTestId('background-badge')).toHaveAttribute('data-count', '1')
       await page.getByTestId('background-badge').click()
@@ -198,7 +199,7 @@ export function backgroundTasksTests(): void {
       await expect(list).toHaveCount(0)
     })
 
-    test('in a narrow grid panel the working row keeps the dot, the label and the elapsed time whole, and the notice gives way', async ({ page }) => {
+    test('in a narrow grid panel the line of a working session keeps the state and the elapsed time whole', async ({ page }) => {
       await page.setViewportSize({ width: 1100, height: 760 })
       await setup(page, ['/tmp/alpha'])
       const ids = [await newSession(page, 'alpha'), await newSession(page, 'alpha'), await newSession(page, 'alpha')]
@@ -210,33 +211,24 @@ export function backgroundTasksTests(): void {
       await page.evaluate(([sid, all]) => {
         const store = (window as any).__store
         store.setState((s: any) => ({
-          sessions: { ...s.sessions, [sid]: { ...s.sessions[sid], thinkingTokens: 50 } },
+          sessions: { ...s.sessions, [sid]: { ...s.sessions[sid], thinking: true } },
           workingSince: { ...s.workingSince, [sid]: Date.now() - 17_000 },
         }))
         store.getState().setGridPanels(all.map((sessionId) => ({ kind: 'session', sessionId })))
       }, [id, ids] as const)
       await page.getByTestId('grid-button').click()
 
-      const row = page.getByTestId(`grid-panel-${id}`).getByTestId('activity-row')
-      const label = row.getByTestId('activity-label')
-      await expect(label).toHaveText('Thinking · ~50 tokens')
-      await expect(row.getByTestId('activity-elapsed')).toHaveText(/^\d+s$/)
+      const row = page.getByTestId(`grid-panel-${id}`).getByTestId('turn-state')
+      const label = row.getByTestId('turn-label')
+      await expect(label).toHaveText('Thinking')
+      await expect(row.getByTestId('turn-elapsed')).toHaveText(/^\d+s$/)
       for (const [name, el] of [
         ['label', label],
-        ['elapsed time', row.getByTestId('activity-elapsed')],
+        ['elapsed time', row.getByTestId('turn-elapsed')],
       ] as const) {
         const lines = await el.evaluate((node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)))
         expect.soft(lines, `lines the ${name} takes`).toBe(1)
       }
-      const dot = (await row.getByTestId('activity-dot').boundingBox())!
-      expect.soft({ width: dot.width, height: dot.height }, "the activity dot's size").toEqual({ width: 6, height: 6 })
-
-      const note = row.getByTestId('interrupt-background-note')
-      const full = 'Also stops 1 background task · 1 background task keeps running'
-      await expect(note).toHaveText(full)
-      await expect(note).toHaveAttribute('title', full)
-      expect(await note.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-      await expectTakesPointer(row.getByTestId('activity-interrupt'))
     })
   })
 }

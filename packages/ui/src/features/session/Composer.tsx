@@ -20,7 +20,8 @@ import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { useComposerFocus } from './composerFocus.js'
 import { composingKey } from '../../app/keys.js'
 import { composerTakes } from './dragLink.js'
-import { BOX_TEXT, ComposerCard, SendButton } from './ComposerCard.jsx'
+import { BOX_TEXT, ComposerCard } from './ComposerCard.jsx'
+import { SendOrStop, type ButtonShown } from './SendOrStop.jsx'
 import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
 import { ComposerFooter } from './ComposerFooter.jsx'
 import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
@@ -41,12 +42,14 @@ export const Composer = memo(function Composer({
   dropRef,
   framed = true,
   strip,
+  shown,
 }: {
   sessionId: string
   onMenuOpenChange?: (open: boolean) => void
   dropRef?: Ref<ComposerDrop>
   framed?: boolean
   strip?: ReactNode
+  shown: ButtonShown
 }) {
   const target = useStore((s) =>
     composerTarget(s.sessions[sessionId]?.pendingQuestions ?? EMPTY_QUESTIONS, (s.drafts[sessionId]?.attachments.length ?? 0) > 0),
@@ -64,6 +67,7 @@ export const Composer = memo(function Composer({
   const [recall, setRecall] = useState<{ at: number; text: string } | null>(null)
   const text = recall ? recall.text : draft.text
   const attachments = draft.attachments
+  const empty = !text.trim() && attachments.length === 0
 
   const patchDraft = useCallback(
     (patch: (cur: Draft) => Draft) => {
@@ -155,8 +159,8 @@ export const Composer = memo(function Composer({
       className={`px-conversation py-3 ${framed ? 'border-t border-line-chrome' : ''}`}
       onSubmit={(e) => {
         e.preventDefault()
+        if (empty) return
         const t = text.trim()
-        if (!t && attachments.length === 0) return
         if (uploading > 0) return
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
@@ -251,7 +255,7 @@ export const Composer = memo(function Composer({
           data-composer-session={sessionId}
         />
         <AttachButton take={takeFiles} />
-        <SendButton disabled={(!text.trim() && attachments.length === 0) || uploading > 0} testId="send" />
+        <SendOrStop sessionId={sessionId} empty={empty && uploading === 0} blocked={empty || uploading > 0} testId="send" shown={shown} />
       </ComposerCard>
       <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
     </form>

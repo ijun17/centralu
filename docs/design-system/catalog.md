@@ -187,13 +187,14 @@ Drawn by: design-system.md §5.
 
 `packages/ui/src/components/ListRow.tsx`
 
-A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, and `current` marks the page the person is on. The sidebar's tree rows are drawn their own way
+A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's tree rows are drawn their own way
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `active` | false, true | false |  |
 | `onClick, testId` |  |  | The row’s one button: what a press or Enter on the row does |
 | `current` |  |  | The page the person is on, as a Settings category: selected, and its words in full ink |
+| `compact` |  |  | Less space above and below, for a long list of two-line rows: All mail |
 | `trailing` |  |  | The row’s own actions, beside its button: Continue, Done |
 | `below` |  |  | What stands under the row and is not part of its button: an approval’s question with Allow and Deny |
 | `children` |  |  | What the row says; `@max-[32rem]:` classes wrap it in a narrow list |

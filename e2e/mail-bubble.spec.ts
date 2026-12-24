@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { link } from './fixtures/sidebar-machines.js'
 import { bubble, mailLine, party, PERSON, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
 
 test('Mail in a conversation is a bubble: the side says the direction, it tells who wrote it, and its session is a press away (#2985)', async ({ page }) => {
@@ -104,7 +105,7 @@ for (const [what, body] of [
   })
 }
 
-test('Mail between agents is one folded line each, who, kind and first sentence, unread too, and opens to the whole mail and its session (#3013)', async ({ page }) => {
+test('Mail between agents is one folded line each, who and kind and none of its words, unread too, and opens to the whole mail and its session (#3013, #3047)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   await page.setViewportSize({ width: 360, height: 720 })
   const long = 'A first sentence that is far longer than what a narrow panel can hold on its one line. The rest\n\nof the **mail**.'
@@ -117,8 +118,8 @@ test('Mail between agents is one folded line each, who, kind and first sentence,
   await mailLine(page, sid, ids)
   const [first, second] = ids.map((id) => bubble(page, id))
   await expect(first!.getByTestId('mark-toggle')).toHaveAttribute('aria-expanded', 'false')
-  await expect(first!.getByTestId('mail-line-summary')).toHaveText(/^From Parser · Ask · A first sentence .* one line\.$/)
-  await expect(second!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask · Second.')
+  await expect(first!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask')
+  await expect(second!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask')
   await expect(page.getByTestId('mail-line-body')).toHaveCount(0)
   await expect(page.getByTestId('fold-line')).toHaveCount(0)
   await unfold(first!)
@@ -127,6 +128,23 @@ test('Mail between agents is one folded line each, who, kind and first sentence,
   await expect(first!.getByTestId('mail-line-reply')).toHaveCount(0)
   await first!.getByTestId('mail-line-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
+})
+
+test('A mail with a session on a linked computer tells the computer apart from the name, folded and opened (#3047)', async ({ page }) => {
+  const { other, sid } = await twoSessions(page)
+  const studio = await link(page, 'Studio')
+  const away = await seed(page, { from: party(sid, 'this'), to: party(`${studio}.w1`, 'Work on mail on Studio'), body: 'Go on.', needsReply: false })
+  const here = await seed(page, { from: party(other, 'Work on Studio'), to: party(sid, 'this'), body: 'Done.', needsReply: false })
+  await mailLine(page, sid, [away], true)
+  await mailLine(page, sid, [here])
+  await unfold(bubble(page, away))
+  for (const at of ['mail-line-summary', 'mail-line-head']) {
+    await expect(bubble(page, away).getByTestId(at).getByTestId('mail-line-party')).toHaveText('Work on mail')
+    await expect(bubble(page, away).getByTestId(at).getByTestId('mail-line-computer')).toHaveText('on Studio')
+  }
+  await expect(bubble(page, away).getByTestId('mail-line-summary')).toHaveAttribute('title', 'Work on mail on Studio')
+  await expect(bubble(page, here).getByTestId('mail-line-party')).toHaveText('Work on Studio')
+  await expect(bubble(page, here).getByTestId('mail-line-computer')).toHaveCount(0)
 })
 
 test('In a narrow window a mail bubble writes its sender in full before the kind and the age, which take a second line (#2985)', async ({ page }) => {
@@ -171,7 +189,7 @@ test('A mail the session sent shows once: its bubble, and not the call that sent
   await expect(page.getByTestId('fold-line')).toHaveCount(1)
   await mailLine(page, sid, [id], true)
   await page.evaluate(([s, m]) => (window as any).__mock.emit({ type: 'tool_result', sessionId: s, callId: 'c1', ok: true, summary: `Sent to Parser (s1) as ${m}, a note. It needs no answer.` }), [sid, id] as const)
-  await expect(bubble(page, id)).toContainText('The port is 8080.')
+  await expect(bubble(page, id).getByTestId('mail-line-summary')).toHaveText('To Parser')
   await expect(page.getByTestId('fold-line')).toHaveCount(0)
 })
 
@@ -190,7 +208,7 @@ test('A mail that could not be read is its one line with the reason, and opening
   const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
-  await expect(bubble(page, id)).toContainText('The port is 8080.')
+  await expect(bubble(page, id).getByTestId('mail-line-summary')).toHaveText('From Parser')
   await expect(page.locator('[data-mark="mail"]')).toHaveCount(1)
   await expect(page.getByTestId('mail-line-failed')).toHaveCount(0)
 })

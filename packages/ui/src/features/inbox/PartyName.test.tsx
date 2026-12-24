@@ -27,15 +27,19 @@ const mark = (state: string | null, held?: object) => {
 const dot = (state: string | null, held?: object) => /data-testid="dot-([^"]+)"/.exec(mark(state, held))?.[1] ?? null
 
 describe('the dot beside a party (#2953)', () => {
+  it('is not there while the session only works (#3041)', () => {
+    expect(dot('idle', { state: 'working' })).toBeNull()
+    expect(dot('working')).toBeNull()
+  })
+
   it('is the look of the session as this window holds it, a stop until it is read, else that of the state the mail was listed with', () => {
-    expect(dot('working', { state: 'idle' })).toBeNull()
-    expect(dot('idle', { state: 'working' })).toBe('working')
+    expect(dot('waiting_approval', { state: 'idle' })).toBeNull()
     expect(dot('idle', { state: 'idle', pendingQuestions: [{ requestId: 'q', questions: [] }] })).toBe('waiting_approval')
     expect(dot('idle', { state: 'error' })).toBe('error')
     expect(dot('idle', { state: 'idle', interruption: { reason: 'quit', at: 1 } })).toBe('error')
     expect(dot('limited', { state: 'limited', interruption: { reason: 'limit', at: 1 } })).toBe('error')
     expect(dot('error', { state: 'error', interruption: { reason: 'network', at: 1 }, lastReadSeq: 2 })).toBeNull()
-    for (const state of ['working', 'error', 'waiting_approval']) expect(dot(state)).toBe(state)
+    for (const state of ['error', 'waiting_approval']) expect(dot(state)).toBe(state)
     for (const state of ['idle', 'waiting_input', 'limited', 'sleeping', null]) expect(dot(state)).toBeNull()
   })
 

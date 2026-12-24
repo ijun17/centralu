@@ -6,6 +6,7 @@ import { ComposerFooter } from './ComposerFooter.jsx'
 import { useComposerFocus } from './composerFocus.js'
 import { TextComposer } from './TextComposer.jsx'
 import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
+import type { ButtonShown } from './SendOrStop.jsx'
 import { useReply } from './useReply.js'
 
 const emptyDraft = (mailId: string): boolean => {
@@ -23,6 +24,7 @@ export function ReplyComposer({
   dropRef,
   close,
   closeByHand,
+  shown,
 }: {
   sessionId: string
   mail: MailItem
@@ -33,6 +35,7 @@ export function ReplyComposer({
   dropRef: Ref<ComposerDrop>
   close: () => void
   closeByHand: () => void
+  shown: ButtonShown
 }) {
   const answer = useStore((s) => s.answerMail)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -68,6 +71,7 @@ export function ReplyComposer({
         footer: <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />,
         onDrop: (dt) => void accept(dt),
         onEscape: closeByHand,
+        shown,
       }}
     />
   )

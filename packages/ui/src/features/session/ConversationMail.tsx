@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { closingAttachmentPaths, type MailItem, type MailParty } from '@cc/protocol/client'
-import { partyName } from '@cc/core'
+import { partyName, partyOnComputer } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OtherChoice } from '../../components/ChoiceList.js'
@@ -12,7 +12,6 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { mailPane } from '../inbox/inboxList.js'
 import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
-import { firstSentence } from './firstSentence.js'
 import { MailFiles } from './MailFiles.js'
 import { Markdown } from './Markdown.js'
 
@@ -25,24 +24,34 @@ export function ConversationMail({ mail: m, sessionId, sent, arriving }: { mail:
       {withPerson ? (
         <WholeMail mail={m} sessionId={sessionId} sent={sent} />
       ) : (
-        <MarkLine icon={<MailIcon />} data-mark="mail" folded={<div className="pb-3 pt-1.5"><WholeMail mail={m} sessionId={sessionId} sent={sent} /></div>}>
-          <Summary mail={m} sent={sent} />
+        <MarkLine wide icon={<MailIcon />} data-mark="mail" folded={<div className="pb-3 pt-1.5"><WholeMail mail={m} sessionId={sessionId} sent={sent} /></div>}>
+          <Summary mail={m} sessionId={sessionId} sent={sent} />
         </MarkLine>
       )}
     </div>
   )
 }
 
-function Summary({ mail: m, sent }: { mail: MailItem; sent: boolean }) {
-  const name = partyName(sent ? m.to : m.sender)
-  const words = firstSentence(m.body)
+function Summary({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: string; sent: boolean }) {
+  const party = sent ? m.to : m.sender
   return (
-    <span className="flex min-w-0 items-center gap-1" data-testid="mail-line-summary">
-      <span className="shrink-0 text-ink-muted">{sent ? 'To' : 'From'}</span>{' '}
-      <span className="max-w-36 shrink-0 truncate text-ink-muted" title={name}>{name}</span>{' '}
-      {m.kind && <span className="shrink-0">· {KIND[m.kind]}</span>}{' '}
-      {words && <span className="min-w-0 truncate" title={words}>· {words}</span>}
+    <span className="flex min-w-0 items-center gap-1" title={partyName(party)} data-testid="mail-line-summary">
+      <span className="shrink-0">{sent ? 'To' : 'From'}</span>{' '}
+      <PartyWords party={party} sessionId={sessionId} className="text-ink" />{' '}
+      {m.kind && <span className="shrink-0">· {KIND[m.kind]}</span>}
     </span>
+  )
+}
+
+function PartyWords({ party, sessionId, className = '' }: { party: MailParty; sessionId: string; className?: string }) {
+  const machines = useStore((s) => s.machines)
+  const ownName = useStore((s) => (s.sessions[sessionId]?.machine && party.sessionId ? (s.sessions[party.sessionId]?.name ?? null) : null))
+  const { name, computer } = partyOnComputer(party, machines, ownName)
+  return (
+    <>
+      <span className={`min-w-0 truncate ${className}`} data-testid="mail-line-party">{name}</span>
+      {computer && <>{' '}<span className="max-w-36 shrink-0 truncate text-ink-faint" data-testid="mail-line-computer">on {computer}</span></>}
+    </>
   )
 }
 
@@ -62,7 +71,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
           <span className="flex min-w-0 items-center gap-1.5">
             <MailIcon />
             <span className="shrink-0">{sent ? 'To' : 'From'}</span>
-            <Party party={sent ? m.to : m.sender} />
+            <Party party={sent ? m.to : m.sender} from={sessionId} />
           </span>
           <span className="shrink-0 whitespace-nowrap text-ink-faint">
             {m.kind && `${KIND[m.kind]} · `}<RelativeAge when={m.createdAt} />
@@ -85,14 +94,18 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   )
 }
 
-function Party({ party }: { party: MailParty }) {
+function Party({ party, from }: { party: MailParty; from: string }) {
   const known = useStore((s) => party.sessionId !== null && !!s.sessions[party.sessionId])
   const name = partyName(party)
   const { sessionId } = party
-  if (!known || sessionId === null) return <span className="min-w-0 truncate text-ink" title={name}>{name}</span>
+  if (!known || sessionId === null) return (
+    <span className="flex min-w-0 items-center gap-1" title={name}>
+      <PartyWords party={party} sessionId={from} className="text-ink" />
+    </span>
+  )
   return (
     <Pill size="line" tone="muted" onClick={() => useStore.getState().focusSession(sessionId)} title={`Open ${name}`} data-testid="mail-line-session">
-      <span className="truncate">{name}</span>
+      <PartyWords party={party} sessionId={from} />
       <span aria-hidden>→</span>
     </Pill>
   )

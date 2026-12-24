@@ -199,7 +199,7 @@ async function settled(page: Page, answers: Answers): Promise<void> {
   const card = page.getByTestId('approval-card')
   const question = page.getByTestId('question-card')
   for (;;) {
-    await expect.poll(async () => ((await card.count()) + (await question.count()) > 0 ? 'card' : (await page.getByTestId('activity-row').count()) === 0 ? 'idle' : 'busy'), POLL).not.toBe('busy')
+    await expect.poll(async () => ((await card.count()) + (await question.count()) > 0 ? 'card' : (await page.getByTestId('turn-state').count()) === 0 ? 'idle' : 'busy'), POLL).not.toBe('busy')
     if ((await question.count()) > 0) {
       const pick = answers.picks.shift()
       if (!pick) throw new Error(`a card asked ${await question.innerText()} and the recording holds no answer to it`)
@@ -222,11 +222,11 @@ async function play(page: Page, replay: Replay, held: Held, run: ReplayRun): Pro
   for (const [i, step] of held.steps.entries()) {
     if (step.kind === 'stop') {
       const cue = {
-        thinking: step.after === 'text' ? page.getByTestId('msg-assistant') : page.getByTestId('activity-label').filter({ hasText: 'Thinking' }),
+        thinking: step.after === 'text' ? page.getByTestId('msg-assistant') : page.getByTestId('turn-label').filter({ hasText: 'Thinking' }),
         folded: page.getByTestId('tool-card-toggle').or(page.getByTestId('fold-line')),
       }[replay.stopAt ?? 'thinking']
       await expect(cue.first()).toBeVisible()
-      await page.getByTestId('activity-interrupt').click({ timeout: 10_000 })
+      await page.getByTestId('turn-stop').press('Enter', { timeout: 10_000 })
       await settled(page, answers)
       continue
     }
@@ -277,7 +277,7 @@ const oneLongAnswer: Replay['shows'] = async (page) => {
 
 const stopped: Replay['shows'] = async (page) => {
   await expect(page.getByTestId('msg-mark')).toHaveCount(0)
-  await expect(page.getByTestId('activity-row')).toHaveCount(0)
+  await expect(page.getByTestId('turn-state')).toHaveCount(0)
 }
 
 async function cardTexts(page: Page): Promise<string[]> {

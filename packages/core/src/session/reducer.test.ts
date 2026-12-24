@@ -337,20 +337,22 @@ describe('read position', () => {
 
 })
 
-describe('thinkingTokens', () => {
-  it('the estimates add up and disappear when the turn ends', () => {
-    const working = replay([ev({ type: 'state_change', state: 'working' })])
-    const t1 = applyEvent(working, ev({ type: 'reasoning_delta', estTokens: 50 }), NOW)
-    const t2 = applyEvent(t1, ev({ type: 'reasoning_delta', estTokens: 150 }), NOW)
-    expect(t2.thinkingTokens).toBe(200)
-    const done = applyEvent(t2, ev({ type: 'turn_complete' }), NOW)
-    expect(done.thinkingTokens).toBeNull()
+describe('thinking', () => {
+  const thinks = () => replay([ev({ type: 'state_change', state: 'working' }), ev({ type: 'reasoning_delta', estTokens: 50 })])
+
+  it('is on from the first thought, with or without its text, and off when the turn ends', () => {
+    expect(replay([ev({ type: 'state_change', state: 'working' })]).thinking).toBe(false)
+    expect(thinks().thinking).toBe(true)
+    expect(replay([ev({ type: 'state_change', state: 'working' }), ev({ type: 'reasoning_delta', text: '**Reviewing**' })]).thinking).toBe(true)
+    expect(applyEvent(thinks(), ev({ type: 'turn_complete' }), NOW).thinking).toBe(false)
   })
 
-  it('a chunk that carries only text (a codex summary) makes no number', () => {
-    const working = replay([ev({ type: 'state_change', state: 'working' })])
-    const s = applyEvent(working, ev({ type: 'reasoning_delta', text: '**Reviewing**' }), NOW)
-    expect(s.thinkingTokens).toBeNull()
+  it.each([
+    ev({ type: 'message_delta', role: 'assistant', text: 'Done.' }),
+    ev({ type: 'tool_call', callId: 'c1', summary: { tool: 'Bash', title: 'ls', paths: [] } }),
+    ev({ type: 'tool_result', callId: 'c1', ok: true, summary: '' }),
+  ])('is over once the agent goes on: $type', (next) => {
+    expect(applyEvent(thinks(), next, NOW).thinking).toBe(false)
   })
 })
 

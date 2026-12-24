@@ -19,7 +19,7 @@ test('a burst of events with no task between them is all drawn, and the turn end
   }, id)
 
   await expect(page.getByTestId('msg-assistant').last()).toHaveText('300')
-  await expect(page.getByTestId('activity-row')).toHaveCount(0)
+  await expect(page.getByTestId('turn-state')).toHaveCount(0)
   await expect(page.getByTestId('sticky-user')).toBeVisible()
   expect(errors.filter((e) => /Maximum update depth|subscriber of the host connection threw/.test(e))).toEqual([])
 })

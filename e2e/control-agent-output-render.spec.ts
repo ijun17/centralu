@@ -206,7 +206,7 @@ test('A long URL or path does not push the conversation panel sideways', async (
 
   const long = `https://example.com/${'very-long-segment'.repeat(20)}`
   await page.getByTestId('prompt-input').fill(long)
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
   await page.evaluate(
     ({ sid, text }) =>
       (window as any).__mock.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text }),
@@ -235,12 +235,12 @@ test('An indicator shows while waiting for a response, with a way to stop from t
   await page.getByTestId('prompt-input').press('Enter')
 
   await page.getByTestId('prompt-input').fill('do something that takes forever')
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
 
-  await expect(page.getByTestId('activity-row')).toBeVisible()
+  await expect(page.getByTestId('turn-state')).toBeVisible()
 
-  await page.getByTestId('activity-interrupt').click()
-  await expect(page.getByTestId('activity-row')).toBeHidden()
+  await page.getByTestId('turn-stop').press('Enter')
+  await expect(page.getByTestId('turn-state')).toBeHidden()
 })
 
 test('Compacting looks different from waiting for a response', async ({ page }) => {
@@ -248,14 +248,14 @@ test('Compacting looks different from waiting for a response', async ({ page }) 
   await newSession(page, 'alpha', 'Start')
 
   await page.getByTestId('prompt-input').fill('clean up the conversation')
-  await page.getByTestId('send').click()
-  await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
+  await page.getByTestId('send').press('Enter')
+  await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
 
   await emitEvent(page, 0, { type: 'activity', activity: 'compacting' })
-  await expect(page.getByTestId('activity-label')).toHaveText('Compacting context')
+  await expect(page.getByTestId('turn-label')).toHaveText('Compacting context')
 
   await emitEvent(page, 0, { type: 'activity', activity: null })
-  await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
+  await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
 })
 
 test('Retrying looks different from waiting for a response, and leaves no failure line', async ({ page }) => {
@@ -263,14 +263,14 @@ test('Retrying looks different from waiting for a response, and leaves no failur
   await newSession(page, 'alpha', 'Start')
 
   await page.getByTestId('prompt-input').fill('say hi')
-  await page.getByTestId('send').click()
-  await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
+  await page.getByTestId('send').press('Enter')
+  await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
 
   await emitEvent(page, 0, { type: 'activity', activity: 'retrying' })
-  await expect(page.getByTestId('activity-label')).toHaveText('Retrying')
+  await expect(page.getByTestId('turn-label')).toHaveText('Retrying')
 
   await emitEvent(page, 0, { type: 'activity', activity: null })
-  await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
+  await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
   await expect(page.locator('[data-testid="msg-mark"][data-mark="failed"]')).toHaveCount(0)
 })
 
@@ -293,8 +293,8 @@ test('the elapsed count survives a view change — the start instant is what is 
   await newSession(page, 'alpha', 'start')
 
   await page.getByTestId('prompt-input').fill('something slow')
-  await page.getByTestId('send').click()
-  await expect(page.getByTestId('activity-row')).toBeVisible()
+  await page.getByTestId('send').press('Enter')
+  await expect(page.getByTestId('turn-state')).toBeVisible()
 
   const id = await page.evaluate(() => {
     const store = (window as any).__store
@@ -302,15 +302,15 @@ test('the elapsed count survives a view change — the start instant is what is 
     store.setState({ workingSince: { [sessionId]: Date.now() - 185_000 } })
     return sessionId
   })
-  await expect(page.getByTestId('activity-elapsed')).toHaveText(/^3m/)
+  await expect(page.getByTestId('turn-elapsed')).toHaveText(/^3m/)
 
   await page.getByTestId('grid-button').click()
   await expect(page.getByTestId('grid')).toBeVisible()
-  await expect(page.getByTestId('activity-row')).toBeHidden()
+  await expect(page.getByTestId('turn-state')).toBeHidden()
 
   await page.getByTestId(`session-row-${id}`).click()
-  await expect(page.getByTestId('activity-row')).toBeVisible()
-  await expect(page.getByTestId('activity-elapsed')).toHaveText(/^3m/)
+  await expect(page.getByTestId('turn-state')).toBeVisible()
+  await expect(page.getByTestId('turn-elapsed')).toHaveText(/^3m/)
 })
 
 test('A working session has the answering look on its marker', async ({ page }) => {
@@ -321,7 +321,7 @@ test('A working session has the answering look on its marker', async ({ page }) 
   await expect(mark).toHaveAttribute('data-state', /idle|waiting_input|working/)
 
   await page.getByTestId('prompt-input').fill('something that takes a while')
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
 
   await expect(mark).toHaveAttribute('data-state', 'working')
   await expect(mark).toHaveAttribute('data-look', 'working')
@@ -417,8 +417,8 @@ test('Hovering an icon button shows its description', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
 
-  await page.getByTestId('send').hover()
-  await expect(page.getByRole('tooltip')).toContainText('Send')
+  await page.getByTestId('turn-stop').hover()
+  await expect(page.getByRole('tooltip')).toContainText('Stop the turn')
 
   await page.getByTestId('restart-session').hover()
   await expect(page.getByRole('tooltip')).toContainText('Restart')
@@ -503,7 +503,7 @@ test("codex's reasoning summary shows as a gray block and survives a restore", a
   await expect(page.getByTestId('msg-reasoning')).toContainText('Reviewing path constraints')
 })
 
-test("claude's thinking shows as a quantity — Thinking · ~N tokens, and disappears when the turn ends", async ({
+test("claude's thinking shows as Thinking, without a count, and disappears when the turn ends (#3033)", async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -512,12 +512,12 @@ test("claude's thinking shows as a quantity — Thinking · ~N tokens, and disap
   await emitEvent(page, 0, { type: 'state_change', state: 'working' })
   await emitEvent(page, 0, { type: 'reasoning_delta', estTokens: 500 })
   await emitEvent(page, 0, { type: 'reasoning_delta', estTokens: 1000 })
-  await expect(page.getByTestId('activity-label')).toContainText('Thinking · ~1.5k tokens')
+  await expect(page.getByTestId('turn-label')).toHaveText('Thinking')
 
   await expect(page.getByTestId('msg-reasoning')).toHaveCount(0)
 
   await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect(page.getByTestId('activity-row')).toHaveCount(0)
+  await expect(page.getByTestId('turn-state')).toHaveCount(0)
 })
 
 test("codex's plan shows as a checklist, updates replace the snapshot, and it disappears when the turn ends", async ({
@@ -534,7 +534,7 @@ test("codex's plan shows as a checklist, updates replace the snapshot, and it di
       { text: 'Run the command', status: 'pending' },
     ],
   })
-  await expect(page.getByTestId('activity-plan')).toBeVisible()
+  await expect(page.getByTestId('turn-plan')).toBeVisible()
   await expect(page.getByTestId('plan-step-0')).toHaveAttribute('data-status', 'inProgress')
   await expect(page.getByTestId('plan-step-1')).toContainText('Run the command')
 
@@ -549,7 +549,7 @@ test("codex's plan shows as a checklist, updates replace the snapshot, and it di
   await expect(page.getByTestId('plan-step-1')).toHaveAttribute('data-status', 'inProgress')
 
   await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect(page.getByTestId('activity-plan')).toHaveCount(0)
+  await expect(page.getByTestId('turn-plan')).toHaveCount(0)
 })
 
 test('Live tool output streams as a tail in an open card, and switches to the result once complete', async ({ page }) => {
@@ -635,7 +635,7 @@ test('My own sent message does not render twice', async ({ page }) => {
   await newSession(page, 'alpha', 'work')
 
   await page.getByTestId('prompt-input').fill('the same words')
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
   const mine = () =>
     page.evaluate(() => {
       const st = (window as any).__store.getState()
@@ -658,7 +658,7 @@ test('A sent image shows as itself in the bubble and zooms on click', async ({ p
   })
   await expect(page.getByTestId('attachment-thumb').locator('img')).toHaveAttribute('alt', 'pixel.png')
   await page.getByTestId('prompt-input').fill('take a look at this')
-  await page.getByTestId('send').click()
+  await page.getByTestId('send').press('Enter')
 
   const thumb = page.getByTestId('msg-user-attachment')
   await expect(thumb.locator('img')).toBeVisible()

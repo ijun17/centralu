@@ -1,8 +1,8 @@
 import type { MailItem } from '@cc/protocol/client'
 
-export function mailStateLabel(m: Pick<MailItem, 'needsReply' | 'answered' | 'to'>): string {
-  if (m.needsReply) return m.to.kind === 'person' ? 'Waiting on you' : 'Needs a reply'
-  return m.answered ? 'Answered' : ''
+export function mailStateLabel(m: Pick<MailItem, 'needsReply' | 'to'>): string {
+  if (!m.needsReply) return ''
+  return m.to.kind === 'person' ? 'Waiting on you' : 'Needs a reply'
 }
 
 export function choicesLabel(answered: boolean, picked: boolean, open: boolean): string {

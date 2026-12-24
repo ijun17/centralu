@@ -7,6 +7,7 @@ export function ListRow({
   active = false,
   current = false,
   leaving = false,
+  compact = false,
   onClick,
   testId,
   trailing,
@@ -16,6 +17,7 @@ export function ListRow({
   active?: boolean
   current?: boolean
   leaving?: boolean
+  compact?: boolean
   onClick: () => void
   testId: string
   trailing?: ReactNode
@@ -30,7 +32,7 @@ export function ListRow({
     >
       <div className="flex items-center">
         <button
-          className="min-w-0 flex-1 py-2 pl-3 pr-3 text-left"
+          className={`min-w-0 flex-1 px-3 text-left ${compact ? 'py-1' : 'py-2'}`}
           onClick={onClick}
           aria-current={current ? 'page' : undefined}
           data-testid={testId}
