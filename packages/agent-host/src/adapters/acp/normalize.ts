@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, RequestInput, TokenUsage, ToolSummary } from '@cc/protocol'
 import { asObj } from '../../kernel/json-value.js'
 import { TouchedFiles } from '../file-changes.js'
@@ -36,6 +37,7 @@ export class AcpNormalizer {
   private readonly known = new Map<string, ToolCallFields>()
   private readonly touched: TouchedFiles
   private readonly compactions = new Map<string, string>()
+  private readonly run = randomUUID()
   private segment = 0
   private lastChunk: 'message' | 'thought' | 'other' = 'other'
 
@@ -58,7 +60,7 @@ export class AcpNormalizer {
         }
         if (this.lastChunk !== 'message') this.segment++
         this.lastChunk = 'message'
-        return this.messageText(u.messageId ?? `acp-${this.segment}`, text)
+        return this.messageText(u.messageId ?? `acp-${this.run}-${this.segment}`, text)
       }
       case 'agent_thought_chunk': {
         this.lastChunk = 'thought'

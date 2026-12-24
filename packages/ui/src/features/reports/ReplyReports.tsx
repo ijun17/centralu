@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { reportKey, writtenReports, type ReportEntry } from '@cc/protocol/client'
+import { useEffect, useState } from 'react'
+import { reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
@@ -34,10 +34,8 @@ export async function resolveLinks(platform: Platform, sessionId: string, writte
   return linkedOnce(await Promise.all(written.map(one)))
 }
 
-export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: readonly string[] }) {
+export function ReplyReports({ sessionId, written }: { sessionId: string; written: readonly string[] }) {
   const platform = usePlatform()
-  const joined = texts.join('\n')
-  const written = useMemo(() => writtenReports(joined), [joined])
   const writtenKey = written.join('\n')
   const listed = useStore((s) => s.reports)
   const [found, setFound] = useState<ReportEntry[] | null>(null)
@@ -54,7 +52,6 @@ export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: r
     }
   }, [platform, sessionId, writtenKey, listed])
 
-  if (written.length === 0) return null
   const known = knownLinks(sessionId, written) ?? found
   const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null

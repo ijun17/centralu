@@ -1,3 +1,4 @@
+import { linkedReportName, REPORT_FILE, writtenReports } from '@cc/protocol/client'
 import { dayKey, formatDayLong } from '../../../app/format.js'
 import type { ChatItem } from '../../../store/store.js'
 
@@ -18,36 +19,81 @@ export function bubbleOf(chat: readonly ChatItem[], i: number): BubblePart | nul
   return before ? (after ? 'mid' : 'last') : after ? 'first' : 'solo'
 }
 
+type Answer = { words: number[]; ended: boolean }
+
+function opensTurnAfterWords(item: ChatItem): boolean {
+  return item.kind === 'mark' && (item.mark === 'compaction' || (item.notice?.from === 'Centralu' && !item.notice.sent))
+}
+
+function runsOnInto(a: ChatItem | undefined, b: ChatItem): boolean {
+  return a?.kind === 'assistant' && b.kind === 'assistant' && a.messageId !== undefined && a.messageId === b.messageId
+}
+
+function answersOf(chat: readonly ChatItem[]): Answer[] {
+  const answers: Answer[] = []
+  let open: Answer | undefined
+  let before: ChatItem | undefined
+  const begin = () => {
+    open = { words: [], ended: false }
+    answers.push(open)
+    return open
+  }
+  const end = () => {
+    if (open) open.ended = true
+    open = undefined
+  }
+  chat.forEach((item, i) => {
+    if (item.kind === 'mark') {
+      if (inBubble(before) && opensTurnAfterWords(item)) end()
+      return
+    }
+    const last = answers.at(-1)
+    if (item.kind === 'user') {
+      end()
+      begin()
+    } else if (last && runsOnInto(before, item)) {
+      last.ended = false
+      open = last
+    }
+    const answer = open ?? begin()
+    if (inBubble(item)) answer.words.push(i)
+    before = item
+  })
+  return answers
+}
+
 export function answerEnds(chat: readonly ChatItem[]): Set<number> {
-  const ends = new Set<number>()
-  let seen = false
-  for (let i = chat.length - 1; i >= 0; i--) {
-    const item = chat[i]!
-    if (item.kind === 'user') seen = false
-    else if (inBubble(item) && !seen) {
-      ends.add(i)
-      seen = true
+  return new Set(answersOf(chat).flatMap((a) => a.words.slice(-1)))
+}
+
+function saidBefore(chat: readonly ChatItem[], at: number): boolean {
+  const last = chat.findLast((item) => item.kind !== 'mark')
+  return inBubble(last) && last?.at !== undefined && last.at < at
+}
+
+export function reportLinks(chat: readonly ChatItem[], workingSince: number | null): Map<number, string[]> {
+  const under = new Map<number, string[]>()
+  for (const { words, ended } of answersOf(chat)) {
+    if (!ended && workingSince !== null && !saidBefore(chat, workingSince)) continue
+    const linked = new Set<string | null>()
+    let bubble = -1
+    for (const i of words.toReversed()) {
+      if (!inBubble(chat[i + 1])) bubble = i
+      const item = chat[i]
+      const written = item?.kind === 'assistant' && item.text.includes(REPORT_FILE) ? writtenReports(item.text) : []
+      const fresh = written.filter((w) => !linked.has(linkedReportName(w)))
+      for (const w of fresh) linked.add(linkedReportName(w))
+      if (fresh.length > 0) under.set(bubble, [...fresh, ...(under.get(bubble) ?? [])])
     }
   }
-  return ends
+  return under
 }
 
-export function finishedAnswers(chat: readonly ChatItem[], running: boolean): Set<number> {
-  const ends = answerEnds(chat)
-  const [last] = ends
-  if (running && last !== undefined && !chat.slice(last).some((item) => item.kind === 'user')) ends.delete(last)
-  return ends
-}
-
-export function lastAnswer(chat: readonly ChatItem[]): readonly ChatItem[] {
-  let end = chat.length - 1
-  while (end >= 0 && !inBubble(chat[end])) {
-    if (chat[end]?.kind === 'user') return []
-    end--
-  }
-  let start = end
-  while (start > 0 && inBubble(chat[start - 1])) start--
-  return end < 0 ? [] : chat.slice(start, end + 1)
+export function lastAnswer(chat: readonly ChatItem[]): { rows: readonly ChatItem[]; from: number } {
+  const end = answersOf(chat).at(-1)?.words.at(-1) ?? -1
+  let from = Math.max(end, 0)
+  while (from > 0 && inBubble(chat[from - 1])) from--
+  return { rows: chat.slice(from, end + 1), from }
 }
 
 export function dayBreaks(chat: readonly ChatItem[]): Map<number, string> {
@@ -61,14 +107,4 @@ export function dayBreaks(chat: readonly ChatItem[]): Map<number, string> {
     at.set(i, formatDayLong(item.at))
   })
   return at
-}
-
-export function answerTexts(chat: readonly ChatItem[], end: number): string[] {
-  const texts: string[] = []
-  for (let i = end; i >= 0; i--) {
-    const item = chat[i]
-    if (!item || item.kind === 'user') break
-    if (item.kind === 'assistant') texts.unshift(item.text)
-  }
-  return texts
 }
