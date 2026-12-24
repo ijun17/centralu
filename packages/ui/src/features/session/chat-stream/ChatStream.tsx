@@ -19,7 +19,8 @@ import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
-import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
+import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
+import { EDGE_FADE_PX, useEdgeFade } from '../useEdgeFade.js'
 import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, reportLinks, type BubblePart } from './answerBubble.js'
 import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
@@ -33,8 +34,8 @@ export function ChatStream({
   sessionId,
   projectRoot,
   working,
-  bottomPeek = false,
-  bottomPad,
+  folded = false,
+  dockUp = true,
   yieldSpace = false,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
@@ -44,9 +45,9 @@ export function ChatStream({
   sessionId: string
   projectRoot: string | null
   working: boolean
-  bottomPeek?: boolean
+  folded?: boolean
+  dockUp?: boolean
   yieldSpace?: boolean
-  bottomPad?: number
 }) {
   const peeks = useStore((s) => s.mailPeeks)
   const unread = useMemo(() => new Set(whole.filter((item) => mailUnread(item, peeks))), [whole, peeks])
@@ -144,7 +145,7 @@ export function ChatStream({
   })
   forgetUnlistedSizes(virtualizer.itemSizeCache, keys)
 
-  const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded: bottomPeek })
+  const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded })
   const { stickyIndex } = sticky
   const { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
@@ -157,7 +158,6 @@ export function ChatStream({
     scheduleStickyOverlap: sticky.scheduleStickyOverlap,
     pending,
     working,
-    bottomPad,
   })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
@@ -179,7 +179,7 @@ export function ChatStream({
     return () => cancelAnimationFrame(f)
   }, [sessionId, fadeIn])
 
-  const fade = useEdgeFade(scrollRef, stickToBottom, [virtualizer.getTotalSize(), bottomPad, bottomPeek, yieldSpace, pending, questions.length, working])
+  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, working], stickToBottom)
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
@@ -214,10 +214,9 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
-        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${
-          bottomPeek ? 'pb-14' : 'pb-4'
-        } ${settling ? 'invisible' : ''}`}
-        style={bottomPad === undefined ? undefined : { paddingBottom: `${bottomPad}px` }}
+        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${DOCK_ROOM} ${
+          settling ? 'invisible' : ''
+        }`}
         data-testid="chat-stream"
         data-settling={settling || undefined}
       >
@@ -306,7 +305,12 @@ export function ChatStream({
         {working && !stated && <TurnLine {...turn} planned={!live} />}
       </div>
       <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-top" />
-      <div ref={fade.bottom} className="cc-edge-fade-bottom" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-bottom" />
+      <div
+        ref={fade.bottom}
+        className="cc-edge-fade-bottom transition-[height] duration-300 ease-out motion-reduce:transition-none"
+        style={{ height: dockUp ? DOCK_FADE : EDGE_FADE_PX }}
+        aria-hidden data-testid="chat-fade-bottom"
+      />
       {((reading && !gaveUp) || settling) && (
         <div
           className="pointer-events-none absolute inset-0 z-[6] overflow-hidden px-conversation pt-4"

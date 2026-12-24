@@ -10,18 +10,20 @@ export function ComposerCard({
   onDrop,
   onKeyDown,
   strip,
+  actions,
   children,
 }: {
   takes: (types: readonly string[]) => boolean
-  onDrop: (dt: DataTransfer) => void
+  onDrop: (dt: DataTransfer, on: EventTarget) => void
   onKeyDown?: KeyboardEventHandler
   strip?: ReactNode
+  actions: ReactNode
   children: ReactNode
 }) {
   const [dragging, setDragging] = useState(false)
   return (
     <div
-      className={`relative rounded-md border bg-surface-raised transition-colors focus-within:border-line-strong ${
+      className={`pointer-events-auto relative rounded-bubble border bg-surface-raised shadow-(--card-shadow) transition-[border-color,box-shadow] duration-300 focus-within:border-line-strong motion-reduce:transition-none ${
         dragging ? 'border-ink-muted' : 'border-line'
       }`}
       onDragEnter={(e) => {
@@ -32,22 +34,23 @@ export function ComposerCard({
       onDragLeave={(e) => {
         if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragging(false)
       }}
+      onDropCapture={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault()
-        setDragging(false)
-        onDrop(e.dataTransfer)
+        onDrop(e.dataTransfer, e.target)
       }}
       onKeyDown={onKeyDown}
       data-testid="input-dropzone"
       data-composer-card
     >
       {strip}
-      <div className="flex items-end gap-2 px-3 py-2">{children}</div>
+      {children}
+      <div className="@container flex items-center justify-end gap-1.5 pb-2.5 pl-3.5 pr-2.5">{actions}</div>
     </div>
   )
 }
 
-export const BOX_TEXT = 'max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-md leading-body text-ink placeholder:text-ink-faint focus:outline-none'
+export const BOX_TEXT = 'block max-h-40 min-h-[38px] w-full resize-none bg-transparent px-3.5 pb-1.5 pt-2.5 text-md leading-body text-ink placeholder:text-ink-faint focus:outline-none'
 
 export function SendButton({ disabled, testId }: { disabled: boolean; testId: string }) {
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
@@ -62,7 +65,7 @@ export function SendButton({ disabled, testId }: { disabled: boolean; testId: st
       align="right"
       className="shrink-0"
     >
-      <SendIcon />
+      <SendIcon size={18} />
     </IconButton>
   )
 }

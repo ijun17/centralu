@@ -21,6 +21,7 @@ export function useVirtualCopy({
 }): { onKeyDown: (e: KeyboardEvent<HTMLElement>) => void; onScroll: () => void } {
   const whole = useRef(false)
   const anchor = useRef<{ caret: Caret; node: Node } | null>(null)
+  const releasedAt = useRef<number | null>(null)
   const focusedFor = useRef<string | null>(null)
   const latest = useRef({ lines, wholeText })
   latest.current = { lines, wholeText }
@@ -28,6 +29,7 @@ export function useVirtualCopy({
   useEffect(() => {
     whole.current = false
     anchor.current = null
+    releasedAt.current = null
   }, [resetKey, contentKey])
 
   useEffect(() => {
@@ -69,24 +71,32 @@ export function useVirtualCopy({
       const payload =
         whole.current && all !== null && claimStands(sel, rowsRef.current)
           ? all
-          : selectedText({ selection: sel, root, lines: current, lastAnchor: anchor.current?.caret ?? null, anchorMoved: anchorMoved(sel, anchor.current) })
+          : selectedText({ selection: sel, root, lines: current, lastAnchor: anchor.current?.caret ?? null, anchorMoved: anchorMoved(sel, anchor.current), releasedAt: releasedAt.current })
       if (payload === null) return
       e.preventDefault()
       e.clipboardData?.setData('text/plain', payload)
     }
     const onMouseDown = (e: MouseEvent) => {
       whole.current = false
+      if (e.button === 0) releasedAt.current = null
       if (!e.shiftKey && e.target instanceof Node && rowsRef.current?.contains(e.target)) anchor.current = null
     }
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0) releasedAt.current = e.clientY
+    }
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.shiftKey && /^(Arrow|Home$|End$|Page)/.test(e.key)) whole.current = false
+      if (!e.shiftKey || !/^(Arrow|Home$|End$|Page)/.test(e.key)) return
+      whole.current = false
+      releasedAt.current = null
     }
     document.addEventListener('copy', onCopy)
     document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('mouseup', onMouseUp)
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('copy', onCopy)
       document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('mouseup', onMouseUp)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [ready, scrollRef, rowsRef])

@@ -231,6 +231,20 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'progress-note',
+    tools: ['claude'],
+    model: 'claude-opus-5-6',
+    preset: 'auto',
+    files: {
+      'price.mjs': 'export const withTax = (cents) => Math.round(cents * 1.1)\nexport const discounted = (cents, percent) => cents - cents * percent\n',
+      'cart.mjs': "import { discounted, withTax } from './price.mjs'\n\nexport const total = (items, percent) => withTax(discounted(items.reduce((sum, i) => sum + i.cents, 0), percent))\n",
+      'check.mjs': "import { total } from './cart.mjs'\n\nconst got = total([{ cents: 1000, count: 2 }, { cents: 500, count: 1 }], 10)\nif (got !== 2475) throw new Error(`total is ${got}, not 2475`)\nconsole.log('ok')\n",
+    },
+    async run(d) {
+      await turn(d, '`node check.mjs` fails, and check.mjs is right. Find every cause and fix it, one file and one step at a time. Think before each step, and before each tool call tell me in two or three sentences what you found and what you do next.')
+    },
+  },
+  {
     name: 'web',
     tools: ['claude'],
     preset: 'auto',

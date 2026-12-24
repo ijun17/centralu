@@ -76,14 +76,17 @@ function measure(el: HTMLTextAreaElement): { caretTop: number; contentHeight: nu
   return { caretTop, contentHeight, lineHeight }
 }
 
-export function onFirstVisualLine(el: HTMLTextAreaElement): boolean {
-  const m = measure(el)
-  if (!m) return true
-  return rowsFromMetrics(m.caretTop, m.contentHeight, m.lineHeight)?.first ?? true
+export type CaretStep = { top: number; dir: -1 | 1 }
+
+export function steppedTop(caretTop: number, lineHeight: number, before: CaretStep | null): number {
+  const reached = before ? before.top + before.dir * lineHeight : caretTop
+  return Math.abs(caretTop - lineHeight - reached) < lineHeight / 2 ? reached : caretTop
 }
 
-export function onLastVisualLine(el: HTMLTextAreaElement): boolean {
+export function visualLine(el: HTMLTextAreaElement, before: CaretStep | null): { top: number; first: boolean; last: boolean } | null {
   const m = measure(el)
-  if (!m) return true
-  return rowsFromMetrics(m.caretTop, m.contentHeight, m.lineHeight)?.last ?? true
+  if (!m) return null
+  const top = steppedTop(m.caretTop, m.lineHeight, before)
+  const rows = rowsFromMetrics(top, m.contentHeight, m.lineHeight)
+  return rows && { top, ...rows }
 }
