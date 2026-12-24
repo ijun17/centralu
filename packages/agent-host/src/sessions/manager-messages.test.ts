@@ -311,6 +311,31 @@ describe('a streaming message is stored as a single row (#66)', () => {
     expect(rows).toEqual(['**One**\n\n**Two**', '**Three**'])
   })
 
+  it("a script's message with attachments is refused whole: a sleeping session stays asleep, and nothing is stored or shown; the person's own keep theirs", async () => {
+    const p = await addProject()
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
+    await mgr.processes.sleepSession(s.id)
+    adapter.last = null
+    const script = { client: 2, rights: 'limited' as const, label: 'ci runner' }
+    const message = { sessionId: s.id, text: 'Run the export', attachments: [{ kind: 'file', path: 'docs/plan.md', name: 'plan.md' }] }
+    const before = { rows: storedRows(store, s.id), events: events.length }
+
+    await expect(rpc('agents.send', message, script)).rejects.toMatchObject({
+      code: 'refused',
+      message: "A script's attachments do not reach the agent. Put the file's path in the text instead.",
+    })
+    expect({ rows: storedRows(store, s.id), events: events.length }).toEqual(before)
+    expect(adapter.last).toBeNull()
+
+    await rpc('agents.send', { ...message, attachments: [] }, script)
+    expect(adapter.handleOf(s.id)!.sent.at(-1)).toContain('Run the export')
+    const person = { client: 1, rights: 'full' as const, window: true as const }
+    const trustedDev = { client: 3, rights: 'limited' as const, label: null, trustedDev: true as const }
+    await rpc('agents.send', message, person)
+    await rpc('agents.send', message, trustedDev)
+    expect(adapter.handleOf(s.id)!.sent.slice(-2)).toEqual(Array(2).fill('Run the export\n\n@docs/plan.md'))
+  })
+
   it('an attachment is stored as a path in the payload, and loadMessages re-reads the image bytes from the session’s attachments folder', async () => {
     const { s } = await openSession()
     const bytes = Buffer.from('PNG bytes')

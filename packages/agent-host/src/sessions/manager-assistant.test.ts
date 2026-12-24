@@ -816,15 +816,6 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect((await mgr.assistantSlot.runCentraluTool(c.id, 'centralu', { action: 'list_projects' })).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
-  it('a message whose words reach the agent framed (a script’s) hands it none of its attachments', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    await mgr.inputs.send(a.id, 'Run the export', [{ kind: 'file', path: 'docs/plan.md', name: 'plan.md' }], { fromScript: { credential: 'ci runner' } })
-    const sent = adapter.handleOf(a.id)!.sent.at(-1)!
-    expect(sent).toContain('Run the export')
-    expect(sent).not.toContain('@docs/plan.md')
-  })
-
   it('survives a restart — kind is derived from sight relationships, and it wakes with the session role', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo

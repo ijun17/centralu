@@ -9,6 +9,8 @@ import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { SessionCards } from './cards/port.js'
 
+const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put the file's path in the text instead."
+
 export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'requireHandle'>
 
 export type TurnInputsOwn = {
@@ -25,6 +27,7 @@ export class TurnInputs {
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
   async send(sessionId: string, text: string, attachments?: Attachment[], from: Pick<InputGiven, 'fromPerson' | 'fromScript'> = {}): Promise<void> {
+    if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
     await this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript })
   }
 

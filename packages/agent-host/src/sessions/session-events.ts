@@ -367,8 +367,7 @@ export class SessionEvents {
         fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
         : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
         : null
-      const files = adapterText === null && attachments?.length ? attachments : undefined
-      const toAgent = files ? { attachments: files } : {}
+      const toAgent = attachments?.length ? { attachments } : {}
       const { input, told } = this.withNotices(sessionId, adapterText ?? text)
       const joined = withHookText(input, added)
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true

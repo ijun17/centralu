@@ -421,8 +421,6 @@ Next: centralu(action="set_project_trust", args={project: "…"}); its arguments
 
 ## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > wakes with the session role, and no Centralu commands
 
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a message whose words reach the agent framed (a script’s) hands it none of its attachments
-
 ## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > survives a restart — kind is derived from sight relationships, and it wakes with the session role
 
 ## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a foreman the removed control app stood up loads as an ordinary coordinator (#372)
