@@ -190,21 +190,21 @@ test('theme and font size go out in the host context, and changing font size sen
 })
 
 test('a view gets the whole height its content asked for, and a view as tall as its window keeps its first height', async ({ page }) => {
-  for (const appId of ['fixture', 'full-height']) {
+  await page.evaluate(() => {
+    const heights: number[] = ((window as any).__fullHeights = [])
+    window.addEventListener('message', (e) => {
+      const view = document.querySelector<HTMLIFrameElement>('[data-testid="frame-full-height"] iframe')?.contentWindow
+      if (view && e.source === view && e.data.method === 'ui/notifications/size-changed') heights.push(e.data.params.height)
+    })
+  })
+  const fullHeights = () => page.evaluate(() => (window as any).__fullHeights as number[])
+  for (const appId of ['full-height', 'fixture']) {
     await mount(page, appId, { appId, projectId: null, instanceId: fx.open({ projectId: null, appId }, `ui://${appId}/main`) })
   }
+  await expect.poll(async () => (await fullHeights()).length).toBeGreaterThan(0)
   const content = await innerFrame(page, 'fixture')
-  await innerFrame(page, 'full-height')
-  const heights = await page.getByTestId('frame-full-height').getByTestId('app-frame-iframe').evaluate(async (el) => {
-    const seen = new Set<string>()
-    for (let i = 0; i < 30; i++) {
-      seen.add(el.style.height)
-      await new Promise((r) => requestAnimationFrame(r))
-    }
-    return [...seen]
-  })
-  expect(heights).toEqual(['160px'])
   await expect.poll(() => content.evaluate(() => document.documentElement.getBoundingClientRect().height - window.innerHeight)).toBeLessThanOrEqual(0)
+  expect(await fullHeights()).toEqual([160])
 })
 
 test('teardown is sent before taking a view down, and its answer is awaited — a view that does not answer is waited on only briefly', async ({ page }) => {
