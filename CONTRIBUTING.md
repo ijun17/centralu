@@ -405,6 +405,10 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 ```
 
+A debug build keeps file and line for our crates and no debug information for dependencies. A debugger that has to show
+variables needs `CARGO_PROFILE_DEV_DEBUG=full` for the window crate and the keeper, and
+`--config 'profile.dev.package.<crate>.debug="full"'` for each other crate.
+
 The macOS shell that holds permissions (`apps/desktop/src-tauri/shell`)
 is not a default member of that workspace, so the lines above skip it. If you touched it, or the
 verifier or the keeper start it uses:
