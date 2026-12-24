@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cloneEnv, runGit } from './git-exec.js'
+import { cloneEnv, runGit, stopGitChildren } from './git-exec.js'
+import { stopTreesWindows } from '../os/kill-tree.js'
+import { memoryOs } from '../os/memory.js'
+import { realOs } from '../os/real.js'
+import { GIT_CHILDREN_END_MS, STOP_LIST_MS } from '../os/stop-bounds.js'
 import { __forgetPrograms } from '../tool-launch.js'
 
 describe('input to a git that does not read it', () => {
@@ -80,5 +84,52 @@ describe('a clone asks nobody', () => {
     expect(cloneEnv({ GIT_SSH_COMMAND: 'ssh -i ~/.ssh/work' })).not.toHaveProperty('GIT_SSH_COMMAND')
     expect(cloneEnv({ GIT_SSH: 'plink' })).not.toHaveProperty('GIT_SSH_COMMAND')
     expect(cloneEnv({}, true)).not.toHaveProperty('GIT_SSH_COMMAND')
+  })
+})
+
+describe('stopping the git calls while the process table hangs (#3060)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  async function stopWithTableHung() {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const os = memoryOs({ as: 'posix' })
+    let endGit = () => {}
+    os.programs.add('/bin/git', () => new Promise<number>((resolve) => (endGit = () => resolve(1))))
+    const processes = realOs().processes
+    vi.spyOn(processes, 'run').mockImplementation((_git, args, o) => os.processes.run('/bin/git', args, { onChild: o?.onChild }))
+    const treeEnding = vi.fn(() => new Promise<boolean>(() => {}))
+    const happened: string[] = []
+    vi.spyOn(processes, 'stopAll').mockImplementation(async (children) => {
+      for (const c of children) void c.exited.then(() => happened.push('git ended'))
+      const roots = children.flatMap(({ pid }) => (pid === undefined ? [] : [{ pid, startedHidden: true, endRoot: () => {} }]))
+      await stopTreesWindows(roots, { listProcesses: () => new Promise(() => {}), taskkill: () => {}, endParentsFirst: treeEnding })
+    })
+    void runGit('/', ['commit'], { allowRepoPrograms: true }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    void stopGitChildren().then(() => happened.push('returned'))
+    return { happened, treeEnding, endGit }
+  }
+
+  it('returns once git has ended, though that begins only when the table is given up', async () => {
+    const { happened, treeEnding, endGit } = await stopWithTableHung()
+    await vi.advanceTimersByTimeAsync(STOP_LIST_MS)
+    expect(treeEnding).toHaveBeenCalledTimes(1)
+    expect(happened).toEqual([])
+    endGit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(happened).toEqual(['git ended', 'returned'])
+  })
+
+  it('returns at its bound when git never ends', async () => {
+    const { happened, endGit } = await stopWithTableHung()
+    await vi.advanceTimersByTimeAsync(GIT_CHILDREN_END_MS - 1)
+    expect(happened).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(happened).toEqual(['returned'])
+    endGit()
   })
 })

@@ -6,6 +6,7 @@ import { execText } from '../os/exec.js'
 import { realOs } from '../os/real.js'
 import type { OsChild, RunOptions } from '../os/port.js'
 import { RUN_STOP_GRACE_MS } from '../os/run.js'
+import { GIT_CHILDREN_END_MS } from '../os/stop-bounds.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
 export type GitIn = {
@@ -121,7 +122,9 @@ export const GIT_STOP_GRACE_MS = RUN_STOP_GRACE_MS
 export async function stopGitChildren(graceMs = GIT_STOP_GRACE_MS): Promise<void> {
   const children = [...live].filter(running)
   if (children.length === 0) return
-  await raceTimeout(realOs().processes.stopAll(children, graceMs).catch(() => {}), graceMs + 1000, undefined)
+  const stopsMs = graceMs + 1000
+  await raceTimeout(realOs().processes.stopAll(children, graceMs).catch(() => {}), stopsMs, undefined)
+  await raceTimeout(Promise.all(children.map((c) => c.exited)), GIT_CHILDREN_END_MS - stopsMs, undefined)
 }
 
 export async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<string> {
