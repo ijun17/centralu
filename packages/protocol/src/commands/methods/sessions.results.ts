@@ -122,6 +122,7 @@ export const sessionsResults = {
   'sessions.stopContinue': z.object({ ok: z.literal(true), stopped: z.boolean() }),
   'secrets.save': z.object({ path: z.string() }),
   'messages.load': z.array(StoredMessage),
+  'messages.mailRow': z.object({ seq: z.number().nullable() }),
   'messages.subagent': z.array(StoredMessage),
   'messages.subagentTrashed': z.object({ steps: z.number() }),
   'agents.commands': z.object({ ready: z.boolean(), commands: z.array(CommandInfo) }),

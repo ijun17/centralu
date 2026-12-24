@@ -103,6 +103,7 @@ export const sessionsParams = {
     beforeSeq: z.number().optional(),
     role: StoredMessage.shape.role.optional(),
   }),
+  'messages.mailRow': z.object({ sessionId: SessionId, mailId: z.string() }),
   'messages.subagent': z.object({
     sessionId: SessionId,
     parentCallId: z.string(),

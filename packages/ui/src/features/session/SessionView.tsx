@@ -12,7 +12,7 @@ import { MINIAPP_LINK_DROP_EVENT, type MiniappLinkDrop } from '../miniapp-frame/
 import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
-import { MessageBox } from './MessageBox.jsx'
+import { Composer } from './Composer.jsx'
 import { DOCK_SHADOW, MessageDock, useHeightAs } from './MessageDock.jsx'
 import type { ComposerDrop } from './useComposerDrop.jsx'
 import { SessionHeader } from './SessionHeader.jsx'
@@ -250,7 +250,7 @@ export function SessionPane({
             if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
           }}
         >
-          <MessageBox sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+          <Composer sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
         </div>
       </MessageDock>
 

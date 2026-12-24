@@ -60,6 +60,11 @@ export const withAnswers = (held: Peeks, answers: Peeks): Peeks => ({
 })
 
 export function heldPeeks(s: AppState): Peeks {
-  const held = new Set([...Object.values(s.chat).flatMap(mailIdsIn), ...Object.values(s.replyingTo).map((m) => m.id)])
+  const shown = [...Object.values(s.chat).flatMap(mailIdsIn), ...Object.values(s.replyingTo).map((m) => m.id)]
+  const questions = shown.flatMap((id) => {
+    const peek = s.mailPeeks[id]
+    return peek?.state === 'read' && peek.mail.replyTo ? [peek.mail.replyTo] : []
+  })
+  const held = new Set([...shown, ...questions])
   return Object.fromEntries(Object.entries(s.mailPeeks).filter(([id]) => held.has(id)))
 }

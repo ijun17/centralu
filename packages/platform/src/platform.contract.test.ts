@@ -434,6 +434,9 @@ describe.each([
     await expect(h.platform.mail.read({ id: missing })).rejects.toMatchObject({ code: 'refused' })
     await expect(h.platform.mail.answer({ id: missing, text: 'hello' })).rejects.toMatchObject({ code: 'refused' })
     await expect(h.platform.mail.done({ id: missing })).rejects.toMatchObject({ code: 'refused' })
+    const p = await aProject()
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    expect(await h.platform.messages.mailRow({ sessionId: s.id, mailId: missing })).toEqual({ seq: null })
   })
 
   it('the session archive lists its app-agent run records, and one that is not there reads and deletes as gone', async () => {

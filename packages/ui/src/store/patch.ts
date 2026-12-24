@@ -1,4 +1,4 @@
-import type { AppState, Draft, ReplyDraft } from './state.js'
+import type { AppState, Draft, DraftSecret, ReplyDraft } from './state.js'
 import type { ChatAttachment } from './transcript.js'
 
 export function omitKey<T>(obj: Record<string, T>, key: string): Record<string, T> {
@@ -17,10 +17,13 @@ export const withUnsent = (cur: Draft, text: string, attachments: readonly ChatA
   attachments: [...attachments, ...cur.attachments],
 })
 
-export const withUnsentReply = (cur: ReplyDraft, { text, attachments, secrets }: Omit<ReplyDraft, 'entry'>): ReplyDraft => ({
+export const withUnsentSecrets = (cur: readonly DraftSecret[], unsent: readonly DraftSecret[]): DraftSecret[] => [...unsent.filter((s) => cur.every((c) => c.name !== s.name)), ...cur]
+
+export const withUnsentReply = (cur: ReplyDraft, { text, attachments, secrets }: Omit<ReplyDraft, 'entry' | 'waited'>): ReplyDraft => ({
   ...withUnsent(cur, text, attachments),
   entry: cur.entry,
-  secrets: [...secrets.filter((s) => cur.secrets.every((c) => c.name !== s.name)), ...cur.secrets],
+  waited: cur.waited,
+  secrets: withUnsentSecrets(cur.secrets, secrets),
 })
 
 export function ifSessionStill(

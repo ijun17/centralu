@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { nextFrames } from './fixtures/control.js'
 import { openGrid } from './fixtures/panel.js'
 import { answerTo, bubble, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
@@ -25,6 +25,8 @@ const strip = (page: Page) => shell(page).getByTestId('reply-strip')
 const replyTo = (page: Page, mailId: string) => bubble(page, mailId).getByRole('button', { name: 'Reply', exact: true }).click()
 const FIRST_WORDS = 'this task'
 const turnsSent = (page: Page, sid: string) => page.evaluate((s) => ((window as any).__store.getState().chat[s] ?? []).filter((i: any) => i.kind === 'user').map((i: any) => i.text as string), sid)
+
+const repliesTo = (page: Page, ask: string) => page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies.map((x: any) => x.body as string).sort()), ask)
 
 const answeredElsewhere = (page: Page, mailId: string) => page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'main' }), mailId)
 
@@ -71,7 +73,7 @@ test('The last choice of a mail opens a reply in the person\'s own words in the 
   await page.setViewportSize({ width: 360, height: 720 })
   const { sid, ask } = await asked(page, { choices: ['main', 'release'] })
   const rows = bubble(page, ask).getByRole('listitem')
-  await expect(rows).toHaveText(['1.main', '2.release', '3.Something else'])
+  await expect(rows).toHaveText(['1.main', '2.release', 'Write my own answer'])
   await rows.last().getByRole('button').click()
   await expect(replyBox(page)).toBeFocused()
   await expect(replyBox(page)).toHaveAttribute('placeholder', 'Reply')
@@ -87,7 +89,9 @@ test('The last choice of a mail opens a reply in the person\'s own words in the 
   const answer = await answerTo(page, ask)
   expect(answer).toMatchObject({ body: 'a new one', choice: null })
   expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
-  await expect(rows).toHaveCount(2)
+  await mailLine(page, sid, [answer.id])
+  await expect(rows).toHaveText(['1.main', '2.release', 'a new one'])
+  await expect(rows.last().getByRole('button')).toHaveAttribute('aria-pressed', 'true')
   await expect(bubble(page, ask).getByRole('button', { name: 'Reply', exact: true })).toBeVisible()
 })
 
@@ -134,36 +138,64 @@ test('A path from the file panel and a link from a mini app dropped on the conve
     el.dispatchEvent(new CustomEvent('cc-app-link-drop', { bubbles: true, detail: { uri: 'https://example.com/1', text: 'Card one', from: { appId: 'board', projectId: null } } })),
   )
   await expect(replyBox(page)).toHaveValue('@src/a.ts [Card one](https://example.com/1) ')
-  expect(await page.evaluate((s) => (window as any).__store.getState().drafts[s], sid)).toBeUndefined()
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await answerTo(page, ask))?.body).toBe('@src/a.ts [Card one](https://example.com/1)')
+  expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
 })
 
-test('A reply and the session\'s own message keep their words apart, and closing the reply loses neither (#3030)', async ({ page }) => {
-  const { ask } = await asked(page)
+const typedIn = (page: Page, testId: string) => shell(page).getByTestId(testId).evaluate((el) => [(el as HTMLTextAreaElement).value, (el as HTMLTextAreaElement).selectionStart])
+
+test('A reply is a state of the one message box: its words, files and caret stay as it begins, changes its mail and closes, and it is empty once sent (#3084)', async ({ page }) => {
+  const { sid, ask } = await asked(page, { choices: ['main', 'release'] })
   const second = await seed(page, { from: party('s9', 'Parser'), body: 'Which port?' })
-  await mailLine(page, (await page.evaluate(() => (window as any).__store.getState().focusedSessionId)) as string, [second], true)
-  await messageBox(page).fill('a turn')
-  await replyTo(page, ask)
-  await expect(replyBox(page)).toHaveValue('')
-  await replyBox(page).fill('Half a')
-  await replyBox(page).press('Escape')
-  await expect(messageBox(page)).toHaveValue('a turn')
+  await mailLine(page, sid, [second], true)
+  await messageBox(page).fill('ab')
+  await messageBox(page).press('ArrowLeft')
+  await give(page, 'drop on the box')
+  const box = await messageBox(page).elementHandle()
+  const same = (el: Locator) => el.evaluate((now, then) => now === then, box)
+  await page.getByTestId(`mail-ask-choices-${ask}-own`).click()
+  await expect(replyBox(page)).toBeFocused()
+  await expect(strip(page)).toContainText('Which branch?')
+  expect(await typedIn(page, 'mail-reply')).toEqual(['ab', 1])
+  expect(await same(replyBox(page))).toBe(true)
+  await expect(shell(page).getByTestId('attachment-thumb')).toHaveCount(1)
+  await page.keyboard.type('-')
+
+  await page.keyboard.press('Escape')
+  await expect(strip(page)).toHaveCount(0)
+  await expect(messageBox(page)).toBeFocused()
+  expect(await typedIn(page, 'prompt-input')).toEqual(['a-b', 2])
+  await expect(shell(page).getByTestId('attachment-thumb')).toHaveCount(1)
+
+  await page.getByTestId(`mail-ask-choices-${ask}-own`).click()
+  await replyTo(page, second)
+  await expect(strip(page)).toContainText('Which port?')
+  await expect(replyBox(page)).toBeFocused()
+  expect(await typedIn(page, 'mail-reply')).toEqual(['a-b', 2])
+
+  await page.keyboard.press('Enter')
+  await expect(messageBox(page)).toHaveValue('')
   await expect(messageBox(page)).toBeFocused()
   await expect(strip(page)).toHaveCount(0)
+  await expect(shell(page).getByTestId('attachment-thumb')).toHaveCount(0)
+  expect((await answerTo(page, second)).body).toBe(`a-b\n\n@/tmp/attachments/${sid}/shot.png`)
+  expect(await answerTo(page, ask)).toBeUndefined()
+  expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
+})
 
-  await page.getByTestId('counter').click()
-  await page.getByTestId(`mail-waiting-${ask}`).click()
-  await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('Half a')
-  await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 600 } })
-  await expect(page.getByTestId('inbox')).toBeHidden()
-
-  await replyTo(page, ask)
-  await expect(replyBox(page)).toHaveValue('Half a')
-  await replyTo(page, second)
-  await expect(replyBox(page)).toHaveValue('')
+test('Enter held on the last choice begins the reply and does not send the words that stood in the box (#3084)', async ({ page }) => {
+  const { ask } = await asked(page, { choices: ['main', 'release'] })
+  await messageBox(page).click()
+  await page.keyboard.type('half a thought')
+  await page.getByTestId(`mail-ask-choices-${ask}-own`).focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(replyBox(page)).toHaveValue('half a thought')
   await expect(replyBox(page)).toBeFocused()
-  await expect(strip(page)).toContainText('Which port?')
-  await strip(page).getByRole('button', { name: 'Close reply' }).click()
-  await expect(messageBox(page)).toHaveValue('a turn')
+  expect(await answerTo(page, ask)).toBeUndefined()
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await answerTo(page, ask))?.body).toBe('half a thought')
 })
 
 for (const failed of [false, true]) {
@@ -177,7 +209,8 @@ for (const failed of [false, true]) {
     await page.keyboard.type('and one more thing')
     await settleAnswer(page, failed)
     if (failed) await expect(page.getByText(/The link dropped/)).toBeVisible()
-    else await expect(strip(page)).toContainText('Already answered')
+    else await expect.poll(() => answerTo(page, ask)).toMatchObject({ body: 'main' })
+    await expect(strip(page)).not.toContainText('Already answered')
     await expect(replyBox(page)).toHaveValue(failed ? 'main\nand one more thing' : 'and one more thing')
     await expect(replyBox(page)).toBeFocused()
     expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
@@ -185,7 +218,7 @@ for (const failed of [false, true]) {
 }
 
 for (const where of ['in', 'older than'] as const) {
-  test(`Words written to a mail ${where} the loaded Inbox stay a reply when another window answers it, and say so (#3030)`, async ({ page }) => {
+  test(`Words written to a mail ${where} the loaded Inbox are held as a reply when another window answers it, and go only once the person closed or chose the reply again (#3084)`, async ({ page }) => {
     const { sid, ask } = await asked(page)
     if (where === 'older than') await inboxWithout(page, ask, ['feed'])
     await replyTo(page, ask)
@@ -195,8 +228,16 @@ for (const where of ['in', 'older than'] as const) {
     await page.keyboard.type(' this')
     await expect(replyBox(page)).toHaveValue('And also this')
     await page.keyboard.press('Enter')
-    await expect(messageBox(page)).toBeFocused()
-    expect(await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies.map((x: any) => x.body).sort()), ask)).toEqual(['And also this', 'main'])
+    await expect(page.getByTestId('toast')).toContainText('This mail is already answered')
+    await expect(replyBox(page)).toHaveValue('And also this')
+    expect(await repliesTo(page, ask)).toEqual(['main'])
+    await strip(page).getByRole('button', { name: 'Close reply' }).click()
+    await expect(messageBox(page)).toHaveValue('And also this')
+    await replyTo(page, ask)
+    await expect(strip(page)).not.toContainText('Already answered')
+    await page.keyboard.press('Enter')
+    await expect(messageBox(page)).toHaveValue('')
+    expect(await repliesTo(page, ask)).toEqual(['And also this', 'main'])
     expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
   })
 }
@@ -209,7 +250,7 @@ test('A reply without words closes when the mail is answered elsewhere, unless t
   await expect(replyBox(page)).toBeFocused()
   await answeredElsewhere(page, second)
   await expect(strip(page)).toContainText('Already answered')
-  await page.getByTestId(`mail-ask-choices-${ask}-other`).click()
+  await page.getByTestId(`mail-ask-choices-${ask}-own`).click()
   await expect(strip(page)).toContainText('Which branch?')
   await page.getByTestId(`mail-ask-choices-${ask}-2`).focus()
   await page.keyboard.press('Enter')
@@ -250,7 +291,7 @@ test('In a grid panel too short for its message box the last choice raises the b
   const box = panel.getByTestId('composer-shell')
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expect(box).not.toHaveAttribute('data-up', 'true')
-  await panel.getByTestId(`mail-ask-choices-${ask}-other`).click()
+  await panel.getByTestId(`mail-ask-choices-${ask}-own`).click()
   await expect(box.getByTestId('mail-reply')).toBeFocused()
   await expect(box).toHaveAttribute('data-up', 'true')
   await page.keyboard.type('a new one')
@@ -278,7 +319,7 @@ for (const where of ['a grid panel that is not the current session', 'the projec
       await page.evaluate((s) => (window as any).__store.getState().focusSession(s, { preferGrid: true }), other)
     }
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await page.getByTestId(`mail-ask-choices-${ask}-other`).evaluate((el: HTMLElement) => el.click())
+    await page.getByTestId(`mail-ask-choices-${ask}-own`).evaluate((el: HTMLElement) => el.click())
     await expect(page.getByTestId('mail-reply')).toBeFocused()
   })
 }
@@ -318,7 +359,7 @@ test('The conversation follows at the bottom as a reply begins and ends, and a r
   await page.evaluate(([s, text]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text }), [sid, words] as const)
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?', choices: ['main', 'release'] })
   await mailLine(page, sid, [ask], true)
-  const other = page.getByTestId(`mail-ask-choices-${ask}-other`)
+  const other = page.getByTestId(`mail-ask-choices-${ask}-own`)
   await expect(other).toBeInViewport()
   const settled = async () => {
     await nextFrames(page, 30)
@@ -421,6 +462,44 @@ test('An ask to the person that is not in this Inbox shows as not answered, with
   await mailLine(page, sid, [ask], true)
   await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Not answered')
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
-  await expect(page.getByTestId(`mail-ask-choices-${ask}-other`)).toHaveCount(0)
+  await expect(page.getByTestId(`mail-ask-choices-${ask}-own`)).toHaveCount(0)
   await expect(bubble(page, ask).getByTestId('mail-line-reply')).toHaveCount(0)
+})
+
+test('A mail answered in the Inbox holds the words the message box has for it, and one answered elsewhere holds the Inbox’s (#3084)', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  const { sid, ask } = await asked(page)
+  const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?' })
+  await mailLine(page, sid, [second], true)
+  const pane = page.getByTestId('inbox-right')
+  const inbox = async (mailId: string) => {
+    await page.getByTestId('counter').click()
+    await page.getByTestId(`mail-waiting-${mailId}`).click()
+  }
+  const leave = async () => {
+    await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 840 } })
+    await expect(page.getByTestId('inbox')).toBeHidden()
+  }
+
+  await replyTo(page, ask)
+  await page.keyboard.type('main, I think')
+  await inbox(ask)
+  await expect(pane.getByTestId('mail-reply')).toHaveValue('')
+  await pane.getByTestId('mail-reply').fill('release')
+  await pane.getByTestId('mail-send').click()
+  await expect(page.getByTestId(`mail-waiting-${ask}`)).toHaveCount(0)
+  await leave()
+  await expect(strip(page)).toContainText('Already answered')
+  await replyBox(page).press('Enter')
+  await expect(page.getByTestId('toast')).toContainText('This mail is already answered')
+  await expect(replyBox(page)).toHaveValue('main, I think')
+  expect(await repliesTo(page, ask)).toEqual(['release'])
+
+  await inbox(second)
+  await pane.getByTestId('mail-reply').fill('8080')
+  await answeredElsewhere(page, second)
+  await expect(pane.getByTestId('reply-strip')).toContainText('Already answered')
+  await pane.getByTestId('mail-reply').press('Enter')
+  await expect(pane.getByTestId('mail-reply')).toHaveValue('8080')
+  expect(await repliesTo(page, second)).toEqual(['main'])
 })

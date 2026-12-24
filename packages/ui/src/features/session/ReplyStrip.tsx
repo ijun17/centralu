@@ -1,4 +1,3 @@
-import { useLayoutEffect, useState } from 'react'
 import type { MailItem } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { Fold } from '../../components/Fold.js'
@@ -7,13 +6,11 @@ import { IconButton } from '../../components/IconButton.jsx'
 import { useHeld } from '../../components/presence.js'
 import { firstSentence } from './firstSentence.js'
 
-export function ReplyStrip({ mail, before, answered, onClose }: { mail: MailItem | null; before: MailItem | null; answered: boolean; onClose: () => void }) {
-  const [drawn, setDrawn] = useState(before)
-  useLayoutEffect(() => setDrawn(mail), [mail])
-  const shown = useHeld(drawn)
+export function ReplyStrip({ mail, answered, onClose }: { mail: MailItem | null; answered: boolean; onClose: () => void }) {
+  const shown = useHeld(mail)
   const words = shown && firstSentence(shown.body)
   return (
-    <Fold open={drawn !== null}>
+    <Fold open={mail !== null}>
       {shown && (
         <div className="flex items-center gap-2 border-b border-line py-1.5 pl-3.5 pr-2.5 text-xs" data-testid="reply-strip">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

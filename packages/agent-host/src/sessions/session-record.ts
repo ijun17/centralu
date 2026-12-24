@@ -270,6 +270,10 @@ export class SessionRecord {
     return writtenForms(written).some((form) => this.host.store.messages.replyTextsContaining(sessionId, form).some((text) => mentions(text, written)))
   }
 
+  mailRow(sessionId: string, mailId: string): number | null {
+    return this.host.store.messages.mailRow(sessionId, mailId)
+  }
+
   loadSubagentMessages(sessionId: string, parentCallId: string, afterSeq: number | undefined, limit: number): StoredMessage[] {
     return this.host.store.messages.loadSubagentMessages(sessionId, parentCallId, { afterSeq, limit })
   }

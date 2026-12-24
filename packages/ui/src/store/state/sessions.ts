@@ -20,9 +20,10 @@ export type SessionsSlice = {
   startingSessions: Record<string, { tool: ToolName; had: readonly string[] }>
   wakeError: Record<string, { reason: string; saidByLine?: true }>
   wakeLocked: Record<string, boolean>
-  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; targetSeq?: number; toReply?: boolean }): void
+  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; toReply?: boolean }): void
   openWaiting(id: string, opts?: { preferGrid?: boolean }): void
   openNextWaiting(): void
+  goToRow(sessionId: string, seq: number): void
   openSearchHit(sessionId: string, seq: number): void
   searchTargets: Record<string, { seq: number; at: number }>
   clearSearchTarget(sessionId: string, at: number): void

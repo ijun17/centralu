@@ -324,7 +324,7 @@ uxTask({
   task: 'Answer a question an agent mailed, in your own words',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list with the mail beside it, and the reply box under it takes the words (#2327, B17); before, a field on the card in the list took them. The seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list with the mail beside it, and the row under the choices opens the box that takes the words (#3084); before, the box always stood under them, one click less, and beside the choices it read as the way to answer. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate((body) => {
@@ -334,11 +334,12 @@ uxTask({
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
+    await u.click(page.locator('[data-testid^="mail-ask-choices-"][data-testid$="-own"]'), { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
     await u.fill(page.getByTestId('mail-reply'), 'Neither: ask the owner')
     await u.click(page.getByTestId('mail-send'))
   },
   goal: async (page) => expect(inboxRows(page).filter({ hasText: MAILED })).toHaveCount(0),
-  budget: { operators: 38, M: 2, seconds: 15.0 },
+  budget: { operators: 39, M: 3, seconds: 16.5 },
 })
 
 async function failedTurns(page: Page): Promise<string[]> {

@@ -78,6 +78,20 @@ describe('history cursor', () => {
     expect(useStore.getState().searchTargets.h590).toMatchObject({ seq: 40 })
     expect(mock.resumeCalls).toEqual([])
   })
+
+  it('goes to a row without leaving the screen it is pressed on (#3084)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('h3084', sessionInfo('h3084', { live: false }))
+    mock.heldMessages.set('h3084', many('h3084', 260))
+    await useStore.getState().attach(mock)
+    useStore.setState({ view: 'grid', focusedSessionId: null })
+
+    useStore.getState().goToRow('h3084', 40)
+
+    await vi.waitFor(() => expect(useStore.getState().chat.h3084?.some((row) => row.storedSeq === 40)).toBe(true))
+    expect(useStore.getState().searchTargets.h3084).toMatchObject({ seq: 40 })
+    expect(useStore.getState()).toMatchObject({ view: 'grid', focusedSessionId: null })
+  })
 })
 
 describe('a page of history that holds mail (#3099)', () => {

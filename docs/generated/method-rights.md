@@ -92,6 +92,7 @@ With the limited credential: runs.
 - `machines.sshHosts`
 - `messages.image`
 - `messages.load`
+- `messages.mailRow`
 - `messages.resolveFile`
 - `messages.search`
 - `messages.subagent`

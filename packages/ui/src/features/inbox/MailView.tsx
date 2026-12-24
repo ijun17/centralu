@@ -1,32 +1,38 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { doneMeans, needsAnswer, partyName, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
+import type { OwnRow } from '../../components/ChoiceList.js'
+import { Fold } from '../../components/Fold.js'
 import { usePresence } from '../../components/presence.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
+import { emptyDraft } from '../session/useReply.js'
 import { CompactHeader } from '../session/SessionHeader.js'
-import { DOCK_FADE, DOCK_ROOM } from '../session/MessageDock.js'
+import { DOCK_FADE, DOCK_ROOM, MessageDock } from '../session/MessageDock.js'
 import { isAtEnd } from '../session/scroll.js'
 import { EDGE_FADE_PX, useEdgeFade } from '../session/useEdgeFade.js'
 import { MailFiles } from '../session/MailFiles.js'
 import { MailSecrets } from '../session/SecretMark.js'
 import { Markdown } from '../session/Markdown.js'
-import { MailChoices, pickedIn } from './MailChoices.js'
+import { MailChoices, answerIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
 import { QuestionCard } from '../approval/QuestionCard.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { mailPane, type PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
-import { replyMode } from './replyMode.js'
 
 export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; onOpenSession: (id: string) => void; onBack?: () => void }) {
   const { mail: m, about, thread } = shows
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
+  const ownRow = useRef<HTMLButtonElement>(null)
+  const [own, setOwn] = useState(() => ownWordsOf(m.id))
+  if (own.mailId !== m.id) setOwn(ownWordsOf(m.id))
+  const choosing = m.needsReply && !!m.choices
   const line = about && !needsCard(session) ? about : undefined
   const done = usePresence(about ? !!line && doneMeans(line) !== null : waits)
   const opens = about?.id ?? session?.id
@@ -67,8 +73,22 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
           </>
         }
       />
-      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} />
-      {theirs && <Reply mail={m} />}
+      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} ownRow={theirs ? { ref: ownRow, onPick: () => setOwn({ mailId: m.id, open: true, pressed: own.pressed + 1 }) } : undefined} />
+      {theirs && (
+        <MessageDock>
+          <Fold key={m.id} open={!choosing || own.open}>
+            <ReplyBox
+              mail={m}
+              own={choosing}
+              pressed={own.pressed}
+              onClose={() => {
+                setOwn({ ...own, open: false })
+                ownRow.current?.focus()
+              }}
+            />
+          </Fold>
+        </MessageDock>
+      )}
     </div>
   )
 }
@@ -94,7 +114,7 @@ function useHeldEnd(scroller: RefObject<HTMLElement | null>, mails: number) {
   }, [scroller, mails])
 }
 
-function Thread({ scroller, shows: { mail: m, about, thread }, session }: { scroller: RefObject<HTMLDivElement | null>; shows: PaneShows; session: SessionSummary | undefined }) {
+function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }: { scroller: RefObject<HTMLDivElement | null>; shows: PaneShows; session: SessionSummary | undefined; ownRow: OwnRow | undefined }) {
   const fade = useEdgeFade(scroller, [thread])
   return (
     <div className="cc-fade relative flex min-h-0 flex-1 flex-col">
@@ -103,11 +123,11 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session }: { scro
           {thread.map((t) =>
             t.id === m.id ? (
               <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
-                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%] pt-2" />
+                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="w-[85%] pt-2" />
               </MailBubble>
             ) : (
               <MailBubble key={t.id} mail={t}>
-                <MailChoices mail={t} open={false} pickedBefore={pickedIn(thread, t.id)} className="w-[85%] pt-2" />
+                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="w-[85%] pt-2" />
               </MailBubble>
             ),
           )}
@@ -119,6 +139,8 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session }: { scro
     </div>
   )
 }
+
+const ownWordsOf = (mailId: string) => ({ mailId, open: !emptyDraft(mailId), pressed: 0 })
 
 const needsCard = (session: SessionSummary | undefined): boolean => session !== undefined && needsAnswer(session)
 
@@ -155,10 +177,4 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       {children}
     </div>
   )
-}
-
-function Reply({ mail: m }: { mail: MailItem }) {
-  const answer = useStore((s) => s.answerMail)
-  const mode = useMemo(() => replyMode(m, answer), [m, answer])
-  return <ReplyBox mode={mode} />
 }
