@@ -1,5 +1,6 @@
 import { doneMeans, type InboxItem } from '@cc/core'
 import { chainRoot, needsAnswer, type MailItem, type MailOpened } from '@cc/protocol/client'
+import { inFlightKey } from '../../store/sessions/answers.js'
 import { inboxLine } from '../../store/inboxLine.js'
 
 export type InboxRow = { mail: MailItem; about?: InboxItem }
@@ -19,6 +20,11 @@ const mailAbout = (it: InboxItem, now: number): MailItem => ({
   answered: false,
   chainSize: 1,
 })
+
+export const lineKey = ({ mail, about }: InboxRow): string => {
+  const card = about?.pendingApproval ?? about?.pendingQuestions?.[0]
+  return about && card ? inFlightKey(about.id, card.requestId) : mail.id
+}
 
 export const doneByKey = (row: InboxRow | undefined): InboxItem | undefined => (row?.about && doneMeans(row.about) ? row.about : undefined)
 

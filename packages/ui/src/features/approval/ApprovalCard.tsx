@@ -22,7 +22,7 @@ import {
 } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { useShortcut } from '../../app/shortcut.js'
-import { isTextEntry } from '../../app/keys.js'
+import { isTyping } from '../../app/keys.js'
 import { Button } from '../../components/Button.jsx'
 import { Kbd } from '../../components/primitives.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
@@ -32,10 +32,12 @@ export function ApprovalCard({
   sessionId,
   requestId,
   detail,
+  waits,
 }: {
   sessionId: string
   requestId: string
   detail: ApprovalDetail
+  waits?: () => boolean
 }) {
   const respond = useStore((s) => s.respondApproval)
   const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)])
@@ -55,11 +57,12 @@ export function ApprovalCard({
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState()
       const action = approvalKeyAction(e, {
-        typing: isTextEntry(e.target),
+        typing: isTyping(e),
         covered: approvalCardCovered(st, sessionId),
         inComposer: composerOf(e.target) === sessionId,
       })
       if (!action) return
+      if (waits?.()) return e.preventDefault()
       if ((detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
         return
       if (!canAlways && action.decision === 'always') return
@@ -80,7 +83,7 @@ export function ApprovalCard({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sessionId, requestId, detail, canAlways, respond])
+  }, [sessionId, requestId, detail, canAlways, waits, respond])
 
   const card = { busy, keys, onAnswer: (decision: 'allow' | 'deny' | 'always') => void respond(sessionId, requestId, decision) }
   if (detail.kind === 'project_access') return <ProjectAccessCard detail={detail} {...card} />

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '@cc/core'
 import type { MailItem } from '@cc/protocol/client'
-import { answersRow, arrangeInbox, CURSOR_START, doneByKey, keyMailOf, mailChains, openedLeft, paneShows, settleCursor, type InboxRow } from './inboxList.js'
+import { inFlightKey } from '../../store/sessions/answers.js'
+import { answersRow, arrangeInbox, CURSOR_START, doneByKey, keyMailOf, lineKey, mailChains, openedLeft, paneShows, settleCursor, type InboxRow } from './inboxList.js'
 
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
@@ -14,6 +15,12 @@ describe('the inbox list (#2213)', () => {
   it('puts each mail that waits on the person’s reply first, as the host orders them, then the sessions in their order (#2229)', () => {
     const rows = arrangeInbox([session('s-new', 900), session('s-old', 100)], { waiting: [mail('m-new'), mail('m-old')] }, 0)
     expect(ids(rows)).toEqual(['m-new', 'm-old', 's-new', 's-old'])
+  })
+
+  it('names a line by what an answer from here names: its request, else its session or mail (#3094)', () => {
+    const asks: InboxItem = { ...session('a', 900), pendingApproval: { requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } } }
+    const rows = arrangeInbox([asks, session('b', 100)], { waiting: [mail('m')] }, 0)
+    expect(rows.map(lineKey)).toEqual([inFlightKey('a', 'r1'), 'm', 'b'])
   })
 
   it('the cursor opens on the top row, steps over mail rows, and a closed list resets it', () => {

@@ -1188,6 +1188,32 @@ export const CONTRACT: Contract[] = [
     },
   },
   {
+    name: "a program does not start in a folder whose name Windows shortens to its neighbour's, by its own path, one inside it or a link; elsewhere it does",
+    want: {
+      windows: { plain: 'started', last: 'refused', middle: 'refused', link: 'refused', uncontained: 'refused' },
+      posix: { plain: 'started', last: 'started', middle: 'started', link: 'started', uncontained: 'started' },
+    },
+    async run(os, root, ctx) {
+      const { join } = os.paths.path
+      for (const name of ['sub', 'sub.']) os.files.mkdirSync(join(root, name, 'in'), { recursive: true })
+      os.files.symlinkSync(join(root, 'sub.'), join(root, 'link'), 'junction')
+      const start = async (cwd: string, contained = true) => {
+        const child = os.processes.start(ctx.cat.command, ctx.cat.args, { cwd, contained })
+        child.stdin?.end()
+        const { error } = await child.exited
+        if (!error) return 'started'
+        return error.message.startsWith('Windows ignores the dot or space at the end of "sub."') ? 'refused' : error.message
+      }
+      return {
+        plain: await start(join(root, 'sub')),
+        last: await start(join(root, 'sub.')),
+        middle: await start(join(root, 'sub.', 'in')),
+        link: await start(join(root, 'link')),
+        uncontained: await start(join(root, 'sub.'), false),
+      }
+    },
+  },
+  {
     name: 'a program that is not there, or not a program, does not start',
     want: { windows: { missing: 'ENOENT', batch: 'EINVAL' }, posix: { missing: 'ENOENT', batch: 'EACCES' } },
     async run(os, root) {

@@ -1,10 +1,25 @@
 import { posix, win32 } from 'node:path'
 import type { PlatformPath } from 'node:path'
+import { windowsShortens } from '@cc/protocol'
 
 export type OsFamily = 'windows' | 'posix'
 
 export function pathRules(family: OsFamily): PlatformPath {
   return family === 'windows' ? win32 : posix
+}
+
+const isDots = (name: string) => name === '.' || name === '..'
+
+export function startFolderRefusal(cwd: string, family: OsFamily, realpath: (path: string) => string): string | null {
+  if (family !== 'windows') return null
+  let real = cwd
+  try {
+    real = realpath(cwd)
+  } catch {}
+  const names = [cwd, real].flatMap((path) => path.slice(win32.parse(path).root.length).split(/[\\/]/))
+  const shortened = names.find((name) => !isDots(name) && windowsShortens(name))
+  if (shortened === undefined) return null
+  return `Windows ignores the dot or space at the end of "${shortened}" and could start this in another folder. Rename the folder in Git Bash or WSL, then add the project again.`
 }
 
 export type OsTraits = {

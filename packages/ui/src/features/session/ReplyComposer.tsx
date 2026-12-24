@@ -9,10 +9,8 @@ import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
 import type { ButtonShown } from './SendOrStop.jsx'
 import { useReply } from './useReply.js'
 
-const emptyDraft = (mailId: string): boolean => {
-  const s = useStore.getState()
-  return !s.replyDrafts[mailId] && !s.uploading[`mail:${mailId}`]
-}
+export const emptyDraft = (mailId: string, s = useStore.getState()): boolean =>
+  !s.replyDrafts[mailId] && !s.uploading[`mail:${mailId}`]
 
 export function ReplyComposer({
   sessionId,
