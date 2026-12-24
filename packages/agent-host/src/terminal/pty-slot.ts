@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { ensureToolPath } from '../env-path.js'
-import { usesShippedConpty } from '../os.js'
+import { startFolder, usesShippedConpty } from '../os.js'
 import { onShellExit } from './shell-exit.mjs'
 import { KILL_GRACE_MS, killTree, stopTree } from '../os/kill-tree.js'
 
@@ -75,7 +75,7 @@ export class PtySlot {
         name: 'xterm-256color',
         cols: opts.cols,
         rows: opts.rows,
-        cwd: opts.cwd,
+        cwd: startFolder(opts.cwd),
         env: { ...process.env, TERM: 'xterm-256color' },
       })
       this.wire(handle)

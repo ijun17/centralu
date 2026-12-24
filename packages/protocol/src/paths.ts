@@ -105,6 +105,8 @@ export function repoNameOf(url: string): string {
 const WINDOWS_RESERVED_NAME = /^(?:(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\..*)?|conin\$|conout\$)$/i
 const MAX_FOLDER_NAME_BYTES = 255
 
+export const windowsShortens = (name: string): boolean => /[. ]$/.test(name)
+
 export function folderNameError(name: string, windows: boolean): string | null {
   if (!name) return 'Give the new folder a name.'
   if (name === '.' || name === '..') return `"${name}" is not a folder name.`
@@ -117,7 +119,7 @@ export function folderNameError(name: string, windows: boolean): string | null {
   if (windows) {
     if (/[<>:"|?*]/.test(name))
       return 'The name has a character Windows does not allow in a folder name (< > : " | ? *).'
-    if (/[. ]$/.test(name)) return 'A folder name on Windows cannot end with a dot or a space.'
+    if (windowsShortens(name)) return 'A folder name on Windows cannot end with a dot or a space.'
   }
   return null
 }

@@ -15,7 +15,7 @@ import {
   type GroupedChild,
 } from '../dev-services/grouped-child.js'
 import { whichTool } from '../env-path.js'
-import { HOST_PLATFORM, familyOf, pathsOf, traitsFor } from '../os.js'
+import { HOST_PLATFORM, familyOf, pathsOf, startFolder, traitsFor } from '../os.js'
 import { programPath, resolveCommand } from '../tool-launch.js'
 import type {
   CopyTreeOptions,
@@ -358,7 +358,7 @@ function start(command: string, args: readonly string[], o: StartOptions = {}, s
   if (o.contained === false) {
     return asChild(() => {
       const spawnedAt = Date.now()
-      return tracked(spawn(command, [...args], { ...options, windowsHide: true }), spawnedAt)
+      return tracked(spawn(command, [...args], { ...options, cwd: startFolder(o.cwd), windowsHide: true }), spawnedAt)
     })
   }
   return asChild(() => spawnGrouped(command, args, options))
@@ -419,7 +419,6 @@ function runSync(
   o: RunSyncOptions = {},
 ): RunSyncResult<string | Buffer> {
   const r = spawnSync(command, [...args], {
-    cwd: o.cwd,
     env: o.env ?? process.env,
     input: o.input,
     timeout: o.timeoutMs,

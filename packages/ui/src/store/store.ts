@@ -213,6 +213,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     toolSetups: {},
     mail: null,
     mailOpen: null,
+    settledHere: null,
     mailPeeks: {},
     replyDrafts: {},
     replyingTo: {},

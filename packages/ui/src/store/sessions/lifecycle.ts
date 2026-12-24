@@ -1,6 +1,7 @@
 import { APP_ARRIVAL_ID_PREFIX, doneMeans, isAppArrivalId } from '@cc/core'
 import { NEW_SESSION_PRESET, errorMessage, usableDefaults } from '@cc/protocol/client'
 import { markRead as markReadPure, rename as renamePure, type SessionSummary } from '@cc/core'
+import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
 import { writingProject } from '../projects.js'
@@ -190,7 +191,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     if (!s || !platform || s.lastReadSeq >= s.lastSeq) return
     const field = sessionField(set, get, sessionId, 'lastReadSeq', (x) => x.lastReadSeq, (x, v) => ({ ...x, lastReadSeq: v }), 0)
     await shownFirst(field, s.lastSeq, () => platform.sessions.markRead({ sessionId, seq: s.lastSeq })).catch((e: unknown) =>
-      set({ toast: `Could not mark as read: ${errorMessage(e)}` }),
+      set((st) => ({ ...unsettled(st, sessionId), toast: `Could not mark as read: ${errorMessage(e)}` })),
     )
   },
 
@@ -203,16 +204,17 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
   async markDone(sessionId) {
     const s = get().sessions[sessionId]
     const platform = get().platform
+    set({ settledHere: { id: sessionId } })
     if (!s || !platform || doneMeans(s) !== 'clearError') return get().markRead(sessionId)
     let result: { cleared: boolean; newer: boolean }
     try {
       result = await platform.sessions.clearError({ sessionId, seq: s.lastSeq })
     } catch (e) {
-      set({ toast: `Could not clear the error: ${errorMessage(e)}` })
+      set((st) => ({ ...unsettled(st, sessionId), toast: `Could not clear the error: ${errorMessage(e)}` }))
       return
     }
     set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: markReadPure(cur, s.lastSeq) } })))
-    if (result.newer) set({ toast: 'A newer error arrived. It stays marked' })
+    if (result.newer) set((st) => ({ ...unsettled(st, sessionId), toast: 'A newer error arrived. It stays marked' }))
   },
 
   async markOpened(sessionId) {

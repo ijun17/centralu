@@ -160,6 +160,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
+| `windowsShortens` | `(name: string): boolean` | paths.ts |
 | `wireBaseName` | `(path: string): string` | paths.ts |
 | `wireJoin` | `(...parts: string[]): string` | paths.ts |
 | `wireParent` | `(path: string): string` | paths.ts |
@@ -297,7 +298,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `openInBrowser`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
 | adapters/claude/exe-link.ts | `windowsStart` |
 | env-path.ts | `__resetToolPathCache`, `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
-| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
+| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `copyTreeSync`, `folderOverOther` |
 | os/errors.ts | `abortReason`, `asError`, `asOsError`, `errnoCode`, `isMissing` |
 | os/exec.ts | `execText`, `execTextSync`, `isExecFailure` |
@@ -307,7 +308,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | os/process-env.ts | `environmentValues`, `environValue`, `psEnvironmentValues` |
 | os/process-table.ts | `tableReader` |
 | os/real.ts | `held`, `realOs` |
-| os/rules.ts | `commandInterpreter`, `envValue`, `expandHome`, `fileUrlToPath`, `findOnPath`, `foldCase`, `isInside`, `launchFor`, `listRecursive`, `nodeShimEntry`, `notOnPath`, `pathKey`, `pathRules`, `pathRulesFrom`, `pathToFileUrl`, `programCandidates`, `programFor`, `recursiveListing`, `resolveCommand`, `retarget`, `rmSyncImplementation`, `samePath`, `shimTarget`, `signalError`, `signalRefusal`, `storedTimeNs`, `systemTool`, `tildePath`, `timePrecision`, `traitsOf`, `wslDrives` |
+| os/rules.ts | `commandInterpreter`, `envValue`, `expandHome`, `fileUrlToPath`, `findOnPath`, `foldCase`, `isInside`, `launchFor`, `listRecursive`, `nodeShimEntry`, `notOnPath`, `pathKey`, `pathRules`, `pathRulesFrom`, `pathToFileUrl`, `programCandidates`, `programFor`, `recursiveListing`, `resolveCommand`, `retarget`, `rmSyncImplementation`, `samePath`, `shimTarget`, `signalError`, `signalRefusal`, `startFolderRefusal`, `storedTimeNs`, `systemTool`, `tildePath`, `timePrecision`, `traitsOf`, `wslDrives` |
 | os/run.ts | `runChild` |
 | os/trash.ts | `recycleRecord`, `trashFolder`, `trashInfo` |
 | os/write-file-whole.ts | `writeFileWhole`, `writeFileWholeAsync` |

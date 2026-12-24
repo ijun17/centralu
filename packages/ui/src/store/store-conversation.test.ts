@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { attachmentKey, images } from './images.js'
-import { composerTarget, droppedQuestionsText, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
+import { composerTarget, droppedQuestionsText, inFlightKey, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
 import { delta, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -773,8 +773,10 @@ describe('an approval is sent only once per request (#158)', () => {
     const spy = vi.spyOn(platform.agents, 'respondApproval').mockRejectedValueOnce(new Error('Connection lost'))
     await useStore.getState().respondApproval(id, 'r1', 'allow')
     expect(useStore.getState().toast).toBe('Connection lost')
+    expect(useStore.getState().settledHere, 'the request still waits, so its leaving later is not this answer (#3094)').toBeNull()
     spy.mockResolvedValue(undefined as never)
     await useStore.getState().respondApproval(id, 'r1', 'allow')
+    expect(useStore.getState().settledHere).toEqual({ id: inFlightKey(id, 'r1') })
     expect(spy).toHaveBeenCalledTimes(2)
     expect(useStore.getState().approvalsInFlight).toEqual({})
   })

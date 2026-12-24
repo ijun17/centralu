@@ -133,6 +133,19 @@ describe('a mail in the Inbox', () => {
     expect(spy).toHaveBeenCalledWith({ id: asked, text: 'dev', choice: 2 })
   })
 
+  it('a mail is settled here by this window’s Done or pick, not by words and not by one that failed (#3094)', async () => {
+    const platform = attached()
+    const seen = () => useStore.getState().settledHere?.id ?? null
+    const [worded, picked, done] = ['a', 'b', 'c'].map((body) => platform.seedMail({ from: worker, body, choices: ['main', 'dev'] }))
+    await useStore.getState().answerMail(worded!, 'neither', 0)
+    await useStore.getState().doneMail('mock.m_gone')
+    expect(seen()).toBeNull()
+    await useStore.getState().answerMail(picked!, 'dev', 2)
+    expect(seen()).toBe(picked)
+    await useStore.getState().doneMail(done!)
+    expect(seen()).toBe(done)
+  })
+
   it('Done takes it off the list without a reply, and the host’s refusal is toasted in its own words', async () => {
     const platform = attached()
     const asked = platform.seedMail({ from: worker, body: 'Merge it?' })

@@ -39,13 +39,13 @@ it.each([
   expect(show(`${second}-fedcba9876543210`)).toBe('id3-id4')
 })
 
-it('a name-filtered run with -u leaves the golden file as it was and says to run the whole file', () => {
+it('a name-filtered run with -u leaves the golden file as it was and says to run the whole file', async () => {
   dir = tempRoot('cc-golden-')
   files.writeFileSync(join(dir, 'vitest.config.ts'), `export default ${JSON.stringify({ resolve: { alias: aliases() }, test: { include: ['file.test.ts'] } })}\n`)
   files.writeFileSync(join(dir, 'file.test.ts'), FILE_TEST)
   files.writeFileSync(join(dir, 'file.golden.txt'), GOLDEN)
-  const run = processes.runSync(env.execPath, [VITEST, 'run', '-u', '-t', 'one|B16'], { cwd: dir, env: { ...env.all(), CI: '' }, timeoutMs: 30_000 * SLOW })
+  const run = await processes.run(env.execPath, [VITEST, 'run', '-u', '-t', 'one|B16'], { cwd: dir, env: { ...env.all(), CI: '' }, timeoutMs: 30_000 * SLOW })
   expect(run.code).not.toBe(0)
-  expect(`${run.stdout}${run.stderr}`).toContain('this run left out "two": run the whole file, with -u to rewrite it')
+  expect(Buffer.concat([run.stdout, run.stderr]).toString()).toContain('this run left out "two": run the whole file, with -u to rewrite it')
   expect(files.readFileSync(join(dir, 'file.golden.txt'), 'utf8')).toBe(GOLDEN)
 }, 30_000 * SLOW)

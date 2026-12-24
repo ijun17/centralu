@@ -2,12 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
-import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
+import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
+import { useAnswerGuard } from '../../approval/answerGuard.js'
 import { ApprovalCard } from '../../approval/ApprovalCard.jsx'
 import { QuestionCard } from '../../approval/QuestionCard.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
@@ -159,6 +160,7 @@ export function ChatStream({
     bottomPad,
   })
 
+  const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
   const fadeIn = useCallback(() => {
     const el = scrollRef.current
@@ -289,7 +291,7 @@ export function ChatStream({
         </div>
 
         {pending && (
-          <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} />
+          <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />
         )}
 
         {questions.map((q) => (

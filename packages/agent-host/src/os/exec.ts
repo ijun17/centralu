@@ -24,7 +24,7 @@ export async function execText(command: string, args: readonly string[], options
   return textOf(name ?? command, { ...r, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8') })
 }
 
-export function execTextSync(command: string, args: readonly string[], options: Omit<ProbeOptions, 'name'>, os: Pick<Os, 'processes'> = realOs()): { stdout: string; stderr: string } {
+export function execTextSync(command: string, args: readonly string[], options: Omit<ProbeOptions, 'cwd' | 'name'>, os: Pick<Os, 'processes'> = realOs()): { stdout: string; stderr: string } {
   const r = os.processes.runSync(command, args, options)
   if (r.error) throw r.error
   return textOf(command, r)

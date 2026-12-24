@@ -17,6 +17,7 @@ import {
   programCandidates,
   samePath,
   signalRefusal,
+  startFolderRefusal,
   storedTimeNs,
   systemTool,
   rmSyncImplementation,
@@ -347,6 +348,41 @@ describe('Windows path forms Win32 opens as one path', () => {
     expect(samePath('C:\\x\\y.', 'C:\\x\\y', 'windows')).toBe(false)
     expect(isInside('C:\\work\\proj', 'C:\\work\\proj.\\secret', 'windows')).toBe(false)
     expect(isInside('C:\\work\\proj', 'C:\\work\\proj \\secret', 'windows')).toBe(false)
+  })
+})
+
+describe("a folder a program may not start in: Windows would take its neighbour's", () => {
+  const same = (path: string) => path
+  const missing = () => {
+    throw new Error('ENOENT')
+  }
+
+  it('names the first folder on the path that Windows shortens, the last one or not, there or not', () => {
+    for (const [cwd, name] of [
+      ['C:\\x\\sub.', 'sub.'],
+      ['C:\\x\\sub ', 'sub '],
+      ['C:\\x\\sub.\\in', 'sub.'],
+      ['C:/x/sub /in/', 'sub '],
+      ['C:\\x\\...', '...'],
+      ['\\\\?\\C:\\x\\sub.', 'sub.'],
+      ['\\\\server\\share\\sub.', 'sub.'],
+      ['sub.', 'sub.'],
+    ] as const) {
+      expect(startFolderRefusal(cwd, 'windows', same), cwd).toContain(`at the end of "${name}"`)
+      expect(startFolderRefusal(cwd, 'windows', missing), cwd).toContain(`at the end of "${name}"`)
+      expect(startFolderRefusal(cwd, 'posix', same), cwd).toBeNull()
+    }
+  })
+
+  it('follows a link or a short name to the folder it leads to, and still reads the name of the link itself', () => {
+    expect(startFolderRefusal('C:\\x\\link.', 'windows', () => 'C:\\x\\target')).toContain('"link."')
+    expect(startFolderRefusal('C:\\x\\SUB~1', 'windows', () => 'C:\\x\\sub.')).toContain('"sub."')
+    expect(startFolderRefusal('C:\\x\\SUB~1', 'windows', () => 'C:\\x\\sub-folder')).toBeNull()
+  })
+
+  it('leaves every other folder alone: dots before the end, the steps . and .., a server named with a dot at its end', () => {
+    for (const cwd of ['C:\\', 'C:\\x\\.git', 'C:\\x\\a.b c\\d', 'C:\\x\\.\\y\\..', '.', '..\\y', '\\\\host.example.\\share\\x'])
+      expect(startFolderRefusal(cwd, 'windows', same), cwd).toBeNull()
   })
 })
 

@@ -6,6 +6,7 @@ import { useSessionFolder } from '../../store/selectors.js'
 import { Button } from '../../components/Button.js'
 import { Kbd, Tooltip } from '../../components/primitives.jsx'
 import { detailText } from './ApprovalCard.jsx'
+import { SETTLE_MS } from './answerGuard.js'
 
 export function RowApproval({
   sessionId,
@@ -259,8 +260,6 @@ export function tooltipText(d: ApprovalDetail): string {
   return `${lines.slice(0, TOOLTIP_LINES).join('\n')}\n… ${lines.length - TOOLTIP_LINES} more lines on the card`
 }
 
-export const ROW_SETTLE_MS = 500
-
 export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pendingApproval'>>): string {
   return Object.values(sessions)
     .map((s) => `${s.id}:${s.pendingApproval?.requestId ?? ''}`)
@@ -271,7 +270,7 @@ export function useRowsSettled(extra = ''): boolean {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
   const [settledFor, setSettledFor] = useState<string | null>(null)
   useEffect(() => {
-    const t = setTimeout(() => setSettledFor(key), ROW_SETTLE_MS)
+    const t = setTimeout(() => setSettledFor(key), SETTLE_MS)
     return () => clearTimeout(t)
   }, [key])
   return settledFor === key

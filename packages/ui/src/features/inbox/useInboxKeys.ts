@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { MailItem } from '@cc/protocol/client'
-import { isTextEntry, pressesItself } from '../../app/keys.js'
+import { isTyping, pressesItself } from '../../app/keys.js'
 import { useStore } from '../../store/store.js'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
 import { doneByKey, type InboxRow, type PaneShows } from './inboxList.js'
@@ -12,6 +12,7 @@ type InboxKeys = {
   list: readonly InboxRow[]
   cursor: number
   covered: boolean
+  waits: () => boolean
   wide: boolean
   right: PaneShows | null
   keyMail: MailItem | null
@@ -23,12 +24,12 @@ type InboxKeys = {
 }
 
 export function useInboxKeys(k: InboxKeys): void {
-  const { open, panelRef, list, cursor, covered, wide, right, keyMail, moveTo, back, show, openSession, openListed } = k
+  const { open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed } = k
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       const action = inboxKeyAction(e, {
-        typing: isTextEntry(e.target),
+        typing: isTyping(e),
         covered: inboxCovered(useStore.getState()),
         onButton: pressesItself(e.target),
       })
@@ -43,6 +44,7 @@ export function useInboxKeys(k: InboxKeys): void {
         back()
         return e.preventDefault()
       }
+      if (waits() && ['choose', 'allow', 'deny', 'done', 'open'].includes(action)) return e.preventDefault()
       const row = list[cursor]
       const about = row?.about
       if (action === 'down') moveTo(Math.min(cursor + 1, list.length - 1))
@@ -66,5 +68,5 @@ export function useInboxKeys(k: InboxKeys): void {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, panelRef, list, cursor, covered, wide, right, keyMail, moveTo, back, show, openSession, openListed])
+  }, [open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed])
 }

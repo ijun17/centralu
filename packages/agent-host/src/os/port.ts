@@ -223,7 +223,7 @@ export type RunResult = OsExit & {
   ended?: 'timeout' | 'overflow' | 'aborted' | 'stopped'
 }
 
-export type RunSyncOptions = Omit<RunOptions, 'signal' | 'stdoutFile'> & {
+export type RunSyncOptions = Omit<RunOptions, 'cwd' | 'signal' | 'stdoutFile'> & {
   encoding?: 'utf8' | 'buffer'
 }
 

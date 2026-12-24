@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { constants } from 'node:os'
+import { startFolder } from '../os.js'
 import { KILL_GRACE_MS, collectOrphansWindows, hasProcessGroups, stopGroup, type EndedRoot, type KillablePty, type LeftoverOs } from '../os/kill-tree.js'
 
 export type GroupedChild = {
@@ -18,7 +19,7 @@ export function tracked(child: ChildProcess, spawnedAt: number): GroupedChild {
 
 export function spawnGrouped(command: string, args: readonly string[], opts: SpawnOptions, platform?: NodeJS.Platform): GroupedChild {
   const spawnedAt = Date.now()
-  const child = spawn(command, [...args], { ...opts, detached: hasProcessGroups(platform), windowsHide: true })
+  const child = spawn(command, [...args], { ...opts, cwd: startFolder(opts.cwd, platform), detached: hasProcessGroups(platform), windowsHide: true })
   return tracked(child, spawnedAt)
 }
 

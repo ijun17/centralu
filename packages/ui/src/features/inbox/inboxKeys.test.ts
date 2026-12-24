@@ -37,10 +37,11 @@ describe('inboxKeyAction (#683 review: the list hears the window, so it keeps th
     expect(inboxKeyAction(key('Enter', { isComposing: true }), FREE)).toBeNull()
   })
 
-  it('y and n take no modifier and no held key', () => {
+  it('y, n and d take no modifier and no held key', () => {
     for (const m of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }]) {
       expect(inboxKeyAction(key('y', m), FREE), JSON.stringify(m)).toBeNull()
       expect(inboxKeyAction(key('n', m), FREE), JSON.stringify(m)).toBeNull()
+      expect(inboxKeyAction(key('d', m), FREE), JSON.stringify(m)).toBeNull()
     }
   })
 })

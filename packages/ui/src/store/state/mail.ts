@@ -1,4 +1,5 @@
 import type { MailItem, MailOpened, MailSecret } from '@cc/protocol/client'
+import type { SettledHere } from '../settledHere.js'
 import { EMPTY_DRAFT, type Draft } from './conversation.js'
 
 export type SecretEntry = { name: string; value: string }
@@ -11,6 +12,7 @@ export type MailPeek = { state: 'reading' } | { state: 'read'; mail: MailItem } 
 export type MailSlice = {
   mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
   mailOpen: MailOpened | null
+  settledHere: SettledHere | null
   replyDrafts: Record<string, ReplyDraft>
   setReplyDraft: (mailId: string, draft: ReplyDraft) => void
   replyingTo: Record<string, MailItem>
