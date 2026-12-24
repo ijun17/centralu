@@ -1290,12 +1290,11 @@ push run of CI is fully green, the full tier included (or `commit`).
   declares it in a form neither reading understands, is passed over (named, it is refused). The release
   workflow's guard imports the same function and reads the same `release.source`, so the two never disagree
   about a commit. `commit` names another commit of that history. Everything the release reads is read at that
-  commit: CI, the rehearsals (those on it, and those on its rehearsal branch, `branchPrefix` + the version, at
-  a commit with its tree). What lands after it does not matter, and a rehearsal of main's head does not count.
+  commit: CI and the rehearsals. What lands after it does not matter, and a rehearsal of main's head does not count.
   The notes run from the last tag to the release commit; what came after is listed as "Not in this release".
   `tag` and `rehearse` need a clean checkout, not one on main or at main (the tag is pushed by id). Off
-  main's head `rehearse` pushes the commit to `branchPrefix` + the version (never moved: a branch there with
-  another tree is refused) and dispatches the workflow on it; `tag` deletes that branch after the push when it
+  main's head `rehearse` pushes the commit to `branchPrefix` + the version (never moved: a branch there at
+  another commit is refused) and dispatches the workflow on it; `tag` deletes that branch after the push when it
   is still at the release commit.
 - **`release`** (`step`, `confirm?`, `path?`): each step checks everything first and refuses with every
   reason at once; without `confirm: true` it says what it would do and does nothing.
@@ -1304,10 +1303,9 @@ push run of CI is fully green, the full tier included (or `commit`).
     with `rehearsalInputs` (`dry_run=true`: builds and packs, publishes nothing, asks no approval) plus
     `version`, on main or, when main has moved past the release commit, on a branch at it. A rehearsal
     already running or passed for that version on that commit is not started again.
-  - `tag` (`version?`, `commit?`, `skipRehearsal?`): a clean checkout, the release commit as above, the
+  - `tag` (`version?`, `commit?`): a clean checkout, the release commit as above, the
     version after every tag and untagged (a release tag is never moved), and a successful rehearsal on that
-    commit (or its rehearsal branch, same tree) whose run name is `rehearse <version>` (release.yml's
-    `run-name`), unless `skipRehearsal: true`. The newest of those counts. Pushes an **annotated** tag whose
+    commit whose run name is `rehearse <version>` (release.yml's `run-name`). The newest of those counts. Pushes an **annotated** tag whose
     message is the notes (their only record; `git mktag` in the object store, no local ref), by id, and
     answers the release run.
   - `approve` (`version?`, `comment?`): only the tag's release run (event push, head the tag, on the
@@ -1327,7 +1325,8 @@ push run of CI is fully green, the full tier included (or `commit`).
     if any changes; no job listed as waiting is "not yet"; an aborted call never approves.
   - With duplicate tag runs, status chooses one waiting on the configured environment (otherwise the
     newest active run), names the duplicates, and offers `cancel_duplicate` only before publishing.
-- The release workflow's guard (`scripts/release-guard.mjs`) holds a tag pushed by hand to the same rules.
+- The release workflow's guard (`scripts/release-guard.mjs`) holds a tag pushed by hand to the same rules, except that any
+  successful rehearsal of the version on the commit is enough there, also when a newer one failed.
 - **Never run a `release` step against the real repository in a test**: the tests use a fake `gh`
   and push to a bare repository through `pushurl`.
 - Tests: `tooling/project-board-release.test.ts`. Its fixture repositories are of the tag scheme, made

@@ -15,7 +15,7 @@ on:
         type: boolean
         default: true
       version:
-        description: 'The version to rehearse (empty: the next prerelease after the newest tag).'
+        description: 'The version to rehearse, without a v. Empty tries the workflow out with the next prerelease; no tag can follow that run.'
         type: string
         required: false
         default: ''
@@ -39,7 +39,6 @@ jobs:
       dry_run: ${{ steps.plan.outputs.dry_run }}
       also_latest: ${{ steps.plan.outputs.also_latest }}
       scheme: ${{ steps.plan.outputs.scheme }}
-      skip_verify: ${{ steps.rehearsal.outputs.skip_verify }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -55,21 +54,16 @@ jobs:
           INPUT_ALSO_LATEST: ${{ inputs.also_latest }}
           INPUT_VERSION: ${{ inputs.version }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/release-guard.mjs
 
       - name: Check the pinned Node against its signed SHASUMS256.txt
         run: node scripts/node-pin.mjs
 
-      - name: Find a successful rehearsal on this tree
-        id: rehearsal
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/release-rehearsal.mjs
-
   verify:
     name: verify ${{ matrix.target }} (${{ matrix.part }})
     needs: guard
-    if: needs.guard.outputs.skip_verify != 'true'
+    if: needs.guard.outputs.dry_run != 'false'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -136,8 +130,7 @@ jobs:
 
   platform:
     name: ${{ matrix.target }}
-    needs: [guard, verify]
-    if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
+    needs: guard
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -232,7 +225,7 @@ jobs:
   shim:
     name: centralu (shim)
     needs: [guard, verify, platform]
-    if: ${{ !cancelled() && needs.guard.result == 'success' && needs.platform.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
+    if: ${{ !cancelled() && needs.guard.result == 'success' && needs.platform.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.dry_run == 'false')) }}
     runs-on: ubuntu-22.04
     environment: ${{ needs.guard.outputs.dry_run == 'false' && 'npm-publish' || '' }}
     env:

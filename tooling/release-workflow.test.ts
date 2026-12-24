@@ -140,54 +140,26 @@ describe('the content signing key stays behind the gate', () => {
   })
 })
 
-describe('a tagged run skips verify only after a rehearsal on the same tree', () => {
-  const TREE = 't'.repeat(40)
-  const runOf = (extra: Record<string, unknown>) => ({ id: 70, event: 'workflow_dispatch', status: 'completed', conclusion: 'success', head_sha: 'a'.repeat(40), html_url: 'https://github.com/ijun17/centralu/actions/runs/70', ...extra })
-  const github = (runs: Record<string, unknown>[], trees: Record<string, string> = {}) => {
-    const asked: string[] = []
-    const api = async (path: string) => {
-      asked.push(path)
-      if (path.includes('/actions/workflows/release.yml/runs?')) return { workflow_runs: runs }
-      const sha = /\/git\/commits\/([0-9a-f]+)$/.exec(path)?.[1]
-      if (sha) return { tree: { sha: trees[sha] ?? TREE } }
-      throw new Error(`unexpected ${path}`)
-    }
-    return { api, asked }
-  }
-  const decide = async (event: string, gh: { api: (p: string) => Promise<unknown> }) =>
-    (await import('../scripts/release-rehearsal.mjs')).decide({ event, repo: 'ijun17/centralu', tree: TREE, api: gh.api })
-
-  it('skips it on a tag push after a successful rehearsal on the same tree, and says which', async () => {
-    const gh = github([runOf({ id: 71, head_sha: 'b'.repeat(40) }), runOf({})], { ['b'.repeat(40)]: 'x'.repeat(40) })
-    const d = await decide('push', gh)
-    expect(d.skip).toBe(true)
-    expect(d.why).toContain('Rehearsal run 70')
-    expect(gh.asked[0]).toBe('repos/ijun17/centralu/actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&per_page=100')
-  })
-
-  it('runs it for a rehearsal, another tree, a run that did not succeed, a tag run, or when GitHub does not answer', async () => {
-    const dispatch = github([runOf({})])
-    expect((await decide('workflow_dispatch', dispatch)).skip).toBe(false)
-    expect(dispatch.asked).toEqual([])
-    expect((await decide('push', github([runOf({})], { ['a'.repeat(40)]: 'x'.repeat(40) }))).skip).toBe(false)
-    expect((await decide('push', github([runOf({ conclusion: 'failure' }), runOf({ status: 'in_progress', conclusion: null })]))).skip).toBe(false)
-    expect((await decide('push', github([runOf({ event: 'push' })]))).skip).toBe(false)
-    const down = await decide('push', { api: async () => Promise.reject(new Error('HTTP 502')) })
-    expect(down).toMatchObject({ skip: false, why: expect.stringContaining('HTTP 502') })
-  })
-
-  it('asks in guard, with read access to the runs, and skips the verify jobs only on "true"', () => {
+describe('verify runs in the rehearsal, and a tag publishes only what one passed', () => {
+  it('gives guard read access to the runs, and leaves verify out of a tag run alone', () => {
     const guard = job('guard').join('\n')
     expect(guard).toMatch(/permissions:\n {6}contents: read\n {6}actions: read/)
-    expect(guard).toContain('skip_verify: ${{ steps.rehearsal.outputs.skip_verify }}')
-    expect(guard).toMatch(/id: rehearsal\n {8}env:\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/release-rehearsal\.mjs/)
-    expect(job('verify').join('\n')).toContain("if: needs.guard.outputs.skip_verify != 'true'")
+    expect(guard).toMatch(/GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/release-guard\.mjs/)
+    expect(job('verify').join('\n')).toContain("if: needs.guard.outputs.dry_run != 'false'")
     const script = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
     expect(script).toContain("const skipVerify = process.argv.includes('--skip-verify')")
     expect(script).toMatch(/verifyThenStamp\(\{\n {2}scripts: target\?\.verify \?\? \['verify'\],\n {2}skipVerify,\n/)
   })
 
-  it('verifies on each runner a package is built on, and the shim\'s, before anything is published', () => {
+  it('builds the packages beside verify, and lets no failed part pass for a success, since the guard trusts how the whole rehearsal ended', () => {
+    const platform = parsed.jobs.platform as Job & { needs: unknown; if?: string }
+    expect(platform.needs).toBe('guard')
+    expect(platform.if).toBeUndefined()
+    const optional = Object.entries(parsed.jobs).flatMap(([name, job]) => [job, ...job.steps].filter((x) => (x as Record<string, unknown>)['continue-on-error'] !== undefined).map((x) => `${name}: ${(x as Step).name}`))
+    expect(optional).toEqual(['platform: Keep the content manifest'])
+  })
+
+  it('verifies on each runner a package is built on, and the shim\'s, before a rehearsal succeeds', () => {
     const rows = (name: string) => {
       const pairs: [string, string][] = []
       const body = job(name)
@@ -215,13 +187,9 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts.verify).toBe('pnpm lint && pnpm depcruise && pnpm typecheck && pnpm test')
     expect(verify).toContain('run: pnpm exec vitest run tooling/styles.test.ts')
-    const passed = "(needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true'))"
-    for (const name of ['platform', 'shim']) {
-      const body = job(name).join('\n')
-      expect(body, name).toMatch(/needs: \[guard, (verify, platform|verify)\]/)
-      expect(body, name).toContain(passed)
-      expect(body, name).toContain('args="$args --skip-verify"')
-    }
+    for (const name of ['platform', 'shim']) expect(job(name).join('\n'), name).toContain('args="$args --skip-verify"')
+    expect(job('shim').join('\n')).toContain('needs: [guard, verify, platform]')
+    expect(job('shim').join('\n')).toContain("(needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.dry_run == 'false'))")
     expect(job('shim').join('\n')).toContain("needs.platform.result == 'success'")
   })
 })

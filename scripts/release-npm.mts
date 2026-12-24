@@ -291,7 +291,7 @@ if (publish) {
   }
 }
 
-if (skipVerify) console.log('\n  --skip-verify: verified before this (release.yml: its verify jobs, or a rehearsal on this tree)')
+if (skipVerify) console.log('\n  --skip-verify: verified before this (release.yml: its verify jobs, or the rehearsal of this version on this commit)')
 verifyThenStamp({
   scripts: target?.verify ?? ['verify'],
   skipVerify,
