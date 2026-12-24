@@ -6,9 +6,10 @@ import { todoWritePlan } from '../plan.js'
 import { tokenCount } from '../token-usage.js'
 import { toolResultEvent } from '../tool-result.js'
 import { messageBlocks, str, type AssistantBody, type UsageRead, type UserRead } from './json.js'
+import type { ProgressNotes } from './progress-notes.js'
 import { agentReport, agentStats, resultOutput, toolSummary } from './tool-summary.js'
 
-export type AssistantStreamed = { textStreamed?: boolean; reasoningStreamed?: boolean }
+export type AssistantStreamed = { textStreamed?: boolean; reasoningStreamed?: boolean; notes?: ProgressNotes }
 
 export function backgroundLaunch(m: UserRead): string | null {
   const r = asObj(m.tool_use_result)
@@ -17,7 +18,7 @@ export function backgroundLaunch(m: UserRead): string | null {
   return blocks.length === 1 ? str(blocks[0]?.tool_use_id) || null : null
 }
 
-export function streamEventEvents(m: Pick<SDKPartialAssistantMessage, 'event'>, sessionId: string): NormalizedEvent[] {
+export function streamEventEvents(m: Pick<SDKPartialAssistantMessage, 'event'>, sessionId: string, opts?: { thoughtIsNote?: boolean }): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const e = m.event
   if (e?.type === 'content_block_delta') {
@@ -28,7 +29,8 @@ export function streamEventEvents(m: Pick<SDKPartialAssistantMessage, 'event'>, 
     if (d?.type === 'thinking_delta') {
       const text = str(d.thinking)
       const estTokens = 'estimated_tokens' in d && typeof d.estimated_tokens === 'number' ? d.estimated_tokens : undefined
-      if (text || estTokens) {
+      if (text && opts?.thoughtIsNote) out.push({ type: 'message_delta', sessionId, role: 'assistant', text })
+      else if (text || estTokens) {
         out.push({ type: 'reasoning_delta', sessionId, ...(text ? { text } : {}), ...(estTokens ? { estTokens } : {}) })
       }
     }
@@ -38,7 +40,7 @@ export function streamEventEvents(m: Pick<SDKPartialAssistantMessage, 'event'>, 
 
 export function assistantEvents(m: { readonly message?: AssistantBody }, sessionId: string, opts?: AssistantStreamed): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
-  const content = messageBlocks(m.message)
+  const content = opts?.notes?.read(m.message) ?? messageBlocks(m.message)
   if (!opts?.reasoningStreamed) {
     const thinking = content
       .filter((b) => b.type === 'thinking')

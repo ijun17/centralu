@@ -33,8 +33,9 @@ A text button: `Button`: one brightness for every frame, `ghost` for one with no
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `variant` | primary, secondary, danger, ghost, choice | secondary |  |
+| `variant` | primary, secondary, danger, danger-quiet, ghost, choice | secondary |  |
 | `size` | xs, sm, md, lg | md |  |
+| `variant` |  |  | `danger` is the last press of a confirmation. `danger-quiet` is a delete or revoke in a row of a list that does not ask first: gray like the buttons beside it, red under the pointer and on keyboard focus |
 | `shape` | frame, pill, answer |  | `pill` is the capsule action of a waiting row or a question: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size |
 | `keyHint` |  |  | The key that presses it, drawn before the label and kept while busy |
 | `onRaised` |  |  | On a raised card: `primary` fills with the floor so it still reads as a button |
@@ -51,6 +52,7 @@ Do:
 - On a card that asks for permission the answer has no frame: the card’s own edge says it waits (design-system.md §11)
 
 Don’t:
+- Solid red in a row of a list: the column of red is the loudest thing on the page; the row takes `danger-quiet` (design-system.md §10)
 - A white frame: white is only for what waits on the person, and `className` is placement only (design-system.md §1)
 - Cancel on a button that halts work in progress (an install, a sign-in): it reads Stop; Cancel belongs to the dialog (design-system.md §11)
 

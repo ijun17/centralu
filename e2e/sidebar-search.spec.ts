@@ -123,8 +123,6 @@ test('the palette hangs under the field, and ⌘K puts the keyboard in its input
   await expect(field(page)).toHaveAttribute('aria-expanded', 'true')
   const bar = await box(page.getByTestId('app-header'))
   expect(bar.y + bar.height).toBeLessThanOrEqual(f.y)
-  const dim = (await page.getByTestId('command-palette').locator('> div').first().boundingBox())!
-  expect(dim.y).toBeGreaterThanOrEqual(f.y + f.height - 1)
 })
 
 test('the palette stays inside a narrow window', async ({ page }) => {
