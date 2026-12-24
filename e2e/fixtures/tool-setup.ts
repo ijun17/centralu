@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
 import { openSessionDialog, startSession } from './new-session.js'
 import { openMock } from './mock-page.js'
+import { screenshots } from './screenshots.js'
 
 type MockWindow = { __mock: any; __store: any }
 
@@ -91,6 +92,56 @@ async function codex(page: Page, setup: Setup, machine?: string): Promise<void> 
 async function pickCodex(page: Page): Promise<void> {
   await openSessionDialog(page, 'alpha')
   await page.getByTestId('tool-option-codex').click()
+}
+
+async function showsWhole(page: Page, line: string): Promise<void> {
+  const cut = await page.getByTestId(line).evaluate((el) => {
+    const shown = [...el.querySelectorAll('button, input, [data-testid$="-code"]')].filter((n) => {
+      const r = n.getBoundingClientRect()
+      return r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1
+    })
+    return el.scrollWidth > el.clientWidth + 1 ? ['the line'] : shown.map((n) => n.textContent || n.tagName)
+  })
+  expect(cut).toEqual([])
+}
+
+async function everySignInState(page: Page, line: string, name: string): Promise<void> {
+  const shot = async (state: string) => {
+    await showsWhole(page, line)
+    await screenshots(page, `${name}-${state}`)
+  }
+  const at = (s: string) => page.getByTestId(`${line}-${s}`)
+  await expect(at('sign-in')).toBeVisible()
+  await shot('1-signed-out')
+  await at('sign-in').click()
+  await expect(at('ways').getByRole('menuitem')).toHaveCount(3)
+  await shot('2-ways')
+  await at('way-chatgpt').click()
+  await expect(page.getByTestId(line)).toContainText('Waiting for the browser…')
+  await shot('3-browser')
+  await at('stop-sign-in').click()
+  await at('sign-in').click()
+  await at('way-chatgpt-code').click()
+  await expect(at('code')).toHaveText('ABCD-EFGHI')
+  await shot('4-code')
+  await at('stop-sign-in').click()
+  await at('sign-in').click()
+  await at('way-api-key').click()
+  await expect(at('key')).toBeFocused()
+  await shot('5-key')
+  await at('drop-key').click()
+  await told(page, ownSignIn('signed_out', { failure: { reason: 'failed', message: 'The code expired' } }), 'codex')
+  await expect(at('retry-sign-in')).toBeVisible()
+  await shot('6-failed')
+}
+
+async function openCodexUsage(page: Page): Promise<void> {
+  await declareTools(page)
+  await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
+  await expect(page.getByTestId('connection')).toBeVisible()
+  await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
+  await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('data-signed-out', 'true')
+  await page.getByTestId('usage-donut-codex').click()
 }
 
 export function signInWaysTests(): void {
@@ -207,12 +258,7 @@ export function signInWaysTests(): void {
 
     test('in the usage panel, a click on a way starts it and the panel stays open; Escape closes one layer at a time', async ({ page }) => {
       await codex(page, ownSignIn('signed_out'))
-      await declareTools(page)
-      await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
-      await expect(page.getByTestId('connection')).toBeVisible()
-      await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
-      await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('data-signed-out', 'true')
-      await page.getByTestId('usage-donut-codex').click()
+      await openCodexUsage(page)
       const line = page.getByTestId('usage-signed-out-line')
       await page.getByTestId('usage-signed-out-line-sign-in').click()
       await expect(page.getByTestId('usage-signed-out-line-ways')).toBeVisible()
@@ -224,6 +270,17 @@ export function signInWaysTests(): void {
       await expect(line).toContainText('Waiting for the browser…')
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
+    })
+
+    test('no state of the line is cut off: in the usage panel, and in the dialog of a narrow window', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await openCodexUsage(page)
+      await everySignInState(page, 'usage-signed-out-line', 'panel')
+      await page.keyboard.press('Escape')
+      await told(page, ownSignIn('signed_out'), 'codex')
+      await pickCodex(page)
+      await page.setViewportSize({ width: 360, height: 720 })
+      await everySignInState(page, 'tool-blocked', 'narrow')
     })
 
     test('the empty session offers the same ways', async ({ page }) => {

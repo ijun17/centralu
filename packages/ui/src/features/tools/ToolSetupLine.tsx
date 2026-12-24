@@ -59,7 +59,7 @@ export function ToolSetupLine({
   const row = (text: ReactNode, buttons?: ReactNode) => (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="min-w-0">{text}</span>
-      {buttons}
+      {buttons && <span className="ml-auto flex shrink-0 items-center gap-2">{buttons}</span>}
     </span>
   )
   const failure = actions.error ? (
@@ -180,7 +180,7 @@ export function ToolSetupLine({
           <>
             {row(
               uri ? 'Google needs to verify this account.' : `Google did not set up ${said.label} for this account.`,
-              <span className="flex shrink-0 items-center gap-2">
+              <>
                 {uri && (
                   <Button size="sm" onClick={() => actions.openPage(uri)} data-testid={id('verify')}>
                     Verify account
@@ -189,7 +189,7 @@ export function ToolSetupLine({
                 <Button size="sm" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('sign-in')}>
                   Sign in again
                 </Button>
-              </span>,
+              </>,
             )}
             {failure}
           </>

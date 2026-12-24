@@ -113,7 +113,7 @@ export function EnterCode({ url, code, actions, row, id, stop }: { url: string |
     <>
       Enter this code in the browser: <span className="readout select-all whitespace-nowrap text-ink" data-testid={id('code')}>{code}</span>
     </>,
-    <span className="flex shrink-0 items-center gap-2">
+    <>
       {url && (
         <Button size="sm" onClick={() => actions.openPage(url)} data-testid={id('open-page')}>
           Open page
@@ -123,6 +123,6 @@ export function EnterCode({ url, code, actions, row, id, stop }: { url: string |
         {copied ? 'Copied' : 'Copy code'}
       </Button>
       {stop}
-    </span>,
+    </>,
   )
 }
