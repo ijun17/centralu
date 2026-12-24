@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
 import { useStore, type ChatItem, type DraftSecret } from './store.js'
+import { foldFacts } from './mailPeeks.js'
 import { withUnsentReply } from './patch.js'
 import { inboxCounts } from './inbox.js'
 import { resetStore } from './store.test-helpers.js'
@@ -130,6 +131,19 @@ describe('a mail in the Inbox', () => {
     const spy = vi.spyOn(platform.mail, 'answer')
     expect(await useStore.getState().answerMail(asked, 'dev', 2)).toBe(true)
     expect(spy).toHaveBeenCalledWith({ id: asked, text: 'dev', choice: 2 })
+  })
+
+  it('a mail is settled here by this window’s Done or pick, not by words and not by one that failed (#3094)', async () => {
+    const platform = attached()
+    const seen = () => useStore.getState().settledHere?.id ?? null
+    const [worded, picked, done] = ['a', 'b', 'c'].map((body) => platform.seedMail({ from: worker, body, choices: ['main', 'dev'] }))
+    await useStore.getState().answerMail(worded!, 'neither', 0)
+    await useStore.getState().doneMail('mock.m_gone')
+    expect(seen()).toBeNull()
+    await useStore.getState().answerMail(picked!, 'dev', 2)
+    expect(seen()).toBe(picked)
+    await useStore.getState().doneMail(done!)
+    expect(seen()).toBe(done)
   })
 
   it('Done takes it off the list without a reply, and the host’s refusal is toasted in its own words', async () => {
@@ -265,6 +279,38 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     await vi.waitFor(() => expect(peeks()[id]).toMatchObject({ state: 'read', mail: { body: 'Which branch?' } }))
     useStore.getState().dispatchEvent(machine('connected'))
     expect(asked).toEqual([id, id])
+  })
+
+  it('keeps the reason of a mail that could not be read while it is read again, so its row stays where it stands (#3099)', async () => {
+    const platform = attached()
+    const id = platform.seedMail({ from: worker, body: 'Which branch?' })
+    let down = true
+    peekWith(platform, () => (down ? new Error('link down') : null))
+    await useStore.getState().peekMail([id])
+    down = false
+    const again = useStore.getState().peekMail([id], true)
+    expect(peeks()[id]).toEqual({ state: 'failed', reason: 'link down' })
+    await again
+    expect(peeks()[id]).toMatchObject({ state: 'read' })
+  })
+
+  it("a mail the Inbox holds is the person's also while it cannot be read, and one read stays so when the host lets it go (#3099)", async () => {
+    const platform = attached()
+    const [id, other] = ['Which branch?', 'Which day?'].map((body) => platform.seedMail({ from: worker, body })) as [string, string]
+    let error: Error | null = new Error('link down')
+    useStore.setState({ chat: { s1: [{ kind: 'mark', seq: 1, text: '', notice: { delivered: [{ messageId: id }, { messageId: other }] } } as unknown as ChatItem] } })
+    peekWith(platform, (asked) => (asked === other ? null : error))
+    const withPerson = (mail: string) => foldFacts(undefined, peeks(), useStore.getState().mail).withPerson(mail)
+    await useStore.getState().peekMail([id, other, 'mock.m_other'])
+    await useStore.getState().loadMail()
+    expect([withPerson(id), withPerson('mock.m_other')]).toEqual([true, false])
+    error = null
+    await useStore.getState().peekMail([id], true)
+    error = Object.assign(new Error('no longer kept'), { code: 'refused' })
+    platform.mail.inbox = async () => ({ waiting: [], feed: [], older: false })
+    await platform.mail.answer({ id: other, text: 'Monday' })
+    await vi.waitFor(() => expect(peeks()[other]).toMatchObject({ state: 'read', mail: { needsReply: false } }))
+    expect(withPerson(id)).toBe(true)
   })
 
   it('reads a question to the person again once it no longer waits, and not while it does', async () => {

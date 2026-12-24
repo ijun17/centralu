@@ -997,6 +997,20 @@ describe('Done on an error that nothing cleared says so (#1549)', () => {
     await useStore.getState().markDone('e')
     expect(useStore.getState().sessions.e!.state).toBe('error')
     expect(useStore.getState().toast).toBe('A newer error arrived. It stays marked')
+    expect(useStore.getState().settledHere).toBeNull()
+  })
+
+  it('a Done that could not be sent does not count as one from here (#3094)', async () => {
+    const platform = new MockPlatform()
+    let fail = (_: Error) => {}
+    vi.spyOn(platform.sessions, 'markRead').mockReturnValue(new Promise((_, reject) => void (fail = reject)))
+    useStore.setState({ platform, sessions: { e: sessionInfo('e', { state: 'idle', lastSeq: 4, lastReadSeq: 1 }) as never } })
+    const done = useStore.getState().markDone('e')
+    expect(useStore.getState().settledHere).toEqual({ id: 'e' })
+    fail(new Error('Connection lost'))
+    await done
+    expect(useStore.getState().toast).toBe('Could not mark as read: Connection lost')
+    expect(useStore.getState().settledHere).toBeNull()
   })
 
   it('a cleared error says nothing', async () => {

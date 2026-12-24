@@ -66,6 +66,7 @@ export function assemble(deps: AssembleDeps) {
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => deps.listening() ?? null, call: (method, params) => door.get().router.handle(method, params) },
   })
   const hooks = wireMiniapps(mgr, apps, late)
+  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
   const reports = wireReports({
     page: mgr.appsModule.opaquePage,
     dataRoot: deps.dataRoot,
@@ -73,6 +74,7 @@ export function assemble(deps: AssembleDeps) {
     liveSession: (id) => mgr.record.projectOf(id) !== null,
     sessionProject: (id) => mgr.record.projectOf(id),
     repliesName: (id, written) => mgr.record.repliesName(id, written),
+    mailsLink: hostMailbox.sent.linksReport,
     writtenPath: (id, written) => mgr.record.writtenPath(id, written),
     allowedOrigins,
     hostPort: () => deps.listening() ?? null,
@@ -80,8 +82,9 @@ export function assemble(deps: AssembleDeps) {
     changed: () => deps.events({ type: 'reports_changed' }),
     call: (method, params) => door.get().router.handle(method, params),
   })
-  mgr.record.replies.set((sessionId, text) => reports.noteReply(sessionId, text))
-  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
+  const noteLinks = (sessionId: string, text: string) => reports.noteLinks(sessionId, text)
+  mgr.record.replies.set(noteLinks)
+  hostMailbox.sent.hear(noteLinks)
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns, signIns: { liveCount: () => signInsRunning(adapters) } })
   const hostUpdates = mgr.updates.host({

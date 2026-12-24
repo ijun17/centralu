@@ -15,7 +15,7 @@ import { defaultLayout } from './panelLayout.js'
 import { preferenceActions, preferenceState } from './preferences.js'
 import { closeLayer, EMPTY_NAV, sameScreen, visit } from './navHistory.js'
 export { canStep } from './navHistory.js'
-export { audienceShown, audienceText, foldable, lastTurnRefusedModel, mailIdsIn, messagesToChat } from './transcript.js'
+export { audienceShown, audienceText, foldable, lastTurnRefusedModel, mailIdsIn, messagesToChat, type FoldFacts } from './transcript.js'
 export type { ChatAttachment, ChatItem, NoticeLine } from './transcript.js'
 import { type AppState, type InlineView, type PinnedView, type RaisedRow, type StoreSet } from './state.js'
 export { EMPTY_DRAFT, EMPTY_REPLY } from './state.js'
@@ -213,6 +213,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     toolSetups: {},
     mail: null,
     mailOpen: null,
+    settledHere: null,
     mailPeeks: {},
     replyDrafts: {},
     replyingTo: {},

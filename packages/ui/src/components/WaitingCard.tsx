@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { bubbleLook } from './bubble.js'
 import { Pill } from './Pill.jsx'
 
 export function WaitingCard({
@@ -20,7 +21,7 @@ export function WaitingCard({
 }) {
   return (
     <div
-      className="overflow-hidden rounded-bubble border border-ink-signal bg-surface-raised"
+      className={`overflow-hidden rounded-bubble border ${bubbleLook('theirs', true)}`}
       data-testid={testId}
       data-kind={kind}
       data-keys={keys}

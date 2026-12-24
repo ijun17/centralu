@@ -30,6 +30,25 @@ export function isTextEntry(target: EventTarget | null): boolean {
   return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(type)
 }
 
+let box: Node | null = null
+if (typeof window !== 'undefined') {
+  const hold = (e: Event) => void (box = isTextEntry(e.target) && e.target instanceof Node ? e.target : null)
+  for (const kind of ['focusin', 'pointerdown', 'submit']) window.addEventListener(kind, hold, true)
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const inBox = isTextEntry(e.target)
+      if (inBox) hold(e)
+      if (isPlainEscape(e) || (inBox ? isPlainEnter(e) && e.target instanceof HTMLInputElement : ['Tab', 'ArrowUp', 'ArrowDown'].includes(e.key))) box = null
+    },
+    true,
+  )
+}
+
+export function isTyping(e: Pick<KeyboardEvent, 'target'>): boolean {
+  return isTextEntry(e.target) || (box !== null && !box.isConnected)
+}
+
 export function pressesItself(target: EventTarget | null): boolean {
   return isRecord(target) && typeof target.closest === 'function' && target.closest.call(target, 'button, a[href], [role="button"]') !== null
 }

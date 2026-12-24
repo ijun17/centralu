@@ -207,10 +207,11 @@ describe('trimWindow: a conversation nobody looks at, cut back to its window', (
   it('counts a run that folds into one line as one row of a conversation on screen, and a call with a view of its own as another', () => {
     const calls = Array.from({ length: 200 }, (_, i) => live({ kind: 'tool', storedSeq: i + 1, callId: `c${i + 1}`, tool: 'Read', title: `L${i + 1}` }))
     const said = (n: number) => Array.from({ length: n }, (_, i) => live({ kind: 'assistant', storedSeq: 201 + i, text: `L${201 + i}` }))
-    const shown = shownRows((id) => id === 'c100')
+    const none = { hasView: () => false, withPerson: () => false }
+    const shown = shownRows({ ...none, hasView: (id) => id === 'c100' })
     expect(trimWindow([...calls, ...said(147)], shown)).toBeNull()
     expect(trimWindow([...calls, ...said(148)], shown)).toMatchObject({ oldestSeq: 249 })
-    expect(trimWindow([...calls, ...said(149)], shownRows(() => false))).toBeNull()
-    expect(trimWindow([...said(151), ...calls], shownRows(() => false))!.items).toHaveLength(99 + 200)
+    expect(trimWindow([...calls, ...said(149)], shownRows(none))).toBeNull()
+    expect(trimWindow([...said(151), ...calls], shownRows(none))!.items).toHaveLength(99 + 200)
   })
 })

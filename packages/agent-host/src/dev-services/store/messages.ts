@@ -242,8 +242,8 @@ export type ReportLink = { sessionId: string | null; projectId: string | null }
 export class ReportLinkRecords {
   constructor(private readonly db: Database.Database) {}
 
-  link(name: string, sessionId: string, projectId: string | null, at: number): void {
-    this.db.prepare(`INSERT OR IGNORE INTO report_links (name, session_id, project_id, linked_at) VALUES (?, ?, ?, ?)`).run(name, sessionId, projectId, at)
+  link(name: string, sessionId: string, projectId: string | null, at: number): boolean {
+    return this.db.prepare(`INSERT OR IGNORE INTO report_links (name, session_id, project_id, linked_at) VALUES (?, ?, ?, ?)`).run(name, sessionId, projectId, at).changes > 0
   }
 
   all(): Map<string, ReportLink> {

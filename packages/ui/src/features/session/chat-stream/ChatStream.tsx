@@ -2,11 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
-import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
+import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
+import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
+import { useAnswerGuard } from '../../approval/answerGuard.js'
 import { ApprovalCard } from '../../approval/ApprovalCard.jsx'
 import { QuestionCard } from '../../approval/QuestionCard.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
@@ -46,14 +48,18 @@ export function ChatStream({
   yieldSpace?: boolean
   bottomPad?: number
 }) {
-  const chat = useMemo(() => withoutSentCalls(whole), [whole])
+  const peeks = useStore((s) => s.mailPeeks)
+  const unread = useMemo(() => new Set(whole.filter((item) => mailUnread(item, peeks))), [whole, peeks])
+  const wasUnread = useRef(unread)
+  useEffect(() => void (wasUnread.current = unread), [unread])
+  const chat = useMemo(() => withoutSentCalls(unread.size === 0 ? whole : whole.filter((item) => !unread.has(item))), [whole, unread])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? null)
   const reading = useStore(
     (s) => chat.length === 0 && !s.history[sessionId] && (s.sessions[sessionId]?.lastSeq ?? 0) > 0,
   )
   const gaveUp = useReadGiveUp(reading, sessionId)
   const peekMail = useStore((s) => s.peekMail)
-  useEffect(() => void peekMail(mailIdsIn(chat)), [chat, peekMail])
+  useEffect(() => void peekMail(mailIdsIn(whole)), [whole, peekMail])
   const stickToBottom = useRef(true)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
@@ -81,7 +87,9 @@ export function ChatStream({
   const views = useStore((s) => s.inlineViews[sessionId])
   const opened = useStore((s) => s.foldOpen[sessionId])
   const hit = useMemo(() => (searchTarget ? chat.findIndex((c) => c.storedSeq === searchTarget.seq) : -1), [chat, searchTarget])
-  const { runs, runOf } = useMemo(() => foldRuns(chat, (id) => !!views?.[id]), [chat, views])
+  const inbox = useStore((s) => s.mail)
+  const facts = useMemo(() => foldFacts(views, peeks, inbox), [views, peeks, inbox])
+  const { runs, runOf } = useMemo(() => foldRuns(chat, facts), [chat, facts])
   const [motion, setMotion] = useState<{ sessionId: string; first: number; kind: 'in' | 'out' } | null>(null)
   const motionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(motionTimer.current), [])
@@ -104,17 +112,18 @@ export function ChatStream({
   }, [hit, runOf, folds, opened, sessionId])
   const toggleFold = (fold: Fold, open: boolean) => {
     clearTimeout(motionTimer.current)
-    letGo()
     const fade = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const settle = () => {
       if (fade) motionTimer.current = setTimeout(() => setMotion(null), FOLD_FADE_MS + 50)
     }
     const closing = mine?.kind === 'out' && mine.first === fold.first
     if (!open || closing) {
+      letGo()
       useStore.getState().setFoldOpen(sessionId, fold.keys, true)
       setMotion(fade && !closing ? { sessionId, first: fold.first, kind: 'in' } : null)
       return settle()
     }
+    followOnceFolded()
     if (searchTarget && hit >= fold.first && hit <= fold.last) useStore.getState().clearSearchTarget(sessionId, searchTarget.at)
     useStore.getState().setFoldOpen(sessionId, fold.keys, false)
     setMotion(fade ? { sessionId, first: fold.first, kind: 'out' } : null)
@@ -151,6 +160,7 @@ export function ChatStream({
     bottomPad,
   })
 
+  const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
   const fadeIn = useCallback(() => {
     const el = scrollRef.current
@@ -174,7 +184,7 @@ export function ChatStream({
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
   const stated = live && !unconfirmed && !folds.heads.get(live.first)?.open ? live : null
-  const call = useStore((s) => (working ? runningCall(chat, s.externalApps, s.sessions[sessionId]?.backgroundTasks ?? [], s.workingSince[sessionId]) : null))
+  const call = useStore((s) => (working ? runningCall(chat, s.externalApps, s.sessions[sessionId]?.backgroundTasks ?? [], s.workingSince[sessionId], facts) : null))
   const turn: Turn = { sessionId, call }
   const dayBreaks = useMemo(
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
@@ -204,10 +214,6 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
-        onClick={(e) => {
-          const fold = mailFold(e.target)
-          if (fold) (fold.ariaExpanded === 'true' ? followOnceFolded : letGo)()
-        }}
         className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
@@ -225,17 +231,18 @@ export function ChatStream({
           data-sized-rows={virtualizer.itemSizeCache.size}
         >
           {virtualizer.getVirtualItems().map((v) => {
-            if (folds.hidden[v.index]) return null
+            const item = chat[v.index]
+            if (!item || folds.hidden[v.index]) return null
             const head = folds.heads.get(v.index)
             const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
-            const hit = searchTarget !== null && chat[v.index]?.storedSeq === searchTarget.seq
+            const hit = searchTarget !== null && item.storedSeq === searchTarget.seq
             return (
             <div
               key={v.key}
               ref={virtualizer.measureElement}
               data-index={v.index}
-              className={`absolute left-0 w-full min-w-0 has-[[data-mail-whole]]:pb-6 ${
-                chat[v.index]?.kind === 'user'
+              className={`absolute left-0 w-full min-w-0 has-[[data-mail]]:pb-6 ${
+                item.kind === 'user'
                   ? 'pb-6 pt-3'
                   : joinsNext(bubbleOf(chat, v.index))
                     ? ''
@@ -264,16 +271,17 @@ export function ChatStream({
               {(!head || head.open) && (
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
-                  at={answerEnds.has(v.index) ? chat[v.index]?.at : undefined}
+                  at={answerEnds.has(v.index) ? item.at : undefined}
                   after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
                 >
                   <ChatRow
-                    item={chat[v.index]!}
+                    item={item}
                     projectRoot={projectRoot}
                     projectId={projectId}
                     sessionId={sessionId}
                     leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
                     hit={hit}
+                    arriving={wasUnread.current.has(item)}
                   />
                 </AnswerBubble>
               )}
@@ -283,7 +291,7 @@ export function ChatStream({
         </div>
 
         {pending && (
-          <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} />
+          <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />
         )}
 
         {questions.map((q) => (
@@ -354,8 +362,6 @@ function DayDivider({ label }: { label: string }) {
     </div>
   )
 }
-
-const mailFold = (at: EventTarget): Element | null => (at instanceof Element ? at.closest('[data-mail] [aria-expanded]') : null)
 
 const FOLD_FADE_MS = 150
 

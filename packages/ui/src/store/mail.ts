@@ -3,35 +3,14 @@ import type { MailItem, MailSecret, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import type { MailPeek } from './state/mail.js'
 import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
 import { omitKey, withDraft } from './patch.js'
-import { mailIdsIn } from './transcript.js'
+import { heldPeeks, peekEach, READING, withAnswers, type Peeks } from './mailPeeks.js'
+import { unsettled } from './settledHere.js'
 import { shownFirst, type Field } from './shownFirst.js'
 
 const hostAnswered = (e: unknown): e is Error & { code: unknown } => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
-
-const READING: MailPeek = { state: 'reading' }
-
-async function peekEach(platform: Platform, ids: readonly string[]): Promise<Record<string, MailPeek>> {
-  const peeks = await Promise.all(
-    ids.map(async (id): Promise<[string, MailPeek]> => {
-      try {
-        return [id, { state: 'read', mail: (await platform.mail.peek({ id })).mail }]
-      } catch (e) {
-        const refused = e instanceof Error && 'code' in e && e.code === 'refused'
-        return [id, refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
-      }
-    }),
-  )
-  return Object.fromEntries(peeks)
-}
-
-function heldPeeks(s: AppState): Record<string, MailPeek> {
-  const held = new Set([...Object.values(s.chat).flatMap(mailIdsIn), ...Object.values(s.replyingTo).map((m) => m.id)])
-  return Object.fromEntries(Object.entries(s.mailPeeks).filter(([id]) => held.has(id)))
-}
 
 function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> {
   const mark = (m: MailItem) => (m.id === id ? { ...m, needsReply } : m)
@@ -62,7 +41,7 @@ async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
   const waiting = new Set(mail?.waiting.map((m) => m.id))
   const settled = Object.entries(mailPeeks).flatMap(([id, p]) => (p.state === 'read' && p.mail.needsReply && p.mail.to.kind === 'person' && !waiting.has(p.mail.id) ? [id] : []))
   if (!platform || settled.length === 0) return
-  const news = Object.entries(await peekEach(platform, settled)).filter(([, p]) => p.state !== 'failed')
+  const news = Object.entries(await peekEach(platform, settled)).filter(([, p]) => p.state === 'read')
   if (get().platform === platform) set((s) => ({ mailPeeks: { ...s.mailPeeks, ...Object.fromEntries(news) } }))
 }
 
@@ -77,6 +56,13 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       set({ toast: hostAnswered(e) ? errorMessage(e) : `Could not ${what}: ${errorMessage(e)}` })
       return false
     }
+  }
+
+  const settling = async (id: string, acted: Promise<boolean>): Promise<boolean> => {
+    set({ settledHere: { id } })
+    const settled = await acted
+    if (!settled) set((s) => unsettled(s, id))
+    return settled
   }
 
   return {
@@ -139,8 +125,8 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         return peek === undefined || (failedToo && peek.state === 'failed')
       })
       if (!platform || asked.length === 0) return
-      const write = (peeks: Record<string, MailPeek>) => set((s) => ({ mailPeeks: { ...heldPeeks(s), ...peeks } }))
-      write(Object.fromEntries(asked.map((id) => [id, READING])))
+      const write = (peeks: Peeks) => set((s) => ({ mailPeeks: withAnswers(heldPeeks(s), peeks) }))
+      write(Object.fromEntries(asked.map((id) => [id, get().mailPeeks[id] ?? READING])))
       write(await peekEach(platform, asked))
     },
 
@@ -150,7 +136,8 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     },
 
     answerMail(id, text, choice) {
-      return act('send that', (platform) => platform.mail.answer({ id, text, choice }))
+      const sent = act('send that', (platform) => platform.mail.answer({ id, text, choice }))
+      return choice ? settling(id, sent) : sent
     },
 
     async saveSecrets(sessionId, secrets) {
@@ -172,7 +159,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         read: () => !!get().mail?.waiting.some((m) => m.id === id),
         write: (v) => set((s) => waits(s, id, v)),
       }
-      return act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id })))
+      return settling(id, act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id }))))
     },
 
     setReplyDraft(mailId, draft) {

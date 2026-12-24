@@ -56,6 +56,11 @@ export function parseAddress(address: string): Party | null {
   return null
 }
 
+export function ownSessionId(address: string, host: string): string | null {
+  const p = parseAddress(address)
+  return p?.kind === 'session' && p.host === host && !p.sessionId.includes('.') ? p.sessionId : null
+}
+
 export function inHubTerms(address: string, hub: string, machine?: { host: string; id: string }): string {
   if (address === sessionAddress(hub, PERSON_ID)) return PERSON
   const p = parseAddress(address)

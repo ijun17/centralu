@@ -23,10 +23,10 @@ function extAppsInline(): string {
 
 let bundle: string | null = null
 
-export function fixtureViewHtml(opts: { hangTeardown?: boolean; ignoreNotifications?: boolean; marker?: string } = {}): string {
+export function fixtureViewHtml(opts: { hangTeardown?: boolean; ignoreNotifications?: boolean; marker?: string; bodyStyle?: string } = {}): string {
   bundle ??= extAppsInline()
   return `<!doctype html><html><head><meta charset="utf-8"><title>fixture view</title></head>
-<body style="margin:0;padding:8px;font:12px sans-serif;background:#fff;color:#000">
+<body style="margin:0;padding:8px;font:12px sans-serif;background:#fff;color:#000;${opts.bodyStyle ?? ''}">
 ${opts.marker ? `<p id="marker" data-testid="marker">${opts.marker}</p>` : ''}
 <div>
   <button id="call">call</button>
