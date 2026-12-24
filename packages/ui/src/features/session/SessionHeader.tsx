@@ -127,11 +127,13 @@ export function SessionHeader({
 export function CompactHeader({ name, projectId = null, onBack, actions }: { name: string; projectId?: string | null; onBack?: () => void; actions: ReactNode }) {
   const project = useStore((s) => projectLabelOf(s.projects, projectId))
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-line-chrome px-4" data-testid="pane-header-compact">
+    <div className={`flex h-10 shrink-0 items-center border-b border-line-chrome pr-4 ${onBack ? 'gap-1.5 pl-2' : 'gap-2.5 pl-4'}`} data-testid="pane-header-compact">
       {onBack && (
-        <IconButton label="Back to the list" onClick={onBack} testId="pane-back">
-          <StepIcon dir={-1} />
-        </IconButton>
+        <span className="flex shrink-0">
+          <IconButton label="Back to the list" onClick={onBack} testId="pane-back">
+            <StepIcon dir={-1} />
+          </IconButton>
+        </span>
       )}
       <NameAndNote>
         <h2 className="text-md font-medium text-ink" title={name} data-testid="pane-compact-name">

@@ -481,28 +481,32 @@ test('a mail runs under the floating reply box, and its last bubble and its choi
   expect(await thread.evaluate((el) => el.scrollTop)).toBe(100)
 })
 
-test('a stopped session’s pane has each action once, in its header, and the name gives way to them in a narrow window (#3086)', async ({ page }) => {
+test('a stopped session’s pane has each action once, in its header, and the name gives way to them in a narrow window at the largest text size (#3086)', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 800 })
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => {
     const m = (window as any).__mock
+    ;(window as any).__store.getState().setPrefs({ textSize: 1.25 })
     m.emit({ type: 'session_title', sessionId: s, title: 'Checkout flow: payment retries and the declined-card message', auto: false })
-    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), gaveUpAfter: 5 } })
+    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), autoContinue: { attempt: 1 } } })
     m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'Half of it is done.' })
   }, sid)
   await page.getByTestId('counter').click()
   await page.getByTestId(`mail-waiting-${sid}`).click({ position: { x: 40, y: 12 } })
   const header = right(page).getByTestId('pane-header-compact')
-  await expect(header.getByRole('button')).toHaveText(['', 'Continue', 'Done', 'Open session'])
+  await expect(header.getByRole('button')).toHaveText(['', 'Continue now', 'Done', 'Open session'])
   await expect(right(page).getByRole('button', { name: /Open session|Continue|Done/ })).toHaveCount(3)
   const cut = await header.evaluate((el) => {
-    const edge = el.getBoundingClientRect()
-    return [...el.querySelectorAll('button')].filter((b) => {
+    let free = el.getBoundingClientRect().left
+    const wrong = [...el.querySelectorAll('button, h2')].filter((b) => {
       const r = b.getBoundingClientRect()
-      return r.left < edge.left || r.right > edge.right || r.height > 30 || b.scrollWidth > b.clientWidth
-    }).length
+      const covered = r.left < free
+      free = r.right
+      return covered || (b.matches('button') && (r.height > 30 || b.scrollWidth > b.clientWidth))
+    })
+    return wrong.length + (free > el.getBoundingClientRect().right ? 1 : 0)
   })
   expect(cut).toBe(0)
   await header.getByTestId(`pane-continue-${sid}`).click()
