@@ -8,7 +8,6 @@ import { sameSecret, type HttpRoute } from './http.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
-import { DEV_TAB_TRUST_MS, DevTabs } from './dev-tabs.js'
 import { hostProof } from './host-proof.js'
 import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { refuse } from '../mail/mail.test-helpers.js'
@@ -1364,127 +1363,7 @@ describe("a session's credential setting a session (owner 2026-12-11 and 2026-12
   })
 })
 
-describe('a dev browser tab the person trusted (dev-tabs.ts)', () => {
-  const LIMITED = limitedToken(TOKEN)
-  const DEV = 'http://127.0.0.1:5174'
-
-  async function tab(port: number, opts: { origin?: string; token?: string; key?: string } = {}) {
-    const c = connect(port, opts.origin ?? DEV)
-    await c.open()
-    c.send({ kind: 'hello', token: opts.token ?? LIMITED, protocolVersion: PROTOCOL_VERSION, ...(opts.key ? { devTabKey: opts.key } : {}) })
-    await c.wait(() => c.frames.some((f) => f.kind === 'hello_ok'))
-    return c
-  }
-
-  async function host() {
-    let now = 1_000_000
-    const logs: string[] = []
-    const devTabs = new DevTabs(() => now, (line) => logs.push(line))
-    const seen: Record<string, unknown>[] = []
-    const { port } = await start(
-      async (_method, _params, ctx) => {
-        seen.push(ctx as Record<string, unknown>)
-        return { ok: true }
-      },
-      { devTabs, onAsk: async (_m, _p, from) => ({ ok: true, ...devTabs.grant(from.origin!, from.socket!) }) },
-    )
-    const sendsAsPerson = async (c: ReturnType<typeof connect>, id: string) => {
-      expect((await rpcCall(c, id, 'agents.send', { sessionId: 's1', text: 'hi' })).ok).toBe(true)
-      expect(seen.at(-1)).toMatchObject({ rights: 'limited' })
-      expect(seen.at(-1)).not.toHaveProperty('window')
-      return seen.at(-1)!.trustedDev === true
-    }
-    const trust = async (c: ReturnType<typeof connect>, id: string) => (await rpcCall(c, id, 'host.trustDevTab', { code: 'K7M-4P2' })).result!.key as string
-    return { port, devTabs, logs, sendsAsPerson, trust, advance: (ms: number) => (now += ms) }
-  }
-
-  it('keeps its trust across reconnects with its key, as attribution only', async () => {
-    const h = await host()
-    const a = await tab(h.port)
-    const b = await tab(h.port)
-    expect(await h.sendsAsPerson(a, '1')).toBe(false)
-    const key = await h.trust(a, '2')
-    expect(await h.sendsAsPerson(a, '3')).toBe(true)
-    expect((await rpcCall(a, '4', 'requests.answer', { requestId: 'r1', decision: 'allow' })).error?.data).toEqual({ refused: 'rights', rights: 'window' })
-    expect(await h.sendsAsPerson(b, '1')).toBe(false)
-
-    a.ws.close()
-    const reloaded = await tab(h.port, { key })
-    expect(reloaded.frames[0]).toMatchObject({ kind: 'hello_ok', rights: 'limited', trustedDev: true })
-    expect(await h.sendsAsPerson(reloaded, '1')).toBe(true)
-    const keyless = await tab(h.port)
-    expect(keyless.frames[0]).not.toHaveProperty('trustedDev')
-    expect(await h.sendsAsPerson(keyless, '1')).toBe(false)
-
-    for (const other of [{ origin: 'http://localhost:5173' }, { token: sessionToken(TOKEN, 'sess-1') }, { token: TOKEN }]) {
-      const c = await tab(h.port, { ...other, key })
-      expect(c.frames[0]).not.toHaveProperty('trustedDev')
-      c.ws.close()
-    }
-    for (const c of [b, reloaded, keyless]) c.ws.close()
-  })
-
-  it('ends at its revoke and at its expiry, for the socket holding it and for the key', async () => {
-    const h = await host()
-    const a = await tab(h.port)
-    const key = await h.trust(a, '1')
-    expect(h.devTabs.list()).toEqual([expect.objectContaining({ origin: DEV })])
-    h.devTabs.revoke(h.devTabs.list()[0]!.id)
-    expect(await h.sendsAsPerson(a, '2')).toBe(false)
-    expect((await tab(h.port, { key })).frames[0]).not.toHaveProperty('trustedDev')
-
-    const b = await tab(h.port)
-    const second = await h.trust(b, '1')
-    h.advance(DEV_TAB_TRUST_MS)
-    expect(await h.sendsAsPerson(b, '2')).toBe(false)
-    expect((await tab(h.port, { key: second })).frames[0]).not.toHaveProperty('trustedDev')
-    expect(h.devTabs.list()).toEqual([])
-  })
-
-  it('a duplicated tab, which copies the key, sends as the person too, and the revoke ends both (#2569)', async () => {
-    const h = await host()
-    const a = await tab(h.port)
-    const key = await h.trust(a, '1')
-    const copy = await tab(h.port, { key })
-    expect(copy.frames[0]).toMatchObject({ kind: 'hello_ok', trustedDev: true })
-    expect(await h.sendsAsPerson(copy, '1')).toBe(true)
-    expect(await h.sendsAsPerson(a, '2')).toBe(true)
-    expect(h.devTabs.list()).toHaveLength(1)
-    copy.ws.close()
-    await quietFor(50)
-    expect(await h.sendsAsPerson(a, '3')).toBe(true)
-    const again = await tab(h.port, { key })
-    h.devTabs.revoke(h.devTabs.list()[0]!.id)
-    expect(h.logs).toHaveLength(2)
-    expect(h.logs.join(' ')).not.toContain(key)
-    expect(await h.sendsAsPerson(a, '4')).toBe(false)
-    expect(await h.sendsAsPerson(again, '1')).toBe(false)
-    for (const c of [a, again]) c.ws.close()
-  })
-
-  it('a re-Allow from a tab whose key a duplicate still holds keeps the duplicate trusted', async () => {
-    const h = await host()
-    const a = await tab(h.port)
-    const first = await h.trust(a, '1')
-    const copy = await tab(h.port, { key: first })
-    await h.trust(a, '2')
-    expect(await h.sendsAsPerson(copy, '1')).toBe(true)
-    expect(await h.sendsAsPerson(a, '3')).toBe(true)
-    expect(h.devTabs.list()).toHaveLength(2)
-    for (const c of [a, copy]) c.ws.close()
-  })
-
-  it('a second Allow on one tab replaces its grant: the earlier key restores nothing and Settings lists one', async () => {
-    const h = await host()
-    const a = await tab(h.port)
-    const first = await h.trust(a, '1')
-    await h.trust(a, '2')
-    expect(h.devTabs.list()).toHaveLength(1)
-    const old = await tab(h.port, { key: first })
-    expect(old.frames[0]).not.toHaveProperty('trustedDev')
-    for (const c of [a, old]) c.ws.close()
-  })
-
+describe('a card and the limited credential', () => {
   it('a socket holding the limited credential gets no card’s events, live or replayed: it cannot answer them', async () => {
     const { server: srv, port } = await start()
     const request = { requestId: 'r1', method: 'trash.purge', question: 'Delete?', client: null, session: null, createdAt: 1, expiresAt: 2 }
@@ -1492,13 +1371,16 @@ describe('a dev browser tab the person trusted (dev-tabs.ts)', () => {
     await window.open()
     window.send({ kind: 'hello', token: TOKEN, protocolVersion: PROTOCOL_VERSION })
     await window.wait(() => window.frames.some((f) => f.kind === 'hello_ok'))
-    const live = await tab(port)
+    const live = connect(port)
+    await live.open()
+    live.send({ kind: 'hello', token: limitedToken(TOKEN), protocolVersion: PROTOCOL_VERSION })
+    await live.wait(() => live.frames.some((f) => f.kind === 'hello_ok'))
     srv.broadcast({ type: 'host_request', request })
     srv.broadcast({ type: 'host_request_resolved', requestId: 'r1', outcome: 'withdrawn' })
     await window.wait(() => window.frames.filter((f) => f.kind === 'event').length === 2)
-    const replayed = connect(port, DEV)
+    const replayed = connect(port)
     await replayed.open()
-    replayed.send({ kind: 'hello', token: LIMITED, protocolVersion: PROTOCOL_VERSION, afterSeq: 0, streamEpoch: srv.streamEpoch })
+    replayed.send({ kind: 'hello', token: limitedToken(TOKEN), protocolVersion: PROTOCOL_VERSION, afterSeq: 0, streamEpoch: srv.streamEpoch })
     await replayed.wait(() => replayed.frames.some((f) => f.kind === 'hello_ok'))
     srv.broadcast({ type: 'session_deleted', sessionId: 'x' } as never)
     for (const c of [live, replayed]) {

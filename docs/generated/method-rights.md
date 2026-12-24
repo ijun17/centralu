@@ -78,7 +78,6 @@ With the limited credential: runs.
 - `git.status`
 - `grid.get`
 - `host.activity`
-- `host.devTabCode`
 - `host.handover`
 - `host.stop`
 - `machines.activity`
@@ -153,7 +152,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.signIn`
 - `apps.remove`
 - `assistant.reset`
-- `host.trustDevTab`
 - `machines.acceptVersions`
 - `machines.add`
 - `machines.autostart`
@@ -206,8 +204,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `apps.viewFrame`
 - `apps.viewMessage`
 - `grid.set`
-- `host.devTabs`
-- `host.revokeDevTab`
 - `host.systemEnding`
 - `mail.answer`
 - `mail.done`

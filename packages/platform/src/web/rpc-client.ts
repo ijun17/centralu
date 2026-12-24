@@ -28,7 +28,6 @@ export type RpcClientOptions = {
   handshakeTimeoutMs?: number
   maxPendingCalls?: number
   maxQueuedBytes?: number
-  devTabKey?: () => string | null
   nextFrame?: NextFrame
 }
 
@@ -62,8 +61,6 @@ export class RpcClient {
   private readonly cursor = new EventCursor()
   private greeted = false
   private ready = false
-  private connectionRights: 'full' | 'limited' | null = null
-  private devTrusted = false
   private miniappNames = false
   private attempt = 0
   private closed = false
@@ -84,8 +81,6 @@ export class RpcClient {
     this.attempt = 0
     this.cursor.forget()
     this.ready = false
-    this.connectionRights = null
-    this.devTrusted = false
     this.clearTimers()
     this.detach(this.ws)
     this.ws = null
@@ -131,21 +126,11 @@ export class RpcClient {
     return this.ready ? 'connected' : 'connecting'
   }
 
-  get rights(): 'full' | 'limited' | null {
-    return this.connectionRights
-  }
-
-  get trustedDev(): boolean {
-    return this.devTrusted
-  }
-
   connect(): void {
     if (this.closed) return
     if (this.ws) return
     this.clearTimers()
     this.ready = false
-    this.connectionRights = null
-    this.devTrusted = false
     this.emitConn('connecting')
     const ws = new this.WS(this.opts.url)
     this.ws = ws
@@ -160,7 +145,6 @@ export class RpcClient {
           protocolVersion: PROTOCOL_VERSION,
           shows: [SHOWS_HOST_REQUESTS, SHOWS_MINIAPP_NAMES],
           ...this.cursor.resumeFrom(),
-          ...devTabKeyField(this.opts.devTabKey?.()),
         }),
       )
     }
@@ -180,8 +164,6 @@ export class RpcClient {
     this.detach(ws)
     this.ws = null
     this.ready = false
-    this.connectionRights = null
-    this.devTrusted = false
     this.clearTimers()
     this.held.deliver()
     if (this.closed) return
@@ -212,8 +194,6 @@ export class RpcClient {
       const greeted = this.greeted
       this.greeted = true
       this.ready = true
-      this.connectionRights = frame.rights ?? 'full'
-      this.devTrusted = frame.trustedDev === true
       this.miniappNames = frame.miniappNames === true
       this.attempt = 0
       const c = this.cursor.greet(frame)
@@ -356,8 +336,6 @@ export class RpcClient {
     this.held.deliver()
     this.closed = true
     this.ready = false
-    this.connectionRights = null
-    this.devTrusted = false
     this.clearTimers()
     this.detach(this.ws)
     this.ws = null
@@ -365,8 +343,4 @@ export class RpcClient {
       this.take(id)?.reject(rpcError('Connection closed', 'connection_closed', false))
     }
   }
-}
-
-function devTabKeyField(key: string | null | undefined): { devTabKey?: string } {
-  return key ? { devTabKey: key } : {}
 }

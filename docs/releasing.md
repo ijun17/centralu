@@ -339,7 +339,7 @@ and the signature proves the listed hashes, not a reviewed checkout. The workflo
 advisory; what keeps the key to main is the environment's deployment policy, a repository setting. The environment has
 one required reviewer, allows self-review and lets administrators bypass it. A local signature is not machine-bound: it
 verifies on any `darwin-arm64` machine trusting the key whose highest-seen version is lower. The accepted risk is
-[security-known-gaps.md](security-known-gaps.md) §4.3.
+[security-known-gaps.md](security-known-gaps.md) §4.2.
 
 To rehearse the workflow without the real key, from the manifest the local dry run printed (preserve its exact bytes):
 

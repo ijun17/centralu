@@ -1379,7 +1379,6 @@
     "tooling/worktree-script.test.ts": 4.7
   },
   "linux": {
-    "apps/web/src/DevTrustBanner.test.ts": 0,
     "apps/web/src/design/EntryView.test.tsx": 0.1,
     "apps/web/src/design/TokenPages.test.tsx": 0.2,
     "packages/agent-host/scripts/dev-build.test.ts": 11.1,
@@ -2179,7 +2178,6 @@
     "packages/ui/src/features/settings/AppsPage.test.tsx": 1,
     "packages/ui/src/features/settings/ArchiveRuns.test.ts": 0,
     "packages/ui/src/features/settings/AssistantSkills.test.tsx": 0,
-    "packages/ui/src/features/settings/DevTabsSection.test.tsx": 0,
     "packages/ui/src/features/settings/MachineRowWait.test.tsx": 0,
     "packages/ui/src/features/settings/MachineVersionPrompt.test.tsx": 0,
     "packages/ui/src/features/settings/MachinesSection.test.ts": 0,

@@ -1,5 +1,5 @@
 import { defaultCapabilities } from '../capabilities.js'
-import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type RpcParams } from '@cc/protocol/client'
+import { changedFileCount, gridWithSuccessor, type NormalizedEvent, type RpcParams } from '@cc/protocol/client'
 import type { DesktopFilesPort, EventsPort, HostCalls, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
 import { AppReachMock } from './app-reach.js'
@@ -137,7 +137,6 @@ export class MockPlatform implements Platform {
   readonly reports = this.mockReports.reports
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
-  readonly host = this.hostRequestsMock.host
   readonly crashReports: RpcParams<'ui.reportCrash'>[] = []
   readonly memoryReports: Record<string, number>[] = []
   memoryProbeOn = false
@@ -444,7 +443,6 @@ export class MockPlatform implements Platform {
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }
   withdrawHostRequest(requestId: string): void { this.hostRequestsMock.withdrawHostRequest(requestId) }
   get hostRequestAnswers(): HostRequestsMock['hostRequestAnswers'] { return this.hostRequestsMock.hostRequestAnswers }
-  seedDevTab(tab: DevTab): void { this.hostRequestsMock.devTabs.push(tab) }
   replaceApprovalUnseen(...args: Parameters<ApprovalsMock['replaceApprovalUnseen']>): ReturnType<ApprovalsMock['replaceApprovalUnseen']> { return this.approvalsMock.replaceApprovalUnseen(...args) }
   saveProposal(...args: Parameters<ProposalsMock['saveProposal']>): ReturnType<ProposalsMock['saveProposal']> { return this.proposalsMock.saveProposal(...args) }
   setInstalledVersions(...args: Parameters<AgentVersionsMock['setInstalledVersions']>): ReturnType<AgentVersionsMock['setInstalledVersions']> { return this.agentVersionsMock.setInstalledVersions(...args) }

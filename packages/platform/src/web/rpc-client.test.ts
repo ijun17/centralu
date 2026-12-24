@@ -788,56 +788,6 @@ describe('view reads versus calls with side effects during a swap', () => {
   })
 })
 
-describe('RpcClient — connection rights from hello_ok', () => {
-  it('reports limited vs full from hello_ok and resets to null on disconnect and close', async () => {
-    const rpc = makeClient()
-    expect(rpc.rights).toBeNull()
-    rpc.connect()
-    expect(rpc.rights).toBeNull()
-
-    FakeWebSocket.last.ready({ rights: 'limited' })
-    expect(rpc.rights).toBe('limited')
-
-    FakeWebSocket.last.drop()
-    expect(rpc.rights).toBeNull()
-
-    await vi.advanceTimersByTimeAsync(1000)
-    FakeWebSocket.last.ready()
-    expect(rpc.rights).toBe('full')
-
-    rpc.updateEndpoint('ws://127.0.0.1:9999/ws', 'tok-2')
-    expect(rpc.rights).toBeNull()
-    FakeWebSocket.last.ready({ rights: 'limited' })
-    expect(rpc.rights).toBe('limited')
-
-    rpc.close()
-    expect(rpc.rights).toBeNull()
-  })
-})
-
-describe('RpcClient — a dev browser tab’s key (#2469)', () => {
-  it('sends the key read at each hello, and says whether the host restored the trust on this socket', async () => {
-    let key: string | null = null
-    const rpc = makeClient({ devTabKey: () => key })
-    rpc.connect()
-    FakeWebSocket.last.ready({ rights: 'limited' })
-    expect(JSON.parse(FakeWebSocket.last.sent[0]!)).not.toHaveProperty('devTabKey')
-    expect(rpc.trustedDev).toBe(false)
-
-    key = 'k'.repeat(43)
-    FakeWebSocket.last.drop()
-    expect(rpc.trustedDev).toBe(false)
-    await vi.advanceTimersByTimeAsync(1000)
-    FakeWebSocket.last.ready({ rights: 'limited', trustedDev: true })
-    expect(JSON.parse(FakeWebSocket.last.sent[0]!)).toMatchObject({ kind: 'hello', devTabKey: key })
-    expect(rpc.trustedDev).toBe(true)
-
-    FakeWebSocket.last.drop()
-    expect(rpc.trustedDev).toBe(false)
-    rpc.close()
-  })
-})
-
 describe('RpcClient — received events go out once per frame (#2792)', () => {
   const ev = (seq: number) => ({ kind: 'event', seq, event: { type: 'message_delta', sessionId: 's1', role: 'assistant', text: `e${seq}` } })
 

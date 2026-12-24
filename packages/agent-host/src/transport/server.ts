@@ -30,7 +30,6 @@ import { LINK_AUTH_MARKER, linkAddressOfSocket } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, verifyKeyHello, type KeyProve } from './link-proof.js'
 import { DrainCut, type Drain } from '../drain.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
-import { isDevTabOrigin, type DevTabs } from './dev-tabs.js'
 
 export type RpcContext = {
   client: number
@@ -38,14 +37,13 @@ export type RpcContext = {
   label?: string | null
   covered?: boolean
   session?: string
-  trustedDev?: true
   window?: true
   signal?: AbortSignal
 }
 
 export type CallContext = Omit<RpcContext, 'rights'> & { rights?: RpcContext['rights'] }
 
-export type RequestFrom = { client: string | null; session?: string; origin?: string; socket?: number }
+export type RequestFrom = { client: string | null; session?: string }
 
 export type RpcHandler = (method: string, params: unknown, ctx?: RpcContext) => Promise<unknown>
 
@@ -95,7 +93,6 @@ export type HostServerOptions = {
     from: RequestFrom,
     signal: AbortSignal,
   ) => Promise<unknown>
-  devTabs?: DevTabs
   rights: MethodRights
   rightsHost?: RightsHost
   knowsSession?: (sessionId: string) => boolean
@@ -358,7 +355,6 @@ export class HostServer {
   }
 
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
-    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : null
     let authed = false
     let bridgeOf: string | null = null
     let limited = false
@@ -495,9 +491,7 @@ export class HostServer {
         }
         if (limited) this.limitedOnes.add(ws)
         if (frame.data.shows?.includes(SHOWS_MINIAPP_NAMES)) this.miniappNamed.add(ws)
-        const devKey = frame.data.devTabKey
-        const trustedDev = devKey !== undefined && limited && session === undefined && isDevTabOrigin(origin) && (this.opts.devTabs?.restore(devKey, origin, client) ?? false)
-        this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, { limited, trustedDev })
+        this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, limited)
         return
       }
 
@@ -529,12 +523,7 @@ export class HostServer {
             const result = await this.opts.onAsk(
               method,
               params,
-              {
-                client: label,
-                ...(session ? { session } : {}),
-                ...(origin !== null ? { origin } : {}),
-                socket: client,
-              },
+              { client: label, ...(session ? { session } : {}) },
               leaving.signal,
             )
             this.sendTo(ws, JSON.stringify({ kind: 'res', id, ok: true, result }))
@@ -564,7 +553,6 @@ export class HostServer {
             label,
             ...(covered ? { covered: true } : {}),
             ...(session ? { session } : {}),
-            ...(limited && this.opts.devTabs?.trusts(client) ? { trustedDev: true as const } : {}),
             ...(this.showing.has(ws) ? { window: true as const } : {}),
             signal: withdrawn.signal,
           })
@@ -594,7 +582,6 @@ export class HostServer {
       if (this.showing.delete(ws)) this.opts.onShowing?.(this.showing.size)
       this.limitedOnes.delete(ws)
       this.miniappNamed.delete(ws)
-      this.opts.devTabs?.release(client)
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
       this.failCalls(ws, 'The connection ended before it answered')
@@ -667,7 +654,7 @@ export class HostServer {
     for (const call of [...pending.values()]) call.reject(rpcError(why, 'internal', { retryable: false }))
   }
 
-  private helloOk(resyncRequired: boolean, { limited = false, trustedDev = false }: { limited?: boolean; trustedDev?: boolean } = {}): string {
+  private helloOk(resyncRequired: boolean, limited = false): string {
     return JSON.stringify({
       kind: 'hello_ok',
       protocolVersion: PROTOCOL_VERSION,
@@ -680,22 +667,21 @@ export class HostServer {
       ...(this.opts.handover?.() ? { handover: this.opts.handover() } : {}),
       ...(this.opts.updateContinued ? { updateContinued: this.opts.updateContinued() } : {}),
       ...(limited ? { rights: 'limited' as const } : {}),
-      ...(trustedDev ? { trustedDev: true as const } : {}),
       miniappNames: true as const,
     })
   }
 
-  private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, rights: { limited: boolean; trustedDev: boolean }): void {
+  private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, limited: boolean): void {
     const window = this.log.since(afterSeq, streamEpoch)
     const hub = this.hubLinks.has(ws)
     const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => eventFrame(e.seq, eventBody(e.event, this.miniappNamed.has(ws))))
-    let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, rights))
+    let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, limited))
     for (const f of frames) bytes += wireBytes(f)
     if (bytes > this.limits.replayBudgetBytes) {
-      this.sendTo(ws, this.helloOk(true, rights))
+      this.sendTo(ws, this.helloOk(true, limited))
       return
     }
-    this.sendTo(ws, this.helloOk(window.resyncRequired, rights))
+    this.sendTo(ws, this.helloOk(window.resyncRequired, limited))
     for (const f of frames) this.sendTo(ws, f)
   }
 
