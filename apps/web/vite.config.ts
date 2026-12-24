@@ -10,7 +10,7 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 export default defineConfig({
   root: r('.'),
-  plugins: [react(), tailwind(), checkoutMarker()],
+  plugins: [react(), tailwind(), checkoutMarker(process.env.CC_DEV_LIVE === '1')],
   resolve: {
     alias: aliases({ '@cc/platform/mock/demo': 'packages/platform/src/mock/demo.ts' }),
   },

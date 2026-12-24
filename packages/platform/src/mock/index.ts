@@ -150,6 +150,8 @@ export class MockPlatform implements Platform {
       return { on: this.memoryProbeOn }
     },
   }
+  devServer: string | null = null
+  readonly host: HostCalls['host'] = { devServer: async () => ({ url: this.devServer }) }
   readonly relaunch = this.keeperMock.relaunch
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes

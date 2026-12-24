@@ -18,7 +18,7 @@ import type { HostMembers, RpcServices } from './whole-host.js'
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials'>
+  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
   store: Store
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
@@ -63,6 +63,7 @@ export function windowHost(deps: WindowHostDeps) {
         handover = h
         server.broadcast({ type: 'host_handover', handover: h })
       },
+      devTab: (client) => server.openTab(client),
       requests,
       memoryProbe,
     }),

@@ -63,6 +63,7 @@ export const hostResults = {
   ]),
   'host.handover': z.object({ ok: z.literal(true) }),
   'host.systemEnding': z.object({ ok: z.literal(true) }),
+  'host.devServer': z.object({ url: z.string().max(200).nullable() }),
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),

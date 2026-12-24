@@ -4,6 +4,7 @@ import { createWebPlatform } from '@cc/platform/web'
 import { createMockPlatform } from '@cc/platform/mock'
 import type { Platform } from '@cc/platform/ports'
 import { startPlatform } from './bootstrap.js'
+import { devTabOf, RestartedBanner } from './dev-tab.js'
 import '../../../packages/ui/src/styles/index.css'
 
 const rootElement = document.getElementById('root')
@@ -14,7 +15,8 @@ const firstPaint = prepareFirstPaint()
 const params = new URLSearchParams(location.search)
 const demo = params.get('demo')
 const root = createRoot(rootElement)
-const started = startPlatform<Platform>(location.search, import.meta.env, {
+const tab = devTabOf(location, sessionStorage, history)
+const started = startPlatform<Platform>(location.search, tab ?? import.meta.env, {
   mock: seedMock,
   host: createWebPlatform,
 })
@@ -33,7 +35,7 @@ if (started.error) {
         <p className="readout text-xs uppercase tracking-caps text-ink-muted">Centralu startup blocked</p>
         <h1 className="mt-2 text-display font-semibold">Host token is required</h1>
         <p className="mt-2 text-md text-ink-faint">{started.error.message}</p>
-        <p className="mt-3 text-sm text-ink-faint">Use ?mock=1 or ?demo for browser-only mock mode, or launch the UI through the host so VITE_HOST_TOKEN is set.</p>
+        <p className="mt-3 text-sm text-ink-faint">With pnpm dev:live, open this page from Centralu: search for “Open the dev tab”. Use ?mock=1 or ?demo for browser-only mock mode, or start your own host and set VITE_HOST_TOKEN.</p>
       </section>
     </main>,
   )
@@ -44,5 +46,5 @@ if (started.error) {
   }
 
   await firstPaint
-  root.render(<App platform={started.platform} />)
+  root.render(<App platform={started.platform} banner={tab && <RestartedBanner events={started.platform.events} />} />)
 }

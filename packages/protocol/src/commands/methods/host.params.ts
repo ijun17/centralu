@@ -80,6 +80,7 @@ export const hostParams = {
   'host.stop': z.object({ ifIdle: z.boolean().optional(), forUpdate: z.boolean().optional() }),
   'host.handover': z.object({ handover: HostHandover.nullable() }),
   'host.systemEnding': z.object({ cancelled: z.boolean().optional() }),
+  'host.devServer': z.object({ open: z.boolean().optional() }),
   'host.hubOffer': HubOffer,
   'host.mail': HostMailParams,
   'host.mailRows': MailRowsParams,

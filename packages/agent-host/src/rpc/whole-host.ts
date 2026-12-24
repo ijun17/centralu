@@ -49,6 +49,7 @@ export type RpcServices = {
   stopGate?: StopGate
   handover?: (h: HostHandover | null) => void
   systemEnding?: (cancelled: boolean) => void
+  devTab?: (client: number) => string
   activity?: () => HostActivity
   updateApply?: UpdateApplyBroker
   hubs?: {

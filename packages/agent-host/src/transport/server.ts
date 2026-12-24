@@ -28,6 +28,7 @@ import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof } from './host-p
 import { isFullCredential, isHandoverCredential, type CredentialsRead, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { LINK_AUTH_MARKER, linkAddressOfSocket } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, verifyKeyHello, type KeyProve } from './link-proof.js'
+import { WindowTabs, type HeldCredential } from './window-tabs.js'
 import { DrainCut, type Drain } from '../drain.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 
@@ -147,7 +148,10 @@ export class HostServer {
   private miniappNamed = new Set<WebSocket>()
   private lastClient = 0
   private handshakeTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>()
-  private fullBy = new Map<WebSocket, { id: string; publicKey?: string }>()
+  private fullBy = new Map<WebSocket, HeldCredential>()
+  private tabOf = new Map<WebSocket, string>()
+  private readonly tabs = new WindowTabs((code) => this.endTab(code))
+  private port = 0
   private hubLinks = new Set<WebSocket>()
   private readonly signing: HostSigningKey
   private sweepTimer: ReturnType<typeof setInterval> | undefined
@@ -241,7 +245,8 @@ export class HostServer {
         this.listenError = null
         this.http.removeListener('error', onError)
         const addr = this.http.address()
-        resolve(typeof addr === 'object' && addr ? addr.port : this.opts.port)
+        this.port = typeof addr === 'object' && addr ? addr.port : this.opts.port
+        resolve(this.port)
       })
     })
   }
@@ -303,6 +308,16 @@ export class HostServer {
     return this.showing.size > 0
   }
 
+  openTab(client: number): string {
+    const ws = this.byClient.get(client)
+    if (!ws || !this.showing.has(ws) || this.hubLinks.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
+    return `port=${this.port}&code=${this.tabs.code(this.fullBy.get(ws))}`
+  }
+
+  private endTab(code: string): void {
+    for (const [ws, of] of this.tabOf) if (of === code) this.refuse(ws, CLOSE_AUTH, 'opened by another page')
+  }
+
   get streamEpoch(): string {
     return this.log.streamEpoch
   }
@@ -332,10 +347,7 @@ export class HostServer {
 
   private sweepWithdrawn(read: CredentialsRead): void {
     for (const [ws, held] of this.fullBy) {
-      const still = held.publicKey === undefined
-        ? read.open.some((c) => c.id === held.id)
-        : (read.openKeys ?? []).some((k) => k.id === held.id && k.publicKey === held.publicKey)
-      if (still) continue
+      if (stillListed(read, held)) continue
       this.fullBy.delete(ws)
       this.hubLinks.delete(ws)
       this.refuse(ws, CLOSE_AUTH, read.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'credential withdrawn')
@@ -429,7 +441,9 @@ export class HostServer {
         const byKey = frame.data.token === LINK_AUTH_MARKER
         const keyMatch = byKey && listed ? verifyKeyHello({ signing: this.signing, pending: proven, auth: frame.data.auth, keys: listed.keys ?? [] }) : null
         const match = listed && !byKey ? isFullCredential(listed.full, frame.data.token) : null
-        const full = byKey ? keyMatch !== null : listed ? match !== null : sameSecret(frame.data.token, this.opts.token)
+        const entering = this.tabs.enter(frame.data.token)
+        const tab = entering && (!listed || (entering.credential && stillListed(listed, entering.credential))) ? entering : null
+        const full = tab !== null || (byKey ? keyMatch !== null : listed ? match !== null : sameSecret(frame.data.token, this.opts.token))
         if (listed) this.sweepWithdrawn(listed)
         if (byKey && !full) return this.refuse(ws, CLOSE_AUTH, listed?.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'bad token')
         if (!full) {
@@ -483,6 +497,10 @@ export class HostServer {
         if (keyMatch) {
           this.fullBy.set(ws, { id: keyMatch.id, publicKey: keyMatch.publicKey })
           if (keyMatch.label.startsWith('hub:')) this.hubLinks.add(ws)
+        }
+        if (tab) {
+          this.tabOf.set(ws, tab.code)
+          if (tab.credential) this.fullBy.set(ws, tab.credential)
         }
         label = frame.data.client?.trim().slice(0, 60) || null
         if (!limited && frame.data.shows?.includes(SHOWS_HOST_REQUESTS)) {
@@ -578,6 +596,7 @@ export class HostServer {
       this.handshakeTimers.delete(ws)
       this.clients.delete(ws)
       this.fullBy.delete(ws)
+      this.tabOf.delete(ws)
       this.hubLinks.delete(ws)
       if (this.showing.delete(ws)) this.opts.onShowing?.(this.showing.size)
       this.limitedOnes.delete(ws)
@@ -688,6 +707,11 @@ export class HostServer {
   private sendError(ws: WebSocket, id: string | null, error: ProtocolError): void {
     this.sendTo(ws, JSON.stringify({ kind: 'res', id: id ?? '0', ok: false, error }))
   }
+}
+
+function stillListed(read: CredentialsRead, held: HeldCredential): boolean {
+  if (held.publicKey === undefined) return read.open.some((c) => c.id === held.id)
+  return (read.openKeys ?? []).some((k) => k.id === held.id && k.publicKey === held.publicKey)
 }
 
 const eventBody = (event: NormalizedEvent, miniappNames: boolean): string => JSON.stringify(miniappNames ? { ...event, type: miniappEventName(event.type) } : event)

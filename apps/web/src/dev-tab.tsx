@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react'
+import { ShellBanner } from '@cc/ui'
+import type { ConnectionState, Platform, Unsubscribe } from '@cc/platform/ports'
+
+const KEPT = 'cc-dev-tab'
+const KEY_BYTES = 33
+
+export type DevTab = { readonly VITE_HOST_URL: string; readonly VITE_HOST_TOKEN: string }
+
+export function devTabOf(address: Pick<Location, 'hash' | 'pathname' | 'search'>, kept: Storage, history: Pick<History, 'replaceState'>): DevTab | null {
+  const given = new URLSearchParams(address.hash.slice(1))
+  const port = given.get('port')
+  const code = given.get('code')
+  if (port && code) {
+    const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES))))
+    kept.setItem(KEPT, `${port} ${code}.${key}`)
+    history.replaceState(null, '', address.pathname + address.search)
+  }
+  const [keptPort, token] = kept.getItem(KEPT)?.split(' ') ?? []
+  return keptPort && token ? { VITE_HOST_URL: `ws://127.0.0.1:${keptPort}`, VITE_HOST_TOKEN: token } : null
+}
+
+export function watchHost(events: Pick<Platform['events'], 'onConnectionChange'>, setGone: (gone: boolean) => void): Unsubscribe {
+  let was: ConnectionState = 'connecting'
+  return events.onConnectionChange((now) => {
+    if (now === 'connected') setGone(false)
+    if (now === 'disconnected' && was === 'connecting') setGone(true)
+    was = now
+  })
+}
+
+export function RestartedBanner({ events }: { events: Platform['events'] }) {
+  const [gone, setGone] = useState(false)
+  useEffect(() => watchHost(events, setGone), [events])
+  if (!gone) return null
+  return (
+    <ShellBanner role="status" testId="dev-tab-restarted">
+      Centralu restarted. Open the dev tab again from Centralu.
+    </ShellBanner>
+  )
+}

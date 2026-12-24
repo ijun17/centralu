@@ -3,8 +3,9 @@ import type { RpcServices } from './whole-host.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
+import { liveDevServer } from '../dev-server.js'
 
-type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding'>
+type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding' | 'devTab'>
 
 export const DECLARATIONS: readonly Declaration<HostContext>[] = [
   declare('host.activity', {
@@ -50,5 +51,15 @@ export const DECLARATIONS: readonly Declaration<HostContext>[] = [
     rights: 'window',
     route: HUB,
     handler: async ({ cancelled }, { systemEnding }) => ack(systemEnding?.(cancelled === true)),
+  }),
+  declare('host.devServer', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ open }, { devTab }, ctx) => {
+      const url = await liveDevServer()
+      if (url === null || !open) return { url }
+      if (!devTab || !ctx) throw rpcError('This host cannot open the dev tab')
+      return { url: `${url}/#${devTab(ctx.client)}` }
+    },
   }),
 ]

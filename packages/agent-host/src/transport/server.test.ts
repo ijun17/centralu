@@ -84,6 +84,74 @@ function upgradeStatus(port: number): Promise<number> {
   })
 }
 
+async function enter(port: number, token: string, shows: string[] = [SHOWS_HOST_REQUESTS]) {
+  const c = connect(port, 'http://127.0.0.1:5173')
+  const closed = c.closed()
+  await c.open()
+  c.send({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, shows })
+  const said = await Promise.race([closed, eventually(() => c.frames.length > 0).then(() => 'in' as const)])
+  return { ...c, said, closed: () => closed }
+}
+
+async function startWithTabs() {
+  const s = await start(async (method, _params, ctx) => (method === 'host.devServer' ? s.server.openTab(ctx!.client) : { rights: ctx!.rights, window: ctx!.window === true }))
+  const codeFrom = async (c: ReturnType<typeof connect>) => {
+    const { result } = await rpcCall(c, 'code', 'host.devServer', {})
+    return new URLSearchParams(String(result)).get('code')!
+  }
+  return { ...s, codeFrom }
+}
+
+const KEY = 'k'.repeat(44)
+const OTHER_KEY = 'o'.repeat(44)
+
+describe('a tab opened from a window', () => {
+  it('works as a window with the code and its own key, and again after a reload', async () => {
+    const { port, codeFrom } = await startWithTabs()
+    const code = await codeFrom(await enter(port, TOKEN))
+
+    const first = await enter(port, `${code}.${KEY}`)
+    expect(first.said).toBe('in')
+    expect((await rpcCall(first, '1', 'projects.list', {})).result).toEqual({ rights: 'full', window: true })
+    first.ws.close()
+    await first.closed()
+
+    const reloaded = await enter(port, `${code}.${KEY}`)
+    expect((await rpcCall(reloaded, '1', 'projects.list', {})).result).toEqual({ rights: 'full', window: true })
+  })
+
+  it('is refused with the used code and no key, and the tab stays', async () => {
+    const { port, codeFrom } = await startWithTabs()
+    const code = await codeFrom(await enter(port, TOKEN))
+    const tab = await enter(port, `${code}.${KEY}`)
+
+    for (const token of [code, `${code}.`, `${code}.short`]) expect((await enter(port, token)).said, token).toBe(4001)
+    expect((await rpcCall(tab, '1', 'projects.list', {})).ok).toBe(true)
+  })
+
+  it('ends when a second key comes with its code, so whoever was first keeps nothing', async () => {
+    const { port, codeFrom } = await startWithTabs()
+    const code = await codeFrom(await enter(port, TOKEN))
+    const first = await enter(port, `${code}.${OTHER_KEY}`)
+    expect(first.said).toBe('in')
+
+    expect((await enter(port, `${code}.${KEY}`)).said).toBe(4001)
+    expect(await first.closed()).toBe(4001)
+    expect((await enter(port, `${code}.${OTHER_KEY}`)).said).toBe(4001)
+  })
+
+  it.each([
+    ['a script of the person', () => TOKEN, []],
+    ['the limited credential', () => limitedToken(TOKEN), [SHOWS_HOST_REQUESTS]],
+    ['a session', () => sessionToken(TOKEN, 's1'), [SHOWS_HOST_REQUESTS]],
+  ])('gets no code when %s asks', async (_who, token, shows) => {
+    const { port } = await startWithTabs()
+    const asker = await enter(port, token(), shows)
+    expect(asker.said).toBe('in')
+    expect((await rpcCall(asker, '1', 'host.devServer', {})).ok).toBe(false)
+  })
+})
+
 const ev = (text: string): NormalizedEvent => ({ type: 'message_delta', sessionId: 's1', role: 'assistant', text })
 
 describe('handshake', () => {
