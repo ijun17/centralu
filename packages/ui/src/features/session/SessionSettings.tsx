@@ -78,7 +78,7 @@ function MenuRow({
       <span className="w-2 shrink-0 text-2xs leading-none text-ink-muted" aria-hidden>
         {selected ? '✓' : ''}
       </span>
-      <span className="min-w-0 shrink-[0.2] truncate text-sm">{label}</span>
+      <span className={`text-sm ${hint ? 'shrink-0' : 'min-w-0 truncate'}`}>{label}</span>
       {hint && <span className="ml-auto min-w-0 truncate text-2xs text-ink-faint">{hint}</span>}
     </button>
   )

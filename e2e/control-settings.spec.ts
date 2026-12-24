@@ -597,18 +597,6 @@ test('Settings opens directly from the top bar', async ({ page }) => {
   await expect(page.getByTestId('settings')).toBeVisible()
 })
 
-test('Permission preset names are never squeezed out by their descriptions', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first instruction')
-  await page.getByTestId('settings-open').click()
-  await expect(page.getByTestId('settings-menu')).toBeVisible()
-  for (const v of ['ask', 'auto']) {
-    const label = page.getByTestId(`settings-preset-${v}`).locator('span').nth(1)
-    await expect(label, v).not.toBeEmpty()
-    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth), `${v} label clipped`).toBe(true)
-  }
-})
-
 test('A new session in a trusted project starts under auto, and the person can still pick another', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'first instruction')

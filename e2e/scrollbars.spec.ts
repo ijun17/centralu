@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { TEXT_SIZES } from '@cc/protocol'
 import { setup as controlSetup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { setup } from './fixtures/project-screen.js'
@@ -186,4 +187,38 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await overflow(table)).toBe('hidden')
   await table.hover()
   await expect.poll(() => overflow(table)).toBe('auto')
+})
+
+const cutBy = (text: Locator) =>
+  text.evaluate((el) => {
+    const whole = document.createRange()
+    whole.selectNodeContents(el)
+    return whole.getBoundingClientRect().width - el.getBoundingClientRect().width
+  })
+
+test('the names in the session settings menu are whole beside its scrollbar, at every text size and with any description', async ({ page }) => {
+  await controlSetup(page, { projects: ['/tmp/alpha'] })
+  await startSession(page, 'alpha')
+  await page.getByTestId('settings-open').click()
+  await page.getByTestId('settings-model-opus').click()
+  const menu = page.getByTestId('settings-menu')
+  const list = menu.locator('.overflow-y-auto')
+  await expect.poll(() => list.evaluate((el) => (el as HTMLElement).offsetWidth - el.clientWidth)).toBeGreaterThan(0)
+
+  const parts = (preset: string) => menu.getByTestId(`settings-preset-${preset}`).locator('span:not([aria-hidden])')
+  for (const preset of ['ask', 'auto']) expect(await cutBy(parts(preset).last()), `the description of ${preset}`).toBeLessThan(0.02)
+
+  for (const preset of ['ask', 'auto'])
+    await parts(preset).last().evaluate((el) => {
+      el.textContent = 'a description that is longer than the whole row of the menu'
+    })
+  for (const bodyFont of ['', 'system-ui'])
+    for (const textSize of TEXT_SIZES) {
+      await page.evaluate((prefs) => (window as any).__store.getState().setPrefs(prefs), { bodyFont, textSize })
+      await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom))).toBeCloseTo(textSize)
+      for (const preset of ['ask', 'auto']) {
+        expect(await cutBy(parts(preset).first()), `${preset} at ${textSize} in "${bodyFont}"`).toBeLessThan(0.02)
+        expect(await cutBy(parts(preset).last())).toBeGreaterThan(1)
+      }
+    }
 })
