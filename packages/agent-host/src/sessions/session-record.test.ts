@@ -123,7 +123,10 @@ describe("Claude's progress notes, from its stream and from its log (#3113)", ()
     )
 
     expect(notes.length).toBeGreaterThan(1)
-    for (const note of notes) expect(live[live.indexOf(note.text.trim()) + 1]).toEqual({ callId: expect.any(String) })
+    for (const note of notes.map((n) => n.text.trim())) {
+      const at = live.indexOf(note)
+      expect(live.slice(at, at + 2)).toEqual([note, { callId: expect.any(String) }])
+    }
     for (const thought of thoughts) expect(live).not.toContain(thought.text.trim())
     expect(readBack).toEqual(live)
   })
