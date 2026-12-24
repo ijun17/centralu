@@ -3,6 +3,7 @@ import type { HostCalls } from '../ports/index.js'
 import { readStored, writeStored } from './stored.js'
 import type { SessionStore } from './session-store.js'
 import type { ProjectStore } from './project-store.js'
+import type { Emit } from './event-bus.js'
 
 export class GridMock {
   private gridList: GridPanel[] | null = null
@@ -28,6 +29,7 @@ export class GridMock {
         seen.add(key)
         return p.kind === 'session' ? this.store.sessions.has(p.sessionId) : p.projectId === null || this.projectStore.list.some((x) => x.id === p.projectId)
       })
+      this.emit({ type: 'grid_changed' })
       return [...this.gridPanels]
     },
   }
@@ -35,5 +37,6 @@ export class GridMock {
   constructor(
     private readonly store: SessionStore,
     private readonly projectStore: ProjectStore,
+    private readonly emit: Emit,
   ) {}
 }

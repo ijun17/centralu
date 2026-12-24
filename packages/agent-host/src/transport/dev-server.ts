@@ -1,4 +1,4 @@
-import { isObj } from './kernel/json-value.js'
+import { isObj } from '../kernel/json-value.js'
 
 const PORTS = [5173, 5174]
 const ANSWER_MS = 1_000

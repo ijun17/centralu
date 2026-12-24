@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client'
-import { App, prepareFirstPaint, useStore } from '@cc/ui'
+import { App, keepDraftsIn, prepareFirstPaint, useStore } from '@cc/ui'
 import { createWebPlatform } from '@cc/platform/web'
 import { createMockPlatform } from '@cc/platform/mock'
 import type { Platform } from '@cc/platform/ports'
 import { startPlatform } from './bootstrap.js'
-import { devTabOf, RestartedBanner } from './dev-tab.js'
+import { besideTheApp, devTabOf, RestartedBanner } from './dev-tab.js'
 import '../../../packages/ui/src/styles/index.css'
 
 const rootElement = document.getElementById('root')
@@ -18,7 +18,7 @@ const root = createRoot(rootElement)
 const tab = devTabOf(location, sessionStorage, history)
 const started = startPlatform<Platform>(location.search, tab ?? import.meta.env, {
   mock: seedMock,
-  host: createWebPlatform,
+  host: (options) => (tab ? besideTheApp(createWebPlatform(options), sessionStorage) : createWebPlatform(options)),
 })
 
 function seedMock(): Platform {
@@ -45,6 +45,7 @@ if (started.error) {
     await seedDemo(started.platform as never, isDemoScene(demo) ? demo : 'focus')
   }
 
+  if (tab) keepDraftsIn(sessionStorage)
   await firstPaint
   root.render(<App platform={started.platform} banner={tab && <RestartedBanner events={started.platform.events} />} />)
 }

@@ -53,7 +53,7 @@ export class MockPlatform implements Platform {
   private readonly gitMock = new GitMock()
   private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files))
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
-  private readonly gridMock = new GridMock(this.store, this.projectStore)
+  private readonly gridMock = new GridMock(this.store, this.projectStore, this.forward)
   private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.gridMock)
   private readonly mailMock = new MailMock(this.clock, this.forward)
   private readonly sessionsMock = new SessionsMock(this.clock, this.forward, this.store, this.projectStore, this.externalSessionsMock, this.trashMock, this.mailMock)

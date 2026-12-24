@@ -5,7 +5,7 @@ import { createServer as httpServer, type Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createServer, resolveConfig, type Plugin, type ViteDevServer } from 'vite'
 import { REUSE_ENV, checkoutMarker, checkoutRoot, resolvedFolder, reuseServer, servedCheckout, tellMainServer } from './dev-server-checkout.js'
-import { liveDevServer } from '../packages/agent-host/src/dev-server.js'
+import { liveDevServer } from '../packages/agent-host/src/transport/dev-server.js'
 import { configOf } from './e2e-affected.js'
 import { freePort } from './free-port.js'
 

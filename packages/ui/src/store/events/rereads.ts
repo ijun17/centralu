@@ -9,6 +9,7 @@ const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
   themes_changed: (get) => get().refreshThemes(),
   reports_changed: (get) => (get().reports === null ? undefined : get().refreshReports()),
   prefs_changed: (get) => get().refreshPrefs(),
+  grid_changed: (get) => get().refreshGrid(),
   external_apps_changed: (get) => get().refreshExternalApps(),
   assistant_proposals_changed: proposals,
   projects_changed: async (get, set, e) => {

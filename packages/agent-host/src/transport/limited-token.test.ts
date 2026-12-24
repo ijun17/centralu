@@ -598,6 +598,14 @@ describe('a tab whose window holds a listed credential', () => {
     await eventually(() => tab.closed() !== null && window.closed() !== null)
     expect((await reportConnect(port, token, { shows })).closed()).toBe(4001)
   })
+
+  it('is not opened for a linked machine, whatever its hello says it shows', async () => {
+    const h = await reportHost()
+    await reportConnect(h.port, REPORT_HUB, { shows: [SHOWS_HOST_REQUESTS] })
+    expect(() => h.host.openTab(1)).toThrow('Only a Centralu window')
+    await reportConnect(h.port, REPORT_WINDOW, { shows: [SHOWS_HOST_REQUESTS] })
+    expect(h.host.openTab(2)).toContain('code=')
+  })
 })
 
 describe('a full hello, reported as it is let in (#1712)', () => {

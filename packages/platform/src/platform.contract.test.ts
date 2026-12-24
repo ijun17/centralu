@@ -850,6 +850,14 @@ describe.each([
     })
   })
 
+  it('a change to the grid panels tells every window (#2469)', async () => {
+    const seen: NormalizedEvent[] = []
+    const off = h.platform.events.subscribe((e) => seen.push(e))
+    await h.platform.grid.set({ panels: [] })
+    await waitFor(() => seen.some((e) => e.type === 'grid_changed'))
+    off()
+  })
+
   describe('the auto-compact setting (#1376)', () => {
     it('is not in the record until chosen, then a patch changes only the fields it names, in the mock and on the host alike', async () => {
       expect((await h.platform.prefs.get()).autoCompact).toBeUndefined()

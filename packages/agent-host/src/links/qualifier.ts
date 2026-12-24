@@ -260,6 +260,7 @@ export class Qualifier {
       case 'update_apply_go':
       case 'themes_changed':
       case 'prefs_changed':
+      case 'grid_changed':
       case 'app_state_changed':
       case 'agent_versions':
       case 'assistant_proposals_changed':

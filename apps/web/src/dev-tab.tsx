@@ -3,6 +3,7 @@ import { ShellBanner } from '@cc/ui'
 import type { ConnectionState, Platform, Unsubscribe } from '@cc/platform/ports'
 
 const KEPT = 'cc-dev-tab'
+const LAYOUT = 'cc-dev-tab-layout'
 const KEY_BYTES = 33
 
 export type DevTab = { readonly VITE_HOST_URL: string; readonly VITE_HOST_TOKEN: string }
@@ -18,6 +19,17 @@ export function devTabOf(address: Pick<Location, 'hash' | 'pathname' | 'search'>
   }
   const [keptPort, token] = kept.getItem(KEPT)?.split(' ') ?? []
   return keptPort && token ? { VITE_HOST_URL: `ws://127.0.0.1:${keptPort}`, VITE_HOST_TOKEN: token } : null
+}
+
+export function besideTheApp(platform: Platform, tab: Storage): Platform {
+  const workspace: Platform['workspace'] = {
+    load: async () => {
+      const own: unknown = JSON.parse(tab.getItem(LAYOUT) ?? 'null')
+      return typeof own === 'object' && own !== null ? { ...own } : platform.workspace.load()
+    },
+    save: async ({ layout }) => tab.setItem(LAYOUT, JSON.stringify(layout)),
+  }
+  return { ...platform, workspace, system: Object.assign(platform.system, { notify: async () => {} }) }
 }
 
 export function watchHost(events: Pick<Platform['events'], 'onConnectionChange'>, setGone: (gone: boolean) => void): Unsubscribe {

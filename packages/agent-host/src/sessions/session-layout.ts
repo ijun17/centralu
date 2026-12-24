@@ -3,7 +3,7 @@ import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
 import { later } from '../kernel/later.js'
 
-export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & Pick<SessionTable, 'listSessions'>
+export type SessionLayoutHost = Pick<SessionCore, 'emit' | 'meta' | 'orderSessions' | 'store'> & Pick<SessionTable, 'listSessions'>
 
 export class SessionLayout {
   constructor(private readonly host: SessionLayoutHost) {}
@@ -50,6 +50,7 @@ export class SessionLayout {
       clean.push(panel)
     }
     this.host.store.grid.setGridView(clean, remote, (p) => (projects.has(p.projectId ?? '') ? null : appMachine(p)))
+    this.host.emit({ type: 'grid_changed' })
     return clean
   }
 

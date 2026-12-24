@@ -3,7 +3,7 @@ import type { RpcServices } from './whole-host.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
-import { liveDevServer } from '../dev-server.js'
+import { liveDevServer } from '../transport/dev-server.js'
 
 type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding' | 'devTab'>
 

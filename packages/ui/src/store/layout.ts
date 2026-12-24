@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, type GridPanel } from '@cc/protocol/client'
 import { appKeyOf, gridPanelKey, sanitizeGridPanels, withPanelSpan } from '@cc/core'
 import type { AppState, Overlay, StoreGet, StoreSet } from './state.js'
 import { activateTab } from './panelLayout.js'
@@ -35,6 +35,15 @@ function fitWidth(px: number, minReal: number, max: number, otherLane: number, z
 }
 
 let foldSaveSeq = 0
+
+let gridWrites = 0
+
+function dismissLeft(get: StoreGet, panels: readonly GridPanel[]): void {
+  const kept = new Set(panels.map(gridPanelKey))
+  for (const p of get().gridPanels) {
+    if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId))
+  }
+}
 
 type LayoutActions = Pick<
   AppState,
@@ -74,6 +83,7 @@ type LayoutActions = Pick<
   | 'setAppSpan'
   | 'setGridPanelSpan'
   | 'setGridPanels'
+  | 'refreshGrid'
   | 'setToast'
 >
 
@@ -303,16 +313,28 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     const platform = get().platform
     if (!platform) return
     const before = get().gridPanels
-    const kept = new Set(panels.map(gridPanelKey))
-    for (const p of before) {
-      if (p.kind === 'app' && !kept.has(gridPanelKey(p))) void get().dismissPinnedView(gridAppViewKey(p.projectId, p.appId))
-    }
+    gridWrites++
+    dismissLeft(get, panels)
     set({ gridPanels: panels })
     try {
       set({ gridPanels: sanitizeGridPanels(await platform.grid.set({ panels })) })
     } catch (e) {
       set({ gridPanels: before, toast: `Could not save layout: ${errorMessage(e)}` })
+    } finally {
+      gridWrites++
     }
+  },
+
+  async refreshGrid() {
+    const platform = get().platform
+    if (!platform) return
+    const asked = gridWrites
+    try {
+      const panels = sanitizeGridPanels(await platform.grid.get({ tagged: true }))
+      if (asked !== gridWrites) return
+      dismissLeft(get, panels)
+      set({ gridPanels: panels })
+    } catch {}
   },
 
   setToast(toast, action) {
