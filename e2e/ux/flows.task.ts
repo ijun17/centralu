@@ -188,12 +188,12 @@ uxTask({
   task: 'Stop a session that is working',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Stop beside "Waiting for response" at the end of the conversation'],
+  notes: ['The Stop in the message box, in the place of Send'],
   start: demo,
   run: async (u, page) => {
-    await u.click(page.getByTestId('activity-interrupt'))
+    await u.click(page.getByTestId('turn-stop'))
   },
-  goal: async (page) => expect(page.getByTestId('activity-interrupt')).toBeHidden(),
+  goal: async (page) => expect(page.getByTestId('turn-stop')).toBeHidden(),
   budget: { operators: 7, M: 1, seconds: 3.5 },
 })
 

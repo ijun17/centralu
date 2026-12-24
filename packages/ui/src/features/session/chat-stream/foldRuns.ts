@@ -55,10 +55,9 @@ export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined,
   return !!opened && fold.keys.some((k) => opened[k])
 }
 
-export function liveStep(chat: readonly ChatItem[], fold: Fold, miniapps: Parameters<typeof callName>[1]): string | null {
-  const last = chat[fold.last]
-  if (last?.kind === 'tool') return callName(last, miniapps)
-  return last ? 'Thinking' : null
+export function runningCall(chat: readonly ChatItem[], miniapps: Parameters<typeof callName>[1]): string | null {
+  const last = chat.findLast((item) => item.kind !== 'approval')
+  return last?.kind === 'tool' && last.result === undefined && last.ok === undefined ? callName(last, miniapps) : null
 }
 
 export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], working: boolean): Fold | null {
@@ -70,11 +69,11 @@ export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], workin
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-export function foldSummary(fold: Fold): string {
+export function foldSummary(fold: Fold, live = false): string {
   const parts: string[] = []
   if (fold.thoughts > 0) parts.push(plural(fold.thoughts, 'thought', 'thoughts'))
   if (fold.tools > 0) parts.push(plural(fold.tools, 'tool', 'tools'))
-  if (fold.seconds !== null && fold.seconds >= 5) parts.push(formatElapsed(fold.seconds))
+  if (!live && fold.seconds !== null && fold.seconds >= 5) parts.push(formatElapsed(fold.seconds))
   return parts.join(' · ')
 }
 

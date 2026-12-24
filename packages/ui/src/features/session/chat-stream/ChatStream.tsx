@@ -9,9 +9,9 @@ import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
 import { ApprovalCard } from '../../approval/ApprovalCard.jsx'
 import { QuestionCard } from '../../approval/QuestionCard.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
-import { ActivityRow } from './ActivityRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
-import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, liveStep, rowsBeyond, type Fold } from './foldRuns.js'
+import { TurnLine, type Turn } from './TurnState.jsx'
+import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
@@ -30,7 +30,6 @@ export function ChatStream({
   sessionId,
   projectRoot,
   working,
-  activity,
   bottomPeek = false,
   bottomPad,
   yieldSpace = false,
@@ -42,7 +41,6 @@ export function ChatStream({
   sessionId: string
   projectRoot: string | null
   working: boolean
-  activity: SessionSummary['activity']
   bottomPeek?: boolean
   yieldSpace?: boolean
   bottomPad?: number
@@ -173,7 +171,9 @@ export function ChatStream({
   const fade = useEdgeFade(scrollRef, stickToBottom, [virtualizer.getTotalSize(), bottomPad, bottomPeek, yieldSpace, pending, questions.length, working])
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
-  const step = useStore((s) => (live ? liveStep(chat, live, s.externalApps) : null))
+  const stated = live && !folds.heads.get(live.first)?.open ? live : null
+  const call = useStore((s) => (working ? runningCall(chat, s.externalApps) : null))
+  const turn: Turn = { sessionId, call }
   const dayBreaks = useMemo(
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
     [chat, runs, folds],
@@ -253,7 +253,7 @@ export function ChatStream({
                 <FoldLine
                   fold={head.fold}
                   open={head.open && !head.closing}
-                  step={head.fold === live ? step : null}
+                  turn={head.fold === stated ? turn : null}
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
               )}
@@ -291,7 +291,7 @@ export function ChatStream({
           />
         ))}
 
-        {working && <ActivityRow sessionId={sessionId} activity={activity} />}
+        {working && !stated && <TurnLine {...turn} />}
       </div>
       <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-top" />
       <div ref={fade.bottom} className="cc-edge-fade-bottom" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-bottom" />

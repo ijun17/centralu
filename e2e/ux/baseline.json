@@ -2831,7 +2831,7 @@
       "steps": [
         {
           "kind": "click",
-          "label": "activity-interrupt",
+          "label": "turn-stop",
           "operators": "H M P B B",
           "seconds": 3.12,
           "pointer": {
