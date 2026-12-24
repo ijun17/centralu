@@ -44,13 +44,19 @@ let view: ReturnType<typeof useChatScroll>
 
 function runFrames(n = 60) {
   for (let i = 0; i < n && frames.size; i++) {
-    const due = [...frames.values()]
-    frames.clear()
-    act(() => due.forEach((f) => f(performance.now())))
+    act(() => {
+      for (const id of [...frames.keys()]) {
+        const due = frames.get(id)
+        frames.delete(id)
+        due?.(performance.now())
+      }
+    })
   }
 }
 
-function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
+type Hit = { seq: number; at: number }
+
+function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit: Hit | null }) {
   const scrollRef = useRef(scroller as unknown as HTMLDivElement)
   const stickToBottom = useRef(true)
   view = useChatScroll({
@@ -59,7 +65,7 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
     chat: props.chat,
     virtualizer: virtualizerFor(props.chat, props.grown),
     stickToBottom,
-    searchTarget: null,
+    searchTarget: props.hit,
     syncSticky: () => {},
     scheduleStickyOverlap: { current: () => {} },
     pending: null,
@@ -69,15 +75,16 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
   return null
 }
 
-function show(sessionId: string, chat: ChatItem[], grown = 0) {
+function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = null) {
   scroller.scrollHeight = chat.length * ROW + grown
-  act(() => root.render(createElement(Probe, { sessionId, chat, grown })))
+  act(() => root.render(createElement(Probe, { sessionId, chat, grown, hit })))
 }
 
 let resized: () => void
 
 function resizeTo(height: number) {
   scroller.clientHeight = height
+  scroller.scrollTop += 0
   act(() => resized())
 }
 
@@ -147,6 +154,20 @@ describe('landing when a conversation opens', () => {
     runFrames()
     expect(scroller.scrollTop).toBe(300)
     expect(view.settling).toBe(false)
+  })
+})
+
+describe('landing on a search hit', () => {
+  it('a hit opened while the conversation still lands at its end holds its row to the last frame', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames(3)
+    show('s1', chat, 0, { seq: 5, at: 1 })
+    runFrames(5)
+    expect(scroller.scrollTop).toBe(200)
+    scroller.scrollTop = 0
+    runFrames(1)
+    expect(scroller.scrollTop).toBe(200)
   })
 })
 
@@ -239,6 +260,18 @@ describe('the message box changes its height', () => {
     show('s1', chat)
     resizeTo(300)
     expect(scroller.scrollTop).toBe(scroller.bottom)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('the end is still followed when the box gets shorter just after a click or a wheel at the end', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    resizeTo(400)
+    act(() => view.noteInput())
+    resizeTo(500)
+    act(() => view.onScroll())
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
