@@ -7,7 +7,7 @@ export const opensAs = (it: InboxItem): string => (it.arrival ? 'Open mini app' 
 
 export function ContinueButton({ it, at, ...look }: { it: InboxItem; at: 'inbox' | 'pane' } & Pick<ButtonProps, 'shape' | 'size'>) {
   const stop = turnStop(it)
-  if (stop === null) return null
+  if (stop === null || stop.kind === 'error') return null
   return (
     <Button
       {...look}

@@ -65,3 +65,22 @@ test('ArrowUp recalls history from the end of a first row shorter than the one b
   await input.press('ArrowUp')
   await expect(input).toHaveValue('sent message')
 })
+
+test('an ArrowUp with a modifier that leaves the caret does not count as a step to the first row (#3086)', async ({ page }) => {
+  const input = page.getByTestId('prompt-input')
+  await page.goto('/?demo')
+  await input.fill('sent message')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  const text = 'word '.repeat(60)
+  await input.fill(text)
+  const second = await input.evaluate((el: HTMLTextAreaElement) => {
+    const { lineHeight } = getComputedStyle(el)
+    const box = el.getBoundingClientRect()
+    return { x: box.width / 2, y: parseFloat(getComputedStyle(el).paddingTop) + parseFloat(lineHeight) * 1.5 }
+  })
+  await input.click({ position: second })
+  await input.evaluate((el: HTMLTextAreaElement) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true })))
+  await input.press('ArrowUp')
+  await expect(input).toHaveValue(text)
+})

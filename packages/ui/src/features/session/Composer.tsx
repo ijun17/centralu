@@ -249,6 +249,7 @@ export const Composer = memo(function Composer({
                 e.preventDefault()
                 return
               }
+              if (e.altKey || e.ctrlKey || e.metaKey) stepped.current = null
             }
             const sendKey = { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, composing }
             if (isComposerSendKey(sendKey, sendWithModifierEnter)) {

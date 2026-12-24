@@ -72,6 +72,7 @@ test('a failed turn’s row shows its line and its last answer only, and one tha
   await page.getByTestId('counter').click()
   await page.getByTestId(`mail-waiting-${said}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer')).toHaveText(/The last answer\./)
+  await expect(page.locator(`[data-testid="inbox-continue-${said}"], [data-testid="pane-continue-${said}"]`)).toHaveCount(0)
   await expect(right(page).getByTestId('last-answer')).not.toContainText('An earlier answer.')
   await expect(right(page).getByTestId(`mail-bubble-${said}`)).toContainText(/ stopped with an error: boom$/)
   await noConversation(page)
@@ -473,8 +474,11 @@ test('a mail runs under the floating reply box, and its last bubble and its choi
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
   expect((await gap()).threadBelowCard).toBeGreaterThan(0)
   await right(page).getByTestId('mail-reply').fill(Array.from({ length: 5 }, (_, i) => `word ${i}`).join('\n'))
-  await toEnd()
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
+  await thread.evaluate((el) => el.scrollTo(0, 100))
+  await right(page).getByTestId('mail-reply').fill('')
+  await expect.poll(async () => (await gap()).threadBelowCard).toBeGreaterThan(0)
+  expect(await thread.evaluate((el) => el.scrollTop)).toBe(100)
 })
 
 test('a stopped session’s pane has each action once, in its header, and the name gives way to them in a narrow window (#3086)', async ({ page }) => {

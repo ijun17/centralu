@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { doneMeans, needsAnswer, partyName, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
@@ -9,6 +9,7 @@ import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
 import { CompactHeader } from '../session/SessionHeader.js'
 import { DOCK_FADE, DOCK_ROOM } from '../session/MessageDock.js'
+import { isAtEnd } from '../session/scroll.js'
 import { EDGE_FADE_PX, useEdgeFade } from '../session/useEdgeFade.js'
 import { MailFiles } from '../session/MailFiles.js'
 import { MailSecrets } from '../session/SecretMark.js'
@@ -29,6 +30,15 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   const line = about && !needsCard(session) ? about : undefined
   const done = usePresence(about ? !!line && doneMeans(line) !== null : waits)
   const opens = about?.id ?? session?.id
+  const scroller = useRef<HTMLDivElement>(null)
+  const chain = thread.length > 1
+  const above = thread.findIndex((t) => t.id === m.id)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const opened = el?.querySelector<HTMLElement>('[data-opened]')
+    if (el && opened) el.scrollTop += opened.getBoundingClientRect().top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop)
+  }, [m.id, above, chain])
+  useHeldEnd(scroller, thread.length)
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view" data-dock-pane>
       <CompactHeader
@@ -57,29 +67,42 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
           </>
         }
       />
-      <Thread key={thread.length > 1 ? 'chain' : 'one'} shows={shows} session={session} />
+      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} />
       {theirs && <Reply mail={m} />}
     </div>
   )
 }
 
-function Thread({ shows: { mail: m, about, thread }, session }: { shows: PaneShows; session: SessionSummary | undefined }) {
-  const scroller = useRef<HTMLDivElement>(null)
-  const chain = thread.length > 1
-  const above = thread.findIndex((t) => t.id === m.id)
+function useHeldEnd(scroller: RefObject<HTMLElement | null>, mails: number) {
   useLayoutEffect(() => {
     const el = scroller.current
-    const opened = el?.querySelector<HTMLElement>('[data-opened]')
-    if (el && opened) el.scrollTop += opened.getBoundingClientRect().top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop)
-  }, [m.id, above, chain])
+    if (!el) return
+    let held = false
+    const note = () => {
+      held = isAtEnd(el)
+    }
+    const ro = new ResizeObserver(() => {
+      if (held) el.scrollTop = el.scrollHeight
+      note()
+    })
+    ro.observe(el)
+    el.addEventListener('scroll', note, { passive: true })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('scroll', note)
+    }
+  }, [scroller, mails])
+}
+
+function Thread({ scroller, shows: { mail: m, about, thread }, session }: { scroller: RefObject<HTMLDivElement | null>; shows: PaneShows; session: SessionSummary | undefined }) {
   const fade = useEdgeFade(scroller, [thread])
   return (
     <div className="cc-fade relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto px-4 pt-2 ${DOCK_ROOM}`} data-testid="mail-message">
-        <div className="flex flex-col gap-3">
+      <div ref={scroller} className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 ${DOCK_ROOM}`} data-testid="mail-message">
+        <div className="flex shrink-0 grow flex-col gap-3">
           {thread.map((t) =>
             t.id === m.id ? (
-              <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={chain}>
+              <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
                 <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%] pt-2" />
               </MailBubble>
             ) : (
