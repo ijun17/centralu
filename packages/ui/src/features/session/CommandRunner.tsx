@@ -18,7 +18,7 @@ import { EmptyState } from '../../components/EmptyState.jsx'
 import { Kbd } from '../../components/primitives.jsx'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { useOpenLayer } from '../../components/Modal.jsx'
-import { isPlainEnter, isPlainEscape, isTextEntry, pressesItself } from '../../app/keys.js'
+import { isPlainEnter, isPlainEscape, isTyping, pressesItself } from '../../app/keys.js'
 import { useLabelNow } from '../../app/useLabelNow.js'
 import { CommandLogView } from '../../components/CommandLogView.jsx'
 import { usePresence } from '../../components/presence.js'
@@ -92,7 +92,7 @@ export function CommandRunnerOverlay({
       }
       const inside =
         e.target === document.body || (e.target instanceof Node && !!rootRef.current?.contains(e.target))
-      if (!inside || isTextEntry(e.target) || commands.length === 0) return
+      if (!inside || isTyping(e) || commands.length === 0) return
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         const step = e.key === 'ArrowDown' ? 1 : -1

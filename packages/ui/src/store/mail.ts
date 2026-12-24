@@ -8,6 +8,7 @@ import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
 import { omitKey, withDraft } from './patch.js'
 import { mailIdsIn } from './transcript.js'
+import { unsettled } from './settledHere.js'
 import { shownFirst, type Field } from './shownFirst.js'
 
 const hostAnswered = (e: unknown): e is Error & { code: unknown } => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
@@ -77,6 +78,13 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       set({ toast: hostAnswered(e) ? errorMessage(e) : `Could not ${what}: ${errorMessage(e)}` })
       return false
     }
+  }
+
+  const settling = async (id: string, acted: Promise<boolean>): Promise<boolean> => {
+    set({ settledHere: { id } })
+    const settled = await acted
+    if (!settled) set((s) => unsettled(s, id))
+    return settled
   }
 
   return {
@@ -150,7 +158,8 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     },
 
     answerMail(id, text, choice) {
-      return act('send that', (platform) => platform.mail.answer({ id, text, choice }))
+      const sent = act('send that', (platform) => platform.mail.answer({ id, text, choice }))
+      return choice ? settling(id, sent) : sent
     },
 
     async saveSecrets(sessionId, secrets) {
@@ -172,7 +181,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         read: () => !!get().mail?.waiting.some((m) => m.id === id),
         write: (v) => set((s) => waits(s, id, v)),
       }
-      return act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id })))
+      return settling(id, act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id }))))
     },
 
     setReplyDraft(mailId, draft) {

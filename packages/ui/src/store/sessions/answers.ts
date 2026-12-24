@@ -1,4 +1,5 @@
 import { errorMessage, alwaysAllowKey } from '@cc/protocol/client'
+import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 
 export const STILL_SENDING_ANSWER = 'Still sending your answer — Centralu is slow to respond'
@@ -20,7 +21,7 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
     const pending = get().sessions[sessionId]?.pendingApproval
     const flight = inFlightKey(sessionId, requestId)
     if (get().approvalsInFlight[flight] || pending?.requestId !== requestId) return
-    set((s) => ({ approvalsInFlight: { ...s.approvalsInFlight, [flight]: true } }))
+    set((s) => ({ approvalsInFlight: { ...s.approvalsInFlight, [flight]: true }, settledHere: { id: flight } }))
     const matcher = (decision === 'always' && pending && alwaysAllowKey(pending.detail)) || undefined
     try {
       await get().platform!.agents.respondApproval({ sessionId, requestId, decision, scope, matcher })
@@ -40,7 +41,7 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
       const projectId = get().sessions[sessionId]?.projectId
       if (changing && projectId) get().refreshProjectGit(projectId)
     } catch (e) {
-      set({ toast: errorMessage(e) || 'Could not send the approval' })
+      set((s) => ({ ...unsettled(s, flight), toast: errorMessage(e) || 'Could not send the approval' }))
     } finally {
       set((s) => {
         const { [flight]: _done, ...rest } = s.approvalsInFlight

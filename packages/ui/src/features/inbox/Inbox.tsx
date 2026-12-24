@@ -5,8 +5,10 @@ import { useKeepInView } from '../../app/useKeepInView.js'
 import { useStore } from '../../store/store.js'
 import { useInbox } from '../../store/selectors.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
+import { useAnswerGuard } from '../approval/answerGuard.js'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
-import { arrangeInbox, CURSOR_START, doneByKey, keyMailOf, openedLeft, paneShows, rowOfMail, settleCursor, type InboxCursor, type InboxRow } from './inboxList.js'
+import { emptyDraft } from '../session/ReplyComposer.jsx'
+import { arrangeInbox, CURSOR_START, doneByKey, keyMailOf, lineKey, openedLeft, paneShows, rowOfMail, settleCursor, type InboxCursor, type InboxRow } from './inboxList.js'
 import { besideOrAcross, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { InboxRows } from './InboxRows.jsx'
 import { useInboxKeys } from './useInboxKeys.js'
@@ -38,7 +40,8 @@ export function Inbox() {
   const onRow = list[cursor]
   const shownRow = mailOpen ? undefined : wide ? onRow : covering
   const right = useMemo(() => paneShows(mailOpen, shownRow), [mailOpen, shownRow])
-  const left = wide && openedLeft(mailOpen?.mail.id, fromList, list)
+  const unsent = useStore((s) => mailOpen !== null && s.settledHere?.id !== mailOpen.mail.id && !emptyDraft(mailOpen.mail.id, s))
+  const left = wide && !unsent && openedLeft(mailOpen?.mail.id, fromList, list)
   const keyMail = keyMailOf(right)
   const choices = keyMail?.choices?.length ?? 0
   useKeepInView(panelRef, cursor)
@@ -64,6 +67,8 @@ export function Inbox() {
     closeMail()
     setFromList(null)
   }, [left, closeMail])
+  const lines = list.map(lineKey)
+  const waits = useAnswerGuard(open ? 'open' : 'closed', lines[cursor] ?? null, lines)
   const cursorMail = wide && onRow && !onRow.about ? onRow.mail : null
   const nothingOpen = mailOpen === null
   useEffect(() => {
@@ -105,7 +110,7 @@ export function Inbox() {
     panelRef.current?.focus()
   }, [open])
 
-  useInboxKeys({ open, panelRef, list, cursor, covered, wide, right, keyMail, moveTo, back, show, openSession, openListed })
+  useInboxKeys({ open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed })
 
   if (!shown) return null
   return (
