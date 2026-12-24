@@ -12,9 +12,9 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
   const peek = useRaisedPeek()
   const { total } = counts
   const answers = counts.answers > 0
-  const tone = answers || counts.stops > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
+  const tone = answers ? 'text-ink-signal' : counts.stops > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'
   const edge = counts.stops > 0 ? 'border-dashed border-ink-signal' : answers ? 'border-solid border-ink-signal' : 'border-solid border-line'
-  const fill = answers ? 'bg-ink-signal/12' : 'bg-surface-hover/30 group-hover:bg-surface-hover/60'
+  const fill = answers ? 'bg-mark-waiting' : 'bg-surface-hover/30 group-hover:bg-surface-hover/60'
   const hops = answers && !peek
   const [hopping, setHopping] = useState(hops)
   if (hops && !hopping) setHopping(true)

@@ -74,7 +74,7 @@ describe('the built CSS actually contains styles', () => {
       'cc0000', '4e9a06', 'c4a000', '3465a4', '75507b', '06989a',
       'ef2929', '8ae234', 'fce94f', '729fcf', 'ad7fa8', '34e2e2',
       '2e3436', 'd3d7cf', '555753', 'eeeeec',
-      'f7f7f8', 'e0e0e5', 'e7e7ea', 'f2f2f4', 'e3e3e6', 'd4d4d8', 'c6c6cb', '1d1d1f', '636368', '7c7c81', '5b5b60', 'c9c9ce', 'aeaeb2',
+      'f7f7f8', 'e0e0e5', 'e7e7ea', 'f2f2f4', 'e3e3e6', 'd4d4d8', 'c6c6cb', '1d1d1f', '636368', '7c7c81', '848489', 'c9c9ce', 'aeaeb2',
       '0066d6', 'cfe3ff',
       '1a7f37', 'dafbe1', 'cf222e', 'ffebe9',
       '24292f', '116329', '4d2d00', '0969da', '8250df', '1b7c83', '6e7781',
