@@ -242,6 +242,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `packGrid` | `(spans: readonly GridSpan[], cols: number, room: GridSpan): { rows: number; cells: GridCell[] }` | grid/span.ts |
 | `parsePanelId` | `(id: string): { kind: 'session' \| 'app'; id: string } \| null` | grid/project.ts |
 | `partyName` | `(p: Pick<MailParty, 'kind' \| 'name' \| 'address'>): string` | inbox/mail-party.ts |
+| `partyOnComputer` | `(p: MailParty, machines: Named, ownName: string \| null): { name: string; computer: string \| null }` | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | machines/add-machine.ts |
