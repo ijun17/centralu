@@ -26,7 +26,6 @@ function settle(live: ChatItem, row: ChatItem): ChatItem {
 
 function sameLine(live: ChatItem, row: ChatItem): boolean {
   if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row)
-  if (live.kind === 'image' && row.kind === 'image') return !!live.data && live.mime === row.mime && live.data === row.data
   if (live.kind === 'mark' && row.kind === 'mark') return live.text === row.text
   return false
 }

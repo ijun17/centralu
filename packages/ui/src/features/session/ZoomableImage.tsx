@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Modal } from '../../components/Modal.jsx'
 
 export function ZoomableImage({
   src,
   alt,
   thumbClassName,
+  style,
   onError,
   onLoad,
 }: {
   src: string
   alt: string
   thumbClassName: string
+  style?: CSSProperties
   onError?: () => void
   onLoad?: (img: HTMLImageElement) => void
 }) {
@@ -18,7 +20,7 @@ export function ZoomableImage({
   return (
     <>
       <button type="button" onClick={() => setZoom(true)} title={alt} className="block cursor-zoom-in">
-        <img src={src} alt={alt} className={thumbClassName} onError={onError} onLoad={onLoad && ((e) => onLoad(e.currentTarget))} />
+        <img src={src} alt={alt} className={thumbClassName} style={style} onError={onError} onLoad={onLoad && ((e) => onLoad(e.currentTarget))} />
       </button>
       {zoom && (
         <Modal onClose={() => setZoom(false)} testId="image-lightbox">

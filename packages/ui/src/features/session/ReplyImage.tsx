@@ -1,80 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { errorMessage, type MessageImage } from '@cc/protocol/client'
+import { errorMessage } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { loadReplyImage } from './localImages.js'
-import { ZoomableImage } from './ZoomableImage.jsx'
+import { readReplyImage, replyImageKey } from './localImages.js'
+import { HeldImage, whyMissing } from './HeldImage.jsx'
 import { Surface } from '../../components/Surface.jsx'
 
-type Shown = { kind: 'waiting' } | { kind: 'answer'; answer: MessageImage } | { kind: 'failed'; message: string }
-
 export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string; sessionId: string }) {
-  const platform = useStore((s) => s.platform)
-  const [shown, setShown] = useState<Shown>({ kind: 'waiting' })
-  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
-  const box = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    if (near) return
-    const el = box.current
-    if (!el) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true)
-          io.disconnect()
-        }
-      },
-      { rootMargin: '400px 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [near])
-
-  useEffect(() => {
-    if (!near || !platform) return
-    let live = true
-    loadReplyImage((sid, p) => platform.messages.image({ sessionId: sid, path: p }), sessionId, path).then(
-      (answer) => live && setShown({ kind: 'answer', answer }),
-      (e: unknown) => live && setShown({ kind: 'failed', message: `Could not ask for this image: ${errorMessage(e)}` }),
-    )
-    return () => {
-      live = false
-    }
-  }, [near, platform, sessionId, path])
-
-  const answer = shown.kind === 'answer' ? shown.answer : null
-  const src = useMemo(() => (answer?.ok ? `data:${answer.mime};base64,${answer.data}` : null), [answer])
-  const [undrawable, setUndrawable] = useState(false)
-
-  if (src && !undrawable) {
-    return (
-      <span className="my-1 block min-w-0" data-testid="reply-image" data-path={path}>
-        <ZoomableImage src={src} alt={alt || path} thumbClassName="max-h-80 max-w-full rounded-lg border border-line" onError={() => setUndrawable(true)} />
-      </span>
-    )
-  }
-  if (shown.kind === 'waiting') {
-    return (
-      <Surface
-        as="span"
-        ref={box}
-        className="my-1 block h-20 w-60 max-w-full"
-        data-testid="reply-image-waiting"
-        data-path={path}
-        aria-label={alt ? `Loading the image ${alt}` : 'Loading an image'}
-      />
-    )
-  }
-  const refused = answer && !answer.ok ? answer : null
-  const message = undrawable ? 'The window could not draw this image' : shown.kind === 'failed' ? shown.message : (refused?.message ?? '')
   return (
-    <ImageNotShown
-      alt={alt}
-      path={path}
-      reason={undrawable ? 'undrawable' : (refused?.reason ?? 'failed')}
-      message={message}
-      file={answer?.file}
+    <HeldImage
+      imageKey={replyImageKey(sessionId, path)}
+      read={(platform) => readReplyImage(platform, sessionId, path)}
       sessionId={sessionId}
+      alt={alt || path}
+      look="max-h-80 max-w-full rounded-lg border border-line"
+      maxRem={20}
+      frame={(img) => (
+        <span className="my-1 block min-w-0" data-testid="reply-image" data-path={path}>
+          {img}
+        </span>
+      )}
+      missing={(why) => (
+        <ImageNotShown
+          alt={alt}
+          path={path}
+          reason={why.reason}
+          message={whyMissing(why)}
+          file={why.file}
+          sessionId={sessionId}
+        />
+      )}
     />
   )
 }

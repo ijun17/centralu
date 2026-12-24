@@ -6,7 +6,8 @@ import { retryLadder } from './retry.js'
 import { joinedLoad, type Asking } from './single-flight.js'
 import { inlineViewsFromHistory, mergeInlineHistory, syncInlineViews } from './apps.js'
 import { omitKey } from './patch.js'
-import { bumpChatKeysAbove, messagesToChat } from './transcript.js'
+import { rowsToChat } from './images.js'
+import { bumpChatKeysAbove } from './transcript.js'
 import { formatCount } from '../app/format.js'
 
 type HistoryActions = Pick<
@@ -39,7 +40,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       ])
       const msgs = mergeBySeq(before, after)
       if (get().searchTargets[sessionId]?.seq !== seq) return
-      const items = messagesToChat(msgs)
+      const items = rowsToChat(sessionId, msgs)
       bumpChatKeysAbove(items)
       set((s) => {
         const merged = mergePage(s.chat[sessionId] ?? [], items, msgs)
@@ -68,7 +69,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     try {
       const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: cur.oldestSeq })
       if (stale()) return
-      const older = messagesToChat(msgs)
+      const older = rowsToChat(sessionId, msgs)
       bumpChatKeysAbove(older)
       set((s) => ({
         chat: { ...s.chat, [sessionId]: prependPage(s.chat[sessionId] ?? [], older) },
@@ -100,7 +101,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     set((s) => {
       if (s.askBefore[sessionId] !== asked) return {}
       if (!msgs) return { askBefore: omitKey(s.askBefore, sessionId) }
-      const row = messagesToChat(msgs).find((i) => i.kind === 'user') ?? null
+      const row = rowsToChat(sessionId, msgs).find((i) => i.kind === 'user') ?? null
       return { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq, row } } }
     })
   },
@@ -214,7 +215,7 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
   )
   if (!msgs) return
   try {
-    const items = messagesToChat(msgs)
+    const items = rowsToChat(sessionId, msgs)
     bumpChatKeysAbove(items)
     set((s) => {
       const have = s.chat[sessionId] ?? []

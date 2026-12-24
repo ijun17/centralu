@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { shownBytes } from './shown-bytes.js'
 
 async function paste(
   page: Page,
@@ -43,7 +44,7 @@ export function composerThumbnailTests(): void {
       const list = page.getByTestId('attachment-list')
       const img = list.getByTestId('attachment-thumb').locator('img')
       await expect(img).toBeVisible()
-      await expect(img).toHaveAttribute('src', `data:image/png;base64,${b64}`)
+      expect(await shownBytes(img)).toBe(b64)
       await expect(img).toHaveAttribute('alt', 'Screenshot 2026-10-04 at 10.12.03.png')
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(16)
       await expect(list.getByTestId('attachment-chip')).toHaveCount(0)

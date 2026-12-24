@@ -51,7 +51,7 @@ describe('a mail’s pane', () => {
     const [shot, notes] = ['/data/attachments/s1/1-a.png', '/data/attachments/s1/2-b.pdf']
     const body = `This one\n\n@${shot}\n@${notes}`
     const mine = view(mail('m1', { sender: PERSON, to: PARSER, body }))
-    expect(mine).toContain(`data-testid="reply-image-waiting" data-path="${shot}"`)
+    expect(mine).toContain(`data-testid="reply-image" data-path="${shot}"`)
     expect(mine).toMatch(/data-testid="msg-user-attachment" title="2-b\.pdf"/)
     expect(mine).not.toContain('@/data')
     const theirs = view(mail('m1', { body }))

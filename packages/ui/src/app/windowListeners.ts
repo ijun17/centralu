@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { Platform } from '@cc/platform/ports'
 import { markScrolling } from '../components/scrollShown.js'
 import { isOsFileDrag, markInternalDrags } from '../features/files/dragPath.js'
+import { inlineSelectedImages } from './copiedImages.js'
 import { startMemoryProbe } from './memoryProbe.js'
 
 export function useWindowListeners(platform: Platform): void {
@@ -28,6 +29,11 @@ export function useWindowListeners(platform: Platform): void {
   useEffect(() => markInternalDrags(window), [])
 
   useEffect(() => markScrolling(window), [])
+
+  useEffect(() => {
+    document.addEventListener('copy', inlineSelectedImages)
+    return () => document.removeEventListener('copy', inlineSelectedImages)
+  }, [])
 
   useEffect(() => startMemoryProbe(platform), [platform])
 }

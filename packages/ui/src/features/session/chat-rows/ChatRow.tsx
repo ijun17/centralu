@@ -1,10 +1,11 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
 import { launchesSubagent } from '@cc/protocol/client'
 import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
 import { FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
 import { MarkLine } from '../../../components/MarkLine.jsx'
-import { ZoomableImage } from '../ZoomableImage.jsx'
+import { HeldImage } from '../HeldImage.jsx'
+import { readRowImage, storedImageKey } from '../../../store/images.js'
 import { Markdown } from '../Markdown.jsx'
 import { formatCount, formatSaidAt } from '../../../app/format.js'
 import { InlineViewSlot } from '../InlineView.jsx'
@@ -60,7 +61,7 @@ export const ChatRow = memo(function ChatRow({
         {item.attachments && item.attachments.length > 0 && (
           <div className="flex max-w-[75%] flex-wrap justify-end gap-1.5 pb-0.5">
             {item.attachments.map((a, i) => (
-              <UserAttachment key={`${a.path}-${i}`} att={a} />
+              <UserAttachment key={`${a.path}-${i}`} att={a} stored={item.storedSeq === undefined ? undefined : { sessionId, seq: item.storedSeq }} />
             ))}
           </div>
         )}
@@ -111,8 +112,26 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'image') {
-    if (!item.data) return <ImageNote path={item.path} name={item.name} note={item.note} />
-    return <ImageMessage mime={item.mime} data={item.data} path={item.path} name={item.name} />
+    const seq = item.storedSeq
+    const missing = (note?: string) => <ImageNote path={item.path} name={item.name} note={note} />
+    if (!item.readable || seq === undefined) return missing(item.note)
+    const key = storedImageKey(sessionId, seq)
+    return (
+      <HeldImage
+        imageKey={key}
+        read={(platform) => readRowImage(platform, sessionId, seq, key)}
+        sessionId={sessionId}
+        alt={item.path ?? 'agent image'}
+        look="max-h-80 max-w-full rounded-lg border border-line"
+        maxRem={20}
+        frame={(img) => (
+          <div className="min-w-0" data-testid="msg-image">
+            {img}
+          </div>
+        )}
+        missing={(why) => missing(why.reason === 'undrawable' ? 'the window could not draw it' : why.message)}
+      />
+    )
   }
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
@@ -133,24 +152,6 @@ export const ChatRow = memo(function ChatRow({
     </>
   )
 })
-
-function ImageMessage({ mime, data, path, name }: { mime?: string; data: string; path?: string; name?: string }) {
-  const [undrawable, setUndrawable] = useState(false)
-  if (undrawable) return <ImageNote path={path} name={name} note="the window could not draw it" />
-  return (
-    <div className="min-w-0" data-testid="msg-image">
-      <ZoomableImage
-        src={`data:${mime};base64,${data}`}
-        alt={path ?? 'agent image'}
-        thumbClassName="max-h-80 max-w-full rounded-lg border border-line"
-        onError={() => setUndrawable(true)}
-        onLoad={(img) => {
-          if (img.naturalWidth === 0 || img.naturalHeight === 0) setUndrawable(true)
-        }}
-      />
-    </div>
-  )
-}
 
 function ImageNote({ path, name: viewed, note }: { path?: string; name?: string; note?: string }) {
   const file = viewed ?? path

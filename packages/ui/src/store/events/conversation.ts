@@ -11,6 +11,7 @@ import { OFFSCREEN_ROWS, putSubagentSteps, shownRows, trimWindow, trimmedWindow 
 import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
+import { keepRowImages } from '../images.js'
 import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
 import { raiseSession } from './notices.js'
 
@@ -54,6 +55,7 @@ export function conversationEvent(
     }
     if (e.type === 'session_live') fields.add('live')
   }
+  if (e.type === 'message_image' && e.seq !== undefined) keepRowImages(sessionId, [{ kind: 'image', seq: e.seq, payload: e }])
   const had = get().chat[sessionId]
   const appended = stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
   const chat = had === undefined && appended.length === 0 ? undefined : appended

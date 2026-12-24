@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { isRecord, REPORT_POST, reportKey, type ReportEntry, type ReportPost } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
+import { images } from '../../store/images.js'
+import { useHeldImage } from '../session/HeldImage.jsx'
 
 type Shot = Pick<ReportEntry, 'id' | 'modifiedAt' | 'machine'>
 
@@ -12,11 +14,10 @@ export function reportPostOf(data: unknown): ReportPost | null {
   return null
 }
 
-export const shotKey = (r: Shot) => `${reportKey(r)}@${r.modifiedAt}`
+export const shotKey = (r: Shot) => `report\u0000${reportKey(r)}@${r.modifiedAt}`
 
 export class ReportPreviews {
-  private readonly shown = new Map<string, { key: string; url: string }>()
-  private readonly asked = new Set<string>()
+  private readonly tried = new Set<string>()
   private waiting: Shot[] = []
   private readonly listeners = new Set<() => void>()
   private hosts: symbol[] = []
@@ -24,11 +25,6 @@ export class ReportPreviews {
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
-  }
-
-  urlOf(r: Shot): string | null {
-    const shot = this.shown.get(reportKey(r))
-    return shot?.key === shotKey(r) ? shot.url : null
   }
 
   next(): Shot | null {
@@ -50,16 +46,18 @@ export class ReportPreviews {
 
   want(platform: Platform, r: Shot): void {
     const key = shotKey(r)
-    if (this.asked.has(key)) return
-    this.asked.add(key)
-    void platform.reports.preview({ id: r.id, machine: r.machine }).then(
-      ({ png }) => (png ? this.put(r, png) : this.queue(r)),
-      () => this.queue(r),
-    )
+    if (this.tried.has(key)) return
+    void images
+      .want(key, async () => {
+        const { png } = await platform.reports.preview({ id: r.id, machine: r.machine })
+        return png ? { ok: true, mime: 'image/png', data: png } : { ok: false, reason: 'not_found', message: '' }
+      })
+      .then((missing) => missing && this.queue(r, missing.reason !== 'failed'))
   }
 
   put(r: Shot, png: string): void {
-    this.shown.set(reportKey(r), { key: shotKey(r), url: `data:image/png;base64,${png}` })
+    this.tried.delete(shotKey(r))
+    images.put(shotKey(r), { ok: true, mime: 'image/png', data: png })
     this.done(r)
   }
 
@@ -68,7 +66,9 @@ export class ReportPreviews {
     this.tell()
   }
 
-  private queue(r: Shot): void {
+  private queue(r: Shot, once: boolean): void {
+    if (this.tried.has(shotKey(r))) return
+    if (once) this.tried.add(shotKey(r))
     this.waiting = [...this.waiting.filter((w) => reportKey(w) !== reportKey(r)), r]
     this.tell()
   }
@@ -81,9 +81,9 @@ export class ReportPreviews {
 export const reportPreviews = new ReportPreviews()
 
 export function useReportPreview(platform: Platform, report: Shot): string | null {
-  const url = useSyncExternalStore(reportPreviews.subscribe, () => reportPreviews.urlOf(report))
+  const image = useHeldImage(shotKey(report))
   useEffect(() => reportPreviews.want(platform, { id: report.id, modifiedAt: report.modifiedAt, machine: report.machine }), [platform, report.id, report.modifiedAt, report.machine])
-  return url
+  return image?.ok ? image.url : null
 }
 
 export function useNextCapture(): Shot | null {

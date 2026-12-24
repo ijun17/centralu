@@ -37,7 +37,7 @@ describe('foldRuns: which rows fold', () => {
   })
 
   it('never folds an image the agent shows', () => {
-    const chat = [thought(), row({ kind: 'image', mime: 'image/png', data: 'AAAA' }), thought()]
+    const chat = [thought(), row({ kind: 'image', readable: true }), thought()]
     expect(foldRuns(chat, none).runs).toHaveLength(2)
   })
 

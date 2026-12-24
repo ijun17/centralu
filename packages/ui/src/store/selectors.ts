@@ -11,6 +11,11 @@ export function useTools(): ToolStatus[] {
   return useStore((s) => s.tools)
 }
 
+export function sessionReachable(s: Pick<AppState, 'connection' | 'sessions' | 'machines'>, sessionId: string): boolean {
+  const machine = s.sessions[sessionId]?.machine
+  return s.connection === 'connected' && (!machine || s.machines[machine]?.status === 'connected')
+}
+
 export function toolMeta(tools: readonly ToolDescriptor[], tool: ToolName): ToolDescriptor {
   return tools.find((t) => t.name === tool) ?? { name: tool, label: tool, mark: '?', install: '', login: '' }
 }

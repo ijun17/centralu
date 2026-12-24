@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { shownBytes } from './shown-bytes.js'
 
 const SHOT = '/Users/me/Desktop/game/.test/run-7/origin-character-quality-grid.png'
 
-const pngOf = (page: Page, w: number, h: number) =>
+export const pngOf = (page: Page, w: number, h: number) =>
   page.evaluate(
     ([w, h]) => {
       const canvas = document.createElement('canvas')
@@ -18,14 +19,51 @@ const pngOf = (page: Page, w: number, h: number) =>
     [w, h] as const,
   )
 
-const answer = (page: Page, path: string, value: unknown) =>
+export const answer = (page: Page, path: string, value: unknown) =>
   page.evaluate(([p, v]) => (window as any).__mock.messageImages.set(p, v), [path, value] as const)
 
-const agentSays = (page: Page, sessionId: string, text: string) =>
+export const agentSays = (page: Page, sessionId: string, text: string) =>
   page.evaluate(
     ([sid, t]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: t }),
     [sessionId, text] as const,
   )
+
+const LONG = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the reply.`).join('\n\n')
+
+const drawn = async (img: Locator) => (await img.count()) > 0 && img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)
+
+const scrollChat = (page: Page, to: 'top' | 'bottom') =>
+  page.getByTestId('chat-stream').evaluate((el, to) => void (el.scrollTop = to === 'top' ? 0 : el.scrollHeight), to)
+
+const drawnAtTop = (page: Page, img: Locator) =>
+  expect
+    .poll(async () => {
+      await scrollChat(page, 'top')
+      return drawn(img)
+    })
+    .toBe(400)
+
+async function startRows(page: Page, sessionId: string): Promise<void> {
+  await page.evaluate((sid) => {
+    for (let i = 0; i < 40; i++) {
+      ;(window as any).__mock.emit({ type: 'user_message', sessionId: sid, seq: 9000 + 2 * i, text: `Question ${i + 1}` })
+      ;(window as any).__mock.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: `Answer ${i + 1}\n\nwith a second line` })
+    }
+  }, sessionId)
+}
+
+const framesOnReturn = (page: Page) =>
+  page.getByTestId('chat-stream').evaluate(async (el) => {
+    const frames: { drawn: boolean; height: number }[] = []
+    for (let i = 0; i < 40; i++) {
+      el.scrollTop = 0
+      await new Promise(requestAnimationFrame)
+      const box = el.querySelector('[data-testid="reply-image"]')
+      const img = box?.querySelector('img')
+      if (box) frames.push({ drawn: !!img?.complete && img.naturalWidth > 0, height: box.getBoundingClientRect().height })
+    }
+    return frames
+  })
 
 export function replyImageTests(): void {
   test.describe('a local image in an agent reply', () => {
@@ -40,7 +78,7 @@ export function replyImageTests(): void {
       const shown = page.getByTestId('reply-image')
       const img = shown.locator('img')
       await expect(img).toBeVisible()
-      await expect(img).toHaveAttribute('src', `data:image/png;base64,${b64}`)
+      expect(await shownBytes(img)).toBe(b64)
       await expect(img).toHaveAttribute('alt', 'Origin comparison')
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(24)
       await expect(page.getByTestId('msg-assistant').locator(`img[src="${SHOT}"]`)).toHaveCount(0)
@@ -110,6 +148,122 @@ export function replyImageTests(): void {
       await agentSays(page, sid, `![x](${SHOT})`)
       await expect(page.getByTestId('reply-image-refused')).toHaveAttribute('data-reason', 'not_an_image')
       await expect(page.getByTestId('reply-image-reveal')).toHaveCount(0)
+    })
+
+    test('an image scrolled away and back is there in its first frame, as tall as before', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const sid = await newSession(page, 'alpha')
+      await answer(page, SHOT, { ok: true, mime: 'image/png', data: await pngOf(page, 400, 200) })
+      await agentSays(page, sid, `![Origin comparison](${SHOT})\n\n${LONG}`)
+      const img = page.getByTestId('reply-image').locator('img')
+      await drawnAtTop(page, img)
+      const height = await page.getByTestId('reply-image').evaluate((el) => el.getBoundingClientRect().height)
+
+      await startRows(page, sid)
+      await scrollChat(page, 'bottom')
+      await expect(img).toHaveCount(0)
+      const frames = await framesOnReturn(page)
+      expect(frames.length).toBeGreaterThan(0)
+      expect(frames.filter((f) => !f.drawn || f.height !== height)).toEqual([])
+      expect(await page.evaluate(() => (window as any).__mock.messageImageCalls.length)).toBe(1)
+    })
+
+    test('an image let go to make room keeps its place while it is read again', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const sid = await newSession(page, 'alpha')
+      const png = await pngOf(page, 400, 200)
+      await answer(page, SHOT, { ok: true, mime: 'image/png', data: png })
+      await agentSays(page, sid, `![Origin comparison](${SHOT})\n\n${LONG}`)
+      const shown = page.getByTestId('reply-image').filter({ has: page.locator(`xpath=self::*[@data-path="${SHOT}"]`) })
+      await drawnAtTop(page, shown.locator('img'))
+      const height = await shown.evaluate((el) => el.getBoundingClientRect().height)
+
+      await startRows(page, sid)
+      const big = Array.from({ length: 6 }, (_, i) => `/tmp/big-${i}.png`)
+      await page.evaluate(
+        ([paths, b64]) => {
+          const head = atob(b64)
+          const data = btoa(head + '\0'.repeat(6 * 1024 * 1024))
+          for (const p of paths) (window as any).__mock.messageImages.set(p, { ok: true, mime: 'image/png', data })
+        },
+        [big, png] as const,
+      )
+      await agentSays(page, sid, big.map((p) => `![big](${p})`).join('\n\n'))
+      await scrollChat(page, 'bottom')
+      await expect(shown).toHaveCount(0)
+      for (const p of big) {
+        await expect
+          .poll(async () => {
+            await scrollChat(page, 'bottom')
+            return page.evaluate((path) => (window as any).__mock.messageImageCalls.some((c: any) => c.path === path), p)
+          })
+          .toBe(true)
+      }
+
+      await page.evaluate(() => {
+        const messages = (window as any).__store.getState().platform.messages
+        const image = messages.image.bind(messages)
+        messages.image = (q: unknown) => new Promise((done) => ((window as any).__let = () => done(image(q))))
+      })
+      await scrollChat(page, 'top')
+      await expect(shown.getByTestId('image-waiting')).toBeVisible()
+      expect(await shown.evaluate((el) => el.getBoundingClientRect().height)).toBe(height)
+      await page.waitForFunction(() => '__let' in window)
+      await page.evaluate(() => (window as any).__let())
+      await drawnAtTop(page, shown.locator('img'))
+      expect(await shown.evaluate((el) => el.getBoundingClientRect().height)).toBe(height)
+    })
+
+    test('an image is read before it scrolls into view, not once it is there', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const sid = await newSession(page, 'alpha')
+      await answer(page, SHOT, { ok: true, mime: 'image/png', data: await pngOf(page, 400, 200) })
+      await agentSays(page, sid, `${LONG}\n\n![Origin comparison](${SHOT})\n\n${LONG}\n\n${LONG}`)
+      const box = page.getByTestId('reply-image')
+      const asked = () => page.evaluate(() => (window as any).__mock.messageImageCalls.length)
+      const below = (px: number) =>
+        box.evaluate((el, px) => {
+          const chat = el.closest('[data-testid="chat-stream"]')!
+          chat.scrollTop += el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom - px
+          return Math.round(el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom)
+        }, px)
+      await expect.poll(() => below(900)).toBe(900)
+      expect(await asked()).toBe(0)
+      await below(200)
+      await expect.poll(asked).toBe(1)
+      expect(await below(200)).toBe(200)
+    })
+
+    test('an image of a computer that is not reachable says so, and is read again when the link is back', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      const sid = await newSession(page, 'alpha')
+      const link = (status: string) =>
+        page.evaluate(
+          ([id, status]) => {
+            const store = (window as any).__store
+            store.setState((s: any) => ({
+              sessions: { ...s.sessions, [id]: { ...s.sessions[id], machine: 'studio' } },
+              machines: { ...s.machines, studio: { id: 'studio', name: 'Studio', status } },
+            }))
+          },
+          [sid, status] as const,
+        )
+      await link('unreachable')
+      await answer(page, SHOT, { ok: true, mime: 'image/png', data: await pngOf(page, 24, 12) })
+      await page.evaluate(() => {
+        const messages = (window as any).__store.getState().platform.messages
+        const image = messages.image.bind(messages)
+        messages.image = async (q: unknown) => {
+          if ((window as any).__store.getState().machines.studio.status !== 'connected') throw new Error('Studio is not reachable right now')
+          return image(q)
+        }
+      })
+      await agentSays(page, sid, `![Origin comparison](${SHOT})`)
+      await expect(page.getByTestId('reply-image-reason')).toHaveText('Could not ask for this image: Studio is not reachable right now')
+
+      await link('connected')
+      await expect.poll(() => drawn(page.getByTestId('reply-image').locator('img'))).toBe(24)
+      await expect(page.getByTestId('reply-image-refused')).toHaveCount(0)
     })
 
     test('a web image stays an ordinary img, as before', async ({ page }) => {

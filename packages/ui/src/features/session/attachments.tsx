@@ -1,25 +1,45 @@
-import { memo, useMemo, useState } from 'react'
+import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { type ChatAttachment } from '../../store/store.js'
 import { CloseIcon } from '../../components/icons.jsx'
-import { ZoomableImage } from './ZoomableImage.jsx'
+import { attachmentKey, readRowImage, type ImageAnswer } from '../../store/images.js'
+import { HeldImage, whyMissing } from './HeldImage.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
+
+type StoredAt = { sessionId: string; seq: number }
 
 function AttachmentThumb({
   att,
-  thumbClassName,
+  stored,
+  look,
+  maxRem,
   chip,
   frame,
 }: {
   att: ChatAttachment
-  thumbClassName: string
-  chip: ReactNode
+  stored?: StoredAt
+  look: string
+  maxRem?: number
+  chip: (failure?: string) => ReactNode
   frame: (img: ReactNode) => ReactNode
 }) {
-  const [broken, setBroken] = useState(false)
-  const src = useMemo(() => (att.data ? `data:${att.mime};base64,${att.data}` : null), [att.mime, att.data])
-  if (att.kind !== 'image' || !src || broken) return <>{chip}</>
-  return frame(<ZoomableImage src={src} alt={att.name} thumbClassName={thumbClassName} onError={() => setBroken(true)} />)
+  const { data, mime = '' } = att
+  if (att.kind !== 'image' || !(data || (att.readable && stored))) return chip()
+  const key = attachmentKey(att.path)
+  return (
+    <HeldImage
+      imageKey={key}
+      read={async (platform): Promise<ImageAnswer> =>
+        data || !stored ? { ok: true, mime, data: data ?? '' } : readRowImage(platform, stored.sessionId, stored.seq, key)
+      }
+      sessionId={stored?.sessionId}
+      alt={att.name}
+      look={look}
+      maxRem={maxRem}
+      frame={frame}
+      missing={(why) => chip(why.reason === 'failed' ? whyMissing(why) : undefined)}
+    />
+  )
 }
 
 function AttachmentLabel({ att }: { att: ChatAttachment }) {
@@ -33,20 +53,23 @@ function AttachmentLabel({ att }: { att: ChatAttachment }) {
   )
 }
 
-export function UserAttachment({ att }: { att: ChatAttachment }) {
+export function UserAttachment({ att, stored }: { att: ChatAttachment; stored?: StoredAt }) {
   return (
     <AttachmentThumb
       att={att}
-      thumbClassName="max-h-48 max-w-full rounded-lg border border-line-strong"
-      chip={
+      stored={stored}
+      look="max-h-48 max-w-full rounded-lg border border-line-strong"
+      maxRem={12}
+      chip={(failure) => (
         <span
           className="flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2 py-1 text-xs text-ink-muted"
           data-testid="msg-user-attachment"
           title={att.name}
         >
           <AttachmentLabel att={att} />
+          {failure && <span className="min-w-0 text-ink-faint">{failure}</span>}
         </span>
-      }
+      )}
       frame={(img) => <span data-testid="msg-user-attachment">{img}</span>}
     />
   )
@@ -84,8 +107,8 @@ export const AttachmentStrip = memo(function AttachmentStrip({
           <li key={`${a.path}-${i}`} className="flex h-12 items-center" data-testid="attachment-item">
             <AttachmentThumb
               att={a}
-              thumbClassName="h-12 w-auto min-w-12 max-w-24 rounded-md border border-line object-cover"
-              chip={
+              look="h-12 w-auto min-w-12 max-w-24 rounded-md border border-line object-cover"
+              chip={() => (
                 <span
                   className="flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2 py-1 text-xs text-ink-muted"
                   data-testid="attachment-chip"
@@ -94,7 +117,7 @@ export const AttachmentStrip = memo(function AttachmentStrip({
                   <AttachmentLabel att={a} />
                   {remove}
                 </span>
-              }
+              )}
               frame={(img) => (
                 <span className="relative block" data-testid="attachment-thumb">
                   {img}
