@@ -28,8 +28,10 @@ export class FakeMachine implements RoutedMachine {
   lastKnown(kind: 'sessions' | 'projects') {
     return this.mirror[kind]
   }
-  observe(kind: 'sessions' | 'projects', list: unknown[]) {
-    this.mirror[kind] = list
+  async askList(kind: 'sessions' | 'projects', ask: () => Promise<unknown>) {
+    const list = await ask()
+    if (Array.isArray(list)) this.mirror[kind] = list
+    return list
   }
   hides(s: unknown) {
     return hiddenKind(s)

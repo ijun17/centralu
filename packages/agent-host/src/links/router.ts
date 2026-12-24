@@ -26,7 +26,7 @@ export interface RoutedMachine {
   readonly reachable: boolean
   call(method: string, params: unknown, timeoutMs?: number): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
-  observe(kind: 'sessions' | 'projects', list: unknown[]): void
+  askList(kind: 'sessions' | 'projects', ask: () => Promise<unknown>): Promise<unknown>
   hides(session: unknown): boolean
   unshown?(sessionId: string): unknown
   allUnshown?(): unknown[]
@@ -269,11 +269,8 @@ export class Router {
   private async listOf(m: RoutedMachine, kind: 'sessions' | 'projects', ctx?: CallContext): Promise<unknown[]> {
     if (m.reachable) {
       try {
-        const list = (await callOn(m, kind === 'sessions' ? 'sessions.list' : 'projects.list', {}, ctx)) as unknown[]
-        if (Array.isArray(list)) {
-          m.observe(kind, list)
-          return this.present(m, kind, list, false)
-        }
+        const list = await m.askList(kind, () => callOn(m, kind === 'sessions' ? 'sessions.list' : 'projects.list', {}, ctx))
+        if (Array.isArray(list)) return this.present(m, kind, list, false)
       } catch {}
     }
     return this.present(m, kind, m.lastKnown(kind) ?? [], true)

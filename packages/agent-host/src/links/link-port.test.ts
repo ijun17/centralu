@@ -21,7 +21,7 @@ function fake(reachable = true): World & { tried: string[] } {
     reachable,
     call: async (method) => (method === 'host.sessions' ? [...names].map(([sessionId, name]) => ({ sessionId, name })) : null),
     lastKnown: () => null,
-    observe: () => {},
+    askList: (_kind, ask) => ask(),
     hides: () => false,
     reachForCall: async () => void tried.push('m1'),
   }

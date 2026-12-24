@@ -32,7 +32,7 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
       return a
     },
     lastKnown: (kind) => (o.mirror?.[kind]) ?? null,
-    observe: () => {},
+    askList: (_kind, ask) => ask(),
     hides: hiddenKind,
   }
 }

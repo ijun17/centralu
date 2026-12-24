@@ -71,6 +71,21 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     expect(hub.store.settings.list('hub.pendingSessionMarks', () => true).read()).toEqual([])
   })
 
+  it('clears an error that came after the last list from the machine (#3096)', async () => {
+    const { hub, listed, there } = await twoHosts()
+    await hub.router.handle('agents.send', { sessionId: LINKED, text: 'fail the turn' }, WINDOW)
+    const copied = () => (hub.links.get('m1')!.lastKnown('sessions') ?? []).find((s) => isObj(s) && s.id === W1)
+    await vi.waitFor(() => expect(copied()).toMatchObject({ state: 'error' }))
+    await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+    await eventually(() => !hub.links.get('m1')!.reachable)
+
+    const { lastSeq } = await listed(LINKED)
+    await expect(hub.router.handle('sessions.clearError', { sessionId: LINKED, seq: lastSeq }, WINDOW)).resolves.toMatchObject({ cleared: true })
+    await hub.router.handle('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => hub.machine().status === 'connected')
+    expect(there().state).toBe('idle')
+  })
+
   it('a Done given while the machine is coming back, after the hello gave its marks, reaches it in the same hello', async () => {
     const { hub, listed, stopTurn, there } = await twoHosts()
     await stopTurn(LINKED)
