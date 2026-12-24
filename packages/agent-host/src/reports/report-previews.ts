@@ -57,7 +57,7 @@ export class ReportPreviews {
   }
 
   private fileOf(id: string, modifiedAt: number): string {
-    return this.os.paths.path.join(this.dir, `${previewKey(id)}-${Math.round(modifiedAt)}.png`)
+    return this.os.paths.path.join(this.dir, `${previewKey(id)}-${modifiedAt}.png`)
   }
 }
 

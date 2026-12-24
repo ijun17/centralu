@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { memoryOs, type MemoryOs } from '../os/memory.js'
@@ -81,6 +82,225 @@ function write(r: Rig, id: string, html: string): string {
 }
 
 describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
+  const REPORT = '2026-12-15-plan'
+
+  const put = (r: Rig, name: string, data: string | Uint8Array) => {
+    const file = r.os.paths.path.join(r.root, REPORT, ...name.split('/'))
+    r.os.files.mkdirSync(r.os.paths.path.dirname(file), { recursive: true })
+    r.os.files.writeFileSync(file, data)
+    return file
+  }
+
+  const shown = async (r: Rig, html: string) => {
+    write(r, REPORT, html)
+    return (await r.reports.documentHtml(REPORT)).html
+  }
+
+  const uri = (data: string, mime = 'image/png') => `data:${mime};base64,${Buffer.from(data).toString('base64')}`
+
+  it('shows an image kept beside the report, however its name is written, and leaves the file on disk as it is (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'a.png', 'A')
+    put(r, 'img/큰 그림.JPG', 'B')
+    put(r, 'c&d.svg', '<svg/>')
+    const html = `<img src="a.png"><IMG alt='src="x"' data-src="a.png" SRC = './a.png?v=2#x' /><img src=a.png><img\nsrc="img/%ED%81%B0%20그림.JPG"><img src="c&amp;d.svg">`
+    expect(await shown(r, html)).toBe(
+      `<img src="${uri('A')}"><IMG alt='src="x"' data-src="a.png" SRC = '${uri('A')}' /><img src=${uri('A')}><img\nsrc="${uri('B', 'image/jpeg')}"><img src="${uri('<svg/>', 'image/svg+xml')}">`,
+    )
+    expect(r.os.files.readFileSync(r.os.paths.path.join(r.root, REPORT, 'index.html'), 'utf8')).toBe(html)
+  })
+
+  it('reads nothing outside the report folder, through a link, or of another file type (#3066)', async () => {
+    const r = rig(as)
+    const outside = r.os.paths.path.join(r.root, 'outside')
+    r.os.files.mkdirSync(outside, { recursive: true })
+    const secret = r.os.paths.path.join(outside, 'secret.png')
+    r.os.files.writeFileSync(secret, 'S')
+    put(r, 'notes.txt', 'T')
+    put(r, 'real/in.png', 'I')
+    r.os.files.mkdirSync(r.os.paths.path.join(r.root, REPORT, 'folder.png'))
+    r.os.files.symlinkSync(secret, r.os.paths.path.join(r.root, REPORT, 'link.png'))
+    r.os.files.symlinkSync(outside, r.os.paths.path.join(r.root, REPORT, 'dir'), 'dir')
+    const names = ['../outside/secret.png', '..%2foutside%2fsecret.png', 'real/../../outside/secret.png', secret, r.os.paths.toFileUrl(secret).href, 'link.png', 'dir/secret.png', 'notes.txt', 'folder.png', 'index.html', 'https://example.com/in.png', '//example.com/real/in.png', '/real/in.png', '']
+    const html = names.map((n) => `<img src="${n}">`).join('')
+    expect(await shown(r, `${html}<img src="real/in.png">`)).toBe(`${html}<img src="${uri('I')}">`)
+  })
+
+  it('reads no image that became a link itself, or whose folder cannot be looked at, and shows the rest (#3066)', async () => {
+    const r = rig(as)
+    const secret = r.os.paths.path.join(r.root, 'secret.png')
+    write(r, REPORT, '')
+    r.os.files.writeFileSync(secret, 'S')
+    const swapped = put(r, 'a.png', 'A')
+    put(r, 'img/in.png', 'I')
+    put(r, 'z.png', 'Z')
+    const { constants } = r.os.files
+    const open = r.os.files.promises.open.bind(r.os.files.promises)
+    const lstat = r.os.files.lstatSync.bind(r.os.files) as (path: string, options?: object) => never
+    r.os.files.promises.open = async (path, flags) => {
+      if (path === swapped) {
+        r.os.files.unlinkSync(swapped)
+        r.os.files.symlinkSync(secret, swapped)
+      }
+      if (path.endsWith('in.png'))
+        r.os.files.lstatSync = (at: string, options?: object) => {
+          if (at.endsWith('img')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+          return lstat(at, options)
+        }
+      return open(path, typeof flags === 'number' ? flags & ~constants.O_NOFOLLOW : flags)
+    }
+    const html = '<img src="a.png"><img src="img/in.png">'
+    expect(await shown(r, `${html}<img src="z.png">`)).toBe(`${html}<img src="${uri('Z')}">`)
+  })
+
+  it('reads no image whose folder became a link after it was found (#3066)', async () => {
+    const r = rig(as)
+    const outside = r.os.paths.path.join(r.root, 'outside')
+    r.os.files.mkdirSync(outside, { recursive: true })
+    r.os.files.writeFileSync(r.os.paths.path.join(outside, 'in.png'), 'S')
+    put(r, 'img/in.png', 'I')
+    const img = r.os.paths.path.join(r.root, REPORT, 'img')
+    const open = r.os.files.promises.open.bind(r.os.files.promises)
+    r.os.files.promises.open = async (path, flags) => {
+      if (path.endsWith('in.png')) {
+        r.os.files.rmSync(img, { recursive: true })
+        r.os.files.symlinkSync(outside, img, 'dir')
+      }
+      return open(path, flags)
+    }
+    put(r, 'a.png', 'A')
+    expect(await shown(r, '<img src="img/in.png"><img src="a.png">')).toBe(`<img src="img/in.png"><img src="${uri('A')}">`)
+  })
+
+  it('reads no image of a folder that became a link while the report was listed (#3066)', async () => {
+    const r = rig(as)
+    const outside = r.os.paths.path.join(r.root, 'outside')
+    r.os.files.mkdirSync(outside, { recursive: true })
+    r.os.files.writeFileSync(r.os.paths.path.join(outside, 'in.png'), 'S')
+    put(r, 'img/in.png', 'I')
+    const img = r.os.paths.path.join(r.root, REPORT, 'img')
+    const list = r.os.files.readdirSync.bind(r.os.files) as (path: string, options?: object) => never
+    r.os.files.readdirSync = (path: string, options?: object) => {
+      if (path === img && r.os.files.lstatSync(img).isDirectory()) {
+        r.os.files.rmSync(img, { recursive: true })
+        r.os.files.symlinkSync(outside, img, 'dir')
+      }
+      return list(path, options)
+    }
+    put(r, 'a.png', 'A')
+    expect(await shown(r, '<img src="img/in.png"><img src="a.png">')).toBe(`<img src="img/in.png"><img src="${uri('A')}">`)
+  })
+
+  it('changes nothing but the source of an image tag, and still shows the images after text that looks like markup (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'a.png', 'A')
+    const texts = [`<p title="<img src='a.png?">KEEP <b title="'>">z</b>`, '<p title="use <style > here">x</p>', '<img src="none.png" alt="<!-- <img src=a.png>">', '<!-->', '<!-- x --!>', '<!---->', '<scripted>', '<img src>', '</p title="<style>">']
+    for (const text of texts) expect(await shown(r, `${text}<img src="a.png">`)).toBe(`${text}<img src="${uri('A')}">`)
+  })
+
+  it('finds an image by its name in either Unicode form, and by a name with a bare percent sign (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'e\u0301.png', 'E')
+    put(r, '100%.png', 'P')
+    expect(await shown(r, '<img src="\u00e9.png"><img src="100%.png">')).toBe(`<img src="${uri('E')}"><img src="${uri('P')}">`)
+  })
+
+  it('lists at most 2000 images and folders of a report, however many other files stand before them (#3066)', async () => {
+    const r = rig(as)
+    for (let i = 0; i < 2100; i++) put(r, `data/${String(i).padStart(4, '0')}.csv`, '')
+    put(r, 'data/z.png', 'Z')
+    expect(await shown(r, '<img src="data/z.png">')).toBe(`<img src="${uri('Z')}">`)
+    for (let i = 0; i < 2100; i++) put(r, `data/${String(i).padStart(4, '0')}.png`, '')
+    expect(await shown(r, '<img src="data/z.png">')).toBe('<img src="data/z.png">')
+  })
+
+  it('reads an image once for a page that shows it many times (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'a.png', 'A')
+    const open = r.os.files.promises.open.bind(r.os.files.promises)
+    const opened: string[] = []
+    r.os.files.promises.open = async (path, flags) => (opened.push(path), open(path, flags))
+    expect(await shown(r, '<img src="a.png">'.repeat(3))).toBe(`<img src="${uri('A')}">`.repeat(3))
+    expect(opened).toHaveLength(2)
+  })
+
+  it('leaves text in a comment, a script, a style or a text field alone, and shows the image after it (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'a.png', 'A')
+    const img = '<img src="a.png">'
+    const text = `<!-- ${img} --><script type="x">const s = '${img}'</script><style>/* ${img} */</style><textarea>${img}</textarea><title>${img}</title>`
+    expect(await shown(r, `${text}${img}`)).toBe(`${text}<img src="${uri('A')}">`)
+    for (const open of ['<!-- ', '<script>', '<script ']) expect(await shown(r, `${open}${img}`)).toBe(`${open}${img}`)
+  })
+
+  it('does not use a preview an older build kept, which may show the images broken (#3066)', () => {
+    const r = rig(as)
+    write(r, REPORT, '<img src="a.png">')
+    put(r, 'a.png', 'A')
+    const kept = r.os.paths.path.join(r.os.env.home, '.centralu', 'report-previews')
+    const { modifiedAt } = r.reports.list()[0]!
+    r.os.files.mkdirSync(kept, { recursive: true })
+    r.os.files.writeFileSync(r.os.paths.path.join(kept, `${createHash('sha256').update(REPORT).digest('hex').slice(0, 32)}-${Math.round(modifiedAt)}.png`), Buffer.from(png(640, 400), 'base64'))
+    expect(r.reports.preview(REPORT)).toEqual({ png: null })
+    expect(r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
+    expect(r.os.files.readdirSync(kept)).toHaveLength(1)
+  })
+
+  it('reads a report of unclosed image tags once, not once per tag (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'a.png', 'A')
+    const open = '<img '.repeat(10_000)
+    expect(await shown(r, `<img src="a.png">${open}`)).toBe(`<img src="${uri('A')}">${open}`)
+  })
+
+  it('stays within the size cap: leaves out an image that would pass it and shows the rest (#3066)', async () => {
+    const r = rig(as)
+    put(r, 'big.png', Buffer.alloc(REPORT_MAX_BYTES / 2))
+    put(r, 'small.png', 'S')
+    const html = await shown(r, '<img src="big.png"><img src="big.png"><img src="small.png">')
+    expect(html?.slice(0, 32)).toBe('<img src="data:image/png;base64,')
+    expect(html?.endsWith(`<img src="big.png"><img src="${uri('S')}">`)).toBe(true)
+    expect(Buffer.byteLength(html ?? '')).toBeLessThanOrEqual(REPORT_MAX_BYTES)
+    const room = '<img src="small.png">'.length + uri('S').length
+    const filled = 'x'.repeat(REPORT_MAX_BYTES - room)
+    expect((await shown(r, `${filled}<img src="small.png">`)) === `${filled}<img src="${uri('S')}">`).toBe(true)
+    expect((await shown(r, `x${filled}<img src="small.png">`)) === `x${filled}<img src="small.png">`).toBe(true)
+  })
+
+  it('counts an image copied in with its old file times, replaced so, or deleted as a change, and the HTML edited after it, without moving the report (#3066)', async () => {
+    const r = rig(as)
+    const file = write(r, REPORT, '<img src="a.png">')
+    const written = r.reports.list()[0]!.modifiedAt
+    const at = (path: string, data: string, time: number) => {
+      r.os.files.writeFileSync(path, data)
+      r.os.files.utimesSync(path, time, time)
+    }
+    const image = put(r, 'a.png', '')
+    const steps = [() => at(image, 'A', 1), () => at(image, 'B', 1), () => at(file, '<img src="a.png">!', written / 1000), () => at(put(r, 'b.png', ''), '', 1), () => r.os.files.unlinkSync(image)]
+    const seen: number[] = []
+    for (const step of steps) {
+      await r.os.clock.advance(10)
+      step()
+      seen.push(r.reports.list()[0]!.modifiedAt)
+    }
+    expect(new Set([written, ...seen]).size).toBe(6)
+    expect(seen.map(Math.floor)).toEqual(Array(5).fill(written))
+  })
+
+  it('counts a changed image as a change of the report, so its kept preview is not used again (#3066)', async () => {
+    const r = rig(as)
+    write(r, REPORT, '<img src="img/a.png">')
+    put(r, 'img/a.png', 'A')
+    const before = r.reports.list()[0]!.modifiedAt
+    expect(r.reports.savePreview(REPORT, before, png(640, 400))).toEqual({ saved: true })
+    await r.os.clock.advance(5000)
+    put(r, 'img/a.png', 'B')
+    await r.os.clock.advance(1000)
+    expect(r.changes.length).toBeGreaterThan(0)
+    expect(r.reports.list()[0]!.modifiedAt).toBeGreaterThan(before)
+    expect(r.reports.preview(REPORT)).toEqual({ png: null })
+  })
+
   it('lists each dated folder holding an index.html, newest first, titled by its <title>, and nothing else in the folder', async () => {
     const r = rig(as)
     write(r, '2026-12-14-older', '<title>Older &amp; wiser</title>')
