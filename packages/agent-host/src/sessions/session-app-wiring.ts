@@ -16,6 +16,7 @@ import type { MiniappAccess, MiniappCallTexts, MiniappRef, MiniappSessionKey, At
 import { later } from '../kernel/later.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
+import type { HostTenure } from './host-tenure.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -30,6 +31,7 @@ export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
   readonly cards: Pick<SessionCards, 'hostCards'>
   readonly events: Pick<SessionEvents, 'onEvent'>
+  readonly tenure: Pick<HostTenure, 'lettingGo'>
   readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
   readonly tools: Pick<AgentTools, 'roleOf'>
 }
@@ -45,6 +47,7 @@ export class SessionAppWiring {
       startTexts: this.startTexts,
       notice: (...mail) => this.modules().mail.view.notice(...mail),
       linkedChild: (sessionId) => this.modules().mail.view.onLinkedMachine(sessionId),
+      hostIsLeaving: () => this.own().tenure.lettingGo(),
     })
   }
 

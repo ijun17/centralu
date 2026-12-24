@@ -147,6 +147,27 @@ describe('a mini app that is late at a start', () => {
     expect(mails(id)).toEqual([`[Centralu] Notice: ${UNREACHED.text}`])
   })
 
+  it('is asked again after every stop of the host that cut the question', async () => {
+    const { id } = await start()
+    await send(id)
+    const stopped = async (host: typeof w.mgr, cut: typeof come) => {
+      await host.tenure.disposeAll()
+      on = false
+      await cut(UNREACHED)
+      on = true
+    }
+    await stopped(w.mgr, come)
+    let cutAgain: (said: LateText | null) => void = () => {}
+    const next = await restarted(() => new Promise((r) => (cutAgain = r)))
+    await stopped(next, async (said) => {
+      cutAgain(said)
+      await new Promise(setImmediate)
+    })
+    expect(mails(id)).toEqual([])
+    await restarted(async () => LATE)
+    expect([mails(id), waiting()]).toEqual([[`[Centralu] Notice: ${LATE.text}`], []])
+  })
+
   it('is not asked again for a session that is not there', async () => {
     const askAgain = vi.fn(async () => LATE)
     w.mgr.apps.lateTexts.wait('never-started', [{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED, answer: new Promise(() => {}) }], { project: project.id, hadInput: false })
