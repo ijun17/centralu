@@ -64,6 +64,36 @@ describe('the Inbox', () => {
     expect(next.feed.map((m) => m.id)).toEqual([ids[1], ids[0]])
     expect(next.older).toBe(false)
   })
+
+  it('says on each mail the first line of its chain’s first mail, though that mail is on a page not loaded (#3043)', () => {
+    const w = ready()
+    const asked = w.send(A, PERSON, '\n## Which **branch**?\n\n- main\n- release')
+    for (let i = 0; i < 50; i++) w.send(B, PERSON, `m${i}`, { needsReply: false })
+    w.clock.t += 10
+    const answer = w.mail.reply(PERSON, { mailId: asked, kind: 'answer', text: 'main' }).message.id
+    const { feed } = w.person.inbox()
+    expect(feed.map((m) => m.id)).not.toContain(asked)
+    expect(feed[0]).toMatchObject({ id: answer, body: 'main', chainFirst: 'Which branch?' })
+    expect(feed[1]).toMatchObject({ body: 'm49', chainFirst: 'm49' })
+  })
+
+  it('takes the first line from the first mail the person is shown, not from one kept from them (#3043)', () => {
+    const w = ready()
+    const kept = w.send(A, PERSON, 'Held by policy')
+    w.clock.t += 10
+    w.mail.reply(A, { mailId: kept, kind: 'note', text: 'Which branch?' })
+    dbOf(w).prepare(`UPDATE mail_recipients SET held = 'policy' WHERE message_id = ? AND recipient = ?`).run(kept, PERSON)
+    expect(w.person.inbox().feed.map((m) => m.chainFirst)).toEqual(['Which branch?'])
+  })
+
+  it('leaves the files the person attached out of the first line, and an agent’s own words as they are (#3043)', () => {
+    const w = ready()
+    const path = '/data/attachments/s1/1-a.png'
+    w.send(PERSON, A, `@${path}`)
+    w.send(PERSON, B, `Like this\n\n@${path}`)
+    w.send(A, PERSON, `@${path}`, { needsReply: false })
+    expect(w.person.inbox().feed.map((m) => m.chainFirst)).toEqual([`@${path}`, 'Like this', ''])
+  })
 })
 
 describe('a mail opened', () => {

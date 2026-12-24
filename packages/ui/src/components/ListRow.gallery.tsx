@@ -26,6 +26,7 @@ export default entry({
   props: [
     { name: 'onClick, testId', meaning: 'The row’s one button: what a press or Enter on the row does' },
     { name: 'current', meaning: 'The page the person is on, as a Settings category: selected, and its words in full ink' },
+    { name: 'compact', meaning: 'Less space above and below, for a long list of two-line rows: All mail' },
     { name: 'trailing', meaning: 'The row’s own actions, beside its button: Continue, Done' },
     { name: 'below', meaning: 'What stands under the row and is not part of its button: an approval’s question with Allow and Deny' },
     { name: 'children', meaning: 'What the row says; `@max-[32rem]:` classes wrap it in a narrow list' },

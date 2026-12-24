@@ -4,11 +4,12 @@ import { Fold } from './Fold.jsx'
 import { Pill } from './Pill.jsx'
 
 const Rule = () => <span className="h-px flex-1 bg-line" />
-const WIDE = 'max-w-[34rem]'
+const PROSE = 'max-w-[34rem]'
 
 export function MarkLine({
   icon,
   failed,
+  wide,
   children,
   folded,
   onOpen,
@@ -16,6 +17,7 @@ export function MarkLine({
 }: {
   icon: ReactNode
   failed?: boolean
+  wide?: boolean
   children: ReactNode
   folded?: ReactNode
   onOpen?: () => void
@@ -34,14 +36,14 @@ export function MarkLine({
       <div className="flex items-center gap-2">
         <Rule />
         {failed ? (
-          <span className={`${WIDE} inline-flex min-w-0 items-center gap-1.5 break-words rounded-field border border-dashed border-line-strong px-2.5 py-0.5 text-2xs text-ink-muted`}>
+          <span className={`${PROSE} inline-flex min-w-0 items-center gap-1.5 break-words rounded-field border border-dashed border-line-strong px-2.5 py-0.5 text-2xs text-ink-muted`}>
             {words}
           </span>
         ) : (
           <Pill
             size="line"
             tone="faint"
-            className={WIDE}
+            className={wide ? '' : PROSE}
             {...(folded ? { onClick: () => {
                   if (!open) onOpen?.()
                   setOpen(!open)

@@ -551,18 +551,21 @@ test('Mail: a row of All mail and of Waiting show the dot of a session that has 
 test('Mail: a crowded row cuts the mail’s line, not the names', async ({ page }) => {
   await setup(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const row = await seed(page, {
-    from: { ...PARSER, sessionId: 's5', name: 'release', state: 'waiting_approval' },
+  const release = { ...PARSER, sessionId: 's5', name: 'release', state: 'waiting_approval' }
+  const row = await seed(page, { from: release, needsReply: false, body: 'The Mac build is ready.' })
+  await seed(page, {
+    from: release,
     needsReply: false,
+    replyTo: row,
     body: 'Sign the Mac build with the new certificate, then tell the release session which identity it used and where the notarized build is.',
   })
   await page.getByTestId('counter').click()
   await page.getByTestId('inbox-everything-toggle').click()
-  const cut = (id: string) => page.getByTestId(id).evaluate((el) => el.scrollWidth > el.clientWidth)
-  await expect(page.getByTestId(`mail-subject-${row}`)).toBeVisible()
-  expect(await cut(`mail-subject-${row}`)).toBe(true)
-  expect(await cut(`mail-people-${row}`)).toBe(false)
-  await expect(page.getByTestId(`mail-people-${row}`)).toContainText('release')
+  const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth
+  const name = page.getByTestId(`mail-people-${row}`).getByText('release', { exact: true })
+  await expect(page.getByTestId(`mail-latest-${row}`)).toBeVisible()
+  expect(await page.getByTestId(`mail-latest-${row}`).evaluate(cut)).toBe(true)
+  expect(await name.evaluate(cut)).toBe(false)
 })
 
 test('Mail: a line longer than the panel is cut, and the list grows no wider than the panel', async ({ page }) => {
@@ -686,14 +689,40 @@ test('Mail: a reply chain is one row of All mail, and opens whole, first to last
 
   await page.getByTestId('inbox-everything-toggle').click()
   await expect(page.locator('[data-testid^="mail-row-"]')).toHaveCount(2)
-  await expect(page.getByTestId(`mail-chain-size-${a}`)).toHaveText('· 4')
-  await expect(page.getByTestId(`mail-subject-${a}`)).toHaveText('Release. Agree?')
+  await expect(page.getByTestId(`mail-subject-${a}`)).toHaveText('Which branch?')
+  await expect(page.getByTestId(`mail-people-${a}`)).toHaveText('Boss')
+  await expect(page.getByTestId(`mail-latest-${a}`)).toHaveText('Release. Agree?')
   await expect(page.getByTestId(`mail-state-${a}`)).toHaveText('Waiting on you')
-  await expect(page.getByTestId(`mail-chain-size-${other}`)).toHaveCount(0)
+  await expect(page.getByTestId(`mail-subject-${other}`)).toHaveText('Unrelated note.')
+  await expect(page.getByTestId(`mail-latest-${other}`)).toHaveCount(0)
   await page.getByTestId(`mail-row-${a}`).click()
   await inOrder()
   await expect(page.getByTestId(`mail-bubble-${d}`)).toHaveAttribute('data-opened', 'true')
   await expect(page.getByTestId(`mail-done-${d}`)).toBeVisible()
+})
+
+test('Mail: a row of All mail the person answered says what was asked, then their answer, though the question is on a page not loaded (#3043)', async ({ page }) => {
+  await setup(page)
+  const asked = await seed(page, { from: PARSER, body: 'Where should Stop stand?\n\n- In the box only\n- In both places' })
+  for (let i = 0; i < 50; i++) await seed(page, { from: BOSS, body: `Note ${i}`, needsReply: false })
+  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'In the box only' }), asked)
+  await page.getByTestId('counter').click()
+  await page.getByTestId('inbox-everything-toggle').click()
+  await expect(page.getByTestId('mail-earlier')).toBeVisible()
+  await expect(page.getByTestId(`mail-subject-${asked}`)).toHaveText('Where should Stop stand?')
+  await expect(page.getByTestId(`mail-people-${asked}`)).toHaveText('Parser')
+  await expect(page.getByTestId(`mail-latest-${asked}`)).toHaveText('You: In the box only')
+  await expect(page.getByTestId(`mail-state-${asked}`)).toHaveText('')
+})
+
+test('Mail: a row of All mail says Attachment for a mail that holds only a picture, never its path (#3043)', async ({ page }) => {
+  await setup(page)
+  const asked = await seed(page, { from: PARSER, body: '![](shot.png)' })
+  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: '@/home/me/.centralu/attachments/s1/1-a.png' }), asked)
+  await page.getByTestId('counter').click()
+  await page.getByTestId('inbox-everything-toggle').click()
+  await expect(page.getByTestId(`mail-subject-${asked}`)).toHaveText('Attachment')
+  await expect(page.getByTestId(`mail-latest-${asked}`)).toHaveText('You: Attachment')
 })
 
 test('Mail: a long chain opens on the mail asked for', async ({ page }) => {

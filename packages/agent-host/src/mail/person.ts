@@ -1,4 +1,4 @@
-import { plainLine, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
+import { closingAttachmentPaths, plainLine, plainLines, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
 import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { PERSON, parseAddress } from '../kernel/address.js'
@@ -60,7 +60,7 @@ export class MailPerson {
   read(id: string): MailOpened {
     const m = this.kept(id)
     const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
-    const chain = this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c))
+    const chain = this.chainOf(m)
     this.readBy(...chain.map((c) => c.id))
     return {
       mail: this.item(m),
@@ -105,6 +105,10 @@ export class MailPerson {
     if (unread.length > 0 && this.records.delivery.markRead(PERSON, unread, Date.now()) > 0) this.mailbox.announce()
   }
 
+  private chainOf(m: MailRow): MailRow[] {
+    return this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c))
+  }
+
   private shown(m: MailRow): boolean {
     return shownToPerson(this.records, m)
   }
@@ -138,6 +142,8 @@ export class MailPerson {
   private item(m: MailRow): WindowMail {
     const rows = this.records.messages.recipients(m.id)
     const mine = rows.find((r) => r.recipient === PERSON)
+    const chain = this.chainOf(m)
+    const first = chain[0] ?? m
     return {
       id: m.id,
       sender: this.party(m.sender),
@@ -151,7 +157,8 @@ export class MailPerson {
       needsReply: m.needsReply && rows.some(owes),
       answered: rows.some((r) => r.answerId !== null),
       rootId: m.rootId,
-      chainSize: this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c)).length,
+      chainSize: chain.length,
+      chainFirst: plainLines(first.sender === PERSON ? closingAttachmentPaths({ body: first.body, choice: first.facts.choice }).text : first.body, 1, PREVIEW_CHARS),
       kind: mailKind({ message: m, answer: this.records.replies.isAnswer(m) }),
     }
   }

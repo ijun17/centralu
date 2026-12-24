@@ -1,5 +1,4 @@
-import { chainRoot, plainLine, type MailParty } from '@cc/protocol/client'
-import { partyName } from '@cc/core'
+import { chainRoot, closingAttachmentPaths, plainLine } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
@@ -13,33 +12,45 @@ import type { ChainRow, InboxRow } from './inboxList.js'
 import { RowActions } from './RowActions.jsx'
 
 const WAITING_TEXT_MAX = 300
+const MAIL_ROW_MAX = 140
+const NO_WORDS = 'Attachment'
 
 type WaitingRowProps = { row: InboxRow; active: boolean; leaving: boolean; settled: boolean; onShow: () => void; onOpen: () => void }
 
 export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
-  const m = { ...chain.latest, unread: chain.unread }
+  const m = chain.latest
   const id = chainRoot(m)
+  const byPerson = m.sender.kind === 'person'
+  const latest = plainLine(byPerson ? closingAttachmentPaths(m).text : m.body, MAIL_ROW_MAX)
+  const saysLatest = m.chainFirst !== undefined && chain.size > 1
   return (
-    <ListRow onClick={() => void open(chain.waits ?? chain.latest)} testId={`mail-row-${id}`}>
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className={`w-2 shrink-0 text-center text-2xs ${m.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={m.unread ? 'Unread' : undefined}>
+    <ListRow compact onClick={() => void open(chain.waits ?? m)} testId={`mail-row-${id}`}>
+      <span className="flex min-w-0 gap-1">
+        <span className={`w-3 shrink-0 text-center text-2xs/5 ${chain.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={chain.unread ? 'Unread' : undefined}>
           ●
         </span>
-        <People owner={m.sender} assignee={m.to} testId={`mail-people-${id}`} />
-        <span className={`min-w-0 truncate text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${id}`}>
-          {plainLine(m.body, 140)}
-        </span>
-        {chain.size > 1 && (
-          <span className="readout shrink-0 text-xs text-ink-faint" data-testid={`mail-chain-size-${id}`}>
-            · {chain.size}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2.5">
+            <span className={`min-w-0 truncate text-md ${chain.unread ? 'font-medium text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${id}`}>
+              {(m.chainFirst ?? latest) || NO_WORDS}
+            </span>
+            <span className="readout ml-auto shrink-0 text-xs text-ink-faint">
+              <RelativeAge when={m.createdAt} />
+            </span>
           </span>
-        )}
-        <span className="ml-auto shrink-0 text-xs text-ink-faint" data-testid={`mail-state-${id}`}>
-          {mailStateLabel(chain.waits ?? m)}
-        </span>
-        <span className="readout w-12 shrink-0 text-right text-xs text-ink-faint">
-          <RelativeAge when={m.createdAt} />
+          <span className="flex items-baseline gap-2 text-xs text-ink-faint">
+            <PartyName party={byPerson ? m.to : m.sender} className={saysLatest ? 'max-w-1/2 shrink-0' : ''} testId={`mail-people-${id}`} />
+            {saysLatest && (
+              <span className="min-w-0 truncate" data-testid={`mail-latest-${id}`}>
+                {byPerson && 'You: '}
+                {latest || NO_WORDS}
+              </span>
+            )}
+            <span className="ml-auto shrink-0 text-ink-muted" data-testid={`mail-state-${id}`}>
+              {mailStateLabel(chain.waits ?? m)}
+            </span>
+          </span>
         </span>
       </span>
     </ListRow>
@@ -74,21 +85,5 @@ export function WaitingMailRow({ row: { mail: m, about }, active, leaving, settl
         {about ? m.body : plainLine(m.body, WAITING_TEXT_MAX)}
       </span>
     </ListRow>
-  )
-}
-
-function People({ owner, assignee, testId }: { owner: MailParty; assignee: MailParty | null; testId?: string }) {
-  const from = owner.kind === 'person' ? null : owner
-  if (!from && !assignee) return null
-  return (
-    <span className="flex shrink-0 items-center gap-1 text-xs text-ink-faint" data-testid={testId}>
-      {from && <span className="shrink-0">{partyName(from)}</span>}
-      {assignee && (
-        <>
-          <span aria-hidden>→</span>
-          <PartyName party={assignee} />
-        </>
-      )}
-    </span>
   )
 }
