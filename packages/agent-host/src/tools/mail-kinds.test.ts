@@ -34,7 +34,7 @@ const rests = async (w: World, id: string) => {
 function personWrites(w: World, id: string, text: string): void {
   if (!w.store.sessions.listSessions().some((s) => s.id === id)) {
     w.store.sessions.upsertSession({
-      id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: w.clock.t,
+      id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', lastSeq: 0, createdAt: w.clock.t,
       waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })

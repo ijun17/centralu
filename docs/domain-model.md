@@ -48,7 +48,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Approval detail**: what an approval asks about (`ApprovalDetail`).
 - **Approval rule**: a remembered "always allow" for commands, scoped to a session or a project (`ApprovalRule`; not allowlist).
 - **Question**: a choice the agent asks the person to make, of which any number may wait (`Question`; not prompt).
-- **Unread**: whether there is content past what the person last saw (`lastReadSeq`), independent of state.
+- **Seen**: said of an interruption once its session was on screen with the app in front, or the person pressed Done on it (`Interruption.seen`), so it leaves the Inbox of every window. Only a mail is unread. It is set by `sessions.markRead`, which names the stop by its time (`at`), so a newer one stays unseen. The stop is unseen again, at a new time, when an error comes at rest or Centralu gives up on continuing it.
 
 ### 1.3 Mini apps
 

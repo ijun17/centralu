@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { inInbox, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
 import { Store } from '../dev-services/store.js'
@@ -132,6 +132,42 @@ describe('a turn the network stopped (#2238)', () => {
     online = true
     await vi.advanceTimersByTimeAsync(10 * last)
     expect(handle.sent).toEqual([])
+  })
+
+  it.each<[string, (w: Awaited<ReturnType<typeof cutByNetwork>>) => void]>([
+    ['the API never answers', () => void (online = false)],
+    ['the tool refuses the note', ({ handle }) => void (handle.refuseSend = true)],
+    ['the conversation cannot be opened again', ({ a, id, handle }) => {
+      handle.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
+      a.adapter.failCreate = true
+    }],
+  ])('a stop already seen is back in the Inbox, said once, when the wait ends without going on: %s (#3098)', async (_why, breaks) => {
+    const w = await cutByNetwork()
+    const { a, id } = w
+    await a.rpc('sessions.markRead', { sessionId: id, seq: a.session(id).lastSeq, at: a.session(id).interruption!.at })
+    expect(inInbox(a.session(id))).toBe(false)
+    const mark = events.length
+    online = true
+    breaks(w)
+    await vi.advanceTimersByTimeAsync(MAX_FAILED_PROBES * PROBE_STEPS_MS[4])
+    expect(lines(id, 'continue').at(-1)).toMatchObject({ level: 'warning' })
+    expect(inInbox(a.session(id))).toBe(true)
+    expect(store.sessions.listSessions().find((s) => s.id === id)!.interruption).toEqual(a.session(id).interruption)
+    expect(events.slice(mark).filter((e) => e.type === 'interruption' && !e.interruption?.seen)).toHaveLength(1)
+  })
+
+  it('a note refused after its turn was cut again leaves the new wait, which goes on (#3098)', async () => {
+    const { a, id, handle } = await cutByNetwork()
+    online = true
+    handle.slowTake()
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
+    handle.refuseHeld(new Error('the turn was over before the tool took the message'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(a.session(id).interruption).toMatchObject({ autoContinue: { tries: 1 } })
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[1] + TICK_MS)
+    expect(handle.sent).toEqual([NETWORK_NOTE, NETWORK_NOTE])
+    expect(a.session(id).state).toBe('working')
   })
 
   it('a finished turn starts the count over', async () => {

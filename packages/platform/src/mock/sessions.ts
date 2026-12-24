@@ -1,5 +1,5 @@
 import type { Attachment, SessionInfo, MessageImage, RpcParams } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, stopSeen } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -105,7 +105,6 @@ export class SessionsMock {
             ts: this.clock.now(),
           })
           info.lastSeq = seq
-          info.lastReadSeq = seq
         }
         const firstUser = history.find((h) => h.role === 'user')
         const listed = this.externalSessionsMock.externalSessions.sessions.find((s) => s.externalId === params.resumeExternalId)
@@ -158,7 +157,6 @@ export class SessionsMock {
         const stored = attachments.map((a) => (a.kind === 'image' && this.attachmentData.has(a.path) ? { ...a, data: this.attachmentData.get(a.path) } : a))
         row.payload = { ...(isRecord(row.payload) ? row.payload : {}), attachments: stored }
       }
-      s.lastReadSeq = s.lastSeq
       this.emit({ type: 'state_change', sessionId, state: 'working' })
     },
     switchTool: async ({ sessionId, tool }) => {
@@ -303,9 +301,10 @@ export class SessionsMock {
       s.starred = starred
       this.emit({ type: 'session_starred', sessionId, starred })
     },
-    markRead: async ({ sessionId, seq }) => {
+    markRead: async ({ sessionId, ...mark }) => {
       const s = this.store.sessions.get(sessionId)
-      if (s) s.lastReadSeq = Math.max(s.lastReadSeq, seq)
+      const interruption = s && stopSeen(s, mark)
+      if (interruption) this.emit({ type: 'interruption', sessionId, interruption })
     },
     stopContinue: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)
@@ -317,11 +316,11 @@ export class SessionsMock {
       this.emit({ type: 'interruption', sessionId, interruption: stop })
       return { ok: true, stopped: true }
     },
-    clearError: async ({ sessionId, seq }) => {
+    clearError: async ({ sessionId, ...mark }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw new Error(`No session ${sessionId}`)
-      s.lastReadSeq = Math.max(s.lastReadSeq, seq)
-      const newer = s.state === 'error' && s.lastSeq > seq
+      await this.sessions.markRead({ sessionId, ...mark })
+      const newer = s.state === 'error' && s.lastSeq > mark.seq
       if (s.state !== 'error' || newer) return { ok: true, cleared: false, newer }
       s.state = 'idle'
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })

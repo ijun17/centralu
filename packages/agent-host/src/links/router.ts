@@ -1,4 +1,4 @@
-import { RpcMethods, callBudgetMs, unheard, type RpcMethodName } from '@cc/protocol'
+import { RpcMethods, SessionInfo, callBudgetMs, readNumberOf, stopOfReadNumbered, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
@@ -9,6 +9,15 @@ import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { parseMailId } from '../kernel/ids.js'
 
 export type RpcHandler = (method: string, params: unknown, ctx?: CallContext) => Promise<unknown>
+
+const ReadNumbered = SessionInfo.pick({ state: true, interruption: true, lastSeq: true, lastReadSeq: true })
+
+function asLastHeard(s: unknown): unknown {
+  if (!isObj(s)) return s
+  const row = unheard(s)
+  const read = ReadNumbered.safeParse(row)
+  return read.success ? { ...row, lastReadSeq: readNumberOf({ ...read.data, interruption: stopOfReadNumbered(read.data) }) } : row
+}
 
 export interface RoutedMachine {
   readonly id: string
@@ -30,7 +39,7 @@ export interface RoutedMachine {
   continuesCutTurns?(): boolean
   readonly whyDown?: string | null
   readonly pendingDeletes?: { keep(projectId: string): void }
-  readonly sessionMarks?: { keep(sessionId: string, seq: number, clear: boolean): { cleared: boolean; newer: false } }
+  readonly sessionMarks?: { keep(sessionId: string, mark: StopMark, clear: boolean): { cleared: boolean; newer: false } }
 }
 
 const callOn = (m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> =>
@@ -130,9 +139,10 @@ export class Router {
         m.pendingDeletes.keep(params.projectId)
         return params.deleteFiles === true ? { ok: true, folder: 'stayed', reason: 'it is not connected' } : { ok: true }
       }
-      const done = method === 'sessions.markRead' || method === 'sessions.clearError'
-      if (done && m.sessionMarks && isObj(params) && typeof params.sessionId === 'string' && typeof params.seq === 'number') {
-        const kept = m.sessionMarks.keep(params.sessionId, params.seq, method === 'sessions.clearError')
+      const done = method === 'sessions.markRead' || method === 'sessions.clearError' ? RpcMethods[method].params.safeParse(params) : null
+      if (m.sessionMarks && done?.success) {
+        const { sessionId, ...mark } = done.data
+        const kept = m.sessionMarks.keep(sessionId, mark, method === 'sessions.clearError')
         return method === 'sessions.clearError' ? { ok: true, ...kept } : { ok: true }
       }
       throw new MachineUnreachableError(m, ctx?.window === true)
@@ -286,7 +296,7 @@ export class Router {
   private present(m: RoutedMachine, kind: 'sessions' | 'projects', list: unknown[], unreachable: boolean): unknown[] {
     const mark = (x: unknown) => (unreachable && isObj(x) ? { ...x, unreachable: true } : x)
     if (kind === 'projects') return list.map((p) => mark(m.q.project(p)))
-    return list.filter((s) => !m.hides(s)).map((s) => mark(m.q.session(unreachable && isObj(s) ? unheard(s) : s)))
+    return list.filter((s) => !m.hides(s)).map((s) => mark(m.q.session(unreachable ? asLastHeard(s) : s)))
   }
 
   private async reorderProjects(machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {

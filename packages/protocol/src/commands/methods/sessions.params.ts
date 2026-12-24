@@ -93,8 +93,8 @@ export const sessionsParams = {
   'sessions.list': z.object({}),
   'sessions.rename': z.object({ sessionId: SessionId, name: z.string() }),
   'sessions.setStarred': z.object({ sessionId: SessionId, starred: z.boolean() }),
-  'sessions.markRead': z.object({ sessionId: SessionId, seq: z.number() }),
-  'sessions.clearError': z.object({ sessionId: SessionId, seq: z.number() }),
+  'sessions.markRead': z.object({ sessionId: SessionId, seq: z.number(), at: z.number().optional() }),
+  'sessions.clearError': z.object({ sessionId: SessionId, seq: z.number(), at: z.number().optional() }),
   'sessions.stopContinue': z.object({ sessionId: SessionId }),
   'secrets.save': z.object({ sessionId: SessionId, file: z.string().regex(MAIL_SECRET_FILE), value: z.string().min(1).max(MAIL_SECRET_MAX_CHARS, 'This secret is too long') }),
   'messages.load': z.object({

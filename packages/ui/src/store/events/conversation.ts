@@ -2,7 +2,6 @@ import { isInTurn, STOP_NOT_CONFIRMED_LABEL, type NormalizedEvent, type SessionS
 import {
   applyEvent,
   bumpSeq,
-  markRead as markReadPure,
   nextStateFor,
   type SessionSummary,
 } from '@cc/core'
@@ -79,7 +78,6 @@ export function conversationEvent(
   }
   const hostSeq = 'seq' in e && typeof e.seq === 'number' ? e.seq : null
   let withSeq = hostSeq != null ? bumpSeq(next, hostSeq) : next
-  if (e.type === 'user_message') withSeq = markReadPure(withSeq, e.seq)
   const lockedLate = e.type === 'error' && e.error.code === 'conversation_locked' ? e.error.message : null
   if (lockedLate !== null) withSeq = { ...withSeq, live: false }
 

@@ -11,7 +11,8 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      if (!e.sessionId || !endedTurn || e.error.code === 'adapter_crashed') return undefined
+      if (e.sessionId && !endedTurn) return raisedAgain(session.interruption, e.error.message, now)
+      if (!e.sessionId || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
       return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit, now) } : null
     case 'limit_reached': {
@@ -36,6 +37,16 @@ export function interruptionAfter(
     default:
       return undefined
   }
+}
+
+function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | undefined {
+  const itsOwnError = standing?.reason === 'limit' && isPlanLimit(error)
+  if (!standing || itsOwnError) return undefined
+  return unseenFrom(now, standing)
+}
+
+export function unseenFrom(now: number, { seen: _, ...stop }: Interruption): Interruption {
+  return { ...stop, at: now }
 }
 
 function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined, now: number): number | undefined {

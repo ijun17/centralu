@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode, RefObject } from 'react'
-import { shouldMarkRead } from '@cc/core'
+import { unseenStop } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
@@ -67,7 +67,6 @@ export function SessionPane({
   const session = useStore((s) => s.sessions[sessionId])
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
   const projectRoot = useSessionFolder(sessionId)
-  const markRead = useStore((s) => s.markRead)
 
   const [runOpen, setRunOpen] = useState(false)
   const runPresence = usePresence(runOpen)
@@ -130,23 +129,11 @@ export function SessionPane({
   }, [sessionId, loaded, loadHistory])
 
   const appFocused = useStore((s) => s.appFocused)
+  const markSeen = useStore((s) => s.markSeen)
+  const seesStop = !!session && appFocused && unseenStop(session)
   useEffect(() => {
-    if (!session || !appFocused) return
-    const t = setTimeout(() => {
-      const el = scrollRef.current
-      const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 40 : true
-      if (shouldMarkRead({ focused: useStore.getState().appFocused, atBottom, focusedForMs: 3000 }))
-        void markRead(session.id)
-    }, 3000)
-    return () => clearTimeout(t)
-  }, [session, chat.length, markRead, appFocused])
-
-  const markOpened = useStore((s) => s.markOpened)
-  const sessionShownId = session?.id
-  const shownAppSession = !!session?.appId
-  useEffect(() => {
-    if (sessionShownId && shownAppSession && appFocused) void markOpened(sessionShownId)
-  }, [sessionShownId, shownAppSession, appFocused, markOpened])
+    if (seesStop) void markSeen(sessionId)
+  }, [seesStop, sessionId, markSeen])
 
   if (!session) return null
 

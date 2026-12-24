@@ -6,7 +6,7 @@ const NOW = new Date(2026, 10, 20, 12, 0).getTime()
 const RESET = new Date(2026, 10, 20, 20, 23).getTime()
 const NEXT = new Date(2026, 10, 20, 19, 23).getTime()
 
-const row = (over: Partial<InboxItem>): InboxItem => ({ id: 's', projectId: 'p', name: 'Parser', state: 'idle', waitingSince: NOW, lastSeq: 1, lastReadSeq: 0, unread: true, ...over })
+const row = (over: Partial<InboxItem>): InboxItem => ({ id: 's', projectId: 'p', name: 'Parser', state: 'idle', waitingSince: NOW, ...over })
 const line = (over: Partial<InboxItem>) => inboxLine(row(over), NOW)
 const card = (detail: NonNullable<InboxItem['pendingApproval']>['detail']) => line({ state: 'waiting_approval', pendingApproval: { requestId: 'r', detail } })
 

@@ -13,7 +13,7 @@ e2e/control-approvals-inbox.spec.ts @typescript-eslint/no-unnecessary-type-asser
 e2e/control-evidence-panel.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/control-grid.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/control-terminal-usage.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
-e2e/control-unread-notices.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
+e2e/control-turn-notices.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/discoverable-entries.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/fixtures/app-access.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/fixtures/app-drag.ts @typescript-eslint/no-unnecessary-type-assertion 1

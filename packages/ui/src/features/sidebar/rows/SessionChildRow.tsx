@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { isMirrored, isUnread, sessionLook, type SessionSummary } from '@cc/core'
+import { isMirrored, sessionLook, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SESSION_MIME } from '../reorder.js'
@@ -17,7 +17,6 @@ export function SessionChildRow({
 }) {
   const selected = useSelectedSessionId()
   const focused = selected === s.id
-  const unread = isUnread(s)
   return (
     <li
       data-level={2}
@@ -33,19 +32,17 @@ export function SessionChildRow({
         onClick={() => useStore.getState().focusSession(s.id)}
         data-testid={testId}
         aria-current={focused ? 'page' : undefined}
-        data-unread={(unread && !focused) || undefined}
         className={rowButton(focused, actions ? ROW_MENU_PAD : 'pr-3')}
       >
-        <SessionMarkName s={s} focused={focused} />
+        <SessionMarkName s={s} />
       </button>
       {actions}
     </li>
   )
 }
 
-export function SessionMarkName({ s, focused, background }: { s: SessionSummary; focused: boolean; background?: { tasks: SessionSummary['backgroundTasks']; testId: string } }) {
+export function SessionMarkName({ s, background }: { s: SessionSummary; background?: { tasks: SessionSummary['backgroundTasks']; testId: string } }) {
   const machines = useStore((st) => st.machines)
-  const unread = isUnread(s)
   return (
     <>
       <ToolMark
@@ -56,7 +53,7 @@ export function SessionMarkName({ s, focused, background }: { s: SessionSummary;
         interruption={s.interruption ?? null}
         background={background}
       />
-      <span className={`truncate ${unread && !focused ? 'text-ink' : ''}`}>{s.name}</span>
+      <span className="truncate">{s.name}</span>
     </>
   )
 }

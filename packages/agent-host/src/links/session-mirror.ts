@@ -58,6 +58,8 @@ export class SessionMirror {
       this.mirror.patchSession(this.id, sid, { name: raw.title })
     } else if (raw.type === 'session_owner') {
       this.mirror.patchSession(this.id, sid, { askedBy: raw.askedBy ?? null, parentSessionId: raw.parentSessionId ?? null })
+    } else if (raw.type === 'interruption') {
+      this.mirror.patchSession(this.id, sid, { interruption: raw.interruption ?? null, lastReadSeq: undefined })
     } else {
       this.followState(sid, raw)
     }

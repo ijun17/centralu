@@ -11,11 +11,11 @@ const CASES: { name: string; look: Look; patch: Record<string, unknown> }[] = [
   { name: 'a finished turn (waiting_input)', look: 'finished', patch: { state: 'waiting_input' } },
   { name: 'working', look: 'working', patch: { state: 'working' } },
   { name: 'error', look: 'stopped', patch: { state: 'error' } },
-  { name: 'an unread usage limit', look: 'stopped', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'limit', at: 1 } } },
-  { name: 'a read usage limit', look: 'finished', patch: { state: 'limited', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'limit', at: 1 } } },
-  { name: 'a read network failure', look: 'finished', patch: { state: 'error', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'network', at: 1 } } },
-  { name: 'an unread interruption', look: 'stopped', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 0, interruption: { reason: 'quit', at: 1 } } },
-  { name: 'a read interruption', look: 'finished', patch: { state: 'waiting_input', lastSeq: 5, lastReadSeq: 5, interruption: { reason: 'quit', at: 1 } } },
+  { name: 'an unseen usage limit', look: 'stopped', patch: { state: 'limited', interruption: { reason: 'limit', at: 1 } } },
+  { name: 'a seen usage limit', look: 'finished', patch: { state: 'limited', interruption: { reason: 'limit', at: 1, seen: true } } },
+  { name: 'a seen network failure', look: 'finished', patch: { state: 'error', interruption: { reason: 'network', at: 1, seen: true } } },
+  { name: 'an unseen interruption', look: 'stopped', patch: { state: 'waiting_input', interruption: { reason: 'quit', at: 1 } } },
+  { name: 'a seen interruption', look: 'finished', patch: { state: 'waiting_input', interruption: { reason: 'quit', at: 1, seen: true } } },
   { name: 'waiting_approval', look: 'waiting', patch: { state: 'waiting_approval' } },
   { name: 'an open question', look: 'waiting', patch: { state: 'idle', pendingQuestions: [{ requestId: 'q-look', questions: [] }] } },
 ]
@@ -38,10 +38,11 @@ function toldApart() {
   }
 }
 
-async function patchSession(page: Page, id: string, patch: Record<string, unknown>) {
+async function patchUnwatched(page: Page, id: string, patch: Record<string, unknown>) {
   await page.evaluate(
     ([sid, p]) => {
       const store = (window as any).__store
+      store.getState().setAppFocused(false)
       store.setState((s: any) => {
         const { interruption: _i, ...rest } = s.sessions[sid]
         return { sessions: { ...s.sessions, [sid]: { ...rest, state: 'idle', pendingQuestions: [], ...(p as object) } } }
@@ -69,7 +70,7 @@ export function sessionLookTests() {
         const apart = toldApart()
 
         for (const { name, look, patch } of CASES) {
-          await patchSession(page, id, patch)
+          await patchUnwatched(page, id, patch)
           await expect(mark, name).toHaveAttribute('data-look', look)
           await apart(mark.locator('> span'), look, name)
           await expectStill(mark)
@@ -83,15 +84,15 @@ export function sessionLookTests() {
         const mark = page.getByTestId(`session-row-${id}`).locator('[data-testid^="tool-mark-"][data-state]')
         const sizes = new Set<string>()
         for (const { patch } of CASES) {
-          await patchSession(page, id, patch)
+          await patchUnwatched(page, id, patch)
           const box = await mark.boundingBox()
           sizes.add(`${box!.width}x${box!.height}`)
         }
         expect([...sizes]).toHaveLength(1)
 
-        await patchSession(page, id, { state: 'error' })
+        await patchUnwatched(page, id, { state: 'error' })
         await expect(mark).toHaveAttribute('aria-label', /Error/)
-        await patchSession(page, id, { state: 'waiting_approval' })
+        await patchUnwatched(page, id, { state: 'waiting_approval' })
         await expect(mark).toHaveAttribute('aria-label', /approval/i)
       })
 
@@ -105,7 +106,7 @@ export function sessionLookTests() {
         await expect(panel).toBeVisible()
         const apart = toldApart()
         for (const { name, look, patch } of CASES) {
-          await patchSession(page, id, patch)
+          await patchUnwatched(page, id, patch)
           await expect(panel, name).toHaveAttribute('data-look', look)
           await apart(panel, look, name)
           await expectStill(panel)
@@ -119,32 +120,30 @@ export function sessionLookTests() {
         await page.getByTestId('project-header-alpha').click()
         await addSessionPanels(page, [id])
         const panel = page.getByTestId(`project-panel-session:${id}`)
-        await patchSession(page, id, { state: 'waiting_approval' })
+        await patchUnwatched(page, id, { state: 'waiting_approval' })
         await expect(panel).toHaveAttribute('data-look', 'waiting')
         const waiting = await drawn(panel)
-        await patchSession(page, id, { state: 'error' })
+        await patchUnwatched(page, id, { state: 'error' })
         await expect(panel).toHaveAttribute('data-look', 'stopped')
         expect(await drawn(panel)).not.toBe(waiting)
       })
     })
   }
 
-  test('a stop with a known cause loses its mark once it was read, and an error with none keeps it', async ({ page }) => {
+  test('a stop with a known cause loses its mark once it was seen, and an error with none keeps it', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
-    const unread = { lastSeq: 5, lastReadSeq: 0 }
-    const read = { lastSeq: 5, lastReadSeq: 5 }
-    const network = { state: 'error', interruption: { reason: 'network', at: 1 } }
-    const limit = { state: 'limited', interruption: { reason: 'limit', at: 1 } }
+    const network = (seen: boolean) => ({ state: 'error', interruption: { reason: 'network', at: 1, seen } })
+    const limit = (seen: boolean) => ({ state: 'limited', interruption: { reason: 'limit', at: 1, seen } })
     const rows: { title: string; look: Look; patch: Record<string, unknown> }[] = [
-      { title: 'Unread net', look: 'stopped', patch: { ...network, ...unread } },
-      { title: 'Read net', look: 'finished', patch: { ...network, ...read } },
-      { title: 'Unread limit', look: 'stopped', patch: { ...limit, ...unread } },
-      { title: 'Read limit', look: 'finished', patch: { ...limit, ...read } },
-      { title: 'Read error', look: 'stopped', patch: { state: 'error', ...read } },
+      { title: 'Unseen net', look: 'stopped', patch: network(false) },
+      { title: 'Seen net', look: 'finished', patch: network(true) },
+      { title: 'Unseen limit', look: 'stopped', patch: limit(false) },
+      { title: 'Seen limit', look: 'finished', patch: limit(true) },
+      { title: 'Error', look: 'stopped', patch: { state: 'error' } },
     ]
     const ids: string[] = []
     for (const _row of rows) ids.push(await newSession(page, 'alpha'))
-    for (const [i, { title, patch }] of rows.entries()) await patchSession(page, ids[i]!, { name: title, ...patch })
+    for (const [i, { title, patch }] of rows.entries()) await patchUnwatched(page, ids[i]!, { name: title, ...patch })
     for (const [i, { title, look }] of rows.entries()) {
       const mark = page.getByTestId(`session-row-${ids[i]}`).locator('[data-testid^="tool-mark-"][data-state]')
       await expect(mark, title).toHaveAttribute('data-look', look)
@@ -179,7 +178,7 @@ export function sessionLookTests() {
   test('the spin settings and the orbit are gone', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const id = await newSession(page, 'alpha')
-    await patchSession(page, id, { state: 'working' })
+    await patchUnwatched(page, id, { state: 'working' })
     await page.keyboard.press('Meta+k')
     await page.getByTestId('palette-input').fill('settings')
     await page.getByTestId('palette-item-action').click()

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
-import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
+import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, stopOfReadNumbered, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
 import { z } from 'zod'
 import { readJson, readJsonList } from '../../kernel/json.js'
 
@@ -10,12 +10,12 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
-           state = excluded.state, last_read_seq = excluded.last_read_seq,
+           state = excluded.state,
            is_assistant = excluded.is_assistant,
            waiting_since = excluded.waiting_since, model = excluded.model, effort = excluded.effort,
            verbosity = excluded.verbosity,
@@ -132,6 +132,7 @@ export class SessionRecords {
         starredValue,
         turnByValue,
         turnBySeq,
+        lastReadSeq,
         ...r
       }) => ({
         ...r,
@@ -162,7 +163,7 @@ export class SessionRecords {
                 exactness: contextExactness === 'exact' ? ('exact' as const) : ('estimate' as const),
               }
             : null,
-        interruption: readJson(interruptionJson, InterruptionSchema.nullable(), null),
+        interruption: stopOfReadNumbered({ state: r.state, lastSeq: r.lastSeq, lastReadSeq, interruption: readJson(interruptionJson, InterruptionSchema.nullable(), null) }),
         turnBy: turnBySeq === r.lastSeq ? (TurnBy.safeParse(turnByValue).data ?? null) : null,
       }),
     )
@@ -221,11 +222,5 @@ export class SessionRecords {
     return this.db
       .prepare<unknown[], { sha: string; sessionId: string }>(`SELECT sha, session_id AS sessionId FROM commit_sessions WHERE project_id = ?`)
       .all(projectId)
-  }
-
-  markRead(sessionId: string, seq: number): void {
-    this.db
-      .prepare(`UPDATE sessions SET last_read_seq = MAX(last_read_seq, ?) WHERE id = ?`)
-      .run(seq, sessionId)
   }
 }

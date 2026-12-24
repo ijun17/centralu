@@ -92,7 +92,6 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     }
 
     if (!id) return
-    void get().markRead(id)
     const cur = get()
     if (opts?.targetSeq !== undefined) {
       const targetSeq = opts.targetSeq

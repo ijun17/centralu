@@ -173,7 +173,7 @@ export class SessionStarts {
       name:
         namedByBranch ??
         (params.initialPrompt && !params.fromScript ? truncate(params.initialPrompt) : (worktree?.branch ?? 'New session')),
-      autoNamed: !namedByBranch, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: !namedByBranch, state: 'idle', lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true,
       model: params.model ?? null, effort: params.effort ?? null,
       verbosity: params.verbosity ?? null,

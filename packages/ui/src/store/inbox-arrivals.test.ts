@@ -106,12 +106,11 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(3))
   })
 
-  it('a limit that is said before its turn has an unread line notifies once that line arrives and the row is listed', async () => {
+  it('a limit is listed and notified as soon as it is said, and its error does not notify again', async () => {
     const mock = await working('l')
-    useStore.setState((s) => ({ sessions: { ...s.sessions, l: { ...s.sessions.l!, lastSeq: 1, lastReadSeq: 1 } } }))
     send({ type: 'interruption', sessionId: 'l', interruption: { reason: 'limit', at: 5 } })
     send({ type: 'limit_reached', sessionId: 'l' })
-    expect(computeInbox(useStore.getState())).toEqual([])
+    expect(computeInbox(useStore.getState()).map((it) => it.id)).toEqual(['l'])
     fails('l', 2, "You've hit your session limit")
     await vi.waitFor(() => expect(mock.notifications.map((n) => n.body)).toEqual(['Session l stopped at its usage limit']))
   })
