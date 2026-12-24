@@ -86,7 +86,7 @@ describe('asking the mini apps at a hook point', () => {
     await vi.advanceTimersByTimeAsync(waitMs - 1)
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(await answer).toMatchObject({ parts: [{ name: 'Memory' }], refused: null, missed: ['The mini app "Hangs" did not answer in time, so it was not asked.'] })
+    expect(await answer).toMatchObject({ parts: [{ name: 'Memory' }], refused: null, missed: ['The mini app "Hangs" did not answer in time. The session started without its text.'] })
     return w.asked.map((a) => a.signal?.aborted)
   }
 

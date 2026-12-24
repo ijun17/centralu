@@ -2,7 +2,7 @@ export const labeled = (miniapp: string, text: string): string => `From the mini
 
 export const refusedText = (miniapp: string, reason: string): string => `the mini app "${miniapp}" said: ${reason || 'no reason given'}`
 
-export const missedText = (miniapp: string): string => `The mini app "${miniapp}" did not answer in time, so it was not asked.`
+export const missedText = (miniapp: string): string => `The mini app "${miniapp}" did not answer in time. The session started without its text.`
 
 export const lateText = (miniapp: string, text: string): string => `the mini app "${miniapp}" answered late. This is its text for your start.\n\n${labeled(miniapp, text)}`
 
