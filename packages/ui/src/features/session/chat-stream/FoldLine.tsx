@@ -5,11 +5,13 @@ import { TurnPlan, TurnState, type Turn } from './TurnState.jsx'
 export function FoldLine({
   fold,
   open,
+  live,
   turn,
   onToggle,
 }: {
   fold: Fold
   open: boolean
+  live: boolean
   turn: Turn | null
   onToggle: () => void
 }) {
@@ -26,7 +28,7 @@ export function FoldLine({
             data-fold-at={fold.first}
           >
             <span className="shrink-0 whitespace-nowrap" data-testid="fold-summary">
-              {foldSummary(fold, turn !== null)}
+              {foldSummary(fold, live)}
             </span>
             {fold.failed > 0 && (
               <span className="shrink-0 whitespace-nowrap text-ink-muted" data-testid="fold-failed">

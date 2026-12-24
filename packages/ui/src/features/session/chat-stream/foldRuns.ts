@@ -55,9 +55,22 @@ export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined,
   return !!opened && fold.keys.some((k) => opened[k])
 }
 
-export function runningCall(chat: readonly ChatItem[], miniapps: Parameters<typeof callName>[1]): string | null {
-  const last = chat.findLast((item) => item.kind !== 'approval')
-  return last?.kind === 'tool' && last.result === undefined && last.ok === undefined ? callName(last, miniapps) : null
+export function runningCall(
+  chat: readonly ChatItem[],
+  miniapps: Parameters<typeof callName>[1],
+  background: readonly { parentCallId?: string | undefined }[],
+  turnBegan: number | undefined,
+): string | null {
+  let beforeMessage = false
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const item = chat[i]
+    if (item?.kind === 'user') beforeMessage = true
+    if (!item || item.kind === 'assistant' || item.kind === 'reasoning' || item.kind === 'mark') return null
+    if (item.kind !== 'tool' || item.result !== undefined || item.ok !== undefined) continue
+    if (beforeMessage && (item.at ?? 0) < (turnBegan ?? Infinity)) return null
+    if (!background.some((task) => task.parentCallId !== undefined && task.parentCallId === item.callId)) return callName(item, miniapps)
+  }
+  return null
 }
 
 export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], working: boolean): Fold | null {

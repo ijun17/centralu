@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { emitEvent, newSession, setup } from './fixtures/control.js'
+import { emitEvent, newSession, nextFrames, setup } from './fixtures/control.js'
 import { answerTo, bubble, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
 import { openGrid } from './fixtures/panel.js'
 
@@ -191,6 +191,65 @@ test('Stop is busy until the turn ends, and one the tool did not confirm is read
   expect(await said.evaluate((el) => el.closest('button') === null && el.scrollWidth <= el.clientWidth)).toBe(true)
   await expect(page.getByTestId('turn-label')).toHaveCount(0)
   await expect(stop(page)).toHaveAccessibleName('Stop the turn')
+  const line = await said.elementHandle()
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'b2', summary: { tool: 'Read', title: 'a.ts', paths: [] } })
+  await expect(page.getByTestId('fold-line')).toHaveCount(2)
+  await expect(said).toBeInViewport({ ratio: 1 })
+  expect(await line.evaluate((el) => el.isConnected)).toBe(true)
+})
+
+test('A reader further up keeps their place while text arrives above the state and a plan (#3033)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha')
+  await working(page)
+  const text = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `Line ${from + i} of the answer\n\n`).join('')
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: text(0, 30) })
+  await emitEvent(page, 0, { type: 'plan_update', steps: Array.from({ length: 6 }, (_, i) => ({ text: `Step ${i}`, status: 'pending' })) })
+  await expect(page.getByTestId('turn-state')).toBeInViewport()
+  await nextFrames(page, 30)
+  await page.getByTestId('chat-stream').hover()
+  await page.mouse.wheel(0, -100)
+  const line = page.getByText('Line 28 of the answer', { exact: true })
+  const top = () => line.evaluate((el) => el.getBoundingClientRect().top)
+  await expect(page.getByTestId('turn-state')).not.toBeInViewport()
+  await nextFrames(page, 10)
+  const at = await top()
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: text(30, 34) })
+  await expect(page.getByText('Line 33 of the answer', { exact: true })).toBeAttached()
+  await nextFrames(page, 10)
+  expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
+})
+
+test('The state is whole at every narrow width beside a long run (#3033)', async ({ page }) => {
+  const sid = await idleSession(page)
+  await working(page)
+  for (let i = 0; i < 12; i++) {
+    await emitEvent(page, 0, { type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: 'npm test', paths: [] } })
+    await emitEvent(page, 0, { type: 'tool_result', callId: `c${i}`, ok: i > 1, summary: '' })
+  }
+  await page.evaluate((s) => (window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [s]: { ...st.sessions[s], activity: 'compacting' } } })), sid)
+  const label = page.getByTestId('turn-label')
+  await expect(label).toHaveText('Compacting context')
+  await page.clock.runFor(180_000)
+  for (let width = 280; width <= 400; width += 10) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect.poll(() => label.evaluate((el) => el.scrollWidth > el.clientWidth), `cut at ${width}`).toBe(false)
+  }
+})
+
+test('A reply sent with the mouse puts the caret in the message box, wherever it was (#3033)', async ({ page }) => {
+  const { sid } = await twoSessions(page)
+  const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
+  await mailLine(page, sid, [ask], true)
+  await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()
+  await page.getByTestId('mail-reply').fill('main')
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await expect(async () => {
+    await page.getByTestId('mail-send').click({ timeout: 1000 })
+    await expect(box(page)).toBeFocused({ timeout: 500 })
+  }).toPass()
+  expect((await answerTo(page, ask)).body).toBe('main')
 })
 
 test("The state stands once, at the end of the conversation: on the run's line while it is folded, on a line of its own otherwise (#3033)", async ({ page }) => {
@@ -205,12 +264,16 @@ test("The state stands once, at the end of the conversation: on the run's line w
   await expect(line.getByTestId('turn-label')).toHaveCount(1)
   await page.clock.runFor(20_000)
   await expect(line).toContainText(/20s/)
-  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool')
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'b2', summary: { tool: 'Read', title: 'a.ts', paths: [] } })
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'b2', ok: true, summary: '' })
+  await expect(page.getByTestId('fold-summary')).toHaveText('2 tools')
+  await expect(label).toHaveText('Bash')
 
   await fold.click()
   await page.clock.runFor(300)
   await expect(label).toHaveText('Bash')
   await expect(line.getByTestId('turn-label')).toHaveCount(0)
+  await expect(page.getByTestId('fold-summary')).toHaveText('2 tools')
   await fold.click()
   await page.clock.runFor(300)
   await expect(line.getByTestId('turn-label')).toHaveCount(1)

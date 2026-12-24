@@ -220,7 +220,7 @@ export function backgroundTasksTests(): void {
 
       const row = page.getByTestId(`grid-panel-${id}`).getByTestId('turn-state')
       const label = row.getByTestId('turn-label')
-      await expect(label).toHaveText('Agent')
+      await expect(label).toHaveText('Thinking')
       await expect(row.getByTestId('turn-elapsed')).toHaveText(/^\d+s$/)
       for (const [name, el] of [
         ['label', label],

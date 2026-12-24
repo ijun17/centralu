@@ -14,13 +14,14 @@ const ACTIVITY: Record<NonNullable<SessionSummary['activity']>, string> = {
 }
 
 export function TurnLine({ sessionId, call }: Turn) {
+  const follows = useStore((s) => s.stickToBottom[sessionId] ?? true)
   return (
-    <>
+    <div className={follows ? undefined : '[overflow-anchor:none]'}>
       <TurnPlan sessionId={sessionId} />
       <div className="cc-fade flex py-1">
         <TurnState sessionId={sessionId} call={call} />
       </div>
-    </>
+    </div>
   )
 }
 
@@ -59,7 +60,7 @@ export function TurnState({ sessionId, call }: Turn) {
   return (
     <div
       ref={ref}
-      className={`flex min-w-0 grow items-center gap-2 text-xs text-ink-muted ${unconfirmed === undefined ? 'basis-24' : 'basis-56'}`}
+      className="flex min-w-0 grow items-center gap-2 text-xs text-ink-muted"
       data-testid="turn-state"
     >
       <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-ink" aria-hidden />

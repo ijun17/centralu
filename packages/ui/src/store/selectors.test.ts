@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { projectLabelOf } from './names.js'
 import { computeInbox } from './inbox.js'
-import { busyHere, sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
+import { busyHere, currentStop, sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
 import { evidenceProjectOf, openProjectOf } from './screens.js'
 
 describe('openProjectOf (#1416)', () => {
@@ -139,5 +139,13 @@ describe('busyHere: the sessions a quit of this computer would stop (#2953)', ()
 
   it('leaves out a sleeping session that holds a card, and other computers', () => {
     expect(count(s({ state: 'waiting_approval', live: false }), s({ state: 'working', machine: 'm1' }), s({ state: 'working', unreachable: true }))).toBe(0)
+  })
+})
+
+describe('currentStop (#3033)', () => {
+  it('is the stop of the turn that runs, never one pressed in an earlier turn', () => {
+    const stop = { turn: 1_000 }
+    expect(currentStop({ stopping: { s1: stop }, workingSince: { s1: 1_000 } }, 's1')).toBe(stop)
+    expect(currentStop({ stopping: { s1: stop }, workingSince: { s1: 1_500 } }, 's1')).toBeUndefined()
   })
 })

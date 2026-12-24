@@ -58,6 +58,10 @@ export function ReplyComposer({
   return (
     <TextComposer
       {...reply}
+      onSend={(words) => {
+        inputRef.current?.focus()
+        reply.onSend(words)
+      }}
       inConversation={{
         sessionId,
         inputRef,

@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { isInTurn, type SessionSummary } from '@cc/core'
 import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
+import { currentStop } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -171,8 +172,9 @@ export function ChatStream({
   const fade = useEdgeFade(scrollRef, stickToBottom, [virtualizer.getTotalSize(), bottomPad, bottomPeek, yieldSpace, pending, questions.length, working])
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
-  const stated = live && !folds.heads.get(live.first)?.open ? live : null
-  const call = useStore((s) => (working ? runningCall(chat, s.externalApps) : null))
+  const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
+  const stated = live && !unconfirmed && !folds.heads.get(live.first)?.open ? live : null
+  const call = useStore((s) => (working ? runningCall(chat, s.externalApps, s.sessions[sessionId]?.backgroundTasks ?? [], s.workingSince[sessionId]) : null))
   const turn: Turn = { sessionId, call }
   const dayBreaks = useMemo(
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
@@ -253,6 +255,7 @@ export function ChatStream({
                 <FoldLine
                   fold={head.fold}
                   open={head.open && !head.closing}
+                  live={head.fold === live}
                   turn={head.fold === stated ? turn : null}
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
