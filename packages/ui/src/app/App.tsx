@@ -219,7 +219,7 @@ function TopBar() {
   const sc = useShortcut()
   return (
     <DragRegion
-      className="box-content flex h-9 shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 relative"
+      className="box-content flex h-8.5 shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative"
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >

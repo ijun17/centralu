@@ -208,11 +208,11 @@ describe('Tauri permissions', () => {
     expect(capability.permissions).not.toContain('global-shortcut:default')
   })
 
-  it('the top bar height agrees across the config, Rust and the screen', () => {
+  it('the middle of the top bar agrees across the config, Rust and the screen', () => {
     const header = readFileSync(join(ROOT, 'packages/ui/src/app/App.tsx'), 'utf8')
-    const m = /className="box-content flex h-(\d+) shrink-0 items-center gap-\d+ border-b /.exec(header)
-    expect(m, 'could not find the top bar\'s h-* class').toBeTruthy()
-    const barPx = Number(m![1]) * 4
+    const m = /className="box-content flex h-([\d.]+) shrink-0 items-center gap-\d+ border-b [^"]*\bpt-px\b/.exec(header)
+    expect(m, 'could not find the top bar\'s h-* class with the pixel under the window\'s edge line').toBeTruthy()
+    const middle = 1 + (Number(m![1]) * 4) / 2
     const BUTTON = 12
 
     const conf = JSON.parse(
@@ -220,12 +220,12 @@ describe('Tauri permissions', () => {
     ) as { app: { windows: { trafficLightPosition?: { x: number; y: number } }[] } }
     const pos = conf.app.windows[0]!.trafficLightPosition
     expect(pos, 'with no trafficLightPosition, the first frame starts at the default spot').toBeTruthy()
-    expect(pos!.y).toBe((barPx - BUTTON) / 2)
+    expect(pos!.y).toBe(middle - BUTTON / 2)
 
     const rust = readFileSync(join(ROOT, 'apps/desktop/src-tauri/src/traffic_lights.rs'), 'utf8')
     const h = /const HEADER_H: f64 = ([\d.]+);/.exec(rust)
     expect(h, 'could not find HEADER_H in traffic_lights.rs').toBeTruthy()
-    expect(Number(h![1])).toBe(barPx)
+    expect(Number(h![1]) / 2).toBe(middle)
 
     const x = /const INSET_X: f64 = ([\d.]+);/.exec(rust)
     expect(Number(x![1]), 'if the config and Rust disagree on x, it jumps sideways on the first frame').toBe(pos!.x)
