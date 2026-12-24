@@ -221,10 +221,24 @@ export async function gitWorktreeRemove(
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.path, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
-  await removeData(path).catch((e: Error) => {
+  await removeWithGitFileLast(path).catch((e: Error) => {
     throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
   })
   if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
+}
+
+async function removeWithGitFileLast(path: string): Promise<void> {
+  const names = existsSync(path) ? await realOs().files.promises.readdir(path) : []
+  for (const name of names) if (name !== '.git') await removeData(join(path, name))
+  await removeData(path)
+}
+
+export async function gitWorkOutOfStatus(at: GitAt, base: string): Promise<string | null> {
+  const { cwd } = gitIn(at)
+  const unwatched = (await git(at, ['ls-files', '-v', '-z'])).split('\0').filter((line) => /^[a-zS] /.test(line) && existsSync(join(cwd, line.slice(2))))
+  if (unwatched.length) return `holds files git was told not to compare (${unwatched.map((line) => line.slice(2)).join(', ')})`
+  const heads = (await git(at, ['log', '--walk-reflogs', '--format=%H', 'HEAD'])).split('\n').filter(Boolean)
+  return heads.length > 0 && heads.every((sha) => sha === base) ? null : 'may hold commits of its own'
 }
 
 export async function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {

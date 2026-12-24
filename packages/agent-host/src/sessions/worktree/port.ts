@@ -6,7 +6,7 @@ export type { ForkBase, WorktreeStatus } from './worktree-sessions.js'
 
 export type SessionWorktree = {
   readonly root: string
-  readonly worktrees: Pick<WorktreeSessions, 'createWorktree' | 'discardNewWorktree' | 'removeUnstarted' | 'sweepLeftoverWorktrees' | 'unstarted' | 'worktreeCleanup' | 'worktreeCleanupBlocks' | 'worktreeStatus'>
+  readonly worktrees: Pick<WorktreeSessions, 'createWorktree' | 'discardNewWorktree' | 'sweepLeftoverWorktrees' | 'unstarted' | 'worktreeCleanup' | 'worktreeCleanupBlocks' | 'worktreeStatus'>
   stageWorktreeRecoveryRemoval(sessionId: string): Promise<StagedRemoval>
   worktreeRecoveryBytes(sessionId: string): Promise<number>
   sweepAtStart(trashed: (sessionId: string) => boolean): void

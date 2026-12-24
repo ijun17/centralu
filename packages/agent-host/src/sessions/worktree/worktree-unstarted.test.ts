@@ -25,6 +25,11 @@ async function held(worktreeBranch?: string): Promise<string> {
   return folders().find((f) => !before.includes(f))!
 }
 
+function beginRemoval(path: string): void {
+  const key = startingWorktreeKey(basename(path))
+  store.settings.setAppSetting(key, JSON.stringify({ ...(JSON.parse(store.settings.appSetting(key)!) as object), removing: true }))
+}
+
 function nextHost() {
   const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
   next.merges.prLookup = async () => null
@@ -45,16 +50,17 @@ describe('the worktree of a start that its host did not live to finish', () => {
   useWorktreeRepo()
 
   it('goes at the next start with its branch, and says which ignored files went with it', async () => {
-    writeFileSync(join(repo, '.gitignore'), '.env\nnode_modules/\n')
+    writeFileSync(join(repo, '.gitignore'), '.env\n*.local\nnode_modules/\n')
     git(repo, 'add', '.')
     git(repo, 'commit', '-qm', 'ignores')
     const path = await held()
     writeFileSync(join(path, '.env'), 'made by the setup command\n')
+    for (let i = 0; i < 55; i++) writeFileSync(join(path, `${i}.local`), '')
 
     const said = await removedAtNextStart()
 
     expect([existsSync(path), git(repo, 'branch', '--format=%(refname:short)'), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual([false, 'main', []])
-    expect(said).toContain('(ignored files that went with it: .env)')
+    expect(said).toMatch(/\(ignored files that went with it: \.env, .* and 6 more\)$/)
   })
 
   it.each<[string, (path: string) => void]>([
@@ -62,10 +68,16 @@ describe('the worktree of a start that its host did not live to finish', () => {
     ['an untracked file', (path) => writeFileSync(join(path, 'new.txt'), 'new\n')],
     ['a commit of its own', (path) => git(path, 'commit', '-q', '--allow-empty', '-m', 'own')],
     ['a commit on no branch', (path) => (git(path, 'checkout', '-q', '--detach'), git(path, 'commit', '-q', '--allow-empty', '-m', 'own'))],
+    ['another branch', (path) => git(path, 'checkout', '-qb', 'other')],
+    ['a commit it went back from', (path) => (git(path, 'checkout', '-q', '--detach'), git(path, 'commit', '-q', '--allow-empty', '-m', 'own'), git(path, 'checkout', '-q', `centralu/${basename(path).slice(0, 8)}`))],
+    ['a change git was told not to look at', (path) => (git(path, 'update-index', '--skip-worktree', 'a.txt'), writeFileSync(join(path, 'a.txt'), 'changed\n'))],
     ['what git cannot tell', (path) => (rmSync(join(path, '.git')), writeFileSync(join(path, '.git'), 'gitdir: elsewhere\n'))],
+    ['files and no .git after its removal began', (path) => {
+      beginRemoval(path)
+      rmSync(join(path, '.git'))
+    }],
     ['a file added after its removal began', (path) => {
-      const key = startingWorktreeKey(basename(path))
-      store.settings.setAppSetting(key, JSON.stringify({ ...(JSON.parse(store.settings.appSetting(key)!) as object), removing: true }))
+      beginRemoval(path)
       writeFileSync(join(path, 'new.txt'), 'new\n')
     }],
   ])('stays, named in the log, with %s', async (_what, change) => {
@@ -80,12 +92,11 @@ describe('the worktree of a start that its host did not live to finish', () => {
 
   it.each([
     ['its first files', (path: string) => rmSync(join(path, 'a.txt'))],
-    ['what tied it to git', (path: string) => (rmSync(join(path, '.git')), writeFileSync(join(path, 'left.txt'), ''))],
+    ['all but its empty folder', (path: string) => (rmSync(join(path, 'a.txt')), rmSync(join(path, '.git')))],
     ['the whole folder', (path: string) => rmSync(path, { recursive: true })],
   ])('goes on being removed when a host ended after %s', async (_what, partly) => {
     const path = await held()
-    const key = startingWorktreeKey(basename(path))
-    store.settings.setAppSetting(key, JSON.stringify({ ...(JSON.parse(store.settings.appSetting(key)!) as object), removing: true }))
+    beginRemoval(path)
     partly(path)
 
     await removedAtNextStart()
@@ -112,6 +123,28 @@ describe('the worktree of a start that its host did not live to finish', () => {
     await next.worktree.removeUnstarted()
 
     expect(folders()).toEqual([path])
+  })
+
+  it('is that of the session when the host ended before it noted that the start was over', async () => {
+    const path = await held()
+    const noted = store.settings.appSetting(startingWorktreeKey(basename(path)))!
+    adapter.hangCreate = false
+    const s = (await start()) as { id: string; worktree: { path: string } }
+    store.settings.setAppSetting(startingWorktreeKey(s.id), noted.replaceAll(basename(path).slice(0, 8), s.id.slice(0, 8)))
+
+    await removedAtNextStart()
+
+    expect([existsSync(s.worktree.path), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual([true, []])
+  })
+
+  it('is forgotten when the host ended before anything of it was made', async () => {
+    const path = await held()
+    const noted = store.settings.appSetting(startingWorktreeKey(basename(path)))!
+    await removedAtNextStart()
+    rmSync(join(wtRoot, project.id), { recursive: true, force: true })
+    store.settings.setAppSetting(startingWorktreeKey(basename(path)), noted)
+
+    expect([await removedAtNextStart(), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual(['', []])
   })
 
   it('is not looked for once the session is there', async () => {
