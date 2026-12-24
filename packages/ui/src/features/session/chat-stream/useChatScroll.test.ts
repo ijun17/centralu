@@ -74,6 +74,13 @@ function show(sessionId: string, chat: ChatItem[], grown = 0) {
   act(() => root.render(createElement(Probe, { sessionId, chat, grown })))
 }
 
+let resized: () => void
+
+function resizeTo(height: number) {
+  scroller.clientHeight = height
+  act(() => resized())
+}
+
 function wheelTo(top: number) {
   act(() => {
     view.endLanding()
@@ -93,6 +100,13 @@ beforeEach(() => {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(tell: () => void) {
+      resized = tell
+    }
+    observe() {}
+    disconnect() {}
+  })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
     nodeType: 1, tagName: 'DIV', nodeName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
@@ -105,6 +119,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('landing when a conversation opens', () => {
@@ -174,6 +189,21 @@ describe('following the bottom', () => {
     expect(scroller.scrollTop).toBe(300)
   })
 
+  it('stays let go when the scroll event comes after the content that grew', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const near = scroller.scrollTop - 40
+    act(() => {
+      view.noteInput()
+      scroller.scrollTop = near
+    })
+    show('s1', rows(1, 20), 20)
+    act(() => view.onScroll())
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(near)
+  })
+
   it('keeps following through a drop nobody made (the browser clamping while rows measure)', () => {
     show('s1', rows(1, 20))
     runFrames()
@@ -193,6 +223,40 @@ describe('following the bottom', () => {
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('the message box changes its height', () => {
+  it('the end stays in view, also right after a mail was folded', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames()
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+    act(() => view.letGo())
+    show('s1', chat, 300)
+    act(() => view.followOnceFolded())
+    show('s1', chat)
+    resizeTo(300)
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('a reader who just began to scroll up, or reads further up, is not pulled back', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    wheelTo(scroller.bottom - 40)
+    const near = scroller.scrollTop
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(near)
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1_000)
+    resizeTo(390)
+    expect(scroller.scrollTop).toBe(near)
+    wheelTo(300)
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(300)
   })
 })
 

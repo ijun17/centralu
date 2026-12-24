@@ -63,6 +63,10 @@ export function useChatScroll({
   const held = useRef(false)
   const writtenSinceFold = useRef<number | null>(null)
   const letGoAt = useRef<number | null>(null)
+  const toEnd = useCallback((el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight
+    return (lastTop.current = el.scrollTop)
+  }, [])
   const setAnchoring = useCallback(
     (on: boolean) => scrollRef.current?.style.setProperty('overflow-anchor', on ? '' : 'none'),
     [scrollRef],
@@ -159,13 +163,24 @@ export function useChatScroll({
     writtenSinceFold.current = null
     setAnchoring(false)
     lastTop.current = scrollRef.current?.scrollTop ?? 0
+    letGoAt.current = lastTop.current
     stickToBottom.current = false
     setStickToBottom(sessionId, false)
   }
-  const letGoOnPress = () => {
-    letGo()
-    letGoAt.current = lastTop.current
+  const follow = (el: HTMLElement): boolean => {
+    const decision = decideFollow({
+      sticking: stickToBottom.current,
+      scrollTop: el.scrollTop,
+      lastTop: lastTop.current,
+      touched: personIsScrolling({ now: performance.now(), lastInputAt: lastInputAt.current, held: held.current }),
+    })
+    if (decision === 'release') letGo()
+    if (decision !== 'follow') return false
+    toEnd(el)
+    return true
   }
+  const followRef = useRef(follow)
+  followRef.current = follow
 
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -273,9 +288,7 @@ export function useChatScroll({
         setSettling(false)
         return
       }
-      el.scrollTop = el.scrollHeight
-      mine = el.scrollTop
-      lastTop.current = mine
+      mine = toEnd(el)
       if (isAtBottom(el)) setSettling(false)
       if (++frames < LANDING_FRAMES) landing.current = requestAnimationFrame(step)
       else {
@@ -284,15 +297,24 @@ export function useChatScroll({
       }
     }
     landing.current = requestAnimationFrame(step)
-  }, [sessionId, chat, searchTarget, scrollRef, stickToBottom])
+  }, [sessionId, chat, searchTarget, scrollRef, stickToBottom, toEnd])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const resized = new ResizeObserver(() => {
+      if (!stillLanding.current) followRef.current(el)
+    })
+    resized.observe(el)
+    return () => resized.disconnect()
+  }, [scrollRef, stickToBottom])
 
   const totalSize = virtualizer.getTotalSize()
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el || !stillLanding.current || !stickToBottom.current || el.scrollTop < lastTop.current - MOVED_UP_SLACK) return
-    el.scrollTop = el.scrollHeight
-    lastTop.current = el.scrollTop
-  }, [totalSize, scrollRef, stickToBottom])
+    toEnd(el)
+  }, [totalSize, scrollRef, stickToBottom, toEnd])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -316,29 +338,16 @@ export function useChatScroll({
       if (written === 0 || !stickToBottom.current) return
       writtenSinceFold.current = null
     }
-    const decision = decideFollow({
-      sticking: stickToBottom.current,
-      scrollTop: el.scrollTop,
-      lastTop: lastTop.current,
-      touched: personIsScrolling({ now: performance.now(), lastInputAt: lastInputAt.current, held: held.current }),
-    })
-    if (decision === 'ignore') return
-    if (decision === 'release') {
-      letGo()
-      return
-    }
+    if (!followRef.current(el)) return
 
     setAnchoring(true)
-    el.scrollTop = el.scrollHeight
-    lastTop.current = el.scrollTop
     const id = requestAnimationFrame(() => {
       const later = scrollRef.current
       if (!later || !shouldFollowAgain(later)) return
-      later.scrollTop = later.scrollHeight
-      lastTop.current = later.scrollTop
+      toEnd(later)
     })
     return () => cancelAnimationFrame(id)
-  }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring])
+  }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEnd])
 
-  return { onScroll, endLanding, noteInput, held, settling, letGo: letGoOnPress, followOnceFolded }
+  return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
 }
