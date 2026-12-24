@@ -1,13 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { availableParallelism } from 'node:os'
+import { availableParallelism, totalmem } from 'node:os'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { getHeapStatistics } from 'node:v8'
 import type { ESLint, Linter } from 'eslint'
 import { ARCHIVE_ALLOWED } from './guard-exceptions.js'
 
 export const ALLOWLIST_DIR = 'tooling/lint-allowlist'
 
-export const LINT_OPTIONS = { concurrency: 2 } as const satisfies ESLint.Options
+export const ONE_THREAD_HEAP_MB = 4096
+const TWO_THREADS_MEMORY_BYTES = 12 * 1024 ** 3
+const lintThreads = (totalMemBytes: number, heapMb: number): 'off' | 2 => (totalMemBytes < TWO_THREADS_MEMORY_BYTES && heapMb >= ONE_THREAD_HEAP_MB ? 'off' : 2)
 
 export const lintHeapMb = (totalMemBytes: number): number => Math.min(4096, Math.max(2048, Math.floor((totalMemBytes / 1048576) * 0.5)))
 
@@ -30,7 +33,7 @@ export async function guardPassFor(root: string, paths: string[], configRoot = r
   return { all, shown, totals, ...overAndUnder(totals, ceiling) }
 }
 
-export const eslintOptions = (cwd: string): ESLint.Options => ({ cwd, ...LINT_OPTIONS })
+export const eslintOptions = (cwd: string, totalMemBytes = totalmem(), heapMb = getHeapStatistics().heap_size_limit / 1048576): ESLint.Options => ({ cwd, concurrency: lintThreads(totalMemBytes, heapMb) })
 
 export const ASSERTIONS: Readonly<Record<string, number>> = {
   'apps/desktop': 3,
