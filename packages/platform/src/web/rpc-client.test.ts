@@ -956,3 +956,40 @@ describe('RpcClient — the mini app names beside the app names (#2868)', () => 
     rpc.close()
   })
 })
+
+describe('a secret for a file on the host (#3014)', () => {
+  const secret = { sessionId: 's1', file: 'ab'.repeat(16), value: 'marker-value-3014' }
+  const everSent = () => FakeWebSocket.instances.flatMap((ws) => ws.sent).join('\n')
+
+  it('goes to a host that takes one', async () => {
+    const rpc = makeClient()
+    rpc.connect()
+    const ws = FakeWebSocket.last
+    ws.ready({ takesSecrets: true })
+    const saved = rpc.call('secrets.save', secret)
+    ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: { path: '/s/1' } })
+    await expect(saved).resolves.toEqual({ path: '/s/1' })
+    rpc.close()
+  })
+
+  it('never waits for a host that is away, and never reaches an older one: each refusal says so, and nothing goes later', async () => {
+    FakeWebSocket.instances = []
+    const rpc = makeClient()
+    rpc.connect()
+    const refused = async (says: RegExp) => {
+      const why = await rpc.call('secrets.save', secret).then(() => null, (e: unknown) => e)
+      expect(String(why)).toMatch(says)
+      expect(JSON.stringify(why) + String(why)).not.toContain(secret.value)
+    }
+    await refused(/not connected right now.*Nothing was sent/)
+    FakeWebSocket.last.ready({ takesSecrets: true })
+    FakeWebSocket.last.drop()
+    await refused(/not connected right now/)
+    await vi.advanceTimersByTimeAsync(1000)
+    FakeWebSocket.last.ready()
+    await refused(/older than the window.*Nothing was sent/)
+    expect(everSent()).not.toContain('secrets.save')
+    expect(everSent()).not.toContain(secret.value)
+    rpc.close()
+  })
+})

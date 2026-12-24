@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
+import { sweepSecrets } from '../../packages/agent-host/src/dev-services/secret-files.js'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { testHost } from '../../packages/agent-host/src/test-host.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../../packages/agent-host/src/rpc.js'
@@ -41,7 +42,7 @@ const token = values.token!
 const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
-const mail = values.mail ? mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: (e) => server.broadcast(e) }) : null
+const mail = values.mail ? mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: (e) => server.broadcast(e), sweepSecrets }) : null
 mgr.projects.creation.home.set(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {

@@ -213,6 +213,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.read`
 - `requests.answer`
 - `requests.list`
+- `secrets.save`
 - `sessions.clearError`
 - `sessions.stopContinue`
 - `ui.reportCrash`

@@ -1,4 +1,4 @@
-import { isRecord, trimmed } from '@cc/protocol'
+import { isRecord, trimmed, tryParseJson } from '@cc/protocol'
 
 export type Obj = Record<string, unknown>
 
@@ -12,17 +12,9 @@ export const isFilled = (v: unknown): v is string => typeof v === 'string' && v.
 
 export const filled = (v: unknown): string | null => (isFilled(v) ? v : null)
 
-export { trimmed }
+export { trimmed, tryParseJson }
 
 export const finite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-
-export const tryParseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    return undefined
-  }
-}
 
 
 export const jsonObject = (v: unknown): Obj => (typeof v === 'string' ? jsonObject(tryParseJson(v)) : asObj(v))

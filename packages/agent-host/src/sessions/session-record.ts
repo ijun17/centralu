@@ -28,6 +28,7 @@ import {
   writtenForms,
 } from './message-image.js'
 import { ownAttachmentPath, readAttachment, saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import { saveSecret } from '../dev-services/secret-files.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
@@ -192,6 +193,11 @@ export class SessionRecord {
 
   saveAttachment(sessionId: string, name: string, mime: string, dataBase64: string) {
     return saveAttachment(sessionId, name, mime, dataBase64)
+  }
+
+  async saveSecret(sessionId: string, file: string, value: string) {
+    this.host.sessionOf(sessionId)
+    return saveSecret(file, value)
   }
 
   persistImage(e: Extract<NormalizedEvent, { type: 'message_image' }>, m: Readonly<SessionInfo>): number {

@@ -689,6 +689,7 @@ export class HostServer {
       ...(this.opts.updateContinued ? { updateContinued: this.opts.updateContinued() } : {}),
       ...(limited ? { rights: 'limited' as const } : {}),
       miniappNames: true as const,
+      takesSecrets: true as const,
     })
   }
 

@@ -1,9 +1,10 @@
 import { memo } from 'react'
 import type { ReactNode } from 'react'
-import { type ChatAttachment } from '../../store/store.js'
+import type { ChatAttachment, DraftSecret } from '../../store/store.js'
 import { CloseIcon } from '../../components/icons.jsx'
 import { attachmentKey, readRowImage, type ImageAnswer } from '../../store/images.js'
 import { HeldImage, whyMissing } from './HeldImage.jsx'
+import { SecretMark } from './SecretMark.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 
 type StoredAt = { sessionId: string; seq: number }
@@ -75,16 +76,22 @@ export function UserAttachment({ att, stored }: { att: ChatAttachment; stored?: 
   )
 }
 
+export type DraftSecrets = { held: readonly DraftSecret[]; remove: (name: string) => void }
+
+const NO_SECRETS: DraftSecrets = { held: [], remove: () => {} }
+
 export const AttachmentStrip = memo(function AttachmentStrip({
   attachments,
   uploading,
   onRemove,
+  secrets = NO_SECRETS,
 }: {
   attachments: ChatAttachment[]
   uploading: number
   onRemove: (index: number) => void
+  secrets?: DraftSecrets
 }) {
-  if (attachments.length === 0 && uploading === 0) return null
+  if (attachments.length === 0 && uploading === 0 && secrets.held.length === 0) return null
   return (
     <ul className="mb-1.5 flex flex-wrap items-center gap-1.5" data-testid="attachment-list">
       {uploading > 0 && (
@@ -97,6 +104,11 @@ export const AttachmentStrip = memo(function AttachmentStrip({
           </span>
         </li>
       )}
+      {secrets.held.map(({ name }) => (
+        <li key={name} className="flex h-12 items-center">
+          <SecretMark name={name} onRemove={() => secrets.remove(name)} />
+        </li>
+      ))}
       {attachments.map((a, i) => {
         const remove = (
           <IconButton label={`Remove attachment ${a.name}`} onClick={() => onRemove(i)} placement="top">

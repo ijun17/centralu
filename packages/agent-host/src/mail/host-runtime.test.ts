@@ -23,7 +23,7 @@ function host() {
     apps: { appsHub: null },
     remote: { linkedHost: { sharedId: () => null } },
   } as unknown as Parameters<typeof mailHost>[0]['sessions']
-  return mailHost({ store, sessions, hostId: 'h1', texts: FAKE_MAIL_TEXTS, push: () => {} })
+  return mailHost({ store, sessions, hostId: 'h1', texts: FAKE_MAIL_TEXTS, push: () => {}, sweepSecrets: async () => {} })
 }
 
 describe("the host's mailbox, as the assembly wires it", () => {

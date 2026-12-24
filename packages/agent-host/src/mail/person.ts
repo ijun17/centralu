@@ -1,4 +1,4 @@
-import { closingAttachmentPaths, plainLine, plainLines, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
+import { closingFiles, plainLine, plainLines, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
 import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { PERSON, parseAddress } from '../kernel/address.js'
@@ -29,6 +29,13 @@ export function personSessions(
 const FEED_PAGE = 50
 const PREVIEW_CHARS = 140
 
+const choiceTooLate = (row: RecipientRow | undefined): Error => {
+  const why = row?.settled === 'answered' ? 'was already answered' : 'no longer needs an answer'
+  return refusedForPerson(`This mail ${why}, so your choice was not sent.`, 'choice_needs_answer')
+}
+
+const refusedForPerson = (text: string, reason: Refusal['why']): Error => rpcError(text, 'refused', { retryable: false, data: { reason } })
+
 const shownToPerson = (records: MailStore, m: MailRow): boolean => {
   const row = records.messages.recipient(m.id, PERSON)
   return !row || !hiddenFromPerson(row)
@@ -37,6 +44,8 @@ const shownToPerson = (records: MailStore, m: MailRow): boolean => {
 export const waitingForPerson = (records: MailStore): MailRow[] => records.messages.search({ unansweredBy: PERSON }).filter((m) => shownToPerson(records, m))
 
 export class MailPerson {
+  private readonly answering = new Map<string, Promise<{ id: string }>>()
+
   constructor(
     private readonly mailbox: Pick<Mailbox, 'reply' | 'replyOf' | 'handled' | 'announce' | 'texts' | 'reads'>,
     private readonly records: MailStore,
@@ -71,10 +80,22 @@ export class MailPerson {
   }
 
   async answer(id: string, text: string, choice?: number): Promise<{ id: string }> {
-    const m = this.records.messages.message(id.trim())
-    if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
+    const m = this.kept(id)
+    const send = () => this.answerAsItStands(m, text, choice)
+    const sent = this.answering.get(m.id)?.then(send, send) ?? send()
+    this.answering.set(m.id, sent)
+    try {
+      return await sent
+    } finally {
+      if (this.answering.get(m.id) === sent) this.answering.delete(m.id)
+    }
+  }
+
+  private async answerAsItStands(m: MailRow, text: string, choice?: number): Promise<{ id: string }> {
     const other = m.sender === PERSON ? this.records.messages.recipients(m.id)[0]?.recipient : m.sender
-    const owed = m.needsReply && owes(this.records.messages.recipient(m.id, PERSON))
+    const row = this.records.messages.recipient(m.id, PERSON)
+    const owed = m.needsReply && owes(row)
+    if (choice && !owed) throw choiceTooLate(row)
     const input = { mailId: m.id, kind: owed ? ('answer' as const) : ('note' as const), text, ...(choice ? { choice } : {}) }
     const across = this.host.across
     if (other !== undefined && across?.foreign(other)) {
@@ -123,7 +144,7 @@ export class MailPerson {
   }
 
   private refused(r: Refusal): Error {
-    return rpcError(this.mailbox.texts.refused(r, this.mailbox.reads.view(PERSON)), 'refused', { retryable: false, data: { reason: r.why } })
+    return refusedForPerson(this.mailbox.texts.refused(r, this.mailbox.reads.view(PERSON)), r.why)
   }
 
   changeEvent(c: MailChange): Extract<NormalizedEvent, { type: 'mail_changed' }> {
@@ -158,7 +179,7 @@ export class MailPerson {
       answered: rows.some((r) => r.answerId !== null),
       rootId: m.rootId,
       chainSize: chain.length,
-      chainFirst: plainLines(first.sender === PERSON ? closingAttachmentPaths({ body: first.body, choice: first.facts.choice }).text : first.body, 1, PREVIEW_CHARS),
+      chainFirst: plainLines(first.sender === PERSON ? closingFiles({ body: first.body, choice: first.facts.choice }).text : first.body, 1, PREVIEW_CHARS),
       kind: mailKind({ message: m, answer: this.records.replies.isAnswer(m) }),
     }
   }

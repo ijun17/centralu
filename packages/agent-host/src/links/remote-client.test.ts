@@ -76,7 +76,7 @@ describe('the link client (#82)', () => {
     const { c, seen } = client(port)
     c.connect()
     await eventually(() => c.connected)
-    expect(seen.hellos).toEqual([{ resync: true, newLifetime: true, protocolVersion: PROTOCOL_VERSION, build: expect.objectContaining({ version: '0.1.0-beta.11' }) }])
+    expect(seen.hellos).toEqual([{ resync: true, newLifetime: true, protocolVersion: PROTOCOL_VERSION, build: expect.objectContaining({ version: '0.1.0-beta.11' }), takesSecrets: true }])
     server.broadcast(ev('new'))
     await eventually(() => seen.events.length > 0)
     expect(seen.events).toEqual([ev('new')])

@@ -1,13 +1,18 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
-import { RpcMethods } from '@cc/protocol'
-import { createRpcHandler } from './rpc.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIL_SECRET_MAX_CHARS, RpcMethods } from '@cc/protocol'
+import { createRpcHandler, METHOD_RIGHTS } from './rpc.js'
+import { Store } from './dev-services/store.js'
+import { seedSession } from './links/links-world.test-helpers.js'
+import { realOs } from './os/real.js'
+import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
+import { limitedRefusal } from './transport/method-rights.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
-import type { TestHost } from './test-host.js'
+import { testHost, type TestHost } from './test-host.js'
 import { eventually, quietFor } from '../../../tooling/test-timing.js'
 
 const NO_HOST = { preferences: {}, toolRegistry: { detect: (a: { detect: () => unknown }) => a.detect() } } as unknown as TestHost
@@ -252,5 +257,87 @@ describe("a window's memory report through the RPC door (#2792, memory-probe.ts)
     await expect(rpc('ui.reportMemory', { counts: { domElements: 1.5 } })).rejects.toThrow()
     await expect(rpc('ui.reportMemory', { counts: { '/Users/me/project': 1 } })).rejects.toThrow()
     expect(reports).toHaveLength(1)
+  })
+})
+
+describe('secrets.save (#3014)', () => {
+  const files = realOs().files.promises
+  const MARKER = 'marker-value-3014'
+  const SESSION = '00000000-0000-4000-8000-000000000001'
+
+  let root = ''
+  let logged: string[]
+  let rpc: ReturnType<typeof createRpcHandler>
+
+  beforeEach(() => {
+    root = tempRoot('cc-secret-rpc-')
+    vi.stubEnv('CC_DATA_DIR', root)
+    logged = []
+    for (const to of ['log', 'warn', 'error'] as const) vi.spyOn(console, to).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(' ')))
+    const store = new Store()
+    store.projects.addProject({ id: 'p1', path: join(root, 'p1'), name: 'p1', trusted: true })
+    seedSession(store, 'p1', SESSION, 'worker', 'ext-1', { name: 'worker' })
+    rpc = createRpcHandler(testHost(store, new Map(), () => {}), new Map())
+  })
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await removeTree(root)
+  })
+
+  const save = (value: string, sessionId = SESSION, file = 'ab'.repeat(16)) => rpc('secrets.save', { sessionId, file, value })
+  const written = () => files.readdir(join(root, 'secrets')).catch(() => [])
+
+  it('writes the value for a session here and answers with the path alone', async () => {
+    const answer = await save(`${MARKER}\r\n`)
+    expect(answer).toEqual({ path: join(root, 'secrets', (await written())[0]!) })
+    expect(await files.readFile((answer as { path: string }).path, 'utf8')).toBe(`${MARKER}\r\n`)
+    expect(logged.join('\n')).not.toContain(MARKER)
+  })
+
+  it('is the window’s alone: no agent and no script saves one', () => {
+    expect(limitedRefusal(METHOD_RIGHTS, 'secrets.save', { sessionId: SESSION, file: 'ab'.repeat(16), value: MARKER }, null, SESSION)).toMatchObject({ rights: 'window', message: expect.not.stringContaining(MARKER) })
+  })
+
+  it.each([
+    ['one that is too long', () => save(MARKER + 'x'.repeat(MAIL_SECRET_MAX_CHARS)), /too long/],
+    ['an empty one', () => save(''), /too_small/],
+    ['one for a session that is not here', () => save(MARKER, '00000000-0000-4000-8000-00000000000f'), /Session not found/],
+    ['one for an id that is a path', () => save(MARKER, '../../elsewhere'), /invalid_format/],
+    ['one for a file elsewhere', () => save(MARKER, SESSION, '../elsewhere'), /invalid_format/],
+    [
+      'one the disk does not take, slowly',
+      () => {
+        const now = Date.now()
+        vi.spyOn(files, 'writeFile').mockImplementationOnce(async (path) => {
+          vi.spyOn(Date, 'now').mockReturnValue(now + 60_000)
+          throw Object.assign(new Error(`EACCES: permission denied, open '${String(path)}'`), { code: 'EACCES' })
+        })
+        return save(MARKER)
+      },
+      /The secret could not be written to its file \(EACCES\)\. Nothing was sent\.$/,
+    ],
+  ])('refuses %s, writes nothing, and says the value neither in the refusal nor in the log', async (_, call, says) => {
+    const refusal = await call().then(() => null, (e: unknown) => e)
+    expect(String(refusal)).toMatch(says)
+    expect(`${String(refusal)} ${JSON.stringify(refusal)} ${logged.join('\n')}`).not.toMatch(new RegExp(`${MARKER}|[0-9a-f]{32}`))
+    expect(await written()).toEqual([])
+  })
+
+  it('names a slow write in the log without its value', async () => {
+    const now = Date.now()
+    const { writeFile } = files
+    vi.spyOn(files, 'writeFile').mockImplementationOnce(async (...a: Parameters<typeof writeFile>) => {
+      vi.spyOn(Date, 'now').mockReturnValue(now + 60_000)
+      return writeFile.apply(files, a)
+    })
+    await save(MARKER)
+    expect(logged.join('\n')).toMatch(/slow: secrets\.save/)
+    expect(logged.join('\n')).not.toContain(MARKER)
+  })
+
+  it('takes one as long as the limit', async () => {
+    const value = 'é'.repeat(MAIL_SECRET_MAX_CHARS)
+    const { path } = (await save(value)) as { path: string }
+    expect(await files.readFile(path, 'utf8')).toBe(value)
   })
 })

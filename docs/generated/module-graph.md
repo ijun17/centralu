@@ -13,7 +13,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | base/kernel | 4 |
 | assembly | base/lifecycle | 20 |
 | assembly | base/link | 1 |
-| assembly | base/os | 5 |
+| assembly | base/os | 6 |
 | assembly | base/store | 3 |
 | assembly | base/transport | 4 |
 | assembly | machines | 1 |
@@ -47,8 +47,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/link | base/store | 4 |
 | base/link | base/transport | 4 |
 | base/os | base/agents | 2 |
-| base/os | base/kernel | 8 |
-| base/os | base/lifecycle | 6 |
+| base/os | base/kernel | 10 |
+| base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 6 |
@@ -65,7 +65,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions | 2 |
 | machines | sessions/remote | 1 |
 | mail | base/agents | 3 |
-| mail | base/kernel | 39 |
+| mail | base/kernel | 40 |
 | mail | base/link | 8 |
 | mail | base/store | 20 |
 | mail | base/transport | 1 |
@@ -75,7 +75,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 104 |
+| mcp | base/kernel | 105 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -149,7 +149,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 5 |
-| sessions | base/os | 13 |
+| sessions | base/os | 14 |
 | sessions | base/store | 4 |
 | sessions | base/transport | 4 |
 | sessions | mail | 3 |
@@ -312,8 +312,8 @@ other's port is no cycle.
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |
-| base/os | base/kernel | 8 |
-| base/os | base/lifecycle | 6 |
+| base/os | base/kernel | 10 |
+| base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 6 |
@@ -325,7 +325,7 @@ other's port is no cycle.
 | machines | sessions | 1 |
 | machines | sessions port | 2 |
 | machines port | machines | 4 |
-| mail | mail port | 18 |
+| mail | mail port | 19 |
 | mail | miniapps/main port | 2 |
 | mail | projects port | 1 |
 | mail | sessions port | 2 |

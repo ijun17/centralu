@@ -72,7 +72,7 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
 export const InboxPane = memo(function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
   if (!shows) return null
   return (
-    <div key={`${shows.mail.id}:${shows.thread.length > 1 ? 'chain' : 'one'}`} className="cc-fade flex min-h-0 flex-1 flex-col">
+    <div key={shows.mail.id} className="cc-fade flex min-h-0 flex-1 flex-col">
       <MailView shows={shows} onOpenSession={onOpenSession} onBack={onBack} />
     </div>
   )

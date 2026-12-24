@@ -32,6 +32,7 @@ export const HelloServer = z.object({
   rights: z.enum(['full', 'limited']).optional().catch(undefined),
   trustedDev: z.literal(true).optional().catch(undefined),
   miniappNames: z.literal(true).optional().catch(undefined),
+  takesSecrets: z.literal(true).optional().catch(undefined),
 })
 export type HelloServer = z.infer<typeof HelloServer>
 

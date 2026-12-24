@@ -1,5 +1,5 @@
 import type { MailItem, MailParty } from '@cc/protocol/client'
-import { closingAttachmentPaths, offersChoices, offersNoChoices, plainLines } from '@cc/protocol/client'
+import { closingFiles, offersChoices, offersNoChoices, plainLines } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
@@ -61,7 +61,7 @@ export class MailMock {
   private shown(k: Kept): MailItem {
     const chain = this.chainOf(k)
     const first = (chain[0] ?? k).item
-    return { ...k.item, needsReply: k.owed, chainSize: chain.length, chainFirst: plainLines(first.sender.kind === 'person' ? closingAttachmentPaths(first).text : first.body, 1, 140) }
+    return { ...k.item, needsReply: k.owed, chainSize: chain.length, chainFirst: plainLines(first.sender.kind === 'person' ? closingFiles(first).text : first.body, 1, 140) }
   }
 
   private chainOf(k: Kept): Kept[] {

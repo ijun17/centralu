@@ -15,6 +15,7 @@ export type RemoteHello = {
   logon?: HostLogon
   handover?: HostHandover
   updateContinued?: { sessionId: string; at: number }[]
+  takesSecrets?: true
 }
 
 export type LinkLoss = 'lost' | 'unproven'
@@ -246,7 +247,7 @@ export class RemoteClient {
         }, this.opts.stableMs)
         this.stableTimer.unref?.()
       }
-      this.on.hello?.({ resync, newLifetime, protocolVersion: frame.protocolVersion, ...(frame.build ? { build: frame.build } : {}), ...(typeof frame.elevated === 'boolean' ? { elevated: frame.elevated } : {}), ...(frame.logon ? { logon: frame.logon } : {}), ...(frame.handover ? { handover: frame.handover } : {}), ...(frame.updateContinued ? { updateContinued: frame.updateContinued } : {}) })
+      this.on.hello?.({ resync, newLifetime, protocolVersion: frame.protocolVersion, ...(frame.build ? { build: frame.build } : {}), ...(typeof frame.elevated === 'boolean' ? { elevated: frame.elevated } : {}), ...(frame.logon ? { logon: frame.logon } : {}), ...(frame.handover ? { handover: frame.handover } : {}), ...(frame.updateContinued ? { updateContinued: frame.updateContinued } : {}), ...(frame.takesSecrets ? { takesSecrets: true } : {}) })
       return
     }
     if (frame.kind === 'res') {

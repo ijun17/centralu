@@ -1,5 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { randomBytes } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CENTRALU } from '../kernel/address.js'
+import { DAY_MS } from '../kernel/time-constants.js'
+import { saveSecret } from '../dev-services/secret-files.js'
+import { realOs } from '../os/real.js'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { REMINDER_MS } from './reminders.js'
 
@@ -90,6 +95,47 @@ describe('the sweep', () => {
     w.behaviour.fail = null
     await w.advance(60_000)
     expect(w.row(other.id, C)?.deliveredAt).not.toBeNull()
+  })
+})
+
+describe('the files of secrets given in a reply (#3014)', () => {
+  const { promises } = realOs().files
+  const { join } = realOs().paths.path
+  let dir = ''
+  beforeEach(() => {
+    dir = tempRoot('cc-secret-sweep-')
+    vi.stubEnv('CC_DATA_DIR', dir)
+  })
+  afterEach(() => removeTree(dir))
+  const secret = async (ageMs: number) => {
+    const { path } = await saveSecret(randomBytes(16).toString('hex'), 'marker-value-3014')
+    const at = new Date(Date.now() - ageMs)
+    await promises.utimes(path, at, at)
+    return path
+  }
+  const left = () => promises.readdir(join(dir, 'secrets'))
+
+  it('are deleted when the host starts, though it was off as they came due, and at a sweep after that', async () => {
+    await secret(DAY_MS * 3)
+    const young = await secret(60_000)
+    const w = world()
+    await vi.waitFor(async () => expect(await left()).toHaveLength(1))
+    const due = new Date(Date.now() - DAY_MS)
+    await promises.utimes(young, due, due)
+    await w.advance(60_000)
+    await vi.waitFor(async () => expect(await left()).toEqual([]))
+  })
+
+  it('that cannot be deleted hold up no mail, and the log names neither path nor value', async () => {
+    const path = await secret(DAY_MS)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(promises, 'rm').mockRejectedValueOnce(Object.assign(new Error(`EBUSY: '${path}'`), { code: 'EBUSY' }))
+    const w = world()
+    send(w, 'Merge it.')
+    await w.advance(0)
+    expect(w.to('b')).toHaveLength(1)
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith('[mail] 1 secret file(s) older than a day could not be deleted (EBUSY); tried again at the next sweep'))
+    vi.restoreAllMocks()
   })
 })
 

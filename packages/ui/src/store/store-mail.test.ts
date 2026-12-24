@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
-import { useStore, type ChatItem } from './store.js'
+import { useStore, type ChatItem, type DraftSecret } from './store.js'
+import { withUnsentReply } from './patch.js'
 import { inboxCounts } from './inbox.js'
 import { resetStore } from './store.test-helpers.js'
 import { replyMode } from '../features/inbox/replyMode.js'
@@ -330,24 +331,25 @@ describe('the OS notification for mail (#1630)', () => {
 describe('a reply written in a mail’s reply box (ReplyBox)', () => {
   it('is kept per mail apart from the sessions’ drafts, through the Inbox closing and opening, and an empty one is dropped', () => {
     const st = () => useStore.getState()
-    st().setReplyDraft('m1', { text: 'Half a reply', attachments: [] })
+    st().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null })
     st().setDraft('s1', { text: 'A turn', attachments: [] })
     st().toggleInbox(true)
     st().toggleInbox(false)
     st().toggleInbox(true)
-    expect(st().replyDrafts).toEqual({ m1: { text: 'Half a reply', attachments: [] } })
+    expect(st().replyDrafts).toEqual({ m1: { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null } })
     expect(st().drafts).toEqual({ s1: { text: 'A turn', attachments: [] } })
-    st().setReplyDraft('m1', { text: '', attachments: [] })
+    st().setReplyDraft('m1', { text: '', attachments: [], secrets: [], entry: null })
     expect(st().replyDrafts).toEqual({})
   })
 
   it('is never written into the workspace snapshot', async () => {
     const platform = new MockPlatform()
     await useStore.getState().attach(platform)
-    useStore.getState().setReplyDraft('m1', { text: 'Half a reply', attachments: [] })
+    useStore.getState().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null })
     useStore.getState().setShowIgnored(false)
     await vi.waitFor(() => expect(platform.workspaceSnapshot).toMatchObject({ showIgnored: false }))
     expect(JSON.stringify(platform.workspaceSnapshot)).not.toContain('Half a reply')
+    expect(JSON.stringify(platform.workspaceSnapshot)).not.toMatch(/NPM_TOKEN|marker-value/)
   })
 
   it('sends as the person’s answer to the mail, never as a turn of the session; words on mail with choices pick none', async () => {
@@ -364,5 +366,40 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
       [{ id: plain, text: 'No', choice: undefined }],
     ])
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('the secrets of a reply, written before its mail (#3014)', () => {
+  const MARKER = 'marker-value-3014'
+  const secret = (name: string) => ({ name, file: `file-${name}`, value: `${MARKER} ${name}\r\n` })
+  const save = (secrets: DraftSecret[]) => useStore.getState().saveSecrets('s1', secrets)
+
+  it('go to their files one by one, unchanged, and are named by their place alone; a second Send writes them again in the same place', async () => {
+    const platform = attached()
+    const saved = await save([secret('A'), secret('B')])
+    expect(platform.mockSecrets.savedSecrets).toEqual([{ sessionId: 's1', file: 'file-A', value: `${MARKER} A\r\n` }, { sessionId: 's1', file: 'file-B', value: `${MARKER} B\r\n` }])
+    expect(saved?.map((s) => s.name)).toEqual(['A', 'B'])
+    expect(JSON.stringify(saved)).not.toContain(MARKER)
+    expect(await save([secret('A'), secret('B')])).toEqual(saved)
+    expect(platform.mockSecrets.savedSecrets).toHaveLength(4)
+  })
+
+  it.each([
+    ['refused', 'Box runs an older Centralu.', 'Box runs an older Centralu.'],
+    ['connection_lost', `lost with ${MARKER}; the host may or may not have done this`, 'The secret could not be handed over. Nothing was sent. Send again.'],
+    ['internal', 'The link dropped; it may or may not have done this', 'The secret could not be handed over. Nothing was sent. Send again.'],
+  ])('one that does not arrive (%s) stops the reply, and the person reads that nothing was sent', async (code, message, says) => {
+    const platform = attached()
+    const write = platform.secrets.save
+    vi.spyOn(platform.secrets, 'save').mockImplementationOnce(write).mockRejectedValueOnce(Object.assign(new Error(message), { code }))
+    expect(await save([secret('A'), secret('B'), secret('C')])).toBeNull()
+    expect(platform.mockSecrets.savedSecrets).toHaveLength(1)
+    expect(useStore.getState().toast).toBe(says)
+  })
+
+  it('that did not go come back beside the ones added since; one entered again under the same name stays the new one', () => {
+    const unsent = { text: 'Use it', attachments: [], secrets: [secret('A'), secret('B')] }
+    const since = { text: 'and this', attachments: [], secrets: [{ name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C') }
+    expect(withUnsentReply(since, unsent)).toEqual({ text: 'Use it\nand this', attachments: [], secrets: [secret('A'), { name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C') })
   })
 })

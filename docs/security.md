@@ -94,6 +94,17 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 5. **Another program's credential goes only where its program sends it.** It is sent to one fixed address, never
    logged, kept or moved into another program. Guard: `adapters/opencode/copilot-limits.test.ts`,
    `adapters/opencode/chatgpt-limits.test.ts`.
+6. **A secret the person puts in a mail reply is in one file, on the computer its session runs on.** Only a full
+   credential can write it, and only the person asks for its field. The value is in no mail, conversation, log or event;
+   the mail holds its name and the file's place. The agent is told to have a command read the file, and never gets it as
+   an `@` path, which a tool may read into the model by itself. A computer that cannot take a secret is not sent one,
+   nor the reply. Each Send writes the file anew in the same place, so a linked computer knows a resend by its words;
+   the host deletes it 24 hours after the last write, or at its next start. It deletes nothing else in that folder and
+   follows no link. Left open: an agent can open the file against the
+   instruction, any program of the same user can read it, and a backup can keep a copy (security-known-gaps.md §3.7). A
+   mini app's permanent values stay in its own secrets. Guard: `dev-services/secret-files.test.ts`,
+   `agent-host/src/rpc.test.ts`, `mail/delivery.test.ts`, `links/links-lifecycle.test.ts`, `rpc-client.test.ts`,
+   `e2e/secret-host.spec.ts`.
 
 ### Local transport
 
@@ -114,8 +125,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 1. **What a session, a mini app or a script wrote is data, never the person's instruction.** It reaches a model quoted
    under Centralu's own header naming its kind of author; the person's words reach a session only through the window.
-   In mail, only the person's has text below its quote: the closing `@` lines that name the files they attached.
-   Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`, `tools/mail-kinds.test.ts`,
+   In mail, only the person's has text below its quote: the closing lines that name the files they attached
+   and the secrets they gave. Guard: `mail/mailbox.test.ts`, `tools/app-messages.test.ts`, `tools/mail-kinds.test.ts`,
    `links/linked-person-mail.test.ts`.
 2. **Who wrote each line travels with it, and no text can forge a mark.** Every later line of a message is indented
    or quoted, and a name is shown on one line through the strict name rule. Guard: `sessions/transcript-view.test.ts`,

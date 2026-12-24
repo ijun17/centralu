@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closingAttachmentPaths, MailItem, withAttachmentPaths } from './entities/mail.js'
+import { closingFiles, MailItem, withAttachmentPaths, withMailFiles } from './entities/mail.js'
 import { RpcMethods } from './commands.js'
 import { HubMethods } from './machines-hub.js'
 
@@ -78,19 +78,46 @@ describe('the files a message names in its closing lines', () => {
   it('are found as they were written, after words or alone, on either kind of path', () => {
     for (const text of ['Look at these', 'two\n\nparagraphs', ''])
       for (const attachments of [[saved('1-a.png')], [WINDOWS, saved('2-b.pdf')]])
-        for (const body of [withAttachmentPaths(text, attachments), withAttachmentPaths(text, attachments).trim()]) expect(closingAttachmentPaths({ body })).toEqual({ text, attachments })
+        for (const body of [withAttachmentPaths(text, attachments), withAttachmentPaths(text, attachments).trim()]) expect(closingFiles({ body })).toEqual({ text, attachments, secrets: [] })
   })
 
   it('are only the last lines that name a saved file: words that begin with @, and a file named before more words, stay words', () => {
     for (const text of ['thanks\n@alice', 'see\n@src/app.ts', '@bob read docs/attachments/old/readme first', '@src/attachments/icons/logo.png', '@alice see https://x.com/attachments/12/a.png', `@${saved('1-a.png').path}\nis the one`, 'plain']) {
-      expect(closingAttachmentPaths({ body: text })).toEqual({ text, attachments: [] })
-      expect(closingAttachmentPaths({ body: `${text}\n@${saved('2-b.png').path}` })).toEqual({ text, attachments: [saved('2-b.png')] })
+      expect(closingFiles({ body: text })).toEqual({ text, attachments: [], secrets: [] })
+      expect(closingFiles({ body: `${text}\n@${saved('2-b.png').path}` })).toEqual({ text, attachments: [saved('2-b.png')], secrets: [] })
     }
   })
 
   it('are none in a picked choice, whose words are the asker’s', () => {
     const body = `@${saved('1-a.png').path}`
-    expect(closingAttachmentPaths({ body, choice: { n: 1, text: body } })).toEqual({ text: body, attachments: [] })
-    expect(closingAttachmentPaths({ body, choice: { n: 0, text: '' } })).toEqual({ text: '', attachments: [saved('1-a.png')] })
+    expect(closingFiles({ body, choice: { n: 1, text: body } })).toEqual({ text: body, attachments: [], secrets: [] })
+    expect(closingFiles({ body, choice: { n: 0, text: '' } })).toEqual({ text: '', attachments: [saved('1-a.png')], secrets: [] })
+  })
+})
+
+describe('the secrets a reply names in its closing lines (#3014)', () => {
+  const hex = '0123456789abcdef'.repeat(2)
+  const posix = `/home/jo doe/.centralu/secrets/${hex}`
+  const windows = `C:\\Users\\Jo Doe\\.centralu\\secrets\\${hex}`
+
+  it('are found with their names as given, before the files, after words or alone', () => {
+    for (const name of ['NPM_TOKEN', 'the "old" one', 'a\\b: c', '비밀 🔑', '": /secrets/'])
+      for (const path of [posix, windows])
+        for (const text of ['Use this', ''])
+          for (const attachments of [[], [saved('1-a.png')]]) {
+            const files = { attachments, secrets: [{ name, path }, { name: 'second', path: posix }] }
+            for (const body of [withMailFiles(text, files), withMailFiles(text, files).trim()]) expect(closingFiles({ body })).toEqual({ text, ...files })
+          }
+  })
+
+  it('are none in words that look like one, and none in a picked choice', () => {
+    for (const text of [`Secret NPM: ${posix}`, `Secret "NPM": ${posix}x`, `Secret "NPM": secrets/${hex}`, `Secret "": ${posix}`, `Secret "\\x": ${posix}`, `Secret "NPM": ${posix}\nis the one`])
+      expect(closingFiles({ body: text })).toEqual({ text, attachments: [], secrets: [] })
+    const body = `Secret "NPM": ${posix}`
+    expect(closingFiles({ body, choice: { n: 1, text: body } })).toEqual({ text: body, attachments: [], secrets: [] })
+  })
+
+  it('a message without files is its words alone', () => {
+    expect(withMailFiles('words', { attachments: [], secrets: [] })).toBe('words')
   })
 })

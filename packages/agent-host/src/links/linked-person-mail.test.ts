@@ -114,6 +114,49 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   })
 })
 
+describe('two answers of the person to one mail of a linked machine, sent at the same time (#3021)', () => {
+  const asked = async (choices?: string[]) => {
+    const { machine, hub, person } = await rig()
+    const ask = async () => idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask', ...(choices ? { choices } : {}) }))
+    const id = await ask()
+    const reads = async (mailId: string) => (await tool(machine, W1, 'read', { mailId })).text
+    return { machine, hub, person, ask, id, reads }
+  }
+
+  it('the second waits for the first and is judged then: a choice is refused with the reason, words go as a note', async () => {
+    const { machine, person, id, reads } = await asked(['main', 'next'])
+    const [first, choice, words] = await Promise.allSettled([person.answer(id, 'main', 1), person.answer(id, 'next', 2), person.answer(id, 'and tag it')])
+    expect(choice).toMatchObject({ status: 'rejected', reason: { message: 'This mail was already answered, so your choice was not sent.', data: { reason: 'choice_needs_answer' } } })
+    if (first.status !== 'fulfilled' || words.status !== 'fulfilled') throw new Error('not sent')
+    expect(await reads(first.value.id)).toContain('[Centralu] Answer from the person')
+    expect(await reads(words.value.id)).toContain('[Centralu] Note from the person')
+    expect(machine.store.mailbox.messages.repliesTo(id)).toHaveLength(2)
+  })
+
+  it('a first one that fails leaves the second to go as the answer', async () => {
+    const { machine, person, id, reads } = await asked(['main', 'next'])
+    vi.spyOn(machine.mail!.across, 'fromHub').mockReturnValueOnce({ ok: false, why: 'not_allowed', text: 'Not now.' })
+    const [first, second] = await Promise.allSettled([person.answer(id, 'main', 1), person.answer(id, 'next', 2)])
+    expect(first).toMatchObject({ status: 'rejected', reason: { data: { reason: 'across' } } })
+    if (second.status !== 'fulfilled') throw new Error('not sent')
+    expect(await reads(second.value.id)).toContain('[Centralu] Answer from the person')
+  })
+
+  it('an answer to another mail does not wait for it', async () => {
+    const { hub, person, ask, id } = await asked()
+    const other = await ask()
+    const { across } = hub.mail!
+    const real = across.sendFrom.bind(across)
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    vi.spyOn(across, 'sendFrom').mockImplementationOnce((...args) => held.then(() => real(...args)))
+    const first = person.answer(id, 'main')
+    await person.answer(other, 'next')
+    release()
+    await first
+  })
+})
+
 describe('the files the closing lines of a mail name, across computers (#3006)', () => {
   it('are saved on the session’s computer and stand below the quote in the person’s mail, and stay in it in an agent’s', async () => {
     const { machine, hub, person } = await rig()

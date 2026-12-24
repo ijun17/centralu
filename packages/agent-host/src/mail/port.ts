@@ -1,4 +1,5 @@
-import type { MailChoices, MailLater } from '@cc/protocol'
+import { closingFiles, displayName, type MailChoices, type MailLater } from '@cc/protocol'
+import { isPerson } from '../kernel/address.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { MailAcross } from './across.js'
@@ -60,6 +61,12 @@ export type ReplyKind = 'answer' | 'ask' | 'note'
 export function mailKind(i: Pick<ReaderMail, 'message' | 'answer'>): ReplyKind {
   return i.message.needsReply ? 'ask' : i.answer ? 'answer' : 'note'
 }
+
+export function shownWords(m: Pick<MailRow, 'sender' | 'body' | 'facts'>): string {
+  const { text, secrets } = isPerson(m.sender) ? closingFiles({ body: m.body, choice: m.facts.choice }) : { text: m.body, secrets: [] }
+  return secrets.length === 0 ? m.body : text || `Secret ${secrets.map((s) => JSON.stringify(displayName(s.name))).join(', ')}`
+}
+
 export type LaterMark = MailLater
 export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined; later?: number | undefined; laterMark?: LaterMark }
 export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }

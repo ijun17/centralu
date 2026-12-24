@@ -1,4 +1,4 @@
-import { chainRoot, closingAttachmentPaths, plainLine } from '@cc/protocol/client'
+import { chainRoot, closingFiles, plainLine } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
@@ -22,7 +22,7 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   const m = chain.latest
   const id = chainRoot(m)
   const byPerson = m.sender.kind === 'person'
-  const latest = plainLine(byPerson ? closingAttachmentPaths(m).text : m.body, MAIL_ROW_MAX)
+  const latest = plainLine(byPerson ? closingFiles(m).text : m.body, MAIL_ROW_MAX)
   const saysLatest = m.chainFirst !== undefined && chain.size > 1
   return (
     <ListRow compact onClick={() => void open(chain.waits ?? m)} testId={`mail-row-${id}`}>

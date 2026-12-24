@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { closingAttachmentPaths, type MailItem } from '@cc/protocol/client'
+import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, partyName, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
@@ -11,6 +11,7 @@ import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
 import { CompactHeader } from '../session/SessionHeader.js'
 import { MailFiles } from '../session/MailFiles.js'
+import { MailSecrets } from '../session/SecretMark.js'
 import { Markdown } from '../session/Markdown.js'
 import { MailChoices, pickedIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
@@ -25,12 +26,13 @@ export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onB
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
   const scroller = useRef<HTMLDivElement>(null)
+  const chain = thread.length > 1
   const above = thread.findIndex((t) => t.id === m.id)
   useLayoutEffect(() => {
     const el = scroller.current
     const opened = el?.querySelector<HTMLElement>('[data-opened]')
     if (el && opened) el.scrollTop += opened.getBoundingClientRect().top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop)
-  }, [m.id, above])
+  }, [m.id, above, chain])
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">
       {session ? (
@@ -45,10 +47,10 @@ export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onB
         )
       )}
 
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
+      <div key={chain ? 'chain' : 'one'} ref={scroller} className="cc-fade flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
         {thread.map((t) =>
           t.id === m.id ? (
-            <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
+            <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={chain}>
               <MailChoices mail={m} open={theirs && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%] pt-2" />
             </MailBubble>
           ) : (
@@ -89,7 +91,7 @@ function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions
 
 function MailBubble({ mail: m, plain = false, opened = false, children }: { mail: MailItem; plain?: boolean; opened?: boolean; children?: ReactNode }) {
   const mine = m.sender.kind === 'person'
-  const own = mine ? closingAttachmentPaths(m) : null
+  const own = mine ? closingFiles(m) : null
   return (
     <div
       className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
@@ -102,6 +104,7 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       <div className={`max-w-[75%] break-words text-md ${own || plain ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
         {own || plain ? (own?.text ?? m.body) : <Markdown text={m.body} projectRoot={null} />}
         {own && <MailFiles files={own.attachments} sessionId={m.to.sessionId} />}
+        {own && <MailSecrets secrets={own.secrets} />}
       </div>
       {children}
     </div>
