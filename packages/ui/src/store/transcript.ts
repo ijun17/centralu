@@ -29,7 +29,7 @@ export type ChatItem =
         fromApp?: { appId: string; projectId: string | null; name: string }
         fromScript?: { credential: string }
       }
-    | { kind: 'assistant'; seq: number; text: string }
+    | { kind: 'assistant'; seq: number; text: string; messageId?: string }
     | { kind: 'reasoning'; seq: number; text: string }
     | { kind: 'image'; seq: number; mime: string; data: string; path?: string; name?: string; note?: string }
     | {
@@ -110,7 +110,7 @@ function toolItem(
   }
 }
 
-function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq?: number; text: string }): ChatItem[] {
+function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq?: number; text: string; messageId?: string }): ChatItem[] {
   const last = items[items.length - 1]
   if (continues(last, kind, e.seq)) {
     return replaceAt(items, items.length - 1, {
@@ -125,7 +125,7 @@ function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq
   const seq = e.seq
   if (seq !== undefined && items.some((i) => i.storedSeq !== undefined && i.storedSeq > seq)) return items
   if (!e.text) return items
-  return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), text: e.text }]
+  return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), text: e.text, ...(e.messageId ? { messageId: e.messageId } : {}) }]
 }
 
 export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
@@ -406,12 +406,13 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         ...(p?.attachments?.length ? { attachments: p.attachments } : {}),
       })
     } else if (m.kind === 'text' || m.kind === 'reasoning') {
-      const e = m.payload as { text?: string }
+      const e = m.payload as { text?: string; messageId?: string }
       items.push({
         kind: m.kind === 'text' ? 'assistant' : 'reasoning',
         seq: m.seq,
         storedSeq: m.seq,
         text: e.text ?? '',
+        ...(e.messageId ? { messageId: e.messageId } : {}),
       })
     } else if (m.kind === 'marker') {
       const e = m.payload as Marker

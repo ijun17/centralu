@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { linkedReportName, type NormalizedEvent, type StoredMessage } from '@cc/protocol/client'
 import type { ChatItem } from '../../../store/store.js'
-import { answerEnds, bubbleOf, dayBreaks, finishedAnswers, joinsNext, lastAnswer } from './answerBubble.js'
+import { appendChat, messagesToChat, type NoticeLine } from '../../../store/transcript.js'
+import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer, reportLinks } from './answerBubble.js'
 
 let key = 0
 const user = (at?: number): ChatItem => ({ kind: 'user', seq: ++key, text: 'ask', ...(at === undefined ? {} : { at }) })
@@ -9,6 +11,14 @@ const thought = (): ChatItem => ({ kind: 'reasoning', seq: ++key, text: 'thinkin
 const call = (at?: number): ChatItem => ({ kind: 'tool', seq: ++key, tool: 'Bash', title: 'ls', ...(at === undefined ? {} : { at }) })
 const image = (): ChatItem => ({ kind: 'image', seq: ++key, mime: 'image/png', data: 'AAAA' })
 const mark = (): ChatItem => ({ kind: 'mark', seq: ++key, text: 'compacted', mark: 'compaction' })
+
+const line = (label: string, notice: Partial<NoticeLine> = {}): ChatItem => ({ kind: 'mark', seq: ++key, text: label, mark: 'notice', notice: { head: `Centralu · ${label}`, from: 'Centralu', body: label, ...notice } })
+const mail = (notice: Partial<NoticeLine> = {}): ChatItem => line('mail', { mail: true, ...notice })
+const step = (): ChatItem => line('next step after compaction')
+const report = (id: string) => `/x/reports/2026-12-24-${id}/index.html`
+const linking = (id: string, at?: number, ...more: string[]): ChatItem => ({ ...said(at), text: [id, ...more].map(report).join(' ') }) as ChatItem
+const under = (chat: ChatItem[], workingSince: number | null = null) =>
+  Object.fromEntries([...reportLinks(chat, workingSince)].map(([i, written]) => [i, written.map((w) => linkedReportName(w)?.slice(11))]))
 
 const parts = (chat: ChatItem[]) => chat.map((_, i) => bubbleOf(chat, i))
 
@@ -34,17 +44,61 @@ describe('bubbleOf', () => {
   })
 })
 
-describe('finishedAnswers', () => {
-  const chat = [user(), said(), user(), said(), call(), said()]
+describe('reportLinks', () => {
+  const chat = [user(), linking('a'), user(), linking('b'), call(), said()]
 
-  it('leave out the answer a running turn still writes, and hold it once the turn ends', () => {
-    expect([...finishedAnswers(chat, true)]).toEqual([1])
-    expect([...finishedAnswers(chat, false)].sort()).toEqual([1, 5])
+  it('leave out what a running turn still writes, and hold it once the turn ends', () => {
+    expect(under(chat, 1)).toEqual({ 1: ['a'] })
+    expect(under(chat)).toEqual({ 1: ['a'], 3: ['b'] })
   })
 
-  it('keep the last answer while a turn runs that has not said anything yet', () => {
-    expect([...finishedAnswers([...chat, user(), call()], true)].sort()).toEqual([1, 5])
-    expect([...finishedAnswers([user()], true)]).toEqual([])
+  it('keep the finished reply while a turn that a person, mail or a compaction started runs, before and after its first words (#3065)', () => {
+    for (const start of [[user()], [mail()], [mark(), step()], [mark(), mail()]]) {
+      for (const soFar of [[], [call()], [thought(), said()], [linking('b')]]) {
+        expect(under([user(), linking('a'), ...start, ...soFar], 1)).toEqual({ 1: ['a'] })
+      }
+    }
+  })
+
+  it('keep the finished reply from the start of the next turn, before any row of it is there', () => {
+    expect(under([user(), linking('a', 5)], 10)).toEqual({ 1: ['a'] })
+    expect(under([user(), linking('a', 10)], 10)).toEqual({})
+    expect(under([user(), linking('a', 5), call(5)], 10)).toEqual({})
+  })
+
+  it('stand under the last bubble that links the report, once in one answer, and again in the next answer', () => {
+    expect(under([user(), linking('a', 1, 'b'), call(), linking('a'), said(), call(), said(), mail(), linking('a')])).toEqual({ 1: ['b'], 4: ['a'], 8: ['a'] })
+  })
+
+  it('count a line in the middle of a turn into the answer: after a call, inside a message, a sent mail or a line of the tool', () => {
+    const half = (id: string): ChatItem => ({ ...linking(id), messageId: 'm1' }) as ChatItem
+    for (const middle of [[linking('a'), call(), mail()], [linking('a'), call(), mark()], [half('a'), mail()], [linking('a'), mail({ sent: true })], [linking('a'), mail({ from: 'Codex' })]]) {
+      const answer = [user(), ...middle, half('a')]
+      expect(under(answer, 1)).toEqual({})
+      expect(under(answer)).toEqual({ [answer.length - 1]: ['a'] })
+      expect([...answerEnds(answer)]).toEqual([answer.length - 1])
+    }
+  })
+})
+
+describe('the end of an answer, live and read again from the store (#3065)', () => {
+  const base = { sessionId: 's' }
+  const words = (seq: number, messageId: string, text: string): NormalizedEvent => ({ ...base, type: 'message_delta', role: 'assistant', seq, messageId, text })
+  const mailLine = (seq: number): NormalizedEvent => ({ ...base, type: 'notice', seq, level: 'info', from: 'Centralu', label: 'mail', text: '✉ note' })
+  const both = (events: NormalizedEvent[]) => [
+    events.reduce<ChatItem[]>(appendChat, []),
+    messagesToChat(events.map((e, i): StoredMessage => ({ sessionId: 's', seq: i + 1, role: e.type === 'message_delta' ? 'assistant' : 'system', kind: e.type === 'message_delta' ? 'text' : 'marker', payload: e, ts: i }))),
+  ]
+
+  it('is at a mail line after a whole message, and not at one that came inside a message', () => {
+    for (const chat of both([words(1, 'm1', report('a')), mailLine(2), words(3, 'm2', 'on it')])) {
+      expect(under(chat, 0)).toEqual({ 0: ['a'] })
+      expect([...answerEnds(chat)]).toEqual([0, 2])
+    }
+    for (const chat of both([words(1, 'm1', report('a')), mailLine(2), words(3, 'm1', 'and more')])) {
+      expect(under(chat, 0)).toEqual({})
+      expect([...answerEnds(chat)]).toEqual([2])
+    }
   })
 })
 
@@ -57,6 +111,16 @@ describe('answerEnds', () => {
   it('marks no row in an answer that said nothing in words, and the last bubble when tool calls follow it', () => {
     expect([...answerEnds([user(), call(), call()])]).toEqual([])
     expect([...answerEnds([user(), said(), call(), thought()])]).toEqual([1])
+  })
+})
+
+describe('answerEnds after a line that starts a turn (#3065)', () => {
+  it('keeps the time under the finished reply and gives the next answer its own', () => {
+    for (const start of [[mail()], [mark(), step()]]) {
+      const chat = [user(), said(), ...start, call(), said()]
+      expect([...answerEnds(chat.slice(0, -1))]).toEqual([1])
+      expect([...answerEnds(chat)]).toEqual([1, chat.length - 1])
+    }
   })
 })
 
@@ -90,17 +154,27 @@ describe('lastAnswer (the Inbox pane of a finished turn, #2728)', () => {
     const before = said()
     const a = said()
     const b = said()
-    expect(lastAnswer([user(), before, call(), a, b])).toEqual([a, b])
+    expect(lastAnswer([user(), before, call(), a, b]).rows).toEqual([a, b])
   })
 
   it('is the last bubble when the turn ended on a call after it', () => {
     const a = said()
-    expect(lastAnswer([user(), a, call(), thought()])).toEqual([a])
+    expect(lastAnswer([user(), a, call(), thought()]).rows).toEqual([a])
   })
 
   it('is none when the turn said nothing in words since the person spoke, though an earlier turn did', () => {
-    expect(lastAnswer([user(), said(), user(), call()])).toEqual([])
-    expect(lastAnswer([user()])).toEqual([])
-    expect(lastAnswer([])).toEqual([])
+    expect(lastAnswer([user(), said(), user(), call()]).rows).toEqual([])
+    expect(lastAnswer([user()]).rows).toEqual([])
+    expect(lastAnswer([]).rows).toEqual([])
+  })
+
+  it('stays the finished reply while a turn that mail or a compaction started has not begun, and is that turn\'s own words after (#3065)', () => {
+    const a = said()
+    const b = said()
+    for (const start of [[mail()], [mark()], [mark(), step()]]) {
+      expect(lastAnswer([user(), a, ...start])).toEqual({ rows: [a], from: 1 })
+      expect(lastAnswer([user(), a, ...start, call()]).rows).toEqual([])
+      expect(lastAnswer([user(), a, ...start, call(), b]).rows).toEqual([b])
+    }
   })
 })

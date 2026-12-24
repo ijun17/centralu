@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import type { ReportEntry } from '@cc/protocol/client'
-import type { ChatItem } from '../../store/store.js'
-import { answerTexts } from '../session/chat-stream/answerBubble.js'
 import { knownLinks, linkedOnce, resolveLinks, stillListed } from './ReplyReports.jsx'
 
 const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null, machine: null })
@@ -30,16 +28,5 @@ describe('the reports under a reply', () => {
     expect(resolve.mock.calls.map(([{ path }]) => path)).toEqual([...written, '/r/later/index.html'])
     expect(knownLinks('s-cache', ['/r/a/index.html'])?.map((r) => r.id)).toEqual(['a'])
     expect(knownLinks('another', ['/r/a/index.html'])).toBeNull()
-  })
-
-  it("come from every part of the answer since the person's message, a tool call between them or not", () => {
-    const chat = [
-      { kind: 'user', seq: 1, text: 'go' },
-      { kind: 'assistant', seq: 2, text: 'first' },
-      { kind: 'tool', seq: 3 },
-      { kind: 'assistant', seq: 4, text: 'second' },
-    ] as unknown as ChatItem[]
-    expect(answerTexts(chat, 3)).toEqual(['first', 'second'])
-    expect(answerTexts(chat, 0)).toEqual([])
   })
 })

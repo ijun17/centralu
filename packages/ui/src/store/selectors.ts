@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { buildInbox, isAway, type InboxItem, type WaitingCounts } from '@cc/core'
+import { buildInbox, isAway, isInTurn, type InboxItem, type WaitingCounts } from '@cc/core'
 import { openProjectOf, useStore, type AppState } from './store.js'
 import { busyNow, type ToolDescriptor, type ToolName, type ToolStatus } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
@@ -34,6 +34,10 @@ export function useToolMeta(tool: ToolName): ToolDescriptor {
 export function currentStop(s: Pick<AppState, 'stopping' | 'workingSince'>, sessionId: string): AppState['stopping'][string] | undefined {
   const stop = s.stopping[sessionId]
   return stop?.turn === s.workingSince[sessionId] ? stop : undefined
+}
+
+export function useWorkingSince(sessionId: string): number | null {
+  return useStore((s) => (isInTurn(s.sessions[sessionId]?.state) ? (s.workingSince[sessionId] ?? 0) : null))
 }
 
 export function useInbox(now: number): InboxItem[] {
