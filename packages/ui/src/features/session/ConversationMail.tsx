@@ -69,7 +69,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   const reply = () => useStore.getState().replyTo(sessionId, m)
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
-      <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md ${messageBubble(byPerson ? 'mine' : 'theirs')}`} data-mail-by={byPerson ? 'person' : 'other'}>
+      <div className={`min-w-0 ${toPerson ? 'w-full' : 'max-w-[75%]'} text-md transition-colors duration-150 ${messageBubble(byPerson ? 'mine' : 'theirs', waits)}`} data-mail-by={byPerson ? 'person' : 'other'}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
           <span className="flex min-w-0 items-center gap-1.5">
             <MailIcon />
