@@ -20,33 +20,22 @@ export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | nu
 }
 
 let givingBack = false
-let heldAsWindowLeft: EventTarget | null = null
-let cameWithWindow = false
-export const focusIsGivenBack = (): boolean => givingBack || cameWithWindow
+export const focusIsGivenBack = (): boolean => givingBack
 
 export function giveFocusBack(el: HTMLElement | null | undefined, opts?: FocusOptions): void {
   givingBack = true
   el?.focus(opts)
   givingBack = false
-  if (el && !document.hasFocus()) heldAsWindowLeft = el
 }
 
 const RECENT = 16
 let recent: Element[] = []
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener(
-    'focusout',
-    (e) => {
-      heldAsWindowLeft = e.target === document.activeElement ? e.target : null
-    },
-    true,
-  )
-  document.addEventListener(
     'focusin',
     (e) => {
-      cameWithWindow = e.target === heldAsWindowLeft
       const now = document.activeElement
-      recent = (e.relatedTarget || cameWithWindow ? recent : withoutLeftButtons()).filter((el) => el.isConnected && el !== now)
+      recent = (e.relatedTarget ? recent : withoutLeftButtons()).filter((el) => el.isConnected && el !== now)
       if (now) recent.push(now)
       if (recent.length > RECENT) recent.shift()
     },

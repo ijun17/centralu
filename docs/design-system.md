@@ -119,7 +119,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 |---|---|
 | An icon with no words | `IconButton` (its label is the tooltip and the accessible name) |
 | A tooltip, a key hint | `Tooltip`, `Kbd` (`primitives.tsx`; key names come from the platform port, never ⌘ written out) |
-| Focus put back on what had it, when a layer closes | `useFocusReturn`, or `giveFocusBack` for one element (`focusReturn.ts`), never `focus()` by hand: a tooltip opens under the pointer or when the person moves the focus there, not for focus the app gives back or a window that returns. A button gets it back only if it held it as the layer opened, or opened the layer; otherwise the last text field does, but not on a touch screen, where it would open the keyboard |
+| Focus put back on what had it, when a layer closes | `useFocusReturn`, or `giveFocusBack` for one element (`focusReturn.ts`), never `focus()` by hand: a tooltip opens under the pointer or when the person moves the focus there, not for focus the app gives back. A button gets it back only if it held it as the layer opened, or opened the layer; otherwise the last text field does, but not on a touch screen, where it would open the keyboard |
 | A session's state as a dot | `StateDot` (`primitives.tsx`) |
 | A dialog that asks | `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know |
 | A choice to tick | `CheckRow`; `danger` when ticking it destroys something: red only while ticked |

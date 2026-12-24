@@ -14,13 +14,6 @@ const pressesFocusNoButton = (page: Page) =>
     })
   })
 
-const windowLeavesAndReturns = (page: Page) =>
-  page.evaluate(() => {
-    const holder = document.activeElement!
-    holder.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-    holder.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-  })
-
 async function withBackgroundTask(page: Page) {
   await setup(page, ['/tmp/alpha'])
   const id = await newSession(page, 'alpha')
@@ -174,10 +167,6 @@ export function popoverDismissTests(): void {
       await page.keyboard.press('Shift+Tab')
       await expect(ring).toBeFocused()
       await expect(page.getByTestId('usage-donut-tip-claude')).toBeVisible()
-
-      await windowLeavesAndReturns(page)
-      await expect(ring).toBeFocused()
-      await expect(page.getByRole('tooltip')).toHaveCount(0)
     })
 
     test('where touch is the main pointer, closing the search puts the keyboard on no text field (#3119)', async ({ page }) => {
