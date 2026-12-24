@@ -1209,7 +1209,7 @@ describe('every Linux job that installs system packages does it through the apt-
     const releaseText = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
     expect(releaseText).not.toMatch(/apt-get (?:update|install)/)
     const release = parseDocument(releaseText).toJS() as { jobs: Record<string, { steps: Step[] }> }
-    const step = release.jobs.platform!.steps.find((s) => s.name === 'Install Linux system dependencies')!
+    const step = release.jobs.build!.steps.find((s) => s.name === 'Install Linux system dependencies')!
     expect(step.uses).toBe('./.github/actions/apt-packages')
     expect(step.if).toBe("runner.os == 'Linux'")
     expect(step['timeout-minutes']).toBeGreaterThan(0)

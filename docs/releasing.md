@@ -82,9 +82,10 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   Actions tab after a quiet spell.
 - `.github/workflows/release.yml` is **the release**: a `v*` tag push publishes every package, in order, from one run;
   `workflow_dispatch` rehearses it without a tag. A rehearsal runs `pnpm verify` on each platform's runner and the shim's
-  in the `verify` jobs, and builds the packages beside them; it succeeds only when all of them do. A tag push runs no
-  `verify` job: the guard refuses it unless a rehearsal of that version succeeded on that commit. Nothing that differs
-  between runners may decide a result: `pnpm typecheck` gives tsc a fixed heap, not a share of the machine's memory.
+  in the `verify` jobs, and builds and packs beside them; it succeeds only when all of them do. A tag push runs no
+  `verify` job and builds nothing: it publishes the builds of a rehearsal of that version on that commit, and the guard
+  refuses it without one. Nothing that differs between runners may decide a result: `pnpm typecheck` gives tsc a fixed
+  heap, not a share of the machine's memory.
 
 A push to a branch or a merge publishes nothing. A `v*` tag does.
 
@@ -203,19 +204,29 @@ commit of main that is already fully green.
 - **What the guard holds a tag to**: it is the newest `v[0-9]*` tag; the previous one is an ancestor of the tagged
   commit; the checkout is not shallow; the commit is on the default branch; the version is after every version of
   `centralu` on the registry; the previous version's `centralu` is on the registry; a rehearsal of this version succeeded
-  on this commit, by a run GitHub still lists; and `centralu@<version>` is absent, or from this very commit (a re-run).
+  on this commit, by a run GitHub still lists, and still has its build of every platform; and `centralu@<version>` is absent, or from this very commit (a re-run).
 - **The board's `tag`** needs the newest rehearsal of that version on that commit to have succeeded, refuses while the
   newest tag is not released yet, and pushes an annotated tag whose message is the release notes.
 
 ### What the job graph guarantees
 
 ```
-guard ──┬── verify (each target × part; a rehearsal only) ──┐
-        ├── linux-x64 ──────────────────────────────────────┤
-        ├── linux-arm64 ────────────────────────────────────┤
-        ├── darwin-arm64 ───────────────────────────────────┤
-        └── win32-x64 ──────────────────────────────────────┴── centralu (shim)
+guard ──┬── verify (each target × part; a rehearsal only) ─────────────────────┐
+        └── build (each target; a rehearsal only) ──┬── linux-x64 ─────────────┤
+                                                    ├── linux-arm64 ───────────┤
+                                                    ├── darwin-arm64 ──────────┤
+                                                    └── win32-x64 ─────────────┴── centralu (shim)
 ```
+
+**A tag builds nothing: it publishes the builds its rehearsal kept.** Each `build` job compiles the app and the bundled
+host, uploads both as the artifact `build-<target>-<attempt>`, and says the artifact's id and SHA-256 in a notice on its
+own job. The platform job looks that notice up (`scripts/release-github.mjs`: the rehearsal's for a tag, its own run's
+in a rehearsal), downloads the artifact by that id, and refuses it before unpacking when it hashes to anything else,
+takes nothing but the app and the host out of it, and refuses it when it was built from another commit, version or
+platform (`scripts/kept-build.mts`). Signing the content, packing, the checks and `npm publish` run there, so a
+rehearsal runs the very path a tag takes, on a machine that did not build. GitHub keeps the artifacts for 90 days; the
+guard refuses a tag whose rehearsal has lost one. The one thing a tag may still compile is the macOS shell, when
+`shell.lock` has no entry for its version.
 
 Nothing is published before every `verify` part on every runner passed: a tag gets past the guard only after a rehearsal
 in which they did. A rehearsal takes five macOS runners at once, all this account has, so start no other CI beside it.
@@ -227,9 +238,9 @@ holds the matrix and the shim's `optionalDependencies` to the same list, in both
 
 ### When a job fails halfway
 
-Nothing is undone, and nothing needs to be. **Re-run the failed jobs from the same run**: a platform job re-runs its own
-build and publish, and the shim job re-runs once every platform is green. Before each publish, `release-npm.mts` asks the
-registry for that exact version (`scripts/release-registry.mts`):
+Nothing is undone, and nothing needs to be. **Re-run the failed jobs from the same run**: a platform job takes the kept
+build again and publishes it, and the shim job re-runs once every platform is green. Before each publish,
+`release-npm.mts` asks the registry for that exact version (`scripts/release-registry.mts`):
 
 | On the registry at this version | What the job does |
 |---|---|
@@ -263,6 +274,8 @@ DMG step drives Finder and fails without a GUI session.
 | Flag | What it does |
 |---|---|
 | `--skip-build` | reuse the bundle already in `target/release/bundle` |
+| `--build-only` | build the app and keep it as `target/release/kept-build.tar.gz`: what each build job runs |
+| `--kept-build=<sha256>` | take that file instead of building, if it hashes to this |
 | `--otp=<code>` | a one-time code, for a token that asks for one |
 | `--platform-only` | the platform package, not the shim: what each platform job runs |
 | `--shim-only` | the shim alone; runs anywhere, and the registry check keeps it last |
