@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { alive, heldChildren, request, waitFor } from '../scripts/keeper-test-processes.mjs'
+import { alive, request, waitFor } from '../scripts/keeper-test-processes.mjs'
 import { SLOW } from './test-timing.js'
 
 const servers: Server[] = []
@@ -45,16 +45,6 @@ describe('keeper integration helpers', () => {
   it('still gives up on a keeper that never answers', async () => {
     const sock = await fakeKeeper(tempDir(), 'keeper.sock', () => {})
     await expect(request(sock, { op: 'status' }, 200)).rejects.toThrow('timeout')
-  })
-
-  it('reads the held children from keeper.sock', async () => {
-    const d = tempDir()
-    const children = [{ id: 'c1', tag: { kind: 'terminal', id: 't1' } }]
-    const sock = await fakeKeeper(d, 'keeper.sock', (req, c) => {
-      c.write(`${JSON.stringify(req.op === 'children' ? { ok: true, children } : { ok: false, error: `unknown op ${String(req.op)}` })}\n`)
-    })
-    const held = process.platform === 'win32' ? ((await request(sock, { op: 'children' })) as { children: unknown }).children : await heldChildren(d)
-    expect(held).toEqual(children)
   })
 
   it('waitFor returns the first truthy value, counts a throw as not yet, and gives undefined at the limit', async () => {

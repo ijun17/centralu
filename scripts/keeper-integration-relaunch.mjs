@@ -21,9 +21,6 @@ async function scenarioUpdate() {
   if (!check(view, 'the keeper brings the host up')) return
   const app = attachClient(sock)
   await app.first()
-  check(!existsSync(join(data, 'children.sock')), 'the keeper serves no child socket: the host spawns its own children')
-  const ann = await request(sock, { op: 'relaunching' })
-  check(ann.ok === false, 'it takes no announced relaunch: an update stops it instead (#1895 step 4)', JSON.stringify(ann))
   check(await waitFor(async () => (await status(sock))?.stopsForUpdate === true, 10_000, 100), 'its host says it stops for an update')
 
   let host = await hostClient(view.status.port, view.status.token)

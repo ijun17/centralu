@@ -15,14 +15,13 @@ name = "centralu_keeper_core"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# `content-verify`: a keeper running from verified content verifies and copies the next build's
-# content itself before handing over to it, with the same
-# code and keys as the shell; and the window on Windows compares a `centralu serve`'s version with the
+# `content-verify`: the window says why the shell would not run a content, checking it with the
+# shell's own code and keys (`keeper/content.rs`); and the window on Windows compares a `centralu serve`'s version with the
 # oldest peer it works with by its `Version` (`serve_window.rs`, #2532). Not new to the workspace: the
 # shell links it on every platform, and through it ed25519-dalek, sha2 and base64.
 content-verify = { path = "../../content-verify" }
 
-# `flock`, `setsid`, `umask`, the peer uid of a unix socket, descriptor passing (#280).
+# `flock`, `setsid`, `umask`, the peer uid of a unix socket.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 # The limited credential's HMAC (`keeper/limited.rs`) and a content file's hash (`keeper/content.rs`); already linked

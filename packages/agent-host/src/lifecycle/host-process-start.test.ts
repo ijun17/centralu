@@ -192,15 +192,6 @@ describe('the host process, started for real', () => {
     after.close()
   }, 60_000 * SLOW)
 
-  it('a host started to stand by for a swap exits 1 before it touches the data folder', () => {
-    const s = setup()
-    const r = refusedHost(s, ['--db', s.db, '--port', '0', '--standby'], { CC_KEEPER: '1' })
-    expect(r.status).toBe(1)
-    expect(r.stderr).toContain('not standing by: this build does not swap hosts')
-    expect(r.stdout).toContain('quit Centralu completely')
-    for (const f of ['host.log', 'host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)
-  }, 60_000 * SLOW)
-
   it('refuses --without-user-settings from the app, the keeper and serve, before it touches the data folder', () => {
     const launchers: Record<string, string>[] = [{ CC_STARTED_BY: 'app' }, { CC_KEEPER: '1' }, { CC_SERVE: '1' }]
     for (const launcher of launchers) {

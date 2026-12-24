@@ -6,7 +6,6 @@ pub struct Options {
     pub host_source: Option<PathBuf>,
     pub bundle_path: Option<String>,
     pub app_version: Option<String>,
-    pub take_over_fd: Option<i32>,
 }
 
 pub fn parse_args(args: &[String]) -> Options {
@@ -18,7 +17,6 @@ pub fn parse_args(args: &[String]) -> Options {
             "--host-source" => o.host_source = it.next().map(PathBuf::from),
             "--bundle-path" => o.bundle_path = it.next().cloned(),
             "--app-version" => o.app_version = it.next().cloned(),
-            "--take-over-fd" => o.take_over_fd = it.next().and_then(|s| s.parse().ok()),
             _ => {}
         }
     }
@@ -44,16 +42,10 @@ pub(in crate::keeper) fn missing_option(o: &Options) -> Option<&'static str> {
 
 pub(in crate::keeper) const EXIT_USAGE: i32 = 2;
 
-pub(in crate::keeper) const EXIT_NO_TAKE_OVER: i32 = 7;
-
 pub(in crate::keeper) const EXIT_NO_SOCKET: i32 = 5;
 
 pub fn run(args: &[String]) -> i32 {
     let opts = parse_args(args);
-    if opts.take_over_fd.is_some() {
-        log("started to take over from another keeper, which this build no longer does (#1895 step 4); leaving everything to it");
-        return EXIT_NO_TAKE_OVER;
-    }
     let raised = os::raise_descriptor_limit();
     let data = opts.data_dir.clone().unwrap_or_else(super::data_dir);
     if let Some((from, to)) = raised {
@@ -113,8 +105,6 @@ pub fn run(args: &[String]) -> i32 {
             return EXIT_NO_SOCKET;
         }
     };
-
-    remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(&data);
 
     let desired = own_build(&opts);
     let settings = source::load_settings(&data);
@@ -197,8 +187,4 @@ pub(super) fn bind_for_this_user_only_with_no_moment_open_to_others(sock: &Path)
 
 pub(super) fn bind_born_closed_to_others(sock: &Path) -> std::io::Result<UnixListener> {
     os::with_umask(0o077, || UnixListener::bind(sock))
-}
-
-fn remove_the_child_socket_a_dead_keeper_of_beta_48_or_older_left(data: &Path) {
-    let _ = fs::remove_file(data.join("children.sock"));
 }

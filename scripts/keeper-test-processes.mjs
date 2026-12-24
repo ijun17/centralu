@@ -81,8 +81,6 @@ export function attachHere(sock, timeoutMs = 8000) {
 
 export const status = (sock) => request(sock, { op: 'status' }).then((r) => r.view)
 
-export const heldChildren = (data) => request(join(data, 'keeper.sock'), { op: 'children' }).then((r) => r.children ?? [])
-
 function processTable() {
   const r = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
   return (r.stdout ?? '')

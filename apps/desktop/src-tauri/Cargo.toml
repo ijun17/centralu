@@ -39,8 +39,8 @@ path = "src/main.rs"
 # Tauri bundles every binary of this package next to the main one (`Contents/MacOS/` on macOS,
 # `usr/bin/` in the AppImage and the .deb), which is where the window looks for it.
 #
-# `required-features`: Windows has no keeper (it is built on unix sockets, descriptor passing and
-# `flock`), and Tauri leaves a binary out of the bundle when its required features are not among
+# `required-features`: Windows has no keeper (it is built on unix sockets and `flock`),
+# and Tauri leaves a binary out of the bundle when its required features are not among
 # the build's `build.features`. tauri.conf.json names `keeper-exe`; tauri.windows.conf.json does
 # not. Cargo still builds it everywhere through `default`, so a plain `cargo build` (the keeper
 # scripts, CI) produces both executables.

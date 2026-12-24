@@ -164,8 +164,7 @@ continues and reopens them.
 ### 4.4 A keeper runs one build
 
 A keeper runs the build it was started as for its whole life. An update, or a window of another build, stops it, and
-the window starts a keeper of its own build. A keeper started with `--take-over-fd` exits with `EXIT_NO_TAKE_OVER`
-before it binds anything.
+the window starts a keeper of its own build.
 
 ### 4.5 Applying an update
 

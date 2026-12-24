@@ -69,16 +69,6 @@ fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
 }
 
 #[test]
-fn a_keeper_started_to_take_another_over_exits_at_once() {
-    let base = std::env::temp_dir().join(format!("ckr-takeover-{}", std::process::id()));
-    fs::write(&base, b"a file, not a folder").unwrap();
-    let data = base.join("data");
-    let args: Vec<String> = ["centralu-keeper", "--take-over-fd", "3", "--data-dir", data.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
-    assert_eq!(run(&args), EXIT_NO_TAKE_OVER);
-    let _ = fs::remove_file(&base);
-}
-
-#[test]
 fn a_data_folder_too_deep_for_the_keepers_socket_is_refused_by_name_before_anything_is_created() {
     let base = PathBuf::from(format!("/tmp/ckr-deep-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
@@ -316,8 +306,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
         let req = match op {
             "attach" => json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }),
             "set_background" => json!({ "op": "set_background", "on": true }),
-            "switch" => json!({ "op": "switch", "source": { "commit": "abc" } }),
-            "upgrade" => json!({ "op": "upgrade", "exe": "/tmp/centralu-keeper", "source": { "commit": "abc" } }),
             other => json!({ "op": other }),
         };
         let pushing = Arc::new(AtomicBool::new(op == "attach"));
@@ -349,7 +337,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
                     assert_eq!(pushed["view"]["status"]["token"], json!(limited));
                 }
             }
-            "switch" | "upgrade" => assert!(lines[0].contains("gone: "), "{op}: {}", lines[0]),
             "system_ending" => assert!(lines[0].contains("window_only"), "{op}: {}", lines[0]),
             _ => {}
         }
@@ -763,15 +750,6 @@ fn the_state_file_a_person_reads_never_holds_the_token() {
 }
 
 #[test]
-fn an_earlier_build_asking_what_the_keeper_holds_is_told_nothing() {
-    let data = crate::keeper::test_support::temp_dir("children");
-    let k = test_keeper(&data.0);
-    let lines = ask(&serving(&k), &json!({ "op": "children" }), 1);
-    let answer: Option<Value> = lines.first().and_then(|l| serde_json::from_str(l).ok());
-    assert_eq!(answer, Some(json!({ "ok": true, "children": [] })), "{lines:?}");
-}
-
-#[test]
 fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
     use std::io::BufRead;
     let data = crate::keeper::test_support::temp_dir("quiet-window");
@@ -798,12 +776,12 @@ fn windows_are_shown_the_front_door_never_the_hosts_own_port() {
 }
 
 #[test]
-fn a_host_of_beta_48_or_earlier_that_says_only_keeps_agents_is_stopped_as_a_quit() {
+fn a_host_that_does_not_say_it_stops_for_an_update_is_stopped_as_a_quit() {
     let data = crate::keeper::test_support::temp_dir("swap-line");
     let k = test_keeper(&data.0);
     let sink = sink(&k);
     assert!(sink.json_line(&json!({ "swap": { "stopsForUpdate": true } })));
     assert!(k.state.lock().unwrap().host_stops_for_update);
-    assert!(sink.json_line(&json!({ "swap": { "keepsAgents": true } })));
+    assert!(sink.json_line(&json!({ "swap": {} })));
     assert!(!k.state.lock().unwrap().host_stops_for_update, "a host that never said it takes the stop for an update is sent one");
 }

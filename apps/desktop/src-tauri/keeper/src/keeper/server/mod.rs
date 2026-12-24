@@ -30,7 +30,7 @@ use crate::os;
 pub use self::start::{parse_args, run, Options};
 pub(super) use self::host::{launcher, sink};
 #[cfg(test)]
-use self::start::{a_socket_path_this_system_can_bind, bind_for_this_user_only_with_no_moment_open_to_others, missing_option, own_build, EXIT_NO_SOCKET, EXIT_NO_TAKE_OVER, EXIT_USAGE};
+use self::start::{a_socket_path_this_system_can_bind, bind_for_this_user_only_with_no_moment_open_to_others, missing_option, own_build, EXIT_NO_SOCKET, EXIT_USAGE};
 pub(super) use self::windows::WINDOW_WRITE_TIMEOUT;
 #[cfg(test)]
 use self::windows::add_test_window;
@@ -361,7 +361,6 @@ pub(in crate::keeper) fn exit_after_stop() -> ! {
 }
 
 pub(super) const KEEPER_STOPPING: &str = "the keeper is stopping";
-pub(super) const GONE: &str = "gone: this keeper runs one build for its whole life and no longer switches builds; quit Centralu completely and open it again to run another build";
 
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -370,7 +369,7 @@ fn reply(stream: &mut UnixStream, v: &Value) {
 }
 
 #[cfg(test)]
-pub(super) const OPS: &[&str] = &["status", "attach", "children", "stop", "system_ending", "switch", "upgrade", "restart", "settings", "set_background"];
+pub(super) const OPS: &[&str] = &["status", "attach", "stop", "system_ending", "restart", "settings", "set_background"];
 
 fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
     if !accept::from_this_user(&stream, log) {
@@ -395,7 +394,6 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
             reply(&mut stream, &json!({ "ok": true, "view": view }));
         }
         "attach" => attach(k, stream, reader, &req),
-        "children" => reply(&mut stream, &json!({ "ok": true, "children": [] })),
         "stop" if req.get("forUpdate").and_then(Value::as_bool) == Some(true) => {
             let window = k.judge_window_for_update(&stream);
             if k.stop_for_update(&mut stream, window, host_proc::STOP_FOR_UPDATE_WAIT) {
@@ -420,7 +418,6 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
                 Err(e) => reply(&mut stream, &json!({ "ok": false, "error": format!("the host was not told: {e}") })),
             }
         }
-        "switch" | "upgrade" => reply(&mut stream, &json!({ "ok": false, "error": GONE })),
         "restart" => {
             if k.state.lock().map(|st| st.stopping).unwrap_or(true) {
                 return reply(&mut stream, &json!({ "ok": false, "error": KEEPER_STOPPING }));

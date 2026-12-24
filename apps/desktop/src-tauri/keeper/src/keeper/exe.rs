@@ -68,9 +68,7 @@ pub fn run_from_window(args: &[String]) -> i32 {
         return super::server::run(args);
     }
     eprintln!(
-        "[keeper] `centralu --keeper` no longer starts a keeper (#461): the keeper is the {KEEPER_EXE} \
-         executable beside this one. A keeper of 0.1.0-beta.11 or earlier asked for this; it rolls back, and \
-         \"Restart completely\" in the window starts a keeper of the new build."
+        "[keeper] `centralu --keeper` starts no keeper (#461): the keeper is the {KEEPER_EXE} executable beside this one"
     );
     EXIT_NOT_A_KEEPER
 }
@@ -85,12 +83,7 @@ fn asked_in_process_and_hidden_from_every_child() -> bool {
 mod tests {
     use super::*;
     use crate::start_plan::Build;
-    use std::io::Read;
-    use std::os::fd::AsRawFd;
-    use std::os::unix::net::UnixStream;
-    use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
 
     #[test]
     fn a_keeper_start_writes_the_command_line_the_keeper_reads() {
@@ -153,41 +146,21 @@ mod tests {
             return;
         }
         let args: Vec<String> =
-            ["centralu", "--keeper", "--take-over-fd", "3", "--data-dir", "/nonexistent/cc-461"].iter().map(|s| s.to_string()).collect();
+            ["centralu", "--keeper", "--data-dir", "/nonexistent/cc-461"].iter().map(|s| s.to_string()).collect();
         std::process::exit(run_from_window(&args));
     }
 
     #[test]
-    fn an_old_keeper_handing_over_to_the_window_executable_gets_no_hello() {
-        let (mut ours, theirs) = UnixStream::pair().unwrap();
-        let fd = theirs.as_raw_fd();
-        let mut cmd = Command::new(std::env::current_exe().unwrap());
-        cmd.args(["--exact", "keeper::exe::tests::refusing_child", "--test-threads", "1", "--nocapture"])
+    fn the_window_executable_refuses_to_run_as_a_keeper() {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "keeper::exe::tests::refusing_child", "--test-threads", "1", "--nocapture"])
             .env("CC_TEST_REFUSING_CHILD", "1")
             .env_remove(IN_PROCESS_ENV)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        unsafe {
-            cmd.pre_exec(move || {
-                if fd == 3 {
-                    libc::fcntl(3, libc::F_SETFD, 0);
-                } else if libc::dup2(fd, 3) == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let started = Instant::now();
-        let mut child = cmd.spawn().unwrap();
-        drop(theirs);
-        ours.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-        let mut got = Vec::new();
-        let read = ours.read_to_end(&mut got);
-        let status = child.wait().unwrap();
-        assert!(read.is_ok(), "the channel closed rather than timing out: {read:?}");
-        assert!(got.is_empty(), "nothing was said on the channel, so no hello and no ready: {got:?}");
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
         assert_eq!(status.code(), Some(EXIT_NOT_A_KEEPER), "it refused: {status}");
-        assert!(started.elapsed() < Duration::from_secs(20), "at once: {:?}", started.elapsed());
     }
 }

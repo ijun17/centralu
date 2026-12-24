@@ -10,7 +10,7 @@ pub(crate) fn keeper_same_build(keeper: Option<&BuildSource>, app: &BuildSource)
     keeper.is_some_and(|b| b.same_build(app))
 }
 
-pub(crate) const KEEPER_TOO_OLD_TO_UPDATE: &str = "The background keeper cannot stop the agent host for an update (it is of an earlier build, or took the host over from one). Restart it from the bar at the top, or quit Centralu completely and open it again.";
+pub(crate) const KEEPER_TOO_OLD_TO_UPDATE: &str = "The background keeper cannot stop the agent host for an update (it is of an earlier build). Restart it from the bar at the top, or quit Centralu completely and open it again.";
 
 pub(crate) const HOST_NOT_UP_FOR_UPDATE: &str = "The agent host is not running yet. Try again once it is up.";
 
@@ -597,7 +597,7 @@ mod update_stop_tests {
                 let for_update = req["forUpdate"] == serde_json::json!(true);
                 ops.lock().unwrap().push(if for_update { "stop forUpdate".into() } else { op.clone() });
                 let answer = match (op.as_str(), for_update, takes) {
-                    ("stop", true, Takes::Refuses) => serde_json::json!({ "ok": false, "error": "a build switch is under way; apply the update once it has ended" }),
+                    ("stop", true, Takes::Refuses) => serde_json::json!({ "ok": false, "error": "another stop is under way; apply the update once it has ended" }),
                     ("stop", true, Takes::Vanishes) => {
                         let _ = std::fs::remove_file(&path);
                         return;
@@ -608,7 +608,7 @@ mod update_stop_tests {
                         let _ = s.write_all(b"{\"ok\":true}\n");
                         return;
                     }
-                    ("stop", false, Takes::Refuses) => serde_json::json!({ "ok": false, "error": "a build switch is under way" }),
+                    ("stop", false, Takes::Refuses) => serde_json::json!({ "ok": false, "error": "another stop is under way" }),
                     ("settings", ..) => serde_json::json!({ "ok": true, "background": true }),
                     _ => serde_json::json!({ "ok": true }),
                 };
@@ -646,7 +646,7 @@ mod update_stop_tests {
         let sock = stand_in_keeper(&dir, Takes::Refuses, Arc::default());
         let link = link_to(&sock);
         let e = link.stop_for_update().unwrap_err();
-        assert!(e.contains("a build switch is under way") && e.contains("nothing was stopped"), "{e}");
+        assert!(e.contains("another stop is under way") && e.contains("nothing was stopped"), "{e}");
         assert!(!link.shutting_down(), "the window stopped attaching to a keeper that is still there");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -670,7 +670,7 @@ mod update_stop_tests {
         *sup.inner.lock().unwrap() = Choice::Keeper;
         *sup.keeper.lock().unwrap() = Some(Arc::new(link_to(&sock)));
         let e = sup.before_relaunch().unwrap_err();
-        assert!(e.starts_with("Not relaunched: a build switch is under way"), "{e}");
+        assert!(e.starts_with("Not relaunched: another stop is under way"), "{e}");
         assert!(!e.contains("background mode"), "{e}");
         let asked: Vec<String> = ops.lock().unwrap().iter().filter(|op| *op != "status").cloned().collect();
         assert_eq!(asked, ["stop forUpdate"], "anything but the one stop for an update was asked");

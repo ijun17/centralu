@@ -49,9 +49,9 @@ test('with nothing running, the restart goes without a question', async ({ page 
 
 test('a refused restart says why next to the button, which stays to try again', async ({ page }) => {
   await open(page, 'busy=no')
-  await page.evaluate(() => window.__relaunch.rejectRequest('the keeper refused: a build switch is under way'))
+  await page.evaluate(() => window.__relaunch.rejectRequest('the keeper refused: another stop is under way'))
   await page.getByTestId('host-restart-keeper').click()
-  await expect(page.getByTestId('host-restart-error')).toHaveText('the keeper refused: a build switch is under way')
+  await expect(page.getByTestId('host-restart-error')).toHaveText('the keeper refused: another stop is under way')
   await expect(page.getByTestId('host-restart-keeper')).toBeVisible()
   await page.getByTestId('host-restart-keeper').click()
   await expect.poll(() => calls(page)).toEqual(['restart_keeper', 'restart_keeper'])
