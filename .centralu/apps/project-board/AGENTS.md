@@ -776,9 +776,18 @@ the required set: it judges main's runs and its probes by their conclusion, and 
   (`ci.verdict` `quick`); one the queue cannot batch (a fork's, batches
   off): from a branch of this repository, the queue starts the full tier on its branch itself, once per
   head (`workflow_dispatch` of the CI workflows, no inputs; `fullDispatch` on the item; #1509 item 4), and
-  lands it when that run is green; attention `full-tier` only when no full run has reported in 15 minutes
+  lands it when that run is green on the newest main (next point); attention `full-tier` only when no full run has reported in 15 minutes
   (`FULL_START_MS`) or GitHub refused to start it, saying how to start it by hand. A fork's branch is never
   run here: attention `full-tier` as before.
+- **Its own full run lands it only on the newest main** (#3063: #3049 was green alone, #3057 had landed since, and together
+  they made main red). Right before the squash, after every other read (`lastLook` in `land`, so main moving during the poll is
+  seen), GitHub is asked whether the head contains the default branch as it is then. It does: squashed at once, no batch, no
+  extra run. It does not: the item is a batch's candidate like one with the quick tier (`decideBehind`, `ci.verdict` `quick`),
+  a stack too, once its base is moved. One the queue cannot batch (a fork's, batches off) gets attention `behind`: rebase and
+  push, since only a run on a head with main in it tests the two together; main moving makes GitHub say `UNKNOWN` for a
+  while, and that attention stays through it, so its session hears it once. What is left is a merge made outside the queue in
+  the second between that question and the squash: GitHub's merge takes the head it must match, not the base. A repository
+  without two tiers lands a green head as before: its batches take only pull requests whose own run has not started.
 - **Every item lands through a batch** then, **a batch of one included**: `min` may be 1 (this
   repository's), and the fewest left after a split, a conflict or a change is 1, whatever `min`. A batch also takes
   items whose quick tier passed, oldest first; one sent back from a batch on its head (`batchless`)
