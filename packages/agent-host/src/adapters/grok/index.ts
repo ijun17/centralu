@@ -1,18 +1,20 @@
-import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
+import { setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
 import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
 import { dataRoot } from '../../data-dir.js'
+import { ToolSignIn } from '../core/sign-in.js'
 import { keptFor } from '../kept-for.js'
 import { updateItself } from '../self-update.js'
 import type { Os } from '../../os/port.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
-import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, installedGrok } from './install.js'
+import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
 import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokCentraluTool, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
+import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
 const CAPABILITIES: AdapterCapabilities = {
@@ -43,8 +45,10 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
   const installed = keptFor(INSTALL_FOR_MS, () => installedGrok(os))
   const version = deps.version ?? (async () => (await installed())?.version ?? null)
   const offered = offeredModels(os.paths.path.join(dataRoot(), 'acp-models', 'grok.json'), version)
+  const setup = new ToolSignIn({ label: DESCRIPTOR.label, ways: GROK_SIGN_IN_WAYS, run: grokSignIn(DESCRIPTOR.label, os) })
   return {
     descriptor: DESCRIPTOR,
+    setup,
     capabilities: CAPABILITIES,
     surface: GROK_SURFACE,
     async launch(opts) {
@@ -78,9 +82,17 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     listModels: () => offered.list(),
     async detect(): Promise<DetectResult> {
       const install = await installed()
-      if (!install) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)' }
+      if (!install) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)', setup: setup.detected(setupOfDetection(false, false)) }
       const loggedIn = grokSignedIn(os)
-      return { tool: DESCRIPTOR.name, installed: true, loggedIn, detail: loggedIn ? `grok ${install.version}` : `grok ${install.version} · login required` }
+      const signInStamp = grokSignInStamp(os)
+      return {
+        tool: DESCRIPTOR.name,
+        installed: true,
+        loggedIn,
+        detail: loggedIn ? `grok ${install.version}` : `grok ${install.version} · login required`,
+        setup: setup.detected(setupOfDetection(true, loggedIn), signInStamp),
+        ...(signInStamp === undefined ? {} : { signInStamp }),
+      }
     },
   }
 }

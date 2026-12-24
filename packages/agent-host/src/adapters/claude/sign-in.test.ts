@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ToolSetup } from '@cc/protocol'
 import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
-import { alive, pidIn } from '../../process.test-helpers.js'
+import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { stopSignIns } from '../../tool-sign-ins.js'
-import { killLeftovers, ownPid } from '../fake-agent-cli.test-helpers.js'
+import { signInCli, signInScript } from '../core/sign-in-cli.test-helpers.js'
+import { killLeftovers } from '../fake-agent-cli.test-helpers.js'
 
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 
@@ -18,31 +18,20 @@ vi.mock('../../env-path.js', async (original) => ({ ...(await original<typeof im
 
 const { ClaudeAdapter } = await import('./index.js')
 const { realOs } = await import('../../os/real.js')
-const { existsSync, readFileSync, writeFileSync } = realOs().files
+const { existsSync } = realOs().files
 
 const MARKER = 'marker-state'
 
-const fakeClaude = (dir: string) => `
-const fs = require('node:fs')
-const at = (name) => ${JSON.stringify(`${dir}/`)} + name
-const args = process.argv.slice(1)
+const fakeClaude = (dir: string) =>
+  signInScript(dir, {
+    answers: `
 if (args[0] === '--version') { console.log('2.1.358 (Claude Code)'); process.exit(0) }
 if (args[1] === 'status') { const loggedIn = fs.existsSync(at('signed-in')); console.log(JSON.stringify({ loggedIn })); process.exit(loggedIn ? 0 : 1) }
-fs.writeFileSync(at('args'), JSON.stringify(args))
-let fed = ''
-process.stdin.on('data', (d) => (fed += d))
-process.stdin.on('end', () => fs.writeFileSync(at('stdin'), JSON.stringify(fed)))
-process.stdout.write('Opening browser to sign in…\\nIf the browser didn\\'t open, visit:\\nhttps://claude.ai/oauth/authorize?${MARKER}\\nPaste code here if prompted > ')
-process.stderr.write('Couldn\\'t log in: ${MARKER}\\n')
-process.on('SIGTERM', () => {})
-fs.writeFileSync(at('pid'), String(process.pid))
-setInterval(() => {
-  if (!fs.existsSync(at('end'))) return
-  const code = Number(fs.readFileSync(at('end'), 'utf8') || NaN)
-  if (code === 0) fs.writeFileSync(at('signed-in'), '')
-  if (!Number.isNaN(code)) process.exit(code)
-}, 20)
-`
+`,
+    out: `Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?${MARKER}\nPaste code here if prompted > `,
+    err: `Couldn't log in: ${MARKER}\n`,
+    signedIn: "fs.writeFileSync(at('signed-in'), '')",
+  })
 
 let dir = ''
 let logged: string[] = []
@@ -61,24 +50,8 @@ afterEach(async () => {
 
 async function claude() {
   const adapter = new ClaudeAdapter({ startGapMs: 0 })
-  const told: ToolSetup[] = []
-  const found = (await adapter.detect()).setup
-  const ended = new Promise<ToolSetup>((resolve) =>
-    adapter.setup.onChange((now) => {
-      told.push(now)
-      if (now.state !== 'signing_in') resolve(now)
-    }),
-  )
-  const started = async () => {
-    const pid = ownPid(await pidIn(`${dir}/pid`))
-    pids.push(pid)
-    return pid
-  }
-  const end = (code: number) => writeFileSync(`${dir}/end`, String(code))
-  return { adapter, found, told, ended, started, end }
+  return { adapter, ...(await signInCli(dir, adapter, pids)) }
 }
-
-const read = (name: string): unknown => JSON.parse(readFileSync(`${dir}/${name}`, 'utf8'))
 
 describe("signing in to Claude Code with its own command", () => {
   it('offers every way the command has, each in the browser', async () => {
@@ -96,7 +69,7 @@ describe("signing in to Claude Code with its own command", () => {
   })
 
   it.each(['claudeai', 'console', 'sso'])('starts it with --%s alone, gives it no input, and passes on nothing it prints', async (way) => {
-    const { adapter, told, ended, started, end } = await claude()
+    const { adapter, told, ended, started, end, read } = await claude()
     adapter.setup.signIn(way)
     await started()
     await eventually(() => existsSync(`${dir}/stdin`))

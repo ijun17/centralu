@@ -110,6 +110,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Centralu, log, event, mail or command line. The address of a browser sign-in is opened by the host and told to no
    window; a page or code a window shows is one the tool gave, over https on that tool's own host. A sign-in that runs
    ends with the host. Guard: `adapters/core/sign-in.test.ts`, `adapters/codex/sign-in.test.ts`,
+   `adapters/claude/sign-in.test.ts`, `adapters/grok/sign-in-command.test.ts`,
    `lifecycle/shutdown.test.ts`, `links/links-lifecycle.test.ts`, `rpc-client.test.ts`.
 
 ### Local transport
