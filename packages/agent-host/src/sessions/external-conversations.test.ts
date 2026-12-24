@@ -3,7 +3,7 @@ import { launchRefusal, sessionLiveDefaults, type AdapterCapabilities, type Exte
 import { sessionDemands } from './tool-fit.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
-import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, HistoryMessage, SessionHandle } from '../adapters/contract.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { ExternalConversations, type ExternalConversationsHost, type ExternalConversationsOwn } from './external-conversations.js'
@@ -16,6 +16,7 @@ let handles: Map<string, SessionHandle>
 let listed: ExternalSession[] | Error
 let lists: number
 let reads: number
+let history: HistoryMessage[]
 let exclusive: boolean
 let trusted: Set<string>
 
@@ -37,7 +38,7 @@ function host(): ExternalConversationsHost {
     },
     readExternalHistory: async () => {
       reads++
-      return []
+      return history
     },
   } as unknown as AgentAdapter
   return { store, meta, writeSession: new SessionTable().writeSession, handles, adapters: new Map([['claude', adapter]]), emit: () => {} }
@@ -65,6 +66,7 @@ beforeEach(() => {
   listed = []
   lists = 0
   reads = 0
+  history = []
   exclusive = true
   trusted = new Set(['p1'])
 })
@@ -252,6 +254,36 @@ describe('catching up in a project that is not trusted (#2643)', () => {
     expect(reads).toBe(0)
     await ext.syncImportedHistory(session('t', { projectId: 'p1', externalId: 'x1' }), claude)
     expect(reads).toBe(1)
+  })
+})
+
+describe('catching up on a turn stored before a line in it was read as a message (#3113)', () => {
+  it('leaves out only a line right before a call it holds, and adds what it missed in between and after', async () => {
+    const m = storedSession({ tool: 'claude' })
+    const call = (callId: string) => ({ type: 'tool_call' as const, sessionId: 'a', callId, summary: { tool: 'Read', title: callId, readOnly: true, paths: [] } })
+    const base = { sessionId: 'a', ts: 1 }
+    store.messages.appendMessages([
+      { ...base, seq: 1, role: 'user', kind: 'text', payload: { text: 'fix it' } },
+      { ...base, seq: 2, role: 'assistant', kind: 'reasoning', payload: { text: 'A thought.Reading the first file.' } },
+      { ...base, seq: 3, role: 'system', kind: 'tool_call', payload: call('c1') },
+      { ...base, seq: 4, role: 'assistant', kind: 'reasoning', payload: { text: 'Another thought.Reading the third file.' } },
+      { ...base, seq: 5, role: 'system', kind: 'tool_call', payload: call('c3') },
+    ])
+    listed = [row('x1')]
+    history = [
+      { role: 'user', text: 'fix it' },
+      { role: 'assistant', text: 'Reading the first file.' },
+      { role: 'system', event: call('c1') },
+      { role: 'assistant', text: 'Reading the second file.' },
+      { role: 'system', event: call('c2') },
+      { role: 'assistant', text: 'Reading the third file.' },
+      { role: 'system', event: call('c3') },
+      { role: 'assistant', text: 'All read.' },
+    ]
+    const h = host()
+    expect(await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)).toBe(3)
+    const added = store.messages.loadMessages('a', 10).slice(5).map((r) => r.payload)
+    expect(added).toMatchObject([{ text: 'Reading the second file.' }, { callId: 'c2' }, { text: 'All read.' }])
   })
 })
 
