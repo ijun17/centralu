@@ -366,6 +366,10 @@ export class CodexSession implements SessionHandle {
     this.ledger.stopByPerson()
   }
 
+  stopping(): boolean {
+    return this.ledger.stopping
+  }
+
   private releaseCards(): void {
     this.opts.apps?.cancelAll()
     for (const requestId of this.serverRequests.approvals.ids((a) => a.threadId === null || a.threadId === this.threadId)) {

@@ -6,6 +6,7 @@ import { CLAUDE_CLI } from './recorded.test-helpers.js'
 const wire = vi.hoisted(() => ({
   written: [] as Record<string, unknown>[],
   say: (_m: Record<string, unknown>) => {},
+  ended: {},
   hold: null as Promise<void> | null,
 }))
 
@@ -27,7 +28,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       [Symbol.asyncIterator]: () => ({
         next: async (): Promise<IteratorResult<unknown>> => {
           while (inbox.length === 0) await new Promise<void>((r) => (wake = r))
-          return { value: inbox.shift(), done: false }
+          const value = inbox.shift()
+          return { value, done: value === wire.ended }
         },
       }),
       interrupt: async () => {},
@@ -290,6 +292,97 @@ describe('the inputs the CLI holds (`queuedInputs`, #2036)', () => {
     wire.say(result([]))
     await tick()
     expect(handle.queuedInputs?.()).toBe(0)
+    await handle.dispose()
+  })
+})
+
+describe('a mail handed over while a turn runs (#3044)', () => {
+  const said = (text: string, uuid?: string) => ({ type: 'assistant', ...(uuid ? { user_message_uuid: uuid } : {}), message: { id: `a-${text}`, role: 'assistant', content: [{ type: 'text', text }] } })
+  const lifecycle = (uuid: string, state: string) => ({ type: 'command_lifecycle', command_uuid: uuid, state })
+  const mailed = async (handle: SessionHandle, text: string, log: string[]) => {
+    const note = (what: string) => () => void log.push(`${text} ${what}`)
+    handle.sendTracked!(text, { read: note('read'), accepted: note('given'), complete: note('done'), fail: note('failed') }).catch(() => {})
+    await tick()
+    return uuidOfLast()
+  }
+  const running = async () => {
+    const log: string[] = []
+    const handle = await session([])
+    wire.say(said('working', uuidOfLast()))
+    await tick()
+    return { log, handle }
+  }
+  const say = async (...frames: Record<string, unknown>[]) => {
+    for (const f of frames) wire.say(f)
+    await tick()
+  }
+
+  it('is read when the CLI says so, and given at the end of the turn', async () => {
+    const { log, handle } = await running()
+    const uuid = await mailed(handle, 'mail', log)
+    await say(lifecycle(uuid, 'queued'))
+    expect(log).toEqual([])
+    await say(lifecycle(uuid, 'started'))
+    expect(log).toEqual(['mail read'])
+    expect(handle.tellsReads!()).toBe(true)
+    await say(result([uuid]))
+    expect(log).toEqual(['mail read', 'mail given', 'mail done'])
+    await handle.dispose()
+  })
+
+  it('is given at the end of the turn by a CLI that never says it read it', async () => {
+    const { log, handle } = await running()
+    const uuid = await mailed(handle, 'mail', log)
+    expect(handle.tellsReads!()).toBe(false)
+    await say(result([uuid]))
+    expect(log).toEqual(['mail given', 'mail done'])
+    await handle.dispose()
+  })
+
+  it('of two, only the one the CLI had not read fails when the turn is stopped', async () => {
+    const { log, handle } = await running()
+    const first = await mailed(handle, 'first', log)
+    await mailed(handle, 'second', log)
+    await say(lifecycle(first, 'started'))
+    expect(handle.stopping!()).toBe(false)
+    handle.interrupt()
+    expect(handle.stopping!()).toBe(true)
+    expect(log.filter((l) => !l.startsWith('first failed'))).toEqual(['first read', 'first given', 'second failed'])
+    await say({ ...result([first]), subtype: 'error_during_execution', is_error: true })
+    expect(handle.stopping!()).toBe(false)
+    await handle.dispose()
+  })
+
+  it('counts as given when the turn it was read in fails', async () => {
+    const { log, handle } = await running()
+    const uuid = await mailed(handle, 'mail', log)
+    await say(lifecycle(uuid, 'started'), { ...result([uuid]), is_error: true, result: 'API Error: 529 Overloaded' })
+    expect(log).toEqual(['mail read', 'mail given', 'mail failed'])
+    await handle.dispose()
+  })
+
+  it.each([
+    ['is ended', (handle: SessionHandle) => handle.dispose()],
+    ['crashes', () => say(wire.ended)],
+  ])('is not given when the process %s after it was read: the CLI saves its conversation a moment later', async (_, end) => {
+    const { log, handle } = await running()
+    const uuid = await mailed(handle, 'mail', log)
+    await say(lifecycle(uuid, 'started'))
+    await end(handle)
+    expect(log).toEqual(['mail read', 'mail failed'])
+    await handle.dispose()
+  })
+
+  it('that opens the next turn together with a typed message is read before the answer to both, not when the CLI takes it up', async () => {
+    const { log, handle } = await running()
+    const mail = await mailed(handle, 'mail', log)
+    handle.send('typed', { origin: { kind: 'human' } })
+    await tick()
+    const typed = uuidOfLast()
+    await say(result([]), lifecycle(mail, 'started'), lifecycle(typed, 'started'))
+    expect(log).toEqual([])
+    await say(said('answer', typed))
+    expect(log).toEqual(['mail read'])
     await handle.dispose()
   })
 })
