@@ -504,7 +504,10 @@ test('a stopped session’s pane has each action once, in its header, and the na
       const r = b.getBoundingClientRect()
       const covered = r.left < free
       free = r.right
-      return covered || (b.matches('button') && (r.height > 30 || b.scrollWidth > b.clientWidth))
+      const content = document.createRange()
+      content.selectNodeContents(b)
+      const c = content.getBoundingClientRect()
+      return covered || (b.matches('button') && (r.height > 30 || c.left < r.left || c.right > r.right))
     })
     return wrong.length + (free > el.getBoundingClientRect().right ? 1 : 0)
   })
