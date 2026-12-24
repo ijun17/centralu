@@ -97,7 +97,8 @@ export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolea
       const from = panel.current?.offsetParent?.getBoundingClientRect().left
       if (from === undefined) return
       const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
-      setRoom({ right: Math.floor((window.innerWidth - from) / zoom) - EDGE, window: Math.floor(window.innerWidth / zoom) - 2 * EDGE })
+      const next = { right: Math.floor((window.innerWidth - from) / zoom) - EDGE, window: Math.floor(window.innerWidth / zoom) - 2 * EDGE }
+      setRoom((was) => (was?.right === next.right && was.window === next.window ? was : next))
     }
     const besideCapsule = new ResizeObserver(read)
     for (const el of panel.current?.offsetParent?.parentElement?.children ?? []) besideCapsule.observe(el)
