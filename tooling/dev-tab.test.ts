@@ -49,7 +49,7 @@ describe('the dev tab', () => {
     ['the host is gone', ['connected', 'disconnected', 'connecting', 'disconnected'], true],
     ['a reload finds no host', ['disconnected'], true],
     ['the host answers again', ['disconnected', 'connecting', 'connected'], false],
-  ])('says that Centralu restarted or not when %s', (_when, states, said) => {
+  ])('says that the tab is no longer connected or not when %s', (_when, states, said) => {
     let tell: (s: ConnectionState) => void = () => {}
     let gone = false
     watchHost({ onConnectionChange: (cb) => ((tell = cb), () => {}) }, (g) => (gone = g))

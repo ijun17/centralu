@@ -4,7 +4,7 @@ import { createWebPlatform } from '@cc/platform/web'
 import { createMockPlatform } from '@cc/platform/mock'
 import type { Platform } from '@cc/platform/ports'
 import { startPlatform } from './bootstrap.js'
-import { besideTheApp, devTabOf, RestartedBanner } from './dev-tab.js'
+import { besideTheApp, devTabOf, NotConnectedBanner } from './dev-tab.js'
 import '../../../packages/ui/src/styles/index.css'
 
 const rootElement = document.getElementById('root')
@@ -47,5 +47,5 @@ if (started.error) {
 
   if (tab) keepDraftsIn(sessionStorage)
   await firstPaint
-  root.render(<App platform={started.platform} banner={tab && <RestartedBanner events={started.platform.events} />} />)
+  root.render(<App platform={started.platform} banner={tab && <NotConnectedBanner events={started.platform.events} />} />)
 }

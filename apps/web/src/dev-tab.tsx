@@ -41,13 +41,13 @@ export function watchHost(events: Pick<Platform['events'], 'onConnectionChange'>
   })
 }
 
-export function RestartedBanner({ events }: { events: Platform['events'] }) {
+export function NotConnectedBanner({ events }: { events: Platform['events'] }) {
   const [gone, setGone] = useState(false)
   useEffect(() => watchHost(events, setGone), [events])
   if (!gone) return null
   return (
-    <ShellBanner role="status" testId="dev-tab-restarted">
-      Centralu restarted. Open the dev tab again from Centralu.
+    <ShellBanner role="status" testId="dev-tab-not-connected">
+      This tab is no longer connected. Open it again from Centralu.
     </ShellBanner>
   )
 }
