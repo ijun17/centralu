@@ -46,6 +46,7 @@ export function composerFocusTests(): void {
       await page.keyboard.press('Enter')
       const overlay = page.getByTestId('overlay')
       await expect(overlay).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
       await overlay.click({ position: { x: 40, y: 120 } })
       await expect(input).not.toBeFocused()
       await page.keyboard.press('Escape')

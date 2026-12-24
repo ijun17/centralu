@@ -180,6 +180,22 @@ export function popoverDismissTests(): void {
       await expect(page.getByRole('tooltip')).toHaveCount(0)
     })
 
+    test('where touch is the main pointer, closing the search puts the keyboard on no text field (#3119)', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      await newSession(page, 'alpha')
+      await page.getByTestId('prompt-input').focus()
+      await pressesFocusNoButton(page)
+      await page.evaluate(() => {
+        const asked = window.matchMedia.bind(window)
+        window.matchMedia = (query) => asked(query === '(pointer: coarse)' ? 'all' : query)
+      })
+      await page.getByTestId('search-button').click()
+      await expect(page.getByTestId('palette-input')).toBeFocused()
+      await page.mouse.click(690, 300)
+      await expect(page.getByTestId('command-palette')).toBeHidden()
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    })
+
     test('the session settings menu closes when the window loses focus, and Escape gives focus back to its button', async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       await newSession(page, 'alpha')

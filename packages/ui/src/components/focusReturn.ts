@@ -63,7 +63,9 @@ function focusedSoFar(): Element[] {
 
 function withoutLeftButtons(): Element[] {
   const lastWentWithItsLayer = recent.at(-1)?.isConnected === false
-  return lastWentWithItsLayer ? [...recent] : recent.filter(isTextEntry)
+  if (lastWentWithItsLayer) return [...recent]
+  const focusOpensKeyboard = matchMedia('(pointer: coarse)').matches
+  return focusOpensKeyboard ? [] : recent.filter(isTextEntry)
 }
 
 function returnFocus(before: readonly Element[], layer: Element | null = null): boolean {
