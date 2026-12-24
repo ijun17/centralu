@@ -449,6 +449,31 @@ function expectSameSpot(shown: Spot, reading: Spot) {
   expect(Math.abs(shown.into - reading.into)).toBeLessThanOrEqual(2)
 }
 
+async function twoMixedConversations(page: Page): Promise<string[]> {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'one')
+  await newSession(page, 'alpha', 'two')
+  return page.evaluate(() => {
+    const store = (window as any).__store
+    const ids = Object.keys(store.getState().sessions)
+    const items = (from: number) => Array.from({ length: 140 }, (_, i) => ({ kind: i % 2 ? 'assistant' : 'user', seq: from + i, text: i % 4 ? 'ok' : `line ${i} `.repeat(80) }))
+    store.setState({ chat: { ...store.getState().chat, ...Object.fromEntries(ids.map((id, n) => [id, items(1000 * (n + 1))])) } })
+    return ids
+  })
+}
+
+test('a conversation whose rows are lower than guessed opens at its end every time (#2792)', async ({ page }) => {
+  const ids = await twoMixedConversations(page)
+  const stream = page.getByTestId('chat-stream')
+  const left: number[] = []
+  for (let i = 0; i < 12; i++) {
+    await page.evaluate((id) => (window as any).__store.getState().focusSession(id), ids[i % 2]!)
+    await nextFrames(page, 40)
+    left.push(await distanceFromBottom(stream))
+  }
+  expect(left.filter((px) => px > 1)).toEqual([])
+})
+
 test('a conversation at the bottom is cut back as answers stream in, and scrolling up reads them back without moving the row being read (#2792)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')

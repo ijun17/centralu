@@ -287,11 +287,22 @@ export function useChatScroll({
   }, [sessionId, chat, searchTarget, scrollRef, stickToBottom])
 
   const totalSize = virtualizer.getTotalSize()
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || !stillLanding.current || !stickToBottom.current || el.scrollTop < lastTop.current - MOVED_UP_SLACK) return
+    el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
+  }, [totalSize, scrollRef, stickToBottom])
+
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
 
-    if (stillLanding.current) return
+    if (stillLanding.current) {
+      lastTop.current = el.scrollTop
+      lastHeight.current = el.scrollHeight
+      return
+    }
 
     const cut = lastHeight.current - el.scrollHeight
     if (cut > 0) lastTop.current = Math.max(0, lastTop.current - cut)
