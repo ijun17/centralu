@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HookPoint } from '@cc/protocol'
 import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { HookAnswer, HookGiven } from './hooks.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -391,6 +392,44 @@ describe('what a mini app adds to a turn', () => {
     w.mgr.inputs.interrupt(id)
     await expect(given).rejects.toMatchObject({ name: 'MailNotAtRest' })
     expect([taken.mock.calls, w.adapter.last!.sent]).toEqual([[], []])
+  })
+
+  describe('for mail', () => {
+    let id: string
+    let gives: ((a: HookAnswer) => void)[]
+    let mail: (body: string) => void
+    beforeEach(async () => {
+      Object.assign(w.adapter.capabilities, { midTurnInput: true })
+      ;({ id } = await start())
+      gives = []
+      answer = () => new Promise((r) => void gives.push(r))
+      const { mailbox } = wireHostMail(w.mgr, w.store)
+      mail = (body) => void mailbox.notice(addressOf(id), { body, facts: {} })
+    })
+    const askedFor = (n: number) => vi.waitFor(() => expect(at('turn.start')).toHaveLength(n))
+
+    it('is asked for once when the turn it was to join ends while it is asked for', async () => {
+      mail('one')
+      await askedFor(1)
+      mail('two')
+      gives[0]!(says('a'))
+      await askedFor(2)
+      w.adapter.last!.finishTurn()
+      gives[1]!(says('b'))
+      await vi.waitFor(() => expect(w.adapter.last!.sent).toEqual(['one\n\na', 'two\n\nb']))
+      expect(at('turn.start')).toHaveLength(2)
+    })
+
+    it('is asked for once when a message that was asked for first starts a turn it can join', async () => {
+      const typed = w.rpc('agents.send', { sessionId: id, text: 'hello' })
+      mail('one')
+      await askedFor(2)
+      gives[0]!(says('a'))
+      gives[1]!(says('b'))
+      await typed
+      await vi.waitFor(() => expect(w.adapter.last!.sent).toEqual(['hello\n\na', 'one\n\nb']))
+      expect(at('turn.start')).toHaveLength(2)
+    })
   })
 
   it('keeps a session from counting as at rest while it is asked for', async () => {

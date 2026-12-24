@@ -174,7 +174,7 @@ export class MailSessionsView {
     return {
       receiver: (id) => this.mailReceiver(id),
       deliver: (id, input, late) =>
-        this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: () => this.takesAsPlanned(id, input.joins === true) }, late),
+        this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: input.stillGoes ?? (() => this.takesTurn(id)) }, late),
       note: (id, line) => this.noteSent(id, line),
     }
   }
@@ -198,7 +198,8 @@ export class MailSessionsView {
   }
 
   takesTurn(id: string): boolean {
-    return this.takesAsPlanned(id, false)
+    const r = this.mailReceiver(id)
+    return r.kind === 'ready' && !r.joins
   }
 
   mailTask(callerId: string, target: SessionInfo, text: string): Mailed | { error: string } {
@@ -211,11 +212,6 @@ export class MailSessionsView {
     } catch (e) {
       return { error: this.host.mailSessionTexts.mailNotSent(target.name, errorMessage(e)) }
     }
-  }
-
-  private takesAsPlanned(id: string, joins: boolean): boolean {
-    const r = this.mailReceiver(id)
-    return r.kind === 'ready' && (r.joins === true) === joins
   }
 
   canReadMail(sessionId: string): boolean {
