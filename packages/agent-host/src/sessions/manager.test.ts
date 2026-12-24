@@ -247,7 +247,7 @@ describe('automatic continuation', () => {
   it('sending a message revives the session and sends it, even with no process', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(s.id)
     expect(mgr.table.isLive(s.id)).toBe(false)
 
     await rpc('agents.send', { sessionId: s.id, text: 'keep going' })
@@ -267,7 +267,7 @@ describe('automatic continuation', () => {
   it('when it truly cannot resume, it throws a reason instead of swallowing it silently', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(s.id)
     adapter.failCreate = 'Could not start the tool'
 
     await expect(rpc('agents.send', { sessionId: s.id, text: 'continue' })).rejects.toThrow(/Could not resume the conversation/)
@@ -402,7 +402,7 @@ describe('a settings change actually takes effect', () => {
     const s = (await rpc('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(s.id)
 
     await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
     expect(mgr.table.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')

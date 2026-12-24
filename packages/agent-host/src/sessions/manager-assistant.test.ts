@@ -309,8 +309,9 @@ describe("the Centralu tools see only this app's sessions", () => {
     await mgr.processes.resumeSession(orc.id)
     const fresh = codexAdapter.lastOpts?.systemPromptAppend
     await mgr.inputs.send(orc.id, 'Now look at Beta')
+    codexAdapter.last!.finishTurn()
 
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(orc.id)
     await mgr.processes.resumeSession(orc.id)
 
     expect(codexAdapter.lastOpts?.resumeExternalId).toBe('ext-1')
@@ -341,7 +342,8 @@ describe("the Centralu tools see only this app's sessions", () => {
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
 
     expect(mgr.launchInputs.assistantMemory(orc.id)).toBe('')
-    await mgr.tenure.disposeAll()
+    adapter.last!.finishTurn()
+    await mgr.processes.sleepSession(orc.id)
     await mgr.processes.resumeSession(orc.id)
 
     expect(adapter.lastOpts?.resumeExternalId).toBe('ext-1')
@@ -438,7 +440,7 @@ describe("an ordinary session's tools (#320)", () => {
     expect(mgr.tools.roleOf(a1.id)).toBe('session')
 
     await mgr.tenure.disposeAll()
-    await rpc('agents.send', { sessionId: a1.id, text: 'wake up' })
+    await testHost(store, new Map([['claude', adapter]]), () => {}).inputs.send(a1.id, 'wake up')
     expect(adapter.lastOpts?.sessionId).toBe(a1.id)
     expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
 

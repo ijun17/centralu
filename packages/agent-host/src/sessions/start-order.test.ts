@@ -51,7 +51,7 @@ async function world() {
     w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
   const asleep = async (more: object = {}) => {
     const s = await start(more)
-    await w.mgr.tenure.disposeAll()
+    await w.mgr.processes.sleepSession(s.id)
     log.length = 0
     noted.mockClear()
     return s.id

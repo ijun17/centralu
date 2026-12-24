@@ -37,10 +37,7 @@ beforeEach(async () => {
 const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
 const at = (point: HookPoint) => asked.filter((a) => a.point === point)
 const kept = (id: string) => w.store.settings.appSetting(`miniapp_start_text:${id}`)
-const sleep = async () => {
-  await w.mgr.tenure.disposeAll()
-  w.mgr.processes.running.clear()
-}
+const sleep = (id: string) => w.mgr.processes.sleepSession(id)
 const startText = () => w.adapter.lastOpts!.systemPromptAppend ?? ''
 
 describe('what a mini app adds at a start', () => {
@@ -50,7 +47,7 @@ describe('what a mini app adds at a start', () => {
       { point: 'session.start', session: { id, project: project.id, kind: 'worker', tool: 'claude' }, given: { by: 'person', askedBy: null, worktree: false, machine: null } },
     ])
     expect(startText().endsWith('note at session.start')).toBe(true)
-    await sleep()
+    await sleep(id)
     w.adapter.lastOpts = null
     await w.rpc('agents.send', { sessionId: id, text: 'wake up' })
     expect(startText().endsWith('note at session.start')).toBe(true)
@@ -100,7 +97,7 @@ describe('what a mini app adds at a start', () => {
     answer = async () => ({ ...says(''), parts: [{ miniapp: `${own.id}/memory`, name: 'Memory', text: 'note of own' }] })
     const { id } = await start()
     expect(startText()).toContain('note of own')
-    await sleep()
+    await sleep(id)
     return { id, trust: (trusted: boolean) => w.store.projects.setProjectTrusted(own.id, trusted) }
   }
   const nextHost = () => {
@@ -117,8 +114,7 @@ describe('what a mini app adds at a start', () => {
     const next = nextHost()
     await next.processes.resumeSession(id)
     expect(startText().includes('note of own')).toBe(trusted)
-    await next.tenure.disposeAll()
-    next.processes.running.clear()
+    await next.processes.sleepSession(id)
     trust(true)
     w.adapter.lastOpts = null
     await next.processes.resumeSession(id)
@@ -291,7 +287,7 @@ describe('a mini app taken off a project', () => {
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)
     expect([kept(id), handle.nudges]).toEqual([null, [OFF]])
-    await sleep()
+    await sleep(id)
     answer = () => null
     await w.rpc('agents.send', { sessionId: id, text: 'wake up' })
     expect(startText()).not.toContain('note at')
@@ -300,7 +296,7 @@ describe('a mini app taken off a project', () => {
 
   it.each([['asleep', true], ['in a tool that takes no nudge', false]])('tells a session %s in front of its next input, once', async (_how, asleep) => {
     const { id } = await start()
-    if (asleep) await sleep()
+    if (asleep) await sleep(id)
     else w.adapter.last!.takesNudges = false
     answer = () => null
     w.mgr.apps.startTexts.withdraw('p1/memory', [project.id], offText)

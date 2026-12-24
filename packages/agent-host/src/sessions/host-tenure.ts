@@ -117,9 +117,8 @@ export class HostTenure {
     return [...this.continuedAfterUpdate]
   }
 
-  private sweepingHandles = false
   lettingGo(): boolean {
-    return this.sweepingHandles
+    return this.disposing
   }
   refuseWhileLettingGo(): void {
     if (this.lettingGo()) throw refusedWith(quittingNow(), { reason: 'quitting' })
@@ -128,15 +127,6 @@ export class HostTenure {
   async disposeAll(): Promise<void> {
     this.modules().usage.recorder.stop()
     this.own().context.stop()
-    this.sweepingHandles = true
-    try {
-      await this.disposeEverything()
-    } finally {
-      this.sweepingHandles = false
-    }
-  }
-
-  private async disposeEverything(): Promise<void> {
     const woken = this.stoppingForUpdate ? this.own().turnContinue.unanswered() : []
     this.own().turnContinue.stopAll()
     this.disposing = true
