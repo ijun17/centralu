@@ -158,7 +158,7 @@ test('In a narrow window a mail bubble writes its sender in full before the kind
   })
   await mailLine(page, sid, [id])
   await unfold(bubble(page, id))
-  const name = bubble(page, id).getByTestId('mail-line-session').locator('span').first()
+  const name = bubble(page, id).getByTestId('mail-line-session').getByTestId('mail-line-party')
   await expect(name).toHaveText('checkout retries')
   expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   await expect(bubble(page, id).getByTestId('mail-line-head')).toContainText('Answer')
