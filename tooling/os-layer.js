@@ -23,6 +23,7 @@ export const OS_LAYER = [
   'packages/agent-host/src/os/real.ts',
   'packages/agent-host/src/os/exec.ts',
   'packages/agent-host/src/os/open-browser.ts',
+  'packages/agent-host/src/os/ask-http.ts',
   'packages/agent-host/src/env-path.ts',
   'packages/agent-host/src/tool-launch.ts',
   'packages/agent-host/src/os/kill-tree.ts',

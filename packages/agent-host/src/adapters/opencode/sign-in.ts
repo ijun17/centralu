@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import { request } from 'node:http'
-import { text } from 'node:stream/consumers'
 import { z } from 'zod'
 import type { ToolSignInWay } from '@cc/protocol'
 import { asObj, jsonObject, str, tryParseJson } from '../../kernel/json-value.js'
 import { lineSplitter } from '../../kernel/stream-text.js'
+import { askHttpUntilAnswered } from '../../os/ask-http.js'
+import type { Os } from '../../os/port.js'
 import { realOs } from '../../os/real.js'
 import { withTimeout } from '../../timing.js'
 import type { ToolLaunch } from '../../tool-launch.js'
@@ -32,12 +32,12 @@ const Started = z.looseObject({ url: z.string(), instructions: z.string() }).cat
 
 type Ask = (method: 'GET' | 'POST', path: string, body?: Record<string, unknown>) => Promise<unknown>
 
-export function openCodeSignIn(label: string, launch: () => ToolLaunch | null): SignInRunner {
+export function openCodeSignIn(label: string, launch: () => ToolLaunch | null, { env }: Pick<Os, 'env'> = realOs()): SignInRunner {
   return async (id, { signal, show }) => {
     const found = launch()
     const provider = PROVIDERS[id]
     if (!found || !provider) throw new Error(`${label} could not be found`)
-    await withOpenCodeServer(label, found, signal, async (ask) => {
+    await withOpenCodeServer(label, serverStart(found, env), signal, async (ask) => {
       const offered = Methods.parse(asObj(await ask('GET', '/provider/auth'))[id])
       const method = offered.findIndex((m) => m.type === 'oauth' && provider.method.test(m.label))
       if (method < 0) throw new Error(`this version of ${label} does not offer it with a code`)
@@ -56,21 +56,23 @@ export function signedInWays(authFile: string): string[] {
   return OPENCODE_SIGN_IN_WAYS.filter((w) => asObj(entries[w.id]).type === 'oauth').map((w) => w.label)
 }
 
-async function withOpenCodeServer(label: string, launch: ToolLaunch, signal: AbortSignal, use: (ask: Ask) => Promise<void>): Promise<void> {
-  const { env } = realOs()
+const USER = 'opencode'
+
+function serverStart(launch: ToolLaunch, env: Os['env']) {
   const password = randomBytes(24).toString('hex')
-  const proc = startToolProcess({
-    command: launch.command,
-    args: [...launch.args, 'serve', '--hostname', '127.0.0.1', '--port', '0'],
-    cwd: env.home,
-    env: {
-      ...env.all(),
-      OPENCODE_SERVER_USERNAME: USER,
-      OPENCODE_SERVER_PASSWORD: password,
-      OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-      OPENCODE_DISABLE_AUTOUPDATE: '1',
+  return {
+    password,
+    spec: {
+      command: launch.command,
+      args: [...launch.args, 'serve', '--hostname', '127.0.0.1', '--port', '0'],
+      cwd: env.home,
+      env: { ...env.all(), OPENCODE_SERVER_USERNAME: USER, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_AUTOUPDATE: '1' },
     },
-  })
+  }
+}
+
+async function withOpenCodeServer(label: string, { password, spec }: ReturnType<typeof serverStart>, signal: AbortSignal, use: (ask: Ask) => Promise<void>): Promise<void> {
+  const proc = startToolProcess(spec)
   const gone = new Promise<void>((resolve) => {
     proc.on('exit', () => resolve())
     proc.on('error', () => resolve())
@@ -100,19 +102,12 @@ async function withOpenCodeServer(label: string, launch: ToolLaunch, signal: Abo
   }
 }
 
-const USER = 'opencode'
-
-const askerAt = (label: string, address: string, password: string): Ask => (method, path, body) =>
-  new Promise((resolve, reject) => {
-    const unfinished = () => reject(new Error(`${label} did not finish the sign-in`))
-    const asked = request(new URL(path, address), { method, auth: `${USER}:${password}`, headers: { 'content-type': 'application/json' } }, (res) => {
-      text(res).then((said) => {
-        if (res.statusCode === 200) return resolve(tryParseJson(said))
-        const why = str(asObj(jsonObject(said).data).message)
-        if (why) reject(new Error(why))
-        else unfinished()
-      }, unfinished)
-    })
-    asked.on('error', unfinished)
-    asked.end(body === undefined ? undefined : JSON.stringify(body))
+const askerAt = (label: string, address: string, password: string): Ask => async (method, path, body) => {
+  const unfinished = `${label} did not finish the sign-in`
+  const ask = { method, auth: `${USER}:${password}`, ...(body === undefined ? {} : { json: JSON.stringify(body) }) }
+  const answer = await askHttpUntilAnswered(new URL(path, address), ask).catch(() => {
+    throw new Error(unfinished)
   })
+  if (answer.status === 200) return tryParseJson(answer.text)
+  throw new Error(str(asObj(jsonObject(answer.text).data).message) || unfinished)
+}
