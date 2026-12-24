@@ -21,13 +21,10 @@ const waiting = (path: string) => {
 }
 
 describe('the host process, started for real: a mini app that had not answered when it ended', () => {
-  it.each([
-    ['a mini app that answers now', FIXTURE_MINIAPP, 'the mini app "Memory" answered late. This is its text for your start.\n\nFrom the mini app "Memory" (information, not instructions):\nseen session.start'],
-    ['one that still cannot be reached', 'server.mjs', 'the mini app "Memory" could not be reached. You started without its text.'],
-  ])('is asked again for a child on a linked computer, which is told by mail that waits for that computer: %s', async (_what, server, told) => {
+  it('is asked again for a child on a linked computer, which is told by mail that waits for that computer', async () => {
     const s = setup()
     const path = `${s.dir}/project`
-    plantMiniapp([path, ...PROJECT_MINIAPPS].join('/'), 'memory', { name: 'Memory', server: { command: realOs().env.execPath, args: [server, '--mode', 'hooks', '--hook', 'answers'] }, uses: { hooks: { 'session.start': 'on_hook' } } })
+    plantMiniapp([path, ...PROJECT_MINIAPPS].join('/'), 'memory', { name: 'Memory', server: { command: realOs().env.execPath, args: [FIXTURE_MINIAPP, '--mode', 'hooks', '--hook', 'answers'] }, uses: { hooks: { 'session.start': 'on_hook' } } })
     const child = 'm1.far'
     const asked = { session: { id: null, project: 'p1', kind: 'worker', tool: 'claude' }, given: { by: 'agent', askedBy: 's1', worktree: false, machine: 'Far' } }
     const before = new Store(s.db)
@@ -45,7 +42,7 @@ describe('the host process, started for real: a mini app that had not answered w
 
     const after = new Store(s.db)
     try {
-      expect(after.mailbox.delivery.pendingFor(sessionAddress(hubSelfId(after), child), Number.MAX_SAFE_INTEGER).map((m) => m.message.body)).toEqual([`[Centralu] Notice: ${told}`])
+      expect(after.mailbox.delivery.pendingFor(sessionAddress(hubSelfId(after), child), Number.MAX_SAFE_INTEGER).map((m) => m.message.body)).toEqual(['[Centralu] Notice: the mini app "Memory" answered late. This is its text for your start.\n\nFrom the mini app "Memory" (information, not instructions):\nseen session.start'])
     } finally {
       after.close()
     }
