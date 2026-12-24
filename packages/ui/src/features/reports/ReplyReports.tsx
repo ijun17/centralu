@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { reportKey, type ReportEntry } from '@cc/protocol/client'
+import { reportKey, writtenReports, type MailItem, type ReportEntry } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
@@ -36,7 +36,7 @@ export async function resolveLinks(platform: Platform, sessionId: string, writte
   return linkedOnce(await Promise.all(written.map(one)))
 }
 
-export function ReplyReports({ sessionId, written }: { sessionId: string; written: readonly string[] }) {
+export function ReplyReports({ sessionId, written, className = 'pt-2' }: { sessionId: string; written: readonly string[]; className?: string }) {
   const platform = usePlatform()
   const writtenKey = written.join('\n')
   const listed = useStore((s) => s.reports)
@@ -58,11 +58,16 @@ export function ReplyReports({ sessionId, written }: { sessionId: string; writte
   const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null
   return (
-    <div role="group" aria-label="Reports in this reply" className="cc-fade flex max-w-[36rem] flex-col gap-2.5 pt-2" data-testid="reply-reports">
+    <div role="group" aria-label="Linked reports" className={`cc-fade flex w-full max-w-[36rem] flex-col gap-2.5 ${className}`} data-testid="reply-reports">
       {known === null
         ? reportsNamed(written).map((name) => <ReportRowLoading key={name} />)
         : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
       {known !== null && <PreviewCapture />}
     </div>
   )
+}
+
+export function MailReports({ mail: { sender, body }, className }: { mail: Pick<MailItem, 'sender' | 'body'>; className?: string }) {
+  const written = sender.sessionId ? writtenReports(body) : []
+  return sender.sessionId && written.length > 0 ? <ReplyReports sessionId={sender.sessionId} written={written} className={className} /> : null
 }

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { newSession, setup } from './control.js'
 
 export const PERSON = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
@@ -14,11 +14,6 @@ export const mailLine = (page: Page, sessionId: string, ids: string[], sent = fa
   )
 
 export const bubble = (page: Page, id: string) => page.locator(`[data-mail="${id}"]`)
-
-export async function unfold(mail: Locator): Promise<void> {
-  await mail.getByTestId('mark-toggle').click()
-  await expect(mail.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
-}
 
 export async function twoSessions(page: Page): Promise<{ other: string; sid: string }> {
   await setup(page, { projects: ['/tmp/alpha'] })

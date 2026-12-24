@@ -201,8 +201,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    `os/rules.ts` alone. These checks are not filesystem isolation.
    Guard: `dev-services/path-guard.test.ts`, `dev-services/path-guard-share.test.ts`,
    `dev-services/fs-read-identity.test.ts`, `os/rules.test.ts`, `guard/one-path-rule`.
-2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** Guard:
-   `sessions/message-image.test.ts`, `reports/reports.test.ts`.
+2. **A path from a reply is read only if that session's replies wrote it, and only on this machine.** The card of a
+   report is also given for a link in a mail that session sent. Guard: `sessions/message-image.test.ts`,
+   `reports/reports.test.ts`, `mail/sent.test.ts`.
    `messages.image` also reads the files the person attached: only those in the named session's own attachments folder,
    by their name there, and for an archived session until it is deleted from the archive. Guard:
    `sessions/message-image-rpc.test.ts`.

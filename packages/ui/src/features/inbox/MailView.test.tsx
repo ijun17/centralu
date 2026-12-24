@@ -71,6 +71,15 @@ describe('a mail’s pane', () => {
     expect(picked).toContain(`@${shot}`)
   })
 
+  it('has the card of a report a session’s mail links between its words and its choices, and none under the person’s own (#3093)', () => {
+    const body = 'The numbers: ~/Centralu/reports/2026-12-15-sales/index.html'
+    const html = view(mail('m1', { body, choices: ['Ship it', 'Wait'] }))
+    const at = ['The numbers', 'data-testid="reply-reports"', 'data-testid="mail-ask-choices-m1"'].map((part) => html.indexOf(part))
+    expect(at[0]).toBeGreaterThan(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(view(mail('m1', { sender: PERSON, to: PARSER, body }))).not.toContain('data-testid="reply-reports"')
+  })
+
   it('answered, keeps the reply box and folds Done away', () => {
     const html = view(mail('m1', { needsReply: false, answered: true }))
     expect(html).toContain('data-testid="mail-reply"')

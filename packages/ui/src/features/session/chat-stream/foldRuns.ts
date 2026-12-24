@@ -1,4 +1,4 @@
-import { foldable, type ChatItem } from '../../../store/store.js'
+import { foldable, mailIdsIn, type ChatItem, type FoldFacts } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
 import { callName } from '../chat-rows/callName.js'
 
@@ -8,6 +8,8 @@ export type Fold = {
   keys: string[]
   thoughts: number
   tools: number
+  mails: number
+  notices: number
   failed: number
   seconds: number | null
 }
@@ -16,34 +18,39 @@ export function foldKeys(item: Pick<ChatItem, 'seq' | 'storedSeq'>): string[] {
   return item.storedSeq !== undefined ? [`s${item.storedSeq}`, `r${item.seq}`] : [`r${item.seq}`]
 }
 
-export function foldRuns(chat: readonly ChatItem[], hasView: (callId: string) => boolean): { runs: Fold[]; runOf: Int32Array } {
+export function foldRuns(chat: readonly ChatItem[], facts: FoldFacts): { runs: Fold[]; runOf: Int32Array } {
   const runs: Fold[] = []
   const runOf = new Int32Array(chat.length).fill(-1)
   let open: Fold | null = null
-  let from: number | undefined
-  let to: number | undefined
+  let worked = 0
+  let at: number | undefined
   const close = () => {
-    if (open && from !== undefined && to !== undefined) open.seconds = Math.max(0, Math.round((to - from) / 1000))
+    if (open && at !== undefined) open.seconds = Math.max(0, Math.round(worked / 1000))
     open = null
-    from = to = undefined
+    worked = 0
+    at = undefined
   }
   chat.forEach((item, i) => {
-    if (!foldable(item, hasView)) return close()
+    if (!foldable(item, facts)) return close()
     if (!open) {
-      open = { first: i, last: i, keys: [], thoughts: 0, tools: 0, failed: 0, seconds: null }
+      open = { first: i, last: i, keys: [], thoughts: 0, tools: 0, mails: 0, notices: 0, failed: 0, seconds: null }
       runs.push(open)
     }
     open.last = i
     open.keys.push(...foldKeys(item))
     runOf[i] = open.first
+    const mail = item.kind === 'mark' && item.notice?.mail
     if (item.kind === 'reasoning') open.thoughts++
+    else if (mail) open.mails += mailIdsIn([item]).length || 1
+    else if (item.kind === 'mark') open.notices++
     else {
       open.tools++
       if (item.kind === 'tool' && item.ok === false) open.failed++
     }
     if (item.at !== undefined) {
-      from ??= item.at
-      to = item.at
+      const cameIn = mail && !item.notice?.sent
+      if (at !== undefined && !cameIn) worked += item.at - at
+      at = item.at
     }
   })
   close()
@@ -60,12 +67,13 @@ export function runningCall(
   miniapps: Parameters<typeof callName>[1],
   background: readonly { parentCallId?: string | undefined }[],
   turnBegan: number | undefined,
+  facts: FoldFacts,
 ): string | null {
   let beforeMessage = false
   for (let i = chat.length - 1; i >= 0; i--) {
     const item = chat[i]
     if (item?.kind === 'user') beforeMessage = true
-    if (!item || item.kind === 'assistant' || item.kind === 'reasoning' || item.kind === 'mark') return null
+    if (!item || item.kind === 'assistant' || item.kind === 'reasoning' || (item.kind === 'mark' && !foldable(item, facts))) return null
     if (item.kind !== 'tool' || item.result !== undefined || item.ok !== undefined) continue
     if (beforeMessage && (item.at ?? 0) < (turnBegan ?? Infinity)) return null
     if (!background.some((task) => task.parentCallId !== undefined && task.parentCallId === item.callId)) return callName(item, miniapps)
@@ -86,6 +94,8 @@ export function foldSummary(fold: Fold, live = false): string {
   const parts: string[] = []
   if (fold.thoughts > 0) parts.push(plural(fold.thoughts, 'thought', 'thoughts'))
   if (fold.tools > 0) parts.push(plural(fold.tools, 'tool', 'tools'))
+  if (fold.mails > 0) parts.push(plural(fold.mails, 'mail', 'mails'))
+  if (fold.notices > 0) parts.push(plural(fold.notices, 'notice', 'notices'))
   if (!live && fold.seconds !== null && fold.seconds >= 5) parts.push(formatElapsed(fold.seconds))
   return parts.join(' · ')
 }
