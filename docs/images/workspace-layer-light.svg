@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 322" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" text-anchor="middle">
+<text x="28" y="22" font-size="14" fill="#55555b" text-anchor="start">Your workspace · it stays</text>
+<rect x="28" y="36" width="804" height="132" rx="12" fill="#ececef" stroke="#000000" stroke-width="1.5"/>
+<text x="430" y="74" font-size="20" font-weight="700" fill="#000000">Centralu</text>
+<rect x="48.0" y="96" width="143" height="50" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="119.5" y="126" font-size="15" fill="#1d1d1f">History</text>
+<rect x="203.2" y="96" width="143" height="50" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="274.7" y="126" font-size="15" fill="#1d1d1f">Mail</text>
+<rect x="358.4" y="96" width="143" height="50" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="429.9" y="126" font-size="15" fill="#1d1d1f">Inbox</text>
+<rect x="513.6" y="96" width="143" height="50" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="585.1" y="126" font-size="15" fill="#1d1d1f">Mini apps</text>
+<rect x="668.8" y="96" width="143" height="50" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="740.3" y="126" font-size="15" fill="#1d1d1f">Reports</text>
+<path d="M90 169V236" stroke="#000000" stroke-width="2"/><rect x="28" y="236" width="124" height="42" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="90" y="262" font-size="14" fill="#1d1d1f">Claude Code</text>
+<path d="M226 169V236" stroke="#000000" stroke-width="2"/><rect x="164" y="236" width="124" height="42" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="226" y="262" font-size="14" fill="#1d1d1f">Codex</text>
+<path d="M362 169V236" stroke="#000000" stroke-width="2"/><rect x="300" y="236" width="124" height="42" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="362" y="262" font-size="14" fill="#1d1d1f">Antigravity</text>
+<path d="M498 169V236" stroke="#000000" stroke-width="2"/><rect x="436" y="236" width="124" height="42" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="498" y="262" font-size="14" fill="#1d1d1f">OpenCode</text>
+<path d="M634 169V236" stroke="#000000" stroke-width="2"/><rect x="572" y="236" width="124" height="42" rx="8" fill="#ffffff" stroke="#c0c0c6"/><text x="634" y="262" font-size="14" fill="#1d1d1f">Grok Build</text>
+<path d="M770 169V236" stroke="#74747a" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="708" y="236" width="124" height="42" rx="8" fill="none" stroke="#74747a" stroke-dasharray="5 5"/><text x="770" y="262" font-size="14" fill="#55555b">Your next agent</text>
+<text x="28" y="312" font-size="14" fill="#55555b" text-anchor="start">Agents · change them when you need to</text></svg>

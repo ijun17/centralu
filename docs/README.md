@@ -1,7 +1,7 @@
 # Documentation
 
 Which document to read before a change is in [AGENTS.md](../AGENTS.md) ("Before you change …"). The documents:
-[README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
+[README.md](../README.md), [install.md](install.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
 [SECURITY.md](../SECURITY.md); in this folder [security.md](security.md), [security-known-gaps.md](security-known-gaps.md),
 [compatibility.md](compatibility.md), [architecture.md](architecture.md), [domain-model.md](domain-model.md),
 [design-system.md](design-system.md), [ux-writing.md](ux-writing.md), [themes.md](themes.md),
