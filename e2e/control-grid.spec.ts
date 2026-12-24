@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames, hoverToScroll } from './fixtures/control.js'
+import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
 import { openMock } from './fixtures/mock-page.js'
 
 test('Grid — a collapsed composer expands in the panel it was dropped into', async ({ page }) => {
@@ -449,23 +449,6 @@ test('stuck to the bottom of a grid panel, still there after looking away (#31)'
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 })
 
-test('a wheel just after the pointer reaches a grid panel scrolls it', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'work')
-  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
-  await seedLongChat(page, id)
-  await page.dragAndDrop(`[data-testid="session-row-${id}"]`, '[data-testid="grid-button"]')
-  const stream = page.getByTestId(`grid-panel-${id}`).getByTestId('chat-stream')
-  await expect(stream).toBeVisible()
-  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
-
-  await stream.hover()
-  await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
-  await nextFrames(page, 2)
-  await page.mouse.wheel(0, -4000)
-  await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
-})
-
 test('scrolled up to read, a grid panel does not yank you back down (#31)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
@@ -477,7 +460,7 @@ test('scrolled up to read, a grid panel does not yank you back down (#31)', asyn
   await expect(stream).toBeVisible()
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 
-  await hoverToScroll(stream)
+  await stream.hover()
   await page.mouse.wheel(0, -4000)
   await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
 

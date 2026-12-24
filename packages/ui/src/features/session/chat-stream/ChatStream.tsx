@@ -15,7 +15,6 @@ import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, liveStep, rowsBeyond, t
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
-import { catchDroppedWheel } from './droppedWheel.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
 import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, finishedAnswers, joinsNext, type BubblePart } from './answerBubble.js'
@@ -57,7 +56,6 @@ export function ChatStream({
   const peekMail = useStore((s) => s.peekMail)
   useEffect(() => void peekMail(mailIdsIn(chat)), [chat, peekMail])
   const stickToBottom = useRef(true)
-  const arrivedAt = useRef(-Infinity)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
   const inlineFramesVersion = useStore((s) => s.inlineFramesVersion)
@@ -194,10 +192,6 @@ export function ChatStream({
         onWheel={(e) => {
           endLanding()
           if (e.deltaY !== 0) noteInput()
-          catchDroppedWheel(e.currentTarget, e.nativeEvent, arrivedAt.current)
-        }}
-        onPointerEnter={() => {
-          arrivedAt.current = performance.now()
         }}
         onPointerDown={() => {
           endLanding()
@@ -212,7 +206,7 @@ export function ChatStream({
           const fold = mailFold(e.target)
           if (fold) (fold.ariaExpanded === 'true' ? followOnceFolded : letGo)()
         }}
-        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body ${
+        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
         style={bottomPad === undefined ? undefined : { paddingBottom: `${bottomPad}px` }}

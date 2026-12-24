@@ -155,12 +155,6 @@ export function nextFrames(page: Page, n = 2): Promise<void> {
   }, n)
 }
 
-export async function hoverToScroll(stream: Locator): Promise<void> {
-  await stream.hover()
-  await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
-  await nextFrames(stream.page(), 60)
-}
-
 export async function watchAppearance(page: Page, testId: string): Promise<() => Promise<boolean>> {
   const key = `__appeared_${testId}`
   await page.evaluate(
