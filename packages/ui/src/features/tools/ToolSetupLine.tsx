@@ -7,7 +7,8 @@ import { ProgressBar } from '../../components/ProgressBar.jsx'
 import { formatBytes } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
 import { useMachineName } from '../../store/selectors.js'
-import { setupOf, setupView, type SetupView } from './setupLine.js'
+import { setupOf, setupView, signInFailureText, type SetupView } from './setupLine.js'
+import { ChooseWay, EnterCode } from './SignInWays.jsx'
 import { useToolSetupActions } from './useToolSetup.js'
 
 export type TerminalHints = {
@@ -47,7 +48,7 @@ export function ToolSetupLine({
   const machineName = useMachineName(machine)
   const live = useStore((s) => s.toolSetups[status?.name ?? ''])
   const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
-  const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing', redetect)
+  const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing' || view.kind === 'signing_in' || view.kind === 'enter_code', redetect)
 
   const now = { view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
   const last = useRef(now)
@@ -66,6 +67,12 @@ export function ToolSetupLine({
       {actions.error}
     </span>
   ) : null
+
+  const stopSignIn = (
+    <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
+      Stop
+    </Button>
+  )
 
   function body(v: SetupView): ReactNode {
     switch (v.kind) {
@@ -136,10 +143,22 @@ export function ToolSetupLine({
           <>
             {row(
               'Waiting for the browser…',
-              <Button size="sm" busy={actions.busy} onClick={() => void actions.cancelSignIn()} data-testid={id('stop-sign-in')}>
-                Stop
-              </Button>,
+              stopSignIn,
             )}
+            {failure}
+          </>
+        )
+      case 'enter_code':
+        return (
+          <>
+            <EnterCode url={v.url} code={v.code} actions={actions} row={row} id={id} stop={stopSignIn} />
+            {failure}
+          </>
+        )
+      case 'choose_way':
+        return (
+          <>
+            <ChooseWay ways={v.ways} failed={v.failed} label={said.label} machineName={said.machineName ?? null} actions={actions} row={row} id={id} />
             {failure}
           </>
         )
@@ -147,7 +166,7 @@ export function ToolSetupLine({
         return (
           <>
             {row(
-              v.reason === 'timed_out' ? 'Sign-in timed out.' : `Sign-in did not finish: ${v.message}`,
+              signInFailureText(v),
               <Button size="sm" busy={actions.busy} onClick={() => void actions.signIn()} data-testid={id('retry-sign-in')}>
                 Retry
               </Button>,
@@ -163,7 +182,7 @@ export function ToolSetupLine({
               uri ? 'Google needs to verify this account.' : `Google did not set up ${said.label} for this account.`,
               <span className="flex shrink-0 items-center gap-2">
                 {uri && (
-                  <Button size="sm" onClick={() => actions.openVerify(uri)} data-testid={id('verify')}>
+                  <Button size="sm" onClick={() => actions.openPage(uri)} data-testid={id('verify')}>
                     Verify account
                   </Button>
                 )}

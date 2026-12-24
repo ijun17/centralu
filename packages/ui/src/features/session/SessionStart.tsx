@@ -5,6 +5,7 @@ import { toolMeta, useProjectMachine, useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
 import { useRefusals } from '../project/useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
+import { setsUpHere } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { PastConversations } from './PastConversations.jsx'
 
@@ -51,7 +52,7 @@ function useToolOffer(projectId: string, tool: string) {
   }
   const needsSetup = (t: ToolName) => {
     const d = list?.find((x) => x.name === t)
-    return !!d && (d.setup?.install === 'centralu' || d.setup?.signIn === 'centralu') && !(d.installed && d.loggedIn)
+    return !!d && setsUpHere(d.setup, !!machine) && !(d.installed && d.loggedIn)
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
   const asking = found.loading && !found.data && !found.error

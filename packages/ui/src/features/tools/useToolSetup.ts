@@ -14,14 +14,14 @@ export function useLiveTools(tools: ToolStatus[] | null, machine?: MachineRef | 
 
 const LINKED_POLL_MS = 1500
 
-export function useToolSetupActions(tool: ToolName, machine: MachineRef | null | undefined, installing: boolean, redetect?: () => void) {
+export function useToolSetupActions(tool: ToolName, machine: MachineRef | null | undefined, underWay: boolean, redetect?: () => void) {
   const platform = usePlatform()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const linked = !!machine
 
   const run = useCallback(
-    async (act: () => Promise<ToolSetup>) => {
+    async (act: () => Promise<ToolSetup>): Promise<boolean> => {
       setBusy(true)
       setError(null)
       const before = useStore.getState().toolSetups[tool]
@@ -29,8 +29,10 @@ export function useToolSetupActions(tool: ToolName, machine: MachineRef | null |
         const setup = await act()
         if (!linked && useStore.getState().toolSetups[tool] === before) useStore.setState((s) => ({ toolSetups: { ...s.toolSetups, [tool]: setup } }))
         else redetect?.()
+        return true
       } catch (e) {
         setError(loadErrorText(e))
+        return false
       } finally {
         setBusy(false)
       }
@@ -38,16 +40,17 @@ export function useToolSetupActions(tool: ToolName, machine: MachineRef | null |
     [linked, redetect, tool],
   )
 
-  useWhileVisible(() => redetect?.(), LINKED_POLL_MS, { onReturn: 'always', enabled: linked && installing && !!redetect }, [redetect])
+  useWhileVisible(() => redetect?.(), LINKED_POLL_MS, { onReturn: 'always', enabled: linked && underWay && !!redetect }, [redetect])
 
   return {
     busy,
     error,
     install: () => run(() => platform.agents.installTool({ tool, machine })),
     cancelInstall: () => run(() => platform.agents.cancelInstallTool({ tool, machine })),
-    signIn: () => run(() => platform.agents.signIn({ tool })),
-    cancelSignIn: () => run(() => platform.agents.cancelSignIn({ tool })),
-    openVerify: (uri: string) => void platform.system.openUrl(uri).catch((e: unknown) => setError(loadErrorText(e))),
+    signIn: (way?: string) => run(() => platform.agents.signIn({ tool, way, machine })),
+    signInWithKey: (key: string) => run(() => platform.agents.signInWithKey({ tool, key, machine })),
+    cancelSignIn: () => run(() => platform.agents.cancelSignIn({ tool, machine })),
+    openPage: (uri: string) => void platform.system.openUrl(uri).catch((e: unknown) => setError(loadErrorText(e))),
   }
 }
 

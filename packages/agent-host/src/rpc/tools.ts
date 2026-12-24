@@ -1,8 +1,8 @@
 import { declare, type Declaration } from './declare.js'
-import type { ToolName } from '@cc/protocol'
+import type { ToolName, ToolSetup } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
 import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
-import { session, HUB } from '../links/routes.js'
+import { session } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
 import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
@@ -19,6 +19,13 @@ const toolSetup = (adapters: ToolsContext['adapters'], tool: string): ToolSetupC
   if (!a.setup) throw rpcError(`${a.descriptor.label} is installed and signed in from a terminal: ${a.descriptor.install}`, 'refused')
   return a.setup
 }
+
+const terminalOnly = (tool: ToolName, what: string): never => {
+  throw rpcError(`Centralu cannot ${what} ${tool}`, 'refused')
+}
+
+const settled = async (signIns: ToolsContext['signIns'], tool: ToolName, setup: ToolSetup): Promise<ToolSetup> =>
+  setup.signIn === 'terminal' ? ((await signIns?.settled(tool)) ?? setup) : setup
 
 export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.capabilities', {
@@ -47,22 +54,30 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.installTool', {
     rights: 'asks',
     route: { kind: 'machine' },
-    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).install(),
+    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).install?.() ?? terminalOnly(p.tool, 'install'),
   }),
   declare('agents.cancelInstallTool', {
     rights: 'everyday',
     route: { kind: 'machine' },
-    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).cancelInstall(),
+    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).cancelInstall?.() ?? terminalOnly(p.tool, 'install'),
   }),
   declare('agents.signIn', {
     rights: 'asks',
-    route: HUB,
-    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).signIn(),
+    route: { kind: 'machine' },
+    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).signIn(p.way),
   }),
   declare('agents.cancelSignIn', {
     rights: 'everyday',
-    route: HUB,
-    handler: async (p, { adapters }) => toolSetup(adapters, p.tool).cancelSignIn(),
+    route: { kind: 'machine' },
+    handler: async (p, { adapters, signIns }) => settled(signIns, p.tool, await toolSetup(adapters, p.tool).cancelSignIn()),
+  }),
+  declare('agents.signInWithKey', {
+    rights: 'window',
+    route: { kind: 'machine' },
+    handler: async (p, { adapters, signIns }) => {
+      const setup = await toolSetup(adapters, p.tool).signInWithKey?.(p.key)
+      return settled(signIns, p.tool, setup ?? terminalOnly(p.tool, 'pass an API key to'))
+    },
   }),
   declare('agents.commands', {
     rights: 'everyday',

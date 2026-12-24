@@ -171,3 +171,54 @@ describe('a sign-in that stops working (#2903)', () => {
     expect(lost).toEqual([['codex', 'usage', 100]])
   })
 })
+
+describe('a sign-in Centralu runs for a tool that keeps its own (#3104)', () => {
+  const WAYS = [{ id: 'web', label: 'Account', needs: 'browser' as const }]
+  const shown = (over: Partial<ToolSetup>): ToolSetup => ({ ...setupOfDetection(true, false), ways: WAYS, ...over })
+  const settle = () => new Promise((r) => setImmediate(r))
+  function running(disk: { setup: ToolSetup; signInStamp?: string } | null) {
+    const told: ToolSetup[] = []
+    const s = new ToolSignIns((e) => void (e.type === 'tool_setup' && told.push(e.setup)), () => 'codex', async () => disk && { label: 'Codex', ...disk })
+    return { s, told }
+  }
+
+  it('tells every step, then what the detect finds once it ended', async () => {
+    const { s, told } = running({ setup: shown({ state: 'ready' }), signInStamp: 'new' })
+    s.detected('codex', shown({}))
+    const waiting = { url: 'https://example.com', code: 'ABCD' }
+    s.changed('codex', shown({ state: 'signing_in' }))
+    s.changed('codex', shown({ state: 'signing_in', waiting }))
+    s.changed('codex', shown({}))
+    await settle()
+    expect(told).toEqual([shown({ state: 'signing_in' }), shown({ state: 'signing_in', waiting }), shown({ state: 'ready' })])
+  })
+
+  it('tells how it ended even when the detect fails', async () => {
+    const { s, told } = running(null)
+    const failure = { reason: 'failed' as const, message: 'no' }
+    s.changed('codex', shown({ state: 'signing_in' }))
+    s.changed('codex', shown({ failure }))
+    await settle()
+    expect(told.at(-1)).toEqual(shown({ failure }))
+  })
+
+  it('a turn refused or finished meanwhile does not end what the window shows, and later news keeps the ways without the old failure', async () => {
+    const { s, told } = running(null)
+    s.changed('codex', shown({ state: 'signing_in' }))
+    s.observe(signedOut('c1'))
+    s.observe({ type: 'turn_complete', sessionId: 'c1' })
+    expect(told).toHaveLength(1)
+    s.detected('codex', shown({ state: 'ready', failure: { reason: 'failed', message: 'old' } }))
+    s.observe(signedOut('c1'))
+    await settle()
+    expect(told.at(-1)).toEqual(shown({ state: 'signed_out' }))
+  })
+
+  it('a key saved while no window was told anything is told as signed in', async () => {
+    const { s, told } = running({ setup: shown({ state: 'ready' }), signInStamp: 'new' })
+    s.detected('codex', shown({}))
+    s.changed('codex', shown({}))
+    await settle()
+    expect(told).toEqual([shown({ state: 'ready' })])
+  })
+})

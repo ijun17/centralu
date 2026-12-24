@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolSetup, ToolSetupState } from '@cc/protocol'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { AGY_RELEASE } from './release.js'
 import { agyAppFinder, ownerGone, ownerTag, browserFolder } from './agent-files.js'
 import { AgySetup } from './setup.js'
@@ -44,13 +44,13 @@ async function world() {
     version: AGY_RELEASE.version,
     runInstall: async (signal) => {
       install = deferred()
-      signal.addEventListener('abort', () => install?.reject(new InstallFailure('cancelled', 'cancelled')))
+      signal.addEventListener('abort', () => install?.reject(new SetupFailure('cancelled', 'cancelled')))
       await install.promise
       fakeInstall(t.home)
     },
     runSignIn: async (signal): Promise<SignInResult> => {
       signIn = deferred()
-      signal.addEventListener('abort', () => signIn?.reject(new InstallFailure('cancelled', 'cancelled')))
+      signal.addEventListener('abort', () => signIn?.reject(new SetupFailure('cancelled', 'cancelled')))
       await signIn.promise
       fakeSignIn(t.home)
       return { plan: { name: 'Starter' } }
@@ -61,8 +61,8 @@ async function world() {
   return {
     setup,
     seen,
-    finishInstall: (ok: boolean) => (ok ? install?.resolve() : install?.reject(new InstallFailure('network', 'down'))),
-    finishSignIn: (how: 'ok' | 'timed_out' | 'ineligible') => (how === 'ok' ? signIn?.resolve() : signIn?.reject(new InstallFailure(how, how))),
+    finishInstall: (ok: boolean) => (ok ? install?.resolve() : install?.reject(new SetupFailure('network', 'down'))),
+    finishSignIn: (how: 'ok' | 'timed_out' | 'ineligible') => (how === 'ok' ? signIn?.resolve() : signIn?.reject(new SetupFailure(how, how))),
   }
 }
 

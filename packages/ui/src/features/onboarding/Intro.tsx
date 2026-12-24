@@ -5,6 +5,7 @@ import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
+import { setsUpHere } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { Button } from '../../components/Button.jsx'
 
@@ -34,7 +35,7 @@ export function Intro() {
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
             const ok = ready(t)
-            const managed = t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu'
+            const managed = setsUpHere(t.setup, false)
             const pick = () => void completeIntro(t.name)
             return (
               <Surface

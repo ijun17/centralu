@@ -101,9 +101,10 @@ export type DetectResult = { tool: ToolName; installed: boolean; loggedIn: boole
 
 export interface ToolSetupControl {
   current(): ToolSetup
-  install(): ToolSetup
-  cancelInstall(): Promise<ToolSetup>
-  signIn(): ToolSetup
+  install?(): ToolSetup
+  cancelInstall?(): Promise<ToolSetup>
+  signIn(way?: string): ToolSetup
+  signInWithKey?(key: string): Promise<ToolSetup>
   cancelSignIn(): Promise<ToolSetup>
   onChange(listener: (setup: ToolSetup) => void): () => void
 }

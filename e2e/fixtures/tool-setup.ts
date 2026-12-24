@@ -69,6 +69,182 @@ async function pickAntigravity(page: Page): Promise<void> {
   await page.getByTestId('tool-option-antigravity').click()
 }
 
+const WAYS = [
+  { id: 'chatgpt', label: 'ChatGPT', needs: 'browser' },
+  { id: 'chatgpt-code', label: 'ChatGPT with a code', needs: 'code' },
+  { id: 'api-key', label: 'API key…', needs: 'key' },
+]
+const ownSignIn = (state: string, over: Record<string, unknown> = {}): Setup => ({ state, install: 'terminal', signIn: 'terminal', ways: WAYS, ...over })
+
+async function codex(page: Page, setup: Setup, machine?: string): Promise<void> {
+  await page.evaluate(
+    ([s, box]: readonly [Setup, string | null]) => {
+      const m = (window as unknown as MockWindow).__mock
+      const list = m.detected.map((t: any) => (t.name === 'codex' ? { ...t, loggedIn: s.state === 'ready', setup: s } : t))
+      if (box) m.machineDetected = { ...m.machineDetected, [box]: list }
+      else m.detected = list
+    },
+    [setup, machine ?? null] as const,
+  )
+}
+
+async function pickCodex(page: Page): Promise<void> {
+  await openSessionDialog(page, 'alpha')
+  await page.getByTestId('tool-option-codex').click()
+}
+
+export function signInWaysTests(): void {
+  test.describe('signing in to a tool from its line (#3104)', () => {
+    test.beforeEach(async ({ page }) => {
+      await setup(page, { projects: ['/tmp/alpha'] })
+    })
+
+    test('Sign in opens the ways above the dialog; Escape closes them and not the dialog; the browser way waits with Stop, and a sign-in enables Start', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await pickCodex(page)
+      const line = page.getByTestId('tool-blocked')
+      await expect(line).toContainText('Codex is not signed in.')
+      const signIn = page.getByTestId('tool-blocked-sign-in')
+      await signIn.click()
+      const ways = page.getByTestId('tool-blocked-ways')
+      await expect(ways.getByRole('menuitem')).toHaveText(['ChatGPT', 'ChatGPT with a code', 'API key…'])
+      await page.keyboard.press('Escape')
+      await expect(ways).toHaveCount(0)
+      await expect(line).toBeVisible()
+
+      await signIn.click()
+      await page.getByTestId('tool-blocked-way-chatgpt').click()
+      await expect(line).toContainText('Waiting for the browser…')
+      await page.getByTestId('tool-blocked-stop-sign-in').click()
+      await expect(line).toContainText('Codex is not signed in.')
+      expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.setupCalls.map((c: any) => [c.action, c.way ?? null]))).toEqual([['signIn', 'chatgpt'], ['cancelSignIn', null]])
+      await told(page, ownSignIn('ready'), 'codex')
+      await expect(page.getByTestId('create-session-confirm')).toBeEnabled()
+      await expect(line).toHaveCount(0)
+    })
+
+    test('the ways are reached and picked with the keyboard, inside the dialog too', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await pickCodex(page)
+      await page.getByTestId('tool-blocked-sign-in').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('tool-blocked-ways')).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(page.getByTestId('tool-blocked-way-chatgpt')).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('tool-blocked-code')).toHaveText('ABCD-EFGHI')
+    })
+
+    test('the way with a code shows it and opens its page; a failure says why, and Retry opens the ways again', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await pickCodex(page)
+      const line = page.getByTestId('tool-blocked')
+      await page.getByTestId('tool-blocked-sign-in').click()
+      await page.getByTestId('tool-blocked-way-chatgpt-code').click()
+      await expect(line).toContainText('Enter this code in the browser: ABCD-EFGHI')
+      await page.getByTestId('tool-blocked-open-page').click()
+      await expect.poll(() => page.evaluate(() => (window as unknown as MockWindow).__mock.openedUrls)).toEqual(['https://auth.example.com/device'])
+      await expect(page.getByTestId('tool-blocked-copy-code')).toHaveText('Copy code')
+      await told(page, ownSignIn('signed_out', { failure: { reason: 'failed', message: 'The code expired' } }), 'codex')
+      await expect(line).toContainText('Sign-in did not finish: The code expired')
+      await page.getByTestId('tool-blocked-retry-sign-in').click()
+      await expect(page.getByTestId('tool-blocked-ways')).toBeVisible()
+    })
+
+    test('an API key is typed hidden and saved with Enter, without starting the session; a refused one stays for another try', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await pickCodex(page)
+      await page.evaluate(() => {
+        const m = (window as unknown as MockWindow).__mock
+        m.realSignInWithKey = m.agents.signInWithKey
+        m.agents.signInWithKey = async (p: { key: string }) => {
+          Reflect.set(window, 'sentKey', p.key)
+          throw new Error('Codex is busy')
+        }
+      })
+      await page.getByTestId('tool-blocked-sign-in').click()
+      await page.getByTestId('tool-blocked-way-api-key').click()
+      const field = page.getByTestId('tool-blocked-key')
+      await expect(field).toBeFocused()
+      await expect(field).toHaveAttribute('type', 'password')
+      await expect(page.getByTestId('tool-blocked')).toContainText('Codex checks the key with your first message.')
+      await expect(page.getByTestId('tool-blocked-save-key')).toBeDisabled()
+      await field.fill(' sk-example ')
+      await field.press('Enter')
+      await expect(page.getByTestId('tool-blocked-error')).toHaveText('Codex is busy')
+      await expect(field).toHaveValue(' sk-example ')
+      expect(await page.evaluate(() => Reflect.get(window, 'sentKey') as string)).toBe('sk-example')
+      expect(await page.evaluate(() => JSON.stringify((window as unknown as MockWindow).__store.getState()).includes('sk-example'))).toBe(false)
+      await page.evaluate(() => {
+        const m = (window as unknown as MockWindow).__mock
+        m.agents.signInWithKey = m.realSignInWithKey
+      })
+      await page.getByTestId('tool-blocked-save-key').click()
+      await expect(page.getByTestId('tool-blocked')).toHaveCount(0)
+      await expect(page.getByTestId('create-session-confirm')).toBeEnabled()
+    })
+
+    test('on a linked machine a browser way stays listed and says why it is off, and the code way runs there', async ({ page }) => {
+      await page.evaluate(() => (window as unknown as MockWindow).__mock.machines.add({ shell: 'posix', name: 'Box', sshTarget: 'me@box' }))
+      await codex(page, ownSignIn('signed_out'), 'box')
+      await page.getByTestId('add-project').click()
+      await page.getByTestId('add-project-on-box').click()
+      await page.getByTestId('add-remote-project-path').fill('/srv/beta')
+      await page.getByTestId('add-remote-project-confirm').click()
+      await expect(page.getByTestId('add-remote-project-dialog')).toHaveCount(0)
+      await openSessionDialog(page, 'beta')
+      await page.getByTestId('tool-option-codex').click()
+      await page.getByTestId('tool-blocked-sign-in').click()
+      const browser = page.getByTestId('tool-blocked-way-chatgpt')
+      await expect(browser).toBeDisabled()
+      await expect(browser).toHaveAttribute('title', 'Opens a browser on Box. Sign in there.')
+      await page.getByTestId('tool-blocked-way-chatgpt-code').click()
+      await expect(page.getByTestId('tool-blocked-code')).toHaveText('ABCD-EFGHI')
+      await codex(page, ownSignIn('ready'), 'box')
+      await expect(page.getByTestId('tool-blocked')).toHaveCount(0)
+    })
+
+    test('in the usage panel, a click on a way starts it and the panel stays open; Escape closes one layer at a time', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await declareTools(page)
+      await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
+      await expect(page.getByTestId('connection')).toBeVisible()
+      await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
+      await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('data-signed-out', 'true')
+      await page.getByTestId('usage-donut-codex').click()
+      const line = page.getByTestId('usage-signed-out-line')
+      await page.getByTestId('usage-signed-out-line-sign-in').click()
+      await expect(page.getByTestId('usage-signed-out-line-ways')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('usage-signed-out-line-ways')).toHaveCount(0)
+      await expect(line).toBeVisible()
+      await page.getByTestId('usage-signed-out-line-sign-in').click()
+      await page.getByTestId('usage-signed-out-line-way-chatgpt').click()
+      await expect(line).toContainText('Waiting for the browser…')
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('usage-drop')).toHaveCount(0)
+    })
+
+    test('the empty session offers the same ways', async ({ page }) => {
+      await codex(page, ownSignIn('signed_out'))
+      await startSession(page, 'alpha')
+      await page.getByTestId('session-start-tool-codex').click()
+      await page.getByTestId('session-start-tool-blocked-sign-in').click()
+      await expect(page.getByTestId('session-start-tool-blocked-ways').getByRole('menuitem')).toHaveCount(3)
+    })
+  })
+
+  test('the first-run card offers the ways to sign in (#3104)', async ({ page }) => {
+    await openMock(page)
+    await expect(page.getByTestId('intro')).toBeVisible()
+    await codex(page, ownSignIn('signed_out'))
+    await page.getByTestId('redetect').click()
+    await page.getByTestId('intro-card-codex-setup-sign-in').click()
+    await expect(page.getByTestId('intro-card-codex-setup-ways').getByRole('menuitem')).toHaveCount(3)
+  })
+}
+
 export function toolSetupTests(): void {
   test.describe('a tool\'s setup line (#59)', () => {
     test.beforeEach(async ({ page }) => {

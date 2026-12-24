@@ -123,7 +123,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
 | A chip that arrives in or leaves a row | `ChipPresence` |
-| A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
+| A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. One opened from inside another layer or a dialog stands above it, and Escape closes it first. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
@@ -132,7 +132,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |
-| A tool's setup (install, sign in, the terminal hint) | `ToolSetupLine` (`features/tools/`), one piece wherever a tool is set up; a button that halts work in progress reads **Stop**, never Cancel, which belongs to the dialog |
+| A tool's setup (install, sign in, the terminal hint) | `ToolSetupLine` (`features/tools/`), one piece wherever a tool is set up; a tool with more than one way to sign in opens them as a `Menu` from **Sign in**, and one way starts at once; a button that halts work in progress reads **Stop**, never Cancel, which belongs to the dialog |
 | A bar for work with a known end | `ProgressBar` |
 | A list that failed to load | `LoadFailed` (what could not be read, why, Retry), never an empty list |
 | A row of a list the person moves through with keys (the Inbox's) | `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's tree rows are drawn their own way |

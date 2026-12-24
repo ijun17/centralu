@@ -1,4 +1,3 @@
-import { spawn as spawnChild } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, watch, type FSWatcher } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
@@ -15,7 +14,7 @@ import { HOST_PLATFORM, pathsOf, type Platform } from '../../os.js'
 import { pidAlive } from '../../os/kill-tree.js'
 import { readZipEntriesFrom, ZipError, zipEntryStart, type ZipEntry } from '../../kernel/zip.js'
 import { isLookupId } from '../acp/profile.js'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { AGY_INSTALL_SPACE_BYTES, isAllowedAgyArchiveUrl, isValidAgyVersion, normalizeSha256, sanitizeAgyCommand, type AgyArchive, type AgyPlatformKey, type AgyRelease } from './release.js'
 import { realOs } from '../../os/real.js'
 
@@ -179,7 +178,7 @@ export type InstallIo = {
 export const realInstallIo: InstallIo = {
   async download(url, signal) {
     const res = await fetch(url, { signal, redirect: 'follow', headers: { 'accept-encoding': 'identity' } })
-    if (!res.ok || !res.body) throw new InstallFailure('network', `The download answered ${res.status} ${res.statusText}`.trim())
+    if (!res.ok || !res.body) throw new SetupFailure('network', `The download answered ${res.status} ${res.statusText}`.trim())
     return { total: decodedLength(res.headers), chunks: chunksOf(res.body) }
   },
   freeBytes: (dir) => Promise.resolve(realOs().files.freeBytesSync(dir)),
@@ -222,13 +221,13 @@ export async function installAgy(
   await removeStale(home.root, '.install-')
   const free = await io.freeBytes(home.root)
   if (free !== null && free < AGY_INSTALL_SPACE_BYTES) {
-    throw new InstallFailure('disk_space', `Antigravity needs about ${mb(AGY_INSTALL_SPACE_BYTES)} MB free to install; ${mb(free)} MB are free`)
+    throw new SetupFailure('disk_space', `Antigravity needs about ${mb(AGY_INSTALL_SPACE_BYTES)} MB free to install; ${mb(free)} MB are free`)
   }
   const work = await mkdtemp(join(home.root, `.install-${ownerTag()}-`))
   try {
     const zip = join(work, 'archive.zip')
     const sha = await download(io, archive.url, zip, signal, opts.onProgress)
-    if (sha !== archive.sha256) throw new InstallFailure('checksum', `The downloaded archive does not match the version Centralu pins (sha256 ${sha.slice(0, 12)}…)`)
+    if (sha !== archive.sha256) throw new SetupFailure('checksum', `The downloaded archive does not match the version Centralu pins (sha256 ${sha.slice(0, 12)}…)`)
     cancelled(signal)
     const pkg = join(work, 'pkg')
     await unpack(zip, archive, pkg, signal, opts.platform ?? HOST_PLATFORM)
@@ -272,7 +271,7 @@ async function download(io: InstallIo, url: string, to: string, signal: AbortSig
   } finally {
     out.destroy()
   }
-  if (body.total !== null && received !== body.total) throw new InstallFailure('network', `The download ended after ${received} of ${body.total} bytes`)
+  if (body.total !== null && received !== body.total) throw new SetupFailure('network', `The download ended after ${received} of ${body.total} bytes`)
   onProgress?.({ received, total: body.total ?? received })
   return hash.digest('hex')
 }
@@ -296,12 +295,12 @@ async function unpack(zip: string, archive: AgyArchive, dir: string, signal: Abo
   const names = entries.map((e) => e.name).sort()
   const want = [...archive.files].sort()
   if (names.length !== want.length || names.some((n, i) => n !== want[i])) {
-    throw new InstallFailure('unpack', `The archive holds ${names.join(', ') || 'nothing'}, not the files the release names (${want.join(', ')})`)
+    throw new SetupFailure('unpack', `The archive holds ${names.join(', ') || 'nothing'}, not the files the release names (${want.join(', ')})`)
   }
   await mkdir(dir, { recursive: true })
   for (const e of entries) {
-    if (e.kind !== 'file' || !/^[\w.-]+$/.test(e.name)) throw new InstallFailure('unpack', `The archive's entry ${e.name} is not a plain file`)
-    if (e.method !== 0 && e.method !== 8) throw new InstallFailure('unpack', `The archive's entry ${e.name} uses compression method ${e.method}`)
+    if (e.kind !== 'file' || !/^[\w.-]+$/.test(e.name)) throw new SetupFailure('unpack', `The archive's entry ${e.name} is not a plain file`)
+    if (e.method !== 0 && e.method !== 8) throw new SetupFailure('unpack', `The archive's entry ${e.name} uses compression method ${e.method}`)
     cancelled(signal)
     const path = join(dir, e.name)
     await unpackEntry(zip, e, starts.get(e) ?? 0, path, signal)
@@ -310,7 +309,7 @@ async function unpack(zip: string, archive: AgyArchive, dir: string, signal: Abo
 }
 
 async function unpackEntry(zip: string, e: ZipEntry, start: number, path: string, signal: AbortSignal): Promise<void> {
-  const tooLarge = () => new InstallFailure('unpack', `${e.name} does not unpack to the ${e.size} bytes it declares`)
+  const tooLarge = () => new SetupFailure('unpack', `${e.name} does not unpack to the ${e.size} bytes it declares`)
   let written = 0
   const counted = new Transform({
     transform(chunk: Buffer, _enc, done) {
@@ -327,28 +326,28 @@ async function unpackEntry(zip: string, e: ZipEntry, start: number, path: string
     } else if (e.method === 8) await pipeline(source, createInflateRaw(), counted, out, { signal })
     else await pipeline(source, counted, out, { signal })
   } catch (err) {
-    if (err instanceof InstallFailure || signal.aborted) throw err
+    if (err instanceof SetupFailure || signal.aborted) throw err
     const code: unknown = err instanceof Error ? Reflect.get(err, 'code') : undefined
     if (code === 'ENOSPC' || code === 'EDQUOT') throw err
-    throw new InstallFailure('unpack', `${e.name} could not be unpacked: ${errorMessage(err)}`)
+    throw new SetupFailure('unpack', `${e.name} could not be unpacked: ${errorMessage(err)}`)
   }
   if (written !== e.size) throw tooLarge()
 }
 
 function cancelled(signal: AbortSignal): void {
-  if (signal.aborted) throw new InstallFailure('cancelled', 'The install was cancelled')
+  if (signal.aborted) throw new SetupFailure('cancelled', 'The install was cancelled')
 }
 
-function asFailure(err: unknown, signal: AbortSignal): InstallFailure {
-  if (err instanceof InstallFailure) return err
-  if (signal.aborted) return new InstallFailure('cancelled', 'The install was cancelled')
+function asFailure(err: unknown, signal: AbortSignal): SetupFailure {
+  if (err instanceof SetupFailure) return err
+  if (signal.aborted) return new SetupFailure('cancelled', 'The install was cancelled')
   const code: unknown = err instanceof Error ? Reflect.get(err, 'code') : undefined
-  if (code === 'ENOSPC' || code === 'EDQUOT') return new InstallFailure('disk_space', 'The disk filled up while Antigravity was being installed')
-  if (err instanceof ZipError) return new InstallFailure('unpack', err.message)
+  if (code === 'ENOSPC' || code === 'EDQUOT') return new SetupFailure('disk_space', 'The disk filled up while Antigravity was being installed')
+  if (err instanceof ZipError) return new SetupFailure('unpack', err.message)
   if (err instanceof TypeError || code === 'ECONNRESET' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EAI_AGAIN') {
-    return new InstallFailure('network', `The download failed: ${errorMessage(err)}`)
+    return new SetupFailure('network', `The download failed: ${errorMessage(err)}`)
   }
-  return new InstallFailure('failed', errorMessage(err))
+  return new SetupFailure('failed', errorMessage(err))
 }
 
 export async function removeLeftovers(home: AgyHome): Promise<void> {
@@ -649,13 +648,4 @@ const noHelper = (why: string, refusal: NonNullable<BrowserFolder['refusal']> = 
 const codeNote = (err: unknown) => {
   const code: unknown = err instanceof Error ? Reflect.get(err, 'code') : undefined
   return typeof code === 'string' ? ` (${code})` : ''
-}
-
-export function openInBrowser(url: string, platform: Platform = HOST_PLATFORM): void {
-  const [command, args] = platform === 'darwin' ? ['open', [url]] : platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
-  try {
-    const child = spawnChild(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
-    child.on('error', () => {})
-    child.unref()
-  } catch {}
 }

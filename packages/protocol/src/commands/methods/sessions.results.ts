@@ -98,6 +98,7 @@ export const sessionsResults = {
   'agents.cancelInstallTool': ToolSetup,
   'agents.signIn': ToolSetup,
   'agents.cancelSignIn': ToolSetup,
+  'agents.signInWithKey': ToolSetup,
   'agents.versions': AgentVersions,
   'agents.setAutoApplyVersions': AgentVersions,
   'agents.applyVersions': z.object({

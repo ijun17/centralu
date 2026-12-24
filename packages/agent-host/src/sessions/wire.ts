@@ -176,7 +176,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     (tool, by, since) => {
       const adapter = adapters.get(tool)
       if (!adapter) return
-      const step = signInStep(adapter.descriptor, adapter.setup ? 'centralu' : 'terminal')
+      const step = signInStep(adapter.descriptor, adapter.setup?.current().signIn === 'centralu' ? 'centralu' : 'terminal')
       modules().mail.view.hooks.peek()?.signInLost?.(tool, { label: adapter.descriptor.label, step, by }, since)
     },
   )

@@ -24,6 +24,7 @@ import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolde
 import { runGit, stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
+import { stopSignIns } from './tool-sign-ins.js'
 import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
 import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
@@ -294,6 +295,7 @@ const shutdown = new Shutdown({
       links,
       apps: apps.externalApps,
       sessions: mgr.tenure,
+      signIns: { stop: () => stopSignIns(adapters) },
       appChanges: apps.appChanges,
       themes,
       reports,

@@ -132,6 +132,8 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `reportKey` | `(r: Pick<ReportEntry, 'id' \| 'machine'>): string` | entities/reports.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | agent-version.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
+| `secretCall` | `(method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] \| null` | commands/files.ts |
+| `secretFlags` | `(hello: Partial<Record<SecretFlag, true>>): SecretFlag[]` | commands/files.ts |
 | `secretValueProblem` | `(value: string): string \| null` | entities/apps.ts |
 | `sentenceStart` | `(words: string): string` | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | app-id.ts |
@@ -295,7 +297,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 
 | Where | Helpers |
 |---|---|
-| adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `openInBrowser`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
+| adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
 | adapters/claude/exe-link.ts | `windowsStart` |
 | env-path.ts | `__resetToolPathCache`, `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
@@ -305,6 +307,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | os/held.ts | `isHeld`, `retryHeld`, `retryHeldSync` |
 | os/kill-tree.ts | `collectAllOrphansWindows`, `collectOrphansWindows`, `hasProcessGroups`, `killTargets`, `killTree`, `leftoverOs`, `notedGroups`, `noteGroups`, `orphansOf`, `ownGroupPids`, `parsePs`, `parseWinProcs`, `pidAlive`, `stopGroup`, `stopProcessTable`, `stopsSettled`, `stopTree`, `stopTreesWindows`, `stopTreeWindows`, `survivorTargets`, `taskkillTree`, `warmProcessTable` |
 | os/memory.ts | `memoryOs` |
+| os/open-browser.ts | `openInBrowser` |
 | os/process-env.ts | `environmentValues`, `environValue`, `psEnvironmentValues` |
 | os/process-table.ts | `tableReader` |
 | os/real.ts | `held`, `realOs` |

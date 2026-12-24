@@ -97,7 +97,7 @@ export function assemble(deps: AssembleDeps) {
     tellAssistant: (text, dedupeKey) => mgr.mail.view.hooks.peek()?.tellAssistant?.(text, dedupeKey),
     family: familyOf(),
     windows: () => door.get().server.clientCount,
-    sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, hear: (listener) => mgr.hear(listener) },
+    sessions: { signIns: mgr.signIns, table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, hear: (listener) => mgr.hear(listener) },
     activity,
     drain: deps.drain,
   })
