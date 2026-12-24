@@ -38,7 +38,7 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 
 - **SVG drawn in `currentColor`**: no emoji and no font glyph standing in for an icon (`components/icons.tsx`).
 - **An icon in a line of text is the text's cap height and stands on its baseline** (`CAP_BOX`).
-- **One size per place**: the top bar's icons share one size, and a row's are its text's height.
+- **One size per place**: the top bar's icons share one size, and a row's are its text's height. The top bar's gear alone is larger (`TOP_BAR_GEAR`), in a button of the same size: its teeth are thin, so at the shared size it looks smaller than the usage rings beside it; at its own size its outer edge matches theirs.
 - **One chevron for expand, everywhere** (`ChevronIcon`): pointing right when closed, turned when open.
 - **An icon with no words is an `IconButton`**: its name is its tooltip and its accessible name, one string.
 
