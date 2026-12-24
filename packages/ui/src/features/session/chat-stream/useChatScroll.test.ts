@@ -247,6 +247,29 @@ describe('following the bottom', () => {
   })
 })
 
+describe('the oldest rows are cut while the person holds the pointer at the end (#2792)', () => {
+  it('goes on following when the conversation was still landing as the pointer came down', () => {
+    const measure = (n: number, height: number) => {
+      scroller.scrollHeight = height
+      scroller.scrollTop += 0
+      show('s1', rows(1, n), height - n * ROW)
+    }
+    measure(95, 5454)
+    runFrames(2)
+    measure(95, 4868)
+    act(() => {
+      view.endLanding()
+      view.noteInput()
+    })
+    view.held.current = true
+    measure(155, 6134)
+    measure(105, 4465)
+    measure(105, 4928)
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
 describe('the message box changes its height', () => {
   it('the end stays in view, also right after a mail was folded', () => {
     const chat = rows(1, 20)
