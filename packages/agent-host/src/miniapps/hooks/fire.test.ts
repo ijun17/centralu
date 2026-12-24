@@ -146,6 +146,7 @@ describe('asking the mini apps at a hook point', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await again).toEqual(UNREACHED)
     const off = world({ memory: () => ok({ text: 'x' }) }, () => false)
+    expect(await off.askAgain({ miniapp: late.miniapp, name: late.name })).toEqual(UNREACHED)
     expect([await off.askAgain(late), off.asked]).toEqual([null, []])
   })
 

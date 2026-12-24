@@ -16,7 +16,7 @@ export type HookAnswer = { parts: HookPart[]; refused: string | null; missed: st
 
 export type HookPort = <P extends HookPoint>(point: P, session: HookSession, given: HookGiven[P]) => Promise<HookAnswer> | null
 
-export type MiniappHookPort = { readonly fire: HookPort; readonly askAgain: (late: Omit<HookLate, 'answer'>) => HookLate['answer']; readonly isOn: (point: HookPoint, miniapp: string, project: string | null) => boolean }
+export type MiniappHookPort = { readonly fire: HookPort; readonly askAgain: (late: Omit<HookLate, 'answer' | 'asked'> & Partial<Pick<HookLate, 'asked'>>) => HookLate['answer']; readonly isOn: (point: HookPoint, miniapp: string, project: string | null) => boolean }
 
 export const hookSession = (m: Pick<SessionInfo, 'id' | 'projectId' | 'kind' | 'tool'>): HookSession => ({ id: m.id, project: m.projectId, kind: m.kind, tool: m.tool })
 

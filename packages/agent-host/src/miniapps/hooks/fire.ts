@@ -45,7 +45,9 @@ export function fireWith({ miniapps, usedIn }: HooksDeps): Pick<MiniappHookPort,
   const heardLate = (name: string, answer: Promise<Answered | null>): HookLate['answer'] => answer.then((said) => lateSaid(name, said, HOOK_LIMITS['session.start'].maxChars))
   const hooksOn = (point: HookPoint, project: string | null, opts?: { fresh: boolean }): Hook[] => miniapps.hooksAt(point, opts).filter((h) => usedIn.isOnFor(h.miniapp, project))
 
-  const askAgain: MiniappHookPort['askAgain'] = async ({ miniapp, name, asked: { session, given } }) => {
+  const askAgain: MiniappHookPort['askAgain'] = async ({ miniapp, name, asked }) => {
+    if (!asked) return heardLate(name, Promise.resolve(null))
+    const { session, given } = asked
     const hook = hooksOn('session.start', session.project, { fresh: true }).find((h) => appKeyOf(h.miniapp) === miniapp)
     return hook ? heardLate(name, ask('session.start', session, given, hook)) : null
   }

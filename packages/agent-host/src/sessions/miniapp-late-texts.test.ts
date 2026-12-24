@@ -129,6 +129,15 @@ describe('a mini app that is late at a start', () => {
     expect(askAgain.mock.calls).toEqual([[{ miniapp: 'p1/memory', name: 'Memory', asked: ASKED }]])
   })
 
+  it('of a build that did not keep what it was asked with is still told of', async () => {
+    const { id } = await start()
+    await send(id)
+    const key = `miniapp_late_text:${id}`
+    w.store.settings.setAppSetting(key, JSON.stringify({ project: project.id, hadInput: true, miniapps: [{ miniapp: 'p1/memory', name: 'Memory' }, { miniapp: 'p1/other', name: 'Other', said: LATE }] }))
+    await restarted(async (late) => (late.asked ? null : UNREACHED))
+    expect(mails(id).sort()).toEqual([`[Centralu] Notice: ${LATE.text}`, `[Centralu] Notice: ${UNREACHED.text}`].sort())
+  })
+
   it('is asked again at every restart until it is known what becomes of it', async () => {
     const { id } = await start()
     await send(id)

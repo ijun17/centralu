@@ -15,7 +15,7 @@ const Asked = z.object({
 const Waiting = z.object({
   project: z.string().nullable(),
   hadInput: z.boolean(),
-  miniapps: z.array(z.object({ miniapp: z.string(), name: z.string(), asked: Asked, said: z.object({ text: z.string(), adds: z.boolean() }).optional() })),
+  miniapps: z.array(z.object({ miniapp: z.string(), name: z.string(), asked: Asked.optional(), said: z.object({ text: z.string(), adds: z.boolean() }).optional() })),
 })
 type Waiting = z.infer<typeof Waiting>
 
