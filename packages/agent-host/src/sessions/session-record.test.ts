@@ -98,6 +98,7 @@ describe('a streamed message', () => {
 })
 
 describe("Claude's progress notes, from its stream and from its log (#3113)", () => {
+  type Line = string | { callId: string }
   const recorded = recordedMessages('progress-note')
   const { thoughts, notes } = recordedThinking('progress-note')
   const withNotes = recorded.flatMap((r) => (r.type === 'assistant' && notes.some((n) => n.id === r.message.id) ? [r] : []))
@@ -111,13 +112,13 @@ describe("Claude's progress notes, from its stream and from its log (#3113)", ()
     const stream = new ClaudeStreamNormalizer('s')
     for (const e of messages.flatMap((r) => stream.push(r))) rec.persistMessage(e, m)
     rec.closeStream('s')
-    const live = store.messages.loadMessages('s', 200).flatMap(({ kind, payload }) => {
-      const { text, callId } = payload as { text?: string; callId?: string }
-      return kind === 'text' ? [text!.trim()] : kind === 'tool_call' ? [{ callId }] : []
+    const live = store.messages.loadMessages('s', 200).flatMap(({ kind, payload }): Line[] => {
+      const { text, callId } = payload as { text: string; callId: string }
+      return kind === 'text' ? [text.trim()] : kind === 'tool_call' ? [{ callId }] : []
     })
 
     __setSessionApiForTest({ getSessionMessages: async () => messages.filter((r) => r.type === 'assistant' || r.type === 'user') })
-    const readBack = (await readClaudeHistory('c1', '/repo', 200)).flatMap((h) =>
+    const readBack = (await readClaudeHistory('c1', '/repo', 200)).flatMap((h): Line[] =>
       h.role === 'assistant' ? [h.text] : h.role === 'system' && h.event.type === 'tool_call' ? [{ callId: h.event.callId }] : [],
     )
 

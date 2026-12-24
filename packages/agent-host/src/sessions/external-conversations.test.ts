@@ -259,6 +259,7 @@ describe('catching up in a project that is not trusted (#2643)', () => {
 
 describe('catching up on a turn stored before a line in it was read as a message (#3113)', () => {
   it('leaves out only a line right before a call it holds, and adds what it missed in between and after', async () => {
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
     const m = storedSession({ tool: 'claude' })
     const call = (callId: string) => ({ type: 'tool_call' as const, sessionId: 'a', callId, summary: { tool: 'Read', title: callId, readOnly: true, paths: [] } })
     const base = { sessionId: 'a', ts: 1 }
