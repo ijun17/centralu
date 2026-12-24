@@ -1,15 +1,27 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { IconButton } from '../../components/IconButton.jsx'
 import { SendIcon } from '../../components/icons.jsx'
 import { useShortcut } from '../../app/shortcut.js'
 import { useStore } from '../../store/store.js'
 import { droppedPiece, insertAtCaret, type DroppedText } from './dragLink.js'
 
-export function ComposerCard({ takes, onDrop, children }: { takes: (types: readonly string[]) => boolean; onDrop: (dt: DataTransfer) => void; children: ReactNode }) {
+export function ComposerCard({
+  takes,
+  onDrop,
+  onKeyDown,
+  strip,
+  children,
+}: {
+  takes: (types: readonly string[]) => boolean
+  onDrop: (dt: DataTransfer) => void
+  onKeyDown?: KeyboardEventHandler
+  strip?: ReactNode
+  children: ReactNode
+}) {
   const [dragging, setDragging] = useState(false)
   return (
     <div
-      className={`relative flex items-end gap-2 rounded-md border bg-surface-raised px-3 py-2 transition-colors focus-within:border-line-strong ${
+      className={`relative rounded-md border bg-surface-raised transition-colors focus-within:border-line-strong ${
         dragging ? 'border-ink-muted' : 'border-line'
       }`}
       onDragEnter={(e) => {
@@ -25,10 +37,12 @@ export function ComposerCard({ takes, onDrop, children }: { takes: (types: reado
         setDragging(false)
         onDrop(e.dataTransfer)
       }}
+      onKeyDown={onKeyDown}
       data-testid="input-dropzone"
       data-composer-card
     >
-      {children}
+      {strip}
+      <div className="flex items-end gap-2 px-3 py-2">{children}</div>
     </div>
   )
 }

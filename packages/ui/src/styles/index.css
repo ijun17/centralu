@@ -1046,14 +1046,6 @@
   .cc-md table[data-wide]:not(:hover, :focus-within) {
     padding-bottom: var(--scrollbar-taken, 0px);
   }
-  .cc-chat-stream {
-    overflow-y: auto;
-  }
-  @media (hover: hover) {
-    .cc-grid .cc-panel:not(:hover, :focus-within) .cc-chat-stream {
-      overflow-y: hidden;
-    }
-  }
   .cc-md th,
   .cc-md td {
     border: 1px solid var(--color-line-strong);

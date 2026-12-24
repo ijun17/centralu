@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { WaitingCounts } from '@cc/core'
 import { oneLineText } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { MailIcon } from '../../components/icons.jsx'
+import { MailIcon, TOP_BAR_ICON } from '../../components/icons.jsx'
 
 const PEEK_MS = 5000
 
@@ -36,7 +36,7 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
           if (e.target === e.currentTarget && !hops) setHopping(false)
         }}
       >
-        <MailIcon size={20} />
+        <MailIcon size={TOP_BAR_ICON} />
         <span className="readout ml-1.5 shrink-0 translate-y-px text-sm leading-none" data-testid="count-waiting">
           {total}
         </span>

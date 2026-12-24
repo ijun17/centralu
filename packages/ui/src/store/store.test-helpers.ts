@@ -96,6 +96,7 @@ export function resetStore() {
     mailOpen: null,
     mailPeeks: {},
     replyDrafts: {},
+    replyingTo: {},
     toast: null,
     approvalsInFlight: {},
     commandRuns: {},

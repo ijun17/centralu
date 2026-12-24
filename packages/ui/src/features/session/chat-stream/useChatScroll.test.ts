@@ -8,6 +8,7 @@ import { useChatScroll } from './useChatScroll.js'
 class Scroller {
   clientHeight = 500
   scrollHeight = 0
+  style = { setProperty: () => {} }
   private top = 0
   get scrollTop() {
     return this.top
@@ -43,13 +44,19 @@ let view: ReturnType<typeof useChatScroll>
 
 function runFrames(n = 60) {
   for (let i = 0; i < n && frames.size; i++) {
-    const due = [...frames.values()]
-    frames.clear()
-    act(() => due.forEach((f) => f(performance.now())))
+    act(() => {
+      for (const id of [...frames.keys()]) {
+        const due = frames.get(id)
+        frames.delete(id)
+        due?.(performance.now())
+      }
+    })
   }
 }
 
-function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
+type Hit = { seq: number; at: number }
+
+function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit: Hit | null }) {
   const scrollRef = useRef(scroller as unknown as HTMLDivElement)
   const stickToBottom = useRef(true)
   view = useChatScroll({
@@ -58,7 +65,7 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
     chat: props.chat,
     virtualizer: virtualizerFor(props.chat, props.grown),
     stickToBottom,
-    searchTarget: null,
+    searchTarget: props.hit,
     syncSticky: () => {},
     scheduleStickyOverlap: { current: () => {} },
     pending: null,
@@ -68,9 +75,17 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
   return null
 }
 
-function show(sessionId: string, chat: ChatItem[], grown = 0) {
+function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = null) {
   scroller.scrollHeight = chat.length * ROW + grown
-  act(() => root.render(createElement(Probe, { sessionId, chat, grown })))
+  act(() => root.render(createElement(Probe, { sessionId, chat, grown, hit })))
+}
+
+let resized: () => void
+
+function resizeTo(height: number) {
+  scroller.clientHeight = height
+  scroller.scrollTop += 0
+  act(() => resized())
 }
 
 function wheelTo(top: number) {
@@ -92,6 +107,13 @@ beforeEach(() => {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(tell: () => void) {
+      resized = tell
+    }
+    observe() {}
+    disconnect() {}
+  })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
     nodeType: 1, tagName: 'DIV', nodeName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
@@ -104,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('landing when a conversation opens', () => {
@@ -131,6 +154,20 @@ describe('landing when a conversation opens', () => {
     runFrames()
     expect(scroller.scrollTop).toBe(300)
     expect(view.settling).toBe(false)
+  })
+})
+
+describe('landing on a search hit', () => {
+  it('a hit opened while the conversation still lands at its end holds its row to the last frame', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames(3)
+    show('s1', chat, 0, { seq: 5, at: 1 })
+    runFrames(5)
+    expect(scroller.scrollTop).toBe(200)
+    scroller.scrollTop = 0
+    runFrames(1)
+    expect(scroller.scrollTop).toBe(200)
   })
 })
 
@@ -173,6 +210,21 @@ describe('following the bottom', () => {
     expect(scroller.scrollTop).toBe(300)
   })
 
+  it('stays let go when the scroll event comes after the content that grew', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const near = scroller.scrollTop - 40
+    act(() => {
+      view.noteInput()
+      scroller.scrollTop = near
+    })
+    show('s1', rows(1, 20), 20)
+    act(() => view.onScroll())
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(near)
+  })
+
   it('keeps following through a drop nobody made (the browser clamping while rows measure)', () => {
     show('s1', rows(1, 20))
     runFrames()
@@ -189,6 +241,103 @@ describe('following the bottom', () => {
     runFrames()
     wheelTo(300)
     wheelTo(scroller.bottom)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('the oldest rows are cut while the person holds the pointer at the end (#2792)', () => {
+  it('goes on following when the conversation was still landing as the pointer came down', () => {
+    const measure = (n: number, height: number) => {
+      scroller.scrollHeight = height
+      scroller.scrollTop += 0
+      show('s1', rows(1, n), height - n * ROW)
+    }
+    measure(95, 5454)
+    runFrames(2)
+    measure(95, 4868)
+    act(() => {
+      view.endLanding()
+      view.noteInput()
+    })
+    view.held.current = true
+    measure(155, 6134)
+    measure(105, 4465)
+    measure(105, 4928)
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('the message box changes its height', () => {
+  it('the end stays in view, also right after a mail was folded', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames()
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+    act(() => view.letGo())
+    show('s1', chat, 300)
+    act(() => view.followOnceFolded())
+    show('s1', chat)
+    resizeTo(300)
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('the end is still followed when the box gets shorter just after a click or a wheel at the end', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    resizeTo(400)
+    act(() => view.noteInput())
+    resizeTo(500)
+    act(() => view.onScroll())
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('a reader who just began to scroll up, or reads further up, is not pulled back', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    wheelTo(scroller.bottom - 40)
+    const near = scroller.scrollTop
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(near)
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1_000)
+    resizeTo(390)
+    expect(scroller.scrollTop).toBe(near)
+    wheelTo(300)
+    resizeTo(400)
+    expect(scroller.scrollTop).toBe(300)
+  })
+})
+
+describe('after a press that opens or closes something', () => {
+  it('a late scroll event of the place let go of does not follow again', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    act(() => {
+      view.letGo()
+      view.onScroll()
+    })
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(20 * ROW - scroller.clientHeight)
+  })
+
+  it('a tool run closed at the end follows again', () => {
+    const chat = rows(1, 20)
+    show('s1', chat, 600)
+    runFrames()
+    act(() => view.letGo())
+    scroller.scrollHeight -= 600
+    scroller.scrollTop = scroller.bottom
+    show('s1', chat)
+    act(() => view.onScroll())
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)

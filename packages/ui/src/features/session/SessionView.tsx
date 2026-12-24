@@ -12,7 +12,8 @@ import { MINIAPP_LINK_DROP_EVENT, type MiniappLinkDrop } from '../miniapp-frame/
 import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
-import { Composer, type ComposerDrop } from './Composer.jsx'
+import { MessageBox } from './MessageBox.jsx'
+import type { ComposerDrop } from './useComposerDrop.jsx'
 import { SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
 import { EMPTY_CHAT } from './empty.js'
@@ -266,7 +267,7 @@ export function SessionPane({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
         }}
       >
-        <Composer sessionId={session.id} framed={!fold} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+        <MessageBox sessionId={session.id} framed={!fold} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
       </div>
 
       {runPresence.shown && session.projectId && (
@@ -318,8 +319,9 @@ function useShortPane(
 function restingHeight(shell: HTMLElement): number {
   const card = shell.querySelector<HTMLElement>('[data-composer-card]')
   const input = card?.querySelector('textarea')
+  const strip = input?.parentElement?.offsetTop ?? 0
   const first = card?.parentElement?.firstElementChild
   if (!card || !input || !(first instanceof HTMLElement)) return shell.offsetHeight
   const line = Math.max(22, parseFloat(getComputedStyle(input).lineHeight) || 0)
-  return shell.offsetHeight - (card.offsetTop - first.offsetTop) - Math.max(0, input.offsetHeight - line)
+  return shell.offsetHeight - (card.offsetTop - first.offsetTop) - strip - Math.max(0, input.offsetHeight - line)
 }

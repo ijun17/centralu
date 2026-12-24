@@ -3,7 +3,7 @@ import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
-import { ifSessionStill, omitKey, withDraft } from '../patch.js'
+import { ifSessionStill, omitKey, withDraft, withUnsent } from '../patch.js'
 import { trackWorkingSince } from '../sessionList.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
 import { STILL_SENDING_ANSWER } from './answers.js'
@@ -77,14 +77,7 @@ function draftsWith(
   text: string,
   attachments?: ChatAttachment[],
 ): Record<string, Draft> {
-  const cur = drafts[sessionId] ?? EMPTY_DRAFT
-  return {
-    ...drafts,
-    [sessionId]: {
-      text: cur.text ? `${text}\n${cur.text}` : text,
-      attachments: [...(attachments ?? []), ...cur.attachments],
-    },
-  }
+  return { ...drafts, [sessionId]: withUnsent(drafts[sessionId] ?? EMPTY_DRAFT, text, attachments) }
 }
 
 export function withUndelivered(drafts: Record<string, Draft>, sessionId: string, texts: readonly string[]): Record<string, Draft> {

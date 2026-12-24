@@ -93,7 +93,7 @@ describe('Button', () => {
     expect(pill('secondary')).not.toContain('rounded-md')
     expect(pill('secondary', 'lg')).toEqual(pill('secondary', 'xs'))
     expect(pill('secondary')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
-    expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:hover:bg-surface-selected']))
+    expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:not-aria-disabled:hover:bg-surface-selected']))
     expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
   })
 

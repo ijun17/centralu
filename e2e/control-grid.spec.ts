@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames, hoverToScroll } from './fixtures/control.js'
+import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
 import { openMock } from './fixtures/mock-page.js'
 
 test('Grid — a collapsed composer expands in the panel it was dropped into', async ({ page }) => {
@@ -149,7 +149,7 @@ test('Picking a session from the grid navigates to that session', async ({ page 
   await expect(page.getByTestId('session-view')).toBeVisible()
 })
 
-test('Opening a grid panel shows the most recent conversation first', async ({ page }) => {
+test('Opening a grid panel shows the most recent conversation first, in every frame it paints', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
@@ -162,21 +162,20 @@ test('Opening a grid panel shows the most recent conversation first', async ({ p
       text: `long conversation ${i} `.repeat(6),
     }))
     store.setState({ chat: { ...store.getState().chat, [sid]: items } })
+    const painted: number[] = ((window as any).__fromEnd = [])
+    const afterPaint = new MessageChannel()
+    afterPaint.port1.onmessage = () => {
+      const el = document.querySelector(`[data-testid="grid-panel-${sid}"] [data-testid="chat-stream"]:not([data-settling])`)
+      if (el && el.scrollHeight > el.clientHeight) painted.push(el.scrollHeight - el.scrollTop - el.clientHeight)
+    }
+    const eachFrame = () => (afterPaint.port2.postMessage(0), requestAnimationFrame(eachFrame))
+    eachFrame()
   }, id)
 
   await page.dragAndDrop(`[data-testid="session-row-${id}"]`, '[data-testid="grid-button"]')
-  await expect(page.getByTestId(`grid-panel-${id}`)).toBeVisible()
-
-  const box = await page
-    .getByTestId(`grid-panel-${id}`)
-    .getByTestId('chat-stream')
-    .evaluate((el) => ({
-      top: el.scrollTop,
-      h: el.scrollHeight,
-      c: el.clientHeight,
-    }))
-  expect(box.h).toBeGreaterThan(box.c)
-  expect(box.h - box.c - box.top).toBeLessThanOrEqual(40)
+  const painted = () => page.evaluate(() => (window as any).__fromEnd as number[])
+  await expect.poll(async () => (await painted()).length).toBeGreaterThan(30)
+  expect(Math.max(...(await painted()))).toBeLessThanOrEqual(40)
 })
 
 test('A grid panel fills the remaining vertical space', async ({ page }) => {
@@ -449,23 +448,6 @@ test('stuck to the bottom of a grid panel, still there after looking away (#31)'
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 })
 
-test('a wheel just after the pointer reaches a grid panel scrolls it', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'work')
-  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
-  await seedLongChat(page, id)
-  await page.dragAndDrop(`[data-testid="session-row-${id}"]`, '[data-testid="grid-button"]')
-  const stream = page.getByTestId(`grid-panel-${id}`).getByTestId('chat-stream')
-  await expect(stream).toBeVisible()
-  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
-
-  await stream.hover()
-  await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
-  await nextFrames(page, 2)
-  await page.mouse.wheel(0, -4000)
-  await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
-})
-
 test('scrolled up to read, a grid panel does not yank you back down (#31)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
@@ -477,7 +459,7 @@ test('scrolled up to read, a grid panel does not yank you back down (#31)', asyn
   await expect(stream).toBeVisible()
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 
-  await hoverToScroll(stream)
+  await stream.hover()
   await page.mouse.wheel(0, -4000)
   await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
 

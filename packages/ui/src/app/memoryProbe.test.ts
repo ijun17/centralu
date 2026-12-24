@@ -7,7 +7,7 @@ import { resetStore } from '../store/store.test-helpers.js'
 
 function stubPage(active: string | null = null, focused = true) {
   vi.stubGlobal('document', {
-    activeElement: active === null ? null : { getAttribute: (name: string) => (name === 'data-testid' ? active : null) },
+    activeElement: active === null ? null : { hasAttribute: (name: string) => name === 'data-composer-session' && active === 'prompt-input' },
     getElementsByTagName: () => ({ length: 900 }),
     querySelectorAll: (q: string) => ({ length: q.includes('[data-index]') ? 30 : 2 }),
     images: { length: 4 },

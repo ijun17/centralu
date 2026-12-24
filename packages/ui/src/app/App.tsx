@@ -34,7 +34,7 @@ import { IconButton } from '../components/IconButton.jsx'
 import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { WindowControls } from './WindowControls.jsx'
-import { CloseIcon, GearIcon, SidebarIcon, StepIcon } from '../components/icons.jsx'
+import { CloseIcon, GearIcon, SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
 import { overToggles, useNarrow } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
@@ -223,12 +223,12 @@ function TopBar() {
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex shrink-0 items-center gap-1.5">
         <SidebarToggle />
         <NavButtons />
       </span>
 
-      <span className="relative flex min-w-0">
+      <span className="relative ml-1 flex min-w-0">
         <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
@@ -242,7 +242,7 @@ function TopBar() {
           testId="open-settings"
           align="right"
         >
-          <GearIcon size={20} />
+          <GearIcon size={TOP_BAR_ICON} />
         </IconButton>
         {windowControls && <WindowControls />}
       </span>
@@ -263,7 +263,7 @@ function SidebarToggle() {
       expanded={shown}
       testId="sidebar-toggle"
     >
-      <SidebarIcon size={18} />
+      <SidebarIcon size={TOP_BAR_ICON} />
     </IconButton>
   )
 }
@@ -273,14 +273,14 @@ function NavButtons() {
   const canForward = useStore((s) => canStep(s.nav, 1, (x) => screenExists(s, x)))
   const nav = useNavShortcut()
   return (
-    <span className="flex items-center gap-0.5">
+    <span className="flex items-center">
       <IconButton
         label={`Back (${nav(-1)})`}
         onClick={() => useStore.getState().goBack()}
         disabled={!canBack}
         testId="nav-back"
       >
-        <StepIcon dir={-1} />
+        <StepIcon dir={-1} size={TOP_BAR_ICON} line={1.3} />
       </IconButton>
       <IconButton
         label={`Forward (${nav(1)})`}
@@ -288,7 +288,7 @@ function NavButtons() {
         disabled={!canForward}
         testId="nav-forward"
       >
-        <StepIcon dir={1} />
+        <StepIcon dir={1} size={TOP_BAR_ICON} line={1.3} />
       </IconButton>
     </span>
   )

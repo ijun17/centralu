@@ -17,7 +17,7 @@ export function MailMark({ text, delivered = [], sent = false, sessionId }: { te
   return (
     <div className="flex flex-col gap-3 has-[[data-mail-whole]]:gap-6">
       {mails.map((m) => (
-        <ConversationMail key={m.id} mail={m} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={arriving} />
+        <ConversationMail key={m.id} mail={m} sessionId={sessionId} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={arriving} />
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine

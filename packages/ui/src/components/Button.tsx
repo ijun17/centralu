@@ -12,7 +12,7 @@ const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: strin
   secondary: { rest: 'border border-line text-ink-muted aria-pressed:border-ink-muted aria-pressed:bg-surface-hover/40 aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong enabled:hover:aria-pressed:border-ink-muted' },
   danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
   ghost: { rest: 'text-ink-faint aria-pressed:bg-surface-hover aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:bg-surface-hover/60 enabled:hover:aria-pressed:bg-surface-hover' },
-  choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-pressed:disabled:opacity-100', hover: 'enabled:hover:bg-surface-selected' },
+  choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-disabled:opacity-50 aria-pressed:aria-disabled:opacity-100 aria-pressed:disabled:opacity-100', hover: 'enabled:not-aria-disabled:hover:bg-surface-selected' },
 }
 
 const SIZE: Record<ButtonSize, string> = {
