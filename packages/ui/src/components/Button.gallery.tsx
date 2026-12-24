@@ -14,6 +14,7 @@ export default entry({
     </Button>
   ),
   props: [
+    { name: 'variant', meaning: '`danger` is the last press of a confirmation. `danger-quiet` is a delete or revoke in a row of a list that does not ask first: gray like the buttons beside it, red under the pointer and on keyboard focus' },
     { name: 'shape', values: BUTTON_SHAPES, meaning: '`pill` is the capsule action of a waiting row or a question: one size of its own, a fill under the pointer. `answer` is an answer of a card that asks for permission: no frame, one look whatever the variant and size' },
     { name: 'keyHint', meaning: 'The key that presses it, drawn before the label and kept while busy' },
     { name: 'onRaised', meaning: 'On a raised card: `primary` fills with the floor so it still reads as a button' },
@@ -53,6 +54,14 @@ export default entry({
     },
   ],
   dont: [
+    {
+      draw: () => (
+        <Button size="sm" variant="danger">
+          Delete
+        </Button>
+      ),
+      why: 'Solid red in a row of a list: the column of red is the loudest thing on the page; the row takes `danger-quiet` (design-system.md §10)',
+    },
     {
       draw: () => <Button className="border-ink-signal">Save</Button>,
       why: 'A white frame: white is only for what waits on the person, and `className` is placement only (design-system.md §1)',

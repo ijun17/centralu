@@ -1,6 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
-export const BUTTON_VARIANTS = ['primary', 'secondary', 'danger', 'ghost', 'choice'] as const
+export const BUTTON_VARIANTS = ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'choice'] as const
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number]
 export const BUTTON_SIZES = ['xs', 'sm', 'md', 'lg'] as const
 export type ButtonSize = (typeof BUTTON_SIZES)[number]
@@ -11,6 +11,7 @@ const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: strin
   primary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
   secondary: { rest: 'border border-line text-ink-muted aria-pressed:border-ink-muted aria-pressed:bg-surface-hover/40 aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong enabled:hover:aria-pressed:border-ink-muted' },
   danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
+  'danger-quiet': { rest: 'border border-transparent text-ink-faint focus-visible:bg-(--danger-fill) focus-visible:text-white', ink: 'enabled:hover:text-white', hover: 'enabled:hover:bg-(--danger-fill)' },
   ghost: { rest: 'text-ink-faint aria-pressed:bg-surface-hover aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:bg-surface-hover/60 enabled:hover:aria-pressed:bg-surface-hover' },
   choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-disabled:opacity-50 aria-pressed:aria-disabled:opacity-100 aria-pressed:disabled:opacity-100', hover: 'enabled:not-aria-disabled:hover:bg-surface-selected' },
 }
@@ -34,7 +35,7 @@ export function buttonClass({
   if (shape === 'answer') return ANSWER
   const { rest, ink = '', hover = '' } = VARIANT[variant]
   const fill = variant === 'primary' ? (onRaised ? 'bg-surface-floor' : 'bg-surface-raised') : ''
-  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' || variant === 'danger' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
+  const look = shape === 'pill' ? `${PILL} ${variant === 'choice' || variant === 'danger' || variant === 'danger-quiet' ? hover : 'enabled:hover:bg-surface-hover'}` : `rounded-md ${hover} ${SIZE[size]}`
   return `transition disabled:opacity-50 ${rest} ${ink} ${fill} ${look}`.replace(/\s+/g, ' ').trim()
 }
 

@@ -92,7 +92,7 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
             >
               Replace
             </Button>
-            <Button variant="danger" size="sm" className="shrink-0" onClick={() => void write(null)} disabled={busy} data-testid="secret-clear">
+            <Button variant="danger-quiet" size="sm" className="shrink-0" onClick={() => void write(null)} disabled={busy} data-testid="secret-clear">
               Clear
             </Button>
           </>

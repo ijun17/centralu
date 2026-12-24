@@ -99,7 +99,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 10. States
 
 - **Hover**: a translucent `surface-hover` and the ink one step up, never white.
-- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation, or a delete or revoke that does not ask first, on every row of a list too. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside something that is not lost.
+- **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation. **In a row of a list, a delete or revoke that does not ask first** is gray like the buttons beside it and takes that red fill under the pointer and on keyboard focus, in the same size and place (`variant="danger-quiet"`), so a long list is not a column of red. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside something that is not lost, as a theme file, which goes to the trash.
 - **Pressed, open**: `surface-hover`, held while what it opened is open. A `ghost` button takes it from `aria-pressed`, so the look and what a screen reader hears are one.
 - **Selected**: `surface-selected` and `ink`; a picked option in a waiting card adds the white edge.
 - **Disabled**: `opacity-50` and no hover, one fade everywhere, held by the shared components.
