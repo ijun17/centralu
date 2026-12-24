@@ -134,7 +134,7 @@ export function reportPreviewTests(): void {
     await page.emulateMedia({ colorScheme: 'dark' })
     await openMock(page)
     await page.getByTestId('intro-card-claude').click()
-    await showReport(page, `<!doctype html><title>Photos</title><meta name="color-scheme" content="light dark"><body><div id="page" ${at(20, 20, 'background:Canvas')}></div></body>`)
+    await showReport(page, `<!doctype html><title>Photos</title><meta name="color-scheme" content="light dark"><style>*{transition:all .2s}</style><body><div id="page" ${at(20, 20, 'background:Canvas')}></div></body>`)
     const [card, body] = await previewAt(page, [[120, 80], [800, 500]])
     const opened = await backgroundOf(await openedReport(page), '#page')
     expect(Math.max(...opened)).toBeLessThan(60)

@@ -27,8 +27,11 @@ export const CAPTURE_SCRIPT = `(function () {
     var b = getComputedStyle(document.body).backgroundColor
     if (!b || b === none) b = getComputedStyle(document.documentElement).backgroundColor
     if (b && b !== none) return b
-    document.body.style.backgroundColor = 'Canvas'
-    return getComputedStyle(document.body).backgroundColor
+    var blank = document.body.appendChild(document.createElement('i'))
+    blank.style.backgroundColor = 'Canvas'
+    b = getComputedStyle(blank).backgroundColor
+    blank.remove()
+    return b
   }
   function schemeShown(mode) {
     var asked = getComputedStyle(document.documentElement).colorScheme
