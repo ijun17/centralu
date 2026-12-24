@@ -6,7 +6,7 @@ import { useSessionFolder } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 import { ChatRow } from './chat-rows/ChatRow.jsx'
 import { AnswerBubble } from './chat-stream/ChatStream.jsx'
-import { bubbleOf, lastAnswer } from './chat-stream/answerBubble.js'
+import { answerTexts, bubbleOf, lastAnswer } from './chat-stream/answerBubble.js'
 import { EMPTY_CHAT } from './empty.js'
 import { useReadGiveUp } from './useReadGiveUp.js'
 import { ReplyReports } from '../reports/ReplyReports.jsx'
@@ -30,11 +30,15 @@ export function LastAnswer({ sessionId }: { sessionId: string }) {
   return (
     <div data-testid="last-answer">
       {answer.map((item, i) => (
-        <AnswerBubble key={i} part={bubbleOf(answer, i)} at={i === answer.length - 1 ? item.at : undefined}>
+        <AnswerBubble
+          key={i}
+          part={bubbleOf(answer, i)}
+          at={i === answer.length - 1 ? item.at : undefined}
+          after={running ? undefined : <ReplyReports sessionId={sessionId} texts={answerTexts(answer, i)} />}
+        >
           <ChatRow item={item} projectRoot={projectRoot} projectId={projectId} sessionId={sessionId} />
         </AnswerBubble>
       ))}
-      {!running && <ReplyReports sessionId={sessionId} texts={answer.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))} />}
     </div>
   )
 }

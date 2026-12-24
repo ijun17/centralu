@@ -337,8 +337,8 @@ export function AnswerBubble({ part, at, after, children }: { part: BubblePart |
       <div className={`flow-root min-w-0 px-4 ${bubbleLook('theirs')} ${BUBBLE_EDGE[part]}`} data-bubble={part}>
         {children}
       </div>
-      {ends && at !== undefined && <SaidAt at={at} className="pl-2" />}
       {ends && after}
+      {ends && at !== undefined && <SaidAt at={at} className="pl-2" />}
     </>
   )
 }
