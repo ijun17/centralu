@@ -8,6 +8,9 @@ export type MailSlice = {
   mailOpen: MailOpened | null
   replyDrafts: Record<string, Draft>
   setReplyDraft: (mailId: string, draft: Draft) => void
+  replyingTo: Record<string, MailItem>
+  replyTo: (sessionId: string, mail: MailItem) => void
+  endReply: (sessionId: string) => void
   loadMail: () => Promise<void>
   loadOlderMail: () => Promise<void>
   openMail: (mail: MailItem) => Promise<void>

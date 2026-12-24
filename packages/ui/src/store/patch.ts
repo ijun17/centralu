@@ -1,4 +1,5 @@
 import type { AppState, Draft } from './state.js'
+import type { ChatAttachment } from './transcript.js'
 
 export function omitKey<T>(obj: Record<string, T>, key: string): Record<string, T> {
   const next = { ...obj }
@@ -10,6 +11,11 @@ export function withDraft(drafts: Record<string, Draft>, key: string, draft: Dra
   if (draft.text || draft.attachments.length > 0) return { ...drafts, [key]: draft }
   return key in drafts ? omitKey(drafts, key) : null
 }
+
+export const withUnsent = (cur: Draft, text: string, attachments: readonly ChatAttachment[] = []): Draft => ({
+  text: cur.text ? `${text}\n${cur.text}` : text,
+  attachments: [...attachments, ...cur.attachments],
+})
 
 export function ifSessionStill(
   sessionId: string,

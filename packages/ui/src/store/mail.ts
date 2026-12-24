@@ -6,7 +6,7 @@ import type { AppState, StoreGet, StoreSet } from './state.js'
 import type { MailPeek } from './state/mail.js'
 import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
-import { withDraft } from './patch.js'
+import { omitKey, withDraft } from './patch.js'
 import { shownFirst, type Field } from './shownFirst.js'
 
 const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
@@ -39,7 +39,7 @@ function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> 
   }
 }
 
-type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft'>
+type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
 
 async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
   const platform = get().platform
@@ -161,6 +161,14 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         const replyDrafts = withDraft(s.replyDrafts, mailId, draft)
         return replyDrafts ? { replyDrafts } : {}
       })
+    },
+
+    replyTo(sessionId, mail) {
+      set((s) => ({ replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: sessionId }))
+    },
+
+    endReply(sessionId) {
+      set((s) => ({ replyingTo: omitKey(s.replyingTo, sessionId) }))
     },
   }
 }

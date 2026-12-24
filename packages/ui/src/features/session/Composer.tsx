@@ -1,6 +1,6 @@
 import { isAssistantKind } from '@cc/protocol/client'
-import { memo, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import type { Ref } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 import {
   EMPTY_DRAFT,
   composerTarget,
@@ -8,9 +8,6 @@ import {
   type ChatAttachment,
   type Draft,
 } from '../../store/store.js'
-import { approvalCardCovered } from '../approval/approvalKeys.js'
-import { CloseIcon } from '../../components/icons.jsx'
-import { IconButton } from '../../components/IconButton.jsx'
 import { AttachmentStrip } from './attachments.jsx'
 import { pasteFiles, useFileAttach } from './FileAttach.jsx'
 import { AttachButton } from './TextComposer.jsx'
@@ -20,22 +17,13 @@ import { onFirstLine, onLastLine, sentMessages, stepHistory } from './history.js
 import { onFirstVisualLine, onLastVisualLine } from './caret.js'
 import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
-import { composerFocusAnswer } from './composerFocus.js'
+import { useComposerFocus } from './composerFocus.js'
 import { composingKey } from '../../app/keys.js'
-import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
-import type { MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
-import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
-import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
-import { appReachNotice, droppedApp } from './appReachNotice.js'
-import { projectLabelOf } from '../../store/names.js'
-import { usePlatform } from '../../app/PlatformProvider.js'
+import { composerTakes } from './dragLink.js'
+import { BOX_TEXT, ComposerCard, SendButton } from './ComposerCard.jsx'
+import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
 import { ComposerFooter } from './ComposerFooter.jsx'
 import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
-
-export type ComposerDrop = {
-  accept: (dt: DataTransfer) => Promise<boolean>
-  acceptAppLink: (drop: MiniappLinkDrop) => boolean
-}
 
 let lastTabAt = 0
 if (typeof window !== 'undefined') {
@@ -52,11 +40,13 @@ export const Composer = memo(function Composer({
   onMenuOpenChange,
   dropRef,
   framed = true,
+  strip,
 }: {
   sessionId: string
   onMenuOpenChange?: (open: boolean) => void
   dropRef?: Ref<ComposerDrop>
   framed?: boolean
+  strip?: ReactNode
 }) {
   const target = useStore((s) =>
     composerTarget(s.sessions[sessionId]?.pendingQuestions ?? EMPTY_QUESTIONS, (s.drafts[sessionId]?.attachments.length ?? 0) > 0),
@@ -99,26 +89,9 @@ export const Composer = memo(function Composer({
   const [caret, setCaret] = useState(0)
   const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { requestSelection, insertDropped } = useCaretInsert(inputRef, setText, setCaret)
+  const { accept: acceptDrop, notice: appNotice, clearNotice, requestSelection } = useComposerDrop({ sessionId, inputRef, setText, takeFiles: alive ? takeFiles : undefined, onCaret: setCaret, dropRef })
+  useComposerFocus(sessionId, inputRef)
   const pressed = useRef(false)
-  const focusAsked = useStore((s) => s.composerFocusFor === sessionId)
-  const focusCovered = useStore((s) => s.composerFocusFor === sessionId && approvalCardCovered(s, sessionId))
-  const focusApproval = useStore((s) => s.composerFocusFor === sessionId && !!s.sessions[sessionId]?.pendingApproval)
-  useEffect(() => {
-    const input = inputRef.current
-    const answer = composerFocusAnswer({
-      asked: focusAsked,
-      covered: focusCovered,
-      approval: focusApproval,
-      holder: document.activeElement,
-      input,
-    })
-    if (answer === 'wait') return
-    if (answer === 'take') {
-      input?.focus({ preventScroll: true })
-    }
-    if (useStore.getState().composerFocusFor === sessionId) useStore.getState().askComposerFocus(null)
-  }, [sessionId, focusAsked, focusCovered, focusApproval])
   useLayoutEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -128,14 +101,6 @@ export const Composer = memo(function Composer({
 
   useLayoutEffect(() => {
     setRecall(null)
-  }, [sessionId])
-
-  const platform = usePlatform()
-  const [appNotice, setAppNotice] = useState<{ text: string; reason: string } | null>(null)
-  const asked = useRef(0)
-  useLayoutEffect(() => {
-    asked.current++
-    setAppNotice(null)
   }, [sessionId])
 
   const suggestionsId = useId()
@@ -183,46 +148,6 @@ export const Composer = memo(function Composer({
     return true
   }
 
-  const acceptDrop = async (dt: DataTransfer) => {
-    const path = readDragPath(dt)
-    if (path) {
-      setText((prev) => {
-        const next = appendPath(prev, path)
-        requestSelection({ text: next, caret: next.length })
-        return next
-      })
-      return true
-    }
-    const types = [...dt.types]
-    if (isOsFileDrag(types)) return alive && takeFiles(Array.from(dt.files))
-    if (!isTextDrag(types)) return false
-    const dropped = droppedText(dt.getData('text/uri-list'), dt.getData('text/plain'))
-    if (!dropped) return false
-    insertDropped(dropped)
-    return true
-  }
-
-
-  const acceptAppLink = (drop: MiniappLinkDrop): boolean => {
-    const dropped = droppedText(drop.uri, drop.text)
-    if (!dropped) return false
-    insertDropped(dropped)
-    const ask = ++asked.current
-    setAppNotice(null)
-    const { appId, projectId: appProject } = drop.from
-    platform.apps.reach({ sessionId, appId, projectId: appProject }).then(
-      (r) => {
-        if (ask !== asked.current || r.reachable) return
-        const s = useStore.getState()
-        const project = (appProject && projectLabelOf(s.projects, appProject)) || 'another project'
-        setAppNotice({ text: appReachNotice(r, droppedApp(s.externalApps, drop.from), project), reason: r.reason })
-      },
-      () => {},
-    )
-    return true
-  }
-  useImperativeHandle(dropRef, () => ({ accept: acceptDrop, acceptAppLink }))
-
   if (!alive) return null
 
   return (
@@ -242,21 +167,13 @@ export const Composer = memo(function Composer({
         }
         setRecall(null)
         setDraft(sessionId, EMPTY_DRAFT)
-        asked.current++
-        setAppNotice(null)
+        clearNotice()
         void send(sessionId, t, attachments)
       }}
     >
       <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
-      {appNotice && (
-        <div className="mb-2 flex items-start gap-2 text-sm text-ink-muted" role="status" data-testid="composer-app-notice" data-reason={appNotice.reason}>
-          <span className="min-w-0 flex-1">{appNotice.text}</span>
-          <IconButton label="Dismiss" onClick={() => setAppNotice(null)} testId="composer-app-notice-dismiss" align="right" placement="top">
-            <CloseIcon />
-          </IconButton>
-        </div>
-      )}
-      <ComposerCard takes={(types) => composerTakes(types)} onDrop={(dt) => void acceptDrop(dt)}>
+      {appNotice}
+      <ComposerCard takes={composerTakes} onDrop={(dt) => void acceptDrop(dt)} strip={strip}>
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}

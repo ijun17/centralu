@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { isPlainEscape } from '../../app/keys.js'
 import { IconButton } from '../../components/IconButton.jsx'
 import { PlusIcon } from '../../components/icons.jsx'
 import { isOsFileDrag } from '../files/dragPath.js'
@@ -7,7 +8,18 @@ import { AttachmentStrip } from './attachments.jsx'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
 import { fitComposerHeight } from './composerFit.js'
 import { useSendKey } from './useSendKey.js'
-import { droppedText, isTextDrag, replyTakes } from './dragLink.js'
+import { composerTakes, droppedText, isTextDrag, replyTakes } from './dragLink.js'
+
+export type InConversation = {
+  sessionId: string
+  inputRef: RefObject<HTMLTextAreaElement | null>
+  framed: boolean
+  strip: ReactNode
+  notice: ReactNode
+  footer: ReactNode
+  onDrop: (dt: DataTransfer) => void
+  onEscape: () => void
+}
 
 export function TextComposer({
   text,
@@ -20,7 +32,7 @@ export function TextComposer({
   testId,
   sendTestId,
   files,
-  framed = true,
+  inConversation: at,
 }: {
   text: string
   setText: (next: string | ((prev: string) => string)) => void
@@ -32,17 +44,18 @@ export function TextComposer({
   testId: string
   sendTestId: string
   files?: FileAttach | undefined
-  framed?: boolean
+  inConversation?: InConversation
 }) {
   const sendKey = useSendKey()
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const inputRef = at?.inputRef ?? ownRef
   const { insertDropped } = useCaretInsert(inputRef, setText)
   const words = text.trim()
   const blocked = (!words && !files?.attachments.length) || sending || disabled || (files?.uploading ?? 0) > 0
 
   useLayoutEffect(() => {
     if (inputRef.current) fitComposerHeight(inputRef.current)
-  }, [text])
+  }, [text, inputRef])
 
   const acceptDrop = (dt: DataTransfer) => {
     const types = [...dt.types]
@@ -53,14 +66,25 @@ export function TextComposer({
 
   return (
     <form
-      className={framed ? 'border-t border-line-chrome px-conversation py-3' : undefined}
+      className={`px-conversation py-3 ${at?.framed === false ? '' : 'border-t border-line-chrome'}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)
       }}
     >
       {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={files.remove} />}
-      <ComposerCard takes={(types) => replyTakes(types, !!files)} onDrop={acceptDrop}>
+      {at?.notice}
+      <ComposerCard
+        takes={(types) => (at ? composerTakes(types) : replyTakes(types, !!files))}
+        onDrop={at?.onDrop ?? acceptDrop}
+        onKeyDown={(e) => {
+          if (!at || !isPlainEscape(e.nativeEvent)) return
+          e.preventDefault()
+          e.stopPropagation()
+          at.onEscape()
+        }}
+        strip={at?.strip}
+      >
         <textarea
           ref={inputRef}
           className={BOX_TEXT}
@@ -73,10 +97,12 @@ export function TextComposer({
           placeholder={placeholder}
           aria-label={label}
           data-testid={testId}
+          data-composer-session={at?.sessionId}
         />
         {files && <AttachButton take={files.take} />}
         <SendButton disabled={blocked} testId={sendTestId} />
       </ComposerCard>
+      {at?.footer}
     </form>
   )
 }

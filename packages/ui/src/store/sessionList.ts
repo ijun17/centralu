@@ -134,6 +134,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     subagentSteps: keep(s.subagentSteps),
     foldOpen: keep(s.foldOpen),
     drafts: keep(s.drafts),
+    replyingTo: keep(s.replyingTo),
     stickToBottom: keep(s.stickToBottom),
     searchTargets: keep(s.searchTargets),
     wakeError: keep(s.wakeError),
