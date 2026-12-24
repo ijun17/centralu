@@ -33,7 +33,7 @@ describe('the watched mail store', () => {
 })
 
 const TELLS_NOTHING = new Set([
-  'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'chainOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
+  'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'sentTexts', 'chainOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
   'nextFor', 'hasMessageAfter', 'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'isAnswer', 'awaitingRecipients',
   'sentToward', 'acrossRows', 'movable',
   'countReminder', 'remindOnceMore', 'markLinkHeldTold', 'markStopTold',

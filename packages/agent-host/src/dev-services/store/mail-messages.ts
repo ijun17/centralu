@@ -96,6 +96,10 @@ export class MailMessages {
     return this.t.page(`m.id IN (SELECT id FROM mail WHERE sender = @key UNION SELECT message_id FROM mail_recipients WHERE recipient = @key)`, address, opts)
   }
 
+  sentTexts(sender: string, containing: string): string[] {
+    return this.t.db.prepare<[string, string], { body: string }>(`SELECT body FROM mail WHERE sender = ? AND instr(body, ?) > 0`).all(sender, containing).map((r) => r.body)
+  }
+
   chainOf(rootId: string): MailRow[] {
     return this.t.messages(`m.root_id = @rootId ORDER BY m.created_at, m.id`, { rootId })
   }

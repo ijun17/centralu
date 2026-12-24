@@ -1,4 +1,4 @@
-import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
+import { HubMethods, errorMessage, sameApp, writtenReports, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../sessions/port.js'
 import type { SessionRemote } from '../sessions/remote/port.js'
@@ -6,7 +6,7 @@ import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
 import type { MailHooks, MailSessionsView } from './mail-sessions.js'
 import { waitingForPerson } from './person.js'
-import { PERSON, appAddress, parseAddress, sessionAddress } from '../kernel/address.js'
+import { PERSON, appAddress, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import { mailReach, type MailReach } from './reach.js'
@@ -71,6 +71,10 @@ export type HostMail = {
   delivery: MailDelivery
   mailbox: Mailbox
   hooks: MailHooks
+  sent: {
+    linksReport: (sessionId: string, written: string) => boolean
+    hear: (listener: (sessionId: string, text: string) => void) => void
+  }
   afterReady(): void
 }
 
@@ -233,10 +237,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     waiting: (id) => records.delivery.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     asksPerson: () =>
       new Set(
-        waitingForPerson(records).flatMap((m) => {
-          const sender = parseAddress(m.sender)
-          return sender?.kind === 'session' && sender.host === hostId ? [sender.sessionId] : []
-        }),
+        waitingForPerson(records).flatMap((m) => ownSessionId(m.sender, hostId) ?? []),
       ),
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     signInLost: (tool, words, since) => void mailbox.notice(PERSON, { body: WARNING_TEXT.signInLost(words), facts: {}, dedupeKey: `signinlost:${tool}:${since}` }),
@@ -265,6 +266,15 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     delivery,
     mailbox,
     hooks,
+    sent: {
+      linksReport: (id, written) => records.messages.sentTexts(addressOf(id), written).some((text) => writtenReports(text).includes(written)),
+      hear: (listener) =>
+        void mailbox.onChange((c) => {
+          const mail = c.arrived ? records.messages.message(c.messageId) : undefined
+          const from = mail && ownSessionId(mail.sender, hostId)
+          if (mail && from) listener(from, mail.body)
+        }),
+    },
     afterReady: () => {
       try {
         const skipped = store.copySkipped

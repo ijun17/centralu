@@ -13,6 +13,7 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { mailPane } from '../inbox/inboxList.js'
 import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
+import { MailReports } from '../reports/ReplyReports.js'
 import { MailFiles } from './MailFiles.js'
 import { Markdown } from './Markdown.js'
 import { MailSecrets } from './SecretMark.js'
@@ -85,6 +86,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
         {byPerson && <MailFiles files={byPerson.attachments} sessionId={m.to.sessionId} />}
         {byPerson && <MailSecrets secrets={byPerson.secrets} />}
       </div>
+      <MailReports mail={m} className="" />
       {m.choices && <Choices mail={m} open={waits} other={replies && waited ? { label: 'Something else', onPick: reply } : undefined} className={toPerson ? 'w-full' : 'w-[75%]'} />}
       {replies && (
         <Fold open={!waits || !m.choices} className="pb-1">
