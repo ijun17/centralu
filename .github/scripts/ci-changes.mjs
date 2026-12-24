@@ -92,8 +92,10 @@ export function screenFiles(files) {
 
 export const screenChanged = (files) => screenFiles(files)?.length !== 0
 
-export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, passed = null }) {
-  if (onMain && !dispatch && passed) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
+export const maySkip = ({ onMain, dispatch, skipPassed }) => (dispatch ? skipPassed && !onMain : onMain)
+
+export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, skipPassed = false, passed = null }) {
+  if (passed && maySkip({ onMain, dispatch, skipPassed })) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
   if (onMain) return { tier: 'full', why: 'the commit is on main' }
   if (dispatch && dispatchTier === 'quick' && files !== null) {
     return { tier: 'batch', why: 'a manual run that asked for the quick tier, as the merge queue starts for a batch: the checks its files can affect' }
@@ -153,7 +155,7 @@ export function changedFiles(cwd = process.cwd(), main = 'origin/main') {
     return { files: null, why: `HEAD shares no history with ${main} here` }
   }
   const out = git(cwd, ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'])
-  return { files: out.split('\0').filter(Boolean), why: `against its merge-base with ${main}, ${base.slice(0, 12)}` }
+  return { files: out.split('\0').filter(Boolean), base, why: `against its merge-base with ${main}, ${base.slice(0, 12)}` }
 }
 
 export const FULL_TIER_CHECK = 'full tier'
@@ -174,7 +176,7 @@ export function passedOnTree({ repo, tree, parent, api = ghApi }) {
   try {
     const own = (api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=push&branch=main&head_sha=${parent}&per_page=10`).workflow_runs ?? [])[0]
     if (own?.status !== 'completed' || own.conclusion !== 'success')
-      return { run: null, why: `main's previous commit ${parent.slice(0, 12)} has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green` }
+      return { run: null, why: `the commit of main under it, ${parent.slice(0, 12)}, has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green` }
     const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
     for (const r of runs.filter((x) => standsForTree(x, { repo, tree }))) {
       if (fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
@@ -185,12 +187,12 @@ export function passedOnTree({ repo, tree, parent, api = ghApi }) {
   }
 }
 
-function passedRun({ onMain, dispatch, repo, cwd = process.cwd() }) {
-  if (!onMain || dispatch || !repo) return null
+function passedRun({ onMain, dispatch, skipPassed, base, repo, cwd = process.cwd() }) {
+  if (!repo || !maySkip({ onMain, dispatch, skipPassed }) || !(onMain || base)) return null
   const at = (rev) => git(cwd, ['rev-parse', rev]).trim()
-  const found = passedOnTree({ repo, tree: at('HEAD^{tree}'), parent: at('HEAD^') })
+  const found = passedOnTree({ repo, tree: at('HEAD^{tree}'), parent: onMain ? at('HEAD^') : base })
   if (found.run) console.log(`::notice title=Same tree::${sameTreeNote(found.run)}`)
-  else console.log(`The full tier runs on this commit of main: ${found.why}.`)
+  else console.log(`${onMain ? 'The full tier runs on this commit of main' : 'This run stands on no other'}: ${found.why}.`)
   return found.run
 }
 
@@ -216,8 +218,9 @@ function main() {
   const dispatch = process.env.EVERYTHING === 'true' || process.env.EVERYTHING === 'false'
   const changed = changedFiles()
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
-  const passed = passedRun({ onMain: changed.onMain === true, dispatch, repo: process.env.PASSED_RUNS_REPO })
-  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed })
+  const skipPassed = process.env.SKIP_PASSED === 'true'
+  const passed = passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo: process.env.PASSED_RUNS_REPO })
+  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, skipPassed, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed })
   const files = process.env.EVERYTHING === 'true' && tier !== 'batch' ? null : changed.files
   const failFast = failFastOf({ files: changed.files, onMain: changed.onMain === true, dispatch })
   const lines = [...Object.entries(outputs(tier, classify(files), files)).map(([k, v]) => `${k}=${v}`), `fail_fast=${failFast}`]

@@ -169,7 +169,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (path && path.startsWith(R + '/rules/branches/')) {
   out([])
 } else if (path && path.startsWith(R + '/contents/.github/workflows/build.yml')) {
-  out(st.workflow)
+  out((st.workflowAt ?? {})[path.split('?ref=')[1]] ?? st.workflow)
 } else if (path && path.startsWith(R + '/contents/')) {
   // A file the board reads from the repository (the pull request template): as the test gives it, else none
   const file = (st.files ?? {})[path.slice((R + '/contents/').length).split('?')[0]]
@@ -211,7 +211,12 @@ if (args[0] === 'issue' && args[1] === 'view') {
       : []
     out({ jobs: checks.map((c) => ({ id: c.id, name: c.name, status: c.status, conclusion: c.conclusion, steps: stepsOf(c) })) })
   }
+} else if (path && /\/actions\/runs\/\d+$/.test(path)) {
+  const named = (st.namedRuns ?? {})[path.split('/')[5]]
+  if (!named) fail('Not Found (HTTP 404)')
+  out(named)
 } else if (path && /\/check-runs\/\d+\/annotations/.test(path)) {
+  if (st.notesFail > 0) { st.notesFail--; save(); fail('Validation Failed (HTTP 422)') }
   out((st.annotations ?? {})[path.split('/')[4]] ?? [])
 } else if (path && /\/actions\/jobs\/\d+\/logs$/.test(path)) {
   out((st.logs ?? {})[path.split('/')[5]] ?? '')

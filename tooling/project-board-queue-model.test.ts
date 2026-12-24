@@ -26,11 +26,13 @@ vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => 
     readPr: async (_repo: string, n: number) => w().readPr(n),
     readCommit: async (_repo: string, ref: string) => w().readCommit(ref),
     readRequired: async () => ({ names: w().required, unresolved: [], added: 0, source: 'the model' }),
-    readWorkflowChecks: async (_repo: string, sha: string, o: { branch?: string }) => w().readWorkflowChecks(sha, o?.branch),
+    readWorkflowChecks: async (_repo: string, sha: string, o: { branch?: string; runId?: number }) => w().readWorkflowChecks(sha, o?.branch, o?.runId),
     readChecks: async (_repo: string, sha: string) => w().readWorkflowChecks(sha).reported,
     workflowRuns: async (_repo: string, _file: string, o?: { branch?: string }) => w().dispatchRuns(o?.branch),
     runJobSteps: async (_repo: string, runId: number) => w().runJobSteps(runId),
     jobNotes: async () => [],
+    checkRunNotes: async (_repo: string, id: number) => w().checkRunNotes(id),
+    workflowRun: async (_repo: string, runId: string) => w().workflowRun(Number(runId)),
     readJobLog: async () => '',
     dispatchWorkflow: async (_repo: string, _file: string, ref: string, inputs: Record<string, string> | undefined) => w().dispatch(ref, inputs ?? null),
     rerunRun: async (_repo: string, runId: number, o: { failedOnly?: boolean }) => w().rerun(runId, o?.failedOnly === true),
@@ -75,7 +77,9 @@ type Run = {
   sha: string
   branch: string
   event: 'pull_request' | 'workflow_dispatch'
-  tier: 'quick' | 'full'
+  tier: 'quick' | 'full' | 'none'
+  tree?: string
+  names?: number
   attempt: number
   suite: number
   plan: Plan
@@ -91,8 +95,14 @@ type Branch = { sha: string; tree: string; members: { n: number; head: string; f
 type Pr = { n: number; head: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
 type Landing = { n: number; head: string; branch: string }
 
-function proof(run: Run | undefined, { heavy }: { heavy: boolean }): string | null {
+function proof(run: Run | undefined, { heavy, named, tree }: { heavy: boolean; named?: Run; tree?: string }): string | null {
   if (!run) return 'no run at all'
+  if (run.tier === 'none') {
+    if (!named) return 'it ran no job and names no run'
+    if (named.tree !== tree) return `it ran no job, and run ${named.id} is on another tree`
+    const why = proof(named, { heavy: true })
+    return why && `it ran no job, and of run ${named.id} ${why}`
+  }
   if (run.status !== 'completed') return `the run is ${run.status}`
   if (run.conclusion !== 'success') return `the run concluded ${run.conclusion}`
   const by = (name: string) => run.checks.find((c) => c.name === name)
@@ -111,6 +121,9 @@ class World {
   runs: Run[] = []
   landings: Landing[] = []
   heavyLandings = 0
+  skippedLandings = 0
+  fullRuns = 0
+  wrongNotes = 0
   violations: string[] = []
   trees = new Map<string, string>()
   counter = 0
@@ -137,6 +150,7 @@ class World {
 
   open(n: number) {
     this.prs.set(n, { n, head: this.newHead(n), file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
+    if (this.fullRuns > 0 && this.rand() < this.fullRuns) this.finishedFullRun(this.pr(n))
     this.startOwnRun(this.pr(n))
   }
   push(n: number) {
@@ -241,7 +255,8 @@ class World {
       const [name, b] = branch
       const heavy = b.olderBoard
       const run = this.runs.filter((r) => r.branch === name && r.sha === b.sha).sort((x, y) => y.attempt - x.attempt)[0]
-      const why = proof(run, { heavy })
+      const why = proof(run, { heavy, named: this.runs.find((r) => r.id === run?.names), tree: b.tree })
+      if (run?.tier === 'none') this.skippedLandings++
       if (why) this.violations.push(`#${n} landed from ${name}${heavy ? ', an older board\'s batch,' : ''} but ${why}`)
       if (heavy) this.heavyLandings++
       const expected = b.steps.get(sha)
@@ -285,15 +300,21 @@ class World {
   private startOwnRun(p: Pr) {
     this.runs.push(this.startRun(p.head, `feat/b${p.n}`, 'pull_request', 'quick'))
   }
+  private finishedFullRun(p: Pr) {
+    const run = this.startRun(p.head, `feat/b${p.n}`, 'workflow_dispatch', 'full')
+    Object.assign(run, { tree: this.tree(this.main.tree, p.head), createdAt: new Date(this.clock - 60_000).toISOString(), age: run.duration + run.lag })
+    this.fill(run)
+    this.runs.push(run)
+  }
   private fill(run: Run) {
     const done = run.age >= run.duration
     const names = ['changes', 'full tier', 'verify', 'verify (vitest 1/2)', 'verify (vitest 2/2)', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)', 'macos tests', ...(run.tier === 'full' ? SHARDS : [])]
     const id = (n: string) => run.id * 100 + REQUIRED.indexOf(n) + 1
     run.checks = names.map((name) => {
-      let conclusion: string | null = run.tier === 'quick' && name === 'full tier' ? 'skipped' : null
+      let conclusion: string | null = (run.tier === 'quick' && name === 'full tier') || (run.tier === 'none' && name !== 'changes') ? 'skipped' : null
       if (done) {
         conclusion = 'success'
-        if (name === 'full tier' && run.tier === 'quick') conclusion = 'skipped'
+        if ((name === 'full tier' && run.tier === 'quick') || (run.tier === 'none' && name !== 'changes')) return { name, status: 'completed', conclusion: 'skipped', id: id(name) }
         if (run.plan === 'red' && name === 'verify') conclusion = 'failure'
         if (run.plan === 'infra' && name === 'windows tests (vitest 1/2)') conclusion = 'cancelled'
       }
@@ -320,8 +341,25 @@ class World {
     const b = this.branches.get(branch)
     if (!b) throw new (this.errorClass())('github', `no branch ${branch}`)
     this.applyLate(b)
-    this.runs.push(this.startRun(b.sha, branch, 'workflow_dispatch', inputs?.tier === 'quick' ? 'quick' : 'full'))
+    const stands = inputs?.skip_passed === 'true' ? this.runToName(b.tree) : undefined
+    const run = this.startRun(b.sha, branch, 'workflow_dispatch', stands ? 'none' : inputs?.tier === 'quick' ? 'quick' : 'full')
+    if (stands) Object.assign(run, { names: stands.id, plan: 'green' })
+    this.runs.push(run)
     this.dispatches.push({ branch, inputs })
+  }
+  private runToName(tree: string): Run | undefined {
+    const full = this.runs.filter((r) => r.tree)
+    if (full.length && this.rand() < this.wrongNotes) return this.pick(full)
+    return full.find((r) => r.tree === tree && proof(r, { heavy: true }) === null)
+  }
+  checkRunNotes(checkId: number) {
+    const run = this.runs.find((r) => r.checks.some((c) => c.id === checkId && c.name === 'changes'))
+    return run?.names ? [`Ran no job: run ${run.names} on feat/b passed the full tier on this exact tree.`] : []
+  }
+  workflowRun(runId: number) {
+    const r = this.runs.find((x) => x.id === runId)
+    if (!r) return null
+    return { id: r.id, event: r.event, status: r.status, conclusion: r.conclusion, path: '.github/workflows/build.yml', head_sha: r.sha, head_branch: r.branch, head_repository: { full_name: R }, head_commit: { tree_id: r.tree ?? `tree of ${r.sha}` }, created_at: r.createdAt, html_url: `https://github.com/${R}/actions/runs/${r.id}` }
   }
   dispatches: { branch: string; inputs: Record<string, string> | null }[] = []
   rerun(runId: number, failedOnly: boolean) {
@@ -338,8 +376,8 @@ class World {
     Object.assign(r, { status: 'completed', conclusion: 'cancelled' })
     for (const c of r.checks) if (c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' })
   }
-  readWorkflowChecks(sha: string, branch?: string) {
-    const runs = this.runs.filter((r) => r.sha === sha && (!branch || r.branch === branch))
+  readWorkflowChecks(sha: string, branch?: string, runId?: number) {
+    const runs = this.runs.filter((r) => r.sha === sha && (!branch || r.branch === branch) && (runId === undefined || r.id === runId))
     return {
       runs: runs.map((r) => ({
         id: r.id,
@@ -495,7 +533,7 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     for (let seed = 1; seed <= 40; seed++) {
       const r = await simulate(seed)
       totals.landed += r.world.landings.length
-      for (const d of r.world.dispatches) expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'quick' })
+      for (const d of r.world.dispatches) expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'quick', skip_passed: 'true' })
       totals.dispatched += r.world.dispatches.length
       totals.stops += [...r.stops.values()].reduce((x, y) => x + y, 0)
       totals.stoppedPastCap += [...r.stops.values()].filter((c) => c > MOVED_CAP).length
@@ -503,6 +541,18 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     expect(totals.landed).toBeGreaterThan(40)
     expect(totals.dispatched).toBeGreaterThan(20)
     expect(totals.stops).toBeGreaterThan(20)
+  })
+
+  it('lands a batch that ran no job only over a full run that passed its tree, whatever run the note names (#3034)', async () => {
+    let skipped = 0
+    let refused = 0
+    for (let seed = 201; seed <= 220; seed++) {
+      const r = await simulate(seed, { setup: (w) => Object.assign(w, { fullRuns: 0.8, wrongNotes: 0.3, externalMerge: () => {} }) })
+      skipped += r.world.skippedLandings
+      refused += (r.q.batches as { why?: string }[]).filter((b) => /does not stand for the batch's tree/.test(b.why ?? '')).length
+    }
+    expect(skipped).toBeGreaterThan(5)
+    expect(refused).toBeGreaterThan(5)
   })
 
   it("keeps the batch's steps the branch's members when answers are lost (#1961)", async () => {

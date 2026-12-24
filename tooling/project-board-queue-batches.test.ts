@@ -7,6 +7,7 @@ import { acknowledge, dueReposts, markReposted, noticeText, unacked, watchStart 
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { emptyQueue, pushEvent, quickLanded, normalize, watchState } from '../.centralu/apps/project-board/queue.mjs'
+import { ranNoJob } from '../.centralu/apps/project-board/batch.mjs'
 import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
 import { R, SHA, SHA2, A, B, C, type Row, check, NOW, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, IDLE_SERVER, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, watch, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
@@ -746,7 +747,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('success')] }, checks: { [ONE]: fullChecks(6000, 'success', 'skipped') } } } }), FAST_LAND)
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick' } }])
+    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
     expect(writes().map(short2)).toContain('merge 77')
   })
 
@@ -937,11 +938,163 @@ describe('the merge queue lands every batch after the checks its files can affec
     runtime(state(reports(6000)), REAL_QUICK)
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick' } }])
+    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
     expect(batchesOnDisk()[0]).toMatchObject({ tier: 'quick' })
     expect(batchesOnDisk()[0].tierWhy).toBeUndefined()
     expect(batchEvents().some((t) => t.includes('CI started on batch-c, to run the fast tier.'))).toBe(true)
     expect(notices()[0]!.text).toContain('Tested in batch queue/batch-1 with nothing else, in the fast tier.')
+  })
+})
+
+describe('a batch that ran no job lands from the full run its note names, and from nothing else (#3034)', { timeout: 240_000 * SLOW }, () => {
+  const ONE = `batch-${SHA}`
+  const FULL = 'd'.repeat(40)
+  const NAMES = ['changes', 'full tier', 'verify', 'windows tests']
+  const WORKFLOW_NAMES = ['jobs:', ...NAMES.flatMap((n) => [`  ${n.replace(' ', '-')}:`, `    name: ${n}`]), ''].join('\n')
+  const NOTE = 'Ran no job: run 880 on feat/b77 passed the full tier on this exact tree.'
+  const skipped = NAMES.map((n, i) => suiteCheck(n, n === 'changes' ? 'success' : 'skipped', 60_001 + i, 6000))
+  const fullRun = (over: Record<string, unknown> = {}) => ({
+    ...ghRun('success', 1, FULL, { id: 880, event: 'workflow_dispatch', check_suite_id: 5880, created_at: '2026-10-17T06:00:00Z', html_url: `https://github.com/${R}/actions/runs/880` }),
+    path: '.github/workflows/build.yml',
+    head_repository: { full_name: R },
+    head_commit: { tree_id: `tree-${SHA}` },
+    ...over,
+  })
+  const skippedState = ({ named = {}, tier = 'success', verify = 'success', note = NOTE, ...patch }: { named?: Record<string, unknown>; tier?: string; verify?: string; note?: string | null } & Gh = {}) =>
+    ghState({
+      workflow: WORKFLOW_NAMES,
+      checks: { [SHA]: [ghCheck('changes', 'success', 9), ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests', 'success', 12)], [FULL]: NAMES.map((n, i) => suiteCheck(n, n === 'full tier' ? tier : n === 'verify' ? verify : 'success', 58_801 + i, 5880)) },
+      runs: { [SHA]: [ghRun('success')], [FULL]: [fullRun(named)] },
+      namedRuns: { 880: fullRun(named) },
+      annotations: { 60001: note === null ? [] : [{ message: note }] },
+      on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [ghRun('success', 1, ONE, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000 })] }, checks: { [ONE]: skipped } } },
+      ...patch,
+    })
+  const statuses = () => writes().filter((w) => w[0] === 'status')
+
+  it('lands, and names the run it stands on in the queue, the status, the log and the message', async () => {
+    runtime(skippedState(), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'merged' && x.batches[0]?.state === 'done', 'the merge')
+    expect(q.batches[0]).toMatchObject({ tier: 'full', standsOn: 880, run: { id: 880, url: `https://github.com/${R}/actions/runs/880` } })
+    expect(statuses()).toEqual([['status', SHA, 'success', 'merge-queue', 'Passed the full tier, in run 880 on the same tree as queue/batch-1']])
+    expect(batchEvents()).toContain('Batch queue/batch-1 ran no job: run 880 on feat/b77 passed the full tier on the same tree; landing #77 in that order, each as its own squash.')
+    expect(notices()[0]!.text).toContain('Tested in batch queue/batch-1 with nothing else, in the full tier, in run 880 on the same tree.')
+  })
+
+  it.each([
+    ['a run on another tree', { named: { head_commit: { tree_id: 'tree-other' } } }],
+    ['a failed run', { named: { conclusion: 'failure' } }],
+    ['a run that is going again', { named: { status: 'in_progress', conclusion: null } }],
+    ['a run of another workflow', { named: { path: '.github/workflows/release.yml' } }],
+    ['a run of another repository', { named: { head_repository: { full_name: 'someone/fork' } } }],
+    ['a run nobody started by hand', { named: { event: 'pull_request' } }],
+    ['a run that is gone', { namedRuns: {} }],
+    ['a run of the quick tier', { tier: 'skipped' }],
+    ['a run with a check that did not pass', { verify: 'failure' }],
+  ])('lands nothing when the note names %s, and tells the session', async (_, state) => {
+    runtime(skippedState(state), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.batches[0]).toMatchObject({ state: 'dropped', standsOn: null })
+    expect(q.queue[0].reason.text).toContain("its run ran no job because of run 880, and that run does not stand for the batch's tree")
+    expect(q.queue[0].reason.text).not.toContain('tier and ended')
+    expect(statuses()).toEqual([])
+    expect(writes().map(short2)).not.toContain('merge 77')
+  })
+
+  const NAMELESS = 'its run ran no job, and its changes job names no run it stands on. Nothing lands from it.'
+
+  it('lands nothing when the note names no run, though every check counts as passed', async () => {
+    runtime(skippedState({ note: null }), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason.text).toContain(NAMELESS)
+    expect(q.queue[0].reason.text).not.toContain('tier and ended')
+    expect(writes().map(short2)).not.toContain('merge 77')
+  })
+
+  it('waits for a note while the shards a skipped run never reports are missing, then says the note was what it lacked', async () => {
+    const sharded = `${WORKFLOW_NAMES}  shards:\n    name: verify (vitest 1/1)\n`
+    runtime(skippedState({ note: null, workflow: sharded }), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until(() => !!batchesOnDisk()[0]?.missingSince, 'the wait for the missing check')
+    expect(writes().map(short2)).not.toContain('delete queue/batch-1')
+    await rt!.dispose({ awaitTree: true })
+    forgetApp()
+    const waited = queueOnDisk()
+    waited.batches[0].missingSince = '2026-10-17T06:00:00.000Z'
+    writeFileSync(queueFile(), JSON.stringify(waited))
+    runtime(undefined, FAST_LAND)
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason.text).toContain(NAMELESS)
+    expect(q.queue[0].reason.text).not.toMatch(/tier and ended|Fix the workflow/)
+    expect(writes().map(short2)).not.toContain('merge 77')
+  })
+
+  it('lands a pull request that removes a job, which the run on its own tree cannot report', async () => {
+    runtime(skippedState({ workflow: `${WORKFLOW_NAMES}  old:\n    name: old job\n`, workflowAt: { [ONE]: WORKFLOW_NAMES } }), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => ['done', 'dropped'].includes(x.batches[0]?.state), 'the end of the batch')
+    expect(q.batches[0]).toMatchObject({ state: 'done', standsOn: 880 })
+    expect(writes().map(short2)).toContain('merge 77')
+  })
+
+  it('lands no pull request that removes a job ci.quickChecks names, as a batch that ran its jobs would not', async () => {
+    const base = skippedState()
+    const without = WORKFLOW_NAMES.replace('  verify:\n    name: verify\n', '')
+    expect(without).not.toBe(WORKFLOW_NAMES)
+    runtime(skippedState({ workflowAt: { [ONE]: without }, checks: { ...base.checks, [FULL]: base.checks[FULL].filter((c: { name: string }) => c.name !== 'verify') } }), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => ['merged', 'attention'].includes(stateOf(x)), 'the end of the pull request')
+    expect(q.batches[0]).toMatchObject({ state: 'dropped', standsOn: null })
+    expect(q.queue[0].reason.text).toContain('a check ci.quickChecks names did not pass in it')
+    expect(writes().map(short2)).not.toContain('merge 77')
+  })
+
+  it.each([
+    ['before', '2026-10-17T05:00:00Z', 'merged'],
+    ['after', '2026-10-17T07:00:00Z', 'attention'],
+  ])("lands a stack's top over a lower that failed %s the run it stands on, or stops for it: the batch tested nothing later", async (_when, failedAt, state) => {
+    const base = skippedState()
+    runtime(
+      skippedState({
+        prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77) },
+        runs: { ...base.runs, [SHA2]: [ghRun('failure', 1, SHA2, { id: 990, head_branch: 'feat/low', created_at: failedAt })] },
+        compare: { [`${SHA2}...${SHA}`]: 'ahead' },
+      }),
+      FAST_LAND,
+    )
+    await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
+    const q = await until((x) => stateOf(x) === state, state)
+    if (state === 'merged') expect(q.batches[0]).toMatchObject({ standsOn: 880 })
+    else {
+      expect(q.queue[0].reason.kind).toBe('lower-failed')
+      expect(writes().map(short2)).not.toContain('merge 77')
+    }
+  })
+
+  it('reads the note again when GitHub does not answer, and lands from it then', async () => {
+    runtime(skippedState({ notesFail: 1 }), FAST_LAND)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'merged', 'the merge')
+    expect(gh().notesFail).toBe(0)
+    expect(q.batches).toHaveLength(1)
+    expect(q.batches[0]).toMatchObject({ standsOn: 880 })
+  })
+
+  it('knows a run that ran no job by GitHub\'s own list of its checks, and no other', () => {
+    const listed = JSON.parse(readFileSync(new URL('./fixtures/skipped-push-run-checks.json', import.meta.url), 'utf8')) as Row[]
+    const passed = [{ status: 'completed', conclusion: 'success' }]
+    const seen = (rows: Row[], runs = passed) => ranNoJob(evaluateChecks({ required: ['changes', 'full tier', 'verify', 'verify (vitest 1/3)'], reported: rows }), runs)
+    const but = (name: string, change: Partial<Row>) => listed.map((r) => (r.name === name ? { ...r, ...change } : r))
+    expect(seen(listed)).toBe(true)
+    expect(seen(but('verify', { conclusion: 'success' }))).toBe(false)
+    expect(seen(but('verify', { status: 'in_progress', conclusion: null }))).toBe(false)
+    expect(seen(but('changes', { conclusion: 'failure' }))).toBe(false)
+    expect(seen(listed.filter((r) => r.name !== 'changes'))).toBe(false)
+    expect(seen(listed, [{ status: 'in_progress', conclusion: null as unknown as string }])).toBe(false)
+    expect(seen(listed, [])).toBe(false)
   })
 })
 

@@ -16,6 +16,10 @@ on:
         type: choice
         options: [full, quick]
         default: full
+      skip_passed:
+        description: Run no job when a full run already passed this exact tree. Only for a caller that reads the note on `changes` and checks the named run itself, as the merge queue does; without it a manual run never skips
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -51,6 +55,7 @@ jobs:
         env:
           EVERYTHING: ${{ inputs.everything }}
           DISPATCH_TIER: ${{ inputs.tier }}
+          SKIP_PASSED: ${{ inputs.skip_passed }}
           PASSED_RUNS_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/ci-changes.mjs

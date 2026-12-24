@@ -148,6 +148,7 @@ function queueView({ all = false } = {}) {
       tier: b.tier ?? null,
       head: b.head ?? null,
       run: b.run ?? null,
+      standsOn: b.standsOn ?? null,
       why: b.why ?? null,
       line: batchLine(b, queueRef),
       updatedAt: b.updatedAt,

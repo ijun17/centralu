@@ -1,5 +1,12 @@
-import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, describe, expect, it } from 'vitest'
+import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
+import { endLeftoverFakes, fakeGh } from './fake-gh.test-helpers.js'
+import { SLOW } from './test-timing.js'
 import { SAME_TREE_NOTE, standsForTree as boardStands } from '../.centralu/apps/project-board/ci.mjs'
 import { classify, FULL_TIER_CHECK, fullTierPassed, jsonOf, outputs, passedOnTree, sameTreeNote, standsForTree, tierOf } from '../.github/scripts/ci-changes.mjs'
 
@@ -49,7 +56,7 @@ describe('a push to main skips what a full run already passed on its exact tree 
     for (const parent of [[{ status: 'completed', conclusion: 'failure' }], [{ status: 'in_progress', conclusion: null }], []]) {
       const found = ask(api([run(7)], { 7: fullJobs }, parent))
       expect(found.run).toBeNull()
-      expect(found.why).toContain(`main's previous commit ${PARENT.slice(0, 12)} has no successful run of its own`)
+      expect(found.why).toContain(`the commit of main under it, ${PARENT.slice(0, 12)}, has no successful run of its own`)
     }
   })
 
@@ -98,6 +105,106 @@ describe('a push to main skips what a full run already passed on its exact tree 
     expect(tierOf({ files: null, onMain: true, passed: null }).tier).toBe('full')
     expect(tierOf({ files: null, onMain: true, dispatch: true, passed }).tier).toBe('full')
     expect(tierOf({ files: ['packages/ui/src/a.ts'], passed }).tier).toBe('quick')
+    const manual = { files: ['packages/ui/src/a.ts'], dispatch: true, passed }
+    expect(tierOf({ ...manual, dispatchTier: 'quick', skipPassed: true }).tier).toBe('none')
+    expect(tierOf({ ...manual, dispatchTier: 'quick' }).tier).toBe('batch')
+    expect(tierOf({ ...manual, dispatchTier: 'full' }).tier).toBe('full')
+    expect(tierOf({ files: null, onMain: true, dispatch: true, skipPassed: true, passed }).tier).toBe('full')
+  })
+})
+
+describe('a batch that asks for it skips what a full run already passed on its exact tree (#3034)', { timeout: 60_000 * SLOW }, () => {
+  afterAll(() => endLeftoverFakes())
+  const SCRIPT = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
+  const GITHUB = String.raw`
+const path = args[1]
+if (st.down) { process.stderr.write('gh: HTTP 502\n'); process.exit(1) }
+const out = (v) => process.stdout.write(JSON.stringify(v))
+if (/runs\/7\/jobs\?/.test(path)) out({ jobs: st.jobs })
+else if (path.includes('event=push')) out({ workflow_runs: path.includes('head_sha=' + st.greenMain) ? [{ status: 'completed', conclusion: 'success' }] : [] })
+else out({ workflow_runs: st.runs })
+`
+
+  async function withBatchOfTwo(check: (at: { git: (...args: string[]) => string; base: string; tree: string; ask: (state?: Record<string, unknown>, env?: Record<string, string>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-ci-batch-')))
+    try {
+      const dir = join(root, 'repo')
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim()
+      const commit = (file: string, text = file) => (writeFileSync(join(dir, file), text), git('add', '-A'), git('commit', '-qm', file))
+      execFileSync('git', ['init', '-q', '-b', 'main', dir])
+      commit('root.txt')
+      for (const pr of ['one', 'two']) {
+        git('checkout', '-q', '-b', pr, 'main')
+        commit(`${pr}.txt`)
+      }
+      git('checkout', '-q', 'main')
+      commit('moved.txt')
+      const base = git('rev-parse', 'HEAD')
+      git('update-ref', 'refs/remotes/origin/main', base)
+      git('checkout', '-q', '-b', 'queue/batch-1')
+      for (const pr of ['one', 'two']) git('merge', '-q', '--no-ff', '-m', `merge ${pr}`, pr)
+      const tree = git('rev-parse', 'HEAD^{tree}')
+      const gh = fakeGh(root, GITHUB)
+      const ask = (state: Record<string, unknown> = {}, env: Record<string, string> = {}) => {
+        gh.setState({ greenMain: base, runs: [run(7, { head_commit: { tree_id: tree } })], jobs: fullJobs, ...state })
+        gh.clearCalls()
+        const output = join(root, 'output.txt')
+        writeFileSync(output, '')
+        const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'))
+        const log = execFileSync(process.execPath, [SCRIPT], {
+          cwd: dir,
+          encoding: 'utf8',
+          env: { ...own, PATH: [gh.bin, process.env.PATH].join(delimiter), FAKE_GH_STATE: gh.statePath, FAKE_GH_LOG: gh.logPath, GITHUB_OUTPUT: output, GITHUB_EVENT_PATH: '', EVERYTHING: 'true', DISPATCH_TIER: 'quick', SKIP_PASSED: 'true', PASSED_RUNS_REPO: REPO, ...env },
+        })
+        return { log, asked: gh.calls().map((c) => c.args[1]!), out: Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((l) => l.split('='))) }
+      }
+      check({ git, base, tree, ask })
+    } finally {
+      await removeFakeDir(root)
+    }
+  }
+
+  it('asks about the commit of main under the whole batch, not the pull request before the last, and leaves the note the queue reads', async () => {
+    await withBatchOfTwo(({ git, base, ask }) => {
+      expect(git('rev-parse', 'HEAD^')).not.toBe(base)
+      const skipped = ask()
+      expect(skipped.asked[0]).toContain(`head_sha=${base}&`)
+      expect(skipped.out).toMatchObject({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', code: 'off' })
+      const note = skipped.log.split('\n').find((l) => l.startsWith('::notice title=Same tree::'))
+      expect(SAME_TREE_NOTE.exec(note!.slice('::notice title=Same tree::'.length))?.[1]).toBe('7')
+    })
+  })
+
+  it('runs as a batch whenever a run does not stand for it, and says why', async () => {
+    await withBatchOfTwo(({ git, tree, ask }) => {
+      const cases: [string, Record<string, unknown>, string][] = [
+        ['another tree', { runs: [run(7)] }, 'no manual run passed the full tier on this tree'],
+        ['a quick run', { jobs: quickJobs }, 'no manual run passed the full tier on this tree'],
+        ['a failed run', { runs: [run(7, { head_commit: { tree_id: tree }, conclusion: 'failure' })] }, 'no manual run passed the full tier on this tree'],
+        ['a main that is not green', { greenMain: git('rev-parse', 'HEAD^') }, 'has no successful run of its own'],
+        ['no answer from GitHub', { down: true }, "GitHub's runs could not be read"],
+      ]
+      for (const [name, state, why] of cases) {
+        const ran = ask(state)
+        expect(ran.out, name).toMatchObject({ quick: 'true', full: 'off', batch: 'true' })
+        expect(ran.log, name).toContain(why)
+        expect(ran.log, name).not.toContain('::notice')
+      }
+    })
+  })
+
+  it('skips only for the asking: never a manual run that does not ask for it, nor one on main', async () => {
+    await withBatchOfTwo(({ git, ask }) => {
+      expect(ask().out).toMatchObject({ quick: 'off', full: 'off' })
+      for (const asks of ['', 'false']) {
+        const full = ask({}, { DISPATCH_TIER: 'full', SKIP_PASSED: asks })
+        expect(full.out).toMatchObject({ quick: 'true', full: 'true' })
+        expect(full.asked).toEqual([])
+        expect(ask({}, { SKIP_PASSED: asks }).out).toMatchObject({ quick: 'true', batch: 'true' })
+      }
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+      expect(ask().out).toMatchObject({ quick: 'true', full: 'true' })
+    })
   })
 })
 
@@ -121,5 +228,7 @@ describe("the board's release reads the run a skipped push run names, as CI chos
     expect(changes).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n/m)
     expect(changes).toContain('PASSED_RUNS_REPO: ${{ github.repository }}')
     expect(changes).toContain('GH_TOKEN: ${{ github.token }}')
+    expect(changes).toContain('SKIP_PASSED: ${{ inputs.skip_passed }}')
+    expect(workflow).toMatch(/^ {6}skip_passed:\n {8}description: .+\n {8}type: boolean\n {8}default: false\n/m)
   })
 })
