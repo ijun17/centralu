@@ -233,7 +233,7 @@ test('right-clicking a file link reveals it in Finder', async ({ page }) => {
 
   await page.getByTestId('file-link').click({ button: 'right' })
   await expect(page.getByTestId('overlay')).toHaveCount(0)
-  expect(await page.evaluate(() => (window as any).__mock.revealed)).toEqual(['src/a.ts'])
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.revealed)).toEqual(['src/a.ts'])
 })
 
 test('a link that is neither a file nor a web URL renders as plain text', async ({ page }) => {

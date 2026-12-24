@@ -268,7 +268,7 @@ test('the dropdown shows the last 7 days: the weekly window over time and the se
 
   await page.getByTestId('usage-history-by-project').click()
   await expect(page.getByTestId('usage-history-by-project')).toHaveAttribute('aria-checked', 'true')
-  expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.usageHistoryCalls.map((c: { by: string }) => c.by))).toEqual(['session', 'project'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as MockWindow).__mock.usageHistoryCalls.map((c: { by: string }) => c.by))).toEqual(['session', 'project'])
 
   await page.getByTestId('usage-history-by-project').focus()
   await page.keyboard.press('ArrowLeft')

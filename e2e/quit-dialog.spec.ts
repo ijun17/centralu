@@ -18,7 +18,7 @@ test('background mode off: one way out, "Quit completely", and it says what stop
   await expect(dialog).not.toContainText('Quit and stop agents')
 
   await primary.click()
-  expect(await calls(page)).toEqual(['quit_app'])
+  await expect.poll(() => calls(page)).toEqual(['quit_app'])
 })
 
 test('background mode on: "Quit" keeps everything running, "Quit completely" stops it all', async ({ page }) => {
@@ -32,7 +32,7 @@ test('background mode on: "Quit" keeps everything running, "Quit completely" sto
   await expect(dialog).not.toContainText('Quit and stop agents')
 
   await completely.click()
-  expect(await calls(page)).toEqual(['quit_and_stop_agents'])
+  await expect.poll(() => calls(page)).toEqual(['quit_and_stop_agents'])
 })
 
 test('on the serve host: "Quit" keeps agents running, and "Quit completely" says it stops the host and its hub link', async ({ page }) => {
@@ -46,20 +46,20 @@ test('on the serve host: "Quit" keeps agents running, and "Quit completely" says
   await expect(completely).toHaveAttribute('title', /ends the link a hub has to this computer/)
 
   await completely.click()
-  expect(await calls(page)).toEqual(['quit_and_stop_agents'])
+  await expect.poll(() => calls(page)).toEqual(['quit_and_stop_agents'])
 })
 
 test('on the serve host: the primary "Quit" is the plain quit, which leaves the host running', async ({ page }) => {
   await open(page, 'serve')
   await expect(page.getByTestId('confirm-quit-yes')).toHaveText(/^Quit\s*⏎$/)
   await page.getByTestId('confirm-quit-yes').click()
-  expect(await calls(page)).toEqual(['quit_app'])
+  await expect.poll(() => calls(page)).toEqual(['quit_app'])
 })
 
 test('background mode on: the primary "Quit" is the plain quit', async ({ page }) => {
   await open(page, 'on')
   await page.getByTestId('confirm-quit-yes').click()
-  expect(await calls(page)).toEqual(['quit_app'])
+  await expect.poll(() => calls(page)).toEqual(['quit_app'])
 })
 
 test('says why it could not check for leftover processes', async ({ page }) => {
@@ -79,7 +79,7 @@ test('background mode off and a turn running: "Quit and keep running" turns the 
   await expect(page.getByTestId('confirm-quit-running')).toContainText('Keep agents running after Centralu quits')
   await expect(page.getByTestId('confirm-quit-yes')).toHaveText(/^Quit completely/)
   await page.getByTestId('confirm-quit-keep').click()
-  expect(await calls(page)).toEqual(['set_background_mode', 'quit_app'])
+  await expect.poll(() => calls(page)).toEqual(['set_background_mode', 'quit_app'])
 })
 
 test('nothing running, or background mode on: no "Quit and keep running"', async ({ page }) => {
