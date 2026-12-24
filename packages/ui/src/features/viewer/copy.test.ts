@@ -228,6 +228,13 @@ describe('selectedText', () => {
     expect(copy(select(rows[5]!.text, 0, banner, 0, range(0, 5)))).toBe('line 0\nline 1\nline 2\nline 3\nline 4\n')
   })
 
+  it('takes the edge the pointer was let go at for a drag out of the pane, wherever the text behind the pane stands', () => {
+    const behind = outside(20, 130, 150, 320, 420)
+    const selection = select(rows[5]!.text, 0, behind, 6, range(5, 9))
+    expect(selectedText({ selection, root, lines, lastAnchor: null, releasedAt: 340 })).toBe(['line 5', 'line 6', 'line 7', 'line 8', 'line 9'].join('\n'))
+    expect(selectedText({ selection, root, lines, lastAnchor: null, releasedAt: 60 })).toBe(['line 0', 'line 1', 'line 2', 'line 3', 'line 4', ''].join('\n'))
+  })
+
   it('counts a node that straddles the pane\'s edge as over the pane', () => {
     const half = outside(50, 280, 300, 250, 350)
     expect(copy(select(rows[3]!.text, 0, half, 0, range(3, 11)))).toBe(range(3, 9).map((i) => `line ${i}`).join('\n'))

@@ -9,7 +9,7 @@ export function edgeFadeLevels(pos: { scrollTop: number; scrollHeight: number; c
   return { top: level(above), bottom: level(below) }
 }
 
-export function useEdgeFade(scrollRef: RefObject<HTMLElement | null>, sticking: RefObject<boolean>, resync: DependencyList) {
+export function useEdgeFade(scrollRef: RefObject<HTMLElement | null>, resync: DependencyList, sticking?: RefObject<boolean>) {
   const top = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const shown = useRef({ top: -1, bottom: -1 })
@@ -17,7 +17,7 @@ export function useEdgeFade(scrollRef: RefObject<HTMLElement | null>, sticking: 
     const el = scrollRef.current
     if (!el || !top.current || !bottom.current) return
     const next = edgeFadeLevels(el)
-    if (sticking.current) next.bottom = 0
+    if (sticking?.current) next.bottom = 0
     if (next.top !== shown.current.top) top.current.style.opacity = String(next.top)
     if (next.bottom !== shown.current.bottom) bottom.current.style.opacity = String(next.bottom)
     shown.current = next
@@ -27,7 +27,7 @@ export function useEdgeFade(scrollRef: RefObject<HTMLElement | null>, sticking: 
     if (!el) return
     el.addEventListener('scroll', apply, { passive: true })
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply)
-    resize?.observe(el)
+    for (const box of [el, ...el.children]) resize?.observe(box)
     apply()
     return () => {
       el.removeEventListener('scroll', apply)

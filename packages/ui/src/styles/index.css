@@ -501,7 +501,7 @@
   }
   .cc-edge-fade-bottom {
     bottom: 0;
-    background: linear-gradient(to top, var(--color-surface-floor), transparent);
+    background: linear-gradient(to top, var(--color-surface-floor) 28%, transparent);
   }
   .cc-scroll-overlay::-webkit-scrollbar {
     width: 0;

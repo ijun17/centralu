@@ -108,7 +108,7 @@ export const THEME_TOKENS: readonly ThemeTokenDef[] = [
     ['shadow-notice', 'Notice'],
     ['shadow-modal', 'Dialog'],
     ['shadow-sticky', 'Pinned question'],
-    ['shadow-dock-raised', 'Folded composer, raised'],
+    ['shadow-dock-raised', 'Message box'],
     ['shadow-key', 'Keycap'],
     ['shadow-chip', 'Session chip'],
   ]),

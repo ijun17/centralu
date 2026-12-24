@@ -75,13 +75,13 @@ function StopButton({ sessionId }: { sessionId: string }) {
       lit
       className="shrink-0"
     >
-      <span className="relative flex size-[15px] items-center justify-center">
+      <span className="relative flex size-4.5 items-center justify-center">
         {stopping && (
           <span className="cc-spin absolute inset-0">
-            <RingIcon dashed size={15} />
+            <RingIcon dashed size={18} />
           </span>
         )}
-        <StopIcon size={stopping ? 7 : 12} />
+        <StopIcon size={stopping ? 8 : 14} />
       </span>
     </IconButton>
   )

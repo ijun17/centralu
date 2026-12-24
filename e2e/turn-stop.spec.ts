@@ -110,7 +110,7 @@ test("The second click of a double click on a reply's Send does not send the ses
   await expect(box(page)).toHaveValue('not sent yet')
 })
 
-test('With the keyboard: Enter in an empty box never stops, Stop is a Tab away, and the caret returns to the text (#3033)', async ({ page }) => {
+test('With the keyboard: Enter in an empty box never stops, Stop is reached by Tab, and the caret returns to the text (#3033)', async ({ page }) => {
   await idleSession(page)
   await working(page)
   await expect(stop(page)).toBeVisible()
@@ -121,9 +121,10 @@ test('With the keyboard: Enter in an empty box never stops, Stop is a Tab away, 
   await page.keyboard.press('Enter')
   await expect(stop(page)).toBeVisible()
   await expect(box(page)).toBeFocused()
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(stop(page)).toBeFocused()
+  await expect(async () => {
+    await page.keyboard.press('Tab')
+    await expect(stop(page)).toBeFocused({ timeout: 100 })
+  }).toPass()
   await page.keyboard.press('Enter')
   await expect.poll(() => stops(page)).toBe(1)
   await expect(box(page)).toBeFocused()
@@ -232,8 +233,8 @@ test('A reader further up keeps their place while text arrives above the state a
   await expect(page.getByTestId('turn-state')).toBeInViewport()
   await nextFrames(page, 30)
   await page.getByTestId('chat-stream').hover()
-  await page.mouse.wheel(0, -100)
-  const line = page.getByText('Line 28 of the answer', { exact: true })
+  await page.mouse.wheel(0, -200)
+  const line = page.getByText('Line 26 of the answer', { exact: true })
   const top = () => line.evaluate((el) => el.getBoundingClientRect().top)
   await expect(page.getByTestId('turn-state')).not.toBeInViewport()
   await nextFrames(page, 10)

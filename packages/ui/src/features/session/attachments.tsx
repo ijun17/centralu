@@ -93,7 +93,7 @@ export const AttachmentStrip = memo(function AttachmentStrip({
 }) {
   if (attachments.length === 0 && uploading === 0 && secrets.held.length === 0) return null
   return (
-    <ul className="mb-1.5 flex flex-wrap items-center gap-1.5" data-testid="attachment-list">
+    <ul className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5" data-testid="attachment-list">
       {uploading > 0 && (
         <li className="flex h-12 items-center">
           <span

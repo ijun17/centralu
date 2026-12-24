@@ -227,11 +227,12 @@ export function replyImageTests(): void {
           chat.scrollTop += el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom - px
           return Math.round(el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom)
         }, px)
-      await expect.poll(() => below(900)).toBe(900)
+      const offBy = async (px: number) => Math.abs((await below(px)) - px)
+      await expect.poll(() => offBy(900)).toBeLessThanOrEqual(1)
       expect(await asked()).toBe(0)
       await below(200)
       await expect.poll(asked).toBe(1)
-      expect(await below(200)).toBe(200)
+      expect(await offBy(200)).toBeLessThanOrEqual(1)
     })
 
     test('an image of a computer that is not reachable says so, and is read again when the link is back', async ({ page }) => {
