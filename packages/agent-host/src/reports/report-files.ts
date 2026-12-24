@@ -1,6 +1,8 @@
 import { isReportName, REPORT_FILE } from '@cc/protocol'
 import { errnoCode } from '../os/errors.js'
 import type { Os } from '../os/port.js'
+import { decodeEntities } from './html-text.js'
+import { modifiedWith, reportImages, throughNoLink, withImages, type ReportImages } from './report-images.js'
 
 export const REPORT_MAX_BYTES = 20 * 1024 * 1024
 
@@ -8,7 +10,7 @@ const TITLE_SCAN_BYTES = 64 * 1024
 
 const TITLE_MAX_CHARS = 200
 
-export type ReportFile = { id: string; file: string; modifiedAt: number; size: number }
+export type ReportFile = { id: string; file: string; modifiedAt: number; size: number; images: ReportImages }
 
 export function servableReport(os: Os, root: string, id: string): { refused: 'gone' | 'too_large' | null; report: ReportFile | null } {
   const report = reportFileOf(os, root, id)
@@ -29,7 +31,8 @@ export function reportFileOf(os: Os, root: string, id: string): ReportFile | nul
   const file = os.paths.path.join(folder, REPORT_FILE)
   const st = os.files.lstatSync(file, { throwIfNoEntry: false })
   if (!st?.isFile() || st.isSymbolicLink()) return null
-  return { id, file, modifiedAt: st.mtimeMs, size: st.size }
+  const images = reportImages(os, folder)
+  return { id, file, modifiedAt: modifiedWith(images, st), size: st.size, images }
 }
 
 export function listReportFiles(os: Os, root: string): ReportFile[] | null {
@@ -51,13 +54,23 @@ export function listReportFiles(os: Os, root: string): ReportFile[] | null {
     .sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id))
 }
 
-export async function readReport(os: Os, report: ReportFile, max = REPORT_MAX_BYTES): Promise<string | null> {
+export async function readReport(os: Os, report: ReportFile): Promise<string | null> {
+  const html = (await readRegular(os, report.file, REPORT_MAX_BYTES))?.toString('utf8')
+  if (!html) return null
+  return withImages(html, report.images, REPORT_MAX_BYTES, async (image, max) => {
+    const bytes = await readRegular(os, image.file, max, image.stats)
+    return throughNoLink(os, os.paths.path.dirname(report.file), image.file) ? bytes : null
+  })
+}
+
+async function readRegular(os: Os, file: string, max: number, listed?: { dev: bigint; ino: bigint }): Promise<Buffer | null> {
   const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = os.files.constants
-  const handle = await os.files.promises.open(report.file, O_RDONLY | O_NONBLOCK | O_NOFOLLOW).catch(() => null)
+  const handle = await os.files.promises.open(file, O_RDONLY | O_NONBLOCK | O_NOFOLLOW).catch(() => null)
   if (!handle) return null
   try {
     const info = await handle.stat()
     if (!info.isFile() || info.size > max) return null
+    if (listed && (info.dev !== listed.dev || info.ino !== listed.ino)) return null
     const buf = Buffer.allocUnsafe(info.size + 1)
     let total = 0
     while (total < buf.length) {
@@ -65,20 +78,10 @@ export async function readReport(os: Os, report: ReportFile, max = REPORT_MAX_BY
       if (bytesRead === 0) break
       total += bytesRead
     }
-    return total > max ? null : buf.subarray(0, total).toString('utf8')
+    return total > max ? null : buf.subarray(0, total)
   } finally {
     await handle.close()
   }
-}
-
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-    if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? whole
-    const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
-  })
 }
 
 function tagText(html: string): string {

@@ -30,7 +30,7 @@ const IMAGE_MIMES: Record<string, string> = {
   svg: 'image/svg+xml',
 }
 
-function imageMime(path: string): string | undefined {
+export function imageMime(path: string): string | undefined {
   return IMAGE_MIMES[extname(path).slice(1).toLowerCase()]
 }
 
