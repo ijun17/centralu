@@ -193,6 +193,52 @@ describe('the first message of a session that was handed off', () => {
     expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: id, text: expect.stringContaining('The first message was not sent') }))
   })
 
+  describe('while it is asked about', () => {
+    let give: (a: HookAnswer) => void
+    let starting: ReturnType<typeof heir>
+    let id: string
+    const texts = () => w.store.messages.loadMessages(id, 20).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)
+    beforeEach(async () => {
+      answer = (point) => (point === 'turn.start' ? new Promise((r) => (give = r)) : null)
+      const create = w.adapter.createSession.bind(w.adapter)
+      vi.spyOn(w.adapter, 'createSession').mockImplementationOnce(async (...a) => Object.assign(await create(...a), { externalId: null }))
+      starting = heir()
+      await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+      id = w.mgr.table.listSessions()[0]!.id
+    })
+    const next = async () => {
+      answer = () => null
+      const later = testHost(w.store, w.adapters, () => {})
+      await later.events.deliverNow(id, 'again', undefined, undefined, false)
+      expect(w.adapter.last!.sent).toEqual(['again'])
+      expect(w.adapter.lastOpts!.resumeExternalId).toBeUndefined()
+    }
+
+    it('it is not stored yet, so a host killed then leaves none that looks sent, and the session goes on', async () => {
+      expect(texts()).toEqual([])
+      await next()
+      give(says(''))
+      await starting
+    })
+
+    it('it is stored and sent together once that is answered', async () => {
+      give(says('a'))
+      await starting
+      expect([texts(), w.adapter.last!.sent]).toEqual([[opening], [`${opening}\n\na`]])
+    })
+
+    it('a host that ends does not send it, says so, and the session goes on in the next host', async () => {
+      const process = w.adapter.last!
+      const ending = w.mgr.tenure.disposeAll()
+      give(says('a'))
+      await expect(starting).rejects.toMatchObject({ data: { reason: 'quitting' } })
+      await ending
+      expect([process.sent, texts()]).toEqual([[], [opening]])
+      expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: id, text: expect.stringContaining('The first message was not sent') }))
+      await next()
+    })
+  })
+
   it('made by the Assistant is a start an agent asks for: it is named, and a no holds', async () => {
     const handedOffBy = () => ({ by: 'Assistant', tool: 'claude' as const, successorId: 'x' })
     await heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })

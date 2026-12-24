@@ -417,6 +417,23 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     expect(claude.last.sent).toEqual(['Start here'])
   })
 
+  it('switching away and back during a wake that has no conversation yet stops that wake (#3001)', async () => {
+    const id = await sleeping()
+    mgr.table.writeSession(mgr.table.sessionOf(id), { externalId: null, model: 'opus' })
+    claude.hold()
+    const asked = claude.asked.length
+    const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
+    await eventually(() => claude.asked.length > asked)
+    expect(claude.asked.at(-1)).toMatchObject({ model: 'opus', resumeExternalId: undefined })
+    await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
+    await rpc('agents.switchTool', { sessionId: id, tool: 'claude' })
+    claude.release()
+    expect((await waking).resumed).toBe(false)
+    expect([claude.last.disposed, mgr.table.isLive(id)]).toEqual([true, false])
+    await rpc('agents.resumeSession', { sessionId: id })
+    expect(claude.asked.at(-1)!.model).toBeUndefined()
+  })
+
   it('a wake started while a tool switch is confirming also does not seat the old tool\'s handle', async () => {
     const id = await sleeping()
     codex.detectGate = new Promise((r) => (codex.openDetect = r))

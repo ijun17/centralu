@@ -143,7 +143,7 @@ export function managerWorld(opts: Parameters<typeof testHost>[4] = {}) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
-  return { store, adapter, codexAdapter, mgr, events, rpc }
+  return { store, adapter, codexAdapter, adapters, mgr, events, rpc }
 }
 
 export function projectDirs(): (prefix: string) => string {

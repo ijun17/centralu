@@ -22,7 +22,7 @@ import type { SessionHandoff } from './handoff/port.js'
 import type { LaunchRecords } from './launch-records.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
-import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, holdsConversation, noteSeat } from './session-facts.js'
+import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat } from './session-facts.js'
 import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
@@ -94,14 +94,9 @@ class StartUnanswered extends Error {
   }
 }
 
-class WakeWithdrawn extends Error {
-  constructor(readonly why: WakeRefused) {
-    super(why.why)
-  }
-}
-
 export class SessionStarts {
   readonly creating = new Set<Promise<SessionInfo>>()
+  private readonly forgotten = new WeakMap<Readonly<SessionInfo>, symbol>()
 
   constructor(
     private readonly host: SessionStartsHost,
@@ -270,15 +265,14 @@ export class SessionStarts {
       this.own().events.onEvent({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'worktree setup', text: fallbackBase })
     }
 
+    const began = this.forgotten.get(info)
     if (params.importHistory && params.resumeExternalId) {
       await this.own().externals.importHistory(info, adapter, params.resumeExternalId, params.cwd)
-      if (!holdsConversation(info, params.resumeExternalId)) {
-        if (!info.externalId) this.forgetConversation(info)
-        return info
-      }
     }
 
-    if (handle.externalId) {
+    if (this.forgotten.get(info) !== began) {
+      if (!info.externalId) this.startsFresh(id)
+    } else if (handle.externalId) {
       this.host.writeSession(info, { externalId: handle.externalId })
       this.host.store.sessions.upsertSession(info)
     }
@@ -318,19 +312,12 @@ export class SessionStarts {
       this.host.emit({ type: 'handoff', sessionId: id, seq, from })
     }
     if (params.initialPrompt) {
-      const seq = this.host.store.messages.nextSeq(id)
-      const from = params.initialFrom
-      this.host.store.messages.appendMessages([
-        { sessionId: id, seq, role: 'user', kind: 'text', payload: { text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) }, ts: Date.now() },
-      ])
-      this.host.writeSession(info, { lastSeq: seq, lastReadSeq: seq })
-      this.host.store.sessions.upsertSession(info)
-      this.host.emit({ type: 'user_message', sessionId: id, seq, text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) })
+      const { initialPrompt: text, initialFrom: from, fromScript } = params
       await this.own().events.sendFirst(
         id,
-        params.fromScript ? 'script' : params.handoff ? 'centralu' : from ? 'mail' : 'person',
-        params.initialPrompt,
-        params.fromScript ? this.host.sessionTexts.scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt,
+        fromScript ? 'script' : params.handoff ? 'centralu' : from ? 'mail' : 'person',
+        { text, ...(from ? { from } : {}), ...(fromScript ? { fromScript } : {}) },
+        fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text) : text,
       )
     }
     return info
@@ -469,15 +456,20 @@ export class SessionStarts {
     const { store } = this.host
     const fields = { ...changes, externalId: null, importedFrom: null }
     store.together(() => {
-      store.settings.setAppSetting(freshStartKey(m.id), String(store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
+      this.startsFresh(m.id)
       store.sessions.upsertSession({ ...m, ...fields })
     })
     this.host.writeSession(m, fields)
+    this.forgotten.set(m, Symbol())
   }
 
-  private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
+  startsFresh(sessionId: string): void {
+    const { settings, messages } = this.host.store
+    settings.setAppSetting(freshStartKey(sessionId), String(messages.loadMessages(sessionId, 1)[0]?.seq ?? 0))
+  }
+
+  private async startOver(m: Readonly<SessionInfo>): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
     if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
-    if (this.own().processes.leaving.has(m.id) || !this.host.meta.has(m.id) || m.tool !== tool) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
     this.forgetConversation(m)
     return this.doResumeSession(m.id, true)
@@ -491,8 +483,8 @@ export class SessionStarts {
 
     if (this.host.handles.has(sessionId)) return { session: m, resumed: true }
 
-    const tool = m.tool
-    const adapter = this.host.adapters.get(tool)
+    const withdrawn = this.withdrawal(m)
+    const adapter = this.host.adapters.get(m.tool)
     if (!adapter) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noAdapter', tool: m.tool }) }
     if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
     const resumeId = m.externalId ?? m.importedFrom
@@ -535,8 +527,8 @@ export class SessionStarts {
         inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
         cause: 'new_process',
         stillWanted: () => {
-          const withdrawn = this.withdrawn(m, tool, resumeId)
-          if (withdrawn) throw new WakeWithdrawn(withdrawn)
+          const why = withdrawn()
+          if (why) throw new Error(why.why)
         },
         record: (taken) => {
           if (!Object.keys(taken).length) return
@@ -557,10 +549,11 @@ export class SessionStarts {
         },
       })
     } catch (err) {
-      if (err instanceof WakeWithdrawn) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(err.why) }
+      const why = withdrawn()
+      if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why) }
       const toldGone = err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone'
       if (toldGone && !startedOver) {
-        const again = await this.startOver(m, tool)
+        const again = await this.startOver(m)
         if (again) return again
       }
       const gone = toldGone || (await withTimeout(this.own().externals.externalGone(m, cwd), GONE_CHECK_MS, 'Checking the tool').catch(() => false))
@@ -594,12 +587,15 @@ export class SessionStarts {
     return { session: m, resumed: true }
   }
 
-  private withdrawn(m: Readonly<SessionInfo>, tool: ToolName, resumeId: string | null | undefined): WakeRefused | null {
-    const leaving = this.own().processes.leaving.get(m.id)
-    if (leaving) return leaving
-    if (!this.host.meta.has(m.id)) return { why: 'deleted' }
-    if (m.tool !== tool || (resumeId && !holdsConversation(m, resumeId))) return { why: 'switched' }
-    return this.own().tenure.lettingGo() ? { why: 'quitting' } : null
+  private withdrawal(m: Readonly<SessionInfo>): () => WakeRefused | null {
+    const began = this.forgotten.get(m)
+    return () => {
+      const leaving = this.own().processes.leaving.get(m.id)
+      if (leaving) return leaving
+      if (!this.host.meta.has(m.id)) return { why: 'deleted' }
+      if (this.forgotten.get(m) !== began) return { why: 'switched' }
+      return this.own().tenure.lettingGo() ? { why: 'quitting' } : null
+    }
   }
 }
 

@@ -125,7 +125,7 @@ describe('loading past sessions', () => {
       }
     }
 
-    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}) {
+    async function switchedWhileLoading(before: (m: TestHost, id: string) => Promise<unknown> = async () => {}, more: object = {}) {
       const a = new ListingAdapter()
       const codex = new NewTool()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a], ['codex', codex]])
@@ -139,7 +139,7 @@ describe('loading past sessions', () => {
         return read(externalId, cwd)
       }
       const p = (await trustedProject(call, tmpdir())) as { id: string }
-      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true })) as { id: string }
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true, ...more })) as { id: string }
       return { a, codex, m, id: s.id }
     }
 
@@ -156,6 +156,12 @@ describe('loading past sessions', () => {
       expect(store.sessions.listSessions().find((x) => x.id === id)).toMatchObject({ tool: 'claude', externalId: null, importedFrom: null })
       expect(await m.processes.resumeSession(id)).toMatchObject({ resumed: true })
       expect(a.lastOpts?.resumeExternalId).toBeUndefined()
+    })
+
+    it('gives its first message to the new tool', async () => {
+      const { a, codex, id } = await switchedWhileLoading(undefined, { initialPrompt: 'go on' })
+      expect([a.last!.sent, codex.last!.sent]).toEqual([[], ['go on']])
+      expect(store.messages.loadMessages(id, 10).filter((r) => r.role === 'user').at(-1)!.payload).toEqual({ text: 'go on' })
     })
 
     it('leaves the conversation the new tool already began', async () => {
@@ -1008,7 +1014,7 @@ describe('when the resume identifier does not exist yet', () => {
     ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, false],
     ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, false],
     ['mail the agent sent', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail }, true],
-    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, false],
+    ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, true],
     ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, false],
     ['a message', { role: 'user', kind: 'text' }, { text: 'hello' }, false],
     ['a reply', { role: 'assistant', kind: 'text' }, { text: 'hi' }, false],

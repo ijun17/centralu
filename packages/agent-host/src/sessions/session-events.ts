@@ -1,4 +1,4 @@
-import type { RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
+import type { HostTenure, RestartPolicy, SessionAppWiring, SessionProcesses, SessionStarts, TurnContinue, TurnInputs } from './port.js'
 import { withHookText, type HookGiven } from './hooks.js'
 import { TurnHooks, type TurnHooksHost } from './turn-hooks.js'
 import type { SessionAccess } from './session-access.js'
@@ -46,10 +46,14 @@ export type SessionEventsOwn = {
   readonly processes: Pick<SessionProcesses, 'processesClosing' | 'resumeSession' | 'resuming' | 'running'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings'>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundUnknown' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
+  readonly starts: Pick<SessionStarts, 'startsFresh'>
+  readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
   readonly tools: Pick<AgentTools, 'directs'>
   readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
 }
+
+type MessageSaid = Pick<Extract<NormalizedEvent, { type: 'user_message' }>, 'text' | 'from' | 'fromApp' | 'fromScript' | 'attachments'>
 
 type TurnStarter = ReturnType<SessionChildren['children']['turnEnded']>
 
@@ -362,35 +366,17 @@ export class SessionEvents {
     const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : from ? 'mail' : 'person', text, () => rpcError('Stopped before it was sent.'))
     const added = asked ? await asked : ''
     await this.awake(sessionId, allowed, (m, h) => {
-      const seq = this.host.store.messages.nextSeq(sessionId)
       const inputId = centraluInputId()
       this.noteInput(sessionId, inputId, 'person')
-      this.host.store.messages.appendMessages([
-        {
-          sessionId,
-          seq,
-          role: 'user',
-          kind: 'text',
-          payload: { text, ...(from ? { from } : {}), ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(fromPerson ? { byPerson: true } : {}), ...(attachments?.length ? { attachments } : {}), inputId, ...(relayed ? { relayed: true } : {}) },
-          ts: Date.now(),
-        },
-      ])
-      this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
       if (m.autoNamed && m.name === 'New session' && !fromApp && !from && !fromScript) {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
       }
-      this.host.store.sessions.upsertSession(m)
-      this.host.emit({
-        type: 'user_message',
-        sessionId,
-        seq,
-        text,
-        ...(from ? { from } : {}),
-        ...(fromApp ? { fromApp } : {}),
-        ...(fromScript ? { fromScript } : {}),
-        ...(attachments?.length ? { attachments } : {}),
-      })
+      this.keepMessage(
+        m,
+        { text, ...(from ? { from } : {}), ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) },
+        { ...(fromPerson ? { byPerson: true } : {}), inputId, ...(relayed ? { relayed: true } : {}) },
+      )
       const adapterText =
         fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
         : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
@@ -422,6 +408,7 @@ export class SessionEvents {
     }
     return this.onceReplaced(sessionId, () => {
       check()
+      this.own().tenure.refuseWhileLettingGo()
       this.own().access.notBeingRemoved(sessionId)
       const h = this.host.requireHandle(sessionId)
       this.own().record.closeStream(sessionId)
@@ -441,24 +428,38 @@ export class SessionEvents {
     return between && this.host.handles.has(sessionId) ? this.own().processes.resumeSession(sessionId) : undefined
   }
 
-  async sendFirst(sessionId: string, source: HookGiven['turn.start']['source'], text: string, toAgent: string): Promise<void> {
+  private keepMessage(m: Readonly<SessionInfo>, said: MessageSaid, keptOnly: object = {}): void {
+    const seq = this.host.store.messages.nextSeq(m.id)
+    this.host.store.messages.appendMessages([{ sessionId: m.id, seq, role: 'user', kind: 'text', payload: { ...said, ...keptOnly }, ts: Date.now() }])
+    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
+    this.host.store.sessions.upsertSession(m)
+    this.host.emit({ type: 'user_message', sessionId: m.id, seq, ...said })
+  }
+
+  async sendFirst(sessionId: string, source: HookGiven['turn.start']['source'], said: MessageSaid, toAgent: string): Promise<void> {
     let stopped = false
-    const asked = this.turnHooks.added(sessionId, source, text, () => {
+    let kept = false
+    const asked = this.turnHooks.added(sessionId, source, said.text, () => {
       stopped = true
       return rpcError('Stopped before it was sent.')
     })
-    const give = (h: SessionHandle, added: string) => {
-      this.own().cards.cardRests.turnAsked(sessionId)
-      h.send(withHookText(toAgent, added))
-      this.own().apps.lateTexts.hadInput(sessionId)
-    }
-    if (!asked) return give(this.host.requireHandle(sessionId), '')
     try {
-      const added = await asked
-      await this.awake(sessionId, () => {}, (_, h) => give(h, added))
+      const added = asked ? await asked : ''
+      await this.awake(sessionId, () => {}, (m, h) => {
+        this.keepMessage(m, said)
+        kept = true
+        this.own().cards.cardRests.turnAsked(sessionId)
+        h.send(withHookText(toAgent, added))
+        this.own().apps.lateTexts.hadInput(sessionId)
+      })
     } catch (e) {
+      const m = this.host.meta.get(sessionId)
+      if (m && !kept) {
+        this.keepMessage(m, said)
+        if (!m.externalId) this.own().starts.startsFresh(sessionId)
+        this.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', text: 'The first message was not sent: it was stopped before it went to the agent. Send it again to go on.' })
+      }
       if (!stopped) throw e
-      this.onEvent({ type: 'notice', sessionId, level: 'warning', from: 'Centralu', text: 'The first message was not sent: it was stopped before it went to the agent. Send it again to go on.' })
     }
   }
 
