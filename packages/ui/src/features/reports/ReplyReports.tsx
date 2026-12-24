@@ -3,6 +3,7 @@ import { reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
+import { reportsNamed } from '../session/chat-stream/answerBubble.js'
 import { PreviewCapture } from './PreviewCapture.jsx'
 import { ReportRow, ReportRowLoading } from './ReportCard.jsx'
 
@@ -58,7 +59,7 @@ export function ReplyReports({ sessionId, written }: { sessionId: string; writte
   return (
     <div role="group" aria-label="Reports in this reply" className="cc-fade flex max-w-[36rem] flex-col gap-2.5 pt-2" data-testid="reply-reports">
       {known === null
-        ? written.map((w) => <ReportRowLoading key={w} />)
+        ? reportsNamed(written).map((name) => <ReportRowLoading key={name} />)
         : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
       {known !== null && <PreviewCapture />}
     </div>

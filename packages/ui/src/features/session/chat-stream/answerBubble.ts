@@ -62,8 +62,15 @@ function answersOf(chat: readonly ChatItem[]): Answer[] {
   return answers
 }
 
-export function answerEnds(chat: readonly ChatItem[]): Set<number> {
-  return new Set(answersOf(chat).flatMap((a) => a.words.slice(-1)))
+function answersShown(whole: readonly ChatItem[], shown: readonly ChatItem[]): Answer[] {
+  const answers = answersOf(whole)
+  if (shown === whole) return answers
+  const at = new Map<ChatItem | undefined, number>(shown.map((item, i) => [item, i]))
+  return answers.map(({ words, ended }) => ({ ended, words: words.flatMap((i) => at.get(whole[i]) ?? []) }))
+}
+
+export function answerEnds(whole: readonly ChatItem[], shown = whole): Set<number> {
+  return new Set(answersShown(whole, shown).flatMap((a) => a.words.slice(-1)))
 }
 
 function saidBefore(chat: readonly ChatItem[], at: number): boolean {
@@ -71,19 +78,29 @@ function saidBefore(chat: readonly ChatItem[], at: number): boolean {
   return inBubble(last) && last?.at !== undefined && last.at < at
 }
 
-export function reportLinks(chat: readonly ChatItem[], workingSince: number | null): Map<number, string[]> {
+const nameOf = (written: string): string => linkedReportName(written) ?? written
+
+export function reportsNamed(written: readonly string[]): string[] {
+  return [...new Set(written.map(nameOf))]
+}
+
+export function reportLinks(whole: readonly ChatItem[], workingSince: number | null, shown = whole): Map<number, string[]> {
   const under = new Map<number, string[]>()
-  for (const { words, ended } of answersOf(chat)) {
-    if (!ended && workingSince !== null && !saidBefore(chat, workingSince)) continue
-    const linked = new Set<string | null>()
+  for (const { words, ended } of answersShown(whole, shown)) {
+    if (!ended && workingSince !== null && !saidBefore(whole, workingSince)) continue
+    const standsUnder = new Map<string, number>()
     let bubble = -1
     for (const i of words.toReversed()) {
-      if (!inBubble(chat[i + 1])) bubble = i
-      const item = chat[i]
+      if (!inBubble(shown[i + 1])) bubble = i
+      const item = shown[i]
       const written = item?.kind === 'assistant' && item.text.includes(REPORT_FILE) ? writtenReports(item.text) : []
-      const fresh = written.filter((w) => !linked.has(linkedReportName(w)))
-      for (const w of fresh) linked.add(linkedReportName(w))
+      const fresh = written.filter((w) => !standsUnder.has(nameOf(w)))
+      for (const w of fresh) standsUnder.set(nameOf(w), bubble)
       if (fresh.length > 0) under.set(bubble, [...fresh, ...(under.get(bubble) ?? [])])
+      for (const w of written) {
+        const there = under.get(standsUnder.get(nameOf(w)) ?? bubble)
+        if (there && !there.includes(w)) there.push(w)
+      }
     }
   }
   return under

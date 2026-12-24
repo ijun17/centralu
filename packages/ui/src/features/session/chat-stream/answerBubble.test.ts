@@ -3,6 +3,7 @@ import { linkedReportName, type NormalizedEvent, type StoredMessage } from '@cc/
 import type { ChatItem } from '../../../store/store.js'
 import { appendChat, messagesToChat, type NoticeLine } from '../../../store/transcript.js'
 import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer, reportLinks } from './answerBubble.js'
+import { withoutSentCalls } from './sentCalls.js'
 
 let key = 0
 const user = (at?: number): ChatItem => ({ kind: 'user', seq: ++key, text: 'ask', ...(at === undefined ? {} : { at }) })
@@ -70,6 +71,12 @@ describe('reportLinks', () => {
     expect(under([user(), linking('a', 1, 'b'), call(), linking('a'), said(), call(), said(), mail(), linking('a')])).toEqual({ 1: ['b'], 4: ['a'], 8: ['a'] })
   })
 
+  it('take in every way one answer wrote a report, so that one which leads nowhere hides none', () => {
+    const short = 'reports/2026-12-24-a/index.html'
+    const chat = [user(), linking('a'), call(), { ...said(), text: short } as ChatItem]
+    expect([...reportLinks(chat, null)]).toEqual([[3, [short, report('a')]]])
+  })
+
   it('count a line in the middle of a turn into the answer: after a call, inside a message, a sent mail or a line of the tool', () => {
     const half = (id: string): ChatItem => ({ ...linking(id), messageId: 'm1' }) as ChatItem
     for (const middle of [[linking('a'), call(), mail()], [linking('a'), call(), mark()], [half('a'), mail()], [linking('a'), mail({ sent: true })], [linking('a'), mail({ from: 'Codex' })]]) {
@@ -99,6 +106,21 @@ describe('the end of an answer, live and read again from the store (#3065)', () 
       expect(under(chat, 0)).toEqual({})
       expect([...answerEnds(chat)]).toEqual([2])
     }
+  })
+})
+
+describe('mail read after a mail the agent sent, whose call the conversation does not show', () => {
+  const sending = (): ChatItem => ({ kind: 'tool', seq: ++key, tool: 'mcp__centralu__mail', title: 'mail', result: 'Sent to Parser (s1) as hub.m_1, a note. It needs no answer.', ok: true })
+  const sent = (): ChatItem => mail({ sent: true, delivered: [{ messageId: 'hub.m_1' }] })
+
+  it('ends no answer in the middle of the turn, in the conversation as in the Inbox', () => {
+    const whole = [user(), linking('a', 1), sending(), sent(), mail(), linking('a', 2)]
+    const shown = withoutSentCalls(whole)
+    expect(shown).toHaveLength(whole.length - 1)
+    expect([...answerEnds(whole)]).toEqual([5])
+    expect([...answerEnds(whole, shown)]).toEqual([4])
+    expect([...reportLinks(whole, null, shown).keys()]).toEqual([4])
+    expect(reportLinks(whole.slice(0, -1), 0, shown.slice(0, -1)).size).toBe(0)
   })
 })
 

@@ -180,9 +180,9 @@ export function ChatStream({
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
     [chat, runs, folds],
   )
-  const answerEnds = useMemo(() => answerEndsOf(chat), [chat])
+  const answerEnds = useMemo(() => answerEndsOf(whole, chat), [whole, chat])
   const workingSince = useWorkingSince(sessionId)
-  const links = useMemo(() => reportLinks(chat, workingSince), [chat, workingSince])
+  const links = useMemo(() => reportLinks(whole, workingSince, chat), [whole, chat, workingSince])
 
   return (
     <div

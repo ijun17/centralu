@@ -134,6 +134,26 @@ for (const width of [1280, 380]) {
   })
 }
 
+test('a report linked by a path that opens and then by one that does not keeps its card, with one row while it loads', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await page.evaluate(() => {
+    const reports = (window as any).__mock.reports
+    const resolve = reports.resolve.bind(reports)
+    const gate = new Promise<void>((go) => ((window as any).__letReportsLoad = go))
+    reports.resolve = async (...args: unknown[]) => (await gate, resolve(...args))
+  })
+  await say(page, `Written: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'c1', summary: { tool: 'Read', title: 'notes.md', paths: [] } })
+  await say(page, 'It is in reports/2026-12-15-sales/index.html')
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('report-loading')).toHaveCount(1)
+  await page.evaluate(() => (window as any).__letReportsLoad())
+  await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
+  await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('It is in')
+})
+
 test('a reply naming a report its session did not write gets no card', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'look')
